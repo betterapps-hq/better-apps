@@ -4,6 +4,7 @@ import { answerRequest } from "./answerRequest.js"
 import { answerBookingEvent, answerInvitation } from "./answers.js"
 import { listAttendees, listSeriesAttendees, markAttendance } from "./attendees.js"
 import { book } from "./book.js"
+import { listBusyTimes } from "./busyTimes.js"
 import type { SchedulingCalls } from "./calls.js"
 import { cancelSeries } from "./cancelSeries.js"
 import { cancelBooking, cancelBookingEvent, updateBooking } from "./changeBooking.js"
@@ -149,6 +150,14 @@ function createFeature<TypeData extends MaybeSchema, Data extends MaybeSchema, F
        */
       getAvailability: action("getAvailability", inputs.getAvailability, getAvailability),
       /**
+       * Lists when some rooms or other resources are taken or closed, by when that starts, such as to show each room's
+       * day. A request that waits for an answer takes them too. It's for the members of their organization. An event that
+       * the caller can't see has no `eventId` and no `title`.
+       * @throws UNAUTHENTICATED The caller isn't signed in.
+       * @throws FORBIDDEN They aren't a member of an organization.
+       */
+      listBusyTimes: action("listBusyTimes", inputs.listBusyTimes, listBusyTimes),
+      /**
        * Lists the events someone can see, by when they start: the ones ahead, unless it asks for another time.
        * @throws UNAUTHENTICATED A visitor didn't say whose events to list, such as with an `orgId`.
        */
@@ -159,7 +168,7 @@ function createFeature<TypeData extends MaybeSchema, Data extends MaybeSchema, F
        * @throws UNAUTHENTICATED The caller isn't signed in.
        * @throws FORBIDDEN The app's rules don't let them make one, or not with these hosts.
        * @throws TAKEN Another event has a resource then, or it's closed. In `issues`, each `path` has the start of the
-       * date and the resource's id. `allowConflicts` makes it anyway.
+       * date and the resource's id, and `reason` is `taken` or `closed`. `allowConflicts` makes it anyway.
        * @throws CLOSED The time has passed.
        * @throws CONFLICT Too many people are changing the same thing at once. Try again.
        */
@@ -185,7 +194,7 @@ function createFeature<TypeData extends MaybeSchema, Data extends MaybeSchema, F
        * @throws FORBIDDEN Only its hosts and managers can change it, and only a manager can add a host.
        * @throws NOT_FOUND It doesn't exist, or the caller can't see it.
        * @throws TAKEN Another event has a resource then, or it's closed. In `issues`, each `path` has the event's id
-       * and the resource's. `allowConflicts` changes it anyway.
+       * and the resource's, and `reason` is `taken` or `closed`. `allowConflicts` changes it anyway.
        * @throws CLOSED It has started, or the new time has passed.
        * @throws CONFLICT It was cancelled, nobody has a place in it any more, or too many people are changing it at
        * once.
@@ -257,7 +266,8 @@ function createFeature<TypeData extends MaybeSchema, Data extends MaybeSchema, F
        * @throws FORBIDDEN Only its hosts and managers can change it, and only a manager can add a host.
        * @throws NOT_FOUND The series or the date doesn't exist, or the caller can't see it.
        * @throws TAKEN Another event has a resource then, or it's closed. In `issues`, each `path` has the id of the
-       * date, or the start of a new one, and the resource's id. `allowConflicts` changes it anyway.
+       * date, or the start of a new one, and the resource's id, and `reason` is `taken` or `closed`. `allowConflicts`
+       * changes it anyway.
        * @throws CLOSED Every date has started, the date to start from has, or the new time has passed.
        * @throws CONFLICT The dates ahead all have times of their own, or too many people are changing it at once.
        */
@@ -345,6 +355,8 @@ function createFeature<TypeData extends MaybeSchema, Data extends MaybeSchema, F
        * @throws FORBIDDEN They can't book it, or it's for a host or manager, such as to book for someone else.
        * @throws NOT_FOUND What it books doesn't exist, or the caller can't see it.
        * @throws TAKEN The time was just taken, or a host, a resource or someone who comes along isn't free then.
+       * Only a host or manager is told which resource: `issues` then has its id in the `path`, and a `reason` of `taken`
+       * or `closed`.
        * @throws FULL Every place is taken, or the waitlist is full too.
        * @throws CLOSED Booking isn't open now, it has started, its waitlist has closed, or the series has no dates
        * left. One that's booked by the date and was cancelled has none left either.
@@ -403,8 +415,9 @@ function createFeature<TypeData extends MaybeSchema, Data extends MaybeSchema, F
        * and aren't a host or manager. Someone who was invited proposes another time with `answerBookingEvent`.
        * @throws NOT_FOUND The booking or one of the dates doesn't exist, or the caller can't see it. Someone who isn't
        * signed in needs its `Booking-Key`.
-       * @throws TAKEN The time was just taken, or a host or a resource isn't free then. When it's a resource, the
-       * `path` in `issues` has the id of the date, or its new start, and the resource's id.
+       * @throws TAKEN The time was just taken, or a host or a resource isn't free then. A host or manager
+       * is told which resource: its id is in the `path` in `issues`, after the id of the date or its new start, and
+       * `reason` is `taken` or `closed`.
        * @throws FULL Every place at the new time is taken.
        * @throws CLOSED It has started, the new time has passed or isn't open, or it's too late to move.
        * @throws CONFLICT It was cancelled or declined, it's still on the waitlist, it's a single event that a host
@@ -421,7 +434,7 @@ function createFeature<TypeData extends MaybeSchema, Data extends MaybeSchema, F
        * @throws FORBIDDEN Only its hosts and managers can ask.
        * @throws NOT_FOUND The booking or the date doesn't exist, or the caller can't see it.
        * @throws TAKEN The time it proposes isn't free. When it's a resource, the `path` in `issues` has the id of the
-       * date and the resource's id.
+       * date and the resource's id, and `reason` is `taken` or `closed`.
        * @throws CLOSED It has started.
        * @throws CONFLICT It was cancelled, a host made it, it has a `capacity`, they were invited to it, a `no` has
        * freed the time already, or too many people are changing it at once.
@@ -512,9 +525,10 @@ function createFeature<TypeData extends MaybeSchema, Data extends MaybeSchema, F
        */
       promoteBookingEvent: action("promoteBookingEvent", inputs.promoteBookingEvent, promoteBookingEvent),
       /**
-       * Lists someone's schedules, the default one first: the caller's own, unless it names someone else.
+       * Lists someone's schedules, the default one first: the caller's own, unless it names someone else. With a
+       * `userId` of `null` it lists when each location of the organization is open.
        * @throws UNAUTHENTICATED The caller isn't signed in.
-       * @throws FORBIDDEN They can't see this person's hours.
+       * @throws FORBIDDEN They can't see these hours.
        */
       listSchedules: action("listSchedules", inputs.listSchedules, listSchedules),
       /**

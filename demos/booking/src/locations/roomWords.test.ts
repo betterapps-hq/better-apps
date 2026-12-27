@@ -76,7 +76,7 @@ describe("where someone’s dates are", () => {
     expect(
       describePlaceChange({
         title: "Beginner guitar",
-        startTime: "2027-01-12T18:00:00Z",
+        dates: ["2027-01-12T18:00:00Z"],
         timeZone: "America/New_York",
         room: rooms.studio!
       })

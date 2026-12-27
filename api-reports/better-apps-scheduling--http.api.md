@@ -12,6 +12,7 @@ export const schedulingHttp: {
         readonly query: {
             readonly limit: "number";
             readonly isArchived: "boolean";
+            readonly resourceId: "list";
         };
     };
     readonly createEventType: {
@@ -39,6 +40,13 @@ export const schedulingHttp: {
         };
         readonly headers: {
             readonly key: "booking-key";
+        };
+    };
+    readonly listBusyTimes: {
+        readonly method: "GET";
+        readonly path: "/busy-times";
+        readonly query: {
+            readonly resourceIds: "list";
         };
     };
     readonly listEvents: {
@@ -231,6 +239,9 @@ export const schedulingHttp: {
     readonly listSchedules: {
         readonly method: "GET";
         readonly path: "/schedules";
+        readonly query: {
+            readonly userId: "nullable";
+        };
     };
     readonly createSchedule: {
         readonly method: "POST";

@@ -276,11 +276,11 @@ await client.scheduling.createEventType({ title: "Private lesson", resourceIds: 
 ```
 
 - **An event type, a series and a single event can each have `resourceIds`.** A lesson is then only open when the host
-  and the hall both are, and one date of a series can go to another hall.
-- **A hall that's taken or closed is `TAKEN`**, and the error lists each date with the `resourceId`. With
-  `allowConflicts: true` it's saved anyway, and the answer has the `overlaps`.
-- **`getAvailability({ resourceIds, from, to })` says when a hall is free**, on its own or with people in `userIds`.
-  `listEvents({ resourceId, from, to })` has what's on in it.
+  and the hall both are. With `resourcesByDate`, some dates of a series are in another hall.
+- **A hall that's taken or closed is `TAKEN`**, and the error lists each date with the `resourceId` and which of the two
+  it is. With `allowConflicts: true` it's saved anyway, and the answer has the `overlaps`.
+- **`listBusyTimes({ resourceIds, from, to })` says when halls are taken or closed, and by what.**
+  `getAvailability({ resourceIds, from, to })` says when they're free, on their own or with people in `userIds`.
 - Its hours come from [a location's schedule](#hours). Without a `scheduleId` it's always open.
 
 An app without rooms can ignore all of this. [Resources](docs/spec.md#resources) has the rest.
@@ -359,6 +359,7 @@ function BookCall({ eventTypeId, month }: BookCallProps) {
 | ------------------------------------------------------------------------------------ | ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
 | `useAvailability({ eventTypeId, from, to, timeZone?, hostId?, bookingId?, … })`      | `slots` and `days`                                                      | `book`                                                                                   |
 | `useAvailability({ userIds?, resourceIds?, from, to, timeZone?, durationMinutes? })` | `slots` and `days`, when those people and rooms are all free            |                                                                                          |
+| `useBusyTimes({ resourceIds, from, to })`                                            | `busyTimes`, when rooms are taken or closed, and by what                |                                                                                          |
 | `useBooking({ bookingId, key? })`                                                    | `booking`, `events` and `viewer`                                        | `reschedule`, `requestReschedule`, `update`, `cancel`, `confirm`, `decline` and `answer` |
 | `useBookings({ from?, to?, search?, status?, … })`                                   | `bookings`, a page at a time                                            | `confirm`, `decline`, `promote` and `cancel`                                             |
 | `useEvent(eventId)`                                                                  | `event` and `viewer`                                                    | `book`, `invite`, `update` and `cancel`                                                  |
@@ -382,8 +383,8 @@ function BookCall({ eventTypeId, month }: BookCallProps) {
 
 [Hooks](docs/hooks.md) has the details. `@better-apps/scheduling/client` has the same without React:
 `createSchedulingClient(client)` is a store with `load`, `show` and `write`. `groupByDay` sorts slots into dates in any
-time zone, and [`previewDates`](docs/spec.md#dates-before-its-saved) shows a form which dates a `recurrence` gives
-before it's saved.
+time zone, [`previewDates`](docs/spec.md#dates-before-its-saved) shows a form which dates a `recurrence` gives before
+it's saved, and [`hoursOn`](docs/spec.md#hours-of-a-location) says when a schedule is open on a date.
 
 ## The app's rules
 
@@ -446,7 +447,7 @@ Scheduling sends no emails. It tells the app what happened, with everything an e
 | `attendance.marked`                                           | A host said who came                                                                                                                                  |
 | `event.updated`, `event.rescheduled`, `event.cancelled`       | A host changed the event itself. Bringing one back is an update, with `status` in `changed`. So is another host, with `addedHosts` and `removedHosts` |
 | `series.created`, `series.extended`                           | A series is on the calendar, or more dates of it are                                                                                                  |
-| `series.updated`, `series.rescheduled`, `series.cancelled`    | A host changed the whole series, or from one date on. Each of `people` has the `eventIds` they're in                                                  |
+| `series.updated`, `series.rescheduled`, `series.cancelled`    | A host changed the whole series, or from one date on. `events` has what changed on each date, and each of `people` the `eventIds` they're in          |
 | `event.reminder`                                              | A reminder is due, from the event type's `reminders`                                                                                                  |
 | `eventType.created`, `eventType.updated`, `eventType.removed` | An event type changed                                                                                                                                 |
 | `schedule.created`, `schedule.updated`, `schedule.removed`    | Someone's hours changed                                                                                                                               |

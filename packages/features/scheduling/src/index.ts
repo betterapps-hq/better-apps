@@ -25,6 +25,7 @@ export type {
   InviteToSeriesInput,
   ListAttendeesInput,
   ListBookingsInput,
+  ListBusyTimesInput,
   ListEventsInput,
   ListEventTypesInput,
   ListSchedulesInput,
@@ -57,6 +58,7 @@ export type {
   BookAnswer,
   BookingAnswer,
   BookingPage,
+  BusyTimePage,
   CreateEventAnswer,
   EventAnswer,
   EventPage,
@@ -78,6 +80,7 @@ export { SchedulingError, type SchedulingErrorCode } from "./errors.js"
 export type { SchedulingEventData, SchedulingEvents } from "./events.js"
 export { scheduling, type SchedulingFeature } from "./feature.js"
 export { groupByDay, type SlotDay } from "./groupByDay.js"
+export { hoursOn, type HoursOnDate } from "./hoursOn.js"
 export { defaultLimits, type SchedulingLimits } from "./limits.js"
 export type {
   BeforeHooks,
@@ -115,10 +118,12 @@ export type {
   ProposedTime,
   Reminder,
   Resource,
+  ResourceBusyTime,
   Schedule,
   ScheduledEvent,
   SharedSettings,
   Slot,
+  TakenReason,
   Viewer,
   Waitlist,
   WeeklyHours

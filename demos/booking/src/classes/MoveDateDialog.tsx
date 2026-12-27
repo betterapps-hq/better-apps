@@ -16,9 +16,9 @@ import { formatLongDate, inZone, isoDate, midnightOf, momentAt } from "../lib/da
 import type { CalendarEvent, useEvent } from "../lib/scheduling"
 import { warnOverlaps } from "../lib/warnOverlaps"
 import { NotFree } from "../locations/NotFree"
-import { inTheWay } from "../locations/roomUse"
+import { busyIn, inTheWay } from "../locations/roomUse"
 import { useLocations } from "../locations/useLocations"
-import { useRoomEvents } from "../locations/useRoomEvents"
+import { useBusyRooms } from "../locations/useRoomsOn"
 import { startChoices } from "../times/timeChoices"
 
 interface MoveDateDialogProps {
@@ -41,20 +41,18 @@ export function MoveDateDialog({ event, update, writeError, onClose }: MoveDateD
         announce(`Moved to ${formatLongDate(moved.event.startTime, timeZone)}`)
         warnOverlaps(moved.overlaps, timeZone)
         onClose()
-      } else {
-        await inRoom.refresh()
       }
     }
   })
   const { day, time } = useStore(form.store, ({ values }) => values)
-  const inRoom = useRoomEvents(room ? [room] : [], {
+  const inRoom = useBusyRooms(room ? [room] : [], {
     from: midnightOf(day, timeZone),
     to: midnightOf(day, timeZone, 2)
   })
   const newStart = momentAt(day, time, timeZone)
   const newEnd = addMilliseconds(newStart, Date.parse(event.endTime) - Date.parse(startTime))
-  const others = inRoom.events.filter(({ id }) => id !== event.id)
-  const reason = room ? inTheWay(room, others, { start: newStart, end: newEnd }) : null
+  const others = inRoom.busyTimes.filter(({ eventId }) => eventId !== event.id)
+  const reason = room ? inTheWay(room, busyIn(room, others), { start: newStart, end: newEnd }) : null
 
   return (
     <Dialog open onOpenChange={(isOpen) => !isOpen && onClose()}>

@@ -330,7 +330,7 @@ async function tryOut(seed: number) {
       }
       const answerBy = answerByOf(eventType, start)
       const uses = other ?? eventType.rooms ?? []
-      compare(`${about}: what it uses`, event!.resourceIds, uses)
+      compare(`${about}: what it uses`, (await api.getEvent({ eventId: event!.id })).event.resourceIds, uses)
       const by = new Map(hosts.map((userId) => [userId, now]))
       const made = { eventType, hosts: by, bookedBy, start, answerBy, rooms: uses }
       model.events.push(made)

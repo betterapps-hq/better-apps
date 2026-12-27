@@ -132,6 +132,26 @@ describe("the room of a new class", () => {
     expect((await made()).rooms.map(([, room]) => room)).toEqual([hall, hall, hall])
   })
 
+  it("saves nothing when someone just took one of them, and shows what’s free now", async () => {
+    const { studio, made, drumRoom } = await openForm("4")
+    await choose("Hall")
+    await press("Use the Drum room on those 2")
+    expect(await screen.findByText("Every date has a room")).toBeTruthy()
+    const drums = { title: "Drum circle", startTime: "2027-01-19T17:00", durationMinutes: 60, resourceIds: [drumRoom] }
+    await studio.addClass({ ...drums, recurrence: "FREQ=WEEKLY;BYDAY=TU;COUNT=1" }, "omar")
+
+    await press("Create class")
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "A room you picked isn’t free anymore, so nothing was saved."
+    )
+    const { events } = await studio.scheduling.listEvents({ orgId: studio.orgId, limit: 100 }, studio.as("ada"))
+    expect(events.filter(({ title }) => title === "Ukulele club")).toEqual([])
+
+    expect(await screen.findByText("The Hall isn’t free on Tue, Jan 19")).toBeTruthy()
+    await press("Skip it")
+    expect((await made()).rooms.map(([date]) => date)).toEqual(["01-12", "01-26"])
+  })
+
   it("is known by the room that most of its dates are in, also when another one was picked first", async () => {
     // The Hall is taken on the third Tuesday too.
     const { studio, made, hall, studioRoom } = await openForm("10", async (rooms) => {
@@ -206,6 +226,21 @@ describe("the room of a class", () => {
   })
 })
 
+describe("the room of a class that only people with a place are told", () => {
+  it("isn’t in a colleague’s list of dates, and is in its host’s", async () => {
+    const { studio, hall } = await withRooms()
+    const { seriesId } = await studio.addClass({ resourceIds: [hall] })
+    const titles = () => screen.getAllByRole("columnheader").map(({ textContent }) => textContent)
+    await openPage(studio, `/classes/${seriesId}`, "omar")
+    await screen.findByRole("heading", { name: "Tuesday, January 12" })
+    expect(titles()).not.toContain("Room")
+    expect(screen.queryByText("No room yet")).toBeNull()
+
+    await openPage(studio, `/classes/${seriesId}`, "grace")
+    await waitFor(() => expect(titles()).toContain("Room"))
+  })
+})
+
 describe("the room of one date", () => {
   async function openDate(who: UserId = "grace") {
     const rooms = await withRooms()
@@ -244,7 +279,22 @@ describe("the room of one date", () => {
     expect(second?.join(" ")).toContain("Hall The Annex")
   })
 
-  it("warns when the other room isn’t free then, and says so when someone was faster", async () => {
+  it("stays as it was when someone just took the other room, and then warns about that", async () => {
+    const { studio, seriesId, hall, studioRoom } = await openDate()
+    await press("Change room")
+    await choose("Studio")
+    const other = { title: "Rehearsal", startTime: "2027-01-12T19:00", resourceIds: [studioRoom] }
+    await studio.addClass({ ...other, recurrence: "FREQ=WEEKLY;BYDAY=TU;COUNT=1" }, "omar")
+    await press("Change to the Studio")
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "A room you picked isn’t free anymore, so nothing was saved."
+    )
+    expect(await screen.findByText("Rehearsal, 7:00 to 8:30 PM. Both would be in it.")).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Change to the Studio anyway" })).toBeTruthy()
+    expect((await roomsOf(studio, seriesId))[0]?.[1]).toBe(hall)
+  })
+
+  it("warns when the other room isn’t free then, and stays open when that isn’t saved", async () => {
     const { studio, seriesId, studioRoom } = await openDate()
     await studio.addClass(
       {

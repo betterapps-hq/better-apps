@@ -25,6 +25,9 @@
       "name": "Availability"
     },
     {
+      "name": "Busy times"
+    },
+    {
       "name": "Events"
     },
     {
@@ -71,6 +74,20 @@
             "description": "`true` lists the archived ones, in place of the others.",
             "schema": {
               "type": "boolean"
+            }
+          },
+          {
+            "name": "resourceId",
+            "in": "query",
+            "description": "Only those that use this resource, such as a room, or one of these.",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 255
+              },
+              "maxItems": 100
             }
           },
           {
@@ -1407,6 +1424,100 @@
         }
       }
     },
+    "/api/apps/scheduling/busy-times": {
+      "get": {
+        "operationId": "listBusyTimes",
+        "tags": [
+          "Busy times"
+        ],
+        "summary": "Lists when some rooms or other resources are taken or closed, by when that starts, such as to show each room's day. A request that waits for an answer takes them too. It's for the members of their organization. An event that the caller can't see has no `eventId` and no `title`.",
+        "parameters": [
+          {
+            "name": "resourceIds",
+            "in": "query",
+            "description": "The resources, up to 100.",
+            "required": true,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 255
+              },
+              "minItems": 1,
+              "maxItems": 100
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "The start of the time to look in.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "The end of the time to look in. A long time comes in pages.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "The `cursor` of the page before.",
+            "schema": {
+              "type": "string",
+              "maxLength": 500
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What was asked for.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BusyTimePage"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidInput"
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`: The caller isn't signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN`: They aren't a member of an organization.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/UnexpectedError"
+          }
+        }
+      }
+    },
     "/api/apps/scheduling/events": {
       "get": {
         "operationId": "listEvents",
@@ -1953,6 +2064,35 @@
                       "type": "string"
                     }
                   },
+                  "resourcesByDate": {
+                    "description": "Other resources on some of its dates, such as another room on the day that the usual one is taken. They're saved together with the series, and stay when the `resourceIds` of the series change.",
+                    "maxItems": 365,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "date": {
+                          "description": "The day of the date, such as `2027-03-02`.",
+                          "type": "string"
+                        },
+                        "resourceIds": {
+                          "description": "What it uses then. Empty for nothing.",
+                          "maxItems": 10,
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 255
+                          }
+                        }
+                      },
+                      "required": [
+                        "date",
+                        "resourceIds"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
                   "bookedAsWhole": {
                     "description": "Whether people sign up for all of its dates at once. By the date, unless it's given.",
                     "type": "boolean"
@@ -2009,7 +2149,7 @@
             }
           },
           "409": {
-            "description": "`TAKEN`: Another event has a resource then, or it's closed. In `issues`, each `path` has the start of the date and the resource's id. `allowConflicts` makes it anyway.\n\n`CLOSED`: The time has passed.\n\n`CONFLICT`: Too many people are changing the same thing at once. Try again.",
+            "description": "`TAKEN`: Another event has a resource then, or it's closed. In `issues`, each `path` has the start of the date and the resource's id, and `reason` is `taken` or `closed`. `allowConflicts` makes it anyway.\n\n`CLOSED`: The time has passed.\n\n`CONFLICT`: Too many people are changing the same thing at once. Try again.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2434,7 +2574,7 @@
             }
           },
           "409": {
-            "description": "`TAKEN`: Another event has a resource then, or it's closed. In `issues`, each `path` has the event's id and the resource's. `allowConflicts` changes it anyway.\n\n`CLOSED`: It has started, or the new time has passed.\n\n`CONFLICT`: It was cancelled, nobody has a place in it any more, or too many people are changing it at once.",
+            "description": "`TAKEN`: Another event has a resource then, or it's closed. In `issues`, each `path` has the event's id and the resource's, and `reason` is `taken` or `closed`. `allowConflicts` changes it anyway.\n\n`CLOSED`: It has started, or the new time has passed.\n\n`CONFLICT`: It was cancelled, nobody has a place in it any more, or too many people are changing it at once.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3644,6 +3784,35 @@
                     "minLength": 1,
                     "maxLength": 1000
                   },
+                  "resourcesByDate": {
+                    "description": "Other resources on some of its dates, by their days once this change is made. A date that was moved alone goes by the day of its `originalStartTime`. They stay when the `resourceIds` of the series change later.",
+                    "maxItems": 365,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "date": {
+                          "description": "The day of the date, such as `2027-03-02`.",
+                          "type": "string"
+                        },
+                        "resourceIds": {
+                          "description": "What it uses then. Empty for nothing.",
+                          "maxItems": 10,
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 255
+                          }
+                        }
+                      },
+                      "required": [
+                        "date",
+                        "resourceIds"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
                   "reason": {
                     "description": "Why, for the people in it to read.",
                     "type": "string",
@@ -3699,7 +3868,7 @@
             }
           },
           "409": {
-            "description": "`TAKEN`: Another event has a resource then, or it's closed. In `issues`, each `path` has the id of the date, or the start of a new one, and the resource's id. `allowConflicts` changes it anyway.\n\n`CLOSED`: Every date has started, the date to start from has, or the new time has passed.\n\n`CONFLICT`: The dates ahead all have times of their own, or too many people are changing it at once.",
+            "description": "`TAKEN`: Another event has a resource then, or it's closed. In `issues`, each `path` has the id of the date, or the start of a new one, and the resource's id, and `reason` is `taken` or `closed`. `allowConflicts` changes it anyway.\n\n`CLOSED`: Every date has started, the date to start from has, or the new time has passed.\n\n`CONFLICT`: The dates ahead all have times of their own, or too many people are changing it at once.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4880,7 +5049,7 @@
             }
           },
           "409": {
-            "description": "`TAKEN`: The time was just taken, or a host, a resource or someone who comes along isn't free then.\n\n`FULL`: Every place is taken, or the waitlist is full too.\n\n`CLOSED`: Booking isn't open now, it has started, its waitlist has closed, or the series has no dates left. One that's booked by the date and was cancelled has none left either.\n\n`CONFLICT`: It was cancelled or moved, it's a date of a series that's booked as a whole, the `eventId` is of a time that's for one booking, whoever it's for has a place already and `attendeeIds` names someone who doesn't, the `Idempotency-Key` belongs to another booking, or too many people are booking it at once. Use `invite` to add people to an event that's there.",
+            "description": "`TAKEN`: The time was just taken, or a host, a resource or someone who comes along isn't free then. Only a host or manager is told which resource: `issues` then has its id in the `path`, and a `reason` of `taken` or `closed`.\n\n`FULL`: Every place is taken, or the waitlist is full too.\n\n`CLOSED`: Booking isn't open now, it has started, its waitlist has closed, or the series has no dates left. One that's booked by the date and was cancelled has none left either.\n\n`CONFLICT`: It was cancelled or moved, it's a date of a series that's booked as a whole, the `eventId` is of a time that's for one booking, whoever it's for has a place already and `attendeeIds` names someone who doesn't, the `Idempotency-Key` belongs to another booking, or too many people are booking it at once. Use `invite` to add people to an event that's there.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5305,7 +5474,7 @@
             }
           },
           "409": {
-            "description": "`TAKEN`: The time was just taken, or a host or a resource isn't free then. When it's a resource, the `path` in `issues` has the id of the date, or its new start, and the resource's id.\n\n`FULL`: Every place at the new time is taken.\n\n`CLOSED`: It has started, the new time has passed or isn't open, or it's too late to move.\n\n`CONFLICT`: It was cancelled or declined, it's still on the waitlist, it's a single event that a host made, its series is booked as a whole, the other date isn't of the same series or was moved since it was shown, they have a place at the new time already, or too many people are changing it at once.",
+            "description": "`TAKEN`: The time was just taken, or a host or a resource isn't free then. A host or manager is told which resource: its id is in the `path` in `issues`, after the id of the date or its new start, and `reason` is `taken` or `closed`.\n\n`FULL`: Every place at the new time is taken.\n\n`CLOSED`: It has started, the new time has passed or isn't open, or it's too late to move.\n\n`CONFLICT`: It was cancelled or declined, it's still on the waitlist, it's a single event that a host made, its series is booked as a whole, the other date isn't of the same series or was moved since it was shown, they have a place at the new time already, or too many people are changing it at once.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5443,7 +5612,7 @@
             }
           },
           "409": {
-            "description": "`TAKEN`: The time it proposes isn't free. When it's a resource, the `path` in `issues` has the id of the date and the resource's id.\n\n`CLOSED`: It has started.\n\n`CONFLICT`: It was cancelled, a host made it, it has a `capacity`, they were invited to it, a `no` has freed the time already, or too many people are changing it at once.",
+            "description": "`TAKEN`: The time it proposes isn't free. When it's a resource, the `path` in `issues` has the id of the date and the resource's id, and `reason` is `taken` or `closed`.\n\n`CLOSED`: It has started.\n\n`CONFLICT`: It was cancelled, a host made it, it has a `capacity`, they were invited to it, a `no` has freed the time already, or too many people are changing it at once.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6144,14 +6313,17 @@
         "tags": [
           "Schedules"
         ],
-        "summary": "Lists someone's schedules, the default one first: the caller's own, unless it names someone else.",
+        "summary": "Lists someone's schedules, the default one first: the caller's own, unless it names someone else. With a `userId` of `null` it lists when each location of the organization is open.",
         "parameters": [
           {
             "name": "userId",
             "in": "query",
-            "description": "Whose to list. The caller's own, unless it's given.",
+            "description": "Whose to list: the caller's own, unless it's given, and with `null` those of an organization's locations.\n\n`null` is sent as an empty value.",
             "schema": {
-              "type": "string",
+              "type": [
+                "string",
+                "null"
+              ],
               "minLength": 1,
               "maxLength": 255
             }
@@ -6182,7 +6354,7 @@
             }
           },
           "403": {
-            "description": "`FORBIDDEN`: They can't see this person's hours.",
+            "description": "`FORBIDDEN`: They can't see these hours.",
             "content": {
               "application/json": {
                 "schema": {
@@ -7774,7 +7946,7 @@
             "items": {
               "type": "string"
             },
-            "description": "What it uses, such as a room."
+            "description": "What it uses, such as a room. Empty for anyone who isn't told the `location`."
           },
           "coming": {
             "type": "number",
@@ -8037,6 +8209,29 @@
           "waitlisted"
         ]
       },
+      "BusyTimePage": {
+        "type": "object",
+        "properties": {
+          "busyTimes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ResourceBusyTime"
+            },
+            "description": "The soonest first."
+          },
+          "cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Asks for the next page, which goes on in time. `null` on the last one."
+          }
+        },
+        "required": [
+          "busyTimes",
+          "cursor"
+        ]
+      },
       "CreateEventAnswer": {
         "allOf": [
           {
@@ -8236,6 +8431,10 @@
                           "integer"
                         ]
                       }
+                    },
+                    "reason": {
+                      "type": "string",
+                      "description": "The kind of problem, for code to act on, where the call's errors name them."
                     }
                   },
                   "required": [
@@ -8481,7 +8680,7 @@
             "items": {
               "type": "string"
             },
-            "description": "What those dates use, such as a room. Each date has its own too."
+            "description": "What those dates use, such as a room. Each date has its own too. Empty without the `location`, as on a date."
           },
           "bookedAsWhole": {
             "type": "boolean",
@@ -8706,7 +8905,7 @@
             "items": {
               "type": "string"
             },
-            "description": "What each event that's booked from it uses, such as a room."
+            "description": "What each event that's booked from it uses, such as a room. Empty for anyone who isn't told the `location`."
           },
           "durationMinutes": {
             "type": "number",
@@ -9184,6 +9383,52 @@
           }
         ]
       },
+      "ResourceBusyTime": {
+        "description": "When a resource can't be used, and why.",
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "description": "The resource that's taken or closed."
+          },
+          "startTime": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it starts. An event can start before the time that was asked about, and a closed time starts there."
+          },
+          "endTime": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it ends. An event can end after the time that was asked about, and a closed time ends there."
+          },
+          "reason": {
+            "$ref": "#/components/schemas/TakenReason",
+            "description": "`taken` when an event uses it, and `closed` outside its hours."
+          },
+          "eventId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The event that uses it. `null` when it's closed, and when the caller can't see it or know where it is."
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What that event is called. `null` when there's no `eventId`."
+          }
+        },
+        "required": [
+          "resourceId",
+          "startTime",
+          "endTime",
+          "reason",
+          "eventId",
+          "title"
+        ]
+      },
       "Schedule": {
         "description": "The hours a person can be booked, or when a location is open.",
         "type": "object",
@@ -9444,7 +9689,7 @@
             "items": {
               "type": "string"
             },
-            "description": "What it uses, such as a room."
+            "description": "What it uses, such as a room. Empty for anyone who isn't told the `location`."
           },
           "coming": {
             "type": "number",
@@ -9745,6 +9990,14 @@
           "endTime",
           "eventTypeId",
           "seatsLeft"
+        ]
+      },
+      "TakenReason": {
+        "description": "Why a resource can't be used at a time: something else has it then, or it's closed.",
+        "type": "string",
+        "enum": [
+          "closed",
+          "taken"
         ]
       },
       "UpdateBookingAnswer": {

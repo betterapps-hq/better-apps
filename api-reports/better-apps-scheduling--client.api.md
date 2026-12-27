@@ -44,6 +44,17 @@ export function groupByDay<Slot extends {
     timeZone: string;
 }): SlotDay<Slot>[];
 
+// Warning: (ae-forgotten-export) The symbol "Schedule" needs to be exported by the entry point client.d.ts
+//
+// @public
+export function hoursOn(input: Pick<Schedule, "hours" | "overrides">, date: string): HoursOnDate;
+
+// @public (undocumented)
+export type HoursOnDate = {
+    hours: readonly (readonly [from: string, to: string])[];
+    note: string | null;
+};
+
 // Warning: (ae-forgotten-export) The symbol "CallName" needs to be exported by the entry point client.d.ts
 // Warning: (ae-forgotten-export) The symbol "ApiOf" needs to be exported by the entry point client.d.ts
 //
@@ -86,7 +97,7 @@ export type Read<Answer = unknown> = {
 };
 
 // @public
-export type ReadInput<App, Name extends ReadName> = Name extends PagedName ? Omit<NonNullable<InputOf<App, Name>>, "cursor"> : NonNullable<InputOf<App, Name>>;
+export type ReadInput<App, Name extends ReadName> = Name extends PagedName | "listBusyTimes" ? Omit<NonNullable<InputOf<App, Name>>, "cursor"> : NonNullable<InputOf<App, Name>>;
 
 // @public
 export function readKey(name: ReadName, input: object): string;

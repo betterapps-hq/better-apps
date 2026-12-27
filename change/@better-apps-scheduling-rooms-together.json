@@ -1,0 +1,7 @@
+{
+  "type": "minor",
+  "comment": "Lists when rooms are taken or closed, gives some dates of a series another room in one call, says what changed on each date, and hides which room it is along with a hidden location",
+  "packageName": "@better-apps/scheduling",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}

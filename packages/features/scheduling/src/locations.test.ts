@@ -15,7 +15,7 @@ import {
   weekdays,
   type TestApp
 } from "../test/app.js"
-import type { CreateScheduleInput } from "./callInputs.js"
+import type { CreateScheduleInput, ListSchedulesInput } from "./callInputs.js"
 import type { WeeklyHours } from "./records.js"
 
 stopTheClock()
@@ -122,6 +122,43 @@ describe("the hours of a location", () => {
     expect(await refusal(ruled.api.getSchedule(about, ruled.as("gus")))).toBe("NOT_FOUND")
     expect(await refusal(ruled.api.deleteSchedule(about, ruled.as("gus")))).toBe("NOT_FOUND")
     expect(asked).toHaveLength(3)
+  })
+
+  it("are listed at once, for the organization someone is in", async () => {
+    const test = setup({
+      canViewSchedules: ({ actor, userId }) => userId === null || userId === actor.userId,
+      canManageSchedules: ({ actor }) => actor.roles.includes("admin")
+    })
+    const north = await openLocation(test)
+    const south = await openLocation(test, { name: "South Club" })
+    await openLocation(test, { name: "Their Club", orgId: "globex" })
+    await openLocation(test, { name: "Nobody's Club", orgId: null })
+    await giveHours(test, ["maya"], weekdays)
+    const list = async (input: ListSchedulesInput, as?: object) => {
+      const { schedules, canManage } = await test.api.listSchedules(input, as)
+      // The clock stands still, so they were all made at once and come in any order.
+      return { names: schedules.map(({ name }) => name).sort(), canManage }
+    }
+    const { schedules } = await test.api.listSchedules({ userId: null }, test.as("theo"))
+    expect(schedules.map(({ id }) => id).sort()).toEqual([north, south].sort())
+    expect(await list({ userId: null }, test.as("theo"))).toEqual({
+      names: ["North Club", "South Club"],
+      canManage: false
+    })
+    expect(await list({ userId: null }, test.as("ada"))).toMatchObject({ canManage: true })
+    expect(await list({ userId: null }, test.as("gus"))).toMatchObject({ names: ["Their Club"] })
+    // The app's own server says which organization, or gets those of none.
+    expect(await list({ userId: null, orgId: "acme" })).toEqual({
+      names: ["North Club", "South Club"],
+      canManage: true
+    })
+    expect(await list({ userId: null })).toMatchObject({ names: ["Nobody's Club"] })
+    expect(await refusal(test.api.listSchedules({ userId: null, orgId: "acme" }, test.as("ada")))).toBe("INVALID_INPUT")
+    expect(await refusal(test.api.listSchedules({ userId: "maya", orgId: "acme" } as never))).toBe("INVALID_INPUT")
+    expect(await refusal(test.api.listSchedules({}))).toBe("INVALID_INPUT")
+    expect(await refusal(test.api.listSchedules({ userId: null }, guest))).toBe("UNAUTHENTICATED")
+    const usual = setup()
+    expect(await refusal(usual.api.listSchedules({ userId: null }, usual.as("ada")))).toBe("FORBIDDEN")
   })
 
   it("say who may name the organization, and leave out what's about a person", async () => {

@@ -6,9 +6,27 @@ import { forbid, notFound, refuseInput, SchedulingError } from "./errors.js"
 import type { Parsed } from "./inputs.js"
 import { makeChange } from "./makeChange.js"
 import type { Schedule } from "./records.js"
-import { aboutSchedule, canManageSchedule, runHook, scheduleStanding } from "./rules.js"
+import {
+  aboutSchedule,
+  canManageSchedule,
+  refuseOrgOfOthers,
+  runHook,
+  scheduleStanding,
+  type AboutSchedule
+} from "./rules.js"
 import { eventTypeModel, resourceModel, scheduleModel, type ScheduleRow } from "./schema.js"
 import { toSchedule } from "./views.js"
+
+/** Whose hours a call is about: the caller's own unless it says so, and an organization's locations' with `null`. */
+function whoseHours(engine: Engine, asked: Pick<Parsed<"listSchedules">, "userId" | "orgId">): AboutSchedule {
+  refuseOrgOfOthers(engine, asked)
+  const nameOwner = () =>
+    engine.trusted
+      ? refuseInput("Name whose hours they are, or `null` for a location's.", ["userId"])
+      : requireActor(engine).userId
+  const userId = asked.userId === undefined ? nameOwner() : asked.userId
+  return aboutSchedule({ userId, orgId: asked.orgId ?? orgOf(engine.actor), id: null })
+}
 
 export async function listSchedules(
   config: Config,
@@ -16,16 +34,18 @@ export async function listSchedules(
   input: Parsed<"listSchedules">
 ): Promise<{ schedules: Schedule[]; canManage: boolean }> {
   const engine = engineOf(config, context)
-  const userId =
-    input.userId ?? (engine.trusted ? refuseInput("Name whose they are.", ["userId"]) : requireActor(engine).userId)
-  const { canView, canManage } = await scheduleStanding(engine, { userId, orgId: null, id: null })
+  const whose = whoseHours(engine, input)
+  const { canView, canManage } = await scheduleStanding(engine, whose)
   if (!canView) {
     requireActor(engine)
-    forbid("You can't see this person's hours.")
+    forbid("You can't see these hours.")
   }
   const rows = await engine.db.findMany<ScheduleRow>({
     model: scheduleModel,
-    where: [{ field: "userId", value: userId }],
+    where: [
+      { field: "userId", value: whose.userId },
+      ...(whose.userId === null ? [{ field: "orgId", value: whose.orgId }] : [])
+    ],
     sortBy: [
       { field: "createdAt", direction: "asc" },
       { field: "id", direction: "asc" }
@@ -81,19 +101,12 @@ export async function createSchedule(
   asked: Parsed<"createSchedule">
 ): Promise<{ schedule: Schedule }> {
   const engine = engineOf(config, context)
-  if (!engine.trusted && asked.orgId !== undefined) {
-    refuseInput("Only the app's server can say which organization it's for.", ["orgId"])
-  }
-  const nameOwner = () =>
-    engine.trusted
-      ? refuseInput("Name whose it is, or `null` for a location's.", ["userId"])
-      : requireActor(engine).userId
-  const owner = asked.userId === undefined ? nameOwner() : asked.userId
-  const orgId = asked.orgId ?? orgOf(engine.actor)
-  if (!(await canManageSchedule(engine, aboutSchedule({ userId: owner, orgId, id: null })))) {
+  const whose = whoseHours(engine, asked)
+  if (!(await canManageSchedule(engine, whose))) {
     requireActor(engine)
     forbid("You can't change these hours.")
   }
+  const { userId: owner } = whose
   const input = await runHook(engine, "createSchedule", { ...asked, userId: owner }, config.inputs.createSchedule)
   const userId = input.userId === undefined ? owner : input.userId
   if (userId === null) {

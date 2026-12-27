@@ -1,13 +1,17 @@
-import { format } from "date-fns"
 // What a building's rooms have today, for its page and the list of locations.
-import { placeEvents, type PlacedEvent } from "../calendar/weekLayout"
+import { hoursOn } from "@better-apps/scheduling/client"
+import { format } from "date-fns"
+import type { TimeRange } from "../availability/moreHours"
+import { placeEvents, type Placed } from "../calendar/weekLayout"
 import { inZone, isoDate } from "../lib/dates"
-import type { CalendarEvent } from "../lib/scheduling"
+import type { BusyTime } from "../lib/scheduling"
 import { formatShortClock, minutesOf, timeAt } from "../times/clock"
-import { hoursOn, type OpeningHours } from "./openingHours"
+import type { OpeningHours } from "./openingHours"
+import { nameOf, takenIn } from "./roomUse"
 
 export interface RoomDay {
-  uses: PlacedEvent[]
+  /** When something is in it. */
+  taken: Placed<BusyTime>[]
   isFree: boolean
   /** What it's like now, such as "Free until 3 PM" or "Guitar lesson until 3:15 PM". */
   now: string
@@ -21,18 +25,17 @@ const formatHour = (hour: number) => formatShortClock(timeAt(Math.round(hour * 6
 const hourAt = (time: string) => minutesOf(time) / 60
 
 function describe(
-  uses: readonly PlacedEvent[],
-  open: ReturnType<typeof hoursOn>,
+  taken: readonly Placed<BusyTime>[],
+  open: readonly TimeRange[],
   time: number,
   timeZone: string
-): Omit<RoomDay, "uses"> {
-  const ahead = uses.filter(({ start }) => start > time)
+): Omit<RoomDay, "taken"> {
+  const ahead = taken.filter(({ start }) => start > time)
   const more = ahead.length ? `${ahead.length} more today` : null
-  const current = uses.find(({ start, end }) => start <= time && time < end)
+  const current = taken.find(({ start, end }) => start <= time && time < end)
   if (current) {
-    const { title, endTime } = current.event
-    const end = formatShortClock(format(inZone(endTime, timeZone), "HH:mm"))
-    return { isFree: false, now: `${title} until ${end}`, next: more ?? "Free after that" }
+    const end = formatShortClock(format(inZone(current.event.endTime, timeZone), "HH:mm"))
+    return { isFree: false, now: `${nameOf(current.event)} until ${end}`, next: more ?? "Free after that" }
   }
   const hours = open.find(([, to]) => hourAt(to) > time)
   if (!hours) {
@@ -62,26 +65,22 @@ export interface PlaceDay {
   rooms: RoomDay[]
 }
 
-/** How a building's rooms are used today. The events are the soonest first, and can have other days and rooms too. */
+/** How a building's rooms are used today. The times are the soonest first, and can be of other days and rooms too. */
 export function placeDay(
   { schedule, rooms }: { schedule: OpeningHours; rooms: readonly { id: string }[] },
-  events: readonly CalendarEvent[],
+  busyTimes: readonly BusyTime[],
   now: Date
 ): PlaceDay {
   const { timeZone } = schedule
   const local = inZone(now, timeZone)
   const today = isoDate(local)
   const time = local.getHours() + local.getMinutes() / 60
-  const open = hoursOn(schedule, today)
-  const days = rooms.map(({ id }) => {
-    const uses = placeEvents(
-      events.filter(({ resourceIds }) => resourceIds.includes(id)),
-      today,
-      timeZone
-    )
-    return { uses, ...describe(uses, open, time, timeZone) }
+  const { hours: open } = hoursOn(schedule, today)
+  const days = rooms.map((room) => {
+    const taken = placeEvents(takenIn(room, busyTimes), today, timeZone)
+    return { taken, ...describe(taken, open, time, timeZone) }
   })
-  const all = days.flatMap(({ uses }) => uses)
+  const all = days.flatMap(({ taken }) => taken)
   const starts = [...open.map(([from]) => hourAt(from)), ...all.map(({ start }) => start)]
   const ends = [...open.map(([, to]) => hourAt(to)), ...all.map(({ end }) => end)]
   return {

@@ -120,7 +120,7 @@ export type BetterAppsApi<Features extends readonly BetterAppsFeature[]> = {
 export class BetterAppsError extends Error {
     constructor(code: ErrorCode, message?: string, options?: {
         status?: number | undefined;
-        issues?: readonly StandardSchemaIssue[] | undefined;
+        issues?: readonly (StandardSchemaIssue & Pick<InputIssue, "reason">)[] | undefined;
         retryAfter?: number | undefined;
         cause?: unknown;
     });
@@ -519,6 +519,7 @@ export interface InputIssue {
     message: string;
     // (undocumented)
     path?: (string | number)[] | undefined;
+    reason?: string | undefined;
 }
 
 // @public
@@ -559,7 +560,7 @@ export interface LocalUser {
 export function lookupProfiles(identity: Identity, userIds: Iterable<string>): Promise<Record<string, UserProfile>>;
 
 // @public
-export type QueryKind = "boolean" | "number" | "list" | "json";
+export type QueryKind = "boolean" | "number" | "list" | "nullable" | "json";
 
 // @public
 export interface RelatedWhere {

@@ -74,6 +74,17 @@ describe("the locations", () => {
     expect(router.state.location.search).toEqual({ date: dateId })
   })
 
+  it("tell a colleague when a room is taken, and not by what when that keeps its place from them", async () => {
+    const { studio, locationId } = await withDay()
+    await openPage(studio, `/locations/${locationId}`, "omar")
+    const heading = await screen.findByRole("heading", { name: "Still to come today" })
+    const toCome = within(heading.closest("section")!)
+    expect(toCome.getAllByRole("listitem").map(wordsIn)).toEqual([
+      expect.stringMatching(/^10:00 to 10:45 AMDrum roomSam OkaforDrum lesson/),
+      "6:00 to 7:30 PMHallTaken"
+    ])
+  })
+
   it("list the days that are different, next to the usual week", async () => {
     const { studio, locationId } = await withDay()
     const { locations } = await studio.app.api.locations.list({ orgId: studio.orgId }, studio.as("ada"))

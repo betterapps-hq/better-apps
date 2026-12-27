@@ -25,7 +25,7 @@ export async function setSeriesResources(
   resourceIds: readonly string[]
 ): Promise<void> {
   const { series, resourceIds: before } = loaded
-  await requireResources(draft.engine, resourceIds, series.orgId, draft.resources)
+  await requireResources(draft.engine, resourceIds, series.orgId, { known: draft.resources })
   loaded.resourceIds = [...resourceIds]
   changeLinks(draft, "series", series.id, { before, after: resourceIds })
   for (const id of notIn(resourceIds, before)) {

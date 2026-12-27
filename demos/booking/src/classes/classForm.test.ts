@@ -8,6 +8,9 @@ stopTheClock()
 
 const day = (month: number, date: number) => new Date(2027, month - 1, date)
 
+/** The rooms of a class that isn't in one. */
+const noRooms = { picked: null, dates: [] }
+
 /** A new class's form, for Tuesdays and Thursdays. */
 const filledIn = () => ({
   ...valuesOf(null, "grace"),
@@ -35,7 +38,7 @@ describe("a new class’s form", () => {
     const { scheduling, as, orgId } = await openStudio()
     const values = filledIn()
     const { seriesId } = await scheduling.createEvent(
-      { ...settingsOf(values), ...datesOf(values), timeZone, bookedAsWhole: false, isPublic: true },
+      { ...settingsOf(values, noRooms), ...datesOf(values), timeZone, bookedAsWhole: false, isPublic: true },
       as("grace")
     )
     const { events } = await scheduling.listEvents({ orgId, seriesId: seriesId!, limit: 100 })
@@ -51,7 +54,7 @@ describe("a new class’s form", () => {
   it("keeps everything when a class is opened and saved again", async () => {
     const { scheduling, as } = await openStudio()
     const values = { ...filledIn(), question: "Do you have a guitar?", capacity: "12", confirmWithin: 120 }
-    const settings = settingsOf(values)
+    const settings = settingsOf(values, noRooms)
     const { seriesId } = await scheduling.createEvent(
       { ...settings, ...datesOf(values), timeZone, isPublic: true },
       as("grace")
@@ -59,6 +62,6 @@ describe("a new class’s form", () => {
     const { series } = await scheduling.getSeries({ seriesId: seriesId! }, as("grace"))
     // As it gets to the page.
     const opened = (await Response.json(series).json()) as Series
-    expect(settingsOf(valuesOf(opened, "ada"))).toEqual(settings)
+    expect(settingsOf(valuesOf(opened, "ada"), noRooms)).toEqual(settings)
   })
 })

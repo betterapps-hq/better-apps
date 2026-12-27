@@ -24,8 +24,8 @@ once.
 | Emails to guests                         | Sent with Void's email, which keeps them in a local inbox in development |
 
 Open times, seats, turns, waitlists and who can change what all come from the scheduling feature, and the pages show its
-answers. So does whether something can be saved in a room. While a host still picks one, the app compares the room's
-hours and events with the dates itself, to show what's in the way. The app adds four things of its own to the feature:
+answers. So does when each room is taken or closed. The app only puts that into words, and picks which room to offer. It
+adds four things of its own to the feature:
 
 - which location a room is in, and how many people it fits
 - the last part of each booking page's address, which it makes from the name
@@ -80,13 +80,19 @@ remove them.
 - A class can be in a room that fits its seats. Smaller ones are left out until the host asks to see them.
 - A new class shows on how many of its dates each room is free. Where the picked one isn't, the host puts those dates in
   another room, skips them or keeps the room anyway. The class itself goes by the room that most of its dates are in.
+- **A class and all of its rooms are saved together, or not at all.** When someone just took one of them, the page says
+  so and shows which dates need another. Once a host keeps a room anyway, nothing that was added since stops it either.
 - One date of a class, or one lesson, can move to another room without changing the others.
-- Everyone coming gets an email when the place changes, whether that's another room, an address or a video link.
+- Everyone coming gets an email when the place changes, whether that's another room, an address or a video link. It
+  names their dates that are somewhere else now, in one email also when those are in different rooms.
+- Everyone in the organization sees when each room is taken, and by what. Where a class is, when that isn't public, only
+  its host, owners, admins and the people with a seat see. For others, its room is only "Taken" then.
 - A day can have more than one part, such as before and after lunch, and some dates can have other hours or be closed.
   What's booked by then stays.
 - **A room can't be removed while someone is still expected in it.** The page shows what's in the way, each with a link
   to where it gets another room. A location goes with all its rooms, or not at all.
 - What was in a removed room before stays on the calendar, without a room.
+- An organization can have up to 100 rooms.
 
 The calendar shows a day of all rooms next to the week of all hosts. A location's page shows what its rooms have today,
 its hours and the days it's closed. Without any locations, none of this shows, and event types and classes only have a
@@ -236,7 +242,6 @@ Left out because the features don't have it yet:
 
 - how many bookings each list or link has
 - which host is next
-- another room for some dates of a new class in the same save, so the app changes those dates right after
 - signing up for some of a class's dates at once, and not all of them
 - a booking opened from its email in the list of that browser
 - adding files to a booking from another device than the one that booked it

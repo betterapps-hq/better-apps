@@ -1,6 +1,7 @@
 // Who can see and change events and bookings. A list and a page ask the same way, so they never disagree.
 import type { Where } from "better-apps"
 import { byStaff, type Draft } from "./change.js"
+import type { OneOrMore } from "./data.js"
 import {
   findIn,
   isPresent,
@@ -14,6 +15,7 @@ import {
 } from "./engine.js"
 import { notFound } from "./errors.js"
 import {
+  asList,
   hostedBy,
   inSomeOf,
   isNewBooking,
@@ -31,6 +33,7 @@ import {
   isInWhole,
   isMadeByHost,
   isPartOfIt,
+  loadAround,
   loadBooking,
   loadEvent,
   partOfIt,
@@ -56,7 +59,7 @@ import {
 } from "./notice.js"
 import { pagesOf } from "./pagesOf.js"
 import type { Booking, BookingEvent, EndedBy, Host, ScheduledEvent, Viewer } from "./records.js"
-import { canManage } from "./rules.js"
+import { canManage, couldManage } from "./rules.js"
 import {
   attendeeModel,
   bookingModel,
@@ -232,7 +235,14 @@ type Looking = {
   isNamed?: boolean | undefined
   /** Whether it's only about what has an event type, or only about what hosts made without one. */
   hasEventType?: boolean | undefined
+  /**
+   * Whether it's only about what the caller can know the place of. The database leaves out most of the rest, and what
+   * someone is told of each row has the last word.
+   */
+  isPlaced?: boolean | undefined
 }
+
+const isPublicPlace: Where = { field: "settings", path: "isLocationPublic", value: true }
 
 /**
  * Each way in which the caller can see an event, a series, or someone's place: they host it, they're in it, or the
@@ -244,7 +254,7 @@ type Looking = {
 export async function waysToSee(
   engine: Engine,
   rows: SeenRows,
-  { orgId, isMine = false, isNamed = false, hasEventType }: Looking = {}
+  { orgId, isMine = false, isNamed = false, hasEventType, isPlaced = false }: Looking = {}
 ): Promise<(starts?: readonly Where[], waysIn?: WaysIn) => Where[][]> {
   const { actor, trusted, config } = engine
   const ofPlace = rows === "place" ? [isPlace] : []
@@ -258,14 +268,18 @@ export async function waysToSee(
   // let anything through.
   const isOpen = rows !== "place" && !isMine && hasEventType !== true
   const open = isOpen ? await waysToSeeOpen(engine, rows, org) : { ways: [], isAll: true }
+  // Whoever can't be a manager only knows where their own are, and the public ones. Someone's bookings are few.
+  const isToldLess = isPlaced && rows !== "place" && !couldManage(engine, org)
+  const told = isToldLess ? [isPublicPlace] : []
+  const openWays = open.ways.map((where) => [...where, ...told])
   if (!actor) {
-    return (starts = []) => open.ways.map((where) => startingAt(rows, where, starts))
+    return (starts = []) => openWays.map((where) => startingAt(rows, where, starts))
   }
   const isMember = (await membersAmong(engine, [actor.userId], org)).has(actor.userId)
   const isBooked = rows === "place" || hasEventType !== false
   const rule = isBooked && !isMine && org === orgOf(actor) ? config.options.canViewBooking : undefined
   const seen = rule ? await rule({ actor, orgId: org || null }) : false
-  const seesAll = !isMine && (seen === true || !isBooked) && open.isAll
+  const seesAll = !isMine && !isToldLess && (seen === true || !isBooked) && open.isAll
   // Without an organization to look in, it's about their own places in any.
   const own = seesAll && orgId !== undefined ? [] : await ownPlaces(engine, orgId, isMember)
   const hosted = isMember && !seesAll ? hostedRows(actor.userId, rows, { orgId: org, isMine }) : []
@@ -278,10 +292,11 @@ export async function waysToSee(
         ...ofPlace,
         ...(rows === "place" ? [] : [{ field: "eventTypeId", operator: "ne" as const, value: null }]),
         ...where,
+        ...told,
         ...way
       ])
     ),
-    ...open.ways
+    ...openWays
   ]
   return (starts = [], waysIn) => waysWith(starts, waysIn).map((where) => startingAt(rows, where, starts))
 }
@@ -399,15 +414,31 @@ function showEndedBy(
   return endedBy && isHidden ? { ...endedBy, userId: null, name: null } : endedBy
 }
 
-type Shown = Pick<ScheduledEvent, "hosts" | "location" | "isLocationPublic" | "endedBy" | "hideHostEmail">
+/** Where something is: the place as text, and what it uses, such as a room. */
+type Placement = Pick<ScheduledEvent, "location" | "resourceIds">
+
+/** Where something is, for someone who's told that: whoever has a place in it, or everyone when it `isLocationPublic`. */
+export const placementFor = (
+  { location, resourceIds, isLocationPublic }: Placement & Pick<ScheduledEvent, "isLocationPublic">,
+  hasPlace = false
+): Placement => (hasPlace || isLocationPublic ? { location, resourceIds } : { location: null, resourceIds: [] })
+
+/**
+ * Whether something belongs in a list of what uses some resources. What the caller isn't told doesn't, or they could
+ * find out where something is by asking for each room.
+ */
+export const showsOneOf = ({ resourceIds }: Pick<Placement, "resourceIds">, asked: OneOrMore<string> | undefined) =>
+  asked === undefined || asList(asked).some((id) => resourceIds.includes(id))
+
+type Shown = Placement & Pick<ScheduledEvent, "hosts" | "isLocationPublic" | "endedBy" | "hideHostEmail">
 
 /** Takes out where something is and how to reach its hosts, for someone who has no place in it. */
 export function hideFor(
-  { hosts, location, isLocationPublic, hideHostEmail }: Omit<Shown, "endedBy">,
+  { hosts, hideHostEmail, ...where }: Omit<Shown, "endedBy">,
   hasPlace: boolean
-): Pick<ScheduledEvent, "hosts" | "location"> {
+): Placement & Pick<ScheduledEvent, "hosts"> {
   return {
-    location: hasPlace || isLocationPublic ? location : null,
+    ...placementFor(where, hasPlace),
     hosts: hosts.map((host) => ({
       ...host,
       email: hasPlace && !hideHostEmail ? host.email : null,
@@ -674,18 +705,40 @@ export type OpenEvent = {
   canBook: boolean
 }
 
+/** Opens the events of a list, which the caller can see, in the same order. */
+export async function openListed(
+  engine: Engine,
+  rows: readonly EventRow[],
+  orgId: string | undefined
+): Promise<Omit<OpenEvent, "canBook">[]> {
+  const events = await loadAround(engine, rows, ownPlacesIn(engine, orgId, { isForPage: true }))
+  const directory = await readDirectory(engine, peopleIn(events))
+  const standings = await standingsIn(engine, events, directory)
+  return events.map((loaded, index) => ({ loaded, directory, standing: standings[index]! }))
+}
+
 export const modelOf: { [Rows in SeenRows]: string } = {
   event: eventModel,
   series: seriesModel,
   place: attendeeModel
 }
 
+type Named = {
+  field: string
+  ids: readonly string[]
+  orgId: string
+  /** When they start, where that's known. So the database doesn't read all that someone was ever in. */
+  starts?: readonly Where[] | undefined
+  /** What to read of each, when that isn't all of it. */
+  select?: readonly string[]
+}
+
 async function findSeen<Row extends Record<string, unknown>>(
   engine: Engine,
   rows: SeenRows,
-  { field, ids, orgId }: { field: string; ids: readonly string[]; orgId: string }
+  { field, ids, orgId, starts, select }: Named
 ): Promise<Row[]> {
-  const matchAny = (await waysToSee(engine, rows, { orgId }))()
+  const matchAny = (await waysToSee(engine, rows, { orgId }))(starts)
   if (matchAny.length === 0) {
     return []
   }
@@ -695,7 +748,7 @@ async function findSeen<Row extends Record<string, unknown>>(
         model: modelOf[rows],
         where: [{ field, operator: "in", value }],
         matchAny,
-        select: [field]
+        ...(select && { select })
       })
     )
   )
@@ -703,20 +756,48 @@ async function findSeen<Row extends Record<string, unknown>>(
 }
 
 /** Which of an organization's events the caller can see. */
-export async function seenEvents(engine: Engine, ids: readonly string[], orgId: string): Promise<Set<string>> {
-  const rows = await findSeen<Pick<EventRow, "id">>(engine, "event", { field: "id", ids, orgId })
+export async function seenEvents(
+  engine: Engine,
+  ids: readonly string[],
+  orgId: string,
+  starts?: readonly Where[]
+): Promise<Set<string>> {
+  const named: Named = { field: "id", ids, orgId, starts, select: ["id"] }
+  const rows = await findSeen<Pick<EventRow, "id">>(engine, "event", named)
   return new Set(rows.map(({ id }) => id))
+}
+
+/**
+ * Which of an organization's events the caller can be told use some resources. That says where an event is, so it goes by
+ * what the event itself shows them.
+ */
+export async function eventsShownIn(
+  engine: Engine,
+  resourceIds: readonly string[],
+  { ids, orgId, starts }: Pick<Named, "ids" | "orgId" | "starts">
+): Promise<Set<string>> {
+  const seen = await findSeen<EventRow>(engine, "event", { field: "id", ids, orgId, starts })
+  // Where a public one is, everyone who sees it knows.
+  const unsure = seen.filter(({ settings }) => !settings.isLocationPublic)
+  const opened = await openListed(engine, unsure, orgId)
+  const hidden = new Set(
+    opened
+      .filter(({ loaded, directory, standing }) => !showsOneOf(showEvent(loaded, directory, standing), resourceIds))
+      .map(({ loaded }) => loaded.event.id)
+  )
+  return new Set(seen.map(({ id }) => id).filter((id) => !hidden.has(id)))
 }
 
 /** Which of an organization's series the caller can see. */
 export async function seenSeries(engine: Engine, ids: readonly string[], orgId: string): Promise<Set<string>> {
-  const rows = await findSeen<Pick<SeriesRow, "id">>(engine, "series", { field: "id", ids, orgId })
+  const rows = await findSeen<Pick<SeriesRow, "id">>(engine, "series", { field: "id", ids, orgId, select: ["id"] })
   return new Set(rows.map(({ id }) => id))
 }
 
 /** Which of an organization's bookings the caller can see. */
 export async function seenBookings(engine: Engine, ids: readonly string[], orgId: string): Promise<Set<string>> {
-  const rows = await findSeen<Pick<AttendeeRow, "bookingId">>(engine, "place", { field: "bookingId", ids, orgId })
+  const named: Named = { field: "bookingId", ids, orgId, select: ["bookingId"] }
+  const rows = await findSeen<Pick<AttendeeRow, "bookingId">>(engine, "place", named)
   return new Set(rows.map(({ bookingId }) => bookingId).filter(isPresent))
 }
 

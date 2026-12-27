@@ -1,9 +1,10 @@
 import type { Actor, SubjectRef, Where } from "better-apps"
+import { placementFor, showsOneOf } from "./access.js"
 import type { EventTypeHostInput } from "./callInputs.js"
 import { byStaff, change, claim, create, logEventType, need, send, type Draft } from "./change.js"
 import { changesIn } from "./changesIn.js"
 import { checkData, keptData, withoutUndefined, type Config } from "./config.js"
-import { decodeCursor, pageLimit, toPage } from "./cursor.js"
+import { fillPage } from "./cursor.js"
 import {
   engineOf,
   findById,
@@ -19,18 +20,19 @@ import {
   type Engine
 } from "./engine.js"
 import { forbid, refuseInput } from "./errors.js"
-import { waysOf } from "./filters.js"
+import { waysOf, whereOf } from "./filters.js"
 import { sizeOf, teamOf } from "./hosting.js"
 import type { Parsed } from "./inputs.js"
 import { readDirectory, type Directory } from "./load.js"
 import { makeChange } from "./makeChange.js"
+import { withOrgOfNamed } from "./namedOrg.js"
 import { archived, paused, refuse, toBookRights, whyNotOpen, type BookRefusal } from "./notice.js"
 import { pagesOf } from "./pagesOf.js"
 import type { EventType, Viewer } from "./records.js"
 import { hasNoEnd, readRule, writeRule } from "./recurrence.js"
 import { requireResources } from "./resourceDays.js"
 import { changeLinks, readResourceIds } from "./resourceLinks.js"
-import { canManage, runHook, scheduleStanding } from "./rules.js"
+import { canManage, refuseOrgOfOthers, runHook, scheduleStanding } from "./rules.js"
 import {
   eventTypeHostModel,
   eventTypeModel,
@@ -216,7 +218,7 @@ function show({ record, ...standing }: Pick<OpenEventType, "record" | "isHost" |
     ? record
     : {
         ...record,
-        location: record.isLocationPublic ? record.location : null,
+        ...placementFor(record),
         scheduleId: null,
         hosts: record.hosts.map((host) => ({
           ...host,
@@ -318,36 +320,51 @@ export type EventTypePage = {
 export async function listEventTypes(
   config: Config,
   context: Context,
-  { orgId, isArchived = false, cursor, limit }: Parsed<"listEventTypes">
+  asked: Parsed<"listEventTypes">
 ): Promise<EventTypePage> {
   const engine = engineOf(config, context)
+  const { orgId, resourceId, isArchived = false, cursor, limit } = await withOrgOfNamed(engine, asked)
   const org = orgId ?? orgOf(engine.actor)
-  const after = cursor === undefined ? undefined : decodeCursor(cursor)
-  const readRows = async () =>
-    engine.db.findMany<EventTypeRow>({
-      model: eventTypeModel,
-      where: [
-        { field: "orgId", value: org },
-        { field: "archivedAt", operator: isArchived ? "ne" : "eq", value: null }
-      ],
-      matchAny: await waysToSeeEventTypes(engine, org),
-      sortBy: [
-        { field: "createdAt", direction: "asc" },
-        { field: "id", direction: "asc" }
-      ],
-      after: after && { createdAt: after.time, id: after.id },
-      limit: pageLimit(limit) + 1
+  const uses = whereOf(withoutUndefined({ resourceId }), "eventType")
+  const show = async (rows: readonly EventTypeRow[]) => {
+    const ids = rows.map(({ id }) => id)
+    const known = await (await readParts(engine, ids))(rows)
+    const standings = await standingsOf(engine, known, new Set(ids))
+    return known.map((opened, index) => {
+      const { eventType, viewer } = toShown(engine, { ...opened, ...standings[index]! })
+      return showsOneOf(eventType, resourceId) ? { ...eventType, viewer } : null
     })
-  const [rows, canCreate] = await Promise.all([readRows(), canCreateIn(engine, org)])
-  const { page, cursor: next } = toPage(rows, limit, ({ createdAt }) => createdAt)
-  const ids = page.map(({ id }) => id)
-  const known = await (await readParts(engine, ids))(page)
-  const standings = await standingsOf(engine, known, new Set(ids))
-  const eventTypes = known.map((opened, index) => {
-    const { eventType, viewer } = toShown(engine, { ...opened, ...standings[index]! })
-    return { ...eventType, viewer }
-  })
-  return { eventTypes, canCreate, cursor: next }
+  }
+  const fill = async (where: readonly Where[]) => {
+    const matchAny = await waysToSeeEventTypes(engine, org)
+    return fillPage({
+      read: async (after, count) =>
+        engine.db.findMany<EventTypeRow>({
+          model: eventTypeModel,
+          where: [
+            { field: "orgId", value: org },
+            { field: "archivedAt", operator: isArchived ? "ne" : "eq", value: null },
+            ...where
+          ],
+          matchAny,
+          sortBy: [
+            { field: "createdAt", direction: "asc" },
+            { field: "id", direction: "asc" }
+          ],
+          after: after && { createdAt: after.time, id: after.id },
+          limit: count
+        }),
+      show,
+      timeOf: ({ createdAt }) => createdAt,
+      cursor,
+      limit
+    })
+  }
+  const [filled, canCreate] = await Promise.all([
+    uses ? fill(uses) : { page: [], cursor: null },
+    canCreateIn(engine, org)
+  ])
+  return { eventTypes: filled.page, canCreate, cursor: filled.cursor }
 }
 
 function hostRow({ now }: Engine, { id }: Pick<EventTypeRow, "id">, host: EventTypeHostInput): EventTypeHostRow {
@@ -513,9 +530,7 @@ export async function createEventType(
 ): Promise<{ eventType: EventType }> {
   const engine = engineOf(config, context)
   const actor = engine.trusted ? null : requireActor(engine)
-  if (!engine.trusted && asked.orgId !== undefined) {
-    refuseInput("Only the app's server can say which organization it's for.", ["orgId"])
-  }
+  refuseOrgOfOthers(engine, asked)
   const checked = await checkOwn(config, asked)
   const wanted = prepare(engine, checked, actor)
   const record = toEventType(wanted.row, wanted, await readDirectory(engine, idsOf(wanted.hosts)))

@@ -67,21 +67,31 @@ function toParameter(name: string, place: Parameter["in"], { schema, isRequired 
 function toQuery(name: string, field: InputField, http: ActionHttp): Parameter {
   const kind = http.query && Object.hasOwn(http.query, name) ? http.query[name] : undefined
   const parameter = toParameter(name, "query", kind === "list" ? { ...field, schema: asList(field.schema) } : field)
-  if (kind !== "json") {
-    return parameter
-  }
   const { schema = {}, ...rest } = parameter
-  return { ...rest, content: jsonOf(schema) }
+  switch (kind) {
+    case "json":
+      return { ...rest, content: jsonOf(schema) }
+    case "nullable":
+      return withNote(parameter, "`null` is sent as an empty value.")
+    default:
+      return parameter
+  }
 }
+
+/** Adds to what a field is for how its value is sent. */
+const withNote = <Described extends { description?: string }>(described: Described, note: string): Described => ({
+  ...described,
+  description: described.description ? `${described.description}\n\n${note}` : note
+})
 
 /** A field that travels in a header, as text or as JSON. */
 function toHeader(header: HeaderField, field: InputField): Parameter {
   if (typeof header === "string") {
     return toParameter(headerName(header), "header", field)
   }
-  const { schema = {}, description, ...rest } = toParameter(headerName(header.name), "header", field)
+  const { schema = {}, ...rest } = toParameter(headerName(header.name), "header", field)
   const encoding = "Sent as JSON, with every character outside printable ASCII written as `\\uXXXX`."
-  return { ...rest, description: description ? `${description}\n\n${encoding}` : encoding, content: jsonOf(schema) }
+  return { ...withNote(rest, encoding), content: jsonOf(schema) }
 }
 
 const retryAfter = {

@@ -71,6 +71,8 @@ function ClassPage() {
     )
   }
   const openId = date ?? nextId
+  // Colleagues aren't told where it is until everyone is, so for them it isn't that nobody picked a room.
+  const hasRooms = rooms.length > 0 && (viewer.canManage || series.isLocationPublic)
   return (
     <>
       <PageHeader title={series.title} about={describe(series, roomOf(series))}>
@@ -85,8 +87,8 @@ function ClassPage() {
           </Button>
         )}
       </PageHeader>
-      <div className="columns class-columns" data-rooms={rooms.length > 0 || undefined}>
-        <ClassDates series={series} ahead={ahead} past={past} now={now} openId={openId} />
+      <div className="columns class-columns" data-rooms={hasRooms || undefined}>
+        <ClassDates series={series} ahead={ahead} past={past} now={now} openId={openId} hasRooms={hasRooms} />
         <div id="date" className="stack gap-6">
           {openId && (
             <ClassDateCard

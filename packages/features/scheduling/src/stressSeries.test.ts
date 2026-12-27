@@ -13,7 +13,8 @@ import {
   type ModelChange,
   type ModelClash,
   type ModelDate,
-  type ModelEnd
+  type ModelEnd,
+  type RoomsOn
 } from "../test/seriesModel.js"
 import { checkStatuses } from "../test/statuses.js"
 import { SchedulingError } from "./errors.js"
@@ -177,8 +178,27 @@ async function tryOut(seed: number, counts: Record<string, number>) {
         ...Array.from({ length: onHolidays.below(8) }, () => first - 5 + onHolidays.below(100))
       ].filter((date) => date !== first || itsDays.length < 2 || onHolidays.isLikely(0.1))
   const isOut = (date: number) => holidays.includes(date)
+  /** Other halls on a few of some days, and now and then on a day after one, which is mostly nobody's. */
+  const hallsOn = (days: readonly number[]): RoomsOn =>
+    new Map(
+      (inRooms.isLikely(0.7) ? inRooms.some(days, 3) : []).map((date) => [
+        date + Number(inRooms.isLikely(0.05)),
+        someHalls()
+      ])
+    )
+  const byDate = (halls: RoomsOn) =>
+    halls.size > 0
+      ? { resourcesByDate: [...halls].map(([date, ids]) => ({ date: textOf(date), resourceIds: ids })) }
+      : {}
+  const roomsOn = hallsOn(itsDays.filter((date) => !isOut(date)).slice(0, 5))
   const model = expected(() =>
-    seriesModel(shared, { isOnDay, isOut, first, time, timeZone, end: wantedEnd }, limits, () => Date.now(), isClosed)
+    seriesModel(
+      shared,
+      { isOnDay, isOut, first, time, timeZone, end: wantedEnd, roomsOn },
+      limits,
+      () => Date.now(),
+      isClosed
+    )
   ).result
   const made = await outcome(
     api.createEvent(
@@ -193,6 +213,7 @@ async function tryOut(seed: number, counts: Record<string, number>) {
         excludedDates: holidays.map(textOf),
         isPublic: true,
         resourceIds: shared.rooms,
+        ...byDate(roomsOn),
         allowConflicts: true
       },
       ada
@@ -303,7 +324,7 @@ async function tryOut(seed: number, counts: Record<string, number>) {
     const fromEvent = "from" in from ? { fromEventId: from.from } : {}
 
     // Something else in one of the halls.
-    if (inRooms.isLikely(0.3)) {
+    if (inRooms.isLikely(0.7)) {
       const start = now() + 60 + inRooms.below(20 * day)
       const [length, rooms] = [inRooms.pick([240, 600, 1200]), inRooms.some(halls, 2).sort()]
       const isTaken = [...model.others, ...model.dates().filter(({ isOn }) => isOn)].some(
@@ -361,13 +382,31 @@ async function tryOut(seed: number, counts: Record<string, number>) {
           { last: model.today() + random.below(200) }
         ])
       }
-      const { to, length, end, hosts: hostIds, rooms, from: _from, ...plain } = change
+      if (inRooms.isLikely(0.3)) {
+        // The days that its dates have after this.
+        const asBefore = model.save()
+        expected(() => model.update(change))
+        const days = [
+          ...new Set(
+            model
+              .dates()
+              .filter(model.isAhead)
+              .map((date) => date.day)
+          )
+        ]
+        asBefore()
+        change.roomsOn = hallsOn(days)
+        count("halls by date")
+      }
+      const { to, length, end, hosts: hostIds, rooms, from: _from, roomsOn: picked = new Map(), ...plain } = change
       const undo = model.save()
-      const allowConflicts = inRooms.isLikely(0.6)
+      const allowConflicts = inRooms.isLikely(0.4)
       let wanted = expected(() => model.update(change))
       if (!allowConflicts && wanted.result && wanted.result.clashes.length > 0) {
-        undo()
         wanted = { result: null, code: "TAKEN" }
+      }
+      if (!wanted.result) {
+        undo()
       }
       const real = await outcome(
         api.updateSeries(
@@ -379,6 +418,7 @@ async function tryOut(seed: number, counts: Record<string, number>) {
             ...(length && { durationMinutes: length }),
             ...(hostIds && { hosts: hosts(hostIds) }),
             ...(rooms && { resourceIds: rooms }),
+            ...byDate(picked),
             allowConflicts,
             ...(end !== undefined && {
               recurrence: `${recurrence.replace(/;(?:COUNT|UNTIL)=\w+/, "")}${endText(end)}`
@@ -409,7 +449,7 @@ async function tryOut(seed: number, counts: Record<string, number>) {
       recurrence = real.result?.series.recurrence ?? recurrence
     } else if (action === "date" && some) {
       const kind = random.pick(["title", "location", "length", "hosts", "start", "start", "cancel"] as const)
-      if (inRooms.isLikely(0.25) && some.isOn) {
+      if (inRooms.isLikely(0.5) && some.isOn) {
         const rooms = someHalls()
         await changeOne(about, some, { resourceIds: rooms }, () => {
           const fresh = rooms.filter((hall) => !some.rooms.includes(hall))
@@ -528,6 +568,7 @@ describe("random series", () => {
     usual.push(
       "halls in use",
       "halls free",
+      "halls by date",
       "move TAKEN",
       "something else TAKEN",
       "hall of one taken TAKEN",

@@ -3,6 +3,7 @@ import { changeSeries, create, logSeries, send, type Draft } from "./change.js"
 import { membersAmong, unique, type Engine } from "./engine.js"
 import { refuseInput } from "./errors.js"
 import { setSeriesResources } from "./eventResources.js"
+import type { Parsed } from "./inputs.js"
 import { emptyCrowd, loadSeries, readDirectory, type LoadedEvent, type LoadedSeries } from "./load.js"
 import { addDays, dateAt, minute } from "./localTime.js"
 import { makeChange } from "./makeChange.js"
@@ -11,6 +12,7 @@ import { readNumbers } from "./numbers.js"
 import { overlaps } from "./ranges.js"
 import type { Overlap } from "./records.js"
 import { hasNoEnd, plannedDates, type Planned } from "./recurrence.js"
+import { readPicked, type PickedFor } from "./resourcesByDate.js"
 import {
   eventModel,
   seriesHostModel,
@@ -86,12 +88,17 @@ export function addDates(
   draft: Draft,
   loaded: LoadedSeries,
   planned: readonly Planned[],
-  { hostIds, lastPosition }: { hostIds: readonly string[]; lastPosition: number }
+  {
+    hostIds,
+    lastPosition,
+    pickedFor
+  }: { hostIds: readonly string[]; lastPosition: number; pickedFor?: PickedFor | undefined }
 ): LoadedEvent[] {
   const { id: seriesId, settings, ...series } = loaded.series
   const { durationMinutes, ...own } = settings
   const { orgId, eventTypeId, title, description, timeZone, metadata, createdBy } = series
-  return planned.map(({ startTime }, index) => {
+  return planned.map(({ date: day, startTime }, index) => {
+    const picked = pickedFor?.(day)
     const date = addEvent(
       draft,
       {
@@ -107,9 +114,10 @@ export function addDates(
         endTime: new Date(startTime.getTime() + durationMinutes * minute),
         seriesId,
         position: lastPosition + index + 1,
-        originalStartTime: startTime
+        originalStartTime: startTime,
+        changedAlone: picked ? ["resourceIds"] : []
       },
-      { hostIds, resourceIds: loaded.resourceIds, series: loaded }
+      { hostIds, resourceIds: picked ?? loaded.resourceIds, series: loaded }
     )
     setTimer(draft, date)
     return date
@@ -131,14 +139,16 @@ export const newSeries = ({ config }: Engine, series: SeriesRow, { hostIds, reso
 export async function addSeries(
   draft: Draft,
   { series, planned }: ReturnType<typeof planSeries>,
-  { hostIds, resourceIds }: Uses
+  { hostIds, resourceIds, resourcesByDate }: Uses & Pick<Parsed<"createEvent">, "resourcesByDate">
 ): Promise<{ loaded: LoadedSeries; dates: LoadedEvent[] }> {
   // Each try makes its own copy, since a change to it is only saved with the try that gets through.
   const row = create(draft, seriesModel, { ...series })
   const loaded = newSeries(draft.engine, row, { hostIds, resourceIds: [] })
   addSeriesHosts(draft, series.id, hostIds)
   await setSeriesResources(draft, loaded, resourceIds)
-  const dates = addDates(draft, loaded, planned, { hostIds, lastPosition: 0 })
+  const { orgId } = series
+  const pickedFor = await readPicked(draft, resourcesByDate, { orgId, days: planned.map(({ date }) => date) })
+  const dates = addDates(draft, loaded, planned, { hostIds, lastPosition: 0, pickedFor })
   setSeriesTimer(draft, loaded.series)
   return { loaded, dates }
 }

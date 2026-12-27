@@ -1,19 +1,10 @@
+import { hoursOn, overrideOn, type HoursOnDate } from "./hoursOn.js"
 import { addDays, dateAt, datesBetween, dayLength, minutesOf, momentOf, startOfDay, weekdayOf } from "./localTime.js"
 import { intersect, merge, subtract, type Range } from "./ranges.js"
-import type { DateOverride, WeeklyHours } from "./records.js"
+import type { WeeklyHours } from "./records.js"
 import type { ScheduleRow } from "./schema.js"
 
-type HoursOfDay = readonly (readonly [from: string, to: string])[]
-
-const isAbout = (override: DateOverride, date: string) =>
-  override.date === undefined ? override.from <= date && date <= override.to : override.date === date
-
-function hoursOn({ hours, overrides }: Pick<ScheduleRow, "hours" | "overrides">, date: string): HoursOfDay {
-  const about = overrides.filter((override) => isAbout(override, date))
-  return about.some((override) => override.hours.length === 0) ? [] : (about[0]?.hours ?? hours[weekdayOf(date)] ?? [])
-}
-
-function toRanges(hours: HoursOfDay, date: string, timeZone: string): Range[] {
+function toRanges(hours: HoursOnDate["hours"], date: string, timeZone: string): Range[] {
   return hours.map(([from, to]) => ({
     start: momentOf(date, minutesOf(from) ?? 0, timeZone).time,
     end: momentOf(date, minutesOf(to) ?? 0, timeZone).time
@@ -24,7 +15,7 @@ function toRanges(hours: HoursOfDay, date: string, timeZone: string): Range[] {
 function daysOff({ overrides, timeZone }: ScheduleRow, dates: readonly string[]): Range[] {
   return merge(
     dates
-      .filter((date) => overrides.some((override) => override.hours.length === 0 && isAbout(override, date)))
+      .filter((date) => overrideOn(overrides, date)?.hours.length === 0)
       .map((date) => ({ start: startOfDay(date, timeZone), end: startOfDay(addDays(date, 1), timeZone) }))
   )
 }
@@ -49,7 +40,7 @@ export function openRanges(host: HostHours, asked: Range): Range[] {
 
 function rangesOn({ schedule, defaultSchedule, hours }: HostHours, dates: readonly string[]): Range[] {
   const { timeZone } = schedule
-  const own = merge(dates.flatMap((date) => toRanges(hoursOn(schedule, date), date, timeZone)))
+  const own = merge(dates.flatMap((date) => toRanges(hoursOn(schedule, date).hours, date, timeZone)))
   const narrowed =
     hours === null
       ? own

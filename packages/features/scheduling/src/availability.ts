@@ -1,11 +1,12 @@
 import type { KnownDays, UsesResources } from "./change.js"
 import { findIn, groupsOf, isPresent, readSchedulesOf, unique, type Engine } from "./engine.js"
+import { startsFor } from "./filters.js"
 import { byTurn, everyoneIn, type Team } from "./hosting.js"
 import { openRanges, originOf, slotStarts } from "./hours.js"
-import { longestBreak, longestEvent } from "./limits.js"
+import { longestBreak } from "./limits.js"
 import { hasRunOut } from "./load.js"
 import { addDays, dateAt, dayLength, minute, startOfDay } from "./localTime.js"
-import type { Refusal } from "./notice.js"
+import { notOpen, type Refusal } from "./notice.js"
 import { intersect, isClear, merge, overlaps, subtract, type Range } from "./ranges.js"
 import type { Overlap } from "./records.js"
 import {
@@ -247,13 +248,7 @@ export async function readDays(
       "userId",
       [...ids, ...numbered],
       [
-        // By when they start, so a day doesn't read everything that comes after it.
-        {
-          field: "startTime",
-          operator: "gte",
-          value: new Date(window.start - (longestEvent + longestBreak) * minute)
-        },
-        { field: "startTime", operator: "lt", value: new Date(window.end) },
+        ...startsFor({ start: window.start - longestBreak * minute, end: window.end }),
         { field: "busyTo", operator: "gt", value: new Date(window.start) }
       ],
       busyFields
@@ -479,9 +474,7 @@ export function teamAt<Member extends Host>(bookable: Bookable, team: Team<Membe
       if (!everyoneIn(team).some(isInWindow)) {
         return { code: "CLOSED", message: "That time can't be booked now." }
       }
-      return startsOf(team, times).includes(start)
-        ? null
-        : { code: "TAKEN", message: "That time isn't open. Pick another one." }
+      return startsOf(team, times).includes(start) ? null : notOpen
     },
     /**
      * Picks who attends: the fixed hosts, and whoever of each group was booked longest ago and can. `null` when nobody

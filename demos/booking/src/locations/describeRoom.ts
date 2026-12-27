@@ -1,6 +1,7 @@
 // Where something is, in the words that emails and booking pages have for it.
+import { format } from "date-fns"
 import { groupBy, uniq } from "es-toolkit"
-import { formatLongDate, formatShortDate, formatTime } from "../lib/dates.ts"
+import { formatLongDate, formatShortDate, formatTime, inZone } from "../lib/dates.ts"
 import { joinNames } from "../lib/words.ts"
 import type { RoomAddress } from "../server/locations.ts"
 import { roomAt } from "./roomNames.ts"
@@ -15,7 +16,8 @@ export const describeRoom = (room: NamedRoom) => [roomAt(room), room.location.ad
 
 interface PlaceChange {
   title: string
-  startTime: string | Date
+  /** When the dates in that place are. */
+  dates: readonly (string | Date)[]
   /** Whoever reads it, reads the time as it is there. */
   timeZone: string
   /** `null` when it isn't in one of the rooms. */
@@ -24,19 +26,15 @@ interface PlaceChange {
 
 const newPlace = (room: NamedRoom | null) => (room ? `in ${describeRoom(room)}` : "somewhere new")
 
-/** What people coming are told when a date gets another place. */
-export const describePlaceChange = ({ title, startTime, timeZone, room }: PlaceChange) =>
-  `On ${formatLongDate(startTime, timeZone)}, ${title} is ${newPlace(room)}. Same time, ${formatTime(startTime, timeZone)}.`
-
-interface PlaceChanges extends Omit<PlaceChange, "startTime"> {
-  /** When they are, or `null` for every date that's left. */
-  dates: readonly (string | Date)[] | null
-}
-
-/** The same when several dates get it. */
-export function describePlaceChanges({ title, timeZone, room, dates }: PlaceChanges): string {
-  const days = dates && joinNames(dates.map((startTime) => formatShortDate(startTime, timeZone)))
-  return `${days ? `On ${days}` : "From now on"}, ${title} is ${newPlace(room)}. The times stay the same.`
+/** What people coming are told when some dates get another place. */
+export function describePlaceChange({ title, dates, timeZone, room }: PlaceChange): string {
+  const [first] = dates
+  if (first && dates.length === 1) {
+    return `On ${formatLongDate(first, timeZone)}, ${title} is ${newPlace(room)}. Same time, ${formatTime(first, timeZone)}.`
+  }
+  // Each of them by name, since a date in between can be in a room of its own.
+  const days = joinNames(dates.map((startTime) => format(inZone(startTime, timeZone), "MMM d")))
+  return `On ${days}, ${title} is ${newPlace(room)}. The times stay the same.`
 }
 
 interface PlacedDate {

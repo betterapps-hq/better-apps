@@ -352,7 +352,8 @@ async function tryOut(seed: number, counts: Record<string, number>) {
           timeZone: event!.timeZone,
           hosts: new Map(hosts.map((hostId) => [hostId, now])),
           start,
-          rooms: event!.resourceIds,
+          // The app's own server, since whoever books isn't told.
+          rooms: (await api.getEvent({ eventId: event!.id })).event.resourceIds,
           people: []
         })
       const isRequest = eventType.requiresConfirmation

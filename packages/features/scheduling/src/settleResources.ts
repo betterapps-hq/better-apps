@@ -3,6 +3,7 @@ import { logResource, rowsIn, type Draft, type UsesResources } from "./change.js
 import { unique } from "./engine.js"
 import { SchedulingError } from "./errors.js"
 import { setResources } from "./eventResources.js"
+import { notOpen, refuse } from "./notice.js"
 import type { Overlap } from "./records.js"
 import { endUnanswered } from "./requests.js"
 import {
@@ -11,6 +12,8 @@ import {
   readResources,
   requireResources,
   timeOf,
+  toBusyTimes,
+  usedBy,
   type InTheWay,
   type ResourceUse
 } from "./resourceDays.js"
@@ -30,33 +33,29 @@ export type MissingResource = { eventId: string; resourceId: string }
 
 type Hit = InTheWay & { event: EventRow }
 
-const usedBy = (event: EventRow): ResourceUse => ({
-  ...timeOf(event),
-  eventId: event.id,
-  title: event.title,
-  hasRunOut: false
-})
-
 /** Refuses a time at which some resources aren't free, and says which they are. */
-export function refuseTaken(dates: readonly { date: string; inTheWay: readonly InTheWay[] }[]): never {
-  const issues = dates.flatMap(({ date, inTheWay }) => issuesOf(date, inTheWay))
+export function refuseTaken(
+  draft: Pick<Draft, "by">,
+  dates: readonly { date: string; inTheWay: readonly InTheWay[] }[]
+): never {
+  const issues = dates.flatMap(({ date, inTheWay }) => issuesOf(date, inTheWay, draft))
   const [first] = issues
+  if (!first) {
+    return refuse(notOpen)
+  }
   const message =
-    issues.length === 1 && first
+    issues.length === 1
       ? first.message
       : "Some of these resources are taken or closed at that time. Pick others, or another time."
   throw new SchedulingError("TAKEN", message, { issues })
 }
 
-const toOverlaps = ({ event, resourceId, closed, uses }: Hit): Overlap[] =>
-  [
-    ...uses.map(({ start, end, eventId, title }) => ({ start, end, eventId, title })),
-    ...closed.map(({ start, end }) => ({ start, end, eventId: null, title: null }))
-  ].map(({ start, end, eventId, title }) => ({
+const toOverlaps = ({ event, ...inTheWay }: Hit): Overlap[] =>
+  toBusyTimes(inTheWay).map(({ startTime, endTime, eventId, title }) => ({
     userId: null,
-    resourceId,
-    startTime: new Date(start),
-    endTime: new Date(end),
+    resourceId: inTheWay.resourceId,
+    startTime,
+    endTime,
     eventId,
     title,
     forEventId: event.id
@@ -91,7 +90,7 @@ async function readKept(draft: Draft, wanted: readonly Wanted[]): Promise<Map<st
     end: Math.max(...events.map(({ endTime }) => endTime.getTime()))
   }
   // The numbers come first, so whatever changes after this is missed by nobody.
-  await requireResources(engine, ids, orgId, known)
+  await requireResources(engine, ids, orgId, { known })
   const days = await readResources(engine, ids, { orgIds: [orgId], time, known })
 
   const isCancelled = new Set(
@@ -189,6 +188,7 @@ export async function settleResources(
   if (whenTaken === "refuse" && hits.length > 0) {
     const isNew = (event: EventRow) => draft.created.get(eventModel)?.has(event) === true
     refuseTaken(
+      draft,
       hits.map(({ event, ...inTheWay }) => ({
         date: isNew(event) ? event.startTime.toISOString() : event.id,
         inTheWay: [inTheWay]

@@ -6,9 +6,7 @@ import { addMinutes, parseISO } from "date-fns"
 import { AboutCard } from "../../classes/AboutCard"
 import { datesOf, settingsOf, valuesOf, withoutDays, type ClassValues } from "../../classes/classForm"
 import { PlanCard } from "../../classes/PlanCard"
-import { usualRoom } from "../../classes/roomPlan"
 import { SignUpFields } from "../../classes/SignUpFields"
-import { useDateRooms } from "../../classes/useDateRooms"
 import { useRoomPlan } from "../../classes/useRoomPlan"
 import { WhereCard } from "../../classes/WhereCard"
 import { PageHeader } from "../../components/PageHeader"
@@ -49,21 +47,17 @@ function NewClassPage() {
   const timeZone = useHostTimeZone()
   const navigate = Route.useNavigate()
   const { create, writeError } = useEvents(null)
-  const giveDatesRooms = useDateRooms()
   const form = useAppForm({
     defaultValues: valuesOf(null, viewer.id),
     onSubmit: async ({ value }) => {
       const made = await create({
-        ...settingsOf(value, usualRoom(plan)?.id),
+        ...settingsOf(value, plan),
         ...datesOf(value),
         timeZone,
         bookedAsWhole: value.signUpFor === "class",
-        isPublic: true,
-        // The host has said what happens on the dates where its room isn't free.
-        allowConflicts: plan.dates.some(({ inTheWay }) => inTheWay)
+        isPublic: true
       })
       if (made?.seriesId) {
-        await giveDatesRooms(made.seriesId, plan, value.room, made.overlaps)
         announce(`${value.title} is on your booking page`)
         warnOverlaps(made.overlaps, timeZone)
         await navigate({ to: "/classes/$id", params: { id: made.seriesId } })
@@ -75,9 +69,13 @@ function NewClassPage() {
   const dates =
     typeof starts === "string"
       ? []
-      : starts.map((start) => ({ start, end: addMinutes(start, Number(values.durationMinutes)) }))
+      : starts.map((start) => ({
+          day: isoDate(inZone(start, timeZone)),
+          start,
+          end: addMinutes(start, Number(values.durationMinutes))
+        }))
   const plan = useRoomPlan(dates, values, { timeZone })
-  const dayOf = ({ start }: { start: Date }) => parseISO(isoDate(inZone(start, timeZone)))
+  const dayOf = ({ day }: { day: string }) => parseISO(day)
   const left = withoutDays(values, dates.map(dayOf), plan.open.map(dayOf))
 
   return (

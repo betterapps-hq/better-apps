@@ -3,7 +3,7 @@ import { showBooking, standingsIn, withSeries, type OpenBooking } from "./access
 import { byStaff, changePlace, claim, logEvent, send, type Draft } from "./change.js"
 import { toText } from "./changesIn.js"
 import { membersAmong, requireActor, type Engine } from "./engine.js"
-import { forbid, refuseInput, SchedulingError } from "./errors.js"
+import { forbid, refuseInput, SchedulingError, type Issue } from "./errors.js"
 import { isNewBooking } from "./filters.js"
 import type { Parsed } from "./inputs.js"
 import { loadBooking, peopleIn, readDirectory, type BookedEvent, type LoadedBooking, type LoadedEvent } from "./load.js"
@@ -108,7 +108,7 @@ export async function answerWith(
 }
 
 /** A date that can't be booked: its event, or its start when there's none yet, and what of it isn't free. */
-type RefusedDate = { path: readonly string[]; refusal: Refusal }
+type RefusedDate = Partial<Pick<Issue, "reason">> & { path: readonly string[]; refusal: Refusal }
 
 /** Refuses the whole booking for some of its dates, and says which they are. */
 export function refuseDates(engine: Engine, refused: readonly RefusedDate[], isAll: boolean): never {
@@ -119,7 +119,7 @@ export function refuseDates(engine: Engine, refused: readonly RefusedDate[], isA
   const isSame = refused.every(({ refusal }) => refusal.message === message)
   const others = "Some of these dates can't be booked. Pick the others, or leave these out."
   throw new SchedulingError(code, isAll && isSame ? message : others, {
-    issues: refused.map(({ path, refusal }) => ({ message: refusal.message, path }))
+    issues: refused.map(({ refusal, ...issue }) => ({ message: refusal.message, ...issue }))
   })
 }
 

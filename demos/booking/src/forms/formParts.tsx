@@ -1,6 +1,7 @@
 import { Button, FieldError } from "@buildkitgg/shadcn"
 import { useStore } from "@tanstack/react-form"
 import type { ReactNode } from "react"
+import { refusalWords } from "../lib/refusalWords"
 import { useFormContext } from "./formContext"
 
 interface FormProps {
@@ -46,5 +47,5 @@ export function Submit({ children, busy, isDisabled }: SubmitProps) {
 
 /** Why the form wasn't taken. */
 export function Refusal({ error }: { error: Error | null }) {
-  return error && <FieldError role="alert">{error.message}</FieldError>
+  return error && <FieldError role="alert">{refusalWords(error)}</FieldError>
 }

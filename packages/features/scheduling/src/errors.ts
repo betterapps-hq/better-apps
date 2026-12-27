@@ -1,4 +1,5 @@
 import { BetterAppsError, type StandardSchemaIssue } from "better-apps"
+import type { TakenReason } from "./records.js"
 
 /** The codes scheduling answers with. */
 export type SchedulingErrorCode =
@@ -15,7 +16,10 @@ export type SchedulingErrorCode =
 
 const statuses: { [Code in SchedulingErrorCode]?: number } = { TAKEN: 409, FULL: 409, CLOSED: 409 }
 
-type ErrorOptions = { issues?: readonly StandardSchemaIssue[] | undefined; cause?: unknown }
+/** One reason a call is refused. When a resource is in the way, its `reason` says how. */
+export type Issue = StandardSchemaIssue & { reason?: TakenReason | undefined }
+
+type ErrorOptions = { issues?: readonly Issue[] | undefined; cause?: unknown }
 
 /** An error scheduling returns on purpose. A before hook throws one to refuse a call with its code, such as `FORBIDDEN`. */
 export class SchedulingError extends BetterAppsError {

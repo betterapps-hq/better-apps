@@ -1,11 +1,11 @@
 // When resources are open, and which events have them on.
+import type { Draft } from "./change.js"
 import { findIn, groupsOf, isPresent, unique, type Engine } from "./engine.js"
 import { refuseInput } from "./errors.js"
-import { ofEvent } from "./filters.js"
+import { ofEvent, startsFor } from "./filters.js"
 import { openRanges } from "./hours.js"
-import { longestEvent } from "./limits.js"
-import { minute } from "./localTime.js"
 import { intersect, merge, overlaps, subtract, type Range } from "./ranges.js"
+import type { ResourceBusyTime, TakenReason } from "./records.js"
 import { usesOneOf } from "./resourceLinks.js"
 import {
   attendeeModel,
@@ -57,11 +57,14 @@ export async function requireResources(
   engine: Engine,
   resourceIds: readonly string[],
   orgId: string,
-  known = nothingKnown()
+  {
+    known = nothingKnown(),
+    path = ["resourceIds"]
+  }: { known?: KnownResources; /** Where they were named. */ path?: string[] } = {}
 ): Promise<void> {
   await readRows(engine, resourceIds, known)
   if (!resourceIds.every((id) => known.rows.get(id)?.orgId === orgId)) {
-    refuseInput("That isn't a resource of this organization.", ["resourceIds"])
+    refuseInput("That isn't a resource of this organization.", path)
   }
 }
 
@@ -69,6 +72,14 @@ const isOneOf = (field: string, values: readonly string[]) =>
   values.length === 1 ? { field, value: values[0]! } : { field, operator: "in" as const, value: values }
 
 const useFields = ["id", "title", "startTime", "endTime"] as const
+
+/** What an event takes of the resources that it uses. */
+export const usedBy = (event: Pick<EventRow, (typeof useFields)[number]>, hasRunOut = false): ResourceUse => ({
+  ...timeOf(event),
+  eventId: event.id,
+  title: event.title,
+  hasRunOut
+})
 
 /**
  * Finds what has some resources on in a stretch of time. The database goes through what the organization has on then, so
@@ -81,14 +92,10 @@ async function readUses(
   { db, now }: Engine,
   resourceIds: readonly string[],
   orgIds: readonly string[],
-  { start, end }: Range,
+  time: Range,
   { isInOrder }: { isInOrder: boolean }
 ): Promise<(resourceId: string) => ResourceUse[]> {
-  const inTime = [
-    isOneOf("orgId", orgIds),
-    { field: "startTime", operator: "gte" as const, value: new Date(start - longestEvent * minute) },
-    { field: "startTime", operator: "lt" as const, value: new Date(end) }
-  ]
+  const inTime = [isOneOf("orgId", orgIds), ...startsFor(time)]
   const isLate = { field: "answerBy", operator: "lte" as const, value: now }
   // The hosts of a request keep their time as long as anyone else has a place in it, or can still get one.
   const readingOver = db.findMany<{ eventId: string }>({
@@ -113,7 +120,7 @@ async function readUses(
       model: eventModel,
       where: [
         ...inTime,
-        { field: "endTime", operator: "gt", value: new Date(start) },
+        { field: "endTime", operator: "gt", value: new Date(time.start) },
         { field: "status", value: "scheduled" },
         usesOneOf("event", resourceIds)
       ],
@@ -122,12 +129,7 @@ async function readUses(
     readingOver
   ])
   const overIds = new Set(over.map(({ eventId }) => eventId))
-  const uses = events.map((event) => ({
-    ...timeOf(event),
-    eventId: event.id,
-    title: event.title,
-    hasRunOut: overIds.has(event.id)
-  }))
+  const uses = events.map((event) => usedBy(event, overIds.has(event.id)))
   if (resourceIds.length === 1) {
     return () => uses
   }
@@ -226,10 +228,37 @@ export function inTheWayOf({ resourceId, schedule, uses }: Omit<ResourceDays, "t
   return closed.length + others.length === 0 ? null : { resourceId, closed, uses: others }
 }
 
-/** Says which resources aren't free for a date, by its event or its start, so an app can offer others. */
-export const issuesOf = (date: string, inTheWay: readonly InTheWay[]) =>
-  inTheWay.map(({ resourceId, uses }) => ({
-    message:
-      uses.length > 0 ? "Another event has this resource at that time." : "This resource is closed at that time.",
-    path: [date, resourceId]
+/** What's in the way, as the times at which something is. */
+export const toBusyTimes = ({ closed, uses }: InTheWay): Omit<ResourceBusyTime, "resourceId">[] => [
+  ...uses.map(({ start, end, eventId, title }) => ({
+    startTime: new Date(start),
+    endTime: new Date(end),
+    reason: "taken" as const,
+    eventId,
+    title
+  })),
+  ...closed.map(({ start, end }) => ({
+    startTime: new Date(start),
+    endTime: new Date(end),
+    reason: "closed" as const,
+    eventId: null,
+    title: null
   }))
+]
+
+const whyTaken: { [Reason in TakenReason]: string } = {
+  taken: "Another event has this resource at that time.",
+  closed: "This resource is closed at that time."
+}
+
+/**
+ * Says which resources aren't free for a date, by its event or its start, so an app can offer others. Someone who only
+ * books can't pick any, and may not know where it is, so they're told nothing about them.
+ */
+export const issuesOf = (date: string, inTheWay: readonly InTheWay[], { by }: Pick<Draft, "by">) =>
+  by.changedBy === "attendee"
+    ? []
+    : inTheWay.map(({ resourceId, uses }) => {
+        const reason: TakenReason = uses.length > 0 ? "taken" : "closed"
+        return { message: whyTaken[reason], path: [date, resourceId], reason }
+      })

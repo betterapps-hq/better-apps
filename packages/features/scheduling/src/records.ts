@@ -176,7 +176,7 @@ export type EventType<Data = unknown> = SharedSettings & {
   availabilityMethod: AvailabilityMethod
   /** The hours of the location it's at. `null` without one, and for anyone but its hosts and managers. */
   scheduleId: string | null
-  /** What each event that's booked from it uses, such as a room. */
+  /** What each event that's booked from it uses, such as a room. Empty for anyone who isn't told the `location`. */
   resourceIds: string[]
   /** How many minutes it lasts. */
   durationMinutes: number
@@ -319,7 +319,7 @@ type EventRecord<Data> = SharedSettings & {
   timeZone: string
   /** Who hosts it. */
   hosts: Host[]
-  /** What it uses, such as a room. */
+  /** What it uses, such as a room. Empty for anyone who isn't told the `location`. */
   resourceIds: string[]
   /** How many people have a place. */
   coming: number
@@ -379,7 +379,7 @@ export type EventSeries<Data = unknown> = SharedSettings & {
   durationMinutes: number
   /** Who hosts the dates that are added to it. Each date has its own hosts too. */
   hosts: Host[]
-  /** What those dates use, such as a room. Each date has its own too. */
+  /** What those dates use, such as a room. Each date has its own too. Empty without the `location`, as on a date. */
   resourceIds: string[]
   /** Whether people sign up for all of it, and not for a date. */
   bookedAsWhole: boolean
@@ -554,6 +554,25 @@ export type Slot = {
   eventTypeId: string | null
   /** How many can still book it: 1 without a `capacity`. `null` when it's about people and resources. */
   seatsLeft: number | null
+}
+
+/** Why a resource can't be used at a time: something else has it then, or it's closed. */
+export type TakenReason = "taken" | "closed"
+
+/** When a resource can't be used, and why. */
+export type ResourceBusyTime = {
+  /** The resource that's taken or closed. */
+  resourceId: string
+  /** When it starts. An event can start before the time that was asked about, and a closed time starts there. */
+  startTime: Date
+  /** When it ends. An event can end after the time that was asked about, and a closed time ends there. */
+  endTime: Date
+  /** `taken` when an event uses it, and `closed` outside its hours. */
+  reason: TakenReason
+  /** The event that uses it. `null` when it's closed, and when the caller can't see it or know where it is. */
+  eventId: string | null
+  /** What that event is called. `null` when there's no `eventId`. */
+  title: string | null
 }
 
 /** What a host or a resource already has at a time, or when a resource is closed. */

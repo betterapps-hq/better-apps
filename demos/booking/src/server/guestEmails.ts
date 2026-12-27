@@ -1,12 +1,11 @@
 // The emails guests get, each from one of scheduling's messages. Hosts see changes in the app.
 import type { SchedulingEventData } from "@better-apps/scheduling"
 import { defineFeature, type BetterAppsEvent, type EventHandlers } from "better-apps"
-import { isEqual } from "es-toolkit"
+import { groupBy } from "es-toolkit"
 // With their extensions, because generating the schema loads this file in Node without a bundler.
 import { formatLongDate, formatTime, formatTimes } from "../lib/dates.ts"
-import { describePlaceChange, describePlaceChanges, describePlaces, roomIdsOf } from "../locations/describeRoom.ts"
-import { everyPage } from "./everyPage.ts"
-import type { ReadApi, ReadRooms } from "./locations.ts"
+import { describePlaceChange, describePlaces, roomIdsOf } from "../locations/describeRoom.ts"
+import type { ReadRooms } from "./locations.ts"
 
 export interface GuestEmail {
   /** The booking it's about. */
@@ -38,11 +37,24 @@ const isComing = ({ status }: { status: string }) => status === "confirmed"
 /** Whether the guest did it themselves, so there's nothing to tell them. */
 const isTheirs = ({ type }: { type: string }) => type === "attendee"
 
+/** Whether a date is in another room, or somewhere else. */
+const isElsewhere = ({ changed }: { changed: readonly string[] }) =>
+  changed.includes("resourceIds") || changed.includes("location")
+
+/** Dates of something that are in another place now, and everyone who hears about them. */
+interface MovedDates extends Pick<Told, "title" | "timeZone"> {
+  orgId: string | null
+  location: string | null
+  dates: readonly { id: string; startTime: string; resourceIds: string[] }[]
+  /** With the dates each of them is on. */
+  people: readonly (Someone & { bookingId: string; status: string; eventIds: string[] })[]
+}
+
 /** What an email says, or `null` when there's nothing to tell. */
 type Written = { subject: string; lines: (string | null)[] } | null
 
 /** Emails guests about their bookings, with where they go. */
-export function guestEmails(send: SendGuestEmail, readApi: ReadApi, readRooms: ReadRooms) {
+export function guestEmails(send: SendGuestEmail, readRooms: ReadRooms) {
   /** Tells one person, unless nobody knows their address or the change was marked silent. */
   async function tell(
     { silent }: BetterAppsEvent,
@@ -72,19 +84,38 @@ export function guestEmails(send: SendGuestEmail, readApi: ReadApi, readRooms: R
   const zoneOf = ({ booking, events }: AboutBooking) => booking.timeZone ?? events[0]?.timeZone ?? "UTC"
   const placesOf = async (data: AboutBooking) =>
     describePlaces(data.events, await readRooms(roomIdsOf(data.events)), zoneOf(data))
-  /** Where a date or a class is now, or `null` when its place didn't change. */
-  async function newPlaceOf(
-    { changed }: { changed: string[] },
-    { title, resourceIds: [roomId], location }: { title: string; resourceIds: string[]; location: string | null }
-  ) {
-    if (!changed.includes("resourceIds") && !changed.includes("location")) {
-      return null
+
+  /** Tells the people who are coming where their dates are now, in one email each. */
+  async function tellPlaces(
+    event: BetterAppsEvent,
+    { title, timeZone, orgId, location, dates, people }: MovedDates
+  ): Promise<void> {
+    const rooms = await readRooms(roomIdsOf(dates))
+    for (const person of people.filter(isComing)) {
+      const own = dates.filter(({ id }) => person.eventIds.includes(id))
+      const places = Object.entries(groupBy(own, ({ resourceIds }) => resourceIds[0] ?? "")).map(([roomId, there]) => {
+        const room = rooms[roomId] ?? null
+        const change = { title, dates: there.map(({ startTime }) => startTime), timeZone: person.timeZone ?? timeZone }
+        return {
+          subject: `${room ? "New room" : "New place"}: ${title}`,
+          lines: [
+            describePlaceChange({ ...change, room }),
+            room ? room.location.directions || null : (location ?? "We’ll tell you where soon.")
+          ]
+        }
+      })
+      const [first] = places
+      if (first) {
+        await tell(
+          event,
+          { ...person, orgId, person },
+          first.subject,
+          places.flatMap(({ lines }) => lines)
+        )
+      }
     }
-    const room = (roomId && (await readRooms([roomId]))[roomId]) || null
-    return room
-      ? { room, subject: `New room: ${title}`, how: room.location.directions || null }
-      : { room, subject: `New place: ${title}`, how: location ?? "We’ll tell you where soon." }
   }
+
   const titleOf = ({ events }: { events: readonly { title: string }[] }) => events[0]?.title ?? "Your booking"
 
   return defineFeature({
@@ -164,11 +195,9 @@ export function guestEmails(send: SendGuestEmail, readApi: ReadApi, readRooms: R
             return
           }
           if (!changed.includes("status")) {
-            const place = await newPlaceOf(event.data, back)
-            for (const person of place ? people.filter(isComing) : []) {
-              const { room, subject, how } = place!
-              const lines = [describePlaceChange({ ...back, timeZone: person.timeZone ?? back.timeZone, room }), how]
-              await tell(event, { ...person, orgId: back.orgId, person }, subject, lines)
+            if (isElsewhere(event.data)) {
+              const everyone = people.map((person) => ({ ...person, eventIds: [back.id] }))
+              await tellPlaces(event, { ...back, dates: [back], people: everyone })
             }
             return
           }
@@ -182,30 +211,10 @@ export function guestEmails(send: SendGuestEmail, readApi: ReadApi, readRooms: R
             await tell(event, { ...person, orgId: back.orgId, person }, `Back on: ${back.title}`, lines)
           }
         },
-        // The dates of a class are in another place. One that has its own stays there, and people can be on some of them.
+        // Dates of a class are in another place, and people can be on some of them.
         "series.updated": async (event) => {
-          const { series, people } = event.data
-          const { id: seriesId, title, orgId, resourceIds, location } = series
-          const place = await newPlaceOf(event.data, series)
-          if (!place) {
-            return
-          }
-          const { scheduling } = await readApi()
-          const pages = await everyPage((cursor) => scheduling.listEvents({ seriesId, limit: 100, cursor }))
-          const dates = pages.flatMap(({ events }) => events)
-          const moved = dates.filter((date) => isEqual(date.resourceIds, resourceIds) && date.location === location)
-          for (const person of people.filter(isComing)) {
-            const own = moved.filter(({ id }) => person.eventIds.includes(id)).map(({ startTime }) => startTime)
-            const [startTime] = own
-            if (startTime) {
-              const change = { title, timeZone: person.timeZone ?? series.timeZone, room: place.room }
-              const where =
-                own.length === 1
-                  ? describePlaceChange({ ...change, startTime })
-                  : describePlaceChanges({ ...change, dates: own.length === dates.length ? null : own })
-              await tell(event, { ...person, orgId, person }, place.subject, [where, place.how])
-            }
-          }
+          const { series, events, people } = event.data
+          await tellPlaces(event, { ...series, dates: events.filter(isElsewhere), people })
         },
         // One date of a class moved or was cancelled, for everyone on it.
         "event.rescheduled": async (event) => {

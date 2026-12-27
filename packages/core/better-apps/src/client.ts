@@ -183,6 +183,12 @@ function toTexts(field: string, value: unknown, kind: QueryKind | undefined): st
     }
     return value.length > 0 ? value.map((item: unknown) => toText(field, item)) : [""]
   }
+  if (kind === "nullable") {
+    if (value === "") {
+      throw refuse(field, `"${field}" can't be empty text.`)
+    }
+    return [value === null ? "" : toText(field, value)]
+  }
   return [toText(field, value)]
 }
 

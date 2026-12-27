@@ -25,7 +25,7 @@ import { as, readDirectory, type LoadedBooking, type LoadedEvent, type ReadOwn }
 import { minute } from "./localTime.js"
 import { makeChange } from "./makeChange.js"
 import { addEvent } from "./newEvent.js"
-import { refuse, type Refusal } from "./notice.js"
+import { notOpen, refuse, type Refusal } from "./notice.js"
 import { readNumbers } from "./numbers.js"
 import { giveTurns, hostIds } from "./places.js"
 import { isWithin } from "./ranges.js"
@@ -78,7 +78,7 @@ async function readPicked(draft: Draft, eventType: OpenEventType, picking: Picki
   let places = anywhere
   const refuseTime = (refusal: Refusal): never => {
     const inTheWay = refusal.code === "TAKEN" ? places.inTheWay(time) : []
-    return inTheWay.length > 0 ? refuseTaken([{ date: startTime.toISOString(), inTheWay }]) : refuse(refusal)
+    return inTheWay.length > 0 ? refuseTaken(draft, [{ date: startTime.toISOString(), inTheWay }]) : refuse(refusal)
   }
   let before = new Set<string>()
   for (;;) {
@@ -101,7 +101,7 @@ async function readPicked(draft: Draft, eventType: OpenEventType, picking: Picki
         ? null
         : then.pick({ isOver: isOver ?? undefined, among: 2 ** rush, ...(rush > 0 ? { before } : {}) })
     if (!picked) {
-      return refuseTime({ code: "TAKEN", message: "That time isn't open. Pick another one." })
+      return refuseTime(notOpen)
     }
     const others = picked.map(({ userId }) => userId).filter((userId) => !known.has(userId))
     if (others.length === 0) {

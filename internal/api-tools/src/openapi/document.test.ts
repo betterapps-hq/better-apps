@@ -98,6 +98,13 @@ describe("a feature's document", () => {
         }
       },
       {
+        name: "folderId",
+        in: "query",
+        description:
+          "Only the ones in this folder. `null` finds the ones in none.\n\n`null` is sent as an empty value.",
+        schema: { type: ["string", "null"], minLength: 1, maxLength: 100 }
+      },
+      {
         name: "data",
         in: "query",
         content: json({ type: "object", propertyNames: { type: "string" }, additionalProperties: { type: "string" } })

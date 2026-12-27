@@ -261,11 +261,23 @@ await saveLocation({ name: "North Club", scheduleId: schedule.id }) // the app's
   event type's own organization can be named, and not a person's.
 - `canViewSchedules` and `canManageSchedules` are asked about it too, with its `scheduleId` and a `userId` of `null`.
   Until the app writes them, only its own server code can see or change a location's hours. Someone from another
-  organization never can, whatever they say. `listSchedules` has people's only, since the app has a list of its
-  locations.
+  organization never can, whatever they say.
+- **`listSchedules({ userId: null })` has every location's hours in one call**, for a page with all of them. The app's
+  rules are asked about all of them first, without a `scheduleId`, and then about each, so someone can get only some.
+  Server code that acts for nobody names the organization with `orgId`.
+- **`hoursOn(schedule, date)` says when it's open on one date**, so a page shows the hours that bookings are held to.
+  It's a plain function, from `@better-apps/scheduling` or `@better-apps/scheduling/client`, and works for a person's
+  schedule too.
 - **Closing a location takes away its open times, and never what's booked.** A move goes by the hours of where the event
   type is now. A host's `allowConflicts` books outside them, and they aren't listed in `overlaps`: nothing else is
   there.
+
+```ts
+import { hoursOn } from "@better-apps/scheduling/client"
+
+hoursOn(northClub, "2027-12-25") // { hours: [], note: "Christmas" }
+hoursOn(northClub, "2028-01-04") // { hours: [["10:00", "21:00"]], note: null }
+```
 
 ## Availability
 
@@ -491,23 +503,33 @@ await saveRoom({ name: "Hall A", locationId: northClub.id, resourceId: resource.
 | A series      | Every date, also the ones added later | February's epee class in Hall B        |
 | One event     | That event                            | The 12 February class, moved to Hall A |
 
+`resourcesByDate` gives some dates of a series another one in the same call:
+
 ```ts
-// January's class was in Hall A. February's is in Hall B, on every date.
+// January's class was in Hall A. February's is in Hall B, apart from the second date.
 const { seriesId } = await client.scheduling.createEvent({
   title: "Intermediate epee, February",
   startTime: "2027-02-05T18:00",
   timeZone: "Europe/London",
   durationMinutes: 120,
   recurrence: "FREQ=WEEKLY;COUNT=4",
-  resourceIds: [hallB]
+  resourceIds: [hallB],
+  resourcesByDate: [{ date: "2027-02-12", resourceIds: [hallA] }]
 })
-// Only the second date moves to Hall A.
+// Later on, only the last date moves to Hall A.
 const { events } = await client.scheduling.listEvents({ seriesId })
-await client.scheduling.updateEvent({ eventId: events[1].id, resourceIds: [hallA] })
+await client.scheduling.updateEvent({ eventId: events[3].id, resourceIds: [hallA] })
 ```
 
 - **An event starts with the resources of its series or event type, and has its own from then on.** Only those count for
   what's taken. So on 12 February Hall A is taken and Hall B is free, whatever the series says.
+- **`resourcesByDate` is for `createEvent` and `updateSeries`**, and it's saved with everything else in that call or not
+  at all. A `date` is a day in the series' own time zone, such as `2027-02-12`. Once the series has changed, it has to
+  be a day that one of its dates is planned on, or it's `INVALID_INPUT`. A date that someone moved alone goes by the day
+  it was planned on. Afterwards such a date is one that was [changed on its own](#changing-a-series), so a new room for
+  the series leaves it where it is.
+- **Scheduling never picks a room.** When Hall B is taken on one date, only the app knows that Hall A is as big and in
+  the same building.
 - **It can have several, or none.** A tournament takes both halls. An app that never sets `resourceIds` doesn't have to
   know they exist.
 - **It's free when it's open and no other event has it.** Without a schedule, it's always open. Breaks are for hosts, so
@@ -520,24 +542,47 @@ await client.scheduling.updateEvent({ eventId: events[1].id, resourceIds: [hallA
   is the app's own, so it isn't refused. An event type for each hall, asked about [together](#availability), works too.
 - **The `location` people read, and the `capacity`, don't follow the resource.** Only the app knows that Hall B is at 12
   Mill Lane and holds 20, so it sends those along.
-- `listEvents({ resourceId, from, to })` has what's on in one of them.
+- `listEvents({ resourceId, from, to })` has what's on in one of them, for whoever can see
+  [where those events are](#the-apps-rules). `listEventTypes({ resourceId })` has the event types that use it.
 
 **A resource that's taken or closed is refused.** `book`, `createEvent`, `updateEvent` and `updateSeries` answer `TAKEN`
-and save nothing. The refusal lists each date and resource, so the app can try another hall, or ask the host.
+and save nothing. The refusal lists each date and resource, and its `reason` is `taken` or `closed`, so the app can try
+another hall, or ask the host.
 
 - **With `allowConflicts: true`, it's saved anyway**, and the answer lists the `overlaps`, each with the `forEventId` of
   the date it's in the way of. So an app can make the series, and then give those dates another hall.
 - **Nobody can be asked about a date that's added later**, in a series with no end. When its resource is taken or closed
   then, the date is added without it, as Nylas does with a room. `series.extended` lists it in `missingResources`.
 - An event that a host brings back needs its resources again, so it can be `TAKEN` too.
+- **Someone who only books isn't told which resource it is, or why.** They get the dates that aren't open, and for a
+  single event only that its time isn't. A host, a manager and the app's own server get all of it.
+
+**`listBusyTimes({ resourceIds, from, to })` says when each one is taken or closed, and by what**, for all the halls in
+one call. So a page can show each hall's day, or say which halls are free for a class and what's on in the others:
+
+```ts
+const { busyTimes } = await client.scheduling.listBusyTimes({ resourceIds: [hallA, hallB], from, to })
+// [{ resourceId: hallA, startTime, endTime, reason: "taken", eventId, title: "Intermediate epee" },
+//  { resourceId: hallB, startTime, endTime, reason: "closed", eventId: null, title: null }]
+```
+
+- **It's for members of the resources' organization**, as `getAvailability` is, and the app's own server. An event that
+  someone can't see, or that [doesn't tell them where it is](#the-apps-rules), is in it with its times, and an `eventId`
+  and `title` of `null`. So a hall that's taken never looks free, and nobody finds out what's in it from that.
+- **They come by when they start**, and an event that uses two halls is in it once for each. What's going on at `from`
+  is in it too. A request that waits for an answer takes a hall as well.
+- **It comes in pages with a `cursor` when there's more than one call can read**, such as a year of 10 halls. `load` in
+  the client and [`useBusyTimes`](hooks.md#the-hooks) get all of them, since a hall would look free on the missing ones.
+- **It's about resources only.** Nobody learns why a person is busy. For when several resources are free together, or
+  free with someone, [`getAvailability`](#of-people) works that out.
 
 **Making, changing and deleting one is for server code only**, since the app always has a record of its own to go with
 it: `createResource`, `updateResource` and `deleteResource`.
 
 - `updateResource({ resourceId, scheduleId })` gives it other hours, or none with `null`. What's booked stays.
-- **One that's in use can't be deleted.** While an event type, or a series or event that isn't over, has it, that's a
-  `CONFLICT`. An event that's over loses its link. To close a hall for good and still see what was in it, the app gives
-  it a schedule without hours.
+- **One that's in use can't be deleted.** While an event type that isn't archived, or a series or event that isn't over,
+  has it, that's a `CONFLICT`. What's archived or over loses its link. To close a hall for good and still see what was
+  in it, the app gives it a schedule without hours.
 - A resource, and a location's schedule, belong to one organization. Naming another's is `INVALID_INPUT`.
 
 ## Booking
@@ -993,7 +1038,9 @@ Calendar.
   `fromEventId`, makes the new one, and [adds everyone to it](#adding-people-to-a-series).
 - **A date that was changed or cancelled on its own is left alone** where they differ. One that someone moved stays
   where it is, and one that was cancelled for snow stays cancelled. If someone moved the 4 March class to a bigger room,
-  a new title still reaches it, and new `resourceIds` don't.
+  a new title still reaches it, and new `resourceIds` don't. Once it's back in the series' own room, they do again.
+- **`resourcesByDate` gives some of the dates it reaches [another room](#resources)**, new ones included, in the same
+  change.
 - **`cancelSeries` reaches those dates as well**, also when someone moved them or is still picking another time.
 - **The answer's `overlaps` has what this change put on top of something else**: other events of its hosts, and two
   dates of the series itself. An overlap that was there before isn't in it.
@@ -1407,8 +1454,9 @@ its rule, its first and last date, and its seats when it's booked as a whole. Bo
   needs an earlier `from`. `hostId` and `mine` find it for whoever hosts one of its dates, so a stand-in sees it too.
   They don't become a host of the series, and their `role` in it is `null`.
 - **They come soonest first**, a page at a time, and only what the caller can see is found. A page has 50, or as many as
-  `limit` says, up to 100. It's only shorter when there's nothing more to find, since
-  [what someone can see](#what-someone-can-see) is part of what the database is asked.
+  `limit` says, up to 100. It's only shorter, and only has no `cursor`, when there's nothing more to find. Both go by
+  what the caller gets, so neither gives away that there's something they [can't see](#what-someone-can-see), or that's
+  [in a room they aren't told about](#the-apps-rules).
 - **`sort: "startTime"` with `direction: "desc"` has the latest first**, such as for a "Past" tab with a `to` of now.
   `from` is then as far back as there is, unless it's given. The pair works as in GitHub's API. The start is all they
   sort by for now, so `sort` can be left out.
@@ -1445,6 +1493,7 @@ Lengths are in minutes, except `availableDaysInFuture`. `createEvent` takes the 
 | `hideHostEmail`                                        | Keeps [hosts' email addresses](#who-hosts) from the people in it                                                                    | `false`               | Both        |
 | `showAttendees`                                        | Lets the people in it see [each other's names](#the-apps-rules)                                                                     | `false`               | Both        |
 | `resourceIds`                                          | [The rooms or other resources](#resources) it uses                                                                                  | None                  | Both        |
+| `resourcesByDate`                                      | [Others on some of its dates](#resources), when it repeats                                                                          | None                  | Events      |
 | `durationMinutes`                                      | How long it is                                                                                                                      | `30`                  | Both        |
 | `capacity`                                             | The most people it takes, or [seats](#seats)                                                                                        | See above             | Both        |
 | `requiresConfirmation`, `confirmWithin`                | [Whether a host has to confirm](#when-a-host-has-to-confirm), and how long they have                                                | `false`, and no limit | Both        |
@@ -1571,8 +1620,9 @@ canView: ({ actor, orgId, type }) =>
   event a host added them to. The `key` and the address of a booking a host made for their user id stop opening it then
   too. Dates added later leave them out. When a host has left, managers see their events and swap the host or cancel.
 - Without an organization, something private is only for its hosts and whoever made it.
-- **`resourceIds` are for whoever can see the event**, unlike the `location`. An id says nothing without the app's own
-  record of it, so the app decides who gets to read "Hall A".
+- **`resourceIds` are for whoever gets the `location`**, since a room says where it is. For anyone else they're empty,
+  and an event isn't in `listEvents({ resourceId })`. Members of the organization can still see that the room is taken
+  then, but not by what, with [`listBusyTimes`](#resources).
 
 ### What someone can see
 
@@ -1612,32 +1662,32 @@ canViewBooking: async ({ actor }) => {
 
 ## Messages
 
-| Message                                                                   | Carries                                                                                                                                                                      |
-| ------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `booking.requested`                                                       | The `booking`, its `events` that are waiting for an answer, and `people`                                                                                                     |
-| `booking.confirmed`                                                       | The `booking`, the `events` it's about, each with its `previousStatus`, `people`, and `fromWaitlist`                                                                         |
-| `booking.declined`, `booking.cancelled`                                   | The `booking`, the `events` it's about, each with its `previousStatus`, `people`, and the `reason` and `endedBy`                                                             |
-| `booking.updated`                                                         | The `booking`, the `events` it's about, `people`, what `changed`, and the `reason`                                                                                           |
-| `booking.rescheduled`                                                     | The `booking`, the `events` that moved, each with its `previousEventId`, `previousStartTime` and `previousEndTime`, `people`, and the `reason` and `rescheduledBy`           |
-| `booking.rescheduleRequested`                                             | The `booking`, the `events` it's about, `people`, and the host's `answer`, `comment` and `proposedTime`                                                                      |
-| `waitlist.joined`, `waitlist.offered`, `waitlist.expired`                 | The `booking`, the `events` it's about, and `answerBy` or `endedBy`                                                                                                          |
-| `event.created`                                                           | The `event`, and `people`                                                                                                                                                    |
-| `event.updated`                                                           | The `event`, `people`, what `changed`, the `reason`, the `previousLocation` and `previousResourceIds`, and the `addedHosts` and `removedHosts`                               |
-| `event.rescheduled`                                                       | The `event`, with its `previousStartTime` and `previousEndTime`, `people`, and the `reason` and `rescheduledBy`                                                              |
-| `event.cancelled`                                                         | The `event`, `people`, each with their `previousStatus`, and the `reason` and `endedBy`                                                                                      |
-| `event.reminder`                                                          | The `event`, `people`, and the `reminder` as it was set                                                                                                                      |
-| `series.created`, `series.extended`                                       | The `series`, the `eventIds` it added, and `people`. `series.extended` also has the [`missingResources`](#resources), each with its `eventId` and `resourceId`               |
-| `series.updated`                                                          | The `series`, the `eventIds` it reached, `people`, what `changed`, the `reason`, the `previousLocation` and `previousResourceIds`, and the `addedHosts` and `removedHosts`   |
-| `series.rescheduled`                                                      | The `series`, the `events` that moved, each with its `id`, `startTime`, `endTime`, `previousStartTime` and `previousEndTime`, `people`, and the `reason` and `rescheduledBy` |
-| `series.cancelled`                                                        | The `series`, the `eventIds` it reached, `people`, each with their `previousStatus`, and the `reason` and `endedBy`                                                          |
-| `attendee.invited`                                                        | The `booking`, the `events` it's about, and the host's `comment`                                                                                                             |
-| `attendee.answered`                                                       | The `booking`, the `events` it's about, the `answer`, its `comment` and `proposedTime`                                                                                       |
-| `attendance.marked`                                                       | The `event`, and the `attendees` who were marked, each with `attended`                                                                                                       |
-| `eventType.created`, `eventType.updated`                                  | The `eventType`, and what `changed`                                                                                                                                          |
-| `schedule.created`, `schedule.updated`                                    | The `schedule`, and what `changed`                                                                                                                                           |
-| `schedule.removed`                                                        | The `scheduleId`, and the `userId` of whose hours they were, or `null` for a location's                                                                                      |
-| `eventType.removed`, `event.removed`, `series.removed`, `booking.removed` | The `eventTypeId`, `eventId`, `seriesId` or `bookingId`, and the `orgId`                                                                                                     |
-| `user.removed`, `person.removed`, `organization.removed`                  | The `userId`, the `id` or the `orgId`, and the `orgId` too when someone was removed from only one organization                                                               |
+| Message                                                                   | Carries                                                                                                                                                                                                                                                                                 |
+| ------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `booking.requested`                                                       | The `booking`, its `events` that are waiting for an answer, and `people`                                                                                                                                                                                                                |
+| `booking.confirmed`                                                       | The `booking`, the `events` it's about, each with its `previousStatus`, `people`, and `fromWaitlist`                                                                                                                                                                                    |
+| `booking.declined`, `booking.cancelled`                                   | The `booking`, the `events` it's about, each with its `previousStatus`, `people`, and the `reason` and `endedBy`                                                                                                                                                                        |
+| `booking.updated`                                                         | The `booking`, the `events` it's about, `people`, what `changed`, and the `reason`                                                                                                                                                                                                      |
+| `booking.rescheduled`                                                     | The `booking`, the `events` that moved, each with its `previousEventId`, `previousStartTime` and `previousEndTime`, `people`, and the `reason` and `rescheduledBy`                                                                                                                      |
+| `booking.rescheduleRequested`                                             | The `booking`, the `events` it's about, `people`, and the host's `answer`, `comment` and `proposedTime`                                                                                                                                                                                 |
+| `waitlist.joined`, `waitlist.offered`, `waitlist.expired`                 | The `booking`, the `events` it's about, and `answerBy` or `endedBy`                                                                                                                                                                                                                     |
+| `event.created`                                                           | The `event`, and `people`                                                                                                                                                                                                                                                               |
+| `event.updated`                                                           | The `event`, `people`, what `changed`, the `reason`, the `previousLocation` and `previousResourceIds`, and the `addedHosts` and `removedHosts`                                                                                                                                          |
+| `event.rescheduled`                                                       | The `event`, with its `previousStartTime` and `previousEndTime`, `people`, and the `reason` and `rescheduledBy`                                                                                                                                                                         |
+| `event.cancelled`                                                         | The `event`, `people`, each with their `previousStatus`, and the `reason` and `endedBy`                                                                                                                                                                                                 |
+| `event.reminder`                                                          | The `event`, `people`, and the `reminder` as it was set                                                                                                                                                                                                                                 |
+| `series.created`, `series.extended`                                       | The `series`, the `eventIds` it added, and `people`. `series.extended` also has the [`missingResources`](#resources), each with its `eventId` and `resourceId`                                                                                                                          |
+| `series.updated`                                                          | The `series`, the `events` it reached, each with its `id`, `startTime`, `endTime`, `resourceIds`, what `changed` on it and its `previousResourceIds`, `people`, what `changed`, the `reason`, the `previousLocation` and `previousResourceIds`, and the `addedHosts` and `removedHosts` |
+| `series.rescheduled`                                                      | The `series`, the `events` that moved, each with its `id`, `startTime`, `endTime`, `previousStartTime` and `previousEndTime`, `people`, and the `reason` and `rescheduledBy`                                                                                                            |
+| `series.cancelled`                                                        | The `series`, the `eventIds` it reached, `people`, each with their `previousStatus`, and the `reason` and `endedBy`                                                                                                                                                                     |
+| `attendee.invited`                                                        | The `booking`, the `events` it's about, and the host's `comment`                                                                                                                                                                                                                        |
+| `attendee.answered`                                                       | The `booking`, the `events` it's about, the `answer`, its `comment` and `proposedTime`                                                                                                                                                                                                  |
+| `attendance.marked`                                                       | The `event`, and the `attendees` who were marked, each with `attended`                                                                                                                                                                                                                  |
+| `eventType.created`, `eventType.updated`                                  | The `eventType`, and what `changed`                                                                                                                                                                                                                                                     |
+| `schedule.created`, `schedule.updated`                                    | The `schedule`, and what `changed`                                                                                                                                                                                                                                                      |
+| `schedule.removed`                                                        | The `scheduleId`, and the `userId` of whose hours they were, or `null` for a location's                                                                                                                                                                                                 |
+| `eventType.removed`, `event.removed`, `series.removed`, `booking.removed` | The `eventTypeId`, `eventId`, `seriesId` or `bookingId`, and the `orgId`                                                                                                                                                                                                                |
+| `user.removed`, `person.removed`, `organization.removed`                  | The `userId`, the `id` or the `orgId`, and the `orgId` too when someone was removed from only one organization                                                                                                                                                                          |
 
 - **Scheduling sends no emails.** The app does, from these, the way it sends any other.
 - **Each call sends one message, named after what it was called on**, and a move sends two. `book` sends
@@ -1655,6 +1705,10 @@ canViewBooking: async ({ actor }) => {
   for the first one, such as a video link the app made and saved, so nobody gets an email that the place changed. A new
   host has the `addedHosts` and `removedHosts`, with the same fields as `hosts`, so the app can write to the one who was
   taken off.
+- **In `series.updated`, each of the `events` has a `changed` of its own**, since a change to a series can differ by
+  date: a new room on two of them, or a new title that one already had. An email about someone's dates lists the ones
+  where something changed. It's empty for all of them when only the series' end did. The `changed` and
+  `previousResourceIds` beside them are about the series as a whole.
 - **A move that needs a host's yes is `pending`** in its `booking.rescheduled`. The app waits for `booking.confirmed`
   before it writes that someone's new time is set.
 - **Each event has a `sequence`, a number that goes up with every change.** It's for the calendar file an app can attach

@@ -23,7 +23,7 @@ import { answerInvited, joinPlaces } from "./joinEvent.js"
 import { as, isBooked, loadAround, readDirectory, type LoadedBooking, type LoadedEvent } from "./load.js"
 import { asPicked, localTimeAt, minute } from "./localTime.js"
 import { makeChange } from "./makeChange.js"
-import { refuse, type Refusal } from "./notice.js"
+import { notOpen, refuse, type Refusal } from "./notice.js"
 import { readNumbers } from "./numbers.js"
 import { pickForDates } from "./pickForDates.js"
 import { giveTurns, hostIds } from "./places.js"
@@ -48,7 +48,6 @@ import {
 } from "./slot.js"
 import { setTimer } from "./timers.js"
 
-const isTaken: Refusal = { code: "TAKEN", message: "That time isn't open. Pick another one." }
 const isFull: Refusal = { code: "FULL", message: "That time is full. Pick another one." }
 const isTooMany: Refusal = { code: "FULL", message: "That's more people than fit." }
 const isBusy: Refusal = { code: "TAKEN", message: "Someone who comes along isn't free then. Pick another time." }
@@ -297,12 +296,12 @@ function planWith(
       const refusals = [
         theirs.length > 0 ? isFull : null,
         mostSeats < seats ? isTooMany : null,
-        canAll && !(last && overlaps(last, busy)) ? null : isTaken,
+        canAll && !(last && overlaps(last, busy)) ? null : notOpen,
         areFree(along, time) ? null : isBusy
       ]
       const refusal = refusals.find(isPresent) ?? null
       last = refusal ? last : busy
-      const inTheWay = refusal === isTaken ? bookable.places.inTheWay(time) : []
+      const inTheWay = refusal === notOpen ? bookable.places.inTheWay(time) : []
       return { ...time, refusal, shared: null, isOwn: false, inTheWay }
     })
     return { hosts, timeZone, dates }
@@ -345,20 +344,21 @@ function planWith(
 }
 
 /** Refuses what someone asked for when some of the dates can't be booked, unless they'd leave those out. */
-function requireDates(engine: Engine, { input }: WantedSlot, plan: Plan | null): Plan {
+function requireDates(draft: Draft, { input }: WantedSlot, plan: Plan | null): Plan {
   if (!plan) {
-    return refuse(isTaken)
+    return refuse(notOpen)
   }
   const refused = plan.dates.filter((date) => !isOpen(date))
   const isAll = refused.length === plan.dates.length
   if (refused.length > 0 && (!input.skipTaken || isAll)) {
     refuseDates(
-      engine,
+      draft.engine,
       refused.flatMap(({ start, refusal, inTheWay }) => {
         const date = new Date(start).toISOString()
-        return inTheWay.length === 0
+        const issues = issuesOf(date, inTheWay, draft)
+        return issues.length === 0
           ? [{ path: [date], refusal: refusal! }]
-          : issuesOf(date, inTheWay).map(({ path, message }) => ({ path, refusal: { ...isTaken, message } }))
+          : issues.map(({ message, ...issue }) => ({ ...issue, refusal: { ...notOpen, message } }))
       }),
       isAll
     )
@@ -484,7 +484,7 @@ async function settle(
       startOver()
       continue
     }
-    const plan = whyNot ? refuse(whyNot) : requireDates(draft.engine, slot, found)
+    const plan = whyNot ? refuse(whyNot) : requireDates(draft, slot, found)
     const toMake = plan.dates.filter(({ refusal, shared }) => refusal === null && !shared)
     rush.before = new Set(plan.hosts.map(({ userId }) => userId))
     if (toMake.length === 0 || plan.hosts.every(looking.isCurrent)) {

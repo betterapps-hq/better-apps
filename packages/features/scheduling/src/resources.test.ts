@@ -4,7 +4,6 @@ import { z } from "zod"
 import {
   at,
   everyDay,
-  giveHours,
   guest,
   hostedBy,
   limitQueries,
@@ -18,75 +17,22 @@ import {
   type TestApp
 } from "../test/app.js"
 import { checkEverything } from "../test/check.js"
+import { openClub, whyNot } from "../test/club.js"
 import { isSqlite } from "../test/databases.js"
-import type { CreateEventInput } from "./callInputs.js"
+import { decodeCursor } from "./cursor.js"
 import type { SchedulingOptions } from "./options.js"
 
 stopTheClock()
 
 type Options = Parameters<typeof setup>[0]
 
-/** A fencing club that's open from eight to ten, with two halls. Maya and Theo teach there. */
-async function openClub(test: TestApp = setup() as TestApp) {
-  const { api } = test
-  await giveHours(test, ["maya", "theo"], everyDay(["09:00", "17:00"]))
-  const openLocation = async (input: object = {}) =>
-    (
-      await api.createSchedule({
-        userId: null,
-        name: "North Club",
-        timeZone: "Europe/London",
-        hours: everyDay(["08:00", "22:00"]),
-        orgId: "acme",
-        ...input
-      })
-    ).schedule.id
-  const scheduleId = await openLocation()
-  const addHall = async (input: object = {}) =>
-    (await api.createResource({ scheduleId, orgId: "acme", ...input })).resource.id
-  const [hallA, hallB] = [await addHall(), await addHall()]
-  const maya = test.as("maya")
-  const theo = test.as("theo")
-  return {
-    test,
-    api,
-    maya,
-    theo,
-    ada: test.as("ada"),
-    scheduleId,
-    openLocation,
-    addHall,
-    hallA,
-    hallB,
-    /** Puts an event of an hour on someone's calendar. */
-    make: async (time: string, resourceIds: string[], more: Partial<CreateEventInput> = {}, as: object = maya) =>
-      api.createEvent(
-        { title: "Epee", startTime: at(time), durationMinutes: 60, resourceIds, ...more } as CreateEventInput<unknown>,
-        as
-      ),
-    /** Which resources an event uses. */
-    uses: async (eventId: string) => (await api.getEvent({ eventId })).event.resourceIds,
-    /** When some resources are free on a day, as text such as `08:00-10:00`. */
-    free: async (resourceIds: string[], day = "2027-01-05", more: object = {}) => {
-      const from = at(`${day}T00:00`)
-      const asked = { resourceIds, from, to: new Date(from.getTime() + 24 * 3_600_000), ...more }
-      const { slots } = await api.getAvailability(asked)
-      const text = (time: Date) => time.toISOString().slice(11, 16)
-      return slots.map(({ startTime, endTime }) => `${text(startTime)}-${text(endTime)}`)
-    }
-  }
+/** What someone who books is told when a resource is in the way: nothing about it. */
+const justNotOpen = {
+  code: "TAKEN",
+  message: "That time isn't open. Pick another one.",
+  paths: undefined,
+  reasons: undefined
 }
-
-/** Why a call was refused: its code, its message, and what it's about. */
-const whyNot = async (call: Promise<unknown>) =>
-  call.then(
-    () => null,
-    ({ code, message, issues }: { code: string; message: string; issues?: { message: string; path: string[] }[] }) => ({
-      code,
-      message,
-      paths: issues?.map(({ path }) => path)
-    })
-  )
 
 const inOrder = (...ids: string[]) => [...ids].sort()
 
@@ -171,15 +117,50 @@ describe("a resource", () => {
     await test.goTo(at("2027-01-06T10:30"))
     expect(await refusal(remove())).toBe("CONFLICT")
     await test.goTo(at("2027-01-06T12:00"))
-    // Only the series itself has it now, for the dates that are still to come.
-    expect(await whyNot(remove())).toMatchObject({ code: "CONFLICT", message: expect.stringContaining("series") })
-    await test.goTo(at("2027-01-14T12:00"))
+    // Only the series itself has it now, and all of its dates are on the calendar, without the hall.
+    expect((await api.getSeries({ seriesId: seriesId! }, maya)).series.resourceIds).toEqual([hallA])
     await remove()
+    expect((await api.getSeries({ seriesId: seriesId! }, maya)).series.resourceIds).toEqual([])
     expect(await uses(event.id)).toEqual([])
     expect(await refusal(api.updateEvent({ eventId: event.id, resourceIds: [hallA], title: "Epee" }, maya))).not.toBe(
       ""
     )
     await api.deleteResource({ resourceId: hallB })
+    await checkEverything(test)
+  })
+
+  it("goes from archived event types, which are booked by nobody, once it's deleted", async () => {
+    const { test, api, ada, hallA, hallB, make } = await openClub()
+    const typeWith = async (resourceIds: string[]) => openTeam(test, hostedBy("maya"), { resourceIds })
+    const isArchived = true
+    const [old, older, current] = [await typeWith([hallA, hallB]), await typeWith([hallA]), await typeWith([hallB])]
+    await api.updateEventType({ eventTypeId: older, isArchived }, ada)
+    const remove = async () => api.deleteResource({ resourceId: hallA })
+    expect(await whyNot(remove())).toMatchObject({ code: "CONFLICT", message: expect.stringContaining("event type") })
+    const usesOf = async (eventTypeId: string) => (await api.getEventType({ eventTypeId }, ada)).eventType.resourceIds
+    // Nothing goes when it's refused.
+    expect(await usesOf(older)).toEqual([hallA])
+    await api.updateEventType({ eventTypeId: old, isArchived }, ada)
+    const { event } = await make("2027-01-05T10:00", [hallA])
+    expect(await refusal(remove())).toBe("CONFLICT")
+    expect(await usesOf(old)).toEqual(inOrder(hallA, hallB))
+    await api.cancelEvent({ eventId: event.id }, ada)
+    await remove()
+    expect([await usesOf(old), await usesOf(older), await usesOf(current)]).toEqual([[hallB], [], [hallB]])
+    await api.updateEventType({ eventTypeId: older, isArchived: false }, ada)
+    await checkEverything(test)
+  })
+
+  it("stays, with all that uses it, when an event type is brought back at that moment", async () => {
+    const { test, before } = setupMeanwhile()
+    const { api, ada, hallA } = await openClub(test)
+    const eventTypeId = await openTeam(test, hostedBy("maya"), { resourceIds: [hallA] })
+    await api.updateEventType({ eventTypeId, isArchived: true }, ada)
+    before("batch", async () => api.updateEventType({ eventTypeId, isArchived: false }, ada))
+    expect(await refusal(api.deleteResource({ resourceId: hallA }))).toBe("CONFLICT")
+    expect((await api.getEventType({ eventTypeId }, ada)).eventType.resourceIds).toEqual([hallA])
+    // It's as it was, so something can use it.
+    await api.createEvent({ title: "Epee", startTime: at("2027-01-05T10:00"), resourceIds: [hallA] }, ada)
     await checkEverything(test)
   })
 
@@ -239,7 +220,8 @@ describe("an event's resources", () => {
       expect(await whyNot(make(time, [hallA], {}, test.as("theo")))).toEqual({
         code: "TAKEN",
         message: "Another event has this resource at that time.",
-        paths: [[at(time).toISOString(), hallA]]
+        paths: [[at(time).toISOString(), hallA]],
+        reasons: ["taken"]
       })
     }
     // One event can end when the next one starts.
@@ -257,7 +239,7 @@ describe("an event's resources", () => {
 
   it("have to be open, whole", async () => {
     const { api, hallA, addHall, make } = await openClub()
-    const closed = { code: "TAKEN", message: "This resource is closed at that time." }
+    const closed = { code: "TAKEN", message: "This resource is closed at that time.", reasons: ["closed"] }
     expect(await whyNot(make("2027-01-05T07:30", [hallA]))).toMatchObject(closed)
     expect(await whyNot(make("2027-01-05T21:30", [hallA]))).toMatchObject(closed)
     const always = await addHall({ scheduleId: null })
@@ -373,6 +355,156 @@ describe("an event's resources", () => {
     expect((await api.listBookings({ resourceId: hallB }, maya)).bookings).toEqual([])
   })
 
+  it("are hidden with the location, and then nobody finds it by them", async () => {
+    const { test, api, maya, theo, ada, hallA, hallB, make } = await openClub(
+      setup({ canView: () => true, canViewBooking: () => true }) as TestApp
+    )
+    const day = { from: at("2027-01-05T00:00"), to: at("2027-01-13T00:00") }
+    const isPublic = true
+    const { event: secret } = await make("2027-01-05T10:00", [hallA], { isPublic, location: "Hall A" })
+    const { event: open } = await make("2027-01-05T12:00", [hallA], { isPublic, isLocationPublic: true })
+    const weekly = { recurrence: "FREQ=WEEKLY;COUNT=2", isPublic }
+    const { seriesId } = await make("2027-01-06T10:00", [hallB], weekly)
+    const { seriesId: shownSeries } = await make("2027-01-06T12:00", [hallB], { ...weekly, isLocationPublic: true })
+    const secretType = await openTeam(test, hostedBy("maya"), { resourceIds: [hallA] })
+    const openType = await openTeam(test, hostedBy("maya"), { resourceIds: [hallA], isLocationPublic: true })
+    const { booking } = await api.book({ eventId: secret.id, ...visitor }, guest)
+    /** What someone is told that each thing uses, and what they find by the resources. */
+    const seenBy = async (as: object) => ({
+      event: (await api.getEvent({ eventId: secret.id }, as)).event.resourceIds,
+      series: (await api.getSeries({ seriesId: seriesId! }, as)).series.resourceIds,
+      eventType: (await api.getEventType({ eventTypeId: secretType }, as)).eventType.resourceIds,
+      events: (await api.listEvents({ resourceId: hallA, orgId: "acme", ...day }, as)).events.map(({ id }) => id),
+      allSeries: (await api.listSeries({ resourceId: [hallA, hallB] }, as)).series.map(({ id }) => id).sort(),
+      eventTypes: (await api.listEventTypes({ resourceId: hallA }, as)).eventTypes.map(({ id }) => id).sort()
+    })
+    const everything = {
+      event: [hallA],
+      series: [hallB],
+      eventType: [hallA],
+      events: [secret.id, open.id],
+      allSeries: inOrder(seriesId!, shownSeries!),
+      eventTypes: inOrder(secretType, openType)
+    }
+    expect(await seenBy(maya)).toEqual(everything)
+    expect(await seenBy({})).toEqual(everything)
+    const onlyPublic = {
+      event: [],
+      series: [],
+      eventType: [],
+      events: [open.id],
+      allSeries: [shownSeries],
+      eventTypes: [openType]
+    }
+    expect([await seenBy(theo), await seenBy(guest)]).toEqual([onlyPublic, onlyPublic])
+    // Everyone's bookings are for him to see, but not where they are.
+    const bookingsIn = async (as: object) =>
+      (await api.listBookings({ resourceId: hallA }, as)).bookings.map((one) => one.booking.id)
+    expect([await bookingsIn(maya), await bookingsIn(theo)]).toEqual([[booking.id], []])
+    expect((await api.listBookings({}, theo)).bookings.map((one) => one.booking.id)).toEqual([booking.id])
+    // With a place in it, he's told.
+    await api.book({ eventId: secret.id }, theo)
+    expect((await api.getEvent({ eventId: secret.id }, theo)).event.resourceIds).toEqual([hallA])
+    expect(await bookingsIn(theo)).toContain((await api.listBookings({ mine: true }, theo)).bookings[0]!.booking.id)
+    expect((await api.listEventTypes({ resourceId: [] }, ada)).eventTypes).toEqual([])
+    expect((await api.listEventTypes({ resourceId: "gone" }, ada)).eventTypes).toEqual([])
+  })
+
+  it.each<{ who: string; options: Options }>([
+    { who: "a manager by the app's rule", options: {} },
+    { who: "only a host", options: { canManage: undefined } }
+  ])("aren't given away by whether a list goes on, or where, when $who can know them", async ({ options }) => {
+    const club = await openClub(setup({ canView: () => true, canViewBooking: () => true, ...options }) as TestApp)
+    const { test, api, maya, theo, hallA, make } = club
+    // Two say where they are, and four don't.
+    const isOpen = [false, true, false, false, true, false]
+    const events: string[] = []
+    const series: string[] = []
+    const eventTypes: string[] = []
+    const bookings: string[] = []
+    for (const [index, isLocationPublic] of isOpen.entries()) {
+      const more = { isPublic: true, isLocationPublic }
+      const one = await make(`2027-01-05T${10 + index}:00`, [hallA], more)
+      events.push(one.event.id)
+      bookings.push((await api.book({ eventId: one.event.id, ...visitor }, guest)).booking.id)
+      const weekly = await make(`2027-01-06T${10 + index}:00`, [hallA], { ...more, recurrence: "FREQ=WEEKLY;COUNT=2" })
+      series.push(weekly.seriesId!)
+      const settings = { orgId: "acme", resourceIds: [hallA], isLocationPublic }
+      eventTypes.push(await openTeam({ api, as: () => ({}) as never }, hostedBy("maya"), settings))
+    }
+    const asked = { resourceId: hallA, orgId: "acme", limit: 1 }
+    const day = { from: at("2027-01-05T00:00"), to: at("2027-01-06T00:00") }
+    type Page = { ids: string[]; cursor: string | null }
+    const idsOf = (list: { id: string }[]) => list.map(({ id }) => id)
+    const lists = {
+      events: async (more: object, as: object): Promise<Page> => {
+        const { events: found, cursor } = await api.listEvents({ ...asked, ...day, ...more }, as)
+        return { ids: idsOf(found), cursor }
+      },
+      series: async (more: object, as: object): Promise<Page> => {
+        const { series: found, cursor } = await api.listSeries({ ...asked, ...more }, as)
+        return { ids: idsOf(found), cursor }
+      },
+      eventTypes: async (more: object, as: object): Promise<Page> => {
+        const { eventTypes: found, cursor } = await api.listEventTypes({ ...asked, ...more }, as)
+        return { ids: idsOf(found), cursor }
+      },
+      bookings: async (more: object, as: object): Promise<Page> => {
+        const { bookings: found, cursor } = await api.listBookings({ ...asked, ...day, ...more }, as)
+        return { ids: idsOf(found.map(({ booking }) => booking)), cursor }
+      }
+    }
+    /** Everything that someone gets from a list, page by page, and how many times it says that there's more. */
+    const readAll = async (list: keyof typeof lists, as: object) => {
+      const ids: string[] = []
+      const cursors: string[] = []
+      let cursor: string | null = null
+      do {
+        const page: Page = await lists[list](cursor === null ? {} : { cursor }, as)
+        ids.push(...page.ids)
+        cursors.push(...(page.cursor === null ? [] : [page.cursor]))
+        cursor = page.cursor
+      } while (cursor !== null)
+      return { ids: ids.sort(), cursors }
+    }
+    const made = { events, series, eventTypes }
+    for (const [list, ids] of Object.entries(made) as [keyof typeof made, string[]][]) {
+      const open = ids.filter((_, index) => isOpen[index])
+      for (const as of [theo, guest]) {
+        const { ids: found, cursors } = await readAll(list, as)
+        expect(found).toEqual(inOrder(...open))
+        // One for the first page only, and it's about what was on that.
+        expect(cursors.map((cursor) => open.includes(decodeCursor(cursor).id))).toEqual([true])
+      }
+      expect((await readAll(list, maya)).ids).toEqual(inOrder(...ids))
+    }
+    // Nobody but its own people is told where someone's booking is, unless everyone is.
+    const seen = await readAll("bookings", theo)
+    expect(seen.ids).toEqual(inOrder(...bookings.filter((_, index) => isOpen[index])))
+    expect(seen.cursors).toHaveLength(1)
+    expect((await readAll("bookings", maya)).ids).toEqual(inOrder(...bookings))
+    expect(test.errors).toEqual([])
+  })
+
+  it("take few queries to look for when a lot of events keep theirs from someone", async () => {
+    const countFor = async (options: Options, who: "theo" | "visitor") => {
+      const { test, api, theo, ada, make } = await openClub(setup({ canView: () => true, ...options }) as TestApp)
+      const { resource } = await api.createResource({}, ada)
+      const daily = { recurrence: "FREQ=DAILY;COUNT=250", isPublic: true }
+      await make("2027-01-05T10:00", [resource.id], daily)
+      const list = async () =>
+        api.listEvents({ resourceId: resource.id, orgId: "acme", limit: 1 }, who === "theo" ? theo : guest)
+      const { result, queries } = await limitQueries(test.database)(list)
+      expect(result).toMatchObject({ events: [], cursor: null })
+      return queries
+    }
+    // The app's rule is asked about each event, so those are read, and more of them each time.
+    expect(await countFor({}, "theo")).toBeLessThanOrEqual(30)
+    // For anyone else, the database knows.
+    expect(await countFor({}, "visitor")).toBeLessThanOrEqual(2)
+    expect(await countFor({ canManage: undefined }, "theo")).toBeLessThanOrEqual(2)
+  })
+
   it("can decide who sees it", async () => {
     let hall = ""
     const { test, api, theo, hallA, hallB, make } = await openClub(
@@ -385,9 +517,9 @@ describe("an event's resources", () => {
     await openTeam(test, hostedBy("maya"), { resourceIds: [hallB], isPublic: false })
     expect((await api.listEventTypes({}, theo)).eventTypes.map(({ id }) => id)).toEqual([shown])
     const { events } = await api.listEvents({}, theo)
-    expect(events.map(({ id, resourceIds }) => [id, resourceIds])).toEqual([[event.id, [hallA]]])
+    // He sees it because of the hall, but only its own people are told where it is.
+    expect(events.map(({ id, resourceIds }) => [id, resourceIds])).toEqual([[event.id, []]])
     expect(await refusal(api.getEvent({ eventId: hidden.id }, theo))).toBe("NOT_FOUND")
-    expect((await api.getEvent({ eventId: event.id }, theo)).event.resourceIds).toEqual([hallA])
     expect(test.errors).toEqual([])
   })
 })
@@ -451,7 +583,8 @@ describe("a series with a hall", () => {
       paths: [
         ["2027-02-09T10:00:00.000Z", hallA],
         ["2027-02-16T10:00:00.000Z", hallB]
-      ]
+      ],
+      reasons: ["taken", "taken"]
     })
     expect((await api.listSeries({}, test.as("maya"))).series).toHaveLength(1)
     const made = await make("2027-02-02T10:00", [hallA, hallB], { ...weekly, allowConflicts: true })
@@ -590,18 +723,20 @@ describe("booking a time with a room", () => {
   const forSam = { person: { name: "Sam Reyes", email: "sam@client.test" }, name: undefined, email: undefined }
 
   it("needs both the host and the room", async () => {
-    const { test, theo, hallA, hallB, make, open, book, uses } = await openLessons()
+    const { test, maya, theo, hallA, hallB, make, open, book, uses } = await openLessons()
     expect(await open()).toEqual([9, 10, 11, 12, 13, 14, 15, 16])
     await make("2027-01-05T10:30", [hallA], {}, theo)
     await make("2027-01-05T14:00", [hallB], {}, theo)
     expect(await open()).toEqual([9, 12, 13, 14, 15, 16])
-    expect(await whyNot(book("2027-01-05T10:00"))).toEqual({
+    expect(await whyNot(book("2027-01-05T10:00"))).toEqual(justNotOpen)
+    expect(await whyNot(book("2027-01-05T10:00", forSam, maya))).toEqual({
       code: "TAKEN",
       message: "Another event has this resource at that time.",
-      paths: [["2027-01-05T10:00:00.000Z", hallA]]
+      paths: [["2027-01-05T10:00:00.000Z", hallA]],
+      reasons: ["taken"]
     })
     // Not open for another reason, so it says nothing about the room.
-    expect(await whyNot(book("2027-01-05T18:00"))).toMatchObject({ code: "TAKEN", paths: undefined })
+    expect(await whyNot(book("2027-01-05T18:00", forSam, maya))).toEqual(justNotOpen)
     const { events } = await book("2027-01-05T09:00")
     expect(await uses(events[0]!.id)).toEqual([hallA])
     expect(events[0]!.resourceIds).toEqual([hallA])
@@ -614,12 +749,11 @@ describe("booking a time with a room", () => {
     const { events } = await book("2027-01-05T09:00")
     const { eventType } = await api.updateEventType({ eventTypeId, resourceIds: [hallB] }, ada)
     expect(eventType.resourceIds).toEqual([hallB])
-    expect((await api.getEventType({ eventTypeId }, guest)).eventType.resourceIds).toEqual([hallB])
     expect(await uses(events[0]!.id)).toEqual([hallA])
     expect([await free([hallA]), await free([hallB])]).toEqual([["08:00-09:00", "10:00-22:00"], ["08:00-22:00"]])
     expect(await open()).toEqual([10, 11, 12, 13, 14, 15, 16])
     await api.updateEventType({ eventTypeId, title: "Lesson" }, ada)
-    expect((await api.getEventType({ eventTypeId }, guest)).eventType.resourceIds).toEqual([hallB])
+    expect((await api.getEventType({ eventTypeId }, ada)).eventType.resourceIds).toEqual([hallB])
   })
 
   it("shares a room between event types", async () => {
@@ -742,7 +876,12 @@ describe("booking a time with a room", () => {
     await make("2027-01-05T14:00", [hallA], {}, theo)
     // The time it has now is open to itself.
     expect(await open({ bookingId: booking.id, key: key! })).toEqual([9, 10, 11, 12, 13, 15, 16])
-    expect(await whyNot(move("2027-01-05T14:00"))).toMatchObject({ code: "TAKEN", paths: [[about.eventId, hallA]] })
+    expect(await whyNot(move("2027-01-05T14:00"))).toEqual(justNotOpen)
+    expect(await whyNot(move("2027-01-05T14:00", { key: undefined }, maya))).toMatchObject({
+      code: "TAKEN",
+      paths: [[about.eventId, hallA]],
+      reasons: ["taken"]
+    })
     await api.updateEventType({ eventTypeId: events[0]!.eventTypeId!, resourceIds: [hallB] }, test.as("ada"))
     // It keeps the one it was booked with.
     expect(await open({ bookingId: booking.id, key: key! })).not.toContain(14)
@@ -755,13 +894,15 @@ describe("booking a time with a room", () => {
   })
 
   it("gives someone who moves out of an event another one with the same rooms", async () => {
-    const { api, hallA, open, book, uses, eventTypeId, theo, make } = await openLessons({ capacity: 3 })
+    const { api, hallA, open, book, uses, eventTypeId, maya, theo, make } = await openLessons({ capacity: 3 })
     const ann = await book("2027-01-05T10:00", { name: "Ann", email: "ann@client.test" })
     await book("2027-01-05T10:00", { name: "Ben", email: "ben@client.test" })
     await make("2027-01-05T12:00", [hallA], {}, theo)
     const about = { bookingId: ann.booking.id, eventId: ann.events[0]!.id, key: ann.key! }
     expect(await open({ bookingId: about.bookingId, key: about.key })).toEqual([9, 11, 13, 14, 15, 16])
-    expect(await whyNot(api.rescheduleBooking({ ...about, startTime: at("2027-01-05T12:00") }, guest))).toMatchObject({
+    const late = { ...about, startTime: at("2027-01-05T12:00") }
+    expect(await whyNot(api.rescheduleBooking(late, guest))).toEqual(justNotOpen)
+    expect(await whyNot(api.rescheduleBooking({ ...late, key: undefined }, maya))).toMatchObject({
       paths: [["2027-01-05T12:00:00.000Z", hallA]]
     })
     const { events } = await api.rescheduleBooking({ ...about, startTime: at("2027-01-05T11:00") }, guest)
@@ -783,13 +924,14 @@ describe("booking a time with a room", () => {
     expect(await whyNot(propose("2027-01-05T19:30"))).toMatchObject({ code: "TAKEN", paths: [[about.eventId, hallA]] })
     expect(await whyNot(propose("2027-01-05T06:00"))).toMatchObject({
       code: "TAKEN",
-      message: "This resource is closed at that time."
+      message: "This resource is closed at that time.",
+      reasons: ["closed"]
     })
     // Outside the host's own hours is fine, since they say so themselves.
     await propose("2027-01-05T20:00")
     const { event: other } = await make("2027-01-05T20:30", [hallA], {}, theo)
     const pick = async () => api.rescheduleBooking({ ...about, key: key!, startTime: at("2027-01-05T20:00") }, guest)
-    expect(await whyNot(pick())).toMatchObject({ code: "TAKEN", paths: [[about.eventId, hallA]] })
+    expect(await whyNot(pick())).toEqual(justNotOpen)
     await api.cancelEvent({ eventId: other.id }, theo)
     expect((await pick()).booking.status).toBe("confirmed")
     await checkEverything(test)
@@ -837,10 +979,19 @@ describe("booking a time with a room", () => {
     })
     await make("2027-01-12T10:30", [hallA], {}, theo)
     const four = { recurrenceCount: 4 }
-    expect(await whyNot(book("2027-01-05T10:00", four))).toEqual({
+    const refused = {
       code: "TAKEN",
-      message: "Some of these dates can't be booked. Pick the others, or leave these out.",
-      paths: [["2027-01-12T10:00:00.000Z", hallA]]
+      message: "Some of these dates can't be booked. Pick the others, or leave these out."
+    }
+    expect(await whyNot(book("2027-01-05T10:00", four))).toEqual({
+      ...refused,
+      paths: [["2027-01-12T10:00:00.000Z"]],
+      reasons: [undefined]
+    })
+    expect(await whyNot(book("2027-01-05T10:00", { ...forSam, ...four }, maya))).toEqual({
+      ...refused,
+      paths: [["2027-01-12T10:00:00.000Z", hallA]],
+      reasons: ["taken"]
     })
     const { events } = await book("2027-01-05T10:00", { ...four, skipTaken: true })
     expect(events.map(({ startTime }) => startTime.getUTCDate())).toEqual([5, 19, 26])
@@ -979,7 +1130,7 @@ describe("two things at one moment", () => {
     }
     for (const call of calls.slice(2)) {
       const resourceId = await addHall()
-      before("deleteMany", async () => call(resourceId))
+      before("batch", async () => call(resourceId))
       expect(await refusal(api.deleteResource({ resourceId }))).toBe("CONFLICT")
     }
     const spare = async () => openLocation({ name: "Spare" })
@@ -1004,6 +1155,7 @@ describe("a room that's been used for years", () => {
       async () => api.getAvailability({ eventTypeId, ...week }, guest),
       async () => api.getAvailability({ resourceIds: [hallA], ...week }),
       async () => api.getAvailability({ resourceIds: [hallA, hallB], ...week }),
+      async () => api.listBusyTimes({ resourceIds: [hallA, hallB], ...week }, maya),
       async () => api.listEvents({ resourceId: hallA, ...week }, ada),
       async () => api.listEvents({ resourceId: [hallA, hallB], hostId: "maya", ...week }, maya),
       async () => api.listBookings({ resourceId: hallA, ...week }, ada),

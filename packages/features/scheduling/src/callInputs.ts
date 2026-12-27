@@ -57,10 +57,18 @@ export type ScheduleRef = {
   scheduleId: string
 }
 
-export type ListSchedulesInput = {
-  /** Whose to list. The caller's own, unless it's given. */
-  userId?: string | undefined
-}
+export type ListSchedulesInput =
+  | {
+      /** Whose to list: the caller's own, unless it's given, and with `null` those of an organization's locations. */
+      userId?: string | undefined
+      orgId?: undefined
+    }
+  | {
+      /** Whose to list: the caller's own, unless it's given, and with `null` those of an organization's locations. */
+      userId: null
+      /** Which organization they're in. Only for the app's own server code. */
+      orgId?: string | null | undefined
+    }
 
 /** `isDefault` and `maxPerDay` are about a person, so a location's hours have neither. */
 export type UpdateScheduleInput = ScheduleRef & Partial<Omit<PersonScheduleInput, "userId" | "orgId">>
@@ -174,6 +182,8 @@ export type PageInput = {
 export type ListEventTypesInput = PageInput & {
   /** `true` lists the archived ones, in place of the others. */
   isArchived?: boolean | undefined
+  /** Only those that use this resource, such as a room, or one of these. */
+  resourceId?: OneOrMore<string> | undefined
   /**
    * Whose to list. The caller's own organization's, unless it's given. In an app with organizations, someone who isn't
    * signed in has to name one, or the list is empty.
@@ -235,6 +245,18 @@ export type PeopleTimesInput<Time = When> = (
 }
 
 export type GetAvailabilityInput<Time = When> = EventTypeTimesInput<Time> | PeopleTimesInput<Time>
+
+/** Which rooms or other resources to ask about, and when. */
+export type ListBusyTimesInput = {
+  /** The resources, up to 100. */
+  resourceIds: readonly string[]
+  /** The start of the time to look in. */
+  from: When
+  /** The end of the time to look in. A long time comes in pages. */
+  to: When
+  /** The `cursor` of the page before. */
+  cursor?: string | undefined
+}
 
 /** Someone else to book for: a member of the organization, or anyone by name. */
 export type PersonInput =
@@ -520,6 +542,14 @@ export type SeriesRef = {
   seriesId: string
 }
 
+/** What one date of a series uses instead of the series' own `resourceIds`. */
+type DateResources = {
+  /** The day of the date, such as `2027-03-02`. */
+  date: string
+  /** What it uses then. Empty for nothing. */
+  resourceIds: readonly string[]
+}
+
 /** An event for people to sign up for. Whoever makes it hosts it, unless `hosts` names others. */
 export type CreateEventInput<Data = { metadata?: Record<string, unknown> }, Time = When> = EventInput<Time> &
   Data & {
@@ -530,6 +560,11 @@ export type CreateEventInput<Data = { metadata?: Record<string, unknown> }, Time
      * changes nothing. One that it would have still counts towards a `COUNT`.
      */
     excludedDates?: readonly string[] | undefined
+    /**
+     * Other resources on some of its dates, such as another room on the day that the usual one is taken. They're saved
+     * together with the series, and stay when the `resourceIds` of the series change.
+     */
+    resourcesByDate?: readonly DateResources[] | undefined
     /** Whether people sign up for all of its dates at once. By the date, unless it's given. */
     bookedAsWhole?: boolean | undefined
     /** Which organization it's for. Only for the app's own server code. */
@@ -557,6 +592,11 @@ export type UpdateSeriesInput<Data = { metadata?: Record<string, unknown> }, Tim
    * `fromEventId`.
    */
   recurrence?: string | undefined
+  /**
+   * Other resources on some of its dates, by their days once this change is made. A date that was moved alone goes by the
+   * day of its `originalStartTime`. They stay when the `resourceIds` of the series change later.
+   */
+  resourcesByDate?: readonly DateResources[] | undefined
   /** Why, for the people in it to read. */
   reason?: string | undefined
   /**

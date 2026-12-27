@@ -6,9 +6,10 @@ import {
   eventViewer,
   inOrgOf,
   modelOf,
-  ownPlacesIn,
+  openListed,
   showBooking,
   showEvent,
+  showsOneOf,
   standingsIn,
   waysToSee,
   withSeries,
@@ -18,24 +19,15 @@ import {
 } from "./access.js"
 import { withoutUndefined, type Config } from "./config.js"
 import { canCreateEvent } from "./createEvent.js"
-import { decodeCursor, pageLimit, toPage } from "./cursor.js"
+import { fillPage } from "./cursor.js"
 import { engineOf, findIn, orgOf, requireActor, unique, type Context, type Engine } from "./engine.js"
-import { asList, ofEvent, startingAt, whereAnswer, whereOf } from "./filters.js"
+import { asList, ofEvent, startingAt, startsFor, whereAnswer, whereOf } from "./filters.js"
 import type { Parsed } from "./inputs.js"
-import { longestEvent } from "./limits.js"
-import { isWhole, loadAround, loadListed, notRunOut, partOfIt, peopleIn, readDirectory } from "./load.js"
+import { isWhole, loadListed, notRunOut, partOfIt, peopleIn, readDirectory } from "./load.js"
 import { minute } from "./localTime.js"
+import { namedIn, withOrgOfNamed } from "./namedOrg.js"
 import type { BookingStatus, EventSeries, EventStatus, ScheduledEvent, Viewer } from "./records.js"
-import {
-  attendeeModel,
-  eventModel,
-  eventTypeModel,
-  resourceModel,
-  seriesModel,
-  type AttendeeRow,
-  type EventRow,
-  type SeriesRow
-} from "./schema.js"
+import { attendeeModel, seriesModel, type AttendeeRow, type EventRow, type SeriesRow } from "./schema.js"
 import { showSeries } from "./seriesAccess.js"
 import { statusInSeries, toPlaceStatus } from "./views.js"
 
@@ -53,23 +45,12 @@ function whereTime(input: ListInput, now: Date): { starts: Where[]; ends: Where[
   const { to } = input
   const start = startOf(input, now)
   return {
-    starts: [
-      ...(start
-        ? [
-            {
-              field: "startTime",
-              operator: "gte" as const,
-              value: new Date(start.getTime() - longestEvent * minute)
-            }
-          ]
-        : []),
-      ...(to ? [{ field: "startTime", operator: "lt" as const, value: to }] : [])
-    ],
+    starts: startsFor({ start: start?.getTime(), end: to?.getTime() }),
     ends: start ? [{ field: "endTime", operator: "gt", value: start }] : []
   }
 }
 
-type Finding<Row> = {
+type Finding<Row, Shown> = {
   /** What it's sorted by. */
   time: keyof Row & string
   /** When what's in it starts. */
@@ -80,6 +61,9 @@ type Finding<Row> = {
   waysIn?: WaysIn | undefined
   /** Whether what's near is looked at first, since there can be far more than a page further away. */
   isNearFirst?: boolean
+  where: Where[]
+  /** What the list has for each row, or `null` for one that turns out not to belong in it. */
+  show: (rows: readonly Row[]) => Promise<(Shown | null)[]>
 }
 
 /** How far a list looks first. Someone busy has more than a page of bookings in that time. */
@@ -97,19 +81,19 @@ function whereNear({ from, to, direction }: ListInput, after: Date | undefined, 
   return isAll ? null : { field: "startTime", operator: isBack ? "gte" : "lt", value: until }
 }
 
-async function findPage<Row extends { id: string }>(
+async function findPage<Row extends { id: string }, Shown>(
   engine: Engine,
   rows: SeenRows,
-  { time, starts = [], distinct, waysIn, isNearFirst = false }: Finding<Row>,
-  input: ListInput,
-  where: Where[]
-): Promise<{ page: Row[]; cursor: string | null }> {
-  const { orgId, mine, cursor, limit, direction = "asc", seriesId, eventTypeId } = input
-  const after = cursor === undefined ? undefined : decodeCursor(cursor)
+  { time, starts = [], distinct, waysIn, isNearFirst = false, where, show }: Finding<Row, Shown>,
+  input: ListInput
+): Promise<{ page: Shown[]; cursor: string | null }> {
+  const { orgId, mine, cursor, limit, direction = "asc", seriesId, eventTypeId, resourceId } = input
   const isNamed = seriesId !== undefined || ("eventId" in input && input.eventId !== undefined)
   const hasEventType = eventTypeId === undefined ? input.hasEventType : true
-  const waysWith = await waysToSee(engine, rows, { orgId, isMine: mine, isNamed, hasEventType })
-  const find = async (times: readonly Where[]) => {
+  const isPlaced = resourceId !== undefined
+  const waysWith = await waysToSee(engine, rows, { orgId, isMine: mine, isNamed, hasEventType, isPlaced })
+  type Asked = Parameters<Parameters<typeof fillPage<Row, Shown>>[0]["read"]>
+  const find = async (times: readonly Where[], [after, count]: Asked) => {
     const matchAny = waysWith(times, waysIn)
     return matchAny.length === 0
       ? []
@@ -123,13 +107,16 @@ async function findPage<Row extends { id: string }>(
             { field: "id", direction }
           ],
           after: after && { [time]: after.time, id: after.id },
-          limit: pageLimit(limit) + 1
+          limit: count
         })
   }
-  const isNear = isNearFirst ? whereNear(input, after?.time, engine.now) : null
-  const first = isNear ? await find([...starts, isNear]) : []
-  const found = first.length > pageLimit(limit) ? first : await find(starts)
-  return toPage(found, limit, (row) => row[time] as Date)
+  const read = async (...asked: Asked) => {
+    const [after, count] = asked
+    const isNear = isNearFirst ? whereNear(input, after?.time, engine.now) : null
+    const first = isNear ? await find([...starts, isNear], asked) : []
+    return first.length === count ? first : find(starts, asked)
+  }
+  return fillPage({ read, show, timeOf: (row: Row) => row[time] as Date, cursor, limit })
 }
 
 const filterOf = ({ hostId, eventTypeId, hasEventType, seriesId, resourceId, metadata }: ListInput) =>
@@ -144,34 +131,7 @@ const whereListed = ({ search, updatedAfter }: Searched, status: readonly EventS
   ...(search ? containsIn(["title", "description"], search) : [])
 ]
 
-/** What a list is about, when that's named. Each of these is in one organization. */
-function namedIn(input: ListInput): { model: string; ids: string[] } | null {
-  const named = [
-    { model: seriesModel, value: input.seriesId },
-    { model: eventModel, value: "eventId" in input ? input.eventId : undefined },
-    { model: eventTypeModel, value: input.eventTypeId },
-    { model: resourceModel, value: input.resourceId }
-  ]
-  const [first] = named.flatMap(({ model, value }) => (value === undefined ? [] : [{ model, ids: asList(value) }]))
-  return first ? { model: first.model, ids: unique(first.ids) } : null
-}
-
-/**
- * Finds the organization of what a list is about, for whoever leaves out the `orgId`. A visitor and the app's own
- * server aren't in any, and someone who's signed in can look at another one's. When it's about things of several, it
- * stays the caller's own.
- */
-async function withOrgOfNamed<Input extends ListInput>({ db }: Engine, input: Input): Promise<Input> {
-  const named = input.orgId === undefined ? namedIn(input) : null
-  const found = named ? await findIn<{ orgId: string }>(db, named.model, "id", named.ids, [], ["orgId"]) : []
-  const [orgId, another] = unique(found.map((row) => row.orgId))
-  return orgId === undefined || another !== undefined ? input : { ...input, orgId }
-}
-
-/**
- * The same for events and series. A visitor can look at what an organization has for everyone, and has nothing of their
- * own.
- */
+/** Finds the organization of a list of events or series. A visitor has nothing of their own, so they have to name one. */
 async function withOrg<Input extends Searched>(engine: Engine, input: Input): Promise<Input> {
   if (!engine.trusted && input.orgId === undefined && !namedIn(input)) {
     requireActor(engine)
@@ -196,24 +156,22 @@ export async function listEvents(config: Config, context: Context, asked: Parsed
     return { events: [], canCreate, cursor: null }
   }
   const { starts, ends } = whereTime(input, engine.now)
-  const { page, cursor } = await findPage<EventRow>(engine, "event", { time: "startTime", starts }, input, [
-    ...ends,
-    ...filters,
-    ...whereListed(input, status)
-  ])
-  // A request that ran out is over, also before its timer has saved that.
-  const around = await loadAround(engine, page, ownPlacesIn(engine, orgId, { isForPage: true }))
-  const loaded = around.filter(({ event }) => status.includes(event.status))
-  const directory = await readDirectory(engine, peopleIn(loaded))
-  const standings = await standingsIn(engine, loaded, directory)
-  const events = await Promise.all(
-    loaded.map(async (event, index) => {
-      const opened = { loaded: event, directory, standing: standings[index]! }
-      const viewer = eventViewer(engine, { ...opened, canBook: await canBookEvent(engine, opened) })
-      return { ...showEvent(event, directory, opened.standing), viewer }
-    })
-  )
-  return { events, canCreate, cursor }
+  const show = async (rows: readonly EventRow[]) => {
+    const opened = await openListed(engine, rows, orgId)
+    return Promise.all(
+      opened.map(async (one) => {
+        const event = showEvent(one.loaded, one.directory, one.standing)
+        // A request that ran out is over, also before its timer has saved that.
+        if (!status.includes(event.status) || !showsOneOf(event, input.resourceId)) {
+          return null
+        }
+        return { ...event, viewer: eventViewer(engine, { ...one, canBook: await canBookEvent(engine, one) }) }
+      })
+    )
+  }
+  const where = [...ends, ...filters, ...whereListed(input, status)]
+  const { page, cursor } = await findPage(engine, "event", { time: "startTime", starts, where, show }, input)
+  return { events: page, canCreate, cursor }
 }
 
 export type SeriesPage = { series: (EventSeries & { viewer: Viewer })[]; cursor: string | null }
@@ -230,14 +188,21 @@ export async function listSeries(config: Config, context: Context, asked: Parsed
     return { series: [], cursor: null }
   }
   const start = startOf(input, engine.now)
-  const { page, cursor } = await findPage<SeriesRow>(engine, "series", { time: "firstStartTime" }, input, [
+  const where = [
     ...(start ? [{ field: "lastStartTime", operator: "gt" as const, value: start }] : []),
     ...(to ? [{ field: "firstStartTime", operator: "lt" as const, value: to }] : []),
     ...filters,
     ...whereListed(input, status)
-  ])
-  const shown = await showSeries(engine, orgId, page)
-  return { series: shown.map(({ series, viewer }) => ({ ...series, viewer })), cursor }
+  ]
+  const show = async (rows: readonly SeriesRow[]) => {
+    const shown = new Map((await showSeries(engine, orgId, rows)).map((one) => [one.series.id, one]))
+    return rows.map(({ id }) => {
+      const one = shown.get(id)
+      return one && showsOneOf(one.series, input.resourceId) ? { ...one.series, viewer: one.viewer } : null
+    })
+  }
+  const { page, cursor } = await findPage(engine, "series", { time: "firstStartTime", where, show }, input)
+  return { series: page, cursor }
 }
 
 const ofBooking = (...matches: Where[]): RelatedWhere => ({ field: "bookingId", matches })
@@ -427,7 +392,34 @@ export async function listBookings(
   const byWhat = aboutBooking.length > 0 ? waysByBooking(aboutBooking) : byType
   // Someone's own, a host's, or those of a series or an event type are few enough to look at each.
   const isAboutAll = Object.keys(filterOf(input)).every((name) => name === "hasEventType")
-  const { page, cursor } = await findPage<AttendeeRow>(
+  const show = async (rows: readonly AttendeeRow[]) => {
+    const loaded = (await loadListed(engine, rows, { isLatestFirst: input.direction === "desc" }))
+      // One that ran out is declined, also before its timer has saved that.
+      .filter((one) => {
+        const has = isWhole(one.booking)
+          ? [statusInSeries(one)]
+          : one.events.map((event) => toPlaceStatus(event).status)
+        return status === undefined || has.some((own) => status.includes(own))
+      })
+    const dates = loaded.flatMap(({ events }) => events)
+    const directory = await readDirectory(engine, peopleIn(dates))
+    const standings = await standingsIn(engine, dates, directory)
+    const opened = await withSeries(
+      engine,
+      loaded.map((booking) => ({
+        ...booking,
+        directory,
+        standings: booking.events.map((event) => standings[dates.indexOf(event)]!)
+      })),
+      directory
+    )
+    const shown = opened
+      .map((booking) => showBooking(engine, booking))
+      .filter(({ events }) => events.some((event) => showsOneOf(event, input.resourceId)))
+    const byId = new Map<string | null, ShownBooking>(shown.map((one) => [one.booking.id, one]))
+    return rows.map(({ bookingId }) => byId.get(bookingId) ?? null)
+  }
+  const { page, cursor } = await findPage<AttendeeRow, ShownBooking>(
     engine,
     "place",
     {
@@ -436,37 +428,20 @@ export async function listBookings(
       distinct: "bookingId",
       waysIn: eventId === undefined ? (waysIn ?? (isAboutAll ? byWhat : undefined)) : undefined,
       // Few places are someone's own, on one date, or found by a name.
-      isNearFirst: !mine && eventId === undefined && search === undefined
+      isNearFirst: !mine && eventId === undefined && search === undefined,
+      where: [
+        { field: "role", value: "attendee" },
+        ...(ends.length > 0 ? [{ field: "eventId", matches: ends }] : []),
+        ...(eventId === undefined ? [] : [{ field: "eventId", value: eventId }]),
+        ...where,
+        ...(answer ? [whereAnswer(answer)] : []),
+        ...filters,
+        ...(updatedAfter ? [{ field: "updatedAt", operator: "gt" as const, value: updatedAfter }] : []),
+        ...(aboutBooking.length > 0 ? [ofBooking(...aboutBooking)] : [])
+      ],
+      show
     },
-    input,
-    [
-      { field: "role", value: "attendee" },
-      ...(ends.length > 0 ? [{ field: "eventId", matches: ends }] : []),
-      ...(eventId === undefined ? [] : [{ field: "eventId", value: eventId }]),
-      ...where,
-      ...(answer ? [whereAnswer(answer)] : []),
-      ...filters,
-      ...(updatedAfter ? [{ field: "updatedAt", operator: "gt" as const, value: updatedAfter }] : []),
-      ...(aboutBooking.length > 0 ? [ofBooking(...aboutBooking)] : [])
-    ]
+    input
   )
-  const loaded = (await loadListed(engine, page, { isLatestFirst: input.direction === "desc" }))
-    // One that ran out is declined, also before its timer has saved that.
-    .filter((one) => {
-      const has = isWhole(one.booking) ? [statusInSeries(one)] : one.events.map((event) => toPlaceStatus(event).status)
-      return status === undefined || has.some((own) => status.includes(own))
-    })
-  const dates = loaded.flatMap(({ events }) => events)
-  const directory = await readDirectory(engine, peopleIn(dates))
-  const standings = await standingsIn(engine, dates, directory)
-  const opened = await withSeries(
-    engine,
-    loaded.map((booking) => ({
-      ...booking,
-      directory,
-      standings: booking.events.map((event) => standings[dates.indexOf(event)]!)
-    })),
-    directory
-  )
-  return { bookings: opened.map((booking) => showBooking(engine, booking)), cursor }
+  return { bookings: page, cursor }
 }

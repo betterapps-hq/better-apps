@@ -24,7 +24,7 @@ type AboutSeries = {
   eventIds: string[]
   people: Told[]
   changed: string[]
-  events: { id: string; startTime: string; previousStartTime: string }[]
+  events: { id: string; startTime: string; previousStartTime: string; changed: string[] }[]
 }
 
 const typed = (name: string) => ({ name, email: `${name.toLowerCase()}@client.test` })
@@ -66,6 +66,9 @@ async function open(
     starts: async () => (await dates()).map(({ startTime }) => startTime.toISOString().slice(5, 16))
   }
 }
+
+/** What a message says changed on each date. */
+const changedOn = ([message]: AboutSeries[]) => message?.events.map(({ id, changed }) => [id, changed.join(", ")])
 
 const issuesOf = async (call: Promise<unknown>) =>
   call.then(
@@ -206,7 +209,12 @@ describe("changing a series", () => {
         author: { type: "user", userId: "maya" },
         data: {
           series: { id: series.id, title: "Epee" },
-          eventIds: ahead,
+          events: ahead.map((id) => ({
+            id,
+            changed: ["title", "location"],
+            resourceIds: [],
+            previousResourceIds: null
+          })),
           changed: ["location", "title"],
           reason: "A bigger room",
           previousLocation: null,
@@ -235,7 +243,7 @@ describe("changing a series", () => {
     const { series } = await update({ fromEventId: ids[2]!, location: "Hall 2", capacity: 5 })
     expect(series).toMatchObject({ location: "Hall 2", capacity: 5 })
     expect((await dates()).slice(0, 4).map(({ location }) => location)).toEqual([null, null, "Hall 2", "Hall 2"])
-    expect((await told("series.updated"))[0]?.eventIds).toEqual(ids.slice(2))
+    expect(changedOn(await told("series.updated"))).toEqual(ids.slice(2).map((id) => [id, "location, capacity"]))
     await test.goTo(at("2027-01-20T09:00"))
     const { events } = await test.api.listEvents({ seriesId, direction: "desc", limit: 1 }, maya)
     expect(ids).not.toContain(events[0]?.id)
@@ -255,7 +263,10 @@ describe("changing a series", () => {
     // It stays cancelled, for the same reason, and nobody hears about it.
     const { event } = await test.api.getEvent({ eventId: ids[3]! }, maya)
     expect(event).toMatchObject({ status: "cancelled", reason: "Snow" })
-    expect((await told("series.updated"))[0]?.eventIds).toEqual(ids.filter((id) => id !== ids[3]))
+    // Each date says what's new on it: the second one is where it was.
+    expect(changedOn(await told("series.updated"))).toEqual(
+      [0, 1, 2, 4, 5, 6, 7].map((index) => [ids[index], index === 1 ? "description" : "description, location"])
+    )
     await checkEverything(test)
   })
 
@@ -343,7 +354,8 @@ describe("moving a series", () => {
     const events = await dates()
     expect(events.every(({ startTime, originalStartTime }) => +startTime === +originalStartTime!)).toBe(true)
     const [updated] = await told("series.updated")
-    expect(updated).toMatchObject({ eventIds: ids.slice(2), changed: ["recurrence", "startTime"] })
+    expect(updated).toMatchObject({ changed: ["recurrence", "startTime"] })
+    expect(changedOn([updated!])).toEqual(ids.slice(2).map((id) => [id, "startTime"]))
     const sent = await test.sent()
     expect(sent.map(({ type }) => type)).toEqual(["series.updated", "series.rescheduled"])
     expect(sent[1]?.data).toMatchObject({
@@ -519,7 +531,10 @@ describe("another end", () => {
     const added = (await dates()).slice(8)
     expect(added.map(({ startTime }) => startTime)).toEqual([at("2027-02-02T18:00"), at("2027-02-04T18:00")])
     expect((await test.sent()).map(({ type }) => type)).toEqual(["series.updated", "series.extended"])
-    expect((await told("series.updated"))[0]).toMatchObject({ changed: ["recurrence"], eventIds: ids })
+    const [updated] = await told("series.updated")
+    expect(updated).toMatchObject({ changed: ["recurrence"] })
+    // It's about every date that's left, and nothing is new on any of them.
+    expect(changedOn([updated!])).toEqual(ids.map((id) => [id, ""]))
     expect((await told("series.extended"))[0]).toMatchObject({
       eventIds: added.map(({ id }) => id),
       series: { lastStartTime: "2027-02-04T18:00:00.000Z" },
@@ -604,7 +619,7 @@ describe("who hosts a series", () => {
       ["theo"]
     ])
     expect((await told("series.updated"))[0]).toMatchObject({
-      eventIds: ids.slice(2),
+      events: ids.slice(2).map((id) => ({ id, changed: ["hosts"] })),
       changed: ["hosts"],
       addedHosts: [{ userId: "theo" }],
       removedHosts: [{ userId: "maya" }],

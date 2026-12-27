@@ -99,7 +99,7 @@ describe("the calendar by room", () => {
       .getAllByRole("heading", { level: 3 })
       .map((heading) => {
         const list = within(heading.closest("li")!).getByRole("list")
-        return [heading.textContent, ...within(list).queryAllByRole("link").map(wordsIn)]
+        return [heading.textContent, ...within(list).queryAllByRole("listitem").map(wordsIn)]
       })
 
   it("has a row for each room, building by building, and opens a booking", async () => {
@@ -118,6 +118,14 @@ describe("the calendar by room", () => {
     await follow(/Sam Okafor/)
     expect(await screen.findByRole("dialog", { name: /Sam Okafor/ })).toBeTruthy()
     expect(router.state.location.search).toMatchObject({ booking: bookingId })
+  })
+
+  it("shows a colleague that a room is taken, and not by what when that keeps its place from them", async () => {
+    const { studio } = await withBuildings()
+    await openPage(studio, "/?view=rooms&day=2027-01-05", "omar")
+    await screen.findByRole("link", { name: /Sam Okafor/ })
+    expect(roomsIn("The Annex")[0]).toEqual(["Hall", "Taken6:00 to 7:30 PM"])
+    expect(screen.queryByRole("link", { name: /Beginner guitar/ })).toBeNull()
   })
 
   it("goes a day back and ahead, and to one building", async () => {

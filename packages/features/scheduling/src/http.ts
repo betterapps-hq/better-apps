@@ -18,7 +18,11 @@ const list = {
 
 /** Where each call is, such as `GET /events/:eventId`. An app passes it to its client. */
 export const schedulingHttp = {
-  listEventTypes: { method: "GET", path: "/event-types", query: { limit: "number", isArchived: "boolean" } },
+  listEventTypes: {
+    method: "GET",
+    path: "/event-types",
+    query: { limit: "number", isArchived: "boolean", resourceId: "list" }
+  },
   createEventType: { method: "POST", path: "/event-types", created: "/event-types/:eventType.id" },
   getEventType: { method: "GET", path: "/event-types/:eventTypeId" },
   updateEventType: { method: "PATCH", path: "/event-types/:eventTypeId" },
@@ -34,6 +38,7 @@ export const schedulingHttp = {
     },
     headers: key
   },
+  listBusyTimes: { method: "GET", path: "/busy-times", query: { resourceIds: "list" } },
   listEvents: { method: "GET", path: "/events", query: list },
   createEvent: { method: "POST", path: "/events", created: "/events/:event.id" },
   getEvent: { method: "GET", path: "/events/:eventId" },
@@ -80,7 +85,7 @@ export const schedulingHttp = {
   answerRequest: { method: "PUT", path: "/bookings/:bookingId/decision" },
   promoteBooking: { method: "PUT", path: "/bookings/:bookingId/promotion" },
   promoteBookingEvent: { method: "PUT", path: "/bookings/:bookingId/events/:eventId/promotion" },
-  listSchedules: { method: "GET", path: "/schedules" },
+  listSchedules: { method: "GET", path: "/schedules", query: { userId: "nullable" } },
   createSchedule: { method: "POST", path: "/schedules", created: "/schedules/:schedule.id" },
   getSchedule: { method: "GET", path: "/schedules/:scheduleId" },
   updateSchedule: { method: "PATCH", path: "/schedules/:scheduleId" },

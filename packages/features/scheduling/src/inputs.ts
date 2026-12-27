@@ -22,8 +22,10 @@ const localMoment = z.string().regex(localTimePattern, "Use a moment, or a local
 const minutes = (most: number, least = 0) => z.int().min(least).max(most)
 /** Five years, the furthest ahead anything here counts. */
 const furthest = 5 * 366 * 24 * 60
+/** The most that a call can name of something it only looks for. */
+const mostNamed = 100
 const oneOrMore = <Item extends z.ZodType<string>>(item: Item) =>
-  z.union([item.transform((value) => [value]), z.array(item).max(100)])
+  z.union([item.transform((value) => [value]), z.array(item).max(mostNamed)])
 const scalar = z.union([z.string().max(1000), z.number(), z.boolean()])
 /**
  * A filter on an app's own data. An `undefined` in one is an error, so a value that's missing never finds everything.
@@ -33,11 +35,31 @@ export const dataFilter = z.record(
   z.union([scalar.transform((value) => [value]), z.array(scalar).max(100)])
 )
 
+/** Whether nothing in a list has the same value for a field as another. */
+const eachOnce =
+  <Field extends string>(field: Field) =>
+  (list: readonly { [Name in Field]: string }[]) =>
+    new Set(list.map((one) => one[field])).size === list.length
+
+const isForwards = ({ from, to }: { from: Date; to: Date }) => from < to
+const whichWay = { message: "`to` has to be after `from`.", path: ["to"] }
+
 /** An `RRULE` value. What it says is checked where it's read. */
 const recurrence = z.string().trim().min(1).max(1000)
 
 /** Which organization something is for, when the app's own server says so. */
 const serverOrgId = id.nullish().meta({ serverOnly: true })
+const isOrgOfLocation = ({
+  userId,
+  orgId
+}: {
+  userId?: string | null | undefined
+  orgId?: string | null | undefined
+}) => userId === null || orgId === undefined
+const whoHasNoOrg = {
+  message: "Someone has the same hours in every organization. Only a location is in one.",
+  path: ["orgId"]
+}
 // Their types come from the app's own schemas, which leave no room for a comment, so the spec's text is here.
 const metadata = z.unknown().optional().describe("The app's own data, as its schema takes it.")
 const additionalFields = z.unknown().optional().describe("What the app's own form asks, as its schema takes it.")
@@ -162,13 +184,16 @@ export function createInputs(limits: SchedulingLimits, usual?: unknown) {
       .max(limits.datesPerSeries, `One booking can have up to ${limits.datesPerSeries} dates.`)
       .optional()
   }
-  const resourceIds = z
+  const resources = z
     .array(id)
     .max(limits.resourcesPerEvent, `One event can use up to ${limits.resourcesPerEvent} resources.`)
     .transform((ids) => [...new Set(ids)].sort())
+  const resourceIds = resources.optional()
+  const resourcesByDate = z
+    .array(z.strictObject({ date, resourceIds: resources }))
+    .max(limits.datesPerSeries, `One call can name up to ${limits.datesPerSeries} dates.`)
+    .refine(eachOnce("date"), "Name each date once.")
     .optional()
-  const isOnce = (hosts: readonly { userId: string }[]) =>
-    new Set(hosts.map(({ userId }) => userId)).size === hosts.length
   const eventType = {
     ...eventTypeDefaults,
     title,
@@ -186,7 +211,7 @@ export function createInputs(limits: SchedulingLimits, usual?: unknown) {
       )
       .min(1, "Name at least one host.")
       .max(limits.hostsPerEventType, `An event type can have up to ${limits.hostsPerEventType} hosts.`)
-      .refine(isOnce, "Name each host once.")
+      .refine(eachOnce("userId"), "Name each host once.")
       .optional(),
     recurrence: recurrence.nullish(),
     opensAt: moment.nullish(),
@@ -205,7 +230,7 @@ export function createInputs(limits: SchedulingLimits, usual?: unknown) {
       .array(z.strictObject({ userId: id }))
       .min(1, "An event needs a host.")
       .max(limits.hostsPerEvent, `Up to ${limits.hostsPerEvent} hosts can attend one event.`)
-      .refine(isOnce, "Name each host once.")
+      .refine(eachOnce("userId"), "Name each host once.")
       .optional(),
     resourceIds,
     allowConflicts,
@@ -277,7 +302,10 @@ export function createInputs(limits: SchedulingLimits, usual?: unknown) {
   return {
     eventTypeDefaults: z.strictObject(eventTypeDefaults),
     eventDefaults: z.strictObject({ ...sharedDefaults, waitlist: waitlistDefaults.nullish() }),
-    listSchedules: z.strictObject({ userId: id.optional() }).default({}),
+    listSchedules: z
+      .strictObject({ userId: id.nullish(), orgId: serverOrgId })
+      .refine(isOrgOfLocation, whoHasNoOrg)
+      .default({}),
     schedule: z.strictObject({ scheduleId: id }),
     createSchedule: z
       .strictObject({
@@ -290,12 +318,16 @@ export function createInputs(limits: SchedulingLimits, usual?: unknown) {
         message: "Say whether it's their default schedule.",
         path: ["isDefault"]
       })
-      .refine(({ userId, orgId }) => userId === null || orgId === undefined, {
-        message: "Someone has the same hours in every organization. Only a location is in one.",
-        path: ["orgId"]
-      }),
+      .refine(isOrgOfLocation, whoHasNoOrg),
     updateSchedule: z.strictObject({ ...z.object(schedule).partial().shape, scheduleId: id }),
-    listEventTypes: z.strictObject({ ...page, isArchived: z.boolean().optional(), orgId: id.optional() }).default({}),
+    listEventTypes: z
+      .strictObject({
+        ...page,
+        isArchived: z.boolean().optional(),
+        resourceId: oneOrMore(id).optional(),
+        orgId: id.optional()
+      })
+      .default({}),
     eventType: z.strictObject({ eventTypeId: id }),
     createEventType: z.strictObject({ ...eventType, orgId: serverOrgId }),
     updateEventType: z.strictObject({
@@ -352,11 +384,23 @@ export function createInputs(limits: SchedulingLimits, usual?: unknown) {
         message: `One call can ask about up to ${limits.eventTypesPerSearch} event types.`,
         path: ["eventTypeId"]
       })
-      .refine(({ from, to }) => from < to, { message: "`to` has to be after `from`.", path: ["to"] })
+      .refine(isForwards, whichWay)
       .refine(({ from, to }) => to.getTime() - from.getTime() <= (limits.daysPerSearch + 1) * 86_400_000, {
         message: `One call can ask about up to ${limits.daysPerSearch} days.`,
         path: ["to"]
       }),
+    listBusyTimes: z
+      .strictObject({
+        resourceIds: z
+          .array(id)
+          .min(1, "Name a resource.")
+          .max(mostNamed, `One call can ask about up to ${mostNamed} resources.`)
+          .transform((ids) => [...new Set(ids)]),
+        from: eventTime,
+        to: eventTime,
+        cursor: page.cursor
+      })
+      .refine(isForwards, whichWay),
     book: z
       .strictObject({
         eventTypeId: id.optional(),
@@ -459,6 +503,7 @@ export function createInputs(limits: SchedulingLimits, usual?: unknown) {
         .max(limits.datesPerSeries, `A series can leave out up to ${limits.datesPerSeries} dates.`)
         .transform((dates) => [...new Set(dates)].sort())
         .optional(),
+      resourcesByDate,
       bookedAsWhole: z.boolean().optional(),
       orgId: serverOrgId
     }),
@@ -485,10 +530,7 @@ export function createInputs(limits: SchedulingLimits, usual?: unknown) {
         .array(z.strictObject({ bookingId: id, attended: z.boolean().nullable() }))
         .min(1, "Name someone to mark.")
         .max(limits.peoplePerCall, `One call can mark up to ${limits.peoplePerCall} people.`)
-        .refine(
-          (list) => new Set(list.map(({ bookingId }) => bookingId)).size === list.length,
-          "Mark each person once."
-        )
+        .refine(eachOnce("bookingId"), "Mark each person once.")
     }),
     listEvents: z.strictObject({ ...list, status: eventStatus }).default({}),
     listSeries: z.strictObject({ ...list, status: eventStatus }).default({}),
@@ -498,6 +540,7 @@ export function createInputs(limits: SchedulingLimits, usual?: unknown) {
       seriesId: id,
       fromEventId: id.optional(),
       recurrence: recurrence.optional(),
+      resourcesByDate,
       reason
     }),
     cancelSeries: z.strictObject({ seriesId: id, fromEventId: id.optional(), reason }),
