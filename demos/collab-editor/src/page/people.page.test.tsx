@@ -18,6 +18,8 @@ async function openWith(others: Parameters<typeof openElsewhere>[0][], who = day
   await openPage("/pages/open-day-order", who)
   const text = await pageText()
   await waitFor(() => expect(tabs.map((tab) => tab.status())).toEqual(tabs.map(() => "saved")))
+  // Who's here has a connection of its own. Everyone sees everyone else once they've all joined.
+  await waitFor(() => expect(tabs.map((tab) => tab.others("page").length)).toEqual(tabs.map(() => tabs.length)))
   return { text, tabs: tabs as [OtherTab, ...OtherTab[]] }
 }
 
