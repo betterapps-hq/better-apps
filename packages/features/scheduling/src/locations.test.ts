@@ -136,10 +136,11 @@ describe("the hours of a location", () => {
     await giveHours(test, ["maya"], weekdays)
     const list = async (input: ListSchedulesInput, as?: object) => {
       const { schedules, canManage } = await test.api.listSchedules(input, as)
-      return { names: schedules.map(({ name }) => name), canManage }
+      // The clock stands still, so they were all made at once and come in any order.
+      return { names: schedules.map(({ name }) => name).sort(), canManage }
     }
     const { schedules } = await test.api.listSchedules({ userId: null }, test.as("theo"))
-    expect(schedules.map(({ id }) => id)).toEqual([north, south])
+    expect(schedules.map(({ id }) => id).sort()).toEqual([north, south].sort())
     expect(await list({ userId: null }, test.as("theo"))).toEqual({
       names: ["North Club", "South Club"],
       canManage: false

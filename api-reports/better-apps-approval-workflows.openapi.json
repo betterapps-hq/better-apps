@@ -8033,6 +8033,10 @@
                           "integer"
                         ]
                       }
+                    },
+                    "reason": {
+                      "type": "string",
+                      "description": "The kind of problem, for code to act on, where the call's errors name them."
                     }
                   },
                   "required": [
@@ -8306,6 +8310,10 @@
                 }
               ]
             }
+          },
+          "reason": {
+            "type": "string",
+            "description": "The kind of problem, such as `taken`, for code to act on. A feature sets it where a message isn't enough."
           }
         },
         "required": [

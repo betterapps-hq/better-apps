@@ -176,7 +176,7 @@ export type EventType<Data = unknown> = SharedSettings & {
   availabilityMethod: AvailabilityMethod
   /** The hours of the location it's at. `null` without one, and for anyone but its hosts and managers. */
   scheduleId: string | null
-  /** What each event that's booked from it uses, such as a room. */
+  /** What each event that's booked from it uses, such as a room. Empty for anyone who isn't told the `location`. */
   resourceIds: string[]
   /** How many minutes it lasts. */
   durationMinutes: number
@@ -319,7 +319,7 @@ type EventRecord<Data> = SharedSettings & {
   timeZone: string
   /** Who hosts it. */
   hosts: Host[]
-  /** What it uses, such as a room. */
+  /** What it uses, such as a room. Empty for anyone who isn't told the `location`. */
   resourceIds: string[]
   /** How many people have a place. */
   coming: number
@@ -379,7 +379,7 @@ export type EventSeries<Data = unknown> = SharedSettings & {
   durationMinutes: number
   /** Who hosts the dates that are added to it. Each date has its own hosts too. */
   hosts: Host[]
-  /** What those dates use, such as a room. Each date has its own too. */
+  /** What those dates use, such as a room. Each date has its own too. Empty without the `location`, as on a date. */
   resourceIds: string[]
   /** Whether people sign up for all of it, and not for a date. */
   bookedAsWhole: boolean

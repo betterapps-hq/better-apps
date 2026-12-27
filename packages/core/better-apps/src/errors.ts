@@ -32,15 +32,12 @@ export interface InputIssue {
   reason?: string | undefined
 }
 
-/** What an error is made with: a validator's issue, or a feature's own with a `reason`. */
-type OwnIssue = StandardSchemaIssue & Pick<InputIssue, "reason">
-
 const toKey = (segment: PropertyKey | { readonly key: PropertyKey }): string | number => {
   const key = typeof segment === "object" ? segment.key : segment
   return typeof key === "number" ? key : String(key)
 }
 
-const toInputIssue = ({ message, path, reason }: OwnIssue): InputIssue => ({
+const toInputIssue = ({ message, path, reason }: StandardSchemaIssue & Pick<InputIssue, "reason">): InputIssue => ({
   message,
   ...(path && { path: path.map(toKey) }),
   ...(reason !== undefined && { reason })
@@ -61,7 +58,8 @@ export class BetterAppsError extends Error {
     message: string = code,
     options: {
       status?: number | undefined
-      issues?: readonly OwnIssue[] | undefined
+      /** A validator's, or a feature's own with a `reason`. */
+      issues?: readonly (StandardSchemaIssue & Pick<InputIssue, "reason">)[] | undefined
       retryAfter?: number | undefined
       cause?: unknown
     } = {}

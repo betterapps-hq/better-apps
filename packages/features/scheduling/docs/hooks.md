@@ -19,6 +19,7 @@ export const { useAvailability, useBooking, useBookings, useEvent, useEvents } =
 | ----------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
 | `useAvailability({ eventTypeId, from, to, timeZone?, hostId?, resourceIds?, attendeeIds?, bookingId?, eventId?, key?, refreshOnFocus? })` | `slots`, `days`                                                                           | `book`                                                                                           |
 | `useAvailability({ userIds, from, to, timeZone?, durationMinutes?, refreshOnFocus? })`                                                    | `slots` and `days`, when those people are all free                                        |                                                                                                  |
+| `useBusyTimes({ resourceIds, from, to })`                                                                                                 | `busyTimes`, when [rooms are taken or closed](spec.md#resources), and by what             |                                                                                                  |
 | `useBooking({ bookingId, key? })`                                                                                                         | `booking`, `events`, `viewer`                                                             | `reschedule`, `requestReschedule`, `update`, `cancel`, `confirm`, `decline`, `promote`, `answer` |
 | `useBookings({ search?, status?, hostId?, direction?, … })`                                                                               | `bookings` with their `events` and `viewer`, a page at a time                             | `confirm`, `decline`, `cancel`                                                                   |
 | `useEvent(eventId)`                                                                                                                       | `event`, `viewer`                                                                         | `book`, `update`, `cancel`, `invite`                                                             |
@@ -60,6 +61,10 @@ What each `book` takes, besides `name`, `email`, `timeZone`, `person` and `addit
   `state` is `error`, and what was there stays.
 - **With `from` and `to`, `useEvents` has everything in that time before it's `ready`.** Lists come 50 at a time, and a
   week with 70 events would otherwise show an empty Friday. Without a `to`, it's a page at a time, as in other lists.
+- **`useBusyTimes` has everything from `from` to `to` before it's `ready`** too, since a room would look free in the
+  part that's missing.
+- **`useSchedules(null)` waits**, as in every hook, so [every location's hours](spec.md#hours-of-a-location) come from
+  `client.scheduling.listSchedules({ userId: null })`.
 - **In `useEvents`, `update` and `cancel` take an event from the list**, such as `update(event, { startTime })` when a
   host drags a series to 19:00, or `cancel(event, { reason })`. It keeps its length unless `durationMinutes` says
   otherwise. In `useSeriesList` they take a series from the list, and change every date that's ahead.
@@ -106,8 +111,9 @@ What each `book` takes, besides `name`, `email`, `timeZone`, `person` and `addit
 - **`hostId` and `resourceIds` with an `eventTypeId` are for hosts and managers**, such as at a front desk. So is
   `allowConflicts`, in every `book` and in `reschedule`, to
   [book over something else, or in a full series](spec.md#booking-over-a-conflict).
-- **`create` in `useEvents`, and `update` of an event or a series, take `resourceIds`.** When a room is taken or closed,
-  `writeError` lists the dates, and [`allowConflicts`](spec.md#resources) goes ahead. Making a room has no hook, since
+- **`create` in `useEvents`, and `update` of an event or a series, take `resourceIds`**, and `create` and a series'
+  `update` also `resourcesByDate`, for another room on some dates. When a room is taken or closed, `writeError` lists
+  the dates with the `reason`, and [`allowConflicts`](spec.md#resources) goes ahead. Making a room has no hook, since
   the app's own server does it.
 - **When `update` changes the `email`**, the hook goes on with the new `key`. It's in the answer too, so the page can
   put it in its own address.

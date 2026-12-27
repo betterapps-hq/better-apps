@@ -379,9 +379,10 @@ unless a table says otherwise, so each of them says:
 - **A host whose schedule is deleted stays a host**, with the hours of their default schedule.
 - **`deleteSchedule` refuses a location's schedule that a resource or an event type uses**, and `deleteResource` one
   that's in use. A hall would otherwise be open day and night, or a lesson be booked without one. The database refuses
-  both too while an event type has it, so one that's given to an event type at that very moment stays. A series or an
-  event that starts to use a resource takes [its number](#never-booked-twice), which stops a delete as well. When an
-  organization goes, its event types and resources go before the schedules.
+  both too while an event type has it, so one that's given to an event type at that very moment stays. An event type
+  that's archived loses its link in the same batch that deletes the resource. A series or an event that starts to use a
+  resource takes [its number](#never-booked-twice), which stops a delete as well. When an organization goes, its event
+  types and resources go before the schedules.
 - Every column that points to another table has an index, so a delete doesn't read a whole table to find what to empty.
 - The `eventTypeId` of an `eventAttendee` is a copy, not a link.
 

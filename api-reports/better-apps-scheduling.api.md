@@ -269,6 +269,12 @@ export type BusyTime = {
     endTime: Date | string;
 };
 
+// @public (undocumented)
+export type BusyTimePage = {
+    busyTimes: ResourceBusyTime[];
+    cursor: string | null;
+};
+
 // @public
 export type CancelBookingEventInput = BookingRef & {
     eventId: string;
@@ -317,6 +323,7 @@ export type CreateEventInput<Data = {
 }, Time = When> = EventInput<Time> & Data & {
     recurrence?: string | undefined;
     excludedDates?: readonly string[] | undefined;
+    resourcesByDate?: readonly DateResources[] | undefined;
     bookedAsWhole?: boolean | undefined;
     orgId?: string | null | undefined;
 };
@@ -566,6 +573,15 @@ export type Host = {
     timeZone: string | null;
 };
 
+// @public
+export function hoursOn(input: Pick<Schedule, "hours" | "overrides">, date: string): HoursOnDate;
+
+// @public (undocumented)
+export type HoursOnDate = {
+    hours: readonly (readonly [from: string, to: string])[];
+    note: string | null;
+};
+
 // @public (undocumented)
 export type InviteAnswer<Fields extends MaybeSchema> = {
     bookings: Booking<DataOf<Fields>>[];
@@ -602,6 +618,14 @@ export type ListBookingsInput<Data extends MaybeSchema = MaybeSchema, Fields ext
     additionalFields?: DataFilter<Fields> | undefined;
 };
 
+// @public
+export type ListBusyTimesInput = {
+    resourceIds: readonly string[];
+    from: When;
+    to: When;
+    cursor?: string | undefined;
+};
+
 // @public (undocumented)
 export type ListEventsInput<Data extends MaybeSchema = MaybeSchema> = ListInput<Data> & {
     status?: OneOrMore<EventStatus> | undefined;
@@ -610,6 +634,7 @@ export type ListEventsInput<Data extends MaybeSchema = MaybeSchema> = ListInput<
 // @public (undocumented)
 export type ListEventTypesInput = PageInput & {
     isArchived?: boolean | undefined;
+    resourceId?: OneOrMore<string> | undefined;
     orgId?: string | undefined;
 };
 
@@ -622,6 +647,10 @@ export type ListSchedulesAnswer = {
 // @public (undocumented)
 export type ListSchedulesInput = {
     userId?: string | undefined;
+    orgId?: undefined;
+} | {
+    userId: null;
+    orgId?: string | null | undefined;
 };
 
 // @public (undocumented)
@@ -814,6 +843,16 @@ export type Resource = {
 };
 
 // @public
+export type ResourceBusyTime = {
+    resourceId: string;
+    startTime: Date;
+    endTime: Date;
+    reason: TakenReason;
+    eventId: string | null;
+    title: string | null;
+};
+
+// @public
 export type Schedule = {
     id: string;
     userId: string | null;
@@ -860,6 +899,7 @@ export type SchedulingCalls<TypeData extends MaybeSchema = MaybeSchema, Data ext
     getAvailability: Call<GetAvailabilityInput, {
         slots: Slot[];
     }>;
+    listBusyTimes: Call<ListBusyTimesInput, BusyTimePage>;
     listEvents: Call<ListEventsInput<Data> | undefined, EventPage<Data, Fields>>;
     createEvent: Call<CreateEventInput<DataInput<Data, "metadata">>, CreateEventAnswer<Data, Fields>>;
     getEvent: Call<EventRef, EventAnswer<Data, Fields>>;
@@ -1146,6 +1186,9 @@ export type SlotDay<Slot> = {
     slots: Slot[];
 };
 
+// @public
+export type TakenReason = "taken" | "closed";
+
 // @public (undocumented)
 export type UpdateBookingAnswer<Data extends MaybeSchema, Fields extends MaybeSchema> = BookingAnswer<Data, Fields> & {
     key?: string;
@@ -1200,6 +1243,7 @@ export type UpdateSeriesInput<Data = {
 }, Time = When> = SeriesRef & {
     fromEventId?: string | undefined;
     recurrence?: string | undefined;
+    resourcesByDate?: readonly DateResources[] | undefined;
     reason?: string | undefined;
     startTime?: Time | undefined;
 } & Partial<Omit<EventInput<Time>, "startTime"> & Data>;
@@ -1241,8 +1285,9 @@ export type When = Date | string;
 
 // Warnings were encountered during analysis:
 //
-// dist/callInputs.d.ts:370:5 - (ae-forgotten-export) The symbol "TimeInput" needs to be exported by the entry point index.d.ts
-// dist/calls.d.ts:139:5 - (ae-forgotten-export) The symbol "Call" needs to be exported by the entry point index.d.ts
+// dist/callInputs.d.ts:389:5 - (ae-forgotten-export) The symbol "TimeInput" needs to be exported by the entry point index.d.ts
+// dist/callInputs.d.ts:512:5 - (ae-forgotten-export) The symbol "DateResources" needs to be exported by the entry point index.d.ts
+// dist/calls.d.ts:145:5 - (ae-forgotten-export) The symbol "Call" needs to be exported by the entry point index.d.ts
 // dist/groupByDay.d.ts:12:5 - (ae-forgotten-export) The symbol "Moment" needs to be exported by the entry point index.d.ts
 // dist/options.d.ts:33:5 - (ae-forgotten-export) The symbol "OrNew" needs to be exported by the entry point index.d.ts
 // dist/options.d.ts:112:5 - (ae-forgotten-export) The symbol "Hook" needs to be exported by the entry point index.d.ts

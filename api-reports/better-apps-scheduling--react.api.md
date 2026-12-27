@@ -188,6 +188,9 @@ export type SchedulingHooks<App = BetterApp> = {
         create(input: InputOf<App, "createEventType">): Written<App, "createEventType">;
         update(eventType: Listed, input: Omit<InputOf<App, "updateEventType">, "eventTypeId">): Written<App, "updateEventType">;
     };
+    useBusyTimes(input: ReadInput<App, "listBusyTimes"> | null): ReadResult & {
+        busyTimes: Field<App, "listBusyTimes", "busyTimes">;
+    };
     useSchedules(userId?: string | null): ReadResult & WriteResult & {
         schedules: Field<App, "listSchedules", "schedules">;
         canManage: boolean;
