@@ -319,7 +319,7 @@ describe("a visitor with a link", () => {
     await press("Sign in")
     await press(/Grace Hopper/)
 
-    expect(await screen.findByRole("button", { name: "Account: Grace Hopper" })).toBeDefined()
+    expect(await screen.findByRole("button", { name: "Account: Grace Hopper Accountant" })).toBeDefined()
     expect(screen.getByRole("heading", { level: 1, name: "INV-1009" })).toBeDefined()
   })
 })

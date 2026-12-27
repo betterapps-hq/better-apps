@@ -21,6 +21,11 @@
   --mention-bg: oklch(0.6 0.2 285 / 10%);
 }
 
+/* Quiet text is a little darker than the theme's, so it's as easy to read on the desk and on gray as on white. */
+:root:not(.dark) {
+  --muted-foreground: oklch(0.51 0 0);
+}
+
 :root.dark {
   --desk: var(--background);
   --status-draft: oklch(0.62 0 0);
@@ -115,11 +120,6 @@ html {
   background: var(--desk);
 }
 
-/* Quiet text needs to be a little darker on the desk than on the page. */
-:root:not(.dark) :is([data-slot="sidebar-inset"], .visitor):has(.invoice-sheet, .invoice-list) {
-  --muted-foreground: oklch(0.51 0 0);
-}
-
 .visitor {
   min-height: 100svh;
 }
@@ -174,9 +174,15 @@ html {
   justify-content: center;
 }
 
-[data-collapsible="icon"] .brand-text,
 [data-collapsible="icon"] .account-chevron {
   display: none;
+}
+
+/* Out of sight only, since it's what the button is called. */
+[data-collapsible="icon"] .brand-text {
+  position: absolute;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 
 .brand-text {

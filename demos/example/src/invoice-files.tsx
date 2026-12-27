@@ -43,16 +43,7 @@ import {
   UploadIcon as ArrowIcon,
   XIcon
 } from "lucide-react"
-import {
-  useCallback,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  type ComponentProps,
-  type DragEvent,
-  type RefObject
-} from "react"
+import { useCallback, useEffect, useRef, useState, type ComponentProps, type DragEvent, type RefObject } from "react"
 import type { AttachmentTypes } from "./app-types"
 import { formatSize } from "./format"
 import { modals } from "./ui"
@@ -511,8 +502,6 @@ export function FilesPanel({ invoiceId }: { invoiceId: string }) {
   const [message, announce] = useAnnouncer()
   useUploadAnnouncements(uploader, announce)
   const addRef = useRef<HTMLButtonElement>(null)
-  const hintId = useId()
-  const wordsId = useId()
   // A finished upload leaves the queue once it's in the list, so the two never count a file twice.
   const uploading = useUploadSelector(uploader, placesTaken)
   const maxFiles = settings?.maxFiles ?? null
@@ -628,10 +617,10 @@ export function FilesPanel({ invoiceId }: { invoiceId: string }) {
           </ul>
         )}
         <Upload.Trigger
-          render={<button ref={addRef} type="button" className="drop-area" aria-labelledby={wordsId} />}
+          ref={addRef}
+          className="drop-area"
           data-empty={isEmpty || undefined}
           data-ready={(isDragging && !full) || undefined}
-          aria-describedby={hintId}
           // A full invoice keeps the button focusable, with the hint saying why it does nothing.
           aria-disabled={full || undefined}
           onClick={(event) => {
@@ -641,7 +630,7 @@ export function FilesPanel({ invoiceId }: { invoiceId: string }) {
           }}
         >
           <Papers />
-          <span id={wordsId} className="drop-words">
+          <span className="drop-words">
             {isDragging && !full ? (
               "Drop to add"
             ) : (
@@ -649,8 +638,8 @@ export function FilesPanel({ invoiceId }: { invoiceId: string }) {
                 Add files<span className="drop-too"> or drop them here</span>
               </>
             )}
-          </span>
-          <span id={hintId} className="drop-limits" data-full={full || undefined}>
+          </span>{" "}
+          <span className="drop-limits" data-full={full || undefined}>
             {fullHint(full, files.length, maxFiles) ?? limitsOf(settings)}
           </span>
         </Upload.Trigger>

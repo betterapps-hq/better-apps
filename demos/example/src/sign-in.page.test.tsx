@@ -19,14 +19,14 @@ describe("signing in", () => {
 
     expect(await screen.findByRole("heading", { name: "Invoices" })).toBeDefined()
     expect(path()).toBe("/invoices")
-    expect(screen.getByRole("button", { name: "Account: Grace Hopper" })).toBeDefined()
+    expect(screen.getByRole("button", { name: "Account: Grace Hopper Accountant" })).toBeDefined()
   })
 
   it("takes one press as one of the sample people", async () => {
     await openPage("/sign-in", null)
     await press(/^Sign in as Ada Lovelace/)
 
-    expect(await screen.findByRole("button", { name: "Account: Ada Lovelace" })).toBeDefined()
+    expect(await screen.findByRole("button", { name: "Account: Ada Lovelace Workspace owner" })).toBeDefined()
   })
 
   it("says why it didn't work, and can be tried again", async () => {
@@ -47,7 +47,7 @@ describe("signing in", () => {
     connection.mend()
     await type("Password", demoPassword)
     await press("Sign in")
-    expect(await screen.findByRole("button", { name: "Account: Grace Hopper" })).toBeDefined()
+    expect(await screen.findByRole("button", { name: "Account: Grace Hopper Accountant" })).toBeDefined()
   })
 
   it("has something to say when the server doesn't", async () => {
@@ -65,7 +65,7 @@ describe("signing in", () => {
     await press(/^Sign in as Grace Hopper/)
     requests.letGo()
 
-    expect(await screen.findByRole("button", { name: "Account: Ada Lovelace" })).toBeDefined()
+    expect(await screen.findByRole("button", { name: "Account: Ada Lovelace Workspace owner" })).toBeDefined()
     expect(requests.count).toBe(1)
   })
 })
