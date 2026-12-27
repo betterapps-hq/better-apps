@@ -2,7 +2,7 @@
 import { screen, waitFor } from "@testing-library/react"
 import { describe, expect, it, vi } from "vite-plus/test"
 import { hold, lose, replace } from "../test/network"
-import { load, openPage, press, type } from "../test/page"
+import { labeled, load, openPage, press, type } from "../test/page"
 import { shareInvoice } from "../test/steps"
 import { currentVisitor, setVisitor } from "../test/visitor"
 import { demoPassword } from "./demo-users"
@@ -35,7 +35,9 @@ describe("signing in", () => {
     await type("Password", "wrong-password")
     await press("Sign in")
     expect((await screen.findByRole("alert")).textContent).toBe("Invalid email or password")
-    expect(screen.getByLabelText("Password").getAttribute("aria-describedby")).toBe("sign-in-error")
+    const password = screen.getByLabelText(labeled("Password"))
+    expect(password.getAttribute("aria-describedby")).toBe(screen.getByRole("alert").id)
+    await waitFor(() => expect(document.activeElement).toBe(password))
 
     const connection = lose("POST", /\/sign-in\/email$/)
     await press("Sign in")
@@ -48,6 +50,28 @@ describe("signing in", () => {
     await type("Password", demoPassword)
     await press("Sign in")
     expect(await screen.findByRole("button", { name: "Account: Grace Hopper Accountant" })).toBeDefined()
+  })
+
+  it("keeps a password out of the address when it's sent before the page is ready", async () => {
+    await openPage("/sign-in", null)
+
+    expect(screen.getByLabelText<HTMLInputElement>(labeled("Password")).form?.method).toBe("post")
+  })
+
+  it("says what's missing before it sends anything, and goes to the first of it", async () => {
+    await openPage("/sign-in", null)
+    const requests = hold("POST", /\/sign-in\/email$/)
+    await press("Sign in")
+    expect(await screen.findByText("Enter your email.")).toBeDefined()
+    expect(screen.getByText("Enter your password.")).toBeDefined()
+    const email = screen.getByLabelText(labeled("Email"))
+    await waitFor(() => expect(document.activeElement).toBe(email))
+
+    await type("Email", "grace")
+    expect(screen.queryByText("Enter your email.")).toBeNull()
+    await press("Sign in")
+    expect(await screen.findByText("Enter an email address, such as alex@example.com.")).toBeDefined()
+    expect(requests.count).toBe(0)
   })
 
   it("has something to say when the server doesn't", async () => {

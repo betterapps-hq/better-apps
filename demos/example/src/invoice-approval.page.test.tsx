@@ -4,7 +4,7 @@ import { eq, inArray } from "drizzle-orm"
 import { describe, expect, it } from "vite-plus/test"
 import { hold, lose } from "../test/network"
 import { joinStudioAs, signInTo, bookkeeping } from "../test/organizations"
-import { click, clickTwice, dialog, openPage, part, press, type } from "../test/page"
+import { click, clickTwice, dialog, labeled, openPage, part, press, type } from "../test/page"
 import { answerApproval, approvalFor, askForApproval, waitingOn } from "../test/steps"
 import { call, settle } from "../test/visitor"
 import { db, ids } from "../test/workspace"
@@ -79,7 +79,7 @@ describe("asking for changes", () => {
 
     await click(form.getByRole("button", { name: "Ask for changes" }))
     expect(await form.findByText("Say what needs to change.")).toBeDefined()
-    expect(document.activeElement).toBe(form.getByLabelText("What needs to change?"))
+    await waitFor(() => expect(document.activeElement).toBe(form.getByLabelText(labeled("What needs to change?"))))
     expect(await waitingOn("inv-1014")).toEqual(["Ada Lovelace"])
 
     await type("What needs to change?", "Bill the boards at the quoted rate")
@@ -175,7 +175,7 @@ describe("rejecting", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
 
     await press("Reject")
-    expect((await screen.findByLabelText<HTMLTextAreaElement>("Why are you rejecting it?")).value).toBe("")
+    expect((await screen.findByLabelText<HTMLTextAreaElement>(labeled("Why are you rejecting it?"))).value).toBe("")
     expect(await waitingOn("inv-1014")).toEqual(["Ada Lovelace"])
   })
 
@@ -189,7 +189,7 @@ describe("rejecting", () => {
     await click(form.getByRole("button", { name: "Reject" }))
 
     await waitFor(() => expect(form.getByRole("alert")).toBeDefined())
-    expect(form.getByLabelText<HTMLTextAreaElement>("Why are you rejecting it?").value).toBe("We lost the bid")
+    expect(form.getByLabelText<HTMLTextAreaElement>(labeled("Why are you rejecting it?")).value).toBe("We lost the bid")
     expect((await approvalFor("ada", "inv-1014")).run.state).toBe("approved")
   })
 

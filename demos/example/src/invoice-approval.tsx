@@ -2,33 +2,22 @@ import { createWorkflowsClient } from "@better-apps/approval-workflows/client"
 import { createWorkflowHooks } from "@better-apps/approval-workflows/react"
 import { useThreads } from "@better-apps/comments/react"
 import { useBetterApps } from "@better-apps/react"
-import {
-  Button,
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  Field,
-  FieldError,
-  FieldLabel,
-  Spinner,
-  Textarea,
-  toast
-} from "@buildkitgg/shadcn"
+import { Button, DialogFooter, FieldError, Spinner, toast } from "@buildkitgg/shadcn"
+import type { ModalSlotProps } from "@buildkitgg/shadcn-modals-manager"
+import { Form, TextareaField } from "@buildkitgg/shadcn-tanstack-form"
+import { useForm } from "@tanstack/react-form"
 import { useRouter } from "@tanstack/react-router"
-import { useId, useRef, useState, type FormEvent, type RefObject } from "react"
+import { useRef, useState } from "react"
+import { z } from "zod"
 import { activityOfRun, isStarterStep, type Activity } from "./activity"
 import type { App, CommentTypes } from "./app-types"
 import { approvalOf, ownStep, peopleAsked, type Approvers, type NamedPerson } from "./approval"
 import { reasonIdOf } from "./approval-reason"
 import type { ApprovalPlan } from "./approvals.functions"
 import { StatusLabel } from "./components"
-import type { Invoice } from "./db/schema"
 import { CommentQuote } from "./invoice-comments"
 import type { SummarizedInvoice } from "./invoice-summary"
+import { SubmitButton } from "./submit-button"
 import { modals } from "./ui"
 import { useViewer } from "./viewer"
 
@@ -215,123 +204,63 @@ function blockingAnswer(run: Run | null) {
 
 type ReasonedAnswer = "requestChanges" | "reject"
 
-interface ReasonDialogProps {
-  answer: ReasonedAnswer
-  open: boolean
-  onOpenChange(open: boolean): void
-  invoice: Invoice
-  /** Who asked for approval. */
-  starter: Named | null
-  /** Gives the answer, and says whether it went through. */
-  onAnswer(reason: string): Promise<boolean>
-  /** Why the last answer didn't go through. */
-  error: string | null
-  /** Gets focus after an answer, which takes the button that opened this with it. */
-  headingRef: RefObject<HTMLHeadingElement | null>
+/** What the dialog that asks for a reason says, and what it does with one. */
+interface ReasonQuestion {
+  title: string
+  question: string
+  /** What it says without a reason. */
+  missing: string
+  submit: string
+  variant: "default" | "destructive"
+  /** Gives the answer. It throws why when that doesn't go through. */
+  send(reason: string): Promise<unknown>
 }
 
-/** Asks why, before asking for changes to an invoice or rejecting it. */
-function ReasonDialog(props: ReasonDialogProps) {
-  const { answer, open, onOpenChange, invoice, starter, onAnswer, error, headingRef } = props
-  const id = useId()
-  const reasonRef = useRef<HTMLTextAreaElement>(null)
-  /** What gets focus once this closes: what opened it, or the heading after an answer. */
-  const nextFocusRef = useRef<HTMLElement | null>(null)
-  const [reason, setReason] = useState("")
-  const [isMissing, setMissing] = useState(false)
-  const [status, setStatus] = useState<"idle" | "sending" | "failed">("idle")
-  const words =
-    answer === "reject"
-      ? {
-          title: `Reject ${invoice.number}`,
-          question: "Why are you rejecting it?",
-          missing: "Say why you’re rejecting it.",
-          submit: "Reject"
-        }
-      : {
-          title: `Ask ${nameOf(starter)} for changes`,
-          question: "What needs to change?",
-          missing: "Say what needs to change.",
-          submit: "Ask for changes"
-        }
-  const problem = isMissing ? words.missing : status === "failed" && error
+/** Asks why, before asking for changes to an invoice or rejecting it. Whether the answer went through. */
+const askWhy = async (question: ReasonQuestion): Promise<boolean> =>
+  modals
+    .createModal<ReasonQuestion, boolean>({
+      title: question.title,
+      description: "Your team can read this on the timeline. Customers can’t.",
+      body: { component: ReasonForm },
+      surfaceProps: { className: "reason-dialog" },
+      initialState: question,
+      defaultResult: false
+    })
+    .open()
 
-  async function submit(event: FormEvent) {
-    event.preventDefault()
-    if (status === "sending") {
-      return
+function ReasonForm({ data, controls, error }: ModalSlotProps<ReasonQuestion, boolean>) {
+  const { question, missing, submit, variant } = data
+  const form = useForm({
+    defaultValues: { reason: "" },
+    onSubmit: async ({ value }) => {
+      await controls.submit(async ({ send }) => {
+        await send(value.reason)
+        return true
+      })
     }
-    if (!reason.trim()) {
-      setMissing(true)
-      reasonRef.current?.focus()
-      return
-    }
-    setStatus("sending")
-    if (await onAnswer(reason)) {
-      // The button that opened this may still be there, but not for long.
-      nextFocusRef.current = headingRef.current
-      onOpenChange(false)
-    } else {
-      setStatus("failed")
-    }
-  }
-
+  })
   return (
-    <Dialog
-      open={open}
-      onOpenChange={onOpenChange}
-      onOpenChangeComplete={(isOpen: boolean) => {
-        if (!isOpen) {
-          setReason("")
-          setMissing(false)
-          setStatus("idle")
-        }
-      }}
-    >
-      <DialogContent
-        className="reason-dialog"
-        initialFocus={() => {
-          nextFocusRef.current = document.activeElement as HTMLElement | null
-          return reasonRef.current
-        }}
-        finalFocus={() => (nextFocusRef.current?.isConnected ? nextFocusRef.current : headingRef.current)}
-      >
-        <form className="stack" onSubmit={(event) => void submit(event)} noValidate>
-          <DialogHeader>
-            <DialogTitle>{words.title}</DialogTitle>
-            <DialogDescription>Your team can read this on the timeline. Customers can’t.</DialogDescription>
-          </DialogHeader>
-          <Field data-invalid={isMissing || undefined}>
-            <FieldLabel htmlFor={id}>{words.question}</FieldLabel>
-            <Textarea
-              id={id}
-              ref={reasonRef}
-              rows={3}
-              maxLength={2000}
-              required
-              value={reason}
-              aria-invalid={isMissing || undefined}
-              aria-describedby={problem ? `${id}-problem` : undefined}
-              onChange={(event) => {
-                setReason(event.target.value)
-                setMissing(false)
-              }}
-            />
-            {problem && <FieldError id={`${id}-problem`}>{problem}</FieldError>}
-          </Field>
-          <DialogFooter>
-            <DialogClose render={<Button type="button" variant="outline" />}>Cancel</DialogClose>
-            <Button
-              type="submit"
-              variant={answer === "reject" ? "destructive" : "default"}
-              aria-disabled={status === "sending"}
-            >
-              {words.submit}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+    <Form form={form} className="stack">
+      <TextareaField
+        form={form}
+        name="reason"
+        label={question}
+        rows={3}
+        maxLength={2000}
+        required
+        validators={{ onSubmit: z.string().trim().min(1, missing) }}
+      />
+      {error !== null && <FieldError>{error instanceof Error ? error.message : "Try again in a moment."}</FieldError>}
+      <DialogFooter>
+        <Button type="button" variant="outline" onClick={() => void controls.dismiss()}>
+          Cancel
+        </Button>
+        <SubmitButton form={form} variant={variant}>
+          {submit}
+        </SubmitButton>
+      </DialogFooter>
+    </Form>
   )
 }
 
@@ -352,7 +281,8 @@ export function ApprovalPanel({ invoice, isSending, onSend }: ApprovalPanelProps
   const comments = useThreads<CommentTypes>({ subjectType: "invoice", subjectId: invoice.id })
   const headingRef = useRef<HTMLHeadingElement>(null)
   const [busy, setBusy] = useState(false)
-  const [asking, setAsking] = useState<{ answer: ReasonedAnswer; open: boolean }>({ answer: "reject", open: false })
+  /** An error that's over, since the viewer went on to give another answer. */
+  const [pastError, setPastError] = useState<Error | null>(null)
   const isOpen = run?.state === "running"
   const isMine = signedIn !== null && run?.starter?.userId === signedIn.id
   const canAsk = viewer.canStart && run?.state !== "approved"
@@ -383,7 +313,13 @@ export function ApprovalPanel({ invoice, isSending, onSend }: ApprovalPanelProps
 
   const situation = { run, viewerId: signedIn?.id, canRespond: viewer.canRespond, approvers: invoice.approvers }
 
-  /** Makes a change, then says so. Whether it went through. The panel's buttons are disabled meanwhile. */
+  /** Says what a change did. Focus moves to the heading, since the button that asked for it may be gone. */
+  function succeed(title: string) {
+    toast.add({ title, timeout: 4000 })
+    headingRef.current?.focus()
+  }
+
+  /** Makes a change, then says so. The panel's buttons are disabled meanwhile. */
   async function send<Written>(write: () => Promise<Written | null>, wordsFor: (written: Written) => string) {
     setBusy(true)
     const written = await write()
@@ -391,26 +327,18 @@ export function ApprovalPanel({ invoice, isSending, onSend }: ApprovalPanelProps
     // The timeline may have more to it now, even when someone else got there first.
     void router.invalidate()
     if (written) {
-      toast.add({ title: wordsFor(written), timeout: 4000 })
-    }
-    return written !== null
-  }
-
-  /** The same, from a button on the panel. Focus moves to the heading, since the button may be gone. */
-  async function sendFromPanel<Written>(...change: Parameters<typeof send<Written>>) {
-    if (await send(...change)) {
-      headingRef.current?.focus()
+      succeed(wordsFor(written))
     }
   }
 
   const start = async () =>
-    sendFromPanel(
+    send(
       async () => approval.start(),
       () => "Asked for approval"
     )
 
   const approve = async () =>
-    sendFromPanel(
+    send(
       async () => approval.approve(),
       (written) => {
         if (run && isStarterStep(run.step)) {
@@ -424,7 +352,7 @@ export function ApprovalPanel({ invoice, isSending, onSend }: ApprovalPanelProps
 
   /** Asks for an approval that only the viewer can give, and gives it. */
   const approveAlone = async () =>
-    sendFromPanel(
+    send(
       async (): Promise<Pick<Run, "state"> | null> => {
         const started = await approval.start()
         if (!started?.step) {
@@ -437,16 +365,39 @@ export function ApprovalPanel({ invoice, isSending, onSend }: ApprovalPanelProps
       (written) => (written.state === "approved" ? `${invoice.number} approved` : "Asked for approval")
     )
 
-  async function answerWithReason(answer: ReasonedAnswer, reason: string) {
-    const isSent = await send(
-      async () => approval[answer]({ note: reason }),
-      () => (answer === "reject" ? `${invoice.number} rejected` : "Asked for changes")
-    )
+  /** Asks for the reason, and gives the answer with it. It's about the step that shows when the question opens. */
+  async function answerWithReason(answer: ReasonedAnswer) {
+    if (!run?.step) {
+      return
+    }
+    const { id: stepId } = run.step
+    const author = viewer.author ?? undefined
+    setPastError(writeError)
+    const isSent = await askWhy({
+      ...(answer === "reject"
+        ? {
+            title: `Reject ${invoice.number}`,
+            question: "Why are you rejecting it?",
+            missing: "Say why you’re rejecting it.",
+            submit: "Reject",
+            variant: "destructive"
+          }
+        : {
+            title: `Ask ${nameOf(run.starter)} for changes`,
+            question: "What needs to change?",
+            missing: "Say what needs to change.",
+            submit: "Ask for changes",
+            variant: "default"
+          }),
+      send: async (reason) =>
+        // The timeline may have more to it now, even when someone else got there first.
+        workflows.write(answer, { stepId, author, note: reason }).finally(() => void router.invalidate())
+    })
     if (isSent) {
+      succeed(answer === "reject" ? `${invoice.number} rejected` : "Asked for changes")
       // The server has posted the reason as a comment by now.
       void comments.refresh().catch(() => undefined)
     }
-    return isSent
   }
 
   async function withdraw() {
@@ -456,7 +407,7 @@ export function ApprovalPanel({ invoice, isSending, onSend }: ApprovalPanelProps
       confirmLabel: "Withdraw request"
     })
     if (confirmed) {
-      await sendFromPanel(
+      await send(
         async () => approval.cancel(),
         () => "Request withdrawn"
       )
@@ -489,7 +440,7 @@ export function ApprovalPanel({ invoice, isSending, onSend }: ApprovalPanelProps
                     variant="outline"
                     disabled={busy}
                     focusableWhenDisabled
-                    onClick={() => setAsking({ answer: "requestChanges", open: true })}
+                    onClick={() => void answerWithReason("requestChanges")}
                   >
                     Ask for changes
                   </Button>
@@ -497,7 +448,7 @@ export function ApprovalPanel({ invoice, isSending, onSend }: ApprovalPanelProps
                     variant="outline"
                     disabled={busy}
                     focusableWhenDisabled
-                    onClick={() => setAsking({ answer: "reject", open: true })}
+                    onClick={() => void answerWithReason("reject")}
                   >
                     Reject
                   </Button>
@@ -534,7 +485,7 @@ export function ApprovalPanel({ invoice, isSending, onSend }: ApprovalPanelProps
           )}
         </div>
       )}
-      {writeError && !asking.open && (
+      {writeError && writeError !== pastError && (
         <p className="form-error" role="alert">
           {writeError.message}
         </p>
@@ -551,16 +502,6 @@ export function ApprovalPanel({ invoice, isSending, onSend }: ApprovalPanelProps
           Withdraw request
         </Button>
       )}
-      <ReasonDialog
-        answer={asking.answer}
-        open={asking.open}
-        onOpenChange={(open) => setAsking((last) => ({ ...last, open }))}
-        invoice={invoice}
-        starter={run?.starter ?? null}
-        onAnswer={async (reason) => answerWithReason(asking.answer, reason)}
-        error={writeError?.message ?? null}
-        headingRef={headingRef}
-      />
     </section>
   )
 }
