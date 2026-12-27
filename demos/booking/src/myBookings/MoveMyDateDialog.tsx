@@ -16,8 +16,8 @@ import { announce } from "../lib/announce"
 import { formatLongDate, formatShortDate, formatTime, formatTimes } from "../lib/dates"
 import { hostNames } from "../lib/hosts"
 import { useEvents, type BookingEvent, type useBooking } from "../lib/scheduling"
+import { describeSeatsLeft } from "../lib/seats"
 import { useEveryPage } from "../lib/useEveryPage"
-import { count } from "../lib/words"
 import { TimePicker } from "../times/TimePicker"
 import { useTimes } from "../times/useTimes"
 
@@ -118,27 +118,28 @@ function MoveToTime(props: MoveProps) {
 
 function MoveToDate(props: MoveProps) {
   const { event, open, timeZone, onClose } = props
-  const { events, state, error, refresh } = useEveryPage(
+  const dates = useEveryPage(
     useEvents({
       orgId: open.booking?.orgId ?? undefined,
       seriesId: event.seriesId ?? undefined,
       limit: 100
     })
   )
+  const { events, state } = dates
   const [pickedId, setPickedId] = useState<string | null>(null)
   const move = useMove(props)
   const others = events.filter(({ id, viewer }) => id !== event.id && viewer.canBook)
   const picked = others.find(({ id }) => id === pickedId)
   if (state === "error") {
-    return <LoadError error={error} onRetry={refresh} />
+    return <LoadError of={dates} />
   }
   return (
     <>
       {others.length ? (
         <RadioGroup value={pickedId} onValueChange={(next) => setPickedId(String(next))} aria-label="Dates">
           <ul className="lined move-dates">
-            {others.map(({ id, startTime, endTime, seatsLeft }) => (
-              <DateChoice key={id} value={id} about={`${count(seatsLeft, "seat")} left`}>
+            {others.map(({ id, startTime, endTime, capacity, seatsLeft }) => (
+              <DateChoice key={id} value={id} about={describeSeatsLeft({ capacity, seatsLeft })}>
                 <strong>{formatShortDate(startTime, timeZone)}</strong>
                 <span className="muted">{formatTimes(startTime, endTime, timeZone)}</span>
               </DateChoice>

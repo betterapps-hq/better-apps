@@ -17,7 +17,7 @@ type Handler = (args: { data: unknown; context: object }) => unknown
 
 vi.mock("@tanstack/react-start", () => ({
   createMiddleware: () => ({ server: (middleware: Middleware) => middleware }),
-  createServerFn: () => {
+  createServerFn: ({ method }: { method: string }) => {
     let input: ZodType | undefined
     let middlewares: Middleware[] = []
     const builder = {
@@ -30,6 +30,12 @@ vi.mock("@tanstack/react-start", () => ({
         return builder
       },
       handler: (run: Handler) => async (args?: { data: unknown }) => {
+        // The site can be down for this too.
+        const { answerFirst, studio } = currentVisit()
+        const refused = await answerFirst?.(new Request(new URL("/_serverFn/", studio.url), { method }))
+        if (refused) {
+          throw new Error(await refused.text())
+        }
         const context = {}
         for (const middleware of middlewares) {
           await middleware({ next: async (added) => void Object.assign(context, added?.context) })
@@ -106,7 +112,7 @@ async function answer(address: string | URL | Request, init?: RequestInit): Prom
   const visit = currentVisit()
   const { app, identity, url } = visit.studio
   const request = new Request(address instanceof Request ? address : new URL(address, url), init)
-  const first = visit.answerFirst?.(request)
+  const first = await visit.answerFirst?.(request)
   if (first) {
     return first
   }
@@ -132,6 +138,8 @@ async function answer(address: string | URL | Request, init?: RequestInit): Prom
 }
 
 vi.stubGlobal("fetch", answer)
+// Files go up with `fetch` too where there's none of this, which happy-dom would send over the network.
+vi.stubGlobal("XMLHttpRequest", undefined)
 // The router reads which host it's on from this, and happy-dom doesn't have it.
 vi.stubGlobal("origin", window.location.origin)
 // A test's window stays where it is, and says where it would have gone.

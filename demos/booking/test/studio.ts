@@ -116,6 +116,16 @@ export function openEmptyStudio() {
       )
       return eventType
     },
+    /** Someone books a lesson at a time in London, such as `2027-01-11T09:45`. */
+    async bookLesson(
+      eventTypeId: string,
+      name: string,
+      local: string,
+      settings: { recurrenceCount?: number; timeZone?: string; additionalFields?: { via?: string } } = {},
+      who: UserId | null = null
+    ) {
+      return scheduling.book({ eventTypeId, startTime: at(local), ...guestCalled(name), ...settings }, as(who))
+    },
     /** A class on Tuesdays at six, with its dates. */
     async addClass(settings: Partial<Parameters<typeof scheduling.createEvent>[0]> = {}, who: UserId = "grace") {
       const { seriesId } = await scheduling.createEvent(

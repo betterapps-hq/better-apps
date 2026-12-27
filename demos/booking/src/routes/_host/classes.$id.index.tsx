@@ -46,7 +46,8 @@ function ClassPage() {
   const now = useNow()
   // When the page opened, so the lists aren't asked for again each moment.
   const [openedAt] = useState(() => new Date().toISOString())
-  const { series, viewer, state, error, refresh } = useSeries(id)
+  const open = useSeries(id)
+  const { series, viewer, state } = open
   const shown = { seriesId: id, status: ["scheduled", "cancelled"], limit: 12 } as const
   const ahead = useEvents({ ...shown, from: openedAt })
   const past = useEvents({ ...shown, to: openedAt, direction: "desc" })
@@ -61,7 +62,7 @@ function ClassPage() {
     return (
       <>
         <PageHeader title={title} />
-        {state === "error" ? <LoadError error={error} onRetry={refresh} /> : <PageSkeleton />}
+        {state === "error" ? <LoadError of={[open, ahead, past]} /> : <PageSkeleton />}
       </>
     )
   }

@@ -1,6 +1,7 @@
-import { useAttachments, useUpload } from "@better-apps/attachments/react"
+import { useAttachments, useAttachmentsClient, useUpload } from "@better-apps/attachments/react"
 import type { ReactNode } from "react"
 import type { AttachmentTypes } from "../appTypes"
+import { LoadError } from "../components/LoadError"
 import { useRefusal } from "../lib/useRefusal"
 import { AddFileButton } from "./AddFileButton"
 import { FileCard } from "./FileCard"
@@ -21,21 +22,27 @@ interface RecordFilesProps {
 /** The files on a booking or a class. */
 export function RecordFiles({ subjectType, subjectId, canChange, addLabel, nameOf, children }: RecordFilesProps) {
   const subject = { subjectType, subjectId }
-  const { files, state, detach, writeError, isPending } = useAttachments<AttachmentTypes>(subject)
+  const client = useAttachmentsClient()
+  const { files, state, error, detach, writeError, isPending } = useAttachments<AttachmentTypes>(subject)
   const { upload, uploads, cancel, dismiss } = useUpload<AttachmentTypes>(subject)
   // A finished upload shows as one of the record's files.
-  const unfinished = uploads.filter(({ file, state: step }) => !file && step !== "cancelled")
+  const unfinished = uploads.filter(({ state: step }) => step !== "done" && step !== "cancelled")
 
   useRefusal(writeError)
 
   const isEmpty = !files.length && !unfinished.length
-  const messages = { idle: "", loading: "Loading files", ready: "No files yet.", error: "The files didn’t load." }
+  const nothing =
+    state === "error" ? (
+      <LoadError of={{ error, refresh: async () => client.load(subjectType, [subjectId]) }} />
+    ) : (
+      <p className="muted">{state === "ready" ? "No files yet." : "Loading files"}</p>
+    )
   return children({
     add: canChange && (
       <AddFileButton subjectType={subjectType} label={addLabel} onAdd={(added) => void upload(added)} />
     ),
     list: isEmpty ? (
-      <p className="muted">{messages[state]}</p>
+      nothing
     ) : (
       <ul className="file-list">
         {files.map((file) => (

@@ -2,7 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react"
 import { describe, expect, it } from "vite-plus/test"
 import { click, openPage, pickFrom, press, type } from "../../test/page"
 import { openStudio, stopTheClock } from "../../test/studio"
-import { currentVisit, refuse } from "../../test/visit"
+import { currentVisit, allow, refuse } from "../../test/visit"
 import { demoPassword } from "../demo/demoPeople"
 
 stopTheClock()
@@ -58,11 +58,11 @@ describe("signing up", () => {
     type("Email", "noor@example.com")
     type("Password", "a long password")
     type("Organization name", "Café Mélodie")
-    const repair = refuse("Try again in a moment.", ({ url }) => url.endsWith("/organization/create"))
+    refuse("Try again in a moment.", ({ url }) => url.endsWith("/organization/create"))
     await press("Create account")
     expect(await screen.findByText("Try again in a moment.")).toBeTruthy()
 
-    repair()
+    allow()
     await press("Create organization")
 
     await wentTo("/")

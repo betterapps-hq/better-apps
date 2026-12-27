@@ -11,14 +11,12 @@ import { shortLinks } from "@better-apps/short-links"
 import { defineFeature, type SubjectArgs, type SubjectRef } from "better-apps"
 import { z } from "zod"
 // With their extensions, because generating the schema loads this file in Node without a bundler.
+import { fileLimits } from "../files/fileLimits.ts"
 import { handoutsType } from "../files/handoutsType.ts"
 import { guestEmails, type SendGuestEmail } from "./guestEmails.ts"
 import { linkAddress } from "./linkAddress.ts"
 import { localDns, type ReadDomains } from "./localDns.ts"
 import { bookingScheduling, isManager, type FreeSlug } from "./schedulingRules.ts"
-
-/** The largest file, in bytes. */
-const maxSize = 10 * 1024 * 1024
 
 /** What every organization's own data on a link is: where it's shared. */
 const linkNotes = z.object({ sharedOn: z.string().trim().max(60) })
@@ -112,8 +110,7 @@ export function createFeatures(options: FeatureOptions) {
       attachments({
         storage,
         secret,
-        maxSize,
-        contentTypes: ["application/pdf", "image/*", "audio/*", "text/plain"],
+        ...fileLimits,
         subjects: {
           [handoutsType]: { canUpload: records.canManage, canModerate: records.canManage },
           [schedulingSubjectTypes.booking]: {

@@ -16,12 +16,13 @@ export const Route = createFileRoute("/_host/event-types/$id")({
 function EventTypePage() {
   const { id } = Route.useParams()
   const title = Route.useLoaderData()
-  const { eventType, viewer, state, error, refresh, update, writeError } = useEventType(id)
+  const open = useEventType(id)
+  const { eventType, viewer, state, update, writeError } = open
   if (!eventType) {
     return (
       <>
         <PageHeader title={title} />
-        {state === "error" ? <LoadError error={error} onRetry={refresh} /> : <PageSkeleton />}
+        {state === "error" ? <LoadError of={open} /> : <PageSkeleton />}
       </>
     )
   }
