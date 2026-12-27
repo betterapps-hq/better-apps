@@ -276,6 +276,10 @@
   color: var(--muted-foreground);
 }
 
+.combobox-button > .grow {
+  text-align: start;
+}
+
 /* A list with a search looks like the lists without one. */
 .combobox-button[data-slot] {
   justify-content: space-between;

@@ -1,4 +1,5 @@
 import { Button } from "@buildkitgg/shadcn"
+import { isEqual } from "es-toolkit"
 import { PencilIcon, PlusIcon } from "lucide-react"
 import { useState } from "react"
 import { formatRange } from "../lib/dates"
@@ -20,7 +21,7 @@ interface PlaceHoursProps {
 /** When a building is open. Whoever runs the studio can change its week, and close it on some days. */
 export function PlaceHours({ schedule, now }: PlaceHoursProps) {
   const { isManager } = useViewer()
-  const { writeError, save } = useSaveHours(schedule)
+  const { writeError, saveDays } = useSaveHours(schedule)
   useRefusal(writeError)
   const [open, setOpen] = useState<"week" | "days" | null>(null)
   const close = () => setOpen(null)
@@ -34,7 +35,7 @@ export function PlaceHours({ schedule, now }: PlaceHoursProps) {
       cancelLabel: "Keep it"
     })
     if (confirmed) {
-      await save({ overrides: schedule.overrides.filter((other) => other !== change) }, `${dates} is as usual again`)
+      await saveDays((days) => days.filter((day) => !isEqual(day, change)), `${dates} is as usual again`)
     }
   }
 

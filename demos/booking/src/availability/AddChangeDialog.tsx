@@ -1,14 +1,6 @@
-import {
-  Button,
-  Calendar,
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle
-} from "@buildkitgg/shadcn"
+import { Button, Calendar, DialogFooter } from "@buildkitgg/shadcn"
 import { useState } from "react"
+import { Panel } from "../components/Panel"
 import { useAppForm } from "../forms/useAppForm"
 import { formatRange, isoDate } from "../lib/dates"
 import { AddHoursButton } from "./AddHoursButton"
@@ -62,69 +54,68 @@ export function AddChangeDialog({ onAdd, isPlace, writeError = null, onClose }: 
   })
 
   return (
-    <Dialog open onOpenChange={(isOpen) => !isOpen && onClose()}>
-      <DialogContent>
-        <form.AppForm>
-          <DialogHeader>
-            <DialogTitle>{words.title}</DialogTitle>
-            <DialogDescription>
-              <form.Subscribe selector={({ values }) => values.dates}>
-                {(dates) => {
-                  const picked = pickedOf(dates)
-                  return picked ? formatRange(picked.from, picked.to) : "Pick a date, or the first and last ones."
-                }}
-              </form.Subscribe>
-            </DialogDescription>
-          </DialogHeader>
-          <form.Form className="stack gap-6">
-            <div className="move-date">
-              <form.Field name="dates">
-                {({ state: { value }, handleChange }) => (
-                  <Calendar
-                    className="month-calendar"
-                    mode="range"
-                    startMonth={today}
-                    disabled={{ before: today }}
-                    selected={value}
-                    onSelect={handleChange}
-                  />
-                )}
-              </form.Field>
-            </div>
-            <div className="stack gap-3">
-              <form.AppField name="isOff">{({ OnOff }) => <OnOff title={words.isOff} />}</form.AppField>
-              <form.Subscribe selector={({ values }) => values.isOff}>
-                {(isOff) =>
-                  !isOff && (
-                    <form.Field name="hours">
-                      {({ state: { value }, handleChange }) => (
-                        <div className="other-hours">
-                          <DayRanges ranges={value} onChange={handleChange} />
-                          <AddHoursButton label="Add hours" ranges={value} onChange={handleChange} />
-                        </div>
-                      )}
-                    </form.Field>
-                  )
-                }
-              </form.Subscribe>
-            </div>
-            <form.AppField name="note">
-              {({ Text }) => (
-                <Text label="Note" placeholder={words.note} hint="Optional. Only your team sees it." maxLength={100} />
+    <form.AppForm>
+      <Panel
+        title={words.title}
+        about={
+          <form.Subscribe selector={({ values }) => values.dates}>
+            {(dates) => {
+              const picked = pickedOf(dates)
+              return picked ? formatRange(picked.from, picked.to) : "Pick a date, or the first and last ones."
+            }}
+          </form.Subscribe>
+        }
+        size="narrow"
+        onClose={onClose}
+      >
+        <form.Form className="stack gap-6">
+          <div className="move-date">
+            <form.Field name="dates">
+              {({ state: { value }, handleChange }) => (
+                <Calendar
+                  className="month-calendar"
+                  mode="range"
+                  startMonth={today}
+                  disabled={{ before: today }}
+                  selected={value}
+                  onSelect={handleChange}
+                />
               )}
-            </form.AppField>
-            <form.Refusal error={writeError} />
-            <DialogFooter>
-              <Button variant="outline" onClick={onClose}>
-                Cancel
-              </Button>
-              <form.Subscribe selector={({ values }) => values.dates?.from === undefined}>
-                {(isEmpty) => <form.Submit isDisabled={isEmpty}>{isEmpty ? "Pick a date first" : "Add"}</form.Submit>}
-              </form.Subscribe>
-            </DialogFooter>
-          </form.Form>
-        </form.AppForm>
-      </DialogContent>
-    </Dialog>
+            </form.Field>
+          </div>
+          <div className="stack gap-3">
+            <form.AppField name="isOff">{({ OnOff }) => <OnOff title={words.isOff} />}</form.AppField>
+            <form.Subscribe selector={({ values }) => values.isOff}>
+              {(isOff) =>
+                !isOff && (
+                  <form.Field name="hours">
+                    {({ state: { value }, handleChange }) => (
+                      <div className="other-hours">
+                        <DayRanges ranges={value} onChange={handleChange} />
+                        <AddHoursButton label="Add hours" ranges={value} onChange={handleChange} />
+                      </div>
+                    )}
+                  </form.Field>
+                )
+              }
+            </form.Subscribe>
+          </div>
+          <form.AppField name="note">
+            {({ Text }) => (
+              <Text label="Note" placeholder={words.note} hint="Optional. Only your team sees it." maxLength={100} />
+            )}
+          </form.AppField>
+          <form.Refusal error={writeError} />
+          <DialogFooter>
+            <Button variant="outline" className="panel-cancel" onClick={onClose}>
+              Cancel
+            </Button>
+            <form.Subscribe selector={({ values }) => values.dates?.from === undefined}>
+              {(isEmpty) => <form.Submit isDisabled={isEmpty}>{isEmpty ? "Pick a date first" : "Add"}</form.Submit>}
+            </form.Subscribe>
+          </DialogFooter>
+        </form.Form>
+      </Panel>
+    </form.AppForm>
   )
 }

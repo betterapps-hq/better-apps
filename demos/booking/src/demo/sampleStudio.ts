@@ -87,7 +87,7 @@ export const locations = [
     changes: [
       { from: "2027-01-23", to: "2027-01-23", hours: [["10:00", "13:00"]], note: "student concert" },
       halfTerm,
-      { from: "2027-03-26", to: "2027-03-30", hours: [], note: "Easter" }
+      { from: "2027-03-26", to: "2027-03-30", hours: [], note: "new floors" }
     ],
     rooms: [
       { id: "hall", name: "Hall", people: 16 },

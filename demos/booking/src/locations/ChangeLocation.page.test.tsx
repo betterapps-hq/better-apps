@@ -126,6 +126,30 @@ describe("a building’s opening hours", () => {
     expect((await saved())!.schedule.overrides).toEqual([])
   })
 
+  it("keep a day that someone else closed meanwhile", async () => {
+    const { studio, saved } = await openAnnex()
+    const scheduleId = (await saved())!.schedule.id
+    const training = { from: "2027-01-15", to: "2027-01-15", hours: [], note: "Training" }
+    const holiday = { from: "2027-01-20", to: "2027-01-20", hours: [], note: null }
+    await studio.scheduling.updateSchedule({ scheduleId, overrides: [training] }, studio.as("grace"))
+
+    await press("Add a closed day or other hours")
+    const dialog = await dialogCalled("Add a closed day or other hours")
+    await click(dialog.getByRole("button", { name: /January 20/ }))
+    await click(dialog.getByRole("button", { name: "Add" }))
+    await dialogCloses()
+    expect((await saved())!.schedule.overrides).toEqual([training, holiday])
+
+    await studio.scheduling.updateSchedule(
+      { scheduleId, overrides: [training, holiday, { ...holiday, from: "2027-02-01", to: "2027-02-02" }] },
+      studio.as("grace")
+    )
+    await press(/^Remove .*Jan 20$/)
+    await press("Remove")
+    await screen.findByText(/Jan 20 is as usual again$/)
+    expect((await saved())!.schedule.overrides.map(({ from }) => from)).toEqual(["2027-01-15", "2027-02-01"])
+  })
+
   it("keep the days in the dialog when they aren’t saved", async () => {
     await openAnnex()
     await press("Add a closed day or other hours")

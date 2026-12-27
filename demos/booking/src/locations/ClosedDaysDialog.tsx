@@ -10,13 +10,13 @@ interface ClosedDaysDialogProps {
 
 /** Closes a building on some days, or gives them other hours. */
 export function ClosedDaysDialog({ schedule, onClose }: ClosedDaysDialogProps) {
-  const { writeError, save } = useSaveHours(schedule)
+  const { writeError, saveDays } = useSaveHours(schedule)
   return (
     <AddChangeDialog
       isPlace
       writeError={writeError}
       onAdd={async (added) => {
-        if (await save({ overrides: withChange(schedule.overrides, added) }, "Changes saved")) {
+        if (await saveDays((days) => withChange(days, added), "Changes saved")) {
           onClose()
         }
       }}

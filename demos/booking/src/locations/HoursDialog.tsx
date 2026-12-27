@@ -16,12 +16,12 @@ interface HoursDialogProps {
 
 /** Changes a building's usual week. */
 export function HoursDialog({ schedule, onClose }: HoursDialogProps) {
-  const { writeError, save } = useSaveHours(schedule)
+  const { writeError, saveWeek } = useSaveHours(schedule)
   const [before] = useState(() => pick(schedule, ["timeZone", "hours"]))
   const form = useAppForm({
     defaultValues: before,
     onSubmit: async ({ value }) => {
-      if (await save(value, "Opening hours saved")) {
+      if (await saveWeek(value, "Opening hours saved")) {
         onClose()
       }
     }

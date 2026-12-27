@@ -319,22 +319,24 @@
   justify-content: space-between;
 }
 
-.location-header-top > [data-slot="button"] {
+.location-header-top > :is([data-slot="button"], .location-more) {
   border-radius: 999px;
 }
 
-/* The buttons over the photo say the same where there's room for them. */
-.location-header .location-more {
-  display: none;
+/* The buttons over the photo do the same where there's room for them. */
+@media (min-width: 48rem) {
+  .location-header .location-more {
+    display: none;
+  }
 }
 
-.location-header [data-slot="button"] {
+.location-header :is([data-slot="button"], .location-more) {
   border-color: transparent;
   background-color: var(--background);
   box-shadow: var(--shadow-sm);
 }
 
-.location-header [data-slot="button"]:hover {
+.location-header :is([data-slot="button"], .location-more):hover {
   background-color: var(--muted);
 }
 
@@ -863,8 +865,7 @@
     padding: 1rem;
   }
 
-  .location-header-top > [data-slot="button"] {
-    display: inline-flex;
+  .location-header-top > :is([data-slot="button"], .location-more) {
     width: 2.5rem;
     height: 2.5rem;
     padding: 0;
