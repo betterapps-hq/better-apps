@@ -9,12 +9,14 @@ interface DayHoursProps {
   ranges: readonly TimeRange[]
   onChange: (ranges: TimeRange[]) => void
   isDisabled: boolean
-  /** Whether they're a building's, which is open or closed for one stretch a day. */
+  /** Whether they're a building's, which is open or closed. */
   isPlace?: boolean | undefined
+  /** Whether the day can have another part, such as after a break. */
+  canSplit?: boolean | undefined
 }
 
 /** One day of the week: whether someone can be booked or a building is open, and when. */
-export function DayHours({ name, ranges, onChange, isDisabled, isPlace = false }: DayHoursProps) {
+export function DayHours({ name, ranges, onChange, isDisabled, isPlace = false, canSplit = true }: DayHoursProps) {
   return (
     <li className="day-hours">
       <Switch
@@ -31,7 +33,7 @@ export function DayHours({ name, ranges, onChange, isDisabled, isPlace = false }
         isDisabled={isDisabled}
         off={isPlace ? "Closed" : "Unavailable"}
       />
-      {!isDisabled && !isPlace && <AddHoursButton label={`Add hours on ${name}`} ranges={ranges} onChange={onChange} />}
+      {!isDisabled && canSplit && <AddHoursButton label={`Add hours on ${name}`} ranges={ranges} onChange={onChange} />}
     </li>
   )
 }

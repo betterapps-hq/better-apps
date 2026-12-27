@@ -16,6 +16,7 @@ import { z } from "zod"
 import { weekdays } from "../lib/weekdays.ts"
 import { locationsHttp } from "../locations/locationsHttp.ts"
 import { locationType, roomType, type PlaceType } from "../locations/photoTypes.ts"
+import { findRoomUses, forgetRooms, type RoomUse } from "./roomUses.ts"
 import { isManager, type bookingScheduling } from "./schedulingRules.ts"
 
 type LocationRow = {
@@ -119,13 +120,16 @@ export function locations(readApi: ReadApi) {
     return found
   }
 
-  async function findRoom(context: Caller & { db: DatabaseAdapter }, id: string): Promise<RoomRow> {
+  /** One room that the caller can change, with its building. */
+  async function findRoom(
+    context: Caller & { db: DatabaseAdapter },
+    id: string
+  ): Promise<{ room: RoomRow; location: LocationRow }> {
     const found = await context.db.findOne<RoomRow>({ model: "room", where: [{ field: "id", value: id }] })
     if (!found) {
       throw new BetterAppsError("NOT_FOUND", "That room is gone.")
     }
-    await findLocation(context, found.locationId)
-    return found
+    return { room: found, location: await findLocation(context, found.locationId) }
   }
 
   /** The newest photo of each place that has one. */
@@ -163,17 +167,31 @@ export function locations(readApi: ReadApi) {
     return { id: resource.id, locationId: id, ...values, createdAt }
   }
 
-  /** Takes a room away, unless something still needs it. */
-  async function deleteRoom(db: DatabaseAdapter, { id, name: title }: RoomRow): Promise<void> {
+  /** Takes rooms away, or none of them while something still needs one. `title` is what they are together. */
+  async function deleteRooms(
+    db: DatabaseAdapter,
+    { rooms, orgId, title }: { rooms: readonly RoomRow[]; orgId: string; title: string }
+  ): Promise<void> {
     const { scheduling } = await readApi()
-    await scheduling.deleteResource({ resourceId: id }).catch((error: unknown) => {
-      throw error instanceof SchedulingError && error.code === "CONFLICT"
-        ? new BetterAppsError("CONFLICT", `${title} is still in use. Give what’s in it another room first.`)
-        : error
-    })
-    await db.deleteMany({ model: "room", where: [{ field: "id", value: id }] })
-    await removePhotos(roomType, id)
+    const asked = { orgId, roomIds: rooms.map(({ id }) => id) }
+    const inUse = () =>
+      new BetterAppsError("CONFLICT", `${title} is still in use. Give what’s in it another room first.`)
+    if ((await findRoomUses(scheduling, asked)).length) {
+      throw inUse()
+    }
+    await forgetRooms(scheduling, asked)
+    for (const { id } of rooms) {
+      // Something can still have taken it a moment ago.
+      await scheduling.deleteResource({ resourceId: id }).catch((error: unknown) => {
+        throw error instanceof SchedulingError && error.code === "CONFLICT" ? inUse() : error
+      })
+      await db.deleteMany({ model: "room", where: [{ field: "id", value: id }] })
+      await removePhotos(roomType, id)
+    }
   }
+
+  const roomsOf = async (db: DatabaseAdapter, id: string) =>
+    db.findMany<RoomRow>({ model: "room", where: [{ field: "locationId", value: id }] })
 
   const orgOfLocation = async (db: DatabaseAdapter, id: string) =>
     (await db.findOne<LocationRow>({ model: "location", where: [{ field: "id", value: id }] }))?.orgId ?? null
@@ -246,7 +264,7 @@ export function locations(readApi: ReadApi) {
             roomType,
             rooms.map(({ id }) => id)
           )
-          const roomsOf = groupBy(rooms, (each) => each.locationId)
+          const roomsIn = groupBy(rooms, (each) => each.locationId)
           return {
             locations: rows.map(({ id, name: title, address, directions }, index) => ({
               id,
@@ -255,7 +273,7 @@ export function locations(readApi: ReadApi) {
               directions,
               photo: photos.get(id) ?? null,
               schedule: schedules[index]!.schedule,
-              rooms: (roomsOf[id] ?? []).map((each) => ({
+              rooms: (roomsIn[id] ?? []).map((each) => ({
                 id: each.id,
                 name: each.name,
                 people: each.people,
@@ -335,16 +353,29 @@ export function locations(readApi: ReadApi) {
           await context.db.update({ model: "location", where: [{ field: "id", value: id }], update: values })
         }
       }),
-      /** Removes a building and its rooms. It stops at a room that's still in use. */
+      /** What keeps a building from being removed, or one of its rooms. */
+      listUses: defineAction({
+        input: z.object({ locationId, roomId: roomId.optional() }),
+        handler: async (context): Promise<{ uses: RoomUse[] }> => {
+          const { db, input } = context
+          const { id, orgId } = await findLocation(context, input.locationId)
+          const roomIds = (await roomsOf(db, id)).map((each) => each.id)
+          const { scheduling } = await readApi()
+          return {
+            uses: await findRoomUses(scheduling, {
+              orgId,
+              roomIds: input.roomId === undefined ? roomIds : roomIds.filter((each) => each === input.roomId)
+            })
+          }
+        }
+      }),
+      /** Removes a building and its rooms, unless one of them is still in use. */
       remove: defineAction({
         input: z.object({ locationId }),
         handler: async (context): Promise<void> => {
           const { db, input } = context
-          const { id, scheduleId } = await findLocation(context, input.locationId)
-          const rooms = await db.findMany<RoomRow>({ model: "room", where: [{ field: "locationId", value: id }] })
-          for (const each of rooms) {
-            await deleteRoom(db, each)
-          }
+          const { id, orgId, name: title, scheduleId } = await findLocation(context, input.locationId)
+          await deleteRooms(db, { rooms: await roomsOf(db, id), orgId, title })
           await db.deleteMany({ model: "location", where: [{ field: "id", value: id }] })
           await (await readApi()).scheduling.deleteSchedule({ scheduleId })
           await removePhotos(locationType, id)
@@ -369,7 +400,10 @@ export function locations(readApi: ReadApi) {
       }),
       removeRoom: defineAction({
         input: z.object({ roomId }),
-        handler: async (context): Promise<void> => deleteRoom(context.db, await findRoom(context, context.input.roomId))
+        handler: async (context): Promise<void> => {
+          const { room: found, location } = await findRoom(context, context.input.roomId)
+          await deleteRooms(context.db, { rooms: [found], orgId: location.orgId, title: found.name })
+        }
       })
     }
   })

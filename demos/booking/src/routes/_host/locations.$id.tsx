@@ -1,11 +1,13 @@
 import { createFileRoute, notFound } from "@tanstack/react-router"
 import { LoadError } from "../../components/LoadError"
 import { useNow } from "../../lib/useNow"
-import { HoursCard } from "../../locations/HoursCard"
+import { AddRoomButton } from "../../locations/AddRoomButton"
 import { LocationHeader } from "../../locations/LocationHeader"
 import { OpenNotice } from "../../locations/OpenNotice"
+import { PlaceHours } from "../../locations/PlaceHours"
 import { RoomCard } from "../../locations/RoomCard"
 import { placeDay } from "../../locations/roomDay"
+import { RoomMenu } from "../../locations/RoomMenu"
 import { StillToCome } from "../../locations/StillToCome"
 import { useTodaysEvents } from "../../locations/useEventsOn"
 import { useRoomUses } from "../../locations/useRoomUses"
@@ -27,7 +29,8 @@ export const Route = createFileRoute("/_host/locations/$id")({
 
 function LocationPage() {
   const { id } = Route.useParams()
-  const location = useViewer().locations.find((each) => each.id === id)
+  const { locations, isManager } = useViewer()
+  const location = locations.find((each) => each.id === id)
   const now = useNow()
   const today = useTodaysEvents(location ? [location] : [], now)
   const usesOf = useRoomUses(now)
@@ -55,6 +58,7 @@ function LocationPage() {
                     : "Classes and lessons can’t be held here without one"}
                 </p>
               </div>
+              {isManager && <AddRoomButton location={location} />}
             </div>
             {rooms.length > 0 && (
               <ul className="room-cards">
@@ -65,6 +69,7 @@ function LocationPage() {
                     room={room}
                     today={day?.rooms[index]}
                     uses={usesOf(room.id)}
+                    menu={isManager && <RoomMenu location={location} room={room} />}
                   />
                 ))}
               </ul>
@@ -74,7 +79,7 @@ function LocationPage() {
           {day && <StillToCome location={location} events={ahead} />}
         </div>
         <div id="hours">
-          <HoursCard hours={schedule} now={now} />
+          <PlaceHours schedule={schedule} now={now} />
         </div>
       </div>
     </>

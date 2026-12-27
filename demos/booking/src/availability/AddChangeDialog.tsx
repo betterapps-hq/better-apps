@@ -13,11 +13,15 @@ import { useAppForm } from "../forms/useAppForm"
 import { formatRange, isoDate } from "../lib/dates"
 import { AddHoursButton } from "./AddHoursButton"
 import { DayRanges } from "./DayRanges"
-import type { HoursChange } from "./hoursForm"
+import type { ChangedDays } from "./hoursForm"
 import type { TimeRange } from "./moreHours"
 
 interface AddChangeDialogProps {
-  onAdd: (change: Extract<HoursChange, { from: string }>) => void
+  onAdd: (change: ChangedDays) => void | Promise<void>
+  /** Whether it's a building that's closed or open on those days, and not a person who's off. */
+  isPlace?: boolean
+  /** Why it wasn't saved, where adding one saves it. */
+  writeError?: Error | null
   onClose: () => void
 }
 
@@ -40,15 +44,19 @@ const emptyChange: ChangeValues = { dates: undefined, isOff: true, hours: [["09:
 const pickedOf = (dates: DateRange | undefined) =>
   dates?.from ? { from: isoDate(dates.from), to: isoDate(dates.to ?? dates.from) } : null
 
+const personWords = { title: "Add time off or a change", isOff: "Off all day", note: "half-term" }
+const placeWords = { title: "Add a closed day or other hours", isOff: "Closed all day", note: "Easter" }
+
 /** Takes days off, or gives them other hours. */
-export function AddChangeDialog({ onAdd, onClose }: AddChangeDialogProps) {
+export function AddChangeDialog({ onAdd, isPlace, writeError = null, onClose }: AddChangeDialogProps) {
   const [today] = useState(() => new Date())
+  const words = isPlace ? placeWords : personWords
   const form = useAppForm({
     defaultValues: emptyChange,
-    onSubmit: ({ value: { dates, isOff, hours, note } }) => {
+    onSubmit: async ({ value: { dates, isOff, hours, note } }) => {
       const picked = pickedOf(dates)
       if (picked) {
-        onAdd({ ...picked, hours: isOff ? [] : hours, note: note.trim() || null })
+        await onAdd({ ...picked, hours: isOff ? [] : hours, note: note.trim() || null })
       }
     }
   })
@@ -58,7 +66,7 @@ export function AddChangeDialog({ onAdd, onClose }: AddChangeDialogProps) {
       <DialogContent>
         <form.AppForm>
           <DialogHeader>
-            <DialogTitle>Add time off or a change</DialogTitle>
+            <DialogTitle>{words.title}</DialogTitle>
             <DialogDescription>
               <form.Subscribe selector={({ values }) => values.dates}>
                 {(dates) => {
@@ -84,7 +92,7 @@ export function AddChangeDialog({ onAdd, onClose }: AddChangeDialogProps) {
               </form.Field>
             </div>
             <div className="stack gap-3">
-              <form.AppField name="isOff">{({ OnOff }) => <OnOff title="Off all day" />}</form.AppField>
+              <form.AppField name="isOff">{({ OnOff }) => <OnOff title={words.isOff} />}</form.AppField>
               <form.Subscribe selector={({ values }) => values.isOff}>
                 {(isOff) =>
                   !isOff && (
@@ -102,9 +110,10 @@ export function AddChangeDialog({ onAdd, onClose }: AddChangeDialogProps) {
             </div>
             <form.AppField name="note">
               {({ Text }) => (
-                <Text label="Note" placeholder="half-term" hint="Optional. Only your team sees it." maxLength={100} />
+                <Text label="Note" placeholder={words.note} hint="Optional. Only your team sees it." maxLength={100} />
               )}
             </form.AppField>
+            <form.Refusal error={writeError} />
             <DialogFooter>
               <Button variant="outline" onClick={onClose}>
                 Cancel

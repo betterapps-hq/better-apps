@@ -315,9 +315,17 @@
   color: white;
 }
 
-.location-back[data-slot="button"] {
-  align-self: flex-start;
+.location-header-top {
+  justify-content: space-between;
+}
+
+.location-header-top > [data-slot="button"] {
   border-radius: 999px;
+}
+
+/* The buttons over the photo say the same where there's room for them. */
+.location-header .location-more {
+  display: none;
 }
 
 .location-header [data-slot="button"] {
@@ -587,18 +595,62 @@
   --first-column: 0 1 41.75rem;
 }
 
-.location-form-columns .lined > * + * {
+/* A building's week is the same on most days, so its lines are closer together. */
+.week-hours-list[data-place] > * + * {
   border: 0;
 }
 
-.location-form-columns .day-hours,
-.location-form-columns .lined > .day-hours + .day-hours {
+.week-hours-list[data-place] > .day-hours {
   min-height: 2.875rem;
   padding-block: 0.3125rem;
 }
 
-.location-form-columns :is(.day-ranges, .time-choice[data-slot="select-trigger"]) {
+.week-hours-list[data-place] :is(.day-ranges, .time-choice[data-slot="select-trigger"]) {
   flex: 1;
+}
+
+.room-fits > input {
+  flex: none;
+  width: 5.5rem;
+}
+
+/* What's still in a room, each a link to where it gets another one. */
+.uses {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 0.625rem;
+}
+
+.uses a {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+}
+
+.uses a:hover {
+  background-color: color-mix(in oklab, var(--muted) 50%, transparent);
+}
+
+.uses a:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+.uses .grow > * {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.uses strong {
+  font-weight: 500;
+}
+
+.uses svg {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  color: var(--muted-foreground);
 }
 
 .photo-field {
@@ -608,6 +660,16 @@
   height: 13.75rem;
   border-radius: 0.875rem;
   background-color: var(--muted);
+}
+
+/* Lower in a dialog, so the fields under it show too. */
+.panel .photo-field,
+.panel-sheet .photo-field {
+  height: 12.25rem;
+}
+
+.panel[data-size="wide"] .photo-field:has(> img) {
+  height: 15rem;
 }
 
 .photo-drop {
@@ -801,19 +863,16 @@
     padding: 1rem;
   }
 
-  .location-back[data-slot="button"] {
+  .location-header-top > [data-slot="button"] {
+    display: inline-flex;
     width: 2.5rem;
     height: 2.5rem;
     padding: 0;
   }
 
-  .location-back > span {
+  .location-header-top > [data-slot="button"] > span,
+  .location-header-actions {
     display: none;
-  }
-
-  .location-header-line {
-    flex-direction: column;
-    align-items: stretch;
   }
 
   /* The next room peeks in from the side. */

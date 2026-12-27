@@ -2,9 +2,9 @@ import { Field, FieldLabel, InputGroup, InputGroupAddon, InputGroupInput } from 
 import { MapPinIcon } from "lucide-react"
 import { useId } from "react"
 import { withFieldGroup } from "../forms/useAppForm"
-import type { LocationValues } from "./locationForm"
+import type { PlaceFormValues } from "./locationForm"
 
-type PlaceValues = Pick<LocationValues, "name" | "address" | "directions">
+type PlaceValues = Omit<PlaceFormValues, "photo">
 
 const empty: PlaceValues = { name: "", address: "", directions: "" }
 

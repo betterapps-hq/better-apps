@@ -103,7 +103,9 @@ function NewLocationPage() {
               </CardHeader>
               <CardContent>
                 <form.Field name="hours">
-                  {({ state: { value }, handleChange }) => <WeekHours hours={value} onChange={handleChange} isPlace />}
+                  {({ state: { value }, handleChange }) => (
+                    <WeekHours hours={value} onChange={handleChange} isPlace canSplit={false} />
+                  )}
                 </form.Field>
               </CardContent>
             </Card>

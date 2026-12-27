@@ -6,7 +6,7 @@ import { useNow } from "../lib/useNow"
 import { joinNames } from "../lib/words"
 import { formatClockRange } from "../times/clock"
 import { AddChangeDialog } from "./AddChangeDialog"
-import { datesOf, type HoursChange } from "./hoursForm"
+import { datesOf, withChange, type HoursChange } from "./hoursForm"
 
 interface HoursChangesProps {
   changes: readonly HoursChange[]
@@ -77,10 +77,7 @@ export function HoursChanges({ changes, onChange, timeZone, isDisabled }: HoursC
         <AddChangeDialog
           onClose={() => setAdding(false)}
           onAdd={(added) => {
-            // The same dates again replace what was there.
-            const others = changes.map(datesOf)
-            const same = others.findIndex(({ from, to }) => from === added.from && to === added.to)
-            onChange(same === -1 ? [...changes, added] : changes.with(same, added))
+            onChange(withChange(changes, added))
             setAdding(false)
           }}
         />
