@@ -1,7 +1,8 @@
 import { screen, waitFor, within } from "@testing-library/react"
 import { describe, expect, it } from "vite-plus/test"
 import { choose, click, openPage, pickFrom, press, rowsOf, type } from "../../test/page"
-import { openStudio, stopTheClock } from "../../test/studio"
+import { stopTheClock } from "../../test/stopTheClock"
+import { openStudio } from "../../test/studio"
 
 stopTheClock()
 
@@ -28,12 +29,12 @@ describe("an organization's domains", () => {
 
     // The first check proves whose it is, and the next finds it ready.
     await studio.app.deliverEvents()
-    await press("Check now: book.example.com")
+    await press("Check now book.example.com")
     await screen.findByText("Checked book.example.com")
     await studio.goTo("2027-01-04T08:10")
     await openPage(studio, "/domains", "ada")
-    if (screen.queryByRole("button", { name: "Check now: book.example.com" })) {
-      await press("Check now: book.example.com")
+    if (screen.queryByRole("button", { name: "Check now book.example.com" })) {
+      await press("Check now book.example.com")
     }
 
     expect(await screen.findByText("Ready")).toBeTruthy()

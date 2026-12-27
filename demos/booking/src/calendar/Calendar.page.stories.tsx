@@ -1,0 +1,33 @@
+import type { Meta, StoryObj } from "@storybook/react-vite"
+import { expect, screen, waitFor } from "storybook/test"
+import { page, type PageArgs } from "../../.storybook/page"
+import { fillWeek } from "../../test/samples"
+
+const meta = { title: "Pages/Calendar", ...page, args: { who: "ada", open: () => "/" } } satisfies Meta<PageArgs>
+
+export default meta
+type Story = StoryObj<PageArgs>
+
+const open: PageArgs["open"] = async (studio) => {
+  await fillWeek(studio)
+  return "/"
+}
+
+export const AFullWeek: Story = { args: { open } }
+
+export const NothingBooked: Story = {}
+
+export const OpensABooking: Story = {
+  args: { open },
+  play: async ({ canvas, userEvent }) => {
+    const lesson = await canvas.findByRole("link", { name: /Robin Vale/ })
+    lesson.focus()
+    await userEvent.keyboard("{Enter}")
+    const sheet = await screen.findByRole("dialog", { name: /Robin Vale/ })
+    await screen.findByText("robin@example.com")
+    await waitFor(() => expect(sheet).toContainElement(document.activeElement as HTMLElement))
+    await userEvent.keyboard("{Escape}")
+    await waitFor(() => expect(sheet).not.toBeInTheDocument())
+    await waitFor(() => expect(canvas.getByRole("link", { name: /Robin Vale/ })).toHaveFocus())
+  }
+}

@@ -47,7 +47,11 @@ export function UploadCard({ upload, onRemove }: UploadCardProps) {
       </AttachmentMedia>
       <AttachmentContent>
         <AttachmentTitle>{name}</AttachmentTitle>
-        <AttachmentDescription role={error ? "alert" : undefined}>
+        {/* The kit's own red for this is too faint to read at this size. */}
+        <AttachmentDescription
+          className="group-data-[state=error]/attachment:text-destructive"
+          role={error ? "alert" : undefined}
+        >
           {error ? whyNotAdded(error) : about}
         </AttachmentDescription>
       </AttachmentContent>

@@ -2,7 +2,8 @@ import { schedulingSubjectTypes } from "@better-apps/scheduling"
 import { screen, waitFor, within } from "@testing-library/react"
 import { describe, expect, it, vi } from "vite-plus/test"
 import { click, openPage, press } from "../../test/page"
-import { guestCalled, openStudio, signUp, stopTheClock, type UserId } from "../../test/studio"
+import { stopTheClock } from "../../test/stopTheClock"
+import { guestCalled, openStudio, signUp, type UserId } from "../../test/studio"
 import { allow, refusal } from "../../test/visit"
 
 stopTheClock()

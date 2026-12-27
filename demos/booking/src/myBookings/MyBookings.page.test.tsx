@@ -1,7 +1,8 @@
 import { screen, waitFor, within } from "@testing-library/react"
 import { describe, expect, it } from "vite-plus/test"
 import { click, openPage, press, wordsIn } from "../../test/page"
-import { guestCalled, openStudio, stopTheClock } from "../../test/studio"
+import { stopTheClock } from "../../test/stopTheClock"
+import { guestCalled, openStudio } from "../../test/studio"
 
 stopTheClock()
 

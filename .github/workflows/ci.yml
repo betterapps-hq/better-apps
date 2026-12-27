@@ -17,18 +17,28 @@ jobs:
           pnpm check:change
         fi
         pnpm verify
+  # Every story of the demos in a browser: it renders, passes an accessibility check and does what its play says.
+  stories:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: betterapps-hq/pipelines/github/actions/setup@main
+      - name: Install the browser
+        run: pnpm --filter @better-apps/booking exec playwright install --with-deps --only-shell chromium
+      - name: Test the stories
+        run: pnpm test:stories
   # Branch protection requires a check named verify, and a reusable workflow's checks are named after the calling job,
-  # such as "ci-verify / Verify (ubuntu-latest)". This job reports ci-verify's result as verify.
+  # such as "ci-verify / Verify (ubuntu-latest)". This job reports ci-verify's result, and the stories', as verify.
   verify:
-    needs: ci-verify
+    needs: [ci-verify, stories]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Require ci-verify to pass
+      - name: Require ci-verify and the stories to pass
         env:
-          RESULT: ${{ needs.ci-verify.result }}
-        run: test "$RESULT" = success
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: test "$RESULTS" = "success success"
   adapter-databases:
     runs-on: ubuntu-latest
     timeout-minutes: 15

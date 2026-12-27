@@ -33,7 +33,8 @@ export function AccountMenu() {
     <SidebarMenu>
       <SidebarMenuItem>
         <DropdownMenu>
-          <DropdownMenuTrigger render={<SidebarMenuButton size="lg" aria-label={`Account: ${name}`} />}>
+          <DropdownMenuTrigger render={<SidebarMenuButton size="lg" />}>
+            <span className="visually-hidden">Account:</span>
             <PersonAvatar name={name} />
             <span className="shell-names">
               <strong>{name}</strong>
