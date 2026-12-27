@@ -1,7 +1,7 @@
 // Moments and dates in words. A moment is always shown in someone's time zone, and a date such as `2027-02-15` is the
 // same everywhere.
 import { TZDate } from "@date-fns/tz"
-import { addDays, format, isSameDay, isSameMonth, parseISO, startOfWeek } from "date-fns"
+import { addDays, addMonths, format, isSameDay, isSameMonth, parseISO, startOfWeek } from "date-fns"
 
 export type Moment = Date | string
 
@@ -36,6 +36,10 @@ export function formatTimes(start: Moment, end: Moment, timeZone: string): strin
 
 /** Such as "Wed, Jan 13". */
 export const formatShortDate = (moment: Moment, timeZone: string) => format(inZone(moment, timeZone), "EEE, MMM d")
+
+/** A day someone picks: such as "Wed, Jan 13", or "Jan 13, 2028" when that could be this year's. */
+export const formatPicked = (day: Date, today: Date) =>
+  format(day, day < addMonths(today, 11) ? "EEE, MMM d" : "MMM d, yyyy")
 
 /** Such as "Thursday, January 14". */
 export const formatLongDate = (moment: Moment, timeZone: string) => format(inZone(moment, timeZone), "EEEE, MMMM d")

@@ -29,6 +29,8 @@ export function PlanCard({ about, plan, choice, onChange, onSkip, timeZone }: Pl
   const { dates, loading } = plan
   const [isAllShown, setAllShown] = useState(false)
   const shown = isAllShown ? dates : dates.slice(0, datesShown)
+  const isAsking = plan.open.length > 0
+  const hasAnswers = dates.some(({ inTheWay, isOpen }) => inTheWay && !isOpen)
   return (
     <section aria-label="Dates of this class">
       <Card className="class-plan">
@@ -46,7 +48,8 @@ export function PlanCard({ about, plan, choice, onChange, onSkip, timeZone }: Pl
               <PlanDate
                 key={planned.date.start.getTime()}
                 planned={planned}
-                isOpen={plan.open.length > 0}
+                isAsking={isAsking}
+                hasRoom={!planned.isOpen && (!isAsking || hasAnswers)}
                 isOther={planned.room !== plan.picked}
                 isReady={plan.isReady}
                 timeZone={timeZone}
@@ -105,7 +108,7 @@ function PlanNotice({ plan, choice, onChange, onSkip, timeZone }: Omit<PlanCardP
       </fieldset>
     )
   }
-  const kept = dates.filter(({ room, inTheWay }) => inTheWay && room === picked).length
+  const kept = dates.filter(({ isKept }) => isKept).length
   return (
     <div className="plan-notice" data-settled>
       <CircleCheckIcon aria-hidden="true" />
@@ -166,28 +169,34 @@ function OfferButton({ plan: { open, dates }, offer, choice, onChange }: OfferBu
 
 interface PlanDateProps {
   planned: PlannedDate
-  /** Whether its room isn't settled yet, so it says whether that's free. */
-  isOpen: boolean
+  /** Whether there are dates to decide about, so each one says how it stands. */
+  isAsking: boolean
+  /** Whether it shows its room, instead of whether that's free. */
+  hasRoom: boolean
   /** Whether it's in another room than most. */
   isOther: boolean
   isReady: boolean
   timeZone: string
 }
 
-function PlanDate({ planned: { date, room, inTheWay }, isOpen, isOther, isReady, timeZone }: PlanDateProps) {
-  const Reason = inTheWay?.isClosed ? CalendarOffIcon : CircleAlertIcon
-  const Mark = inTheWay ? Reason : CircleCheckIcon
+function PlanDate({ planned, isAsking, hasRoom, isOther, isReady, timeZone }: PlanDateProps) {
+  const { date, room, isOpen } = planned
+  const reason = planned.inTheWay
+  const Reason = reason?.isClosed ? CalendarOffIcon : CircleAlertIcon
+  const Mark = isOpen ? Reason : CircleCheckIcon
   return (
-    <li className="plan-date" data-clash={(inTheWay && !inTheWay.isClosed) || undefined}>
-      {room && isReady && isOpen && <Mark aria-hidden="true" data-free={!inTheWay || undefined} />}
+    <li className="plan-date" data-clash={(isOpen && !reason?.isClosed) || undefined}>
+      {room && isReady && isAsking && <Mark aria-hidden="true" data-free={!isOpen || undefined} />}
       <strong>{formatShortDate(date.start, timeZone)}</strong>
-      {room && isReady && isOpen && <span className={inTheWay ? undefined : "muted"}>{inTheWay?.words ?? "Free"}</span>}
-      {room && isReady && !isOpen && (
+      {room && isReady && !hasRoom && (
+        <span className={isOpen ? undefined : "muted"}>{isOpen ? reason?.words : "Free"}</span>
+      )}
+      {room && isReady && hasRoom && (
         <>
           <PlacePhoto photo={room.photo} kind="room" className="event-room-photo" />
           <span className="plan-room">
             <strong data-other={isOther || undefined}>{room.name}</strong>{" "}
-            <span className="muted">{inTheWay && !isOther ? inTheWay.words : room.location.name}</span>
+            <span className="muted">{reason && !isOther ? reason.words : room.location.name}</span>
           </span>
         </>
       )}

@@ -1,5 +1,5 @@
 // Which room each date of a class gets, while a host is still picking.
-import { maxBy, sum } from "es-toolkit"
+import { maxBy, sum, uniq } from "es-toolkit"
 import type { CalendarEvent } from "../lib/scheduling"
 import { inTheWay, usesOf, type InTheWay, type Stretch } from "../locations/roomUse"
 import type { PlacedRoom } from "../locations/useLocations"
@@ -30,6 +30,8 @@ export interface PlannedDate {
   inTheWay: InTheWay | null
   /** Whether the host still has to say what happens on it. */
   isOpen: boolean
+  /** Whether it stays in the room that was picked although that isn't free. */
+  isKept: boolean
 }
 
 export interface RoomPlan {
@@ -65,12 +67,15 @@ export function planRooms({ dates, choice, rooms, seats, events }: PlanInput): R
   const planned = dates.map((date, index) => {
     const reason = own?.dates[index] ?? null
     const other = reason ? others.find((option) => !option.dates[index]) : undefined
+    const isClashing = Boolean(reason) && !other
+    // It goes by when a date is. Once that changes, what the host said about it no longer counts.
+    const isKept = isClashing && choice.kept.includes(date.start.toISOString())
     return {
       date,
       room: other?.room ?? own?.room ?? null,
       inTheWay: reason,
-      // It goes by when a date is. Once that changes, what the host said about it no longer counts.
-      isOpen: Boolean(reason) && !other && !choice.kept.includes(date.start.toISOString())
+      isOpen: isClashing && !isKept,
+      isKept
     }
   })
   const freeOn = (option: RoomOption) => sum(planned.map(({ isOpen }, index) => Number(isOpen && !option.dates[index])))
@@ -91,3 +96,11 @@ const distance = ({ room }: RoomOption, own: RoomOption | undefined) =>
 
 /** Whether some dates are in another room than the one that was picked. */
 export const isShared = ({ dates, picked }: RoomPlan) => dates.some(({ room }) => room !== picked)
+
+/**
+ * The room that most of the dates are in, or the one that was picked when it has as many. It's the class's own, and only
+ * the other dates have theirs from someone's choice for that date.
+ */
+export const usualRoom = ({ dates, picked }: RoomPlan) =>
+  maxBy(uniq([picked, ...dates.map(({ room }) => room)]), (each) => dates.filter(({ room }) => room === each).length) ??
+  null

@@ -36,8 +36,9 @@ const roomsOf = async (studio: Awaited<ReturnType<typeof openStudio>>, seriesId:
 
 describe("the room of a new class", () => {
   /** The form for a class on three Tuesdays from half past five. */
-  async function openForm(seats = "10") {
+  async function openForm(seats = "10", before?: (rooms: Awaited<ReturnType<typeof withRooms>>) => Promise<unknown>) {
     const rooms = await withRooms()
+    await before?.(rooms)
     const { studio } = rooms
     const router = await openPage(studio, "/classes/new", "grace")
     await screen.findByLabelText("Name")
@@ -103,6 +104,12 @@ describe("the room of a new class", () => {
     await press("Use the Studio on 1 of them")
     expect(await screen.findByText("The Hall isn’t free on Tue, Jan 19")).toBeTruthy()
     expect(screen.getByText("No other room that fits is free then.")).toBeTruthy()
+    // What's settled shows its room, and only the last one still has something in the way.
+    expect(dates().getAllByRole("listitem").map(wordsIn)).toEqual([
+      "Tue, Jan 12Studio Hollis Street",
+      "Tue, Jan 19Samba band, 5:00 to 6:00 PM",
+      "Tue, Jan 26Hall The Annex"
+    ])
     await press("Skip it")
     expect(await screen.findByText("Every date has a room")).toBeTruthy()
     expect(canCreate()).toBe(true)
@@ -123,6 +130,28 @@ describe("the room of a new class", () => {
     expect(await screen.findByText("The Hall isn’t free on 2 dates")).toBeTruthy()
     await press("Keep the Hall anyway")
     expect((await made()).rooms.map(([, room]) => room)).toEqual([hall, hall, hall])
+  })
+
+  it("is known by the room that most of its dates are in, also when another one was picked first", async () => {
+    // The Hall is taken on the third Tuesday too.
+    const { studio, made, hall, studioRoom } = await openForm("10", async (rooms) => {
+      const brass = { title: "Brass band", startTime: "2027-01-26T17:00", durationMinutes: 60 }
+      await rooms.studio.addClass(
+        { ...brass, recurrence: "FREQ=WEEKLY;BYDAY=TU;COUNT=1", resourceIds: [rooms.hall] },
+        "omar"
+      )
+    })
+    await choose("Hall")
+    await press("Use the Studio on 2 of them")
+    // Its only date in the Hall is one that it's not free on.
+    await press("Keep the Hall anyway")
+    expect(await screen.findByText("The Hall is taken or closed on 1 of them.")).toBeTruthy()
+
+    const { rooms, seriesId } = await made()
+    expect(rooms.map(([, room]) => room)).toEqual([studioRoom, hall, studioRoom])
+    const { series } = await studio.scheduling.getSeries({ seriesId }, studio.as("ada"))
+    expect(series.resourceIds).toEqual([studioRoom])
+    expect(await screen.findByText(/in the Studio at Hollis Street/)).toBeTruthy()
   })
 
   it("offers a room that’s free on every date in its place", async () => {

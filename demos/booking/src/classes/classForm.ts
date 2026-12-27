@@ -55,14 +55,14 @@ export function valuesOf(series: Series | null, ownId: string): ClassValues {
   }
 }
 
-/** What scheduling keeps of it, for all of its dates. */
-export function settingsOf(values: ClassValues) {
-  const { title, description, hostId, room, isLocationPublic, capacity, question, hasWaitlist, confirmWithin } = values
+/** What scheduling keeps of it, for all of its dates. Its room is the one that was picked, or the one given here. */
+export function settingsOf(values: ClassValues, roomId = values.room.picked) {
+  const { title, description, hostId, isLocationPublic, capacity, question, hasWaitlist, confirmWithin } = values
   return {
     title,
     description: description || null,
     hosts: [{ userId: hostId }],
-    ...placeSettings(room.picked, values.location),
+    ...placeSettings(roomId, values.location),
     isLocationPublic,
     capacity: Number(capacity),
     // Whoever gets a seat hears it by email, and has a while to take it.

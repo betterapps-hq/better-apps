@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test"
 import { buildingCalled, eventIn, stretch } from "../../test/rooms"
-import { chooseRoom, isShared, planRooms, type RoomChoice } from "./roomPlan"
+import { chooseRoom, isShared, planRooms, usualRoom, type RoomChoice } from "./roomPlan"
 
 const annex = buildingCalled("The Annex", { rooms: { Hall: 16, "Drum room": 4 } })
 const hollis = buildingCalled("Hollis Street", { rooms: { Studio: 12, "Piano room": 3 } })
@@ -58,6 +58,16 @@ describe("the rooms of a class", () => {
     expect(isShared(settled)).toBe(false)
     const later = dates.map(({ start, end }) => ({ start: new Date(+start + 60_000), end }))
     expect(planRooms({ dates: later, choice: kept, rooms, seats: 10, events: taken }).open).toHaveLength(2)
+  })
+
+  it("make the one with the most dates the class’s own, and the picked one when they’re even", () => {
+    expect(usualRoom(plan(chooseRoom("Hall")))?.name).toBe("Hall")
+    expect(usualRoom(plan({ picked: "Hall", others: ["Drum room"], kept: [] }, 4))?.name).toBe("Drum room")
+    const even = { dates: dates.slice(1), rooms, seats: 4, events: taken }
+    expect(usualRoom(planRooms({ ...even, choice: { picked: "Hall", others: ["Drum room"], kept: [] } }))?.name).toBe(
+      "Hall"
+    )
+    expect(usualRoom(plan(chooseRoom("elsewhere")))).toBeNull()
   })
 
   it("aren’t needed somewhere else, or for a class without dates", () => {

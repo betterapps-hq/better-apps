@@ -6,8 +6,9 @@ import { addMinutes, parseISO } from "date-fns"
 import { AboutCard } from "../../classes/AboutCard"
 import { datesOf, settingsOf, valuesOf, withoutDays, type ClassValues } from "../../classes/classForm"
 import { PlanCard } from "../../classes/PlanCard"
+import { usualRoom } from "../../classes/roomPlan"
 import { SignUpFields } from "../../classes/SignUpFields"
-import { useOtherRooms } from "../../classes/useOtherRooms"
+import { useDateRooms } from "../../classes/useDateRooms"
 import { useRoomPlan } from "../../classes/useRoomPlan"
 import { WhereCard } from "../../classes/WhereCard"
 import { PageHeader } from "../../components/PageHeader"
@@ -48,12 +49,12 @@ function NewClassPage() {
   const timeZone = useHostTimeZone()
   const navigate = Route.useNavigate()
   const { create, writeError } = useEvents(null)
-  const giveOtherRooms = useOtherRooms()
+  const giveDatesRooms = useDateRooms()
   const form = useAppForm({
     defaultValues: valuesOf(null, viewer.id),
     onSubmit: async ({ value }) => {
       const made = await create({
-        ...settingsOf(value),
+        ...settingsOf(value, usualRoom(plan)?.id),
         ...datesOf(value),
         timeZone,
         bookedAsWhole: value.signUpFor === "class",
@@ -62,7 +63,7 @@ function NewClassPage() {
         allowConflicts: plan.dates.some(({ inTheWay }) => inTheWay)
       })
       if (made?.seriesId) {
-        await giveOtherRooms(plan, value.room, made.overlaps)
+        await giveDatesRooms(made.seriesId, plan, value.room, made.overlaps)
         announce(`${value.title} is on your booking page`)
         warnOverlaps(made.overlaps, timeZone)
         await navigate({ to: "/classes/$id", params: { id: made.seriesId } })

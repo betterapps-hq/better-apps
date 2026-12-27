@@ -2,6 +2,7 @@ import { describe, expect, it } from "vite-plus/test"
 import {
   formatDateOf,
   formatDay,
+  formatPicked,
   formatRange,
   formatSpan,
   formatTimes,
@@ -28,6 +29,12 @@ describe("dates in words", () => {
     expect(formatDay("2027-01-12T18:00:00Z", now, london)).toBe("Today")
     // It's still Monday evening in New York.
     expect(formatDay("2027-01-12T18:00:00Z", now, newYork)).toBe("Tue, Jan 12")
+  })
+
+  it("has the year only where it could be another one", () => {
+    const today = new Date(2026, 11, 27)
+    expect(formatPicked(new Date(2027, 0, 3), today)).toBe("Sun, Jan 3")
+    expect(formatPicked(new Date(2027, 11, 26), today)).toBe("Dec 26, 2027")
   })
 
   it("adds the time of a date that moved away from the usual one", () => {

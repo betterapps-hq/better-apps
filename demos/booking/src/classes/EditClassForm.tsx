@@ -15,8 +15,9 @@ import { useViewer } from "../session/useViewer"
 import { AboutCard } from "./AboutCard"
 import { settingsOf, valuesOf } from "./classForm"
 import { PlanCard } from "./PlanCard"
+import { usualRoom } from "./roomPlan"
 import { SignUpFields } from "./SignUpFields"
-import { useOtherRooms } from "./useOtherRooms"
+import { useDateRooms } from "./useDateRooms"
 import { useRoomPlan } from "./useRoomPlan"
 import { WhereCard } from "./WhereCard"
 
@@ -31,19 +32,19 @@ export function EditClassForm({ series, update, writeError }: EditClassFormProps
   const { id, title, timeZone, resourceIds } = series
   const viewer = useViewer()
   const navigate = useNavigate()
-  const giveOtherRooms = useOtherRooms()
+  const giveDatesRooms = useDateRooms()
   const [openedAt] = useState(() => new Date().toISOString())
   const { events } = useEveryPage(useEvents({ seriesId: id, from: openedAt, limit: 100 }))
   const form = useAppForm({
     defaultValues: valuesOf(series, viewer.id),
     onSubmit: async ({ value }) => {
       const changed = await update({
-        ...settingsOf(value),
+        ...settingsOf(value, usualRoom(plan)?.id),
         allowConflicts: isMoving && plan.dates.some(({ inTheWay }) => inTheWay)
       })
       if (changed) {
         if (isMoving) {
-          await giveOtherRooms(plan, value.room, changed.overlaps)
+          await giveDatesRooms(id, plan, value.room, changed.overlaps)
         }
         announce("Changes saved")
         warnOverlaps(changed.overlaps, timeZone)

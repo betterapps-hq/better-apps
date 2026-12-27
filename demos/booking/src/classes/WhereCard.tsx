@@ -26,7 +26,7 @@ export const WhereCard = withForm({
     )
     const describe = (option: RoomOption) => {
       const free = option.dates.filter((reason) => !reason).length
-      const uses = plan.dates.filter(({ room }) => room === option.room).length
+      const uses = plan.dates.filter(({ room, isOpen }) => room === option.room && !isOpen).length
       const isUsed = isShared(plan) && uses > 0
       return {
         isUsed,
@@ -114,8 +114,9 @@ const dateWords = { used: "in this room", off: "in another room", closed: "close
 /** Each date with whether a room is free then, or once several rooms share them, whether it's in this one. */
 function RoomDates({ option: { room, dates: reasons }, plan, dates, timeZone }: RoomDatesProps) {
   const lookOf = (index: number) => {
-    if (plan) {
-      return plan.dates[index]?.room === room ? "used" : "off"
+    const planned = plan?.dates[index]
+    if (planned && !planned.isOpen) {
+      return planned.room === room ? "used" : "off"
     }
     const reason = reasons[index]
     if (!reason) {

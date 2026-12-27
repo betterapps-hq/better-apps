@@ -1,17 +1,15 @@
 import { Calendar, Field, FieldDescription, FieldLabel, ToggleGroup, ToggleGroupItem } from "@buildkitgg/shadcn"
-import { compareAsc, format, isSameYear, max } from "date-fns"
+import { compareAsc, format, max } from "date-fns"
 import { CalendarIcon, CalendarOffIcon, ClockIcon } from "lucide-react"
 import { useId, useState } from "react"
 import { PickerField } from "../components/PickerField"
 import { lengthChoices } from "../eventTypes/limitChoices"
 import { withForm } from "../forms/useAppForm"
+import { formatPicked } from "../lib/dates"
 import { weekdayName, weekdayOf, weekdays } from "../lib/weekdays"
 import { count, joinNames } from "../lib/words"
 import { startChoices } from "../times/timeChoices"
 import { canSkip, valuesOf } from "./classForm"
-
-/** Such as "Tue, Jan 12", with the year when it's another one. */
-const dateIn = (day: Date, today: Date) => format(day, isSameYear(day, today) ? "EEE, MMM d" : "EEE, MMM d, yyyy")
 
 /** Days in a few words, such as "Feb 16 and Feb 18", or "5 days". */
 function describeDays(days: readonly Date[]): string {
@@ -69,7 +67,7 @@ export const DatesFields = withForm({
           </form.AppField>
           <form.Field name="first">
             {({ state: { value }, handleChange }) => (
-              <PickerField label="First date" icon={<CalendarIcon />} value={dateIn(value, today)}>
+              <PickerField label="First date" icon={<CalendarIcon />} value={formatPicked(value, today)}>
                 <Calendar
                   className="month-calendar"
                   mode="single"
@@ -90,7 +88,7 @@ export const DatesFields = withForm({
             {(first) => (
               <form.Field name="last">
                 {({ state: { value }, handleChange }) => (
-                  <PickerField label="Until" icon={<CalendarIcon />} value={dateIn(value, today)}>
+                  <PickerField label="Until" icon={<CalendarIcon />} value={formatPicked(value, today)}>
                     <Calendar
                       className="month-calendar"
                       mode="single"
