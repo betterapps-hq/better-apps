@@ -1,5 +1,6 @@
+import type { DayPart } from "../calendar/weekLayout"
 import { formatShortClock, timeAt } from "../times/clock"
-import type { DayPart, RoomTimes } from "./aroundTime"
+import type { RoomTimes } from "./aroundTime"
 
 interface TimesBarProps {
   times: RoomTimes

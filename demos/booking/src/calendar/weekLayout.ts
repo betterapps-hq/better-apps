@@ -1,12 +1,15 @@
 import { inZone } from "../lib/dates"
 import type { CalendarEvent } from "../lib/scheduling"
 
-/** An event with its place in its day's column. */
-export interface PlacedEvent {
-  event: CalendarEvent
-  /** Hours after midnight. */
+/** A part of a day, in hours after midnight. */
+export interface DayPart {
   start: number
   end: number
+}
+
+/** An event with its place in its day's column. */
+export interface PlacedEvent extends DayPart {
+  event: CalendarEvent
   /** Which of the columns that events at the same time share. */
   lane: number
   lanes: number

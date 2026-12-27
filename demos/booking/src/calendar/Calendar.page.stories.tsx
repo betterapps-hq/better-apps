@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import { expect, screen, waitFor } from "storybook/test"
 import { page, type PageArgs } from "../../.storybook/page"
-import { fillWeek } from "../../test/samples"
+import { fillStudio, fillWeek } from "../../test/samples"
 
 const meta = { title: "Pages/Calendar", ...page, args: { who: "ada", open: () => "/" } } satisfies Meta<PageArgs>
 
@@ -29,5 +29,14 @@ export const OpensABooking: Story = {
     await userEvent.keyboard("{Escape}")
     await waitFor(() => expect(sheet).not.toBeInTheDocument())
     await waitFor(() => expect(canvas.getByRole("link", { name: /Robin Vale/ })).toHaveFocus())
+  }
+}
+
+export const ByRoom: Story = {
+  args: {
+    open: async (studio) => {
+      await fillStudio(studio)
+      return "/?view=rooms"
+    }
   }
 }

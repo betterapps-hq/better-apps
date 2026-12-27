@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vite-plus/test"
-import { formatDateOf, formatDay, formatRange, formatSpan, formatTimes, formatWeek, isoDate, mondayOf } from "./dates"
+import {
+  formatDateOf,
+  formatDay,
+  formatRange,
+  formatSpan,
+  formatTimes,
+  formatWeek,
+  inZone,
+  isoDate,
+  mondayOf
+} from "./dates"
 
 const london = "Europe/London"
 const newYork = "America/New_York"
@@ -37,9 +47,9 @@ describe("dates in words", () => {
 
   it("starts a week on the Monday someone is in", () => {
     const sundayNight = "2027-01-18T02:00:00Z"
-    expect(isoDate(mondayOf(sundayNight, london))).toBe("2027-01-18")
-    expect(isoDate(mondayOf(sundayNight, newYork))).toBe("2027-01-11")
-    expect(formatWeek(mondayOf(sundayNight, newYork))).toBe("January 11 to 17, 2027")
-    expect(formatWeek(mondayOf("2026-12-30T12:00:00Z", london))).toBe("December 28 to January 3, 2027")
+    expect(isoDate(mondayOf(inZone(sundayNight, london)))).toBe("2027-01-18")
+    expect(isoDate(mondayOf(inZone(sundayNight, newYork)))).toBe("2027-01-11")
+    expect(formatWeek(mondayOf(inZone(sundayNight, newYork)))).toBe("January 11 to 17, 2027")
+    expect(formatWeek(mondayOf(inZone("2026-12-30T12:00:00Z", london)))).toBe("December 28 to January 3, 2027")
   })
 })

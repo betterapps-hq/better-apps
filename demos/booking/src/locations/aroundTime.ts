@@ -1,17 +1,11 @@
 // A room's day around the time that something may be in it, for the bars in the dialog that changes a room.
-import { placeEvents } from "../calendar/weekLayout"
+import { placeEvents, type DayPart } from "../calendar/weekLayout"
 import { inZone, isoDate } from "../lib/dates"
 import type { CalendarEvent } from "../lib/scheduling"
 import { minutesOf } from "../times/clock"
 import { hoursOn } from "./openingHours"
 import type { Stretch } from "./roomUse"
 import type { PlacedRoom } from "./useLocations"
-
-/** A part of a day, in hours after midnight at the building. */
-export interface DayPart {
-  start: number
-  end: number
-}
 
 export interface RoomTimes {
   /** From when its building first opens to when it last closes, or `null` on a day that it's closed. */

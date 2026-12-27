@@ -1,6 +1,7 @@
 import { Button } from "@buildkitgg/shadcn"
 import { Link } from "@tanstack/react-router"
 import { ArrowRightIcon } from "lucide-react"
+import { EventLink } from "../calendar/EventLink"
 import { PersonAvatar } from "../components/PersonAvatar"
 import { StatusBadge } from "../components/StatusBadge"
 import { formatTimes } from "../lib/dates"
@@ -13,19 +14,6 @@ interface StillToComeProps {
   location: Location
   /** What its rooms have today that isn't over, the soonest first. */
   events: readonly CalendarEvent[]
-}
-
-/** The link that opens a lesson over the calendar, or a class on its date. */
-function EventLink({ event: { id, seriesId, title, booking } }: { event: CalendarEvent }) {
-  return booking ? (
-    <Link to="/" search={{ booking: booking.id }} className="row-link">
-      {booking.name}
-    </Link>
-  ) : (
-    <Link to="/classes/$id" params={{ id: seriesId ?? id }} search={{ date: id }} className="row-link">
-      {title}
-    </Link>
-  )
 }
 
 /** What a building's rooms still have today. */
@@ -50,7 +38,9 @@ export function StillToCome({ location: { id, rooms, schedule }, events }: Still
                 <PlacePhoto photo={room.photo} kind="room" className="event-room-photo" />
                 <span className="event-room muted">{room.name}</span>
                 <span className="event-what">
-                  <EventLink event={event} />
+                  <EventLink event={event} className="row-link">
+                    {event.booking?.name ?? event.title}
+                  </EventLink>
                   <span className="muted">{event.booking ? event.title : describeSeats(event)}</span>
                 </span>
                 {event.booking?.status === "pending" && <StatusBadge tone="warning">To confirm</StatusBadge>}

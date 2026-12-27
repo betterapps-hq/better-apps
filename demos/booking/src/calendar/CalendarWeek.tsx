@@ -1,7 +1,9 @@
 import { groupByDay } from "@better-apps/scheduling/client"
 import { addDays, format, parseISO } from "date-fns"
+import { LoadError } from "../components/LoadError"
 import { inZone, isoDate } from "../lib/dates"
-import type { CalendarEvent } from "../lib/scheduling"
+import { useEvents } from "../lib/scheduling"
+import { useEveryPage } from "../lib/useEveryPage"
 import { CalendarEventLink } from "./CalendarEventLink"
 import { placeEvents } from "./weekLayout"
 
@@ -9,12 +11,21 @@ interface CalendarWeekProps {
   monday: Date
   now: Date
   timeZone: string
-  /** The soonest first. */
-  events: readonly CalendarEvent[]
+  /** Only what this host has. */
+  hostId: string | undefined
 }
 
 /** A week of bookings and classes: seven columns by the hour, or a list of days on a phone. */
-export function CalendarWeek({ monday, now, timeZone, events }: CalendarWeekProps) {
+export function CalendarWeek({ monday, now, timeZone, hostId }: CalendarWeekProps) {
+  const week = useEveryPage(
+    useEvents({
+      from: new Date(monday.getTime()).toISOString(),
+      to: new Date(addDays(monday, 7).getTime()).toISOString(),
+      hostId,
+      limit: 100
+    })
+  )
+  const { events, state } = week
   const days = groupByDay(events, { from: monday, to: addDays(monday, 7), timeZone }).map(({ date, slots }) => ({
     day: parseISO(date),
     placed: placeEvents(slots, timeZone)
@@ -25,6 +36,9 @@ export function CalendarWeek({ monday, now, timeZone, events }: CalendarWeekProp
   const last = Math.max(20, ...all.map(({ end }) => Math.ceil(end)))
   const today = inZone(now, timeZone)
   const nowHour = today.getHours() + today.getMinutes() / 60
+  if (state === "error") {
+    return <LoadError of={week} />
+  }
   return (
     <div className="week" style={{ "--hours": last - first }}>
       <ol className="week-hours" aria-hidden="true">

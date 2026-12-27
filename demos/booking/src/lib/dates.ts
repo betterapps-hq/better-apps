@@ -14,8 +14,8 @@ export function momentAt(day: Date, time: string, timeZone: string): Date {
   return new TZDate(day.getFullYear(), day.getMonth(), day.getDate(), hours, minutes, timeZone)
 }
 
-/** The Monday of a moment's week, at midnight. */
-export const mondayOf = (moment: Moment, timeZone: string) => startOfWeek(inZone(moment, timeZone), { weekStartsOn: 1 })
+/** The Monday of a day's week. */
+export const mondayOf = (day: Date) => startOfWeek(day, { weekStartsOn: 1 })
 
 /** Such as `2027-02-15`. */
 export const isoDate = (day: Date) => format(day, "yyyy-MM-dd")

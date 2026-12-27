@@ -14,6 +14,14 @@
   width: 9.375rem;
 }
 
+.calendar-place {
+  width: 11.25rem;
+}
+
+.calendar[data-slot="tabs"] {
+  gap: 1.5rem;
+}
+
 .week {
   --hour: 3.4375rem;
   --day-header: 2.75rem;
@@ -147,6 +155,45 @@
   height: 2px;
   background-color: var(--destructive);
   pointer-events: none;
+}
+
+.calendar-title > .on-phone {
+  display: none;
+}
+
+@media (max-width: 47.99rem) {
+  .calendar-title > .on-wide {
+    display: none;
+  }
+
+  .calendar-title > .on-phone {
+    display: inline;
+  }
+
+  /* The days that show are the page's title. */
+  .calendar-header h1 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .calendar-title {
+    order: -1;
+    flex: 1;
+    font-size: var(--text-lg);
+    line-height: 1.5rem;
+  }
+
+  .calendar-tools {
+    flex-wrap: wrap;
+    width: 100%;
+  }
+
+  .calendar-tools > :last-child {
+    margin-inline-start: auto;
+  }
 }
 
 @media (max-width: 63.99rem) {

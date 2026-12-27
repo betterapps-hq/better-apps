@@ -6,7 +6,7 @@ import { PageHeader } from "../../components/PageHeader"
 import { useNow } from "../../lib/useNow"
 import { LocationCard } from "../../locations/LocationCard"
 import { NoLocations } from "../../locations/NoLocations"
-import { useTodaysEvents } from "../../locations/useTodaysEvents"
+import { useTodaysEvents } from "../../locations/useEventsOn"
 import { useViewer } from "../../session/useViewer"
 
 export const Route = createFileRoute("/_host/locations/")({

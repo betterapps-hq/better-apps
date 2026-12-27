@@ -7,8 +7,8 @@ import { OpenNotice } from "../../locations/OpenNotice"
 import { RoomCard } from "../../locations/RoomCard"
 import { placeDay } from "../../locations/roomDay"
 import { StillToCome } from "../../locations/StillToCome"
+import { useTodaysEvents } from "../../locations/useEventsOn"
 import { useRoomUses } from "../../locations/useRoomUses"
-import { useTodaysEvents } from "../../locations/useTodaysEvents"
 import { useViewer } from "../../session/useViewer"
 
 export const Route = createFileRoute("/_host/locations/$id")({
