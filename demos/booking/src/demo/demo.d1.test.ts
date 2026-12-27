@@ -70,6 +70,15 @@ describe("the sample studio", () => {
       const guitar = series.find(({ title }) => title === "Beginner guitar")!
       const { files } = await attachments.listFiles({ subjectType: handoutsType, subjectIds: [guitar.id] }, asAda)
       expect(files[guitar.id]?.map(({ name }) => name)).toEqual(["Chord sheet, week 1.pdf", "Tuning your guitar.pdf"])
+
+      const { locations } = await app.api.locations.list({ orgId })
+      expect(locations.map(({ name }) => name)).toEqual(["Hollis Street", "The Annex"])
+      const places = locations.flatMap(({ photo, rooms }) => [photo, ...rooms.map((room) => room.photo)])
+      expect(places).toHaveLength(8)
+      for (const photo of places) {
+        const shown = await app.handler(new Request(new URL(photo!.url, "http://booking.localhost")))
+        expect(shown.headers.get("content-type")).toBe("image/webp")
+      }
     })
   })
 
@@ -106,7 +115,7 @@ describe("the sample studio", () => {
       const { app } = await import("../server/app.server")
       const { demoReady } = await import("./demo.server")
       const { db } = await import("void/db")
-      const { demoSeed, organization, user } = await import("@schema")
+      const { demoSeed, location, organization, room, user } = await import("@schema")
       // The studio and its classes are in by the time its links are made.
       const down = vi.spyOn(app.api.shortLinks, "create").mockRejectedValueOnce(new Error("The database is down."))
       await expect(demoReady()).rejects.toThrow("The database is down.")
@@ -114,6 +123,8 @@ describe("the sample studio", () => {
       expect(await db.select().from(user)).toEqual([])
       expect(await db.select().from(organization)).toEqual([])
       expect(await db.select().from(demoSeed)).toEqual([])
+      expect(await db.select().from(location)).toEqual([])
+      expect(await db.select().from(room)).toEqual([])
       down.mockRestore()
 
       await demoReady()

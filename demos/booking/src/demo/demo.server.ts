@@ -1,14 +1,17 @@
 import { schedulingSubjectTypes } from "@better-apps/scheduling"
-import { demoSeed, domain, member, organization, user } from "@schema"
+import { demoSeed, domain, location, member, organization, room, user } from "@schema"
 import type { Actor } from "better-apps"
 import { db, eq, inArray } from "void/db"
 import { env } from "void/env"
+import type { AttachmentTypes } from "../appTypes"
 import { handoutsType } from "../files/handoutsType"
+import { locationType, roomType } from "../locations/photoTypes"
 import { app, hasLocalDomains, restoreLocalDomains } from "../server/app.server"
 import { auth } from "../server/auth.server"
 import { optimizeDatabase } from "../server/optimizeDatabase.server"
 import { demoPassword, demoPeople } from "./demoPeople"
 import { samplePdf } from "./samplePdf"
+import { samplePhoto, type PhotoName } from "./samplePhotos"
 import { addSampleSchedule } from "./sampleSchedule.server"
 import * as sample from "./sampleStudio"
 
@@ -66,6 +69,9 @@ async function clearSamples(): Promise<void> {
   await db.batch([
     db.delete(organization).where(inArray(organization.slug, slugs)),
     db.delete(user).where(inArray(user.email, emails)),
+    // Only the sample studio has any before this is over.
+    db.delete(room),
+    db.delete(location),
     db.delete(demoSeed)
   ])
 }
@@ -115,10 +121,25 @@ async function addSampleStudio(): Promise<void> {
   await addLinks(ids, actorOf("ada"))
 
   const guitar = ids.get("beginner-guitar")!
-  await addFile(actorOf("ada"), schedulingSubjectTypes.booking, ids.get("weekly")!, "Scales in C and G.pdf", 120)
-  await addFile(actorOf("grace"), handoutsType, guitar, "Chord sheet, week 1.pdf", 84)
-  await addFile(actorOf("grace"), handoutsType, guitar, "Tuning your guitar.pdf", 210)
+  const grace = actorOf("grace")
+  await addFile(actorOf("ada"), schedulingSubjectTypes.booking, ids.get("weekly")!, pdf("Scales in C and G", 120))
+  await addFile(grace, handoutsType, guitar, pdf("Chord sheet, week 1", 84))
+  await addFile(grace, handoutsType, guitar, pdf("Tuning your guitar", 210))
+  const addPhoto = async (type: typeof locationType | typeof roomType, name: PhotoName) =>
+    addFile(grace, type, ids.get(name)!, await samplePhoto(name))
+  for (const { id, rooms } of sample.locations) {
+    await addPhoto(locationType, id)
+    for (const each of rooms) {
+      await addPhoto(roomType, each.id)
+    }
+  }
 }
+
+const pdf = (name: string, kilobytes: number) => ({
+  name: `${name}.pdf`,
+  contentType: "application/pdf",
+  body: samplePdf(name, kilobytes * 1024)
+})
 
 async function addDomains(orgId: string): Promise<void> {
   const { domains } = app.api
@@ -166,17 +187,15 @@ async function addLinks(ids: ReadonlyMap<string, string>, actor: Actor): Promise
   }
 }
 
-/** Uploads a small PDF the way a browser would. */
+/** Uploads a file the way a browser would. */
 async function addFile(
   actor: Actor,
-  subjectType: typeof schedulingSubjectTypes.booking | typeof handoutsType,
+  subjectType: AttachmentTypes["subjectType"],
   subjectId: string,
-  name: string,
-  kilobytes: number
+  { name, contentType, body }: { name: string; contentType: string; body: Uint8Array<ArrayBuffer> }
 ): Promise<void> {
-  const body = samplePdf(name.replace(/\.pdf$/, ""), kilobytes * 1024)
   const { file, upload } = await app.api.attachments.createUpload(
-    { name, contentType: "application/pdf", size: body.length, subjectType, subjectId },
+    { name, contentType, size: body.length, subjectType, subjectId },
     { actor }
   )
   const url = new URL(upload.url, env.VITE_BOOKING_URL)

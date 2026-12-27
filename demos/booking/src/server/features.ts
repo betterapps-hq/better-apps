@@ -13,9 +13,11 @@ import { z } from "zod"
 // With their extensions, because generating the schema loads this file in Node without a bundler.
 import { fileLimits } from "../files/fileLimits.ts"
 import { handoutsType } from "../files/handoutsType.ts"
+import { locationType, photoLimits, roomType } from "../locations/photoTypes.ts"
 import { guestEmails, type SendGuestEmail } from "./guestEmails.ts"
 import { linkAddress } from "./linkAddress.ts"
 import { localDns, type ReadDomains } from "./localDns.ts"
+import { locations, type ReadApi } from "./locations.ts"
 import { bookingScheduling, isManager, type FreeSlug } from "./schedulingRules.ts"
 
 /** What every organization's own data on a link is: where it's shared. */
@@ -47,13 +49,15 @@ export interface FeatureOptions {
   /** Signs download addresses. */
   secret: string
   records: RecordRules
+  /** The features that locations ask. */
+  readApi: ReadApi
   freeSlug: FreeSlug
   sendEmail: SendGuestEmail
 }
 
 /** The app's features, and the hosts its short links open on. */
 export function createFeatures(options: FeatureOptions) {
-  const { url, zone, hostnames, readDomains, storage, secret, records, freeSlug, sendEmail } = options
+  const { url, zone, hostnames, readDomains, storage, secret, records, readApi, freeSlug, sendEmail } = options
   const local = "dns" in hostnames ? hostnames : null
   const links = linkAddress(url)
 
@@ -71,6 +75,10 @@ export function createFeatures(options: FeatureOptions) {
   const isInOrganization = async ({ actor, ...ref }: SubjectArgs) =>
     actor.orgId !== null && (await records.orgOf(ref)) === actor.orgId
 
+  /** Whoever runs an organization adds the photos of its places. */
+  const canChangePhotos = async (args: SubjectArgs) => isManager(args.actor) && isInOrganization(args)
+  const photos = { ...photoLimits, canUpload: canChangePhotos, canModerate: canChangePhotos }
+
   const page = {
     url: records.urlOf,
     metadata: linkNotes,
@@ -82,6 +90,7 @@ export function createFeatures(options: FeatureOptions) {
     linkHosts,
     features: [
       bookingScheduling(freeSlug),
+      locations(readApi),
       guestEmails(sendEmail),
       // Anyone can see a public class, and only its people get what the teacher hands out. So that's a record of its own.
       defineFeature({
@@ -113,6 +122,8 @@ export function createFeatures(options: FeatureOptions) {
         ...fileLimits,
         subjects: {
           [handoutsType]: { canUpload: records.canManage, canModerate: records.canManage },
+          [locationType]: photos,
+          [roomType]: photos,
           [schedulingSubjectTypes.booking]: {
             canUpload: async (args) => (await records.isGuest(args)) || records.canManage(args),
             canModerate: records.canManage

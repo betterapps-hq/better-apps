@@ -5,7 +5,9 @@ import { memoryStorage } from "@better-apps/attachments"
 import { localHostnames, type Domain } from "@better-apps/domains"
 import { schedulingSubjectTypes, type WeeklyHours } from "@better-apps/scheduling"
 import { createTestApp, type TestUser } from "@better-apps/testing"
+import type { AttachmentTypes } from "../src/appTypes"
 import { handoutsType } from "../src/files/handoutsType"
+import type { PlaceType } from "../src/locations/photoTypes"
 import { createFeatures } from "../src/server/features"
 import type { GuestEmail } from "../src/server/guestEmails"
 import { createRecords, type BookingApp } from "../src/server/records"
@@ -30,6 +32,14 @@ const day: WeeklyHours["MO"] = [
   ["09:00", "12:30"],
   ["13:30", "17:00"]
 ]
+
+const open: [string, string] = ["10:00", "21:00"]
+
+/** The smallest picture there is. */
+const onePixel = Uint8Array.from(
+  atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="),
+  (character) => character.charCodeAt(0)
+)
 
 export const timeZone = "Europe/London"
 
@@ -62,6 +72,7 @@ export function openEmptyStudio() {
     storage: memoryStorage(),
     secret: "a".repeat(32),
     records,
+    readApi: async () => app.api,
     freeSlug,
     sendEmail: async (email) => void emails.push(email)
   })
@@ -72,6 +83,21 @@ export function openEmptyStudio() {
   /** Who makes a call. `null` is a visitor who isn't signed in, and has only what a key or a link gives them. */
   const as = (who: UserId | null) =>
     who === null ? { request: new Request(url) } : { actor: identity.actor(who), silent: false }
+
+  /** Uploads a file onto a record the way a browser does. */
+  async function addUpload(
+    subjectType: AttachmentTypes["subjectType"],
+    subjectId: string,
+    { body, ...file }: { name: string; contentType: string; body: Uint8Array<ArrayBuffer> },
+    who: UserId = "grace"
+  ): Promise<string> {
+    const { attachments } = app.api
+    const made = await attachments.createUpload({ ...file, size: body.length, subjectType, subjectId }, as(who))
+    const { upload } = made
+    await app.handler(new Request(new URL(upload.url, url), { method: upload.method, headers: upload.headers, body }))
+    await attachments.completeUpload({ fileId: made.file.id }, as(who))
+    return made.file.id
+  }
 
   return {
     app,
@@ -146,12 +172,31 @@ export function openEmptyStudio() {
     /** A file that Grace hands out to a class. */
     async addFile(seriesId: string, name: string) {
       const body = new TextEncoder().encode("E, A, D, G, B, E")
-      const { file, upload } = await app.api.attachments.createUpload(
-        { name, contentType: "application/pdf", size: body.length, subjectType: handoutsType, subjectId: seriesId },
-        as("grace")
+      await addUpload(handoutsType, seriesId, { name, contentType: "application/pdf", body })
+    },
+    /** A building that's open on weekdays from ten to nine, and on Saturdays until six. */
+    async addLocation(
+      settings: Partial<Parameters<typeof app.api.locations.add>[0]> = {}
+    ): Promise<{ locationId: string; roomIds: string[] }> {
+      return app.api.locations.add(
+        {
+          name: "The Annex",
+          address: "4 Mill Lane, London N1 6BD",
+          directions: "Through the teal double doors",
+          timeZone,
+          hours: { MO: [open], TU: [open], WE: [open], TH: [open], FR: [open], SA: [["10:00", "18:00"]] },
+          rooms: [
+            { name: "Hall", people: 16 },
+            { name: "Drum room", people: 4 }
+          ],
+          ...settings
+        },
+        as("ada")
       )
-      await app.handler(new Request(new URL(upload.url, url), { method: upload.method, headers: upload.headers, body }))
-      await app.api.attachments.completeUpload({ fileId: file.id }, as("grace"))
+    },
+    /** A photo of a location or a room. */
+    async addPhoto(of: PlaceType, id: string, name = "photo.png", who: UserId = "ada") {
+      return addUpload(of, id, { name, contentType: "image/png", body: onePixel }, who)
     }
   }
 }

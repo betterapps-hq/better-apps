@@ -21,9 +21,9 @@ const inZone = { in: tz(sample.timeZone) }
 
 const personOf = (name: string) => ({ name, email: `${name.toLowerCase().split(" ")[0]}@example.com` })
 
-/** Adds hours, event types, bookings and classes. Gives back what links and files go on, by its name in the samples. */
+/** Adds locations, hours, event types, bookings and classes. Gives back their ids, by their names in the samples. */
 export async function addSampleSchedule(app: BookingApp, orgId: string, actorOf: (host: sample.HostName) => Actor) {
-  const { scheduling } = app.api
+  const { scheduling, locations } = app.api
   const now = new TZDate(new Date(), sample.timeZone)
   const weeks = differenceInCalendarWeeks(now, parseISO(sample.monday, inZone), { weekStartsOn: 1 })
   /** A moment in the samples, moved to this week. Its time of day stays when the clocks change. */
@@ -34,32 +34,46 @@ export async function addSampleSchedule(app: BookingApp, orgId: string, actorOf:
   const before = (start: Date, days = 5) => min([subDays(start, days), subHours(now, 1)])
   const options = (actor: Actor | null, createdAt: Date) => ({ actor, createdAt, silent: true })
   const { timeZone } = sample
+  const moved = (changes: readonly sample.Changes[]) =>
+    changes.map((change) => ({ ...change, from: dateOf(change.from), to: dateOf(change.to) }))
+  const ids = new Map<string, string>()
+
+  for (const [index, { id, changes, rooms, ...place }] of sample.locations.entries()) {
+    const { locationId, roomIds } = await locations.add(
+      { ...place, timeZone, rooms: rooms.map(({ name, people }) => ({ name, people })) },
+      options(actorOf("ada"), addMinutes(opened, index))
+    )
+    ids.set(id, locationId)
+    for (const [room, { id: name }] of rooms.entries()) {
+      ids.set(name, roomIds[room]!)
+    }
+    const added = (await locations.list({ orgId })).locations.find((each) => each.id === locationId)!
+    await scheduling.updateSchedule({ scheduleId: added.schedule.id, overrides: moved(changes) })
+  }
+  const roomOf = (name: sample.RoomName) => [ids.get(name)!]
 
   for (const { id } of sample.hosts) {
     await scheduling.createSchedule(
       {
         name: "Working hours",
         timeZone,
-        hours: sample.hours,
+        hours: sample.hours[id],
         isDefault: true,
-        overrides:
-          id === "ada"
-            ? sample.adaChanges.map((change) => ({ ...change, from: dateOf(change.from), to: dateOf(change.to) }))
-            : []
+        overrides: id === "ada" ? moved(sample.adaChanges) : []
       },
       options(actorOf(id), opened)
     )
   }
 
-  const ids = new Map<string, string>()
   for (const [index, { id, hosts, ...entry }] of sample.eventTypes.toReversed().entries()) {
-    const { canAddFiles = false, ...settings } = { canAddFiles: false, ...entry }
+    const { canAddFiles = false, room = undefined, ...settings } = { canAddFiles: false, room: undefined, ...entry }
     const { eventType } = await scheduling.createEventType(
       {
         isPublic: true,
         availableDaysInFuture: 60,
         bufferAfter: 10,
         ...settings,
+        resourceIds: room ? roomOf(room) : [],
         hosts: hosts.map((host) => ({ userId: actorOf(host).userId })),
         metadata: { canAddFiles }
       },
@@ -84,7 +98,7 @@ export async function addSampleSchedule(app: BookingApp, orgId: string, actorOf:
     const startTime = at(local)
     const more = { eventTypeId: ids.get(eventType)!, startTime, additionalFields: { via } }
     const booked = isRequest
-      ? await scheduling.book({ ...more, ...personOf(name), timeZone }, options(null, before(startTime)))
+      ? await scheduling.book({ ...more, ...personOf(name), timeZone }, { createdAt: before(startTime), silent: true })
       : await scheduling.book(
           { ...more, person: personOf(name), hostId: host && actorOf(host).userId },
           options(actorOf("ada"), before(startTime))
@@ -140,7 +154,7 @@ export async function addSampleSchedule(app: BookingApp, orgId: string, actorOf:
         closesAt: entry.closesAt ? at(entry.closesAt) : null,
         capacity: entry.capacity,
         waitlist: entry.hasWaitlist ? { mustConfirm: true, confirmWithin: 10 } : null,
-        location: entry.location,
+        resourceIds: roomOf(entry.room),
         isLocationPublic: true,
         isPublic: true,
         metadata: { question: entry.question }
@@ -150,6 +164,9 @@ export async function addSampleSchedule(app: BookingApp, orgId: string, actorOf:
     ids.set(entry.id, seriesId!)
     const { events } = await scheduling.listEvents({ orgId, seriesId: seriesId!, from: opened, limit: 100 })
     const dateAt = (local: string) => events.find(({ startTime }) => startTime.getTime() === at(local).getTime())!
+    for (const { at: local, room } of entry.elsewhere ?? []) {
+      await scheduling.updateEvent({ eventId: dateAt(local).id, resourceIds: roomOf(room) }, options(host, opened))
+    }
     for (const { at: local, reason } of entry.cancelled) {
       await scheduling.cancelEvent({ eventId: dateAt(local).id, reason }, options(host, subWeeks(at(entry.start), 2)))
     }

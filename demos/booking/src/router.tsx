@@ -9,6 +9,7 @@ import type { App } from "./appTypes"
 import { ErrorMessage } from "./components/ErrorMessage"
 import { NotFound } from "./components/NotFound"
 import { ownDomainRewrite } from "./lib/addresses"
+import { locationsHttp } from "./locations/locationsHttp"
 import { routeTree } from "./routeTree.gen"
 
 export function getRouter() {
@@ -17,6 +18,7 @@ export function getRouter() {
     http: {
       attachments: attachmentsHttp,
       domains: domainsHttp,
+      locations: locationsHttp,
       scheduling: schedulingHttp,
       shortLinks: shortLinksHttp
     }
