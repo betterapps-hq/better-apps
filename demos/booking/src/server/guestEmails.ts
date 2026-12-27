@@ -3,7 +3,7 @@ import type { SchedulingEventData } from "@better-apps/scheduling"
 import { defineFeature, type BetterAppsEvent, type EventHandlers } from "better-apps"
 // With their extensions, because generating the schema loads this file in Node without a bundler.
 import { formatLongDate, formatTime, formatTimes } from "../lib/dates.ts"
-import { describePlaces, describeRoomChange, describeRoomChangeForAll, roomIdsOf } from "../locations/describeRoom.ts"
+import { describePlaceChange, describePlaceChangeForAll, describePlaces, roomIdsOf } from "../locations/describeRoom.ts"
 import type { ReadRooms } from "./locations.ts"
 
 export interface GuestEmail {
@@ -70,6 +70,19 @@ export function guestEmails(send: SendGuestEmail, readRooms: ReadRooms) {
   const zoneOf = ({ booking, events }: AboutBooking) => booking.timeZone ?? events[0]?.timeZone ?? "UTC"
   const placesOf = async (data: AboutBooking) =>
     describePlaces(data.events, await readRooms(roomIdsOf(data.events)), zoneOf(data))
+  /** Where a date or a class is now, or `null` when its place didn't change. */
+  async function newPlaceOf(
+    { changed }: { changed: string[] },
+    { title, resourceIds: [roomId], location }: { title: string; resourceIds: string[]; location: string | null }
+  ) {
+    if (!changed.includes("resourceIds") && !changed.includes("location")) {
+      return null
+    }
+    const room = (roomId && (await readRooms([roomId]))[roomId]) || null
+    return room
+      ? { room, subject: `New room: ${title}`, how: room.location.directions || null }
+      : { room, subject: `New place: ${title}`, how: location ?? "We’ll tell you where soon." }
+  }
   const titleOf = ({ events }: { events: readonly { title: string }[] }) => events[0]?.title ?? "Your booking"
 
   return defineFeature({
@@ -141,7 +154,7 @@ export function guestEmails(send: SendGuestEmail, readRooms: ReadRooms) {
               : "It starts soon, and no seat came free."
           ]
         })),
-        // A cancelled date is on again, or it's in another room. When its time changed too, the message about that says so.
+        // A cancelled date is on again, or it's in another place. When its time changed too, the message about that says so.
         "event.updated": async (event) => {
           const { event: back, people, changed } = event.data
           const isMoved = changed.includes("startTime") || changed.includes("endTime")
@@ -149,12 +162,11 @@ export function guestEmails(send: SendGuestEmail, readRooms: ReadRooms) {
             return
           }
           if (!changed.includes("status")) {
-            const [roomId] = back.resourceIds
-            const room = changed.includes("resourceIds") && roomId ? (await readRooms([roomId]))[roomId] : null
-            for (const person of room ? people.filter(isComing) : []) {
-              const timeZone = person.timeZone ?? back.timeZone
-              const lines = [describeRoomChange({ ...back, timeZone, room: room! }), room!.location.directions || null]
-              await tell(event, { ...person, orgId: back.orgId, person }, `New room: ${back.title}`, lines)
+            const place = await newPlaceOf(event.data, back)
+            for (const person of place ? people.filter(isComing) : []) {
+              const { room, subject, how } = place!
+              const lines = [describePlaceChange({ ...back, timeZone: person.timeZone ?? back.timeZone, room }), how]
+              await tell(event, { ...person, orgId: back.orgId, person }, subject, lines)
             }
             return
           }
@@ -168,14 +180,14 @@ export function guestEmails(send: SendGuestEmail, readRooms: ReadRooms) {
             await tell(event, { ...person, orgId: back.orgId, person }, `Back on: ${back.title}`, lines)
           }
         },
-        // Every date that's left is in another room, but for the ones that have their own.
+        // Every date that's left is in another place, but for the ones that have their own.
         "series.updated": async (event) => {
-          const { series, people, changed } = event.data
-          const [roomId] = series.resourceIds
-          const room = changed.includes("resourceIds") && roomId ? (await readRooms([roomId]))[roomId] : null
-          for (const person of room ? people.filter(isComing) : []) {
-            const lines = [describeRoomChangeForAll({ ...series, room: room! }), room!.location.directions || null]
-            await tell(event, { ...person, orgId: series.orgId, person }, `New room: ${series.title}`, lines)
+          const { series, people } = event.data
+          const place = await newPlaceOf(event.data, series)
+          for (const person of place ? people.filter(isComing) : []) {
+            const { room, subject, how } = place!
+            const lines = [describePlaceChangeForAll({ ...series, room }), how]
+            await tell(event, { ...person, orgId: series.orgId, person }, subject, lines)
           }
         },
         // One date of a class moved or was cancelled, for everyone on it.

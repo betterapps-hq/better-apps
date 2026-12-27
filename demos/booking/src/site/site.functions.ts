@@ -1,12 +1,13 @@
 // What booking pages read on the server, as whoever opens them. Their changes go through scheduling's hooks.
 import { notFound } from "@tanstack/react-router"
 import { createServerFn } from "@tanstack/react-start"
-import { omit, uniqBy } from "es-toolkit"
+import { omit } from "es-toolkit"
 import { z } from "zod"
 import { handoutsType } from "../files/handoutsType"
 import { roomIdsOf } from "../locations/describeRoom"
 import { api, app } from "../server/app.server"
 import { everyPage } from "../server/everyPage"
+import { nextDates } from "../server/nextDates"
 import { findOrganization } from "../server/organizations.server"
 import { orNotFound } from "../server/orNotFound"
 import { hasPlace } from "./hasPlace"
@@ -54,11 +55,9 @@ export const getOffers = createServerFn({ method: "GET" })
     }
     const shown = [...offers.eventTypes, ...offers.classes].filter(({ isLocationPublic }) => isLocationPublic)
     const byDate = offers.classes.filter(({ bookedAsWhole }) => !bookedAsWhole).map(({ id }) => id)
-    const [{ rooms }, { events }] = await Promise.all([
+    const [{ rooms }, dates] = await Promise.all([
       app.api.locations.findRooms({ roomIds: roomIdsOf(shown) }),
-      byDate.length
-        ? scheduling.listEvents({ orgId, seriesId: byDate.slice(0, 100), limit: 100 }, visitor)
-        : { events: [] }
+      nextDates(byDate, (seriesId) => scheduling.listEvents({ orgId, seriesId, limit: 100 }, visitor))
     ])
     return {
       name,
@@ -67,10 +66,7 @@ export const getOffers = createServerFn({ method: "GET" })
       addresses: Object.fromEntries(Object.values(rooms).map(({ location }) => [location.id, location.address])),
       /** The next date of each class that people sign up for by the date, by the class's id. */
       nextDates: Object.fromEntries(
-        uniqBy(events, ({ seriesId }) => seriesId).map(({ seriesId, startTime, capacity, seatsLeft }) => [
-          seriesId!,
-          { startTime, capacity, seatsLeft }
-        ])
+        dates.map(({ seriesId, startTime, capacity, seatsLeft }) => [seriesId!, { startTime, capacity, seatsLeft }])
       )
     }
   })

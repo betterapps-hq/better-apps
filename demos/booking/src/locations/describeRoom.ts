@@ -13,21 +13,24 @@ interface NamedRoom {
 /** A room with its address, such as "the Hall at The Annex, 4 Mill Lane, London N1 6BD". */
 export const describeRoom = (room: NamedRoom) => [roomAt(room), room.location.address].filter(Boolean).join(", ")
 
-interface RoomChange {
+interface PlaceChange {
   title: string
   startTime: string | Date
   /** Whoever reads it, reads the time as it is there. */
   timeZone: string
-  room: NamedRoom
+  /** `null` when it isn't in one of the rooms. */
+  room: NamedRoom | null
 }
 
-/** What people coming are told when a date gets another room. */
-export const describeRoomChange = ({ title, startTime, timeZone, room }: RoomChange) =>
-  `On ${formatLongDate(startTime, timeZone)}, ${title} is in ${describeRoom(room)}. Same time, ${formatTime(startTime, timeZone)}.`
+const newPlace = (room: NamedRoom | null) => (room ? `in ${describeRoom(room)}` : "somewhere new")
+
+/** What people coming are told when a date gets another place. */
+export const describePlaceChange = ({ title, startTime, timeZone, room }: PlaceChange) =>
+  `On ${formatLongDate(startTime, timeZone)}, ${title} is ${newPlace(room)}. Same time, ${formatTime(startTime, timeZone)}.`
 
 /** The same when every date that's left gets it. */
-export const describeRoomChangeForAll = ({ title, room }: Pick<RoomChange, "title" | "room">) =>
-  `From now on, ${title} is in ${describeRoom(room)}. The times stay the same.`
+export const describePlaceChangeForAll = ({ title, room }: Pick<PlaceChange, "title" | "room">) =>
+  `From now on, ${title} is ${newPlace(room)}. The times stay the same.`
 
 interface PlacedDate {
   startTime: string

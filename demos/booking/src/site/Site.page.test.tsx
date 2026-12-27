@@ -38,6 +38,17 @@ describe("what an organization offers", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe(`${home}/piano-lesson`))
   })
 
+  it("says what’s left in a class that starts after a hundred dates of another", async () => {
+    const studio = await openStudio()
+    await studio.addClass({ title: "Open practice", recurrence: "FREQ=DAILY;COUNT=120", capacity: 5 })
+    await studio.addClass({ title: "Summer choir", startTime: "2027-06-01T18:00" })
+    await openPage(studio, home, null)
+    expect((await items("Classes")).toSorted()).toEqual([
+      expect.stringMatching(/^Open practice.*5 seats left on Jan 12Sign up$/),
+      expect.stringMatching(/^Summer choir.*2 seats left on Jun 1Sign up$/)
+    ])
+  })
+
   it("says how many seats a whole class has left, and what to do when it’s full", async () => {
     const studio = await openStudio()
     const whole = { bookedAsWhole: true, capacity: 1 }

@@ -53,4 +53,33 @@ describe("emails about rooms", () => {
       ["robin@example.com", "From now on, Beginner guitar is in the Studio at Hollis Street. The times stay the same."]
     ])
   })
+
+  it("tell them where to go when it leaves the rooms", async () => {
+    const { studio, seriesId, dates } = await withClass()
+    const [address, link] = ["7 Wharf Road, London N1 7RW", "https://meet.example.com/guitar"]
+    const move = { seriesId, resourceIds: [] }
+    await studio.scheduling.updateSeries({ ...move, location: address }, studio.as("grace"))
+    await studio.scheduling.updateEvent({ eventId: dates[0]!, location: link }, studio.as("grace"))
+    const emails = (await studio.readEmails()).filter(({ to }) => to === "robin@example.com")
+    const subject = "New place: Beginner guitar"
+    expect(emails.map((email) => [email.subject, ...email.lines])).toEqual([
+      [subject, "From now on, Beginner guitar is somewhere new. The times stay the same.", address],
+      [subject, "On Tuesday, January 12, Beginner guitar is somewhere new. Same time, 6:00 PM.", link]
+    ])
+  })
+
+  it("say so when nobody knows yet where it will be, and tell them once it’s clear", async () => {
+    const { studio, seriesId } = await withClass()
+    await studio.scheduling.updateSeries({ seriesId, resourceIds: [] }, studio.as("grace"))
+    await studio.scheduling.updateSeries({ seriesId, location: "7 Wharf Road" }, studio.as("grace"))
+    const emails = (await studio.readEmails()).filter(({ to }) => to === "robin@example.com")
+    expect(emails.map(({ lines }) => lines[1])).toEqual(["We’ll tell you where soon.", "7 Wharf Road"])
+  })
+
+  it("aren’t sent for changes that leave it where it was", async () => {
+    const { studio, seriesId, dates } = await withClass()
+    await studio.scheduling.updateSeries({ seriesId, title: "Guitar for beginners" }, studio.as("grace"))
+    await studio.scheduling.updateEvent({ eventId: dates[0]!, capacity: 9 }, studio.as("grace"))
+    expect(await studio.readEmails()).toEqual([])
+  })
 })

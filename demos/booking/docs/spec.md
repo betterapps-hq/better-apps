@@ -79,8 +79,8 @@ have a name, a photo and how many people they fit, not counting whoever teaches.
 - A class can be in a room that fits its seats. Smaller ones are left out until the host asks to see them.
 - A new class shows on how many of its dates each room is free. Where the picked one isn't, the host puts those dates in
   another room, skips them or keeps the room anyway. The class itself goes by the room that most of its dates are in.
-- One date of a class, or one lesson, can move to another room without changing the others. Everyone coming gets an
-  email that says where it is.
+- One date of a class, or one lesson, can move to another room without changing the others.
+- Everyone coming gets an email when the place changes, whether that's another room, an address or a video link.
 
 The calendar shows a day of all rooms next to the week of all hosts. A location's page shows what its rooms have today,
 its hours and the days it's closed. Without any locations, none of this shows, and event types and classes only have a
@@ -157,7 +157,7 @@ on the booking page when the host says so, and otherwise once people have a seat
 | Host  | Asks to move a date  | It stays where it is. The guest can accept, pick another time or keep it.                        |
 | Host  | Cancels dates        | The guest gets an email with the host's reason, if there is one.                                 |
 | Host  | Confirms or declines | The guest gets an email.                                                                         |
-| Host  | Changes the room     | Everyone coming gets an email that says where it is. The time stays the same.                    |
+| Host  | Changes the place    | Everyone coming gets an email that says where it is. The time stays the same.                    |
 
 Guests also get an email when they book, sign up, join a waitlist, are offered a seat or miss it. A booking counts even
 if its email fails, which is only logged. Hosts don't get emails: they see changes in the calendar and in their

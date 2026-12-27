@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test"
 import type { RoomAddress } from "../server/locations"
-import { describePlaces, describeRoomChange } from "./describeRoom"
+import { describePlaces, describePlaceChange } from "./describeRoom"
 import { mapsAddress, streetOf } from "./mapsAddress"
 import { elsewhere, isPublicIn, placeOf, placeSettings } from "./roomChoice"
 import { roomAt, theRoom, TheRoom } from "./roomNames"
@@ -74,7 +74,7 @@ describe("where someone’s dates are", () => {
 
   it("is told with the time where the reader is", () => {
     expect(
-      describeRoomChange({
+      describePlaceChange({
         title: "Beginner guitar",
         startTime: "2027-01-12T18:00:00Z",
         timeZone: "America/New_York",

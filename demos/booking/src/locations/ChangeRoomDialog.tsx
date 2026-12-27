@@ -17,7 +17,7 @@ import { formatLongDate, formatTimes, inZone, midnightOf } from "../lib/dates"
 import { useEvents, type CalendarEvent } from "../lib/scheduling"
 import { count } from "../lib/words"
 import { timesAround } from "./aroundTime"
-import { describeRoomChange } from "./describeRoom"
+import { describePlaceChange } from "./describeRoom"
 import { NotFree } from "./NotFree"
 import { theRoom } from "./roomNames"
 import { RoomPicker } from "./RoomPicker"
@@ -112,7 +112,7 @@ export function ChangeRoomDialog({ event, coming, who, onClose }: ChangeRoomDial
             <MailIcon aria-hidden="true" />
             <div>
               <strong>We’ll email {who}</strong>
-              <p className="muted">“{describeRoomChange({ title, startTime, timeZone, room: picked.room })}”</p>
+              <p className="muted">“{describePlaceChange({ title, startTime, timeZone, room: picked.room })}”</p>
             </div>
           </div>
         )}
