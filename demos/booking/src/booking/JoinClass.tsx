@@ -7,16 +7,24 @@ import { hostNames } from "../lib/hosts"
 import { useEvent, useEvents, useSeries } from "../lib/scheduling"
 import { useAction } from "../lib/useAction"
 import { whyNotBook } from "../lib/whyNotBook"
+import { describeRoom } from "../locations/describeRoom"
 import { startGuestSession } from "../session/guestSession"
 import type { BookableClass } from "../site/site.functions"
 import { SiteTitle } from "../site/SiteTitle"
+import { useSitePlaces } from "../site/useSitePlaces"
 import { useGuestTimeZone } from "../timeZones/useGuestTimeZone"
 import { ClassDates, everyDate } from "./ClassDates"
 
 const route = getRouteApi("/book/$org/$slug")
 
+interface JoinClassProps {
+  series: BookableClass
+  /** Its room's, when everyone can know. */
+  address: string | null
+}
+
 /** Signs someone up for a class: for one of its dates, or for all of them. */
-export function JoinClass({ series: loaded }: { series: BookableClass }) {
+export function JoinClass({ series: loaded, address }: JoinClassProps) {
   const { id, orgId, title, description, location, bookedAsWhole, hosts, metadata, firstStartTime, lastStartTime } =
     loaded
   const { org } = route.useParams()
@@ -70,12 +78,16 @@ export function JoinClass({ series: loaded }: { series: BookableClass }) {
     return `${isWaiting ? "Join the waitlist" : "Sign up"}${day ?? ""}`
   }
 
+  const room = useSitePlaces().roomOf(loaded)
+  const where = room
+    ? `In ${describeRoom({ ...room, location: { ...room.location, address: address ?? "" } })}`
+    : location
   const isClosed = place.state === "ready" && !place.viewer.canBook && !place.viewer.canJoinWaitlist
   return (
     <>
       <SiteTitle
         title={title}
-        about={`${formatSpan(firstStartTime, lastStartTime, timeZone)}, with ${hostNames(hosts)}.${location ? ` ${location}.` : ""}`}
+        about={`${formatSpan(firstStartTime, lastStartTime, timeZone)}, with ${hostNames(hosts)}.${where ? ` ${where}.` : ""}`}
       />
       {description && <p>{description}</p>}
       <form.AppForm>

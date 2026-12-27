@@ -22,8 +22,8 @@ export const Route = createFileRoute("/book/$org/$slug")({
 function BookablePage() {
   const item = Route.useLoaderData()
   return item.kind === "class" ? (
-    <JoinClass key={item.series.id} series={item.series} />
+    <JoinClass key={item.series.id} series={item.series} address={item.address} />
   ) : (
-    <BookTime key={item.eventType.id} eventType={item.eventType} />
+    <BookTime key={item.eventType.id} eventType={item.eventType} address={item.address} />
   )
 }

@@ -7,7 +7,9 @@ import type { CalendarEvent, useEvents } from "../lib/scheduling"
 import { describeSeatsLeft } from "../lib/seats"
 import { useNow } from "../lib/useNow"
 import { whyNotBook } from "../lib/whyNotBook"
+import { roomAt } from "../locations/roomNames"
 import type { BookableClass } from "../site/site.functions"
+import { useSitePlaces } from "../site/useSitePlaces"
 import { GuestTimeZone } from "../timeZones/GuestTimeZone"
 import { useGuestTimeZone } from "../timeZones/useGuestTimeZone"
 import { DateChoice } from "./DateChoice"
@@ -16,7 +18,7 @@ import { DateChoice } from "./DateChoice"
 export const everyDate = "all"
 
 interface ClassDatesProps {
-  series: Pick<BookableClass, "bookedAsWhole" | "capacity" | "seatsLeft" | "waitlist">
+  series: Pick<BookableClass, "bookedAsWhole" | "capacity" | "seatsLeft" | "waitlist" | "resourceIds">
   dates: ReturnType<typeof useEvents>
   /** The id of the picked date, or `everyDate`. */
   picked: string | null
@@ -36,16 +38,22 @@ function aboutDate(event: CalendarEvent): string {
 
 /** A class's dates: to pick one or all of them, or only to see when people sign up for the whole class. */
 export function ClassDates({ series, dates, picked, onPick }: ClassDatesProps) {
-  const { bookedAsWhole, capacity, seatsLeft, waitlist } = series
+  const { bookedAsWhole, capacity, seatsLeft, waitlist, resourceIds } = series
+  const { roomOf } = useSitePlaces()
   const { events, state, hasMore, loadMore } = dates
   const { timeZone } = useGuestTimeZone()
   const now = useNow()
-  const describe = ({ startTime, endTime }: CalendarEvent) => (
-    <>
-      <strong>{formatDay(startTime, now, timeZone)}</strong>
-      <span className="muted">{formatTimes(startTime, endTime, timeZone)}</span>
-    </>
-  )
+  const describe = (event: CalendarEvent) => {
+    const { startTime, endTime } = event
+    const room = roomOf(event)
+    return (
+      <>
+        <strong>{formatDay(startTime, now, timeZone)}</strong>
+        <span className="muted">{formatTimes(startTime, endTime, timeZone)}</span>
+        {room && !resourceIds.includes(room.id) && <span className="date-room">In {roomAt(room)}</span>}
+      </>
+    )
+  }
 
   let list = (
     <ul className="lined">

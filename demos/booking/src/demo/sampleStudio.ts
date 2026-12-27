@@ -107,6 +107,7 @@ export const locations = [
 
 export type RoomName = (typeof locations)[number]["rooms"][number]["id"]
 
+/** The newest is first on its booking page, so the ones most people want are last. */
 export const eventTypes = [
   {
     id: "intro-call",
@@ -122,6 +123,18 @@ export const eventTypes = [
     canAddFiles: true
   },
   {
+    id: "recording-session",
+    title: "Recording session",
+    description: "Take home a finished track.",
+    durationMinutes: 120,
+    intervalMinutes: 30,
+    hosts: ["grace"],
+    room: "booth",
+    isLocationPublic: true,
+    minimumBookingNotice: 1440,
+    maxPerDay: 1
+  },
+  {
     id: "trial-lesson",
     title: "Trial lesson",
     description: "Try guitar or drums first.",
@@ -131,19 +144,6 @@ export const eventTypes = [
     isLocationPublic: true,
     minimumBookingNotice: 720,
     requiresConfirmation: true
-  },
-  {
-    id: "piano-lesson",
-    title: "Piano lesson",
-    description: "Once, or the same time each week.",
-    durationMinutes: 45,
-    intervalMinutes: 30,
-    hosts: ["ada"],
-    room: "piano-room",
-    isLocationPublic: true,
-    minimumBookingNotice: 720,
-    recurrence: "FREQ=WEEKLY",
-    maxOccurrences: 10
   },
   {
     id: "guitar-lesson",
@@ -159,16 +159,17 @@ export const eventTypes = [
     maxOccurrences: 10
   },
   {
-    id: "recording-session",
-    title: "Recording session",
-    description: "Take home a finished track.",
-    durationMinutes: 120,
+    id: "piano-lesson",
+    title: "Piano lesson",
+    description: "Once, or the same time each week.",
+    durationMinutes: 45,
     intervalMinutes: 30,
-    hosts: ["grace"],
-    room: "booth",
+    hosts: ["ada"],
+    room: "piano-room",
     isLocationPublic: true,
-    minimumBookingNotice: 1440,
-    maxPerDay: 1
+    minimumBookingNotice: 720,
+    recurrence: "FREQ=WEEKLY",
+    maxOccurrences: 10
   },
   {
     id: "parent-meeting",

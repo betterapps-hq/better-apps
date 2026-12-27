@@ -51,30 +51,6 @@
   color: var(--muted-foreground);
 }
 
-.offers {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
-  gap: 1rem;
-}
-
-.offers > li > * {
-  height: 100%;
-}
-
-.offers h3 {
-  font-size: var(--text-base);
-  line-height: 1.5rem;
-}
-
-.offer-details[data-slot] {
-  display: flex;
-  flex: 1;
-  flex-direction: row;
-  flex-wrap: wrap;
-  gap: 0.5rem 1rem;
-}
-
-.offers [data-slot="card-footer"] > *,
 .site-footer > * {
   width: 100%;
 }
@@ -150,6 +126,12 @@
   display: flex;
   flex-direction: column;
   gap: 0.625rem;
+}
+
+/* Under the room, past its icon. */
+.picker-address {
+  margin-block-start: -0.5rem;
+  padding-inline-start: 1.5rem;
 }
 
 .picker-date {
@@ -237,6 +219,11 @@
   color: var(--muted-foreground);
 }
 
+/* Where a date is, when that isn't where the others are. */
+.date-room {
+  color: var(--brand-soft-foreground);
+}
+
 /* A long list scrolls in its dialog, so the buttons stay in reach. */
 .move-dates {
   max-height: min(24rem, 50dvh);
@@ -269,27 +256,6 @@
 .notice .row {
   margin-block-start: 0.75rem;
   color: var(--foreground);
-}
-
-.my-dates {
-  position: relative;
-}
-
-/* On the table's heading, over the column of buttons. */
-.show-earlier[data-slot] {
-  position: absolute;
-  inset-block-start: 0.3125rem;
-  inset-inline-end: 0.3125rem;
-  z-index: 1;
-  height: 1.875rem;
-}
-
-/* Cards have no heading, so it's above them. */
-@container page (max-width: 47.99rem) {
-  .show-earlier[data-slot] {
-    position: static;
-    margin-block-end: 0.5rem;
-  }
 }
 
 @media (max-width: 47.99rem) {

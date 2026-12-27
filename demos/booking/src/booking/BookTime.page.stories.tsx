@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite"
 import { expect, screen, waitFor } from "storybook/test"
 import { api } from "../../.storybook/network"
 import { page, type PageArgs } from "../../.storybook/page"
-import { fillWeek } from "../../test/samples"
+import { fillStudio, fillWeek } from "../../test/samples"
 
 const meta = {
   title: "Pages/Book a time",
@@ -20,6 +20,15 @@ export default meta
 type Story = StoryObj<PageArgs>
 
 export const FreeTimes: Story = {}
+
+export const InOneOfTheRooms: Story = {
+  args: {
+    open: async (studio) => {
+      await fillStudio(studio)
+      return "/book/hollis-street/piano-lesson"
+    }
+  }
+}
 
 export const DetailsOfWhoBooks: Story = {
   args: {

@@ -79,6 +79,7 @@ export function openEmptyStudio() {
     secret: "a".repeat(32),
     records,
     readApi: async () => app.api,
+    readRooms: async (roomIds) => (await app.api.locations.findRooms({ roomIds })).rooms,
     freeSlug,
     sendEmail: async (email) => void emails.push(email)
   })

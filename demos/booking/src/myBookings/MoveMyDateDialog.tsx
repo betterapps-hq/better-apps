@@ -18,6 +18,8 @@ import { hostNames } from "../lib/hosts"
 import { useEvents, type BookingEvent, type useBooking } from "../lib/scheduling"
 import { describeSeatsLeft } from "../lib/seats"
 import { useEveryPage } from "../lib/useEveryPage"
+import { roomAt } from "../locations/roomNames"
+import { useSitePlaces } from "../site/useSitePlaces"
 import { TimePicker } from "../times/TimePicker"
 import { useTimes } from "../times/useTimes"
 
@@ -126,6 +128,7 @@ function MoveToDate(props: MoveProps) {
     })
   )
   const { events, state } = dates
+  const { roomOf } = useSitePlaces()
   const [pickedId, setPickedId] = useState<string | null>(null)
   const move = useMove(props)
   const others = events.filter(({ id, viewer }) => id !== event.id && viewer.canBook)
@@ -138,12 +141,17 @@ function MoveToDate(props: MoveProps) {
       {others.length ? (
         <RadioGroup value={pickedId} onValueChange={(next) => setPickedId(String(next))} aria-label="Dates">
           <ul className="lined move-dates">
-            {others.map(({ id, startTime, endTime, capacity, seatsLeft }) => (
-              <DateChoice key={id} value={id} about={describeSeatsLeft({ capacity, seatsLeft })}>
-                <strong>{formatShortDate(startTime, timeZone)}</strong>
-                <span className="muted">{formatTimes(startTime, endTime, timeZone)}</span>
-              </DateChoice>
-            ))}
+            {others.map((other) => {
+              const { id, startTime, endTime } = other
+              const room = roomOf(other)
+              return (
+                <DateChoice key={id} value={id} about={describeSeatsLeft(other)}>
+                  <strong>{formatShortDate(startTime, timeZone)}</strong>
+                  <span className="muted">{formatTimes(startTime, endTime, timeZone)}</span>
+                  {room && !event.resourceIds.includes(room.id) && <span className="date-room">In {roomAt(room)}</span>}
+                </DateChoice>
+              )
+            })}
           </ul>
         </RadioGroup>
       ) : (

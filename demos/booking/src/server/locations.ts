@@ -10,7 +10,7 @@ import {
   type BetterApp,
   type DatabaseAdapter
 } from "better-apps"
-import { chunk, groupBy } from "es-toolkit"
+import { chunk, groupBy, pick, uniq } from "es-toolkit"
 import { z } from "zod"
 // With their extensions, because generating the schema loads this file in Node without a bundler.
 import { weekdays } from "../lib/weekdays.ts"
@@ -53,6 +53,14 @@ export interface Location extends Pick<LocationRow, "id" | "name" | "address" | 
   /** In the order they were added. */
   rooms: Room[]
 }
+
+/** A room and where it is, for whoever comes to it. */
+export interface RoomAddress extends Pick<RoomRow, "id" | "name"> {
+  location: Pick<LocationRow, "id" | "name" | "address" | "directions">
+}
+
+/** Reads rooms by their ids, for what has them. The ones that are gone aren't in it. */
+export type ReadRooms = (roomIds: readonly string[]) => Promise<Record<string, RoomAddress>>
 
 /** The features this one asks. The app has them once it's made. */
 export type ReadApi = () => Promise<
@@ -254,6 +262,33 @@ export function locations(readApi: ReadApi) {
                 photo: roomPhotos.get(each.id) ?? null
               }))
             }))
+          }
+        }
+      }),
+      /** Where some rooms are. Only the app's own code asks, since it knows who can know. */
+      findRooms: defineAction({
+        input: z.object({ roomIds: z.array(roomId).readonly() }),
+        serverOnly: true,
+        handler: async ({ db, input: { roomIds } }): Promise<{ rooms: Record<string, RoomAddress> }> => {
+          if (!roomIds.length) {
+            return { rooms: {} }
+          }
+          const rooms = await db.findMany<RoomRow>({
+            model: "room",
+            where: [{ field: "id", operator: "in", value: [...roomIds] }]
+          })
+          const buildings = await db.findMany<LocationRow>({
+            model: "location",
+            where: [{ field: "id", operator: "in", value: uniq(rooms.map((each) => each.locationId)) }]
+          })
+          const byId = new Map(buildings.map((each) => [each.id, pick(each, ["id", "name", "address", "directions"])]))
+          return {
+            rooms: Object.fromEntries(
+              rooms.map(({ id, name: title, locationId: building }) => [
+                id,
+                { id, name: title, location: byId.get(building)! }
+              ])
+            )
           }
         }
       }),

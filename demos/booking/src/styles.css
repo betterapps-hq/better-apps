@@ -12,6 +12,8 @@
 @import "./styles/rooms.css";
 @import "./styles/calendar-rooms.css";
 @import "./styles/guest.css";
+@import "./styles/site-home.css";
+@import "./styles/my-booking.css";
 
 /*
  * `brand` fills buttons and marks, with `brand-foreground` on it. `brand-soft` tints selected and "on" states, with

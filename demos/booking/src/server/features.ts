@@ -17,7 +17,7 @@ import { locationType, photoLimits, roomType } from "../locations/photoTypes.ts"
 import { guestEmails, type SendGuestEmail } from "./guestEmails.ts"
 import { linkAddress } from "./linkAddress.ts"
 import { localDns, type ReadDomains } from "./localDns.ts"
-import { locations, type ReadApi } from "./locations.ts"
+import { locations, type ReadApi, type ReadRooms } from "./locations.ts"
 import { bookingScheduling, isManager, type FreeSlug } from "./schedulingRules.ts"
 
 /** What every organization's own data on a link is: where it's shared. */
@@ -51,13 +51,16 @@ export interface FeatureOptions {
   records: RecordRules
   /** The features that locations ask. */
   readApi: ReadApi
+  /** Where rooms are, for emails about what's in them. */
+  readRooms: ReadRooms
   freeSlug: FreeSlug
   sendEmail: SendGuestEmail
 }
 
 /** The app's features, and the hosts its short links open on. */
 export function createFeatures(options: FeatureOptions) {
-  const { url, zone, hostnames, readDomains, storage, secret, records, readApi, freeSlug, sendEmail } = options
+  const { url, zone, hostnames, readDomains, storage, secret, records, readApi, readRooms, freeSlug, sendEmail } =
+    options
   const local = "dns" in hostnames ? hostnames : null
   const links = linkAddress(url)
 
@@ -91,7 +94,7 @@ export function createFeatures(options: FeatureOptions) {
     features: [
       bookingScheduling(freeSlug),
       locations(readApi),
-      guestEmails(sendEmail),
+      guestEmails(sendEmail, readRooms),
       // Anyone can see a public class, and only its people get what the teacher hands out. So that's a record of its own.
       defineFeature({
         id: "handouts",

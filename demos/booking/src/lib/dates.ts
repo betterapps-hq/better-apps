@@ -3,7 +3,7 @@
 import { TZDate } from "@date-fns/tz"
 import { addDays, format, isSameDay, isSameMonth, parseISO, startOfWeek } from "date-fns"
 
-type Moment = Date | string
+export type Moment = Date | string
 
 /** A moment as a clock and calendar in a time zone show it. */
 export const inZone = (moment: Moment, timeZone: string) => new TZDate(new Date(moment), timeZone)
