@@ -54,7 +54,7 @@ export const EscapeClosesTheListFirst: Story = {
     await waitFor(() => expect(within(people).getAllByRole("button")).toHaveLength(4))
 
     await userEvent.keyboard("{Escape}")
-    expect(canvas.queryByRole("list", { name: "People to mention" })).toBeNull()
+    await waitFor(() => expect(canvas.queryByRole("list", { name: "People to mention" })).toBeNull())
     expect(args.onCancel).not.toHaveBeenCalled()
 
     await userEvent.keyboard("{Escape}")

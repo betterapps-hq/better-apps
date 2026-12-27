@@ -114,8 +114,8 @@ export const MakesWordsBold: Story = {
     await userEvent.click(bold)
 
     await waitFor(() => expect(text.querySelector("strong")).toHaveTextContent("sandwiches"))
-    expect(bold).toHaveAttribute("aria-pressed", "true")
-    expect(text).toHaveFocus()
+    await waitFor(() => expect(bold).toHaveAttribute("aria-pressed", "true"))
+    await waitFor(() => expect(text).toHaveFocus())
   }
 }
 
@@ -146,7 +146,7 @@ export const PicksABlock: Story = {
     await userEvent.keyboard("{Enter}")
 
     await waitFor(() => expect(text.querySelector("blockquote")).toBeVisible())
-    expect(canvas.queryByRole("listbox", { name: "Blocks" })).toBeNull()
+    await waitFor(() => expect(canvas.queryByRole("listbox", { name: "Blocks" })).toBeNull())
   }
 }
 

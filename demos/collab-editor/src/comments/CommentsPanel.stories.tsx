@@ -136,13 +136,13 @@ export const ReactsAndTakesItBack: Story = {
     await userEvent.click(await message.findByRole("button", { name: "Add a reaction" }))
     await userEvent.click(await screen.findByRole("button", { name: "Celebrate" }))
     const mine = await message.findByRole("button", { name: "Celebrate, 1 person" })
-    expect(mine).toHaveAttribute("aria-pressed", "true")
+    await waitFor(() => expect(mine).toHaveAttribute("aria-pressed", "true"))
     await waitFor(() => expect(mine).toHaveFocus())
 
     await userEvent.keyboard("{Enter}")
 
     await waitFor(() => expect(message.queryByRole("button", { name: "Celebrate, 1 person" })).toBeNull())
-    expect(message.getByRole("button", { name: "Add a reaction" })).toBeVisible()
+    expect(await message.findByRole("button", { name: "Add a reaction" })).toBeVisible()
   }
 }
 

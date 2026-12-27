@@ -43,6 +43,14 @@ const meta = {
 
 export default meta
 type Story = StoryObj<typeof meta>
+type Play = Parameters<NonNullable<Story["play"]>>[0]
+
+/** The page, once its words are selected. It takes the focus a moment after it's there. */
+async function pageWithSelection({ canvas }: Pick<Play, "canvas">) {
+  const text = await canvas.findByRole("textbox", { name: "Page" })
+  await waitFor(() => expect(text).toHaveFocus())
+  return text
+}
 
 export const ForSomeoneWhoWrites: Story = {}
 
@@ -50,7 +58,7 @@ export const ForSomeoneWhoOnlyComments: Story = {
   args: { canWrite: false },
   play: async ({ args, canvas, userEvent }) => {
     const format = within(await canvas.findByRole("toolbar", { name: "Format" }))
-    expect(format.getAllByRole("button")).toHaveLength(1)
+    await waitFor(() => expect(format.getAllByRole("button")).toHaveLength(1))
 
     await userEvent.click(await format.findByRole("button", { name: "Comment" }))
 
@@ -60,15 +68,16 @@ export const ForSomeoneWhoOnlyComments: Story = {
 
 export const MovesWithTheArrowKeys: Story = {
   play: async ({ canvas, userEvent }) => {
+    const text = await pageWithSelection({ canvas })
     const format = within(await canvas.findByRole("toolbar", { name: "Format" }))
-    const bold = format.getByRole("button", { name: "Bold" })
+    const bold = await format.findByRole("button", { name: "Bold" })
     bold.focus()
 
     await userEvent.keyboard("{ArrowRight}")
-    expect(format.getByRole("button", { name: "Italic" })).toHaveFocus()
+    const italic = await format.findByRole("button", { name: "Italic" })
+    await waitFor(() => expect(italic).toHaveFocus())
     await userEvent.keyboard("{ArrowLeft} ")
 
-    const text = await canvas.findByRole("textbox", { name: "Page" })
     await waitFor(() => expect(text.querySelector("strong")).toHaveTextContent("sandwiches"))
     await waitFor(() => expect(text).toHaveFocus())
   }
@@ -76,7 +85,7 @@ export const MovesWithTheArrowKeys: Story = {
 
 export const LinksWordsToAnEmailAddress: Story = {
   play: async ({ canvas, userEvent }) => {
-    const text = await canvas.findByRole("textbox", { name: "Page" })
+    const text = await pageWithSelection({ canvas })
     await userEvent.click(await canvas.findByRole("button", { name: "Link" }))
     const field = await canvas.findByRole("textbox", { name: "Link address" })
     await waitFor(() => expect(field).toHaveFocus())
@@ -96,7 +105,7 @@ export const LinksWordsToAnEmailAddress: Story = {
 
 export const MakesAHeading: Story = {
   play: async ({ canvas, userEvent }) => {
-    const text = await canvas.findByRole("textbox", { name: "Page" })
+    const text = await pageWithSelection({ canvas })
     await userEvent.click(await canvas.findByRole("button", { name: /Text/ }))
 
     await userEvent.click(await screen.findByRole("menuitemradio", { name: "Heading" }))

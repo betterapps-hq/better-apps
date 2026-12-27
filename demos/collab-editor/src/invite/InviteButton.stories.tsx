@@ -87,7 +87,7 @@ export const EmailsTheLinkAgainAfterALostConnection: Story = {
     await context.userEvent.click(await dialog.findByRole("button", { name: "Send link" }))
 
     expect(await screen.findByText("Link sent to mary@example.com")).toBeVisible()
-    expect(field).toHaveValue("")
+    await waitFor(() => expect(field).toHaveValue(""))
     expect(emails.messages.map(({ to }) => to)).toEqual([[{ email: "mary@example.com" }]])
   }
 }
@@ -100,7 +100,7 @@ export const KeepsTheLinkWhenAChangeFails: Story = {
     api.patch("*/api/apps/short-links/:linkId", { status: 503 })
     await context.userEvent.click(guests)
     expect(await screen.findByText("The link didn’t change. Check your connection and try again.")).toBeVisible()
-    expect(guests).toBeChecked()
+    await waitFor(() => expect(guests).toBeChecked())
 
     api.reset()
     await context.userEvent.click(guests)
