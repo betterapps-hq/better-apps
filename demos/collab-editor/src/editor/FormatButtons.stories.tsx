@@ -52,7 +52,7 @@ export const ForSomeoneWhoOnlyComments: Story = {
     const format = within(await canvas.findByRole("toolbar", { name: "Format" }))
     expect(format.getAllByRole("button")).toHaveLength(1)
 
-    await userEvent.click(format.getByRole("button", { name: "Comment" }))
+    await userEvent.click(await format.findByRole("button", { name: "Comment" }))
 
     expect(args.onComment).toHaveBeenCalledOnce()
   }
@@ -77,14 +77,14 @@ export const MovesWithTheArrowKeys: Story = {
 export const LinksWordsToAnEmailAddress: Story = {
   play: async ({ canvas, userEvent }) => {
     const text = await canvas.findByRole("textbox", { name: "Page" })
-    await userEvent.click(canvas.getByRole("button", { name: "Link" }))
+    await userEvent.click(await canvas.findByRole("button", { name: "Link" }))
     const field = await canvas.findByRole("textbox", { name: "Link address" })
     await waitFor(() => expect(field).toHaveFocus())
     await userEvent.keyboard("{Escape}")
     await waitFor(() => expect(text).toHaveFocus())
     expect(within(text).queryByRole("link")).toBeNull()
 
-    await userEvent.click(canvas.getByRole("button", { name: "Link" }))
+    await userEvent.click(await canvas.findByRole("button", { name: "Link" }))
     await userEvent.type(await canvas.findByRole("textbox", { name: "Link address" }), "ada@example.com{Enter}")
 
     expect(await within(text).findByRole("link", { name: "sandwiches" })).toHaveAttribute(
@@ -97,7 +97,7 @@ export const LinksWordsToAnEmailAddress: Story = {
 export const MakesAHeading: Story = {
   play: async ({ canvas, userEvent }) => {
     const text = await canvas.findByRole("textbox", { name: "Page" })
-    await userEvent.click(canvas.getByRole("button", { name: /Text/ }))
+    await userEvent.click(await canvas.findByRole("button", { name: /Text/ }))
 
     await userEvent.click(await screen.findByRole("menuitemradio", { name: "Heading" }))
 

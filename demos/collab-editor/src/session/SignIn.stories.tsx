@@ -13,12 +13,12 @@ export const Visitor: Story = {}
 export const TriesAnotherPassword: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.type(await canvas.findByLabelText("Email"), "ada@example.com")
-    await userEvent.type(canvas.getByLabelText("Password"), "not this one{Enter}")
+    await userEvent.type(await canvas.findByLabelText("Password"), "not this one{Enter}")
     expect(await canvas.findByRole("alert")).toHaveTextContent("Invalid email or password")
     expect(canvas.getByLabelText("Email")).toHaveValue("ada@example.com")
 
-    await userEvent.clear(canvas.getByLabelText("Password"))
-    await userEvent.type(canvas.getByLabelText("Password"), `${password}{Enter}`)
+    await userEvent.clear(await canvas.findByLabelText("Password"))
+    await userEvent.type(await canvas.findByLabelText("Password"), `${password}{Enter}`)
 
     expect(await canvas.findByRole("heading", { name: "Open day" })).toBeVisible()
   }

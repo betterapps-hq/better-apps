@@ -63,13 +63,11 @@ export const OthersWriting: Story = {
     }
   },
   play: async () => {
-    await waitFor(
-      () =>
-        expect([...document.querySelectorAll(".caret-name")].map((name) => name.textContent).toSorted()).toEqual([
-          "Dorothy",
-          "Grace"
-        ]),
-      { timeout: 5000 }
+    await waitFor(() =>
+      expect([...document.querySelectorAll(".caret-name")].map((name) => name.textContent).toSorted()).toEqual([
+        "Dorothy",
+        "Grace"
+      ])
     )
   }
 }
@@ -121,6 +119,20 @@ export const MakesWordsBold: Story = {
   }
 }
 
+export const TurnsALineIntoAHeading: Story = {
+  play: async ({ canvas, userEvent }) => {
+    const text = await canvas.findByRole("textbox", { name: "Page" })
+    text.focus()
+    select("sandwiches")
+
+    await userEvent.click(await canvas.findByRole("button", { name: "Block: Text" }))
+    await userEvent.click(await screen.findByRole("menuitemradio", { name: "Heading" }))
+
+    expect(await within(text).findByRole("heading", { name: /^Noon: sandwiches/ })).toBeVisible()
+    await waitFor(() => expect(text).toHaveFocus())
+  }
+}
+
 export const PicksABlock: Story = {
   play: async ({ canvas, userEvent }) => {
     const text = await canvas.findByRole("textbox", { name: "Page" })
@@ -149,7 +161,7 @@ export const CommentsOnWords: Story = {
     await waitFor(() => expect(field).toHaveFocus())
 
     await userEvent.keyboard("Cheese or ham?")
-    await userEvent.click(within(draft).getByRole("button", { name: "Comment" }))
+    await userEvent.click(await within(draft).findByRole("button", { name: "Comment" }))
 
     const thread = await canvas.findByRole("article", { name: "Thread about “sandwiches”" })
     await waitFor(() => expect(within(thread).getByText("Cheese or ham?")).toBeVisible())
@@ -166,12 +178,12 @@ export const KeepsWritingWithoutAConnection: Story = {
     text.focus()
     goToEndOf("Noon")
     await userEvent.keyboard(" Or not.")
-    expect(await canvas.findByText("Reconnecting…", {}, { timeout: 10_000 })).toBeVisible()
+    expect(await canvas.findByText("Reconnecting…")).toBeVisible()
     expect(text).toHaveTextContent("if Ada remembers. Or not.")
 
     network.putTheCableBack()
 
-    await waitFor(() => expect(canvas.getByText("Saved")).toBeVisible(), { timeout: 15_000 })
+    await waitFor(() => expect(canvas.getByText("Saved")).toBeVisible())
   }
 }
 
@@ -189,7 +201,7 @@ export const DeletesThePage: Story = {
     expect(canvas.getByRole("textbox", { name: "Page" })).toBeVisible()
 
     const dialog = await askToDelete()
-    await userEvent.click(within(dialog).getByRole("button", { name: "Delete page" }))
+    await userEvent.click(await within(dialog).findByRole("button", { name: "Delete page" }))
 
     expect(await canvas.findByText("No pages yet")).toBeVisible()
     expect(await screen.findByText("Page deleted")).toBeVisible()

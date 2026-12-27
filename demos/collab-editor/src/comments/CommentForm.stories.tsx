@@ -35,7 +35,7 @@ export const ChangingAComment: Story = {
 
 export const PostsWithTheKeyboard: Story = {
   play: async ({ args, canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("textbox", { name: "New comment" }))
+    await userEvent.click(await canvas.findByRole("textbox", { name: "New comment" }))
     await userEvent.keyboard("Two lines,{Enter}one comment.")
     expect(args.post).not.toHaveBeenCalled()
 
@@ -48,7 +48,7 @@ export const PostsWithTheKeyboard: Story = {
 
 export const EscapeClosesTheListFirst: Story = {
   play: async ({ args, canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("textbox", { name: "New comment" }))
+    await userEvent.click(await canvas.findByRole("textbox", { name: "New comment" }))
     await userEvent.keyboard("@")
     const people = await canvas.findByRole("list", { name: "People to mention" })
     await waitFor(() => expect(within(people).getAllByRole("button")).toHaveLength(4))
@@ -86,7 +86,7 @@ export const FileTooLarge: Story = {
     await userEvent.upload(picker(canvasElement), note("everything.txt", 10 * 1024 * 1024 + 1))
     expect(await canvas.findByRole("alert")).toHaveTextContent("It’s too large. Files can be up to 10 MB.")
 
-    await userEvent.click(canvas.getByRole("button", { name: "Remove everything.txt" }))
+    await userEvent.click(await canvas.findByRole("button", { name: "Remove everything.txt" }))
 
     await waitFor(() => expect(canvas.queryByRole("alert")).toBeNull())
   }

@@ -8,6 +8,7 @@ import { corner, letter } from "../../test/layout"
 import { addPage } from "../../test/openDay"
 import { openPage, press, wait, wordsIn } from "../../test/page"
 import { setUpOpenDay } from "../../test/setUpOpenDay"
+import { user } from "../../test/user"
 import { isWriting } from "../people/person"
 
 const day = setUpOpenDay()
@@ -174,7 +175,7 @@ describe("the mouse of someone else", () => {
     // Grace points at what Ada points at.
     const noon = screen.getByText(/^Noon/)
     const place = { clientX: 250, clientY: corner.top + 3 * letter.height + 10 }
-    fireEvent.pointerMove(noon, { ...place, pointerType: "mouse" })
+    await user.pointer({ target: noon, coords: place })
     await waitFor(() => expect(grace.page.cursors.getSnapshot()).toHaveLength(1))
     const [{ place: over } = { place: null }] = grace.page.cursors.getSnapshot()
     await act(async () => grace.page.shareCursor(() => over))

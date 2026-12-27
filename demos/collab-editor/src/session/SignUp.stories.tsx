@@ -18,12 +18,12 @@ export const GuestInASpace: Story = { args: { who: "dorothy" } }
 export const TriesAnotherEmail: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.type(await canvas.findByLabelText("Your name"), "Mary Jackson")
-    await userEvent.type(canvas.getByLabelText("Email"), "ada@example.com")
-    await userEvent.type(canvas.getByLabelText("Password"), "a long password{Enter}")
+    await userEvent.type(await canvas.findByLabelText("Email"), "ada@example.com")
+    await userEvent.type(await canvas.findByLabelText("Password"), "a long password{Enter}")
     expect(await canvas.findByRole("alert")).toHaveTextContent("User already exists")
 
-    await userEvent.clear(canvas.getByLabelText("Email"))
-    await userEvent.type(canvas.getByLabelText("Email"), "mary@example.com{Enter}")
+    await userEvent.clear(await canvas.findByLabelText("Email"))
+    await userEvent.type(await canvas.findByLabelText("Email"), "mary@example.com{Enter}")
 
     // An account starts without a space, so the next thing to do is starting one.
     expect(await canvas.findByRole("heading", { name: "Start a space" })).toBeVisible()

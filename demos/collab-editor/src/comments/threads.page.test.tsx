@@ -1,14 +1,15 @@
 // Comments on a page's words: starting a thread, following the words, replying, resolving and reactions.
 import { mentionToken } from "@better-apps/mentions"
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
+import { act, screen, waitFor, within } from "@testing-library/react"
 import { describe, expect, it, vi } from "vite-plus/test"
 import { clientOf, commentOn, replyIn } from "../../test/client"
 import { hour, now, second } from "../../test/clock"
-import { editorOf, goAfter, pageText, pressKey, select, type } from "../../test/editing"
+import { goAfter, goToEnd, pageText, pressKey, select, type } from "../../test/editing"
 import { openElsewhere } from "../../test/elsewhere"
 import { addPage } from "../../test/openDay"
 import { click, findItem, openPage, press, resizeTo, wait, wordsIn } from "../../test/page"
 import { setUpOpenDay } from "../../test/setUpOpenDay"
+import { user } from "../../test/user"
 import { network } from "../../test/workers/sockets"
 import { removePerson, setRole } from "../spaces/spaces.functions"
 import { pageSubject } from "../subjects"
@@ -47,7 +48,7 @@ async function said(quote: string) {
 /** Writes in a comment's field. */
 const write = async (label: string, words: string) => {
   const field = await screen.findByRole("textbox", { name: label })
-  act(() => void editorOf(field).commands.focus("end"))
+  await goToEnd(field)
   await type(field, words)
   return field
 }
@@ -67,7 +68,7 @@ describe("a comment on words", () => {
     expect(form.querySelector("blockquote")?.textContent).toBe("sandwiches")
     expect(marked()).toEqual(["*sandwiches*"])
     await write("New comment", "Cheese or ham?")
-    click(within(form).getByRole("button", { name: "Comment" }))
+    await click(within(form).getByRole("button", { name: "Comment" }))
 
     expect(await said("sandwiches")).toEqual(["Ada11:00 AMCheese or ham?"])
     expect(screen.queryByRole("region", { name: "New comment" })).toBeNull()
@@ -86,9 +87,9 @@ describe("a comment on words", () => {
     expect(within(form).getByRole("button", { name: "Comment" }).getAttribute("aria-disabled")).toBe("true")
 
     const field = await write("New comment", "  ")
-    pressKey(field, "Enter", { ctrlKey: true })
+    await pressKey(field, "Control+Enter")
     expect(screen.getByRole("region", { name: "New comment" })).toBeDefined()
-    pressKey(field, "Escape")
+    await pressKey(field, "Escape")
 
     expect(screen.queryByRole("region", { name: "New comment" })).toBeNull()
     expect(marked()).toEqual([])
@@ -106,12 +107,12 @@ describe("a comment on words", () => {
     const field = await write("New comment", "Cheese or ham?")
     network.pullTheCable()
 
-    pressKey(field, "Enter", { ctrlKey: true })
+    await pressKey(field, "Control+Enter")
 
     expect((await screen.findByRole("alert")).textContent).toBe(unreachable)
     expect(field.textContent).toBe("Cheese or ham?")
     network.putTheCableBack()
-    pressKey(field, "Enter", { ctrlKey: true })
+    await pressKey(field, "Control+Enter")
     expect(await said("sandwiches")).toHaveLength(1)
   })
 
@@ -123,7 +124,7 @@ describe("a comment on words", () => {
     await waitFor(() => expect(marked()).toEqual(["the machine", "sandwiches"]))
     await goAfter(text, "Two")
 
-    click(text.querySelector("[data-thread]") as Element)
+    await click(text.querySelector("[data-thread]") as Element)
 
     expect(await said("the machine")).toHaveLength(1)
     expect(document.activeElement).toBe(await card("the machine"))
@@ -139,8 +140,9 @@ describe("a comment on words", () => {
     const text = await open()
     await waitFor(() => expect(marked()).toEqual(["sandwiches"]))
 
+    await user.pointer({ target: text.querySelector("[data-thread]") as Element, keys: "[MouseLeft>]" })
     await select(text, "sand")
-    click(text.querySelector("[data-thread]") as Element)
+    await user.pointer("[/MouseLeft]")
 
     expect(screen.queryByRole("complementary", { name: "Comments" })).toBeNull()
   })
@@ -267,11 +269,13 @@ describe("a thread", () => {
 
   it("puts a reply back when it isn't posted, above what was written since", async () => {
     await openThread()
-    network.pullTheCable()
+    const { promise: lost, reject: lose } = Promise.withResolvers<Response>()
     const field = await write("Reply", "Both, please.")
-    pressKey(field, "Enter", { metaKey: true })
+    vi.spyOn(day.ada, "fetch").mockReturnValue(lost)
+    await pressKey(field, "Meta+Enter")
     expect(field.textContent).toBe("")
     await type(field, "Or neither.")
+    lose(new TypeError("Failed to fetch"))
 
     expect((await screen.findByRole("alert")).textContent).toBe(unreachable)
 
@@ -288,7 +292,7 @@ describe("a thread", () => {
     expect(await screen.findByRole("tab", { name: "Open 0" })).toBeDefined()
     expect(within(await panel()).getByText(/^No open comments/)).toBeDefined()
     await waitFor(() => expect(grace.others("page")).toMatchObject([{ metadata: { said: 1 } }]))
-    click(await screen.findByRole("tab", { name: "Resolved 1" }))
+    await click(await screen.findByRole("tab", { name: "Resolved 1" }))
     await screen.findByRole("button", { name: "Open the thread about “sandwiches”" })
     expect(marked()).toEqual([])
     await press("Open the thread about “sandwiches”")
@@ -390,8 +394,8 @@ describe("someone's own comment", () => {
 
   it("can be changed, and says it was", async () => {
     const { own } = await openOwn()
-    click(await within(own).findByRole("button", { name: "More" }))
-    click(await findItem("Edit"))
+    await click(await within(own).findByRole("button", { name: "More" }))
+    await click(await findItem("Edit"))
     const field = await write("Edit comment", " And cheese.")
     // The menu is gone while it's being changed.
     expect(within(own).queryByRole("button", { name: "More" })).toBeNull()
@@ -408,8 +412,8 @@ describe("someone's own comment", () => {
 
   it("stays as it was after Cancel", async () => {
     const { own } = await openOwn()
-    click(await within(own).findByRole("button", { name: "More" }))
-    click(await findItem("Edit"))
+    await click(await within(own).findByRole("button", { name: "More" }))
+    await click(await findItem("Edit"))
     await write("Edit comment", " And cheese.")
 
     await press("Cancel")
@@ -420,8 +424,8 @@ describe("someone's own comment", () => {
   it("can be deleted, after asking, and leaves its place in the thread", async () => {
     const { own, thread } = await openOwn()
     await replyIn(day.grace, thread.id, "Ham it is.")
-    click(await within(own).findByRole("button", { name: "More" }))
-    click(await findItem("Delete"))
+    await click(await within(own).findByRole("button", { name: "More" }))
+    await click(await findItem("Delete"))
     const question = await screen.findByRole("alertdialog", { name: "Delete this comment?" })
     expect(within(question).getByText("Its files and reactions go with it. You can’t undo this.")).toBeDefined()
 
@@ -432,8 +436,8 @@ describe("someone's own comment", () => {
 
   it("isn't deleted without a connection, which an alert says", async () => {
     const { own } = await openOwn()
-    click(await within(own).findByRole("button", { name: "More" }))
-    click(await findItem("Delete"))
+    await click(await within(own).findByRole("button", { name: "More" }))
+    await click(await findItem("Delete"))
     await screen.findByRole("alertdialog")
     network.pullTheCable()
 
@@ -456,7 +460,7 @@ describe("whoever started the space", () => {
     await addPage({ id: pageId })
     const { thread } = await commentOn(day.grace, pageId, "sandwiches", "Cheese or ham?")
     await open(day.ada, `?thread=${thread.id}`)
-    click(await within(await card("sandwiches")).findByRole("button", { name: "More" }))
+    await click(await within(await card("sandwiches")).findByRole("button", { name: "More" }))
 
     expect(await findItem("Delete")).toBeDefined()
     expect(screen.queryByRole("menuitem", { name: "Edit" })).toBeNull()
@@ -479,7 +483,7 @@ describe("someone who can only look", () => {
     expect(screen.queryByRole("button", { name: "Resolve" })).toBeNull()
     expect(screen.queryByRole("button", { name: "Add a reaction" })).toBeNull()
     const thumbs = await screen.findByRole("button", { name: "Thumbs up, 1 person" })
-    click(thumbs)
+    await click(thumbs)
     expect(thumbs.getAttribute("aria-disabled")).toBe("true")
     expect(thumbs.getAttribute("aria-pressed")).toBe("false")
   })
@@ -519,7 +523,7 @@ describe("a reaction", () => {
         .getAllByRole("button")
         .map((button) => button.getAttribute("aria-label"))
     ).toEqual(["Thumbs up", "Heart", "Celebrate", "Big smile", "Looking"])
-    click(within(picker).getByRole("button", { name: "Heart" }))
+    await click(within(picker).getByRole("button", { name: "Heart" }))
 
     const own = await screen.findByRole("button", { name: "Heart, 1 person" })
     expect(own.getAttribute("aria-pressed")).toBe("true")
@@ -527,10 +531,10 @@ describe("a reaction", () => {
     expect(screen.queryByRole("button", { name: "Add a reaction" })).toBeNull()
     const other = screen.getByRole("button", { name: "Celebrate, 1 person" })
     expect(other.getAttribute("aria-disabled")).toBe("true")
-    click(other)
+    await click(other)
     expect(other.getAttribute("aria-pressed")).toBe("false")
 
-    click(own)
+    await click(own)
     expect(await screen.findByRole("button", { name: "Add a reaction" })).toBeDefined()
     expect(screen.queryByRole("button", { name: "Heart, 1 person" })).toBeNull()
   })
@@ -538,7 +542,7 @@ describe("a reaction", () => {
   it("is added to the same one of someone else", async () => {
     const on = await openWithComment()
 
-    click(await screen.findByRole("button", { name: "Celebrate, 1 person" }))
+    await click(await screen.findByRole("button", { name: "Celebrate, 1 person" }))
 
     expect(await screen.findByRole("button", { name: "Celebrate, 2 people" })).toBeDefined()
     await waitFor(async () =>
@@ -550,9 +554,7 @@ describe("a reaction", () => {
     await openWithComment()
     const party = await screen.findByRole("button", { name: "Celebrate, 1 person" })
 
-    act(() => party.focus())
-    fireEvent.pointerEnter(party, { pointerType: "mouse" })
-    fireEvent.mouseMove(party)
+    await user.hover(party)
     await wait(second)
 
     expect(await screen.findByText("Alan")).toBeDefined()
@@ -563,9 +565,7 @@ describe("a reaction", () => {
     const party = await screen.findByRole("button", { name: "Celebrate, 1 person" })
     network.pullTheCable()
 
-    act(() => party.focus())
-    fireEvent.pointerEnter(party, { pointerType: "mouse" })
-    fireEvent.mouseMove(party)
+    await user.hover(party)
     await wait(second)
 
     expect(await screen.findByText("Couldn’t load who it’s from")).toBeDefined()
@@ -575,7 +575,7 @@ describe("a reaction", () => {
     await openWithComment()
     network.pullTheCable()
 
-    click(await screen.findByRole("button", { name: "Celebrate, 1 person" }))
+    await click(await screen.findByRole("button", { name: "Celebrate, 1 person" }))
 
     expect(await within(screen.getByRole("group", { name: "Reactions" })).findByRole("alert")).toBeDefined()
     expect(screen.getByRole("button", { name: "Celebrate, 1 person" })).toBeDefined()
@@ -599,7 +599,7 @@ describe("the comments of a page", () => {
     failFor("/api/apps/comments")
     await open()
 
-    click(await screen.findByRole("button", { name: /^Comments/ }))
+    await click(await screen.findByRole("button", { name: /^Comments/ }))
 
     expect(
       await screen.findByText("The comments didn’t load. Check your connection and open them again.")
@@ -660,7 +660,7 @@ describe("the comments of a page", () => {
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Comments" })).toBeNull())
 
     await press("Comments, 1 open")
-    pressKey(await screen.findByRole("dialog", { name: "Comments" }), "Escape")
+    await pressKey(await screen.findByRole("dialog", { name: "Comments" }), "Escape")
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Comments" })).toBeNull())
   })
 })

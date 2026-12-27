@@ -73,7 +73,7 @@ export const FindsAPageByItsWords: Story = {
     await canvas.findByRole("region", { name: "More pages" })
     await userEvent.keyboard("{Control>}k{/Control}")
     const search = await screen.findByRole("dialog", { name: "Search" })
-    await userEvent.type(within(search).getByRole("combobox"), "sandwiches")
+    await userEvent.type(await within(search).findByRole("combobox"), "sandwiches")
     await waitFor(() => expect(within(search).getAllByRole("option")).toHaveLength(2))
 
     await userEvent.keyboard("{ArrowDown}{Enter}")
@@ -89,7 +89,7 @@ export const FindsNothing: Story = {
     const button = (await canvas.findAllByRole("button", { name: "Search" }))[0]!
     await userEvent.click(button)
     const search = await screen.findByRole("dialog", { name: "Search" })
-    await userEvent.type(within(search).getByRole("combobox"), "fireworks")
+    await userEvent.type(await within(search).findByRole("combobox"), "fireworks")
     expect(await within(search).findByText("No page has “fireworks” in it.")).toBeVisible()
 
     await userEvent.keyboard("{Escape}")

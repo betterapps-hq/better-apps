@@ -160,6 +160,17 @@ export function installLayout(): void {
       return boxesOfElement(this)[0] ?? nothing()
     }
   })
+  const { get, set } = Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop") as Required<PropertyDescriptor>
+  Object.defineProperty(Element.prototype, "scrollTop", {
+    configurable: true,
+    get,
+    // Everything fits in its frame, so only the window scrolls.
+    set(this: Element, top: number) {
+      if (this === document.documentElement) {
+        set.call(this, top)
+      }
+    }
+  })
   Object.defineProperty(HTMLElement.prototype, "offsetHeight", {
     configurable: true,
     get(this: HTMLElement) {

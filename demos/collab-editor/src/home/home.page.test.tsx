@@ -6,9 +6,10 @@ import { commentOn } from "../../test/client"
 import { day as oneDay, hour, minute, now, pass } from "../../test/clock"
 import { openElsewhere } from "../../test/elsewhere"
 import { addPage } from "../../test/openDay"
-import { click, main, openPage, press, wordsIn } from "../../test/page"
+import { main, openPage, press, wordsIn } from "../../test/page"
 import { setUpOpenDay } from "../../test/setUpOpenDay"
 import { finishWork } from "../../test/site"
+import { user } from "../../test/user"
 import { createPage } from "../pages/pages.functions"
 import { removePerson } from "../spaces/spaces.functions"
 
@@ -42,8 +43,7 @@ describe("a space without pages", () => {
     const { path } = await openPage("/", day.grace)
     const button = await main().findByRole("button", { name: "New page" })
 
-    click(button)
-    click(button)
+    await user.dblClick(button)
     await waitFor(() => expect(path()).toMatch(/^\/pages\//))
     await openPage("/", day.grace)
 

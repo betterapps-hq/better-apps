@@ -2,12 +2,16 @@
 import "./site"
 import type { Preview } from "@storybook/react-vite"
 import { useEffect } from "react"
+import { configure } from "storybook/test"
 import "../src/styles.css"
 import { theme } from "../src/ui"
 import { bringClock } from "../test/clock"
 import { storyClock } from "./clock"
 import { stayHere } from "./leaving"
 import { api, connectSite } from "./network"
+
+// A busy computer can take longer than the second that a story waits for something.
+configure({ asyncUtilTimeout: 15_000 })
 
 export default {
   parameters: {

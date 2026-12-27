@@ -35,7 +35,7 @@ export const PeopleWritingInThere: Story = {
     }
   },
   play: async ({ canvas }) => {
-    await waitFor(() => expect(canvas.getByText("Grace is writing")).toBeVisible(), { timeout: 5000 })
+    await waitFor(() => expect(canvas.getByText("Grace is writing")).toBeVisible())
   }
 }
 
@@ -63,7 +63,7 @@ export const JoinsAsAGuest: Story = {
     expect(name).toHaveValue("Mary Jackson")
 
     network.putTheCableBack()
-    await userEvent.click(canvas.getByRole("button", { name: "Join as a guest" }))
+    await userEvent.click(await canvas.findByRole("button", { name: "Join as a guest" }))
 
     expect(await canvas.findByRole("heading", { name: "Open day" })).toBeVisible()
     expect(canvas.getByRole("button", { name: /^Account: Mary Jackson/ })).toBeVisible()

@@ -57,7 +57,7 @@ describe("two people in a page", () => {
     const { text, grace } = await openTogether()
 
     await select(text, "Welcome. ")
-    pressKey(text, "Backspace")
+    await pressKey(text, "Backspace")
     grace.erase("big red ")
 
     await waitFor(() => expect(text.textContent).toContain("Please don’t touch the switch."))
@@ -73,7 +73,7 @@ describe("two people in a page", () => {
     grace.write(", please")
     await waitFor(() => expect(text.textContent).toContain("switch, please."))
 
-    pressKey(text, "z", { ctrlKey: true, code: "KeyZ" })
+    await pressKey(text, "Control+z")
 
     await waitFor(() =>
       expect(grace.sees().words).toMatch(/^Welcome\. Please don’t touch the big red switch, please\./)
@@ -254,7 +254,7 @@ describe("a new page", () => {
     expect(document.title).toBe("Untitled page | Better Pages")
 
     await type(text, "Who brings what")
-    pressKey(text, "Enter")
+    await pressKey(text, "Enter")
     await type(text, "Ada brings the cake.")
     await wait(3000)
 

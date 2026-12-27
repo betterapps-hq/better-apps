@@ -4,11 +4,12 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { describe, expect, it, vi } from "vite-plus/test"
 import { clientOf, commentOn, replyIn } from "../../test/client"
 import { second } from "../../test/clock"
-import { editorOf, pressKey, type } from "../../test/editing"
+import { goToEnd, pressKey, type } from "../../test/editing"
 import { addPage, joinAsGuest } from "../../test/openDay"
 import { click, findItem, openPage, press, wait, wordsIn } from "../../test/page"
 import { setUpOpenDay } from "../../test/setUpOpenDay"
 import { finishWork } from "../../test/site"
+import { user } from "../../test/user"
 import { getSpace, removePerson } from "../spaces/spaces.functions"
 
 const day = setUpOpenDay()
@@ -21,7 +22,7 @@ async function openReply() {
   const { thread } = await commentOn(day.grace, pageId, "sandwiches", "Cheese or ham?")
   await openPage(`/pages/${pageId}?thread=${thread.id}`, day.ada)
   const field = await screen.findByRole("textbox", { name: "Reply" })
-  act(() => void editorOf(field).commands.focus("end"))
+  await goToEnd(field)
   const form = field.closest("form") as HTMLFormElement
   return { thread, field, form }
 }
@@ -53,11 +54,11 @@ describe("mentioning someone", () => {
     await type(field, "gr")
     await waitFor(() => expect(choices()).toEqual(["*Grace Hopper"]))
     expect(screen.getByText("Grace Hopper, 1 of 1. Enter picks.")).toBeDefined()
-    pressKey(field, "Enter")
+    await pressKey(field, "Enter")
     expect(field.textContent).toBe("Ask @Grace ")
     expect(people()).toBeNull()
     await type(field, "about it.")
-    pressKey(field, "Enter", { ctrlKey: true })
+    await pressKey(field, "Control+Enter")
 
     await waitFor(() =>
       expect(
@@ -77,14 +78,14 @@ describe("mentioning someone", () => {
     await type(field, "@")
     await waitFor(() => expect(choices()).toHaveLength(4))
 
-    pressKey(field, "ArrowDown")
+    await pressKey(field, "ArrowDown")
     expect(choices()[1]).toBe("*Dorothy Vaughan")
-    pressKey(field, "ArrowUp")
-    pressKey(field, "ArrowUp")
+    await pressKey(field, "ArrowUp")
+    await pressKey(field, "ArrowUp")
     expect(choices()[3]).toBe("*Katherine Johnson")
-    pressKey(field, "ArrowDown")
+    await pressKey(field, "ArrowDown")
     expect(choices()[0]).toBe("*Alan Turing")
-    pressKey(field, "Tab")
+    await pressKey(field, "Tab")
 
     expect(field.textContent).toBe("@Alan ")
   })
@@ -95,9 +96,9 @@ describe("mentioning someone", () => {
     await waitFor(() => expect(choices()).toHaveLength(4))
     const katherine = within(people() as HTMLElement).getByRole("button", { name: "Katherine Johnson" })
 
-    fireEvent.mouseEnter(katherine)
+    await user.hover(katherine)
     expect(choices()[3]).toBe("*Katherine Johnson")
-    fireEvent.mouseDown(katherine)
+    await click(katherine)
 
     expect(field.textContent).toBe("@Katherine ")
   })
@@ -107,7 +108,7 @@ describe("mentioning someone", () => {
     await type(field, "@")
     await waitFor(() => expect(choices()).toHaveLength(4))
 
-    pressKey(field, "Escape")
+    await pressKey(field, "Escape")
     await type(field, "gr")
     expect(people()).toBeNull()
     expect(field.textContent).toBe("@gr")
@@ -122,7 +123,7 @@ describe("mentioning someone", () => {
     await waitFor(() => expect(choices()).toEqual(["*Grace Hopper"]))
 
     fireEvent.compositionStart(field)
-    pressKey(field, "Enter", { isComposing: true })
+    fireEvent.keyDown(field, { key: "Enter", code: "Enter", isComposing: true })
 
     expect(choices()).toEqual(["*Grace Hopper"])
     expect(field.textContent).not.toContain("@Grace")
@@ -142,7 +143,7 @@ describe("mentioning someone", () => {
     await press("Mention someone", within(form))
     expect(field.textContent).toBe("@")
     await waitFor(() => expect(choices()).toHaveLength(4))
-    pressKey(field, "Enter")
+    await pressKey(field, "Enter")
     await type(field, "and")
 
     await press("Mention someone", within(form))
@@ -155,7 +156,7 @@ describe("mentioning someone", () => {
     await type(field, "Ask @gr")
     await waitFor(() => expect(choices()).toEqual(["*Grace Hopper"]))
 
-    pressKey(field, "Enter", { ctrlKey: true })
+    await pressKey(field, "Control+Enter")
 
     await waitFor(() => expect(messages()).toHaveLength(2))
     expect(await lastBody(thread.id)).toBe("Ask @gr")
@@ -175,7 +176,7 @@ describe("mentioning someone", () => {
     await wait(second)
     expect(people()).toBeNull()
 
-    pressKey(field, "Enter", { ctrlKey: true })
+    await pressKey(field, "Control+Enter")
 
     await waitFor(() => expect(messages()).toHaveLength(2))
     expect(await lastBody(thread.id)).toBe("Ask @grace")
@@ -195,8 +196,8 @@ describe("mentioning someone", () => {
     const { thread, field } = await openReply()
     await type(field, "@alan")
     await waitFor(() => expect(choices()).toEqual(["*Alan Turing"]))
-    pressKey(field, "Enter")
-    pressKey(field, "Enter", { ctrlKey: true })
+    await pressKey(field, "Enter")
+    await pressKey(field, "Control+Enter")
     await waitFor(() => expect(messages()).toHaveLength(2))
     await day.ada.ask(() => removePerson({ data: { userId: day.alan.id } }))
 
@@ -211,11 +212,11 @@ describe("what people type", () => {
     const { thread, field } = await openReply()
 
     await type(field, "Mail info@[museum]")
-    pressKey(field, "Enter")
+    await pressKey(field, "Enter")
     await type(field, "or call.")
-    pressKey(field, "Enter", { shiftKey: true })
+    await pressKey(field, "Shift+Enter")
     await type(field, "Thanks!")
-    pressKey(field, "Enter", { ctrlKey: true })
+    await pressKey(field, "Control+Enter")
 
     await waitFor(() => expect(messages()).toHaveLength(2))
     expect(await lastBody(thread.id)).toBe("Mail info\\@[museum]\nor call.\nThanks!")
@@ -235,11 +236,12 @@ describe("files with a comment", () => {
     const picked = vi.spyOn(picker, "click")
     await press("Add files", within(form))
     expect(picked).toHaveBeenCalledTimes(1)
-    fireEvent.change(picker, { target: { files: [plan(), photo()] } })
+    await user.upload(picker, [plan(), photo()])
 
     await waitFor(() => expect(chosen()?.textContent).toBe("plan.pdf2 KBphoto.png1 KB"))
+    await goToEnd(field)
     await type(field, "Here it is.")
-    pressKey(field, "Enter", { ctrlKey: true })
+    await pressKey(field, "Control+Enter")
 
     const files = await screen.findByRole("list", { name: "Files" })
     await waitFor(() => expect(within(files).getAllByRole("link")).toHaveLength(2))
@@ -286,7 +288,7 @@ describe("files with a comment", () => {
       "A comment can have up to 4 files, so the rest weren’t added."
     )
     await type(field, "Here they are.")
-    pressKey(field, "Enter", { ctrlKey: true })
+    await pressKey(field, "Control+Enter")
 
     const files = await screen.findByRole("list", { name: "Files" })
     await waitFor(() => expect(within(files).getAllByRole("link")).toHaveLength(4))
@@ -299,8 +301,9 @@ describe("files with a comment", () => {
     await waitFor(() => expect(chosen()?.textContent).toBe("plan.pdf2 KBphoto.png1 KB"))
 
     await press("Remove plan.pdf")
+    await goToEnd(field)
     await type(field, "Only a photo.")
-    pressKey(field, "Enter", { ctrlKey: true })
+    await pressKey(field, "Control+Enter")
 
     const files = await screen.findByRole("list", { name: "Files" })
     expect(
@@ -343,12 +346,12 @@ describe("files with a comment", () => {
     await waitFor(() => expect(chosen()?.textContent).toBe("plan.pdfUploading, 0%"))
 
     await type(field, "Here it is.")
-    pressKey(field, "Enter", { ctrlKey: true })
+    await pressKey(field, "Control+Enter")
     expect(field.textContent).toBe("Here it is.")
     expect(within(form).getByRole("button", { name: "Reply" }).getAttribute("aria-disabled")).toBe("true")
     arrive()
     await waitFor(() => expect(chosen()?.textContent).toBe("plan.pdf2 KB"))
-    pressKey(field, "Enter", { ctrlKey: true })
+    await pressKey(field, "Control+Enter")
 
     await waitFor(() => expect(messages()).toHaveLength(2))
   })
@@ -366,7 +369,7 @@ describe("files with a comment", () => {
     })
 
     await type(field, "Here it is.")
-    pressKey(field, "Enter", { ctrlKey: true })
+    await pressKey(field, "Control+Enter")
 
     expect(await screen.findByText("The files weren’t added to your comment")).toBeDefined()
     expect(messages()).toHaveLength(2)
@@ -377,8 +380,8 @@ describe("files with a comment", () => {
     await replyIn(day.ada, thread.id, "Ham.")
     await openPage(`/pages/${pageId}?thread=${thread.id}`, day.ada)
     await waitFor(() => expect(messages()).toHaveLength(2))
-    click(await within(messages()[1] as HTMLElement).findByRole("button", { name: "More" }))
-    click(await findItem("Edit"))
+    await click(await within(messages()[1] as HTMLElement).findByRole("button", { name: "More" }))
+    await click(await findItem("Edit"))
     const form = (await screen.findByRole("textbox", { name: "Edit comment" })).closest("form") as HTMLFormElement
 
     expect(within(form).queryByRole("button", { name: "Add files" })).toBeNull()
@@ -398,17 +401,17 @@ describe("the emojis", () => {
     const at = () => document.activeElement?.getAttribute("aria-label")
     act(() => emojis[0]?.focus())
 
-    pressKey(emojis[0] as Element, "ArrowRight")
+    await pressKey(emojis[0] as Element, "ArrowRight")
     expect(at()).toBe("Clapping")
-    pressKey(document.activeElement as Element, "ArrowDown")
+    await pressKey(document.activeElement as Element, "ArrowDown")
     expect(at()).toBe("Looking")
-    pressKey(document.activeElement as Element, "ArrowLeft")
+    await pressKey(document.activeElement as Element, "ArrowLeft")
     expect(at()).toBe("Grimace")
-    pressKey(document.activeElement as Element, "ArrowUp")
+    await pressKey(document.activeElement as Element, "ArrowUp")
     expect(at()).toBe("Thumbs up")
-    pressKey(document.activeElement as Element, "ArrowUp")
+    await pressKey(document.activeElement as Element, "ArrowUp")
     expect(at()).toBe("Thumbs up")
-    click(within(picker).getByRole("button", { name: "Celebrate" }))
+    await click(within(picker).getByRole("button", { name: "Celebrate" }))
 
     expect(field.textContent).toBe("Yes 🎉")
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Emojis" })).toBeNull())
@@ -420,7 +423,7 @@ describe("the emojis", () => {
     const picker = await screen.findByRole("dialog", { name: "Emojis" })
     act(() => within(picker).getByRole("button", { name: "Thumbs up" }).focus())
 
-    pressKey(document.activeElement as Element, "Escape")
+    await pressKey(document.activeElement as Element, "Escape")
 
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Emojis" })).toBeNull())
     await waitFor(() => expect(document.activeElement).toBe(field))

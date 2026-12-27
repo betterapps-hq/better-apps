@@ -102,7 +102,7 @@ describe("the invite link", () => {
     const guests = screen.getByRole("switch", { name: "People can join without an account" })
     expect(guests.getAttribute("aria-checked")).toBe("true")
 
-    click(guests)
+    await click(guests)
 
     await waitFor(async () => expect((await savedLinks()).writer?.guests).toBe(false))
     await waitFor(() => expect(guests.getAttribute("aria-checked")).toBe("false"))

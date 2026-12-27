@@ -3,9 +3,10 @@ import { screen, waitFor } from "@testing-library/react"
 import { describe, expect, it, vi } from "vite-plus/test"
 import { Browser } from "../../test/browser"
 import { password } from "../../test/openDay"
-import { click, fill, follow, openPage, press } from "../../test/page"
+import { fill, follow, openPage, press } from "../../test/page"
 import { setUpOpenDay } from "../../test/setUpOpenDay"
 import { emails } from "../../test/site"
+import { user } from "../../test/user"
 import { network } from "../../test/workers/sockets"
 import { getSpace } from "../spaces/spaces.functions"
 
@@ -170,8 +171,7 @@ describe("starting a space", () => {
     await fill(/^Name/, "Night school")
     const button = screen.getByRole("button", { name: "Start space" })
 
-    click(button)
-    click(button)
+    await user.dblClick(button)
 
     await waitFor(() => expect(wentTo).toEqual(["/"]))
     expect(await day.noor.ask(() => getSpace())).toMatchObject({ space: { spaces: [{ name: "Night school" }] } })

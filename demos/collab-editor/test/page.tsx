@@ -1,13 +1,14 @@
 // Opens the app's pages at their addresses, as someone in the space, and does what they'd do there.
 import { toast } from "@buildkitgg/shadcn"
 import { RouterProvider } from "@tanstack/react-router"
-import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import { act, cleanup, configure, render, screen, waitFor, within } from "@testing-library/react"
 import { expect } from "vite-plus/test"
 import { getRouter } from "../src/router"
 import { alerts } from "../src/ui"
 import { Browser } from "./browser"
 import { pass } from "./clock"
 import { callFrom } from "./serverFunctions"
+import { typeLetters, user } from "./user"
 import { whenOver, openWindow } from "./window"
 
 configure({
@@ -58,13 +59,7 @@ export const wait = async (ms: number) => act(async () => pass(ms))
 /** Leaves the page, as closing its tab does. */
 export const closePage = cleanup
 
-export const click = (element: Element) => {
-  fireEvent.pointerDown(element)
-  fireEvent.mouseDown(element)
-  fireEvent.pointerUp(element)
-  fireEvent.mouseUp(element)
-  fireEvent.click(element)
-}
+export const click = async (element: Element) => user.click(element)
 
 /** The screen itself, without the menus and lists around it that every screen has. */
 export const main = () => within(screen.getByRole("main"))
@@ -82,7 +77,7 @@ export const follow = async (name: string | RegExp, place: Place = screen) =>
 /** Picks something from a menu, such as "Delete page" from "More". */
 export const pickFrom = async (menu: string | RegExp, item: string | RegExp) => {
   await press(menu)
-  click(await findItem(item))
+  await click(await findItem(item))
 }
 
 /** Something in the menu that's open. */
@@ -97,13 +92,15 @@ export const findItem = async (name: string | RegExp) =>
 
 /** Picks something from the list with this label. */
 export const pick = async (label: string | RegExp, option: string | RegExp) => {
-  click(await screen.findByRole("combobox", { name: label }))
-  click(await screen.findByRole("option", { name: option }))
+  await click(await screen.findByRole("combobox", { name: label }))
+  await click(await screen.findByRole("option", { name: option }))
 }
 
-/** Fills in the field with this label. */
-export const fill = async (label: string | RegExp, value: string) =>
-  void fireEvent.change(await screen.findByLabelText(label), { target: { value } })
+/** Fills in the field with this label, in place of what it had. */
+export const fill = async (label: string | RegExp, value: string) => {
+  await user.clear(await screen.findByLabelText(label))
+  await typeLetters(value)
+}
 
 /** The words in something, without what's only there to look at, such as someone's initials. */
 export function wordsIn(element: Element): string {

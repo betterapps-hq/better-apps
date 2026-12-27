@@ -6,7 +6,7 @@ import { openElsewhere } from "../test/elsewhere"
 /** Has someone open a page in a tab of their own. */
 export async function readElsewhere(person: Browser, pageId: string) {
   const tab = openElsewhere(person, pageId)
-  await waitFor(() => expect(tab.status()).toBe("saved"), { timeout: 10_000 })
+  await waitFor(() => expect(tab.status()).toBe("saved"))
   return tab
 }
 

@@ -72,7 +72,7 @@ export const DidNotLoad: Story = {
   beforeEach: () => void api.get("*/api/apps/comments/threads", { status: 503 }),
   play: async ({ canvas }) => {
     const problem = "The comments didn’t load. Check your connection and open them again."
-    expect(await canvas.findByText(problem, {}, { timeout: 10_000 })).toBeVisible()
+    expect(await canvas.findByText(problem)).toBeVisible()
   }
 }
 
@@ -93,12 +93,12 @@ export const RepliesAgainAfterAFailure: Story = {
     api.post("*/api/apps/comments/threads/:threadId/comments", { status: 503 })
     await userEvent.click(field)
     await userEvent.keyboard("Ham as well.")
-    await userEvent.click(thread.getByRole("button", { name: "Reply" }))
+    await userEvent.click(await thread.findByRole("button", { name: "Reply" }))
     expect(await thread.findByRole("alert")).toBeVisible()
     expect(field).toHaveTextContent("Ham as well.")
 
     api.reset()
-    await userEvent.click(thread.getByRole("button", { name: "Reply" }))
+    await userEvent.click(await thread.findByRole("button", { name: "Reply" }))
 
     await waitFor(() => expect(thread.getAllByRole("article")).toHaveLength(3))
     expect(messageWith("Ham as well.").getByText("Ada")).toBeVisible()
@@ -111,7 +111,7 @@ export const MentionsSomeoneAndAddsAFile: Story = {
   play: async (context) => {
     const { userEvent } = context
     const thread = await openThread(context)
-    await userEvent.click(thread.getByRole("textbox", { name: "Reply" }))
+    await userEvent.click(await thread.findByRole("textbox", { name: "Reply" }))
     await userEvent.keyboard("Over to @do")
     const people = await thread.findByRole("list", { name: "People to mention" })
     await waitFor(() => expect(within(people).getAllByRole("button")).toHaveLength(1))
@@ -120,7 +120,7 @@ export const MentionsSomeoneAndAddsAFile: Story = {
     await userEvent.upload(picker, new File(["cheese, ham, bread"], "shopping list.txt", { type: "text/plain" }))
     await waitFor(() => expect(thread.getByRole("list", { name: "Files to send" })).toHaveTextContent("1 KB"))
 
-    await userEvent.click(thread.getByRole("button", { name: "Reply" }))
+    await userEvent.click(await thread.findByRole("button", { name: "Reply" }))
 
     const file = await thread.findByRole("link", { name: /shopping list\.txt/ })
     expect(messageWith("@Dorothy").getByRole("link")).toBe(file)
@@ -150,7 +150,7 @@ export const ResolvesAndReopens: Story = {
   play: async (context) => {
     const { canvas, userEvent } = context
     const thread = await openThread(context)
-    await userEvent.click(thread.getByRole("button", { name: "Resolve" }))
+    await userEvent.click(await thread.findByRole("button", { name: "Resolve" }))
     await userEvent.click(await canvas.findByRole("tab", { name: "Resolved 2" }))
     expect(await canvas.findByText("Do we have a chair?")).toBeVisible()
 
@@ -177,7 +177,7 @@ export const DeletesAComment: Story = {
     expect(thread.getByText("Cheese for me, please.")).toBeVisible()
 
     const question = await askToDelete()
-    await userEvent.click(within(question).getByRole("button", { name: "Delete comment" }))
+    await userEvent.click(await within(question).findByRole("button", { name: "Delete comment" }))
 
     await waitFor(() => expect(thread.queryByText("Cheese for me, please.")).toBeNull())
     expect(await thread.findByText("This comment was deleted.")).toBeVisible()

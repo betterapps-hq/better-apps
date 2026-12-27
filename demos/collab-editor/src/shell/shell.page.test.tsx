@@ -1,6 +1,6 @@
 // What's around every screen: the sidebar or a phone's tabs, search, the menus, and what shows when something is wrong.
 import { mentionToken } from "@better-apps/mentions"
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
+import { act, screen, waitFor, within } from "@testing-library/react"
 import { describe, expect, it, vi } from "vite-plus/test"
 import { commentOn } from "../../test/client"
 import { minute, now, pass } from "../../test/clock"
@@ -9,6 +9,7 @@ import { addPage } from "../../test/openDay"
 import { click, findItem, follow, main, openPage, pickFrom, press, wordsIn } from "../../test/page"
 import { setUpOpenDay } from "../../test/setUpOpenDay"
 import { finishWork } from "../../test/site"
+import { user } from "../../test/user"
 import { network } from "../../test/workers/sockets"
 import { deletePage } from "../pages/pages.functions"
 import { getAccount } from "../session/account.functions"
@@ -132,12 +133,12 @@ describe("search", () => {
     await addPage({ id: "open-day-plan", title: "How we get through open day", words: "Doors at ten" })
     const { path } = await openPage("/", day.ada)
 
-    fireEvent.keyDown(window, { key: "k", ctrlKey: true })
+    await user.keyboard("{Control>}k{/Control}")
     const field = await screen.findByRole("combobox", { name: "Search" })
     expect(results()).toHaveLength(2)
-    fireEvent.change(field, { target: { value: "sandw" } })
+    await user.type(field, "sandw")
     await waitFor(() => expect(results()).toEqual(["Running orderNoon: sandwiches."]))
-    fireEvent.keyDown(field, { key: "Enter" })
+    await user.keyboard("{Enter}")
 
     await waitFor(() => expect(path()).toBe("/pages/open-day-order"))
     await waitFor(() => expect(screen.queryByRole("combobox", { name: "Search" })).toBeNull())
@@ -148,10 +149,10 @@ describe("search", () => {
     await openPage("/", day.ada)
     await press("Search", sidebar())
     const field = await screen.findByRole("combobox", { name: "Search" })
-    fireEvent.change(field, { target: { value: "kettle" } })
+    await user.type(field, "kettle")
     expect(await screen.findByText("No page has “kettle” in it.")).toBeDefined()
 
-    fireEvent.keyDown(field, { key: "Escape" })
+    await user.keyboard("{Escape}")
     await waitFor(() => expect(screen.queryByRole("combobox", { name: "Search" })).toBeNull())
     await press("Search", tabs())
 
@@ -161,9 +162,7 @@ describe("search", () => {
   it("leaves other shortcuts with K alone", async () => {
     await openPage("/", day.ada)
 
-    fireEvent.keyDown(window, { key: "k" })
-    fireEvent.keyDown(window, { key: "k", ctrlKey: true, shiftKey: true })
-    fireEvent.keyDown(window, { key: "k", ctrlKey: true, altKey: true })
+    await user.keyboard("k{Control>}{Shift>}k{/Shift}{Alt>}k{/Alt}{/Control}")
 
     expect(screen.queryByRole("combobox", { name: "Search" })).toBeNull()
   })
@@ -176,10 +175,10 @@ describe("the space's menu", () => {
     expect(screen.getAllByRole("button", { name: /^Space: Winter workshop/ }).length).toBeGreaterThan(0)
 
     await press(/^Space: Winter workshop/)
-    click(await findItem("Winter workshop"))
+    await click(await findItem("Winter workshop"))
     expect(wentTo).toEqual([])
     await press(/^Space: Winter workshop/)
-    click(await findItem("Open day"))
+    await click(await findItem("Open day"))
 
     await waitFor(() => expect(wentTo).toEqual(["/"]))
     expect(await day.grace.ask(() => getSpace())).toMatchObject({ space: { name: "Open day" } })
@@ -212,7 +211,7 @@ describe("someone's own menu", () => {
     const { wentTo } = await openPage("/", day.ada)
     await press(/^Account: Ada Lovelace/)
     network.pullTheCable()
-    click(await findItem("Sign out"))
+    await click(await findItem("Sign out"))
 
     expect(await screen.findByText("That didn’t go through. Check your connection and try again.")).toBeDefined()
     expect(wentTo).toEqual([])

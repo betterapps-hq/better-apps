@@ -21,7 +21,7 @@ type Play = Parameters<NonNullable<Story["play"]>>[0]
 
 /** Opens it, and waits for its link. */
 async function openInvite({ canvas, userEvent }: Pick<Play, "canvas" | "userEvent">) {
-  await userEvent.click(canvas.getByRole("button", { name: "Invite" }))
+  await userEvent.click(await canvas.findByRole("button", { name: "Invite" }))
   const dialog = await screen.findByRole("dialog", { name: "Invite people to Open day" })
   await within(dialog).findByRole("region", { name: "Link" })
   return within(dialog)
@@ -45,7 +45,7 @@ export const ForSomeoneWhoWrites: Story = {
 export const LinkDidNotLoad: Story = {
   beforeEach: () => void api.get("*/api/apps/short-links", { status: 503 }),
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("button", { name: "Invite" }))
+    await userEvent.click(await canvas.findByRole("button", { name: "Invite" }))
     expect(await screen.findByText("The link didn’t load. Close this and try again.")).toBeVisible()
   }
 }
@@ -64,10 +64,10 @@ export const ClosesWithEscape: Story = {
 export const CopiesTheLinkForReaders: Story = {
   play: async (context) => {
     const dialog = await openInvite(context)
-    await context.userEvent.click(dialog.getByRole("combobox", { name: "What people with this link can do" }))
+    await context.userEvent.click(await dialog.findByRole("combobox", { name: "What people with this link can do" }))
     await context.userEvent.click(await screen.findByRole("option", { name: "Can view" }))
 
-    await context.userEvent.click(dialog.getByRole("button", { name: "Copy link" }))
+    await context.userEvent.click(await dialog.findByRole("button", { name: "Copy link" }))
 
     expect(await screen.findByText("Link copied")).toBeVisible()
     expect(await navigator.clipboard.readText()).toBe(openDay.links.viewer)
@@ -84,7 +84,7 @@ export const EmailsTheLinkAgainAfterALostConnection: Story = {
     expect(field).toHaveValue("mary@example.com")
 
     network.putTheCableBack()
-    await context.userEvent.click(dialog.getByRole("button", { name: "Send link" }))
+    await context.userEvent.click(await dialog.findByRole("button", { name: "Send link" }))
 
     expect(await screen.findByText("Link sent to mary@example.com")).toBeVisible()
     expect(field).toHaveValue("")
@@ -116,7 +116,7 @@ export const RemovesSomeone: Story = {
     const dialog = await openInvite(context)
     const people = within(dialog.getByRole("list", { name: "People" }))
     const askToRemove = async () => {
-      await userEvent.click(people.getByRole("button", { name: "What Alan can do: Can comment" }))
+      await userEvent.click(await people.findByRole("button", { name: "What Alan can do: Can comment" }))
       await userEvent.click(await screen.findByRole("menuitem", { name: "Remove from space" }))
       return screen.findByRole("alertdialog", { name: "Remove Alan?" })
     }
@@ -126,7 +126,7 @@ export const RemovesSomeone: Story = {
     expect(people.getByText("Alan Turing")).toBeVisible()
 
     const question = await askToRemove()
-    await userEvent.click(within(question).getByRole("button", { name: "Remove Alan" }))
+    await userEvent.click(await within(question).findByRole("button", { name: "Remove Alan" }))
 
     await waitFor(() => expect(people.queryByText("Alan Turing")).toBeNull())
     expect(await screen.findByText("Alan removed")).toBeVisible()
@@ -137,7 +137,7 @@ export const LetsSomeoneWrite: Story = {
   play: async (context) => {
     const { userEvent } = context
     const dialog = await openInvite(context)
-    await userEvent.click(dialog.getByRole("button", { name: "What Katherine can do: Can view" }))
+    await userEvent.click(await dialog.findByRole("button", { name: "What Katherine can do: Can view" }))
 
     await userEvent.click(await screen.findByRole("menuitemradio", { name: "Can write" }))
 
