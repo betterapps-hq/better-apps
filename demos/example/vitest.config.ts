@@ -1,0 +1,46 @@
+import { defineConfig } from "vite-plus"
+
+const tests = "src/**/*.test.{ts,tsx}"
+const pageTests = "src/**/*.page.test.tsx"
+
+// The share dialog counts days where its reader is, so every computer reads them from the same place.
+process.env.TZ = "Europe/London"
+
+export default defineConfig({
+  // The Buildkit packages find the app's own components the way they do in `vite.config.ts`.
+  resolve: { dedupe: ["@buildkitgg/shadcn"] },
+  test: {
+    server: { deps: { inline: [/buildkit/] } },
+    fsModuleCachePath: "node_modules/.vitest-cache",
+    // No test here checks speed, so the limit only ends one that hangs. The default 5 seconds can run out on a busy
+    // computer.
+    testTimeout: 30_000,
+    hookTimeout: 60_000,
+    // The app as it starts on someone's machine, with a database of its own for each test file.
+    env: { DATABASE_FILE: ":memory:", BETTER_AUTH_URL: "https://better-invoices.localhost" },
+    setupFiles: "test/setup.ts",
+    // Tests leave styles out, so the page's stylesheet has no address, and React says so each time.
+    onConsoleLog: (log) => !log.includes("was passed to the href attribute"),
+    coverage: {
+      provider: "v8",
+      // All of the app, so a page that no test opens counts too.
+      include: ["src/**/*.{ts,tsx}"],
+      exclude: ["src/**/*.test.{ts,tsx}", "src/routeTree.gen.ts", "src/db/better-apps-schema.ts"],
+      thresholds: { lines: 90, statements: 90, functions: 90, branches: 90 }
+    },
+    projects: [
+      { extends: true, test: { name: "app", include: [tests], exclude: [pageTests] } },
+      // Whole pages, at their addresses.
+      {
+        extends: true,
+        test: {
+          name: "pages",
+          include: [pageTests],
+          environment: "./test/browser.ts",
+          environmentOptions: { happyDOM: { url: "https://better-invoices.localhost" } },
+          setupFiles: ["test/setup.ts", "test/pageSetup.ts"]
+        }
+      }
+    ]
+  }
+})
