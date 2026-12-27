@@ -84,25 +84,6 @@ A new page or part gets its story beside it, in a `.stories.tsx` file. [`.storyb
 opens a page at its address, and [`.storybook/section.tsx`](.storybook/section.tsx) gives a part what it finds around it
 in the app.
 
-## With rooms in an app of their own
-
-Some platforms don't run a framework app's own Durable Objects. For those,
-[`demos/presence-rooms`](../presence-rooms/README.md) has both kinds of room. Start it, then put its address, the same
-secret and an HTTP address for this app in `demos/collab-editor/.env`:
-
-```sh
-VITE_PAGES_URL=http://pages.localhost:4200
-PRESENCE_ROOMS_URL=http://127.0.0.1:4210
-PRESENCE_SECRET=any-text-with-at-least-32-characters
-```
-
-The rooms app has no HTTPS on your machine, and a page with HTTPS can't show who's there without it. So start this app
-on that address, without the proxy and without `DEPLOY_TARGET`:
-
-```sh
-pnpm --filter @better-apps/collab-editor-demo exec vp dev --host 127.0.0.1 --port 4200
-```
-
 ## How it works
 
 A tab with a page open has two connections to it, and each has one job.
@@ -141,9 +122,9 @@ comments on its words are the app's own.
 
 ## What's in it
 
-- `src/server` sets up the features, sign-in and where rooms are, by whether `PRESENCE_ROOMS_URL` is set.
-- `src/roomRules.ts` says what presence sends. Both apps import it. In a page's room, mouse cursors go off above 25
-  connections, and typing above 50.
+- `src/server` sets up the features and sign-in.
+- `src/roomRules.ts` says what presence sends. In a page's room, mouse cursors go off above 25 connections, and typing
+  above 50.
 - `src/text` has the text's connection: the feature that lets tabs in, the room and the tab's side. Only `pageRoom.ts`
   and `textLink.ts` know it goes through [`y-partyserver`](https://www.npmjs.com/package/y-partyserver).
 - `src/editor` has the editor, its menus and toolbars, and where things are on the page.

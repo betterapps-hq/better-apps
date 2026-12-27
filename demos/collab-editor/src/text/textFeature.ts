@@ -7,7 +7,7 @@ import { pageSubject } from "../subjects.ts"
 import type { PageRooms } from "./rooms"
 import { textsHttp } from "./textsHttp.ts"
 
-/** Where this app takes the WebSockets of rooms that run in it. */
+/** Where the app takes the WebSockets of the pages' rooms. */
 export const roomPath = "/api/apps/texts/rooms"
 
 export interface TextOptions {
@@ -20,7 +20,7 @@ export interface TextOptions {
 
 /** How a tab connects to a page's text. */
 export interface OpenedText {
-  /** A path in this app, or the whole address of a room somewhere else. */
+  /** A path in this app. */
   address: string
   /** Works once, within a minute. */
   ticket: string
@@ -64,12 +64,11 @@ export function pageTexts(options: TextOptions) {
         }
       })
     },
-    routes: rooms.connect && {
+    routes: {
       room: defineRoute({
         path: `${roomPath}/:pageId`,
         method: "GET",
-        handler: async ({ request, params }) =>
-          (await rooms.connect?.(request, params.pageId ?? "")) ?? new Response(null, { status: 404 })
+        handler: async ({ request, params }) => rooms.connect(request, params.pageId ?? "")
       })
     }
   })
