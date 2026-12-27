@@ -11,7 +11,7 @@
     "dev": "dev-domains run example",
     "build": "vp build",
     "preview": "dev-domains run example-preview",
-    "stories": "storybook dev --port 6009 --no-open",
+    "stories": "storybook dev --port 6009",
     "stories:build": "storybook build",
     "test": "vp test run",
     "test:coverage": "vp test run --coverage",
