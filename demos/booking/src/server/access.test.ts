@@ -1,7 +1,8 @@
 import { schedulingSubjectTypes } from "@better-apps/scheduling"
 import { describe, expect, it } from "vite-plus/test"
 import { refusalOf } from "../../test/refusals"
-import { at, guestCalled, openStudio, stopTheClock, type UserId } from "../../test/studio"
+import { stopTheClock } from "../../test/stopTheClock"
+import { at, guestCalled, openStudio, type UserId } from "../../test/studio"
 import { handoutsType } from "../files/handoutsType"
 
 stopTheClock()

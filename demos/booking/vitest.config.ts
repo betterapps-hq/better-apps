@@ -1,4 +1,5 @@
 import { defineConfig } from "vite-plus"
+import { standIns } from "./test/standIns/plugin"
 
 const tests = "src/**/*.test.{ts,tsx}"
 const pageTests = "src/**/*.page.test.tsx"
@@ -29,6 +30,7 @@ export default defineConfig({
         extends: true,
         // The Buildkit packages find the app's own components the way they do in `vite.config.ts`.
         resolve: { dedupe: ["@buildkitgg/shadcn"] },
+        plugins: [standIns()],
         test: {
           name: "pages",
           include: [pageTests],

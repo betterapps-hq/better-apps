@@ -1,7 +1,7 @@
 {
   "extends": "@repo/typescript-config/vite.json",
   "compilerOptions": {
-    "types": ["vite/client", "node"],
+    "types": ["vite/client", "msw/vite/client", "node"],
     "jsx": "react-jsx",
     "allowImportingTsExtensions": true,
     "noUnusedLocals": false,
@@ -11,6 +11,7 @@
   "include": [
     "src",
     "test",
+    ".storybook",
     "vitest.config.ts",
     "db",
     "crons",

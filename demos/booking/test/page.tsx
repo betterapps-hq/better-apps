@@ -1,21 +1,16 @@
 // Opens the app's pages at their addresses, as someone in the studio, and does what they'd do there.
-import { toast } from "@buildkitgg/shadcn"
 import { RouterProvider } from "@tanstack/react-router"
 import { cleanup, configure, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, expect } from "vite-plus/test"
 import { getRouter } from "../src/router"
-import { authClient } from "../src/session/authClient"
-import { alerts } from "../src/ui"
+import { forgetLastPage } from "./forgetLastPage"
 import type { openEmptyStudio, UserId } from "./studio"
 import { startVisit, type Visit } from "./visit"
 
 // A busy computer can take longer than the second that this library waits.
 configure({ asyncUtilTimeout: 15_000 })
 
-afterEach(() => {
-  cleanup()
-  window.sessionStorage.clear()
-})
+afterEach(cleanup)
 
 /** Opens a page in a new browser, signed in as someone or as a visitor. */
 export async function openPage(
@@ -25,13 +20,8 @@ export async function openPage(
   options: Pick<Partial<Visit>, "isDemo" | "answerFirst"> = {}
 ) {
   cleanup()
-  // What another page said is gone with it.
-  toast.close()
-  alerts.dismissAll()
   startVisit({ studio, who, ...options })
-  // A new browser doesn't know yet who's signed in. Better Auth keeps that outside the page.
-  authClient.$store.atoms.session!.set({ data: null, error: null, isPending: true, isRefetching: false })
-  authClient.$store.notify("$sessionSignal")
+  forgetLastPage()
   window.history.pushState({}, "", path)
   const router = getRouter()
   // The app's root renders the whole document, `<html>` included.

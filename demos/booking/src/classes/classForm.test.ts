@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vite-plus/test"
-import { openStudio, stopTheClock, timeZone } from "../../test/studio"
+import { stopTheClock } from "../../test/stopTheClock"
+import { openStudio, timeZone } from "../../test/studio"
 import type { Series } from "../lib/scheduling"
 import { canSkip, datesOf, settingsOf, valuesOf } from "./classForm"
 
