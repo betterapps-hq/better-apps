@@ -278,7 +278,9 @@ const invoiceLinks = shortLinks({
   subjects: {
     invoice: {
       url: ({ subjectId }) => `${appUrl.origin}/invoices/${subjectId}`,
-      canShare: isInOrganization,
+      // A link is for the invoice's organization or for anyone. One that waits for sign-in would let in people from every
+      // other organization, so nobody makes those.
+      canShare: async (args) => !args.link.signIn && (await isInOrganization(args)),
       metadata: z.object({ canComment: z.boolean() })
     }
   },

@@ -263,6 +263,31 @@ describe("a link to an invoice", () => {
     expect(isRefused(await askForApproval(outsider, draft))).toBe(true)
   })
 
+  it.each(outsiders)("that's only for its organization refuses %s", async (_, enter) => {
+    const outsider = await enter()
+    const opened = await outsider.send((await shareInvoice(sent, "organization")).address)
+    expect(opened.headers.get("location")).toContain(`/invoices/${sent}`)
+
+    await expect(as(outsider, async () => getInvoice({ data: { id: sent } }))).rejects.toMatchObject({
+      isNotFound: true
+    })
+    expect(await as(outsider, async () => loadInvoiceActivity({ data: { invoiceId: sent } }))).toEqual([])
+    await expect(as(outsider, async () => loadInvoiceComments({ data: { invoiceId: sent } }))).rejects.toThrow(unseen)
+  })
+
+  it("that's only for its organization opens for the people in it", async () => {
+    const alan = await signInAs("alan")
+    await alan.send((await shareInvoice(sent, "organization")).address)
+
+    expect(await as(alan, async () => getInvoice({ data: { id: sent } }))).toMatchObject({ id: sent, isTeam: true })
+  })
+
+  it("can't be made for anyone who's signed in, whatever organization they're in", async () => {
+    const link = { target: subject(sent), grantsView: true, signIn: true }
+
+    expect(isRefused(await call("ada", "POST /short-links", link))).toBe(true)
+  })
+
   it("lets them comment when it says so", async () => {
     const outsider = await ownerOf("Corner Bakery", "Sam")
     await outsider.send((await shareInvoice(sent, "comment")).address)

@@ -120,21 +120,21 @@ describe("where signing in leads", () => {
     expect(await screen.findByRole("heading", { name: "Notes" })).toBeDefined()
   })
 
-  it("says that an invoice was shared, and shows it once they've signed in", async () => {
-    const { address } = await shareInvoice("inv-1013", "sign-in")
+  it("says who can open an invoice, and shows it once they've signed in", async () => {
+    const { address } = await shareInvoice("inv-1013", "organization")
     setVisitor(null)
     const response = await currentVisitor().send(address)
     await load(response.headers.get("location")!)
-    expect(await screen.findByText("Someone shared an invoice with you. Sign in to see it.")).toBeDefined()
+    expect(await screen.findByText("Only people in the invoice’s organization can open it.")).toBeDefined()
     await press(/^Sign in as Alan Turing/)
 
     expect(await screen.findByRole("heading", { level: 1, name: /INV-1013/ })).toBeDefined()
   })
 
-  it("doesn't say so to someone who guessed an invoice's address", async () => {
-    await openPage("/invoices/inv-1013", null)
+  it("says nothing about invoices to someone who's on their way to another page", async () => {
+    await openPage("/invoices", null)
 
     expect(await screen.findByRole("heading", { name: "Sign in to Better Invoices" })).toBeDefined()
-    expect(screen.queryByText(/^Someone shared an invoice/)).toBeNull()
+    expect(screen.queryByText(/^Only people in the invoice/)).toBeNull()
   })
 })

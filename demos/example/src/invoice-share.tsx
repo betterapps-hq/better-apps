@@ -33,8 +33,8 @@ import { useTeamMember } from "./viewer"
 /** What a failed call says, for a toast. */
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : "Try again in a moment.")
 
-/** What a new link lets anyone who has it do: nothing by itself, see the invoice, or comment on it too. */
-type Access = "sign-in" | "view" | "comment"
+/** Who a new link opens the invoice for: only its organization, anyone who has the link, or anyone, to comment too. */
+type Access = "organization" | "view" | "comment"
 
 /**
  * The short links to an invoice, in a dialog. An owner sees all of them, and anyone else the ones they made: make one,
@@ -44,7 +44,7 @@ type Access = "sign-in" | "view" | "comment"
 export function ShareInvoice({ invoiceId, number }: { invoiceId: string; number: string }) {
   const subject = { subjectType: "invoice", subjectId: invoiceId } as const
   const { links, state, error, cursor, loadMore, client } = useLinks(subject)
-  const [access, setAccess] = useState<Access>("sign-in")
+  const [access, setAccess] = useState<Access>("organization")
   const [busy, setBusy] = useState(false)
   const member = useTeamMember()
 
@@ -53,8 +53,8 @@ export function ShareInvoice({ invoiceId, number }: { invoiceId: string; number:
     try {
       const link = await client.create({
         target: subject,
-        grantsView: true,
-        signIn: access === "sign-in",
+        // Without it, the link only leads to the invoice, which its organization's people can see anyway.
+        grantsView: access !== "organization",
         metadata: { canComment: access === "comment" }
       })
       // A new link always has an address, since it's made where a host opens it.
@@ -84,8 +84,8 @@ export function ShareInvoice({ invoiceId, number }: { invoiceId: string; number:
             <AccessSwitch
               label="Anyone with the link can view"
               description="Otherwise, only people in your organization can."
-              checked={access !== "sign-in"}
-              onChange={(checked) => setAccess(checked ? "view" : "sign-in")}
+              checked={access !== "organization"}
+              onChange={(checked) => setAccess(checked ? "view" : "organization")}
             />
             <AccessSwitch
               label="Anyone with the link can comment"
@@ -176,7 +176,7 @@ function describe(link: ShortLink) {
     access = "Doesn’t open until your organization has a domain that’s ready"
   } else if (!link.enabled) {
     access = "Off, so it doesn’t open"
-  } else if (link.grantsView && !link.signIn) {
+  } else if (link.grantsView) {
     access = `Anyone with the link can ${link.metadata?.canComment === true ? "view and comment" : "view"}`
   }
   const opened =

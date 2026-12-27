@@ -1,4 +1,3 @@
-import { useNeedsSignIn } from "@better-apps/short-links/react"
 import {
   Avatar,
   AvatarFallback,
@@ -76,15 +75,9 @@ async function signIn(email: string, password: string): Promise<string | null> {
   return body.message ?? "You couldn’t be signed in."
 }
 
-/** Says so when it's someone's shared invoice that brought them here. */
-function SharedInvoice({ invoiceId }: { invoiceId: string }) {
-  const { needsSignIn } = useNeedsSignIn({ subjectType: "invoice", subjectId: invoiceId })
-  return needsSignIn ? <p className="muted">Someone shared an invoice with you. Sign in to see it.</p> : null
-}
-
 function SignIn() {
   const { returnTo } = Route.useLoaderData()
-  const invoiceId = /^\/invoices\/([^/?#]+)/.exec(returnTo)?.[1]
+  const isForInvoice = /^\/invoices\/[^/?#]/.test(returnTo)
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
   const [error, setError] = useState<string | null>(null)
@@ -118,7 +111,7 @@ function SignIn() {
         <header>
           <BrandMark />
           <h1>Sign in to Better Invoices</h1>
-          {invoiceId && <SharedInvoice invoiceId={invoiceId} />}
+          {isForInvoice && <p className="muted">Only people in the invoice’s organization can open it.</p>}
         </header>
         <form onSubmit={handleSubmit}>
           <FieldGroup>

@@ -70,8 +70,8 @@ describe("one invoice", () => {
     expect(await open(visitor, "inv-1012")).toBeNull()
   })
 
-  it("asks for sign-in when the link does, and when there's no such invoice", async () => {
-    expect(await open(await visitorOf("inv-1009", "sign-in"), "inv-1009")).toBeNull()
+  it("asks for sign-in when a link is only for the organization, and when there's no such invoice", async () => {
+    expect(await open(await visitorOf("inv-1009", "organization"), "inv-1009")).toBeNull()
     expect(await open(null, "inv-1009")).toBeNull()
     // The same as for one that exists, so nobody learns which ones do.
     expect(await open(null, "inv-9999")).toBeNull()

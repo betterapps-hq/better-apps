@@ -98,27 +98,27 @@ for worktrees.
 - **Short links** from [`@better-apps/short-links`](../../packages/features/short-links/README.md) share invoices. The
   invoice's **Share** button opens a dialog that creates a link at `/s/{code}` and lists the ones you made to the
   invoice, or everyone's for an owner, with how often each was opened. Two switches say whether anyone with the link can
-  view the invoice, and whether they can also comment. With both off, it only opens for the organization's own people.
-  The dialog stores the second as the link's `metadata`, `{ canComment }`, which comments' `canCommentWhenShared` reads
-  in `src/features.ts`. Each link can be copied, turned off and on, or deleted. Under them, the last 30 days show on
-  which domain the links were opened, from which country and referring site, and whether they gave access, through
-  `clicksBy`. Countries come from Cloudflare, so they show as unknown on your machine. Links are shared on the
-  organization's primary domain once it's ready, such as `acme.better-invoices.localhost/s/{code}`, or else on its first
-  ready domain, and on `btap.app` while none is ready. On your machine `btap.app` opens at
-  `btap.app.better-invoices.localhost`, which is what **Copy** copies. A ready domain opens its own organization's links
-  and no other's, and any other host, such as a pending domain, opens none. Invoices open on the app's own address,
-  where people are signed in. A link that grants access sets a cookie for `better-invoices.localhost` and every name
-  under it, so the invoice gets it whichever address the link is on. With `BETTER_AUTH_URL` set to an address that
-  doesn't end in `.localhost`, a cookie from `btap.app` couldn't reach the app, so links open on the app's own address.
-  Short links never import domains: `src/features.ts` gives short links `hosts` from domains' `domainHosts`, and
-  `src/better-apps.server.ts` connects them once the app exists. Browsers can't reach a custom domain such as
-  `go.acme.com` on your machine, so it opens at `go.acme.com.better-invoices.localhost`, where its links are shared too.
-  Invoices are for their organization, so the invoice page checks `app.subjects.canView(actor, ref, { request })`, which
-  a link allows too. Someone who only has the link, signed in or not, also reads the invoice's comments, with their
-  reactions and files. They see no approvals, files panel or team threads, and can't share or change the invoice.
-  Someone who opened a link that waits for sign-in goes to the sign-in page, which says that an invoice was shared with
-  them, through `useNeedsSignIn`. The dialog is `src/invoice-share.tsx`, its activity `src/link-activity.tsx`, the links
-  are set up in `src/features.ts`, and `src/routes/s/$.ts` serves them.
+  view the invoice, and whether they can also comment. With both off, the link gives no access itself: it leads to the
+  invoice, which only opens for the organization's own people. The dialog stores the second as the link's `metadata`,
+  `{ canComment }`, which comments' `canCommentWhenShared` reads in `src/features.ts`. Each link can be copied, turned
+  off and on, or deleted. Under them, the last 30 days show on which domain the links were opened, from which country
+  and referring site, and whether they gave access, through `clicksBy`. Countries come from Cloudflare, so they show as
+  unknown on your machine. Links are shared on the organization's primary domain once it's ready, such as
+  `acme.better-invoices.localhost/s/{code}`, or else on its first ready domain, and on `btap.app` while none is ready.
+  On your machine `btap.app` opens at `btap.app.better-invoices.localhost`, which is what **Copy** copies. A ready
+  domain opens its own organization's links and no other's, and any other host, such as a pending domain, opens none.
+  Invoices open on the app's own address, where people are signed in. A link that gives access sets a cookie for
+  `better-invoices.localhost` and every name under it, so the invoice gets it whichever address the link is on. With
+  `BETTER_AUTH_URL` set to an address that doesn't end in `.localhost`, a cookie from `btap.app` couldn't reach the app,
+  so links open on the app's own address. Short links never import domains: `src/features.ts` gives short links `hosts`
+  from domains' `domainHosts`, and `src/better-apps.server.ts` connects them once the app exists. Browsers can't reach a
+  custom domain such as `go.acme.com` on your machine, so it opens at `go.acme.com.better-invoices.localhost`, where its
+  links are shared too. Invoices are for their organization, so the invoice page checks
+  `app.subjects.canView(actor, ref, { request })`, which a link allows too. Someone who only has the link, signed in or
+  not, also reads the invoice's comments, with their reactions and files. They see no approvals, files panel or team
+  threads, and can't share or change the invoice. Someone signed out who opens a link for the organization gets the
+  sign-in page, which says who can open the invoice. The dialog is `src/invoice-share.tsx`, its activity
+  `src/link-activity.tsx`, the links are set up in `src/features.ts`, and `src/routes/s/$.ts` serves them.
 - **Files** from [`@better-apps/attachments`](../../packages/features/attachments/README.md) go on invoices and on
   comments. The invoice page has a Files panel: add files with the button or by dropping them on the panel, watch each
   upload's progress, try a failed one again, open or download a file, move it up or down, and delete it. Whoever added a

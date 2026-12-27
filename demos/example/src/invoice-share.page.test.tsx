@@ -2,6 +2,7 @@
 import { screen, waitFor, within } from "@testing-library/react"
 import { describe, expect, it, vi } from "vite-plus/test"
 import { hold, lose } from "../test/network"
+import { bookkeeping, signInTo } from "../test/organizations"
 import { click, dialog, itemsIn, openPage, press, textOf } from "../test/page"
 import { shareInvoice as share } from "../test/steps"
 import { call, Visitor } from "../test/visitor"
@@ -31,7 +32,7 @@ const shown = (address: string) => `btap.app${new URL(address).pathname}`
 const openLink = async (address: string, sent?: Parameters<Visitor["send"]>[1]) => new Visitor().send(address, sent)
 
 describe("making a link", () => {
-  it("asks people to sign in unless they're let in, and copies the new link", async () => {
+  it("is only for the organization unless anyone is let in, and copies the new link", async () => {
     const form = await openShare()
     expect(await form.findByText(noLinks)).toBeDefined()
     await click(form.getByRole("button", { name: "Create link" }))
@@ -41,6 +42,12 @@ describe("making a link", () => {
     const address = await navigator.clipboard.readText()
     expect((await links()).getByText(shown(address))).toBeDefined()
     expect((await openLink(address)).headers.get("location")).toContain("/invoices/inv-1013")
+
+    // Grace is in the studio too, but not while in Hopper Bookkeeping.
+    const outsider = await signInTo(bookkeeping, "grace")
+    await outsider.send(address)
+    await openPage("/invoices/inv-1013", outsider)
+    expect(await screen.findByText("Invoice not found")).toBeDefined()
   })
 
   it("lets people comment only when they can view", async () => {

@@ -44,7 +44,7 @@ export async function approve(invoiceId: string) {
 }
 
 /** What someone who opens a link can do, as the Share dialog's switches say it. */
-type Access = "sign-in" | "view" | "comment"
+type Access = "organization" | "view" | "comment"
 
 /** Makes a link to an invoice the way the Share dialog does, and gives back its address. */
 export async function shareInvoice(
@@ -54,8 +54,7 @@ export async function shareInvoice(
 ): Promise<{ id: string; address: string }> {
   const { body } = await call(who, "POST /short-links", {
     target: { subjectType: "invoice", subjectId: invoiceId },
-    grantsView: true,
-    signIn: access === "sign-in",
+    grantsView: access !== "organization",
     metadata: { canComment: access === "comment" }
   })
   return { id: body.link.id, address: body.link.shortUrl }
