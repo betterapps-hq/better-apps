@@ -17,6 +17,7 @@ import {
 } from "@buildkitgg/shadcn"
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router"
 import { ArrowDownWideNarrowIcon, CheckIcon, SearchIcon, SearchXIcon } from "lucide-react"
+import { startTransition, useOptimistic } from "react"
 import { loadApprovals } from "../../approvals.functions"
 import { loadCommentCounts } from "../../comments.functions"
 import { plural } from "../../format"
@@ -84,8 +85,15 @@ function Invoices() {
   // They live in the address, so a list can be shared as it is and survives a reload.
   const { q = "", view = "open", order = "date" } = Route.useSearch()
   const navigate = useNavigate({ from: Route.fullPath })
-  const setSearch = (next: InvoiceSearch) =>
-    void navigate({ search: (previous) => ({ ...previous, ...next }), replace: true })
+  const setSearch = async (next: InvoiceSearch) =>
+    navigate({ search: (previous) => ({ ...previous, ...next }), replace: true })
+  // The address changes a moment after each key, so the field shows what's typed until it has.
+  const [typed, setTyped] = useOptimistic(q)
+  const search = (text: string) =>
+    startTransition(async () => {
+      setTyped(text)
+      await setSearch({ q: text || undefined })
+    })
 
   const found = invoices.filter((invoice) => matches(invoice, q))
   const inView = Map.groupBy(found, viewOf)
@@ -102,11 +110,14 @@ function Invoices() {
             type="search"
             aria-label="Search invoices"
             placeholder="Search invoices"
-            value={q}
-            onChange={(event) => setSearch({ q: event.target.value || undefined })}
+            value={typed}
+            onChange={(event) => search(event.target.value)}
           />
         </InputGroup>
-        <OrderMenu order={order} onPick={(picked) => setSearch({ order: picked === "date" ? undefined : picked })} />
+        <OrderMenu
+          order={order}
+          onPick={(picked) => void setSearch({ order: picked === "date" ? undefined : picked })}
+        />
       </div>
       <nav className="list-views" aria-label="Open or paid">
         {invoiceViews.map((each) => (
@@ -131,8 +142,8 @@ function Invoices() {
             view={view}
             isSearch={q !== ""}
             elsewhere={found.length}
-            onLookElsewhere={() => setSearch({ view: view === "paid" ? undefined : "paid" })}
-            onClear={() => setSearch({ q: undefined })}
+            onLookElsewhere={() => void setSearch({ view: view === "paid" ? undefined : "paid" })}
+            onClear={() => search("")}
           />
         )}
       </div>

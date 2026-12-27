@@ -44,9 +44,9 @@ describe("the sidebar", () => {
   it("leads to each part of the app", async () => {
     await openPage("/", "ada")
     expect(await screen.findByRole("heading", { name: "Invoices" })).toBeDefined()
-    click(screen.getByRole("link", { name: "Notes" }))
+    await click(screen.getByRole("link", { name: "Notes" }))
     expect(await screen.findByRole("heading", { name: "Notes" })).toBeDefined()
-    click(screen.getByRole("link", { name: "Domains" }))
+    await click(screen.getByRole("link", { name: "Domains" }))
     expect(await screen.findByRole("heading", { name: "Domains" })).toBeDefined()
     expect(window.location.pathname).toBe("/settings/domains")
   })
@@ -82,7 +82,7 @@ describe("the account menu", () => {
     await waitFor(() => expect(document.documentElement.classList.contains("dark")).toBe(true))
     await press("Account: Ada Lovelace")
     expect((await screen.findByRole("menuitemradio", { name: "Dark" })).getAttribute("aria-checked")).toBe("true")
-    click(screen.getByRole("menuitemradio", { name: "Light" }))
+    await click(screen.getByRole("menuitemradio", { name: "Light" }))
     await waitFor(() => expect(document.documentElement.classList.contains("dark")).toBe(false))
   })
 
@@ -123,7 +123,7 @@ describe("when there's nothing to show", () => {
   it("says that a page isn't there, and leads back", async () => {
     await openPage("/nowhere", "ada")
     expect(await screen.findByRole("heading", { name: "Page not found" })).toBeDefined()
-    click(screen.getByRole("button", { name: "Go to invoices" }))
+    await click(screen.getByRole("button", { name: "Go to invoices" }))
 
     expect(await screen.findByRole("heading", { name: "Invoices" })).toBeDefined()
   })

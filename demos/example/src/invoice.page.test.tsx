@@ -74,7 +74,7 @@ describe("the invoice as the customer gets it", () => {
     await openPage("/invoices/inv-9999", "alan")
 
     expect(screen.getByRole("heading", { level: 1, name: "Invoice not found" })).toBeDefined()
-    click(screen.getByRole("link", { name: "All invoices", hidden: false }))
+    await click(screen.getByRole("link", { name: "All invoices", hidden: false }))
     expect(await screen.findByRole("heading", { level: 1, name: "Invoices" })).toBeDefined()
   })
 })
@@ -85,7 +85,7 @@ describe("payments", () => {
     await press("Record payment")
     const confirmation = await dialog("Record payment for INV-1009?")
     expect(confirmation.getByText("Harbor Light Bakery paid $770.15 in full today.")).toBeDefined()
-    click(confirmation.getByRole("button", { name: "Record payment" }))
+    await click(confirmation.getByRole("button", { name: "Record payment" }))
 
     expect(await screen.findByText("INV-1009 marked as paid")).toBeDefined()
     await waitFor(() => expect(factsIn(summary())).toEqual({ Sent: "Oct 20, 2026", Paid: "Nov 6, 2026" }))
@@ -108,7 +108,7 @@ describe("payments", () => {
     // Safari doesn't give the focus to a button that's clicked, so the question has no button to give it back to.
     fireEvent.click(screen.getByRole("button", { name: "Record payment" }))
     const question = await dialog("Record payment for INV-1009?")
-    click(question.getByRole("button", { name: "Record payment" }))
+    await click(question.getByRole("button", { name: "Record payment" }))
     const title = screen.getByRole("heading", { level: 1, name: "INV-1009", hidden: true })
     await waitFor(() => expect(document.activeElement).toBe(title))
     finish()
@@ -131,18 +131,18 @@ describe("payments", () => {
       finish()
     })
     await press("Record payment")
-    click((await dialog("Record payment for INV-1009?")).getByRole("button", { name: "Record payment" }))
+    await click((await dialog("Record payment for INV-1009?")).getByRole("button", { name: "Record payment" }))
     await waitFor(() => expect(saves).toHaveBeenCalledTimes(1))
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
 
     const record = screen.getByRole("button", { name: "Record payment" })
     expect(record.getAttribute("aria-disabled")).toBe("true")
-    click(record)
+    await click(record)
     expect(screen.queryByRole("dialog")).toBeNull()
     await press("More actions")
     for (const item of await screen.findAllByRole("menuitem")) {
       expect(item.getAttribute("aria-disabled")).toBe("true")
-      click(item)
+      await click(item)
     }
     finish()
 
@@ -154,7 +154,7 @@ describe("payments", () => {
   it("records nothing when it's cancelled", async () => {
     await openPage("/invoices/inv-1009", "grace")
     await press("Record payment")
-    click((await dialog("Record payment for INV-1009?")).getByRole("button", { name: "Cancel" }))
+    await click((await dialog("Record payment for INV-1009?")).getByRole("button", { name: "Cancel" }))
 
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
     const [found] = await db.select().from(invoice).where(eq(invoice.id, "inv-1009"))
@@ -336,10 +336,10 @@ it("still shows the invoice when its comments and approval can't load, and gets 
   expect(await comments.findByText("Comments couldn’t load")).toBeDefined()
 
   features.mockRestore()
-  click(approval.getByRole("button", { name: "Try again" }))
+  await click(approval.getByRole("button", { name: "Try again" }))
   expect(await screen.findByRole("heading", { name: "Alan Turing needs your approval" })).toBeDefined()
-  click(files.getByRole("button", { name: "Try again" }))
+  await click(files.getByRole("button", { name: "Try again" }))
   await waitFor(() => expect(files.queryByText(/^Files couldn’t load\./)).toBeNull())
-  click(comments.getByRole("button", { name: "Try again" }))
+  await click(comments.getByRole("button", { name: "Try again" }))
   expect(await screen.findByText("Billed from the signed quote:")).toBeDefined()
 })

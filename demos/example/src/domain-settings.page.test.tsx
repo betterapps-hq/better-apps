@@ -54,7 +54,7 @@ describe("adding a domain", () => {
 
   it("asks for DNS records for a domain Ada owns, and has it ready once they're found", async () => {
     await openPage("/settings/domains", "ada")
-    click(await screen.findByRole("radio", { name: "Domain you own" }))
+    await click(await screen.findByRole("radio", { name: "Domain you own" }))
     await type("Domain", "links.acme.com")
     await press("Add domain")
     expect(await screen.findByText("links.acme.com added")).toBeDefined()
@@ -101,7 +101,7 @@ describe("adding a domain", () => {
     expect(reason?.textContent).toBe("Use only letters, numbers and hyphens.")
     expect(field).toHaveProperty("value", "acme widgets")
 
-    click(screen.getByRole("radio", { name: "Domain you own" }))
+    await click(screen.getByRole("radio", { name: "Domain you own" }))
     await waitFor(() => expect(screen.getByLabelText("Domain").getAttribute("aria-invalid")).toBeNull())
     expect(hostnames()).toEqual([])
   })
@@ -142,14 +142,14 @@ describe("a domain in the list", () => {
     await press("Remove acme.better-invoices.localhost")
     const primary = await dialog("Remove acme.better-invoices.localhost?")
     expect(primary.getByText(/^It’s the primary domain, so links will use another ready domain/)).toBeDefined()
-    click(primary.getByRole("button", { name: "Cancel" }))
+    await click(primary.getByRole("button", { name: "Cancel" }))
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
     expect(hostnames()).toHaveLength(2)
 
     await press("Remove go.acme.com")
     const other = await dialog("Remove go.acme.com?")
     expect(other.getByText("Links on it will stop working. You can add it again later.")).toBeDefined()
-    click(other.getByRole("button", { name: "Remove domain" }))
+    await click(other.getByRole("button", { name: "Remove domain" }))
     expect(await screen.findByText("go.acme.com removed")).toBeDefined()
     expect(hostnames()).toEqual(["acme.better-invoices.localhost"])
     await waitFor(() => expect(document.activeElement?.textContent).toBe("Your domains"))
@@ -170,7 +170,7 @@ describe("a domain in the list", () => {
     expect(await screen.findByText("go.acme.com couldn’t be made primary")).toBeDefined()
     expect(screen.queryByText("links.acme.com couldn’t be checked")).toBeNull()
     await press("Remove acme.better-invoices.localhost")
-    click((await dialog("Remove acme.better-invoices.localhost?")).getByRole("button", { name: "Remove domain" }))
+    await click((await dialog("Remove acme.better-invoices.localhost?")).getByRole("button", { name: "Remove domain" }))
     expect(await screen.findByText("acme.better-invoices.localhost couldn’t be removed")).toBeDefined()
 
     for (const trouble of [change, removal, check]) {

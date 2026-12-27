@@ -2,7 +2,7 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { describe, expect, it, vi } from "vite-plus/test"
 import { clearTroubles, hold, lose, replace } from "../test/network"
-import { click, dialog, itemsIn, openPage, pick, pickFiles, press, write } from "../test/page"
+import { click, dialog, itemsIn, keys, openPage, pick, pickFiles, press, write } from "../test/page"
 import { visitorOf } from "../test/steps"
 import { call } from "../test/visitor"
 
@@ -35,7 +35,7 @@ const heard = async (message: string) => {
 /** Whether a button opens the browser's window to pick files in. */
 async function opensPicker(button: HTMLElement) {
   const open = vi.spyOn(HTMLInputElement.prototype, "click").mockReturnValue()
-  click(button)
+  await click(button)
   const { length } = open.mock.calls
   open.mockRestore()
   return length === 1
@@ -45,7 +45,7 @@ async function opensPicker(button: HTMLElement) {
 async function openWith(...files: File[]) {
   await openPage("/invoices/inv-1013", "alan")
   for (const [index, file] of files.entries()) {
-    pickFiles(await panel(), file)
+    await pickFiles(await panel(), file)
     await waitFor(() => expect(names()).toHaveLength(index + 1))
   }
   await heard(`${files.at(-1)?.name} uploaded.`)
@@ -58,7 +58,12 @@ describe("adding files to an invoice", () => {
       "Add files or drop them herePDFs, images, text files and CSV files, up to 10 MB each. No more than 10 files."
     )
     expect(await opensPicker(await addButton())).toBe(true)
-    pickFiles(await panel(), pdf("quote.pdf"), text("notes.txt"), new File(["a,b"], "hours.csv", { type: "text/csv" }))
+    await pickFiles(
+      await panel(),
+      pdf("quote.pdf"),
+      text("notes.txt"),
+      new File(["a,b"], "hours.csv", { type: "text/csv" })
+    )
 
     // They're in the order that they finished in.
     await waitFor(() => expect(names().toSorted()).toEqual(["hours.csv", "notes.txt", "quote.pdf"]))
@@ -108,13 +113,13 @@ describe("adding files to an invoice", () => {
   it("shows how far each upload is, and can stop it", async () => {
     await openPage("/invoices/inv-1013", "alan")
     const upload = hold("PUT", bytes)
-    pickFiles(await panel(), new File(["x".repeat(2000)], "notes.txt", { type: "text/plain" }))
+    await pickFiles(await panel(), new File(["x".repeat(2000)], "notes.txt", { type: "text/plain" }))
     const uploads = within(await screen.findByRole("list", { name: "Uploads" }))
     expect(await uploads.findByText("1000 bytes of 2 KB")).toBeDefined()
     expect(uploads.getByRole("progressbar", { name: "Uploading notes.txt" }).getAttribute("aria-valuenow")).toBe("50")
     await heard("Uploading 1 file.")
 
-    click(uploads.getByRole("button", { name: "Stop uploading notes.txt" }))
+    await click(uploads.getByRole("button", { name: "Stop uploading notes.txt" }))
     await waitFor(() => expect(screen.queryByRole("list", { name: "Uploads" })).toBeNull())
     expect(document.activeElement).toBe(await addButton())
     upload.letGo()
@@ -124,7 +129,7 @@ describe("adding files to an invoice", () => {
   it("tries again by itself when the connection was lost, and by hand when there was no room", async () => {
     await openPage("/invoices/inv-1013", "alan")
     const connection = lose("PUT", bytes)
-    pickFiles(await panel(), pdf("quote.pdf"))
+    await pickFiles(await panel(), pdf("quote.pdf"))
     expect(await screen.findByText("Trying again soon")).toBeDefined()
     connection.mend()
     vi.setSystemTime(Date.now() + 1000)
@@ -133,14 +138,14 @@ describe("adding files to an invoice", () => {
     replace("POST", /\/attachments\/files$/, () =>
       Response.json({ error: { code: "TOO_MANY_FILES", message: "This holds up to 1 file" } }, { status: 409 })
     )
-    pickFiles(await panel(), text("notes.txt"))
+    await pickFiles(await panel(), text("notes.txt"))
     const uploads = within(await screen.findByRole("list", { name: "Uploads" }))
     expect(await uploads.findByText("Couldn’t upload")).toBeDefined()
     expect(uploads.getByText("notes.txt couldn’t upload. This holds up to 1 file.")).toBeDefined()
     await heard("notes.txt couldn’t upload. This holds up to 1 file.")
 
     clearTroubles()
-    click(uploads.getByRole("button", { name: "Try uploading notes.txt again" }))
+    await click(uploads.getByRole("button", { name: "Try uploading notes.txt again" }))
     expect(document.activeElement?.getAttribute("aria-label")).toBe("Stop uploading notes.txt")
     await waitFor(() => expect(names()).toEqual(["quote.pdf", "notes.txt"]))
     // The upload's row is gone, and its focused button with it.
@@ -149,19 +154,19 @@ describe("adding files to an invoice", () => {
 
   it("refuses what an invoice doesn't take, and says why", async () => {
     await openPage("/invoices/inv-1013", "alan")
-    pickFiles(await panel(), new File(["PK"], "photos.zip", { type: "application/zip" }), text("notes.txt"))
+    await pickFiles(await panel(), new File(["PK"], "photos.zip", { type: "application/zip" }), text("notes.txt"))
 
     const uploads = within(await screen.findByRole("list", { name: "Uploads" }))
     expect(await uploads.findByText(/^photos\.zip couldn’t upload\./)).toBeDefined()
     await waitFor(() => expect(names()).toEqual(["notes.txt"]))
-    click(uploads.getByRole("button", { name: "Dismiss photos.zip" }))
+    await click(uploads.getByRole("button", { name: "Dismiss photos.zip" }))
     await waitFor(() => expect(screen.queryByRole("list", { name: "Uploads" })).toBeNull())
   })
 
   it("takes no more than ten, and says so before anyone tries", async () => {
     const files = Array.from({ length: 9 }, (_, index) => text(`${index + 1}.txt`))
     await openWith(...files)
-    pickFiles(await panel(), text("10.txt"), text("11.txt"))
+    await pickFiles(await panel(), text("10.txt"), text("11.txt"))
 
     expect(await screen.findByText(/^11\.txt couldn’t upload\. .*This invoice holds up to 10 files\.$/)).toBeDefined()
     await waitFor(() => expect(names()).toHaveLength(10))
@@ -173,7 +178,7 @@ describe("adding files to an invoice", () => {
     fireEvent.drop(button, { dataTransfer: { files: [text("12.txt")], types: ["Files"] } })
     expect(button.textContent).toContain("Add files or drop them here")
     // One that's picked after it is refused in words, and by then the dropped one would show too.
-    pickFiles(await panel(), text("13.txt"))
+    await pickFiles(await panel(), text("13.txt"))
     await screen.findByText(/^13\.txt couldn’t upload\./)
     const refused = itemsIn(screen.getByRole("list", { name: "Uploads" })).map((item) => item.slice(0, 6))
     expect(refused).toEqual(["11.txt", "13.txt"])
@@ -191,7 +196,7 @@ describe("an invoice's files", () => {
       "Move down",
       "Delete"
     ])
-    click(screen.getByRole("menuitem", { name: "Move down" }))
+    await click(screen.getByRole("menuitem", { name: "Move down" }))
     await waitFor(() => expect(names()).toEqual(["second.txt", "first.txt", "third.txt"]))
     await heard("Moved first.txt to position 2 of 3")
     await waitFor(() => expect(document.activeElement?.getAttribute("aria-label")).toBe("More for first.txt"))
@@ -231,12 +236,12 @@ describe("an invoice's files", () => {
     expect(
       confirmation.getByText("It’s deleted for everyone who can see this invoice. This can’t be undone.")
     ).toBeDefined()
-    click(confirmation.getByRole("button", { name: "Cancel" }))
+    await click(confirmation.getByRole("button", { name: "Cancel" }))
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
     expect(names()).toEqual(["notes.txt", "quote.txt"])
 
     await pick("More for notes.txt", "Delete")
-    click((await dialog("Delete notes.txt?")).getByRole("button", { name: "Delete file" }))
+    await click((await dialog("Delete notes.txt?")).getByRole("button", { name: "Delete file" }))
     await waitFor(() => expect(names()).toEqual(["quote.txt"]))
     await heard("Deleted notes.txt")
     await waitFor(async () => expect(document.activeElement).toBe(await addButton()))
@@ -259,7 +264,7 @@ describe("an invoice's files", () => {
     await openWith(text("notes.txt"))
     lose("DELETE", /\/attachments\//)
     await pick("More for notes.txt", "Delete")
-    click((await dialog("Delete notes.txt?")).getByRole("button", { name: "Delete file" }))
+    await click((await dialog("Delete notes.txt?")).getByRole("button", { name: "Delete file" }))
 
     expect(await within(await panel()).findByRole("alert")).toBeDefined()
     expect(names()).toEqual(["notes.txt"])
@@ -285,9 +290,9 @@ describe("files in a comment", () => {
   it("upload while it's written, and go with it", async () => {
     await openPage("/invoices/inv-1013", "alan")
     await write(composer, "Here's the signed quote")
-    pickFiles(await form(), pdf("quote.pdf"))
+    await pickFiles(await form(), pdf("quote.pdf"))
     expect(await (await picked()).findByText("PDF, 18 bytes")).toBeDefined()
-    click(within(await form()).getByRole("button", { name: "Comment" }))
+    await click(within(await form()).getByRole("button", { name: "Comment" }))
 
     const comment = (await screen.findByText("Here's the signed quote")).closest("article")!
     const files = await within(comment).findByRole("list", { name: "Attached files" })
@@ -302,20 +307,20 @@ describe("files in a comment", () => {
     await openPage("/invoices/inv-1013", "alan")
     const upload = hold("PUT", bytes)
     await write(composer, "Here's the signed quote")
-    pickFiles(await form(), pdf("quote.pdf"))
-    click(await within(await form()).findByRole("button", { name: "Uploading" }))
+    await pickFiles(await form(), pdf("quote.pdf"))
+    await click(await within(await form()).findByRole("button", { name: "Uploading" }))
     expect(screen.getByText("Files are still uploading.", { exact: false })).toBeDefined()
     expect(await commentsOn("inv-1013")).toEqual([])
 
     upload.letGo()
-    click(await within(await form()).findByRole("button", { name: "Comment" }))
+    await click(await within(await form()).findByRole("button", { name: "Comment" }))
     expect(await screen.findByRole("list", { name: "Attached files" })).toBeDefined()
   })
 
   it("can be taken out again, with the focus back on the paperclip", async () => {
     await openPage("/invoices/inv-1013", "alan")
-    pickFiles(await form(), pdf("quote.pdf"))
-    click(await (await picked()).findByRole("button", { name: "Remove quote.pdf" }))
+    await pickFiles(await form(), pdf("quote.pdf"))
+    await click(await (await picked()).findByRole("button", { name: "Remove quote.pdf" }))
 
     await waitFor(() => expect(screen.queryByRole("list", { name: "Files to attach" })).toBeNull())
     expect(document.activeElement?.getAttribute("aria-label")).toBe("Attach files")
@@ -323,9 +328,9 @@ describe("files in a comment", () => {
 
   it("are PDFs and images, and four at most", async () => {
     await openPage("/invoices/inv-1013", "alan")
-    pickFiles(await form(), text("notes.txt"))
+    await pickFiles(await form(), text("notes.txt"))
     expect(await screen.findByText(/^notes\.txt couldn’t upload\./)).toBeDefined()
-    pickFiles(await form(), ...[1, 2, 3, 4, 5].map((number) => pdf(`${number}.pdf`)))
+    await pickFiles(await form(), ...[1, 2, 3, 4, 5].map((number) => pdf(`${number}.pdf`)))
 
     expect(await screen.findByText(/^5\.pdf couldn’t upload\. .*A comment holds up to 4 files\.$/)).toBeDefined()
     const paperclip = await screen.findByRole("button", { name: "Attach files, 4 at most" })
@@ -335,13 +340,14 @@ describe("files in a comment", () => {
 
   it("keep a reply open while it has one, and leave the focus in it", async () => {
     await openPage("/invoices/inv-1012", "ada")
-    click((await screen.findAllByRole("button", { name: "Reply" }))[0]!)
+    await click((await screen.findAllByRole("button", { name: "Reply" }))[0]!)
     const box = await screen.findByRole("textbox", { name: "Reply to Grace Hopper" })
-    pickFiles(box.closest("form")!, pdf("quote.pdf"))
+    await pickFiles(box.closest("form")!, pdf("quote.pdf"))
     const remove = await (await picked()).findByRole("button", { name: "Remove quote.pdf" })
-    fireEvent.keyDown(box, { key: "Escape" })
+    await click(box)
+    await keys("{Escape}")
     expect(screen.getByRole("textbox", { name: "Reply to Grace Hopper" })).toBe(box)
-    click(remove)
+    await click(remove)
 
     await waitFor(() => expect(screen.queryByRole("list", { name: "Files to attach" })).toBeNull())
     await waitFor(() => expect(box.closest("form")!.contains(document.activeElement)).toBe(true))
@@ -368,10 +374,10 @@ describe("files in a comment", () => {
   it("say when they couldn't be attached, and leave the comment", async () => {
     await openPage("/invoices/inv-1013", "alan")
     await write(composer, "Here's the signed quote")
-    pickFiles(await form(), pdf("quote.pdf"))
+    await pickFiles(await form(), pdf("quote.pdf"))
     await (await picked()).findByText("PDF, 18 bytes")
     lose("POST", /\/attachments\//)
-    click(within(await form()).getByRole("button", { name: "Comment" }))
+    await click(within(await form()).getByRole("button", { name: "Comment" }))
 
     expect(await screen.findByText("The files couldn’t be attached")).toBeDefined()
     expect(await screen.findByText("Here's the signed quote")).toBeDefined()

@@ -1,9 +1,9 @@
 // Getting a draft approved, from the invoice's page, as each of the people it goes past.
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
+import { act, screen, waitFor, within } from "@testing-library/react"
 import { eq } from "drizzle-orm"
 import { describe, expect, it } from "vite-plus/test"
 import { hold, lose } from "../test/network"
-import { click, dialog, openPage, part, press, type } from "../test/page"
+import { click, clickTwice, dialog, openPage, part, press, type } from "../test/page"
 import { answerApproval, approvalFor, askForApproval, waitingOn } from "../test/steps"
 import { call, joinAs, settle } from "../test/visitor"
 import { db } from "../test/workspace"
@@ -76,14 +76,14 @@ describe("asking for changes", () => {
     const form = await dialog("Ask Alan Turing for changes")
     expect(form.getByText("Your team can read this on the timeline. Customers can’t.")).toBeDefined()
 
-    click(form.getByRole("button", { name: "Ask for changes" }))
+    await click(form.getByRole("button", { name: "Ask for changes" }))
     expect(await form.findByText("Say what needs to change.")).toBeDefined()
     expect(document.activeElement).toBe(form.getByLabelText("What needs to change?"))
     expect(await waitingOn("inv-1014")).toEqual(["Ada Lovelace"])
 
     await type("What needs to change?", "Bill the boards at the quoted rate")
     expect(form.queryByText("Say what needs to change.")).toBeNull()
-    click(form.getByRole("button", { name: "Ask for changes" }))
+    await click(form.getByRole("button", { name: "Ask for changes" }))
     expect(await screen.findByText("Asked for changes")).toBeDefined()
     await headline("Waiting for Alan Turing to make changes")
     // The button that opened the dialog is gone.
@@ -122,7 +122,9 @@ describe("asking for changes", () => {
     await openPage("/invoices/inv-1005", "alan")
     const reason = "The quote has 10 product photos, and this bills 12. Which is right?"
     const timeline = await part("Timeline")
-    click(within((await timeline.findByText(reason)).closest("article")!).getByRole("button", { name: "Resolve" }))
+    await click(
+      within((await timeline.findByText(reason)).closest("article")!).getByRole("button", { name: "Resolve" })
+    )
     await waitFor(() => expect(timeline.queryByText(reason)).toBeNull())
     await press(`Go to the comment: ${reason}`)
 
@@ -147,10 +149,10 @@ describe("rejecting", () => {
     await openPage("/invoices/inv-1014", "ada")
     await press("Reject")
     const form = await dialog("Reject INV-1014")
-    click(form.getByRole("button", { name: "Reject" }))
+    await click(form.getByRole("button", { name: "Reject" }))
     expect(await form.findByText("Say why you’re rejecting it.")).toBeDefined()
     await type("Why are you rejecting it?", "We lost the bid")
-    click(form.getByRole("button", { name: "Reject" }))
+    await click(form.getByRole("button", { name: "Reject" }))
 
     expect(await screen.findByText("INV-1014 rejected")).toBeDefined()
     await headline("Rejected by you")
@@ -168,7 +170,7 @@ describe("rejecting", () => {
     await openPage("/invoices/inv-1014", "ada")
     await press("Reject")
     await type("Why are you rejecting it?", "Too much")
-    click((await dialog("Reject INV-1014")).getByRole("button", { name: "Cancel" }))
+    await click((await dialog("Reject INV-1014")).getByRole("button", { name: "Cancel" }))
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
 
     await press("Reject")
@@ -183,7 +185,7 @@ describe("rejecting", () => {
     // Ada approves it in another tab first.
     await answerApproval("ada", "inv-1014", "approve")
     const form = await dialog("Reject INV-1014")
-    click(form.getByRole("button", { name: "Reject" }))
+    await click(form.getByRole("button", { name: "Reject" }))
 
     await waitFor(() => expect(form.getByRole("alert")).toBeDefined())
     expect(form.getByLabelText<HTMLTextAreaElement>("Why are you rejecting it?").value).toBe("We lost the bid")
@@ -196,12 +198,14 @@ describe("withdrawing a request", () => {
     await openPage("/invoices/inv-1014", "alan")
     await press("Withdraw request")
     const confirmation = await dialog("Withdraw the request to approve INV-1014?")
-    click(confirmation.getByRole("button", { name: "Cancel" }))
+    await click(confirmation.getByRole("button", { name: "Cancel" }))
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
     await headline("Waiting for Ada Lovelace")
 
     await press("Withdraw request")
-    click((await dialog("Withdraw the request to approve INV-1014?")).getByRole("button", { name: "Withdraw request" }))
+    await click(
+      (await dialog("Withdraw the request to approve INV-1014?")).getByRole("button", { name: "Withdraw request" })
+    )
     expect(await screen.findByText("Request withdrawn")).toBeDefined()
     await headline("Needs approval")
     expect(await choices()).toEqual(["Ask for approval"])
@@ -257,10 +261,9 @@ describe("when something goes wrong", () => {
     await headline("Alan Turing needs your approval")
     const answers = hold("PUT", /\/responses\/me$/)
     const button = screen.getByRole("button", { name: "Approve" })
-    click(button)
+    await click(button)
     await waitFor(() => expect(button.getAttribute("aria-disabled")).toBe("true"))
-    fireEvent.click(button)
-    fireEvent.click(button)
+    await clickTwice(button)
     // Nor can it be answered in another way meanwhile.
     await press("Ask for changes")
     await press("Reject")
@@ -279,7 +282,7 @@ describe("when something goes wrong", () => {
     const button = (await dialog("Reject INV-1014")).getByRole("button", { name: "Reject" })
     for (let count = 0; count < 3; count += 1) {
       // Waits for what the press leads to, so a second answer would have been sent by now.
-      await act(async () => click(button))
+      await click(button)
       expect(button.getAttribute("aria-disabled")).toBe("true")
     }
     answers.letGo()

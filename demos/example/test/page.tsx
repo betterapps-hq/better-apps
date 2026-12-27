@@ -1,6 +1,7 @@
 // Opens the app's pages at their addresses, as someone in the workspace, and does what they'd do there.
 import { RouterProvider } from "@tanstack/react-router"
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
 import type { Editor } from "@tiptap/core"
 import { getRouter } from "../src/router"
 import { alerts, modals } from "../src/ui"
@@ -34,19 +35,17 @@ export async function openPage(address: string, who: Someone): Promise<void> {
   await load(address)
 }
 
-const takesFocus = "a[href], button, input, textarea, select, [tabindex], [contenteditable='true']"
+/** Someone's mouse and keyboard. They can pick any file, since a browser's window for that lets them. */
+const user = userEvent.setup({ delay: null, applyAccept: false })
 
-/** Clicks something the way a mouse does, which takes the focus there too. */
-export const click = (element: Element) => {
-  fireEvent.pointerDown(element)
-  // The page can keep the focus where it is, such as in the text while a word in it is made bold.
-  if (fireEvent.mouseDown(element)) {
-    act(() => element.closest<HTMLElement>(takesFocus)?.focus())
-  }
-  fireEvent.pointerUp(element)
-  fireEvent.mouseUp(element)
-  fireEvent.click(element)
-}
+export const click = async (element: Element) => user.click(element)
+
+export const clickTwice = async (element: Element) => user.dblClick(element)
+
+export const hover = async (element: Element) => user.hover(element)
+
+/** Presses keys, in whatever has the focus. */
+export const keys = async (pressed: string) => user.keyboard(pressed)
 
 /** Presses the button with this name, once it's there. */
 export const press = async (name: string | RegExp) => click(await screen.findByRole("button", { name }))
@@ -58,12 +57,17 @@ export async function pick(
   role: "menuitem" | "menuitemradio" = "menuitem"
 ) {
   await press(menu)
-  click(await screen.findByRole(role, { name: item }))
+  await click(await screen.findByRole(role, { name: item }))
 }
 
 /** Types over what's in a field. */
 export async function type(label: string, value: string) {
-  fireEvent.change(await screen.findByLabelText(label), { target: { value } })
+  const field = await screen.findByLabelText(label)
+  await user.clear(field)
+  if (value) {
+    // These two start the name of a key, unless they're there twice.
+    await user.type(field, value.replaceAll(/[{[]/g, "$&$&"))
+  }
 }
 
 type EditorBox = HTMLElement & { editor: Editor }
@@ -84,9 +88,8 @@ export async function write(label: string, text: string): Promise<HTMLElement> {
 }
 
 /** Picks files in the window that the browser opens for a part of the page that takes them. */
-export function pickFiles(within: Element, ...files: File[]) {
-  fireEvent.change(within.querySelector('input[type="file"]')!, { target: { files } })
-}
+export const pickFiles = async (within: Element, ...files: File[]) =>
+  user.upload(within.querySelector<HTMLInputElement>('input[type="file"]')!, files)
 
 /** The dialog with this title, once it's open. */
 export const dialog = async (name: string) => within(await screen.findByRole("dialog", { name }))

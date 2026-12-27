@@ -3,7 +3,7 @@ import { screen, waitFor, within } from "@testing-library/react"
 import { eq } from "drizzle-orm"
 import { describe, expect, it, vi } from "vite-plus/test"
 import { hold } from "../test/network"
-import { click, openPage, part, pick, press, type } from "../test/page"
+import { click, keys, openPage, part, pick, press, type } from "../test/page"
 import { answerApproval, approve } from "../test/steps"
 import { app, db } from "../test/workspace"
 import { invoice } from "./db/schema"
@@ -120,10 +120,10 @@ describe("what the list shows", () => {
 
   it("opens an invoice from its row", async () => {
     await openPage("/invoices", "ada")
-    click(screen.getByRole("link", { name: "Orbit Freight" }))
+    await click(screen.getByRole("link", { name: "Orbit Freight" }))
 
     expect(await screen.findByRole("heading", { level: 1, name: "INV-1004" })).toBeDefined()
-    click(screen.getByRole("link", { name: "All invoices" }))
+    await click(screen.getByRole("link", { name: "All invoices" }))
     expect(await screen.findByRole("heading", { level: 1, name: "Invoices" })).toBeDefined()
   })
 })
@@ -131,7 +131,7 @@ describe("what the list shows", () => {
 describe("finding invoices", () => {
   it("shows paid ones by the month they were paid, the latest first", async () => {
     await openPage("/invoices", "ada")
-    click(screen.getByRole("link", { name: "Paid 5" }))
+    await click(screen.getByRole("link", { name: "Paid 5" }))
 
     await screen.findByRole("heading", { name: "October 2026" })
     expect(groups()).toEqual({
@@ -158,6 +158,18 @@ describe("finding invoices", () => {
     expect(new URLSearchParams(window.location.search).get("q")).toBe(query)
   })
 
+  it("keeps the caret where someone types in the middle of a search", async () => {
+    await openPage("/invoices?q=hbor", "ada")
+    const field = await screen.findByLabelText<HTMLInputElement>("Search invoices")
+    await click(field)
+    await keys("{Home}{ArrowRight}ar")
+
+    expect(field.value).toBe("harbor")
+    await waitFor(() => expect(new URLSearchParams(window.location.search).get("q")).toBe("harbor"))
+    expect(field.value).toBe("harbor")
+    expect(field.selectionStart).toBe(3)
+  })
+
   it("counts what matches in each tab, and what shows for a screen reader", async () => {
     await openPage("/invoices?q=harbor", "ada")
 
@@ -167,7 +179,7 @@ describe("finding invoices", () => {
     // What customers owe is about all of them, whatever the search.
     expect((await part("Owed to you")).getByText("$16,705.44")).toBeDefined()
 
-    click(screen.getByRole("link", { name: "Paid 1" }))
+    await click(screen.getByRole("link", { name: "Paid 1" }))
     await waitFor(() => expect(window.location.search).toBe("?q=harbor&view=paid"))
     expect(screen.getByRole("link", { name: "Open 1" })).toBeDefined()
   })

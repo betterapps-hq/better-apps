@@ -1,11 +1,11 @@
 // The conversation on an invoice's timeline: writing, answering, changing and resolving comments, as the team and as
 // visitors with a link.
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
+import { act, screen, waitFor, within } from "@testing-library/react"
 import type { Editor } from "@tiptap/core"
 import { eq } from "drizzle-orm"
 import { describe, expect, it, vi } from "vite-plus/test"
 import { hold, lose } from "../test/network"
-import { click, dialog, editorIn, openPage, pick, press, textOf, type, write } from "../test/page"
+import { click, dialog, editorIn, hover, keys, openPage, pick, press, textOf, type, write } from "../test/page"
 import { visitorOf } from "../test/steps"
 import { call, currentVisitor, type Person } from "../test/visitor"
 import { db, ids } from "../test/workspace"
@@ -47,7 +47,7 @@ describe("commenting", () => {
   it("puts a comment at the end of the timeline, for everyone who can see the invoice", async () => {
     await openPage("/invoices/inv-1013", "alan")
     await write(composer, "Rate agreed by phone")
-    click((await boxOf(composer)).getByRole("button", { name: "Comment" }))
+    await click((await boxOf(composer)).getByRole("button", { name: "Comment" }))
 
     expect(textOf(await stop("Rate agreed by phone"))).toMatch(/^AT ?You commentedNov 6/)
     expect(boxText(composer)).toBe("")
@@ -63,7 +63,7 @@ describe("commenting", () => {
     await openPage("/invoices/inv-1013", "alan")
     await pick("Who can read it: Everyone", /^Team only/, "menuitemradio")
     await write(composer, "They always pay late")
-    fireEvent.keyDown(screen.getByRole("textbox", { name: composer }), { key: "Enter", ctrlKey: true })
+    await keys("{Control>}{Enter}{/Control}")
 
     expect((await stop("They always pay late")).textContent).toContain("Team only")
     await waitFor(async () =>
@@ -78,7 +78,7 @@ describe("commenting", () => {
   it("doesn't post an empty comment", async () => {
     await openPage("/invoices/inv-1013", "alan")
     const box = await write(composer, "   ")
-    click((await boxOf(composer)).getByRole("button", { name: "Comment" }))
+    await click((await boxOf(composer)).getByRole("button", { name: "Comment" }))
 
     await waitFor(() => expect(document.activeElement).toBe(box))
     expect(await saved("inv-1013")).toEqual([])
@@ -88,12 +88,12 @@ describe("commenting", () => {
     await openPage("/invoices/inv-1013", "alan")
     const connection = lose("POST", /\/comments\/threads$/)
     await write(composer, "Rate agreed by phone")
-    click((await boxOf(composer)).getByRole("button", { name: "Comment" }))
+    await click((await boxOf(composer)).getByRole("button", { name: "Comment" }))
 
     expect(await (await boxOf(composer)).findByRole("alert")).toBeDefined()
     expect(boxText(composer)).toBe("Rate agreed by phone")
     connection.mend()
-    click((await boxOf(composer)).getByRole("button", { name: "Comment" }))
+    await click((await boxOf(composer)).getByRole("button", { name: "Comment" }))
     await waitFor(async () => expect(await saved("inv-1013")).toHaveLength(1))
     await waitFor(async () => expect((await boxOf(composer)).queryByRole("alert")).toBeNull())
   })
@@ -102,7 +102,7 @@ describe("commenting", () => {
     await openPage("/invoices/inv-1013", "alan")
     const post = hold("POST", /\/comments\/threads$/)
     await write(composer, "First")
-    click((await boxOf(composer)).getByRole("button", { name: "Comment" }))
+    await click((await boxOf(composer)).getByRole("button", { name: "Comment" }))
     await waitFor(() => expect(post.count).toBe(1))
     await write(composer, "Second")
     post.fail()
@@ -118,7 +118,7 @@ describe("commenting", () => {
       headers: { "content-type": "application/json" },
       body: "{}"
     })
-    click((await boxOf(composer)).getByRole("button", { name: "Comment" }))
+    await click((await boxOf(composer)).getByRole("button", { name: "Comment" }))
 
     const link = await screen.findByRole("button", { name: "Open a new tab to sign in" })
     expect(link.getAttribute("href")).toBe("/sign-in?redirect=%2Finvoices%2Finv-1013")
@@ -138,7 +138,7 @@ describe("formatting", () => {
     await press("Italic")
     await press("Strikethrough")
     await write(composer, " phone")
-    click((await boxOf(composer)).getByRole("button", { name: "Comment" }))
+    await click((await boxOf(composer)).getByRole("button", { name: "Comment" }))
 
     const comment = await thread("agreed")
     expect(comment.getByText("agreed").tagName).toBe("STRONG")
@@ -154,7 +154,7 @@ describe("formatting", () => {
     await press(button)
     expect(screen.getByRole("button", { name: button }).getAttribute("aria-pressed")).toBe("true")
     await write(composer, "Check the VAT")
-    click((await boxOf(composer)).getByRole("button", { name: "Comment" }))
+    await click((await boxOf(composer)).getByRole("button", { name: "Comment" }))
 
     expect((await screen.findByText("Check the VAT")).closest("ul, ol")?.tagName).toBe(tag)
     await waitFor(async () => expect((await paragraphs("inv-1013"))[0].type).toBe(kind))
@@ -162,10 +162,10 @@ describe("formatting", () => {
 
   it("keeps a line break inside a paragraph", async () => {
     await openPage("/invoices/inv-1013", "alan")
-    const box = await write(composer, "Bill to:")
-    fireEvent.keyDown(box, { key: "Enter", shiftKey: true })
+    await write(composer, "Bill to:")
+    await keys("{Shift>}{Enter}{/Shift}")
     await write(composer, "Harbor Light")
-    click((await boxOf(composer)).getByRole("button", { name: "Comment" }))
+    await click((await boxOf(composer)).getByRole("button", { name: "Comment" }))
 
     const words = await screen.findByText(/^Bill to:/, { selector: ".comment-body p" })
     expect([...words.childNodes].map((node) => node.textContent || node.nodeName)).toEqual([
@@ -179,7 +179,7 @@ describe("formatting", () => {
     await openPage("/invoices/inv-1013", "alan")
     await press("Quote")
     await write(composer, "Net 30, as agreed")
-    click((await boxOf(composer)).getByRole("button", { name: "Comment" }))
+    await click((await boxOf(composer)).getByRole("button", { name: "Comment" }))
 
     await waitFor(async () =>
       expect((await thread("Net 30, as agreed")).getByText("Net 30, as agreed").closest("blockquote")).not.toBeNull()
@@ -200,7 +200,7 @@ describe("links in a comment", () => {
   const addLink = async (address: string) => {
     await press("Link")
     await type("Link address", address)
-    fireEvent.keyDown(screen.getByLabelText("Link address"), { key: "Enter" })
+    await keys("{Enter}")
   }
 
   it.each([
@@ -213,7 +213,7 @@ describe("links in a comment", () => {
     await addLink(typed)
     await waitFor(() => expect(screen.queryByLabelText("Link address")).toBeNull())
     await write(composer, " and reply")
-    click((await boxOf(composer)).getByRole("button", { name: "Comment" }))
+    await click((await boxOf(composer)).getByRole("button", { name: "Comment" }))
 
     await waitFor(async () => {
       const link = (await stop(/and reply/)).querySelector("a")
@@ -256,13 +256,11 @@ describe("emoji", () => {
     await press("Add an emoji")
     const first = await screen.findByRole("button", { name: "Thumbs up" })
     act(() => first.focus())
-    for (const key of ["ArrowDown", "ArrowDown", "ArrowRight", "ArrowLeft", "a"]) {
-      fireEvent.keyDown(document.activeElement!, { key })
-    }
+    await keys("{ArrowDown}{ArrowDown}{ArrowRight}{ArrowLeft}a")
     // Two rows of eight down.
     expect(document.activeElement?.getAttribute("aria-label")).toBe("Celebrate")
-    fireEvent.keyDown(document.activeElement!, { key: "ArrowUp" })
-    click(document.activeElement!)
+    await keys("{ArrowUp}")
+    await click(document.activeElement!)
 
     await waitFor(() => expect(boxText(composer)).toBe("Paid 🙂"))
   })
@@ -276,13 +274,13 @@ describe("mentions", () => {
 
   it("suggests people by name, and mentions the one that Enter picks", async () => {
     await openPage("/invoices/inv-1013", "alan")
-    const box = await write(composer, "Ask @gra")
+    await write(composer, "Ask @gra")
     await waitFor(async () => expect(await suggestions()).toEqual(["Grace Hopper"]))
     expect(screen.getByText("Grace Hopper, 1 of 1. Enter picks, arrow keys move.")).toBeDefined()
-    fireEvent.keyDown(box, { key: "Enter" })
+    await keys("{Enter}")
     await write(composer, "first")
     expect(boxText(composer)).toBe("Ask @Grace Hopper first")
-    fireEvent.keyDown(box, { key: "Enter", metaKey: true })
+    await keys("{Meta>}{Enter}{/Meta}")
 
     await waitFor(async () =>
       expect(await paragraphs("inv-1013")).toEqual([
@@ -301,29 +299,29 @@ describe("mentions", () => {
 
   it("moves through the suggestions with the arrow keys, round the ends", async () => {
     await openPage("/invoices/inv-1013", "alan")
-    const box = await write(composer, "@")
+    await write(composer, "@")
     await waitFor(async () => expect((await suggestions()).length).toBeGreaterThan(1))
     const people = await suggestions()
     const current = () =>
       screen.getByRole("list", { name: "People to mention" }).querySelector('[aria-current="true"]')?.textContent
 
     expect(current()).toContain(people[0])
-    fireEvent.keyDown(box, { key: "ArrowDown" })
+    await keys("{ArrowDown}")
     expect(current()).toContain(people[1])
-    fireEvent.keyDown(box, { key: "ArrowUp" })
-    fireEvent.keyDown(box, { key: "ArrowUp" })
+    await keys("{ArrowUp}")
+    await keys("{ArrowUp}")
     expect(current()).toContain(people.at(-1))
-    fireEvent.keyDown(box, { key: "Tab" })
+    await keys("{Tab}")
     expect(boxText(composer)).toBe(`@${people.at(-1)} `)
   })
 
   it("follows the mouse, so Enter picks the one it's on", async () => {
     await openPage("/invoices/inv-1013", "alan")
-    const box = await write(composer, "@")
+    await write(composer, "@")
     await waitFor(async () => expect((await suggestions()).length).toBeGreaterThan(1))
     const last = (await suggestions()).at(-1)
-    fireEvent.mouseEnter(await screen.findByRole("button", { name: new RegExp(`${last}$`) }))
-    fireEvent.keyDown(box, { key: "Enter" })
+    await hover(await screen.findByRole("button", { name: new RegExp(`${last}$`) }))
+    await keys("{Enter}")
 
     expect(boxText(composer)).toBe(`@${last} `)
   })
@@ -331,18 +329,18 @@ describe("mentions", () => {
   it("takes the one that's clicked", async () => {
     await openPage("/invoices/inv-1013", "alan")
     await press("Mention someone")
-    fireEvent.mouseDown(await screen.findByRole("button", { name: /Ada Lovelace$/ }))
+    await click(await screen.findByRole("button", { name: /Ada Lovelace$/ }))
 
     expect(boxText(composer)).toBe("@Ada Lovelace ")
   })
 
   it("closes the suggestions on Escape, and keeps what was typed", async () => {
     await openPage("/invoices/inv-1013", "alan")
-    const box = await write(composer, "Ask")
+    await write(composer, "Ask")
     // The button leaves a space before the @, so it isn't part of the word.
     await press("Mention someone")
     await suggestions()
-    fireEvent.keyDown(box, { key: "Escape" })
+    await keys("{Escape}")
 
     await waitFor(() => expect(screen.queryByRole("list", { name: "People to mention" })).toBeNull())
     expect(boxText(composer)).toBe("Ask @")
@@ -350,9 +348,9 @@ describe("mentions", () => {
 
   it("sends the comment on Ctrl+Enter while suggestions show, instead of picking one", async () => {
     await openPage("/invoices/inv-1013", "alan")
-    const box = await write(composer, "Ask @")
+    await write(composer, "Ask @")
     await suggestions()
-    fireEvent.keyDown(box, { key: "Enter", ctrlKey: true })
+    await keys("{Control>}{Enter}{/Control}")
 
     await waitFor(async () =>
       expect(await paragraphs("inv-1013")).toEqual([{ type: "paragraph", content: [{ type: "text", text: "Ask @" }] }])
@@ -389,9 +387,9 @@ it("shows the newest comments first when there are many, and the rest when asked
 describe("answering", () => {
   it("adds a reply under the comment, and closes its box", async () => {
     await openPage("/invoices/inv-1012", "ada")
-    click((await thread("Sent along with the design system handoff.")).getByRole("button", { name: "Reply" }))
+    await click((await thread("Sent along with the design system handoff.")).getByRole("button", { name: "Reply" }))
     await write("Reply to Grace Hopper", "Thank you")
-    click((await boxOf("Reply to Grace Hopper")).getByRole("button", { name: "Reply" }))
+    await click((await boxOf("Reply to Grace Hopper")).getByRole("button", { name: "Reply" }))
 
     expect((await thread("Sent along with the design system handoff.")).getByText("Thank you")).toBeDefined()
     await waitFor(() => expect(screen.queryByRole("textbox", { name: "Reply to Grace Hopper" })).toBeNull())
@@ -402,10 +400,10 @@ describe("answering", () => {
 
   it("keeps the box open when the next reply was started before the first was posted", async () => {
     await openPage("/invoices/inv-1012", "ada")
-    click((await thread("Sent along with the design system handoff.")).getByRole("button", { name: "Reply" }))
+    await click((await thread("Sent along with the design system handoff.")).getByRole("button", { name: "Reply" }))
     const post = hold("POST", /\/comments$/)
     await write("Reply to Grace Hopper", "Thank you")
-    click((await boxOf("Reply to Grace Hopper")).getByRole("button", { name: "Reply" }))
+    await click((await boxOf("Reply to Grace Hopper")).getByRole("button", { name: "Reply" }))
     await waitFor(() => expect(post.count).toBe(1))
     await write("Reply to Grace Hopper", "Did they pay?")
     post.letGo()
@@ -422,8 +420,10 @@ describe("answering", () => {
   it("closes an empty reply on Escape, with the focus back on Reply", async () => {
     await openPage("/invoices/inv-1012", "ada")
     const { getByRole } = await thread("Sent along with the design system handoff.")
-    click(getByRole("button", { name: "Reply" }))
-    fireEvent.keyDown(await screen.findByRole("textbox", { name: "Reply to Grace Hopper" }), { key: "Escape" })
+    await click(getByRole("button", { name: "Reply" }))
+    const box = await screen.findByRole("textbox", { name: "Reply to Grace Hopper" })
+    await waitFor(() => expect(document.activeElement).toBe(box))
+    await keys("{Escape}")
 
     await waitFor(() => expect(getByRole("button", { name: "Reply" })).toBeDefined())
     await waitFor(() => expect(document.activeElement).toBe(getByRole("button", { name: "Reply" })))
@@ -431,15 +431,15 @@ describe("answering", () => {
 
   it("resolves a thread into a line, and opens and reopens it", async () => {
     await openPage("/invoices/inv-1012", "ada")
-    click((await thread("Sent along with the design system handoff.")).getByRole("button", { name: "Resolve" }))
+    await click((await thread("Sent along with the design system handoff.")).getByRole("button", { name: "Resolve" }))
     expect(await screen.findByText("Thread resolved")).toBeDefined()
     const line = await screen.findByRole("button", { name: "Resolved, 1 comment" })
     expect(line.getAttribute("aria-expanded")).toBe("false")
     expect(screen.queryByText("Sent along with the design system handoff.")).toBeNull()
 
-    click(line)
+    await click(line)
     expect(line.getAttribute("aria-expanded")).toBe("true")
-    click((await thread("Sent along with the design system handoff.")).getByRole("button", { name: "Reopen" }))
+    await click((await thread("Sent along with the design system handoff.")).getByRole("button", { name: "Reopen" }))
     expect(await screen.findByText("Thread reopened")).toBeDefined()
     expect(screen.queryByRole("button", { name: "Resolved, 1 comment" })).toBeNull()
   })
@@ -447,7 +447,7 @@ describe("answering", () => {
   it("says when a thread couldn't be resolved, and leaves it open", async () => {
     await openPage("/invoices/inv-1012", "ada")
     lose("PUT", /\/resolution$/)
-    click((await thread("Sent along with the design system handoff.")).getByRole("button", { name: "Resolve" }))
+    await click((await thread("Sent along with the design system handoff.")).getByRole("button", { name: "Resolve" }))
 
     expect(await screen.findByText("The thread couldn’t be resolved")).toBeDefined()
     expect(await screen.findByText("Sent along with the design system handoff.")).toBeDefined()
@@ -468,7 +468,7 @@ describe("changing a comment", () => {
     expect(editor.getText()).toBe("Sent along with the design system handoff.")
     act(() => void editor.commands.selectAll())
     await write("Edit your comment", "Sent with the handoff.")
-    click((await boxOf("Edit your comment")).getByRole("button", { name: "Save" }))
+    await click((await boxOf("Edit your comment")).getByRole("button", { name: "Save" }))
 
     expect((await thread("Sent with the handoff.")).getByText("Edited")).toBeDefined()
     await waitFor(async () => expect((await saved("inv-1012"))[0]).toMatchObject({ says: ["Sent with the handoff."] }))
@@ -480,7 +480,8 @@ describe("changing a comment", () => {
     const editor = await editorIn("Edit your comment")
 
     expect(editor.getText()).toBe("@Ada Lovelace two were cut in the last round, so six is right.")
-    fireEvent.keyDown(editor.view.dom, { key: "Escape" })
+    await waitFor(() => expect(document.activeElement).toBe(editor.view.dom))
+    await keys("{Escape}")
     await waitFor(() => expect(screen.queryByRole("textbox", { name: "Edit your comment" })).toBeNull())
     expect(await screen.findByText(/two were cut in the last round/)).toBeDefined()
   })
@@ -490,7 +491,7 @@ describe("changing a comment", () => {
     lose("PATCH", /\/comments\/comments\//)
     await pick(menu("your", "Nov 2, 2026, 5:20 PM UTC"), "Edit")
     await write("Edit your comment", " Thanks")
-    fireEvent.keyDown(screen.getByRole("textbox", { name: "Edit your comment" }), { key: "Enter", ctrlKey: true })
+    await keys("{Control>}{Enter}{/Control}")
 
     expect(await screen.findByText("The comment couldn’t be saved")).toBeDefined()
     expect(boxText("Edit your comment")).toBe("Sent along with the design system handoff. Thanks")
@@ -506,9 +507,9 @@ describe("changing a comment", () => {
   it("lets Ada delete someone else's comment, but not change it", async () => {
     await openPage("/invoices/inv-1012", "ada")
     expect(await menuItems(menu("Grace Hopper’s", "Nov 2, 2026, 5:20 PM UTC"))).toEqual(["Remove reactions", "Delete"])
-    click(screen.getByRole("menuitem", { name: "Delete" }))
+    await click(screen.getByRole("menuitem", { name: "Delete" }))
     const confirmation = await dialog("Delete this comment and its thread?")
-    click(confirmation.getByRole("button", { name: "Delete" }))
+    await click(confirmation.getByRole("button", { name: "Delete" }))
 
     expect(await screen.findByText("Comment and its thread deleted")).toBeDefined()
     expect(screen.queryByText("Sent along with the design system handoff.")).toBeNull()
@@ -519,7 +520,7 @@ describe("changing a comment", () => {
   it("leaves a deleted comment's place in a longer thread", async () => {
     await openPage("/invoices/inv-1009", "alan")
     await pick(menu("your", "Oct 21, 2026, 10:24 AM UTC"), "Delete")
-    click((await dialog("Delete this comment?")).getByRole("button", { name: "Delete" }))
+    await click((await dialog("Delete this comment?")).getByRole("button", { name: "Delete" }))
 
     expect(await screen.findByText("Comment deleted")).toBeDefined()
     expect((await thread("Six posters? The brief said eight.")).getByText("This comment was deleted.")).toBeDefined()
@@ -531,12 +532,12 @@ describe("changing a comment", () => {
     await pick(first, "Delete thread")
     const cancelled = await dialog("Delete this thread?")
     expect(cancelled.getByText("2 comments will be deleted for everyone. This can’t be undone.")).toBeDefined()
-    click(cancelled.getByRole("button", { name: "Cancel" }))
+    await click(cancelled.getByRole("button", { name: "Cancel" }))
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
     expect(await saved("inv-1009")).toHaveLength(1)
 
     await pick(first, "Delete thread")
-    click((await dialog("Delete this thread?")).getByRole("button", { name: "Delete thread" }))
+    await click((await dialog("Delete this thread?")).getByRole("button", { name: "Delete thread" }))
     expect(await screen.findByText("Thread deleted")).toBeDefined()
     expect(await saved("inv-1009")).toEqual([])
   })
@@ -548,7 +549,7 @@ describe("changing a comment", () => {
     await openPage("/invoices/inv-1009", "ada")
     lose("DELETE", /\/comments\//)
     await pick(menu("your", "Oct 21, 2026, 10:00 AM UTC"), item)
-    click((await dialog(title)).getByRole("button", { name: item }))
+    await click((await dialog(title)).getByRole("button", { name: item }))
 
     expect(await screen.findByText(problem)).toBeDefined()
     expect(await screen.findByText("Six posters? The brief said eight.")).toBeDefined()
@@ -563,8 +564,8 @@ describe("reactions", () => {
   it("adds one, once per person, until it's taken back", async () => {
     await openPage("/invoices/inv-1012", "grace")
     await waitFor(async () => expect(await reactions(text)).toBeDefined())
-    click((await reactions(text)).getByRole("button", { name: "Add a reaction" }))
-    click(await screen.findByRole("button", { name: "Looking" }))
+    await click((await reactions(text)).getByRole("button", { name: "Add a reaction" }))
+    await click(await screen.findByRole("button", { name: "Looking" }))
 
     const mine = await (await reactions(text)).findByRole("button", { name: "Looking, 1 reaction" })
     expect(mine.getAttribute("aria-pressed")).toBe("true")
@@ -572,9 +573,9 @@ describe("reactions", () => {
     // Someone who has reacted can't add to another one.
     const others = (await reactions(text)).getByRole("button", { name: "Celebrate, 2 reactions" })
     expect(others.getAttribute("aria-disabled")).toBe("true")
-    click(others)
+    await click(others)
     await waitFor(() => expect(mine.getAttribute("aria-disabled")).toBe("false"))
-    click(mine)
+    await click(mine)
 
     await waitFor(async () =>
       expect((await reactions(text)).getByRole("button", { name: "Add a reaction" })).toBe(document.activeElement)
@@ -614,8 +615,10 @@ describe("reactions", () => {
   /** Picks which of a comment's reactions Ada removes, and gives back the question about it. */
   async function startRemoving(which: string, title: string) {
     await press("More for Grace Hopper’s comment from Nov 2, 2026, 5:20 PM UTC")
-    click(await screen.findByRole("menuitem", { name: "Remove reactions" }))
-    click(await screen.findByRole("menuitem", { name: which }))
+    // With the keyboard, since nothing has a place here, and the mouse has to stay near a menu to keep it open.
+    await screen.findByRole("menuitem", { name: "Remove reactions" })
+    await keys("{ArrowDown}{ArrowRight}")
+    await click(await screen.findByRole("menuitem", { name: which }))
     return dialog(title)
   }
 
@@ -623,19 +626,19 @@ describe("reactions", () => {
     await openPage("/invoices/inv-1012", "ada")
     await waitFor(async () => expect(await reactions(text)).toBeDefined())
     const question = await startRemoving("All reactions (2)", "Remove all reactions?")
-    click(question.getByRole("button", { name: "Cancel" }))
+    await click(question.getByRole("button", { name: "Cancel" }))
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
     expect((await reactions(text)).getByRole("button", { name: "Celebrate, 2 reactions" })).toBeDefined()
 
     const connection = lose("DELETE", /\/reactions\//)
-    click(
+    await click(
       (await startRemoving("Celebrate (2)", "Remove all celebrate reactions?")).getByRole("button", {
         name: "Remove reactions"
       })
     )
     expect(await screen.findByText("The reactions couldn’t be removed")).toBeDefined()
     connection.mend()
-    click(
+    await click(
       (await startRemoving("Celebrate (2)", "Remove all celebrate reactions?")).getByRole("button", {
         name: "Remove reactions"
       })
@@ -651,7 +654,7 @@ describe("a visitor with a link", () => {
     await openPage("/invoices/inv-1012", await visitorOf("inv-1012", "comment"))
     await write(composer, "Thank you, we’ll pay on Friday")
     await type("Your name (optional)", "Kim")
-    click((await boxOf(composer)).getByRole("button", { name: "Comment" }))
+    await click((await boxOf(composer)).getByRole("button", { name: "Comment" }))
 
     const mine = await stop("Thank you, we’ll pay on Friday")
     await waitFor(() => expect(textOf(mine)).toContain("Kim Guest commented"))
@@ -666,7 +669,7 @@ describe("a visitor with a link", () => {
   it("is only a guest without a name", async () => {
     await openPage("/invoices/inv-1012", await visitorOf("inv-1012", "comment"))
     await write(composer, "Thank you")
-    click((await boxOf(composer)).getByRole("button", { name: "Comment" }))
+    await click((await boxOf(composer)).getByRole("button", { name: "Comment" }))
 
     await waitFor(async () => expect(textOf(await stop("Thank you"))).toContain("Guest commented"))
   })

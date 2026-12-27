@@ -34,7 +34,7 @@ describe("making a link", () => {
   it("asks people to sign in unless they're let in, and copies the new link", async () => {
     const form = await openShare()
     expect(await form.findByText(noLinks)).toBeDefined()
-    click(form.getByRole("button", { name: "Create link" }))
+    await click(form.getByRole("button", { name: "Create link" }))
 
     expect(await screen.findByText("Link copied")).toBeDefined()
     expect(await described()).toEqual(["People sign in to view. Not opened yet."])
@@ -50,22 +50,22 @@ describe("making a link", () => {
     const states = () => [view, comment].map((element) => element.getAttribute("aria-checked"))
     expect(states()).toEqual(["false", "false"])
 
-    click(view)
+    await click(view)
     expect(states()).toEqual(["true", "false"])
-    click(view)
+    await click(view)
     expect(states()).toEqual(["false", "false"])
-    click(comment)
+    await click(comment)
     expect(states()).toEqual(["true", "true"])
-    click(form.getByText("Anyone with the link can comment"))
+    await click(form.getByText("Anyone with the link can comment"))
     expect(states()).toEqual(["true", "false"])
-    click(form.getByRole("button", { name: "Create link" }))
+    await click(form.getByRole("button", { name: "Create link" }))
     await waitFor(async () => expect(await described()).toEqual(["Anyone with the link can view. Not opened yet."]))
 
-    click(comment)
-    click(view)
+    await click(comment)
+    await click(view)
     expect(states()).toEqual(["false", "false"])
-    click(comment)
-    click(form.getByRole("button", { name: "Create link" }))
+    await click(comment)
+    await click(form.getByRole("button", { name: "Create link" }))
     await waitFor(async () =>
       expect((await described()).toSorted()).toEqual([
         "Anyone with the link can view and comment. Not opened yet.",
@@ -78,9 +78,9 @@ describe("making a link", () => {
     const form = await openShare()
     const requests = hold("POST", /\/short-links$/)
     const button = form.getByRole("button", { name: "Create link" })
-    click(button)
+    await click(button)
     await waitFor(() => expect(button.getAttribute("aria-disabled")).toBe("true"))
-    click(button)
+    await click(button)
     requests.letGo()
 
     expect(await described()).toHaveLength(1)
@@ -90,7 +90,7 @@ describe("making a link", () => {
   it("says when a link couldn't be made", async () => {
     const form = await openShare()
     lose("POST", /\/short-links$/)
-    click(form.getByRole("button", { name: "Create link" }))
+    await click(form.getByRole("button", { name: "Create link" }))
 
     expect(await screen.findByText("The link couldn’t be created")).toBeDefined()
     expect(form.getByText(noLinks)).toBeDefined()
@@ -99,7 +99,7 @@ describe("making a link", () => {
   it("gives the address to copy by hand when the browser won't", async () => {
     const form = await openShare()
     const writeText = vi.spyOn(navigator.clipboard, "writeText").mockRejectedValue(new Error("Not allowed"))
-    click(form.getByRole("button", { name: "Create link" }))
+    await click(form.getByRole("button", { name: "Create link" }))
 
     const problem = await screen.findByText("The link couldn’t be copied")
     const [address] = writeText.mock.calls[0]!
@@ -133,12 +133,12 @@ describe("a link", () => {
     const address = await shareInvoice("view")
     const form = await openShare()
     const toggle = await form.findByRole("switch", { name: `Link ${shown(address)}` })
-    click(toggle)
+    await click(toggle)
     await waitFor(async () => expect(await described()).toEqual(["Off, so it doesn’t open. Not opened yet."]))
     await waitFor(async () => expect((await openLink(address)).status).toBe(404))
 
     // The word beside the switch works like a label.
-    click(form.getByText("Off"))
+    await click(form.getByText("Off"))
     await waitFor(() => expect(toggle.getAttribute("aria-checked")).toBe("true"))
     await waitFor(async () => expect((await openLink(address)).status).toBe(302))
   })
@@ -149,12 +149,12 @@ describe("a link", () => {
     await press(`Delete ${shown(address)}`)
     const confirmation = await dialog("Delete this link?")
     expect(confirmation.getByText(`${shown(address)} will stop working for everyone who has it.`)).toBeDefined()
-    click(confirmation.getByRole("button", { name: "Cancel" }))
+    await click(confirmation.getByRole("button", { name: "Cancel" }))
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Delete this link?" })).toBeNull())
     expect((await openLink(address)).status).toBe(302)
 
     await press(`Delete ${shown(address)}`)
-    click((await dialog("Delete this link?")).getByRole("button", { name: "Delete link" }))
+    await click((await dialog("Delete this link?")).getByRole("button", { name: "Delete link" }))
     expect(await screen.findByText(noLinks)).toBeDefined()
     await waitFor(async () => expect((await openLink(address)).status).toBe(404))
   })
@@ -165,12 +165,12 @@ describe("a link", () => {
     const toggle = await form.findByRole("switch", { name: `Link ${shown(address)}` })
     lose("PATCH", /\/short-links\//)
     lose("DELETE", /\/short-links\//)
-    click(toggle)
+    await click(toggle)
     expect(await screen.findByText("The link couldn’t be changed")).toBeDefined()
     await waitFor(() => expect(toggle.getAttribute("aria-checked")).toBe("true"))
 
     await press(`Delete ${shown(address)}`)
-    click((await dialog("Delete this link?")).getByRole("button", { name: "Delete link" }))
+    await click((await dialog("Delete this link?")).getByRole("button", { name: "Delete link" }))
     expect(await screen.findByText("The link couldn’t be deleted")).toBeDefined()
     expect((await links()).getByText(shown(address))).toBeDefined()
   })
