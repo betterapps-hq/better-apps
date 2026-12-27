@@ -9,6 +9,7 @@ import { clearTroubles } from "../test/network"
 import { startClock } from "./clock"
 import { stayHere } from "./leaving"
 import { api, connectServer } from "./network"
+import { settled } from "./settled"
 
 // A busy computer can take longer than the second that a story waits for something to show up.
 configure({ asyncUtilTimeout: 15_000 })
@@ -42,8 +43,12 @@ export default {
       clearTroubles()
     }
   },
-  // React and Base UI log what's wrong with a component here, where nobody reads it.
-  afterEach: () => expect(console.error).not.toHaveBeenCalled(),
+  // The accessibility check comes after this, so it sees all of a story and not a placeholder.
+  afterEach: async () => {
+    await settled()
+    // React and Base UI log what's wrong with a component here, where nobody reads it.
+    expect(console.error).not.toHaveBeenCalled()
+  },
   decorators: [
     (Story, { globals }) => {
       const chosen: unknown = globals["theme"]

@@ -201,8 +201,9 @@ that pages are made of. It needs no server or database: the app's own server run
 the files in memory. A page's story opens the page at its address as Ada, Grace, Alan or someone with a link. What you
 do in a story lasts until you open another one.
 
-`test:stories` opens every story in Chromium, checks its accessibility, and clicks and types through the ones with a
-`play`. CI does that for each pull request. To run it yourself, install the browser once:
+`test:stories` opens every story in Chromium, clicks and types through the ones with a `play`, and checks each one's
+accessibility once it has everything it asked for. CI does that for each pull request. To run it yourself, install the
+browser once:
 
 ```sh
 pnpm --filter @better-apps/example exec playwright install chromium
