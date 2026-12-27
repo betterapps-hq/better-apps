@@ -7,7 +7,7 @@ queue instead.
 
 It also takes in what other systems send: it checks who sent it, saves it, and runs the app's code until that works.
 
-**Status (2026-12-26):** a draft that waits for approval. Nothing of it is built, in core either. Five reviewers and a
+**Status (2026-12-27):** a draft that waits for approval. Nothing of it is built, in core either. Five reviewers and a
 judge went through the sending half, and somebody new read it after that. Three others went through receiving, for
 security, for the tables and for how it is to use. The one for security then tried to break the fixes, and broke some.
 What they found is fixed here.
@@ -264,6 +264,33 @@ const invoices = defineFeature({
 **`getOrgId` is what lets an event leave.** Once it's there, customers can choose the event, and every destination with
 `["*"]` gets it. An event without it stays inside.
 
+### A webhook for one form
+
+In a form builder, every form sends the same `response.created`. A customer who wants the answers to one form in their
+help desk would get those to all their forms there, with names and files in them. So the app keeps the form with the
+destination, and its own rule compares:
+
+```ts
+webhooks({
+  encryptionKey: env.WEBHOOKS_KEY,
+  metadata: z.object({ formId: z.string().optional() }),
+  canReceive: ({ destination: { metadata }, event }) =>
+    metadata?.formId === undefined || metadata.formId === formIdOf(event),
+  maxPerOrg: 200
+})
+```
+
+- **`formIdOf` is the app's own**, and gives `null` for an event that isn't about a form. A destination without a
+  `formId` hears from all of them.
+- **The form is saved together with the destination**, so there's no moment in which it gets the others' answers.
+- **The form's page shows only its own webhooks**, with `useWebhookDestinations({ metadata: { formId } })`.
+- **Somebody who made the form but isn't an admin** can have webhooks too. The app's server code checks that it's their
+  form, and makes the call for them.
+- **When a form is removed, the app removes its destinations**: it lists them by `formId`. Until then they get nothing,
+  since the form sends nothing.
+
+The same goes for a project, a shop or a location. [`metadata`](options.md#metadata) has the rules.
+
 ## What's sent
 
 ```http
@@ -348,7 +375,7 @@ one arrives, everything that waits is sent. So a dead receiver with 10,000 event
   When the receiver is still down, the app hears so again after an hour, and it's paused again after 3 days.
 - **Changing the address or queue starts afresh too.** What waits goes to the new one, right away or once a paused
   destination is turned on.
-- **Choosing fewer events** is about new ones. What already waits is still sent.
+- **Choosing fewer events** is about new ones, and so is changing the `metadata`. What already waits is still sent.
 - **A paused destination keeps what waits for as long as [the log](#the-log) does**, which is 30 days. After that it's
   gone, and no event says so, since the app has heard twice by then that the destination needs somebody.
 
@@ -536,22 +563,22 @@ could reach what only the server can, such as the cloud's metadata address, and 
 
 ## Webhooks' own events
 
-| Event                  | When                                                                  | Carries                   |
-| ---------------------- | --------------------------------------------------------------------- | ------------------------- |
-| `destination.created`  | Someone added one                                                     | `destination`             |
-| `destination.updated`  | Someone changed its address or queue, events, description or status   | `destination`, `changed`  |
-| `destination.removed`  | Someone removed it                                                    | `destination`             |
-| `destination.failing`  | It has accepted nothing for an hour. Once, until it accepts something | `destination`             |
-| `destination.paused`   | Webhooks paused it, after 3 days                                      | `destination`             |
-| `destination.disabled` | It answered `410`                                                     | `destination`             |
-| `secret.rotated`       | Someone made a new secret                                             | `destination`, `secretId` |
-| `secret.removed`       | Someone removed an old secret before its time                         | `destination`, `secretId` |
-| `delivery.failed`      | One event ran out of tries, or was too big for a queue                | `destination`, `delivery` |
-| `connection.created`   | Someone connected a system                                            | `connection`              |
-| `connection.updated`   | Someone changed its description, or added or removed a secret         | `connection`, `changed`   |
-| `connection.removed`   | Someone removed it                                                    | `connection`              |
-| `connection.limited`   | It sent more in an hour than it may. Once, until it stops doing so    | `connection`              |
-| `receivedEvent.failed` | The app's code didn't work for 3 days, or refused it                  | `receivedEvent`           |
+| Event                  | When                                                                            | Carries                   |
+| ---------------------- | ------------------------------------------------------------------------------- | ------------------------- |
+| `destination.created`  | Someone added one                                                               | `destination`             |
+| `destination.updated`  | Someone changed its address or queue, events, description, `metadata` or status | `destination`, `changed`  |
+| `destination.removed`  | Someone removed it                                                              | `destination`             |
+| `destination.failing`  | It has accepted nothing for an hour. Once, until it accepts something           | `destination`             |
+| `destination.paused`   | Webhooks paused it, after 3 days                                                | `destination`             |
+| `destination.disabled` | It answered `410`                                                               | `destination`             |
+| `secret.rotated`       | Someone made a new secret                                                       | `destination`, `secretId` |
+| `secret.removed`       | Someone removed an old secret before its time                                   | `destination`, `secretId` |
+| `delivery.failed`      | One event ran out of tries, or was too big for a queue                          | `destination`, `delivery` |
+| `connection.created`   | Someone connected a system                                                      | `connection`              |
+| `connection.updated`   | Someone changed its description, or added or removed a secret                   | `connection`, `changed`   |
+| `connection.removed`   | Someone removed it                                                              | `connection`              |
+| `connection.limited`   | It sent more in an hour than it may. Once, until it stops doing so              | `connection`              |
+| `receivedEvent.failed` | The app's code didn't work for 3 days, or refused it                            | `receivedEvent`           |
 
 `changed` has the names of the fields. No event holds a secret or a token. `receivedEvent.failed` doesn't have the
 payload, since it can be 1 MB of a customer's payments. `getReceivedEvent` has it.
@@ -709,6 +736,9 @@ every platform.
 [outpost]: https://outpost.hookdeck.com/docs
 [shopify]: https://shopify.dev/docs/apps/build/webhooks
 [stripe]: https://docs.stripe.com/event-destinations
+[stripe-metadata]: https://docs.stripe.com/api/webhook_endpoints/create
+[outpost-metadata]: https://github.com/hookdeck/outpost/blob/main/docs/apis/openapi.yaml
+[svix-channels]: https://docs.svix.com/channels
 
 - **GitHub** doesn't try again by itself. Whoever runs the receiver sends again by hand.
 - **Paused and disabled side by side** is what Hookdeck's own gateway has: one keeps events, the other ignores them.
@@ -716,24 +746,25 @@ every platform.
 
 **What Svix taught us.** It offers webhooks as a service, so its documentation was held next to this spec:
 
-| Taken over                                          | Because                                                               |
-| --------------------------------------------------- | --------------------------------------------------------------------- |
-| An example of each event, and a test with it        | A customer tries out their code before the first real event           |
-| A page of all events and what they look like        | The same examples do it                                               |
-| Both secrets count for a day                        | Changing one takes no downtime                                        |
-| Sources with the check built in, for what comes in  | Every sender signs in its own way, and that's where mistakes are made |
-| What a sender repeats is handled again if it failed | A fix and "resend" at the sender work together                        |
+| Taken over                                                          | Because                                                                                                         |
+| ------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| An example of each event, and a test with it                        | A customer tries out their code before the first real event                                                     |
+| A page of all events and what they look like                        | The same examples do it                                                                                         |
+| Both secrets count for a day                                        | Changing one takes no downtime                                                                                  |
+| Sources with the check built in, for what comes in                  | Every sender signs in its own way, and that's where mistakes are made                                           |
+| [`metadata`](options.md#metadata) of the app's own on a destination | A webhook can be for one form or project. [Stripe][stripe-metadata] and [Outpost][outpost-metadata] have it too |
+| What a sender repeats is handled again if it failed                 | A fix and "resend" at the sender work together                                                                  |
 
-| Left out                                            | Because                                                                                               |
-| --------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| A limit for each destination, in events a second    | A receiver that's too busy says so with `Retry-After`, and one that has much waiting gets 3 at a time |
-| Strict order for one destination                    | One event that's refused would hold up all after it                                                   |
-| An address where customers fetch events themselves  | A queue of their own does that                                                                        |
-| Channels and tags to choose from within a type      | `canReceive` is the app's own rule. When customers ask for it, it can become a choice                 |
-| Code that a customer writes to change what they get | It runs strangers' code in the app. `transform` is the app's own                                      |
-| A page for customers that's ready to use            | The hooks are for a page in the app's own look, and the example app has one                           |
-| Deleting an event's data once it has arrived        | The log and "Send again" need it. `retentionDays` keeps it short                                      |
-| Sending everything again since a time               | Events for a receiver that was down wait, so they aren't `failed`. It's [below](#left-out) for later  |
+| Left out                                                | Because                                                                                                                  |
+| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| A limit for each destination, in events a second        | A receiver that's too busy says so with `Retry-After`, and one that has much waiting gets 3 at a time                    |
+| Strict order for one destination                        | One event that's refused would hold up all after it                                                                      |
+| An address where customers fetch events themselves      | A queue of their own does that                                                                                           |
+| [Channels][svix-channels], such as one for each project | An event would have to name its channels. With `metadata` and `canReceive`, the app compares what's in the event already |
+| Code that a customer writes to change what they get     | It runs strangers' code in the app. `transform` is the app's own                                                         |
+| A page for customers that's ready to use                | The hooks are for a page in the app's own look, and the example app has one                                              |
+| Deleting an event's data once it has arrived            | The log and "Send again" need it. `retentionDays` keeps it short                                                         |
+| Sending everything again since a time                   | Events for a receiver that was down wait, so they aren't `failed`. It's [below](#left-out) for later                     |
 
 An app that sends hundreds of events a second, or that needs a page for its customers without building one, is better
 off with Svix or Outpost.
@@ -762,6 +793,8 @@ off with Svix or Outpost.
 - Signing with a public and a private key, which Standard Webhooks also describes. Receivers then have no secret to
   keep.
 - Destinations of one person instead of an organization.
+- `metadata` on a connection. Nothing comes in before the customer has its address, so the app can save what it belongs
+  to in a table of its own first, and look it up in `handle`.
 - Asking a receiver to confirm that it wants webhooks.
 
 ## Decided
@@ -774,6 +807,9 @@ Small choices, made in this draft:
 - **10 destinations for each organization**, unless `maxPerOrg` says otherwise. Two people who add one at the same
   moment can end up with 11, which harms nothing.
 - **A destination holds up to 5 secrets at a time**, when someone rotates it again and again within a day.
+- **The app's own data on a destination is one field, `metadata`**, with a schema and a filter as in scheduling. A
+  destination could also be tied to a record, as comments are. But then each event has to say which record it's about,
+  and that doesn't fit a booking at one location or an answer in one form.
 - **An address can't become a queue.** That's a new destination, so the log of one never mixes both.
 - **A source is in the app's code, and a connection in its tables.** The app wrote the code that handles a source, so a
   page couldn't add one.
@@ -838,6 +874,9 @@ A prototype ran in a copy of the repository and was thrown away.
   sent the others within a minute.
 - **One event a week, of which one is always refused.** That one became `failed` after 8 tries in 3 days, the
   destination stayed on, and the others arrived right away.
+- **A webhook for one form.** Each form's answers went to its own webhook and to those of the whole organization, and an
+  answer to a form without webhooks saved nothing. With 500 webhooks in one organization, an answer took 24 ms on
+  SQLite. On D1 it took 15 statements, as many as with one, and read 10,000 rows.
 - **Crashes.** One try in ten was cut off halfway. All 1,600 events arrived, 99 in 100 within 2 minutes.
 - **Cloudflare's limit for a customer's queue**, imitated: 50 events a second arrived within 1.2 seconds, in one call a
   second. A customer who had used up their calls got everything within 6 minutes. Cloudflare refused 2 calls in that

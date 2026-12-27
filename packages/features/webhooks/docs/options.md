@@ -24,7 +24,7 @@ export const appWebhooks = webhooks({
 ```ts
 import type { QueueAdapter, WebhookDestination } from "@better-apps/webhooks"
 import type { SourceDefinition } from "@better-apps/webhooks/sources"
-import type { Actor, BetterAppsEvent } from "better-apps"
+import type { Actor, BetterAppsEvent, StandardSchemaV1 } from "better-apps"
 
 /** How webhooks is set up in an app. */
 export type WebhooksOptions = {
@@ -41,6 +41,8 @@ export type WebhooksOptions = {
   canManage?: (args: { actor: Actor; orgId: string | null }) => boolean | Promise<boolean>
   /** Which events a destination can choose. All that can leave the app except `link.clicked`, by default. */
   isOffered?: (args: { feature: string; type: string }) => boolean
+  /** What the app keeps with a destination, checked by its own schema. Nothing, by default. */
+  metadata?: StandardSchemaV1<unknown, Record<string, unknown>>
   /** Whether a destination gets an event that it chose. It does, by default. */
   canReceive?: (args: { destination: WebhookDestination; event: OutgoingEvent }) => boolean | Promise<boolean>
   /** What's sent as an event's `data`. The event's own data, by default. */
@@ -62,7 +64,10 @@ export type WebhooksOptions = {
   timeoutSeconds?: number
   /** How long an event and its log are kept, in days, and also what came in. 30, by default. */
   retentionDays?: number
-  /** The most destinations an organization can add, and the most connections. 10 of each, by default. */
+  /**
+   * The most destinations an organization can add, and the most connections. 10 of each, by default. An app where each
+   * form or project has webhooks of its own sets more.
+   */
   maxPerOrg?: number
   /** The most requests that are open at the same time. 6 on Workers and 50 elsewhere, by default. */
   maxConcurrentSends?: number
@@ -157,11 +162,32 @@ too, unless it wants to offer it: anyone can open a link a million times, and ea
 
 A destination that already chose an event which is no longer offered doesn't get it any more.
 
+### `metadata`
+
+What the app itself wants to know about a destination, such as [which form it's for](spec.md#a-webhook-for-one-form).
+Webhooks keeps it, gives it back and hands it to `canReceive`. It never acts on it, and no receiver gets it.
+
+- **The schema checks it in `create` and `update`**, from the browser and from server code, and gives it its type
+  everywhere. `create` also checks it when it's left out. So an app where each webhook is for one form asks for a
+  `formId`, and nobody adds one for all of them by mistake.
+- **Without a schema, it's `null`**, and passing any is `INVALID_INPUT`. It's also `null` for a destination from before
+  the app had one.
+- **It's JSON of up to 4 KB.** Everyone who manages destinations can read it, so it isn't a place for secrets.
+- **Whoever [can manage](spec.md#who-can-do-what) destinations can change it.** So it says what a receiver gets. It
+  doesn't keep anything from the organization's own managers.
+- **`update` replaces all of it, for what happens from then on**, as with `events`. What already waits is still sent,
+  and the log stays. For another form, add another destination, so its log is about one form.
+- **`list({ metadata: { formId } })` finds the ones with that value.** It compares text, numbers, and yes or no, and a
+  list finds any of its values, as in [scheduling](../../scheduling/docs/spec.md).
+
 ### `canReceive`
 
 It's asked for each destination that chose the event, when the event happens. When it says no, there's no delivery, so
-it isn't in the log either. It can only leave out more: a [restricted](spec.md#restricted-events) event isn't sent,
-whatever it says. An app that keeps invoices about salaries away from its customers' systems:
+it isn't in the log either. "Send a test" and "Send again" don't ask it: a test is made up, and a delivery that's sent
+again was allowed when it happened. An organization with 500 destinations for an event is 500 questions, so it answers
+from what it's given and doesn't look anything up. When it throws, nothing is sent, and core hands the event over again
+a bit later. It can only leave out more: a [restricted](spec.md#restricted-events) event isn't sent, whatever it says.
+An app that keeps invoices about salaries away from its customers' systems:
 
 ```ts
 canReceive: ({ destination, event }) => event.type !== "salary.paid" || destination.allOrgs

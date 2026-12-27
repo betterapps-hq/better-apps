@@ -51,7 +51,7 @@ export const {
 
 | Hook                                                                             | Reads                                                               | Does                                                           |
 | -------------------------------------------------------------------------------- | ------------------------------------------------------------------- | -------------------------------------------------------------- |
-| `useWebhookDestinations({ status?, direction? })`                                | `destinations`, a page at a time, and `canManage`                   | `create`, `update`, `remove`                                   |
+| `useWebhookDestinations({ status?, metadata?, direction? })`                     | `destinations`, a page at a time, and `canManage`                   | `create`, `update`, `remove`                                   |
 | `useWebhookDestination(destinationId)`                                           | `destination` and its `secrets`                                     | `update`, `remove`, `rotateSecret`, `removeSecret`, `sendTest` |
 | `useWebhookDeliveries({ destinationId, status?, from?, to?, direction? })`       | `deliveries`, a page at a time                                      | `resend`                                                       |
 | `useWebhookDelivery(deliveryId)`                                                 | `delivery` with its `payload`, and its `attempts`, a page at a time | `resend`                                                       |
@@ -120,6 +120,37 @@ For a [queue](queues.md), `create` takes a `queue` instead of a `url`. There's n
 ```ts
 await create({ queue: { type: "cloudflareQueues", accountId, queueId, apiToken }, events: ["booking.confirmed"] })
 ```
+
+### The webhooks of one form
+
+In an app that keeps [a form with each destination](spec.md#a-webhook-for-one-form):
+
+```tsx
+import { useWebhookDestinations } from "./webhook-hooks"
+
+export function FormWebhooks({ formId }: { formId: string }) {
+  const { destinations, create, isPending, writeError } = useWebhookDestinations({ metadata: { formId } })
+
+  async function add(form: FormData) {
+    await create({ url: String(form.get("url")), events: ["response.created"], metadata: { formId } })
+  }
+
+  return (
+    <form action={add}>
+      <ul>
+        {destinations.map((destination) => (
+          <li key={destination.id}>{destination.url}</li>
+        ))}
+      </ul>
+      <input aria-label="Address" name="url" type="url" required />
+      {writeError && <p role="alert">{writeError.message}</p>}
+      <button disabled={isPending()}>Add webhook</button>
+    </form>
+  )
+}
+```
+
+A real page also shows the secret that `create` returns, as in the first example.
 
 ### One destination, with a test
 
@@ -343,6 +374,8 @@ export type AppEvent = WebhookEventOf<typeof app>
   ```
 
 - **`queue` takes what the app's own kinds of queue ask for**, in the hooks and in server code.
+- **`metadata` has the type of [the app's schema](options.md#metadata)**: what it accepts in `create` and `update`, and
+  what it returns in a `destination`, in the filter and in `canReceive`.
 - **What a source hands on is in the list too**, such as `shops.orders.create`, from the `events` in its options. With a
   type of its own, as in `stripe<Stripe.Event>`, any name that starts with the source's is taken, since TypeScript then
   can't see which ones there are. The call still refuses one that isn't there.
@@ -379,6 +412,9 @@ A receiver without the app's code gets `data` as `unknown`, and checks it with a
 - A destination with both a `url` and a `queue`.
 - A kind of queue that the app doesn't offer, or one without its token.
 - A status that doesn't exist, such as `sent`.
+- A name in `metadata` that the app's schema doesn't have, such as `formID`, also in `canReceive`. There it would let
+  everything through.
+- `metadata` in an app without a schema for it.
 - A client without the paths of webhooks.
 - `webhooks()` without an `encryptionKey`.
 - A source without a `secret`, with one that can be `undefined`, or with both a `secret` and `connections`.

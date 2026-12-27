@@ -20,6 +20,7 @@ erDiagram
     json queue "its type and ids, null for an address"
     string encryptedCredentials "a queue's token, null without one"
     string description
+    json metadata "the app's own data, null without a schema"
     string status "enabled, paused, disabled"
     string statusReason "failing, gone, or null"
     date failingSince "null while it accepts events"
@@ -119,6 +120,8 @@ Core's own table for events isn't in the diagram. An event waits there until web
   `{ "type": "cloudflareQueues", "accountId": "…", "queueId": "…" }`. Each kind of queue asks for other things, and
   nothing searches in them, so they're in one column. The token is apart, so no list of destinations reads it by
   mistake.
+- **`metadata` is the app's own**, such as `{ "formId": "form_3" }`. A list that's filtered by it looks through that
+  organization's destinations, so it needs no index.
 - **`failingSince` is since when a destination has accepted nothing.** It says how often to ask a receiver that's down,
   and when to pause it. One success empties it. So does turning the destination on, a new address or queue, and the last
   try of an event when no other that still waits was refused.
@@ -266,15 +269,17 @@ destinations and 300,000 events of the last 30 days, a third of them for one des
 
 And D1, where each statement is a trip to the database:
 
-| What                                           | Statements                                                |
-| ---------------------------------------------- | --------------------------------------------------------- |
-| Adding a destination                           | 5                                                         |
-| An event with 1 destination, and with 10       | 8, and 26                                                 |
-| The newest 50 of 100,000 deliveries            | 3, in about a tenth of a second                           |
-| The newest 50 that failed or wait              | 3                                                         |
-| Removing a destination with 100,000 deliveries | 6, then a run of 5 seconds in parts                       |
-| One that comes in for a source                 | 1 before the answer, 1 after it                           |
-| One that comes in for a connection             | 3 before the answer, 1 after it, and 2 more once a minute |
+| What                                                            | Statements                                                |
+| --------------------------------------------------------------- | --------------------------------------------------------- |
+| Adding a destination                                            | 5                                                         |
+| An event with 1 destination, and with 10                        | 8, and 26                                                 |
+| An event that 1 of 500 destinations gets, by the app's own rule | 15 with core's own, as with 1 of 1, and 10,000 rows read  |
+| One form's destinations of 500                                  | 2, and 500 rows read                                      |
+| The newest 50 of 100,000 deliveries                             | 3, in about a tenth of a second                           |
+| The newest 50 that failed or wait                               | 3                                                         |
+| Removing a destination with 100,000 deliveries                  | 6, then a run of 5 seconds in parts                       |
+| One that comes in for a source                                  | 1 before the answer, 1 after it                           |
+| One that comes in for a connection                              | 3 before the answer, 1 after it, and 2 more once a minute |
 
 - **In one statement**, those 100,000 took 0.7 to 1.7 seconds, in which nobody else could write.
 - **Space.** A million events of 1 KB with one delivery each take 2.2 GB, and 3.4 GB when every receiver answers with 1
