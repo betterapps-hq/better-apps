@@ -41,6 +41,6 @@ export const FollowsWhatSomeoneWrites: Story = {
 
     const card = await canvas.findByRole("region", { name: "Being written now" })
     await waitFor(() => expect(card).toHaveTextContent("if Ada remembers the bread"))
-    expect(canvas.getByText("Grace is writing")).toBeVisible()
+    expect(await canvas.findByText("Grace is writing")).toBeVisible()
   }
 }

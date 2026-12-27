@@ -20,6 +20,6 @@ export const OpensTheNewSpace: Story = {
     await userEvent.type(await canvas.findByLabelText("Name"), "Night school{Enter}")
 
     expect(await canvas.findByRole("heading", { name: "Night school" })).toBeVisible()
-    expect(canvas.getByText("No pages yet")).toBeVisible()
+    expect(await canvas.findByText("No pages yet")).toBeVisible()
   }
 }

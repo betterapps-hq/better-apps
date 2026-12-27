@@ -74,7 +74,7 @@ export const TooManyFiles: Story = {
     expect(await canvas.findByRole("alert")).toHaveTextContent(
       "A comment can have up to 4 files, so the rest weren’t added."
     )
-    const files = canvas.getByRole("list", { name: "Files to send" })
+    const files = await canvas.findByRole("list", { name: "Files to send" })
     expect(within(files).getAllByRole("listitem")).toHaveLength(4)
     await waitFor(() => expect(within(files).getAllByText("1 KB")).toHaveLength(4))
   }

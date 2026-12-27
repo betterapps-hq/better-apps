@@ -18,6 +18,6 @@ export const SendsTheLink: Story = {
     await userEvent.type(await canvas.findByLabelText("Email"), "grace@example.com{Enter}")
 
     expect(await canvas.findByRole("heading", { name: "Check your email" })).toBeVisible()
-    expect(canvas.getByText(/^If grace@example.com has an account/)).toBeVisible()
+    expect(await canvas.findByText(/^If grace@example.com has an account/)).toBeVisible()
   }
 }

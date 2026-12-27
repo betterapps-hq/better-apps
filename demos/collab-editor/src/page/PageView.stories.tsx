@@ -198,7 +198,7 @@ export const DeletesThePage: Story = {
     await askToDelete()
     await userEvent.keyboard("{Escape}")
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull())
-    expect(canvas.getByRole("textbox", { name: "Page" })).toBeVisible()
+    expect(await canvas.findByRole("textbox", { name: "Page" })).toBeVisible()
 
     const dialog = await askToDelete()
     await userEvent.click(await within(dialog).findByRole("button", { name: "Delete page" }))

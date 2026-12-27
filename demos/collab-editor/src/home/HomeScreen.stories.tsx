@@ -63,7 +63,7 @@ export const StartsAPage: Story = {
 
     const text = await canvas.findByRole("textbox", { name: "Page" })
     await waitFor(() => expect(text).toHaveFocus())
-    expect(canvas.getByRole("link", { name: "Open day" })).toBeVisible()
+    expect(await canvas.findByRole("link", { name: "Open day" })).toBeVisible()
   }
 }
 

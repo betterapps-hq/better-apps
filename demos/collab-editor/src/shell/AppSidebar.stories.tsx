@@ -45,7 +45,7 @@ export const PeopleInPagesAndMentions: Story = {
 export const ForAGuest: Story = {
   parameters: inSpace({ who: "dorothy" }),
   play: async ({ canvas, userEvent }) => {
-    const account = canvas.getByRole("button", { name: /^Account: Dorothy Vaughan/ })
+    const account = await canvas.findByRole("button", { name: /^Account: Dorothy Vaughan/ })
     await userEvent.click(account)
     const create = await screen.findByRole("menuitem", { name: "Create an account" })
     await waitFor(() => expect(create).toBeVisible())

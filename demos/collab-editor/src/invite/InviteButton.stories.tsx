@@ -30,7 +30,7 @@ async function openInvite({ canvas, userEvent }: Pick<Play, "canvas" | "userEven
 export const ForWhoeverStartedTheSpace: Story = {
   play: async (context) => {
     const dialog = await openInvite(context)
-    expect(dialog.getAllByRole("button", { name: /^What \w+ can do/ })).toHaveLength(4)
+    await waitFor(() => expect(dialog.getAllByRole("button", { name: /^What \w+ can do/ })).toHaveLength(4))
   }
 }
 
@@ -77,7 +77,7 @@ export const CopiesTheLinkForReaders: Story = {
 export const EmailsTheLinkAgainAfterALostConnection: Story = {
   play: async (context) => {
     const dialog = await openInvite(context)
-    const field = dialog.getByRole("textbox", { name: "Email address" })
+    const field = await dialog.findByRole("textbox", { name: "Email address" })
     network.pullTheCable()
     await context.userEvent.type(field, "mary@example.com{Enter}")
     expect(await dialog.findByRole("alert")).toHaveTextContent("Check your connection and try again.")
@@ -95,7 +95,7 @@ export const EmailsTheLinkAgainAfterALostConnection: Story = {
 export const KeepsTheLinkWhenAChangeFails: Story = {
   play: async (context) => {
     const dialog = await openInvite(context)
-    const guests = dialog.getByRole("switch", { name: "People can join without an account" })
+    const guests = await dialog.findByRole("switch", { name: "People can join without an account" })
     expect(guests).toBeChecked()
     api.patch("*/api/apps/short-links/:linkId", { status: 503 })
     await context.userEvent.click(guests)
@@ -114,7 +114,7 @@ export const RemovesSomeone: Story = {
   play: async (context) => {
     const { userEvent } = context
     const dialog = await openInvite(context)
-    const people = within(dialog.getByRole("list", { name: "People" }))
+    const people = within(await dialog.findByRole("list", { name: "People" }))
     const askToRemove = async () => {
       await userEvent.click(await people.findByRole("button", { name: "What Alan can do: Can comment" }))
       await userEvent.click(await screen.findByRole("menuitem", { name: "Remove from space" }))
@@ -123,7 +123,7 @@ export const RemovesSomeone: Story = {
     await askToRemove()
     await userEvent.keyboard("{Escape}")
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull())
-    expect(people.getByText("Alan Turing")).toBeVisible()
+    expect(await people.findByText("Alan Turing")).toBeVisible()
 
     const question = await askToRemove()
     await userEvent.click(await within(question).findByRole("button", { name: "Remove Alan" }))

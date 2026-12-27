@@ -68,7 +68,7 @@ export const MovesWithTheArrowKeys: Story = {
     expect(format.getByRole("button", { name: "Italic" })).toHaveFocus()
     await userEvent.keyboard("{ArrowLeft} ")
 
-    const text = canvas.getByRole("textbox", { name: "Page" })
+    const text = await canvas.findByRole("textbox", { name: "Page" })
     await waitFor(() => expect(text.querySelector("strong")).toHaveTextContent("sandwiches"))
     await waitFor(() => expect(text).toHaveFocus())
   }

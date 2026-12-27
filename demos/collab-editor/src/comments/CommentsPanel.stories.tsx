@@ -89,7 +89,7 @@ export const RepliesAgainAfterAFailure: Story = {
   play: async (context) => {
     const { userEvent } = context
     const thread = await openThread(context)
-    const field = thread.getByRole("textbox", { name: "Reply" })
+    const field = await thread.findByRole("textbox", { name: "Reply" })
     api.post("*/api/apps/comments/threads/:threadId/comments", { status: 503 })
     await userEvent.click(field)
     await userEvent.keyboard("Ham as well.")
@@ -102,7 +102,7 @@ export const RepliesAgainAfterAFailure: Story = {
 
     await waitFor(() => expect(thread.getAllByRole("article")).toHaveLength(3))
     expect(messageWith("Ham as well.").getByText("Ada")).toBeVisible()
-    expect(field).toHaveTextContent("")
+    await waitFor(() => expect(field).toHaveTextContent(/^$/))
     expect(thread.queryByRole("alert")).toBeNull()
   }
 }
@@ -158,7 +158,7 @@ export const ResolvesAndReopens: Story = {
     await userEvent.click(await canvas.findByRole("button", { name: "Reopen" }))
 
     expect(await canvas.findByRole("tab", { name: "Resolved 1" })).toBeVisible()
-    expect(canvas.getByRole("tab", { name: "Open 2" })).toBeVisible()
+    expect(await canvas.findByRole("tab", { name: "Open 2" })).toBeVisible()
   }
 }
 
@@ -174,7 +174,7 @@ export const DeletesAComment: Story = {
     await askToDelete()
     await userEvent.keyboard("{Escape}")
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull())
-    expect(thread.getByText("Cheese for me, please.")).toBeVisible()
+    expect(await thread.findByText("Cheese for me, please.")).toBeVisible()
 
     const question = await askToDelete()
     await userEvent.click(await within(question).findByRole("button", { name: "Delete comment" }))

@@ -66,6 +66,6 @@ export const JoinsAsAGuest: Story = {
     await userEvent.click(await canvas.findByRole("button", { name: "Join as a guest" }))
 
     expect(await canvas.findByRole("heading", { name: "Open day" })).toBeVisible()
-    expect(canvas.getByRole("button", { name: /^Account: Mary Jackson/ })).toBeVisible()
+    expect(await canvas.findByRole("button", { name: /^Account: Mary Jackson/ })).toBeVisible()
   }
 }
