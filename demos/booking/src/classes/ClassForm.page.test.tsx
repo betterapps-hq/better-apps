@@ -15,9 +15,9 @@ async function pickDays(field: RegExp, ...days: RegExp[]) {
   for (const day of days) {
     // It opens on the month of the day that's picked, which can be a later one.
     while (!within(calendar).queryByRole("button", { name: day })) {
-      click(within(calendar).getByRole("button", { name: "Go to the Previous Month" }))
+      await click(within(calendar).getByRole("button", { name: "Go to the Previous Month" }))
     }
-    click(within(calendar).getByRole("button", { name: day }))
+    await click(within(calendar).getByRole("button", { name: day }))
   }
   await press(field)
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
@@ -28,7 +28,7 @@ describe("the form for a new class", () => {
     const studio = await openStudio()
     const router = await openPage(studio, "/classes/new", "grace")
     await screen.findByLabelText("Name")
-    type("Name", "Choir")
+    await type("Name", "Choir")
     const made = async () => {
       await waitFor(() => expect(router.state.location.pathname).toMatch(/^\/classes\/(?!new)/))
       const { series } = await studio.scheduling.listSeries({ orgId: studio.orgId }, studio.as("grace"))
@@ -70,7 +70,7 @@ describe("the form for a new class", () => {
   it("tells people where it is once they’ve signed up, or everyone when that’s on", async () => {
     for (const isShown of [false, true]) {
       const { studio, made } = await openForm()
-      type("Where", "18 Hollis Street")
+      await type("Where", "18 Hollis Street")
       if (isShown) {
         await turn("Show where on the booking page")
       }
@@ -86,8 +86,8 @@ describe("the form for a new class", () => {
     const { made } = await openForm()
     await pick("People sign up for", "The whole class")
     await turn("Waitlist")
-    type("Seats", "4")
-    type("Ask people", "Which voice are you?")
+    await type("Seats", "4")
+    await type("Ask people", "Which voice are you?")
     await press("Create class")
     expect((await made()).series).toMatchObject({
       bookedAsWhole: true,
@@ -120,7 +120,7 @@ describe("the form for a new class", () => {
     await studio.addClass({ startTime: "2027-01-12T18:30", recurrence: "FREQ=WEEKLY;BYDAY=TU;COUNT=2" })
     await openPage(studio, "/classes/new", "grace")
     await screen.findByLabelText("Name")
-    type("Name", "Choir")
+    await type("Name", "Choir")
     await pickDays(/^First date/, /January 12/)
     await press("Create class")
     expect(
@@ -138,12 +138,12 @@ describe("the form for a class", () => {
     await signUp(studio, dates[1]!, "Kofi Mensah")
     const router = await openPage(studio, `/classes/${seriesId}/edit`, "ada")
     await screen.findByLabelText("Name")
-    type("Name", "Guitar for beginners")
-    type("Description", "Chords, strumming and a first song.")
-    type("Where", "")
+    await type("Name", "Guitar for beginners")
+    await type("Description", "Chords, strumming and a first song.")
+    await type("Where", "")
     await pick("Host", "Omar Haddad")
-    type("Seats", "12")
-    type("Ask people", "")
+    await type("Seats", "12")
+    await type("Ask people", "")
     await turn("Waitlist")
     await press("Save changes")
 
@@ -167,7 +167,7 @@ describe("the form for a class", () => {
     const { seriesId } = await studio.addClass()
     const router = await openPage(studio, `/classes/${seriesId}/edit`, "grace")
     await screen.findByLabelText("Name")
-    type("Name", "Guitar for beginners")
+    await type("Name", "Guitar for beginners")
     refuse("The calendar is down.", ({ method }) => method === "PATCH")
     await press("Save changes")
     expect((await screen.findByRole("alert")).textContent).toBe("The calendar is down.")

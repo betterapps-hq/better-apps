@@ -1,6 +1,6 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react"
+import { screen, waitFor } from "@testing-library/react"
 import { describe, expect, it } from "vite-plus/test"
-import { openPage, pickFrom, press } from "../../test/page"
+import { openPage, pickFrom, press, user } from "../../test/page"
 import { openStudio, stopTheClock, type UserId } from "../../test/studio"
 
 stopTheClock()
@@ -42,8 +42,8 @@ describe("a dialog", () => {
       }
     })
     await open()
-    const dialog = await screen.findByRole("dialog", { name: title })
-    fireEvent.keyDown(dialog, { key: "Escape" })
+    await screen.findByRole("dialog", { name: title })
+    await user.keyboard("{Escape}")
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
     expect(writes).toEqual([])
     // What it was over is back, and it opens again.

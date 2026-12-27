@@ -9,8 +9,8 @@ stopTheClock()
 
 async function fillIn(name: string) {
   await screen.findByLabelText("Name")
-  type("Name", name)
-  type("Email", guestCalled(name).email)
+  await type("Name", name)
+  await type("Email", guestCalled(name).email)
 }
 
 describe("booking a lesson on its page", () => {
@@ -95,10 +95,10 @@ describe("finding a time for a lesson", () => {
     await studio.addLesson()
     await openPage(studio, "/book/hollis-street/piano-lesson", null)
     expect((await timesOn("Monday, January 4")).at(-1)).toBe("3:45 PM")
-    click(screen.getByLabelText("Time zone"))
+    await click(screen.getByLabelText("Time zone"))
     await screen.findByLabelText("Search time zones")
-    type("Search time zones", "new york")
-    click(await screen.findByRole("option", { name: "America/New York" }))
+    await type("Search time zones", "new york")
+    await click(await screen.findByRole("option", { name: "America/New York" }))
     await waitFor(async () => expect((await timesOn("Monday, January 4")).at(-1)).toBe("10:45 AM"))
   })
 
@@ -255,7 +255,7 @@ describe("signing up for a class on its page", () => {
     await openPage(studio, "/book/hollis-street/beginner-guitar", null)
 
     await fillIn("Robin Vale")
-    type("Do you have a guitar?", "Yes, an old one")
+    await type("Do you have a guitar?", "Yes, an old one")
     await press("Sign up for the whole class")
 
     expect((await rowsOf("Your dates")).map(([day]) => day)).toEqual([

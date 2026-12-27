@@ -117,7 +117,7 @@ describe("when something doesn’t load", () => {
     await openPage(studio, pathOf(ids), who, { answerFirst })
     for (const name of presses) {
       const isTab = name instanceof RegExp
-      click(await screen.findByRole(isTab ? "tab" : "button", { name }))
+      await click(await screen.findByRole(isTab ? "tab" : "button", { name }))
       if (isTab) {
         await screen.findByRole("tab", { name, selected: true })
       }
@@ -127,7 +127,7 @@ describe("when something doesn’t load", () => {
     expect(document.body.textContent).not.toMatch(words)
 
     allow()
-    click(within(alert).getByRole("button", { name: "Try again" }))
+    await click(within(alert).getByRole("button", { name: "Try again" }))
     await waitFor(() => expect(document.body.textContent).toMatch(words))
   })
 

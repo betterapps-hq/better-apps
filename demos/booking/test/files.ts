@@ -1,6 +1,5 @@
 // Files that people pick from their computer.
-import { fireEvent } from "@testing-library/react"
-import { press } from "./page"
+import { press, user } from "./page"
 
 const file = (name: string, type: string, size = 2048) => new File([new Uint8Array(size)], name, { type })
 
@@ -28,8 +27,6 @@ export async function addFiles(button: string, ...files: File[]) {
   if (!input) {
     throw new Error(`“${button}” didn’t ask for files.`)
   }
-  const accepted = input.accept
-  Object.defineProperty(input, "files", { value: files, configurable: true })
-  fireEvent.change(input)
-  return { accepted }
+  await user.upload(input, files)
+  return { accepted: input.accept }
 }

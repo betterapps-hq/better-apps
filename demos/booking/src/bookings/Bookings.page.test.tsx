@@ -13,7 +13,7 @@ const datesIn = async () =>
 
 /** Presses a button in the question that's open, whose title is given. */
 const answer = async (question: string, button: string) =>
-  click(within(await screen.findByRole("alertdialog", { name: question })).getByRole("button", { name: button }))
+  await click(within(await screen.findByRole("alertdialog", { name: question })).getByRole("button", { name: button }))
 
 const guests = async () => (await rowsOf("Bookings")).map(([guest]) => guest)
 
@@ -62,7 +62,7 @@ describe("a host's bookings", () => {
     )
     await openPage(studio, "/bookings", "ada")
 
-    click(await screen.findByRole("link", { name: "Robin Vale" }))
+    await click(await screen.findByRole("link", { name: "Robin Vale" }))
 
     expect(await datesIn()).toEqual(["Mon, Jan 11Confirmed", "Mon, Jan 18, 2:15 PMConfirmed", "Mon, Jan 25Confirmed"])
   })
@@ -101,7 +101,7 @@ describe("a host's bookings", () => {
 
     await press("Cancel booking")
     const question = await screen.findByRole("alertdialog", { name: "Cancel Mon, Jan 11?" })
-    click(within(question).getByRole("button", { name: "Cancel booking" }))
+    await click(within(question).getByRole("button", { name: "Cancel booking" }))
 
     await waitFor(async () => expect(await datesIn()).toEqual(["Mon, Jan 11Cancelled"]))
   })
@@ -127,11 +127,11 @@ describe("a host's bookings", () => {
     await screen.findByRole("link", { name: "Julia Robinson" })
     expect((await rowsOf("Bookings")).map(([, title]) => title)).toEqual(["Drum lesson", "Piano lesson"])
 
-    click(screen.getByRole("link", { name: "Kofi Mensah" }))
+    await click(screen.getByRole("link", { name: "Kofi Mensah" }))
     expect(await datesIn()).toEqual(["Tue, Jan 12Confirmed"])
     expect(screen.queryByRole("button", { name: "Cancel booking" })).toBeNull()
     await press("Close")
-    click(await screen.findByRole("link", { name: "Julia Robinson" }))
+    await click(await screen.findByRole("link", { name: "Julia Robinson" }))
     expect(await screen.findByRole("button", { name: "Cancel booking" })).toBeTruthy()
   })
 })
@@ -150,7 +150,7 @@ describe("a request", () => {
   it("is counted on its tab, and declined once that’s confirmed", async () => {
     const { studio, statusOf } = await openRequest()
     await openPage(studio, "/bookings", "ada")
-    click(await screen.findByRole("tab", { name: /To confirm\s*1/ }))
+    await click(await screen.findByRole("tab", { name: /To confirm\s*1/ }))
     await screen.findByRole("tab", { name: /To confirm/, selected: true })
 
     await press("Decline Robin Vale")
@@ -165,7 +165,7 @@ describe("a request", () => {
     expect(await statusOf()).toBe("declined")
     expect(await studio.readEmails()).toMatchObject([{ to: "robin@example.com" }])
 
-    click(screen.getByRole("tab", { name: "Cancelled" }))
+    await click(screen.getByRole("tab", { name: "Cancelled" }))
     await waitFor(async () => expect((await rowsOf("Bookings"))[0]?.at(-1)).toContain("Declined"))
   })
 
@@ -204,11 +204,11 @@ describe("finding a booking", () => {
     await screen.findByRole("link", { name: "Kofi Mensah" })
     expect(await guests()).toEqual(["Kofi Mensah", "Julia Robinson"])
 
-    click(screen.getByRole("tab", { name: "Past" }))
+    await click(screen.getByRole("tab", { name: "Past" }))
     await waitFor(async () => expect(await guests()).toEqual(["Sam Okafor"]))
-    click(screen.getByRole("tab", { name: "Cancelled" }))
+    await click(screen.getByRole("tab", { name: "Cancelled" }))
     await waitFor(async () => expect(await guests()).toEqual(["Ines Duarte"]))
-    click(screen.getByRole("tab", { name: "Upcoming" }))
+    await click(screen.getByRole("tab", { name: "Upcoming" }))
     await waitFor(async () => expect(await guests()).toEqual(["Kofi Mensah", "Julia Robinson"]))
   })
 
@@ -216,13 +216,13 @@ describe("finding a booking", () => {
     const studio = await withLessons()
     const router = await openPage(studio, "/bookings", "ada")
     await screen.findByRole("link", { name: "Kofi Mensah" })
-    type("Search people", "julia@")
+    await type("Search people", "julia@")
     await waitFor(async () => expect(await guests()).toEqual(["Julia Robinson"]))
     expect(router.state.location.search).toEqual({ q: "julia@" })
 
-    type("Search people", "nobody")
+    await type("Search people", "nobody")
     expect(await screen.findByText("Nobody matches. Try fewer filters.")).toBeTruthy()
-    type("Search people", "")
+    await type("Search people", "")
     await waitFor(async () => expect(await guests()).toHaveLength(2))
 
     await openPage(studio, "/bookings?q=kofi", "ada")
@@ -328,13 +328,13 @@ describe("what a host does with a booking", () => {
     await openPage(studio, `/bookings?booking=${bookingId}`, "ada")
     await pickFrom("More for Mon, Jan 18", "Ask to move")
     const dialog = await screen.findByRole("dialog", { name: "Move Mon, Jan 18" })
-    click(within(dialog).getAllByRole("button", { name: "Close" })[0]!)
+    await click(within(dialog).getAllByRole("button", { name: "Close" })[0]!)
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Move Mon, Jan 18" })).toBeNull())
     expect(await datesIn()).toEqual(["Mon, Jan 11Confirmed", "Mon, Jan 18Confirmed", "Mon, Jan 25Confirmed"])
 
     await pickFrom("More for Mon, Jan 18", "Ask to move")
     await press("2:15 PM")
-    type("Say why", "I’m at a rehearsal.")
+    await type("Say why", "I’m at a rehearsal.")
     await press("Ask for Mon, Jan 18, 2:15 PM")
     await screen.findByText("Waiting for Robin")
     expect(await datesIn()).toEqual(["Mon, Jan 11Confirmed", "Mon, Jan 18Asked to move", "Mon, Jan 25Confirmed"])

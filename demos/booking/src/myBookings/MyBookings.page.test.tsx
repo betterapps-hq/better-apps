@@ -29,7 +29,7 @@ describe("what someone has booked in this browser", () => {
     expect(await listed("Over")).toEqual(["Piano lessonTuesday, January 5, 9:45 to 10:30 AMDone"])
 
     const [ahead] = await within(screen.getByRole("region", { name: "Coming up" })).findAllByRole("link")
-    click(ahead!)
+    await click(ahead!)
     await waitFor(() => expect(router.state.location.pathname).toBe(`${address}/${booking.id}`))
   })
 
@@ -66,7 +66,7 @@ describe("what someone has booked in this browser", () => {
     await studio.addLesson()
     const router = await openPage(studio, address, null)
     expect(await screen.findByText(/^Nothing booked in this browser yet/)).toBeTruthy()
-    click(screen.getByRole("button", { name: "See what to book" }))
+    await click(screen.getByRole("button", { name: "See what to book" }))
     await waitFor(() => expect(router.state.location.pathname).toBe("/book/hollis-street"))
   })
 
