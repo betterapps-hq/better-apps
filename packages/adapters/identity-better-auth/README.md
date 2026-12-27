@@ -37,9 +37,12 @@ Pass the instance `betterAuth()` returns. Sign-in, sessions and the UI stay with
   1,000 members it reads them 90 at a time until it has enough. In a larger one it asks the database for users whose
   name or email matches and keeps the members, reading at most 1,000 users, so a query that matches more than that can
   miss members until it's longer.
+- `searchUsers` finds people with a made-up email address only by their name. Better Auth makes up an address for people
+  without an account, and for those who sign in with a service that shares no address.
 - Outside an organization, `searchUsers` searches every user only when `searchOutsideOrgs` is true. That's the default
   without the organization plugin, for apps without organizations. With the plugin it's false, so nobody outside an
-  organization can look through every user's name and email.
+  organization can look through every user's name and email. It reads at most 1,000 matching users, or `limit` if that's
+  more.
 - `listMembers` reads the organization's `member` rows and keeps those with the role, whether it's a member's only role
   or one of several. Outside an organization nobody has a role, so it lists nobody.
 - `userTable` is Better Auth's `user` model, or the `modelName` you gave it, so feature tables can reference users with
