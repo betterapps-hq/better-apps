@@ -1,6 +1,6 @@
 import { defineAnchor, elementAnchor } from "@better-apps/anchors"
 import { createTestApp } from "@better-apps/testing"
-import { getFeatureTables } from "better-apps"
+import { eventModel, getFeatureTables } from "better-apps"
 import { describe, expect, expectTypeOf, it } from "vite-plus/test"
 import { comments, defineFormat, textFormat, type Comment, type ShownThread } from "./index.js"
 
@@ -14,7 +14,7 @@ describe("comments", () => {
         additionalFields: { thread: { priority: { type: "number", required: false } } }
       })
     ])
-    expect(Object.keys(tables)).toEqual(["commentThread", "comment"])
+    expect(Object.keys(tables)).toEqual(["commentThread", "comment", eventModel])
     expect(tables.commentThread?.fields.priority).toEqual({ type: "number", required: false })
     expect(tables.comment?.fields.threadId?.references).toEqual({
       model: "commentThread",

@@ -25,11 +25,11 @@ async function openDialog({ canvas, userEvent }: Pick<Play, "canvas" | "userEven
   return within(await screen.findByRole("dialog", { name: "Share INV-1013" }))
 }
 
-/** A link of each kind: one that needs an account, one that lets people comment, and one that's off. */
+/** A link of each kind: one that's only for the organization, one that lets people comment, and one that's off. */
 async function threeLinks() {
   const off = await shareInvoice("inv-1013", "view", "alan")
   await call("alan", `PATCH /short-links/${off.id}`, { enabled: false })
-  await shareInvoice("inv-1013", "sign-in", "alan")
+  await shareInvoice("inv-1013", "organization", "alan")
   const { address } = await shareInvoice("inv-1013", "comment", "alan")
   const headers = { referer: "https://news.example/today" }
   await new Visitor().send(address, { cf: { country: "DE" }, headers })
@@ -76,7 +76,7 @@ export const MakesALinkToCommentOn: Story = {
     await userEvent.click(dialog.getByRole("button", { name: "Create link" }))
 
     expect(await dialog.findByText("Anyone with the link can view and comment. Not opened yet.")).toBeInTheDocument()
-    const links = within(dialog.getByRole("region", { name: "Your links to this invoice" }))
+    const links = within(dialog.getByRole("region", { name: "Links to this invoice" }))
     expect(links.getByText(/^btap\.app\//)).toBeInTheDocument()
   }
 }

@@ -11,6 +11,8 @@ export default defineConfig(({ mode }) => ({
     include: ["src/**/*.test.ts"],
     // `vitest --mode servers` runs the tests against the database servers in test/compose.yaml too.
     env: mode === "servers" ? { BETTER_APPS_TEST_SERVERS: "1" } : {},
+    // The files share the servers' one database, and each test starts by emptying it.
+    fileParallelism: mode !== "servers",
     coverage: {
       provider: "v8",
       include: ["src/**/*.ts"],

@@ -7,7 +7,7 @@ import type { Subjects } from "./subjects.js"
 export interface BetterAppsEvent<Data = unknown> {
   /** Unique per event, so a subscriber can skip one it has already handled, since delivery is at least once. */
   id: string
-  /** The feature that emitted it. */
+  /** The id of the feature that emitted it, or `app` for one of the app's own. */
   feature: string
   type: string
   data: Data
@@ -18,7 +18,7 @@ export interface BetterAppsEvent<Data = unknown> {
   createdAt: Date
 }
 
-/** Declares an event a feature emits. The type parameter types its data in `app.$Infer.Events`. */
+/** Declares an event a feature or the app emits. The type parameter types its data in `app.$Infer.Events`. */
 export interface EventDefinition<Data = unknown> {
   /** Carries the data type only; it's never set. */
   readonly "~data"?: Data | undefined
@@ -73,13 +73,13 @@ export type EventHandler<Data = unknown> = {
  * exports for its events' data, such as `{ … } satisfies EventHandlers<DomainsEventData>`.
  */
 export type EventHandlers<EventData> = {
-  readonly [Type in keyof EventData]?: EventHandler<EventData[Type]>
+  readonly [Type in keyof EventData]?: EventHandler<EventData[Type]> | undefined
 }
 
 /** The model of the core's outbox table, which holds events until every subscriber has handled them. */
 export const eventModel = "betterAppsEvent"
 
-/** The outbox table. It's generated with the features' tables when any feature subscribes to events. */
+/** The outbox table. It's generated with the features' tables. */
 export const eventTables: FeatureSchema = {
   [eventModel]: {
     fields: {

@@ -10,7 +10,7 @@ export default defineConfig({
   // The Buildkit packages find the app's own components the way they do in `vite.config.ts`.
   resolve: { dedupe: ["@buildkitgg/shadcn"] },
   test: {
-    server: { deps: { inline: [/buildkit/] } },
+    server: { deps: { inline: [/[@.]buildkit/] } },
     fsModuleCachePath: "node_modules/.vitest-cache",
     // No test here checks speed, so the limits only end one that hangs. A busy computer can take ten times as long as an
     // idle one, which needs a few seconds for the slowest.

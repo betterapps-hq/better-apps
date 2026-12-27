@@ -42,13 +42,9 @@ describe("getFeatureTables", () => {
     expect(getFeatureTables([comments, threads]).comment?.indexes).toEqual([{ fields: ["subjectType", "subjectId"] }])
   })
 
-  it("adds no tables of its own while no feature subscribes to events", () => {
-    expect(getFeatureTables([defineFeature({ id: "presence" })])).toEqual({})
-  })
-
-  it("adds the event outbox when a feature subscribes to events", () => {
-    const audit = defineFeature({ id: "audit", on: { comments: { "comment.created": () => undefined } } })
-    const { [eventModel]: outbox } = getFeatureTables([comments, audit])
+  it("adds the event outbox, also when nothing listens to events yet", () => {
+    const { [eventModel]: outbox, ...others } = getFeatureTables([defineFeature({ id: "presence" })])
+    expect(others).toEqual({})
     expect(outbox?.modelName).toBe(eventModel)
     expect(Object.keys(outbox?.fields ?? {})).toEqual([
       "feature",
@@ -105,6 +101,6 @@ describe("createDatabaseAdapter", () => {
       return adapter
     }
     expect(createDatabaseAdapter({ database, features: [comments] })).toBe(adapter)
-    expect(tables).toEqual(["comment"])
+    expect(tables).toEqual(["comment", eventModel])
   })
 })

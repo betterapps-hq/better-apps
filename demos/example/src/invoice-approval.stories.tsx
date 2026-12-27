@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite"
 import { expect, fn, screen, waitFor, within } from "storybook/test"
 import { api } from "../.storybook/network"
 import { OfInvoice, section, seenBy } from "../.storybook/section"
+import { bookkeeping, signInTo } from "../test/organizations"
 import { answerApproval, approve, askForApproval } from "../test/steps"
 import { ApprovalPanel } from "./invoice-approval"
 
@@ -46,6 +47,14 @@ export const Rejected: Story = {
     on: "/invoices/inv-1014",
     before: async () => answerApproval("ada", "inv-1014", "reject", "We lost the bid")
   })
+}
+
+export const OnlyYouCanApprove: Story = {
+  parameters: seenBy({ who: async () => signInTo(bookkeeping, "grace"), on: "/invoices/bookkeeping-1004" }),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: "Approve" }))
+    expect(await canvas.findByRole("heading", { name: "Approved, ready to send" })).toBeVisible()
+  }
 }
 
 export const Approved: Story = {

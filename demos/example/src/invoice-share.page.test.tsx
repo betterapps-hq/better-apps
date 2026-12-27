@@ -2,6 +2,7 @@
 import { screen, waitFor, within } from "@testing-library/react"
 import { describe, expect, it, vi } from "vite-plus/test"
 import { hold, lose } from "../test/network"
+import { bookkeeping, signInTo } from "../test/organizations"
 import { click, dialog, itemsIn, openPage, press, textOf } from "../test/page"
 import { shareInvoice as share } from "../test/steps"
 import { call, Visitor } from "../test/visitor"
@@ -11,7 +12,7 @@ const noLinks = "You haven’t made a link to this invoice yet."
 /** Has Alan make a link to the invoice, and gives back its address. */
 const shareInvoice = async (access: Parameters<typeof share>[1]) => (await share("inv-1013", access, "alan")).address
 
-const links = async () => within(await screen.findByRole("region", { name: "Your links to this invoice" }))
+const links = async () => within(await screen.findByRole("region", { name: "Links to this invoice" }))
 
 /** What each link in the dialog says, without its address. */
 const described = async () =>
@@ -31,16 +32,22 @@ const shown = (address: string) => `btap.app${new URL(address).pathname}`
 const openLink = async (address: string, sent?: Parameters<Visitor["send"]>[1]) => new Visitor().send(address, sent)
 
 describe("making a link", () => {
-  it("asks people to sign in unless they're let in, and copies the new link", async () => {
+  it("is only for the organization unless anyone is let in, and copies the new link", async () => {
     const form = await openShare()
     expect(await form.findByText(noLinks)).toBeDefined()
     await click(form.getByRole("button", { name: "Create link" }))
 
     expect(await screen.findByText("Link copied")).toBeDefined()
-    expect(await described()).toEqual(["People sign in to view. Not opened yet."])
+    expect(await described()).toEqual(["Only your organization can view. Not opened yet."])
     const address = await navigator.clipboard.readText()
     expect((await links()).getByText(shown(address))).toBeDefined()
     expect((await openLink(address)).headers.get("location")).toContain("/invoices/inv-1013")
+
+    // Grace is in the studio too, but not while in Hopper Bookkeeping.
+    const outsider = await signInTo(bookkeeping, "grace")
+    await outsider.send(address)
+    await openPage("/invoices/inv-1013", outsider)
+    expect(await screen.findByText("Invoice not found")).toBeDefined()
   })
 
   it("lets people comment only when they can view", async () => {
@@ -109,9 +116,15 @@ describe("making a link", () => {
 })
 
 describe("a link", () => {
-  it("is listed for whoever made it", async () => {
+  it("is listed for whoever made it, and for the owner", async () => {
+    await openPage("/invoices/inv-1013", "ada")
+    await press("Share")
+    expect(await screen.findByText("No links to this invoice yet.")).toBeDefined()
     const address = await shareInvoice("view")
     await openPage("/invoices/inv-1013", "ada")
+    await press("Share")
+    expect(await (await links()).findByText(shown(address))).toBeDefined()
+    await openPage("/invoices/inv-1013", "grace")
     await press("Share")
     expect(await screen.findByText(noLinks)).toBeDefined()
 

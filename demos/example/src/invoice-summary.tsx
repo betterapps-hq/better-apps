@@ -13,7 +13,7 @@ import { useRouter } from "@tanstack/react-router"
 import { EllipsisIcon, PrinterIcon } from "lucide-react"
 import { useRef, useState, type ReactNode, type RefObject } from "react"
 import type { Activity } from "./activity"
-import { approvalOf } from "./approval"
+import { approvalOf, type Approvers } from "./approval"
 import type { ApprovalPlan } from "./approvals.functions"
 import { StatusLabel, statusLabels } from "./components"
 import type { Invoice, InvoiceStatus } from "./db/schema"
@@ -30,12 +30,16 @@ import {
 import { ShareInvoice } from "./invoice-share"
 import { setInvoiceStatus } from "./invoices.functions"
 import { alerts, modals } from "./ui"
-import { useViewer } from "./viewer"
+import { useTeamMember } from "./viewer"
 
 /** What the top of an invoice's page shows, as its loader returns it. */
 export interface SummarizedInvoice extends Invoice {
   /** How many days ago payment was due, or 0 until then. */
   daysLate: number
+  /** Whether whoever's reading is in the invoice's organization, rather than someone with a link. */
+  isTeam: boolean
+  /** Who its approval can ask. */
+  approvers: Approvers
   activity: Activity[]
   plan: ApprovalPlan | null
 }
@@ -73,7 +77,7 @@ function useMoveInvoice(invoice: Invoice, titleRef: RefObject<HTMLHeadingElement
 
 /** The top of an invoice's page: which one it is and where it stands, then how much, by when and what to do about it. */
 export function InvoiceSummary({ invoice }: { invoice: SummarizedInvoice }) {
-  const viewer = useViewer()
+  const member = useTeamMember()
   const titleRef = useRef<HTMLHeadingElement>(null)
   const { busy, moveTo } = useMoveInvoice(invoice, titleRef)
   const { status } = invoice
@@ -85,14 +89,14 @@ export function InvoiceSummary({ invoice }: { invoice: SummarizedInvoice }) {
           <p className="label">{{ draft: "Total", sent: "Amount due", overdue: "Amount due", paid: "Paid" }[status]}</p>
           <p className="invoice-amount">{formatMoney(invoice.amount, invoice.currency)}</p>
         </div>
-        {viewer && status === "draft" && (
+        {member && status === "draft" && (
           <ApprovalPanel
             invoice={invoice}
             isSending={busy}
             onSend={async () => moveTo("sent", `${invoice.number} marked as sent`)}
           />
         )}
-        {viewer && (status === "sent" || status === "overdue") && (
+        {member && (status === "sent" || status === "overdue") && (
           <RecordPayment invoice={invoice} busy={busy} moveTo={moveTo} />
         )}
         <Facts invoice={invoice} />
@@ -103,9 +107,9 @@ export function InvoiceSummary({ invoice }: { invoice: SummarizedInvoice }) {
 
 /** Where an invoice stands, in a few words. A late one says how late. */
 function Standing({ invoice }: { invoice: SummarizedInvoice }) {
-  const viewer = useViewer()
+  const member = useTeamMember()
   const { status, daysLate } = invoice
-  if (viewer && status === "draft") {
+  if (member && status === "draft") {
     return <DraftStanding invoiceId={invoice.id} />
   }
   return status === "overdue" && daysLate > 0 ? (
@@ -124,7 +128,7 @@ interface InvoiceHeaderProps {
 
 /** The invoice's number, where it stands and who it's for, with what's done to it less often. */
 function InvoiceHeader({ invoice, titleRef, busy, moveTo }: InvoiceHeaderProps) {
-  const viewer = useViewer()
+  const member = useTeamMember()
   const { status, number } = invoice
   return (
     <header className="invoice-head">
@@ -136,7 +140,7 @@ function InvoiceHeader({ invoice, titleRef, busy, moveTo }: InvoiceHeaderProps) 
         <p>{invoice.customer}</p>
       </div>
       <div className="invoice-tools">
-        {viewer && <ShareInvoice invoiceId={invoice.id} number={number} />}
+        {member && <ShareInvoice invoiceId={invoice.id} number={number} />}
         <Tooltip>
           <TooltipTrigger
             render={<Button variant="outline" size="icon" aria-label="Print" onClick={() => window.print()} />}
@@ -145,7 +149,7 @@ function InvoiceHeader({ invoice, titleRef, busy, moveTo }: InvoiceHeaderProps) 
           </TooltipTrigger>
           <TooltipContent>Print</TooltipContent>
         </Tooltip>
-        {viewer && status !== "draft" && (
+        {member && status !== "draft" && (
           <DropdownMenu>
             <DropdownMenuTrigger render={<Button variant="outline" size="icon" aria-label="More actions" />}>
               <EllipsisIcon />

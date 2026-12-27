@@ -35,7 +35,7 @@ function addTables(tables: DatabaseSchema, schema: FeatureSchema): void {
 
 /**
  * Merges the tables of every feature. Features may extend a table another feature declares; later fields win. The
- * core adds its event outbox when any feature subscribes to events. Unlike Better Auth's `getAuthTables`, no user or
+ * core adds its event outbox, so an app can start listening to events without changing its database. Unlike Better Auth's `getAuthTables`, no user or
  * session tables are added.
  */
 export function getFeatureTables(features: readonly BetterAppsFeature[]): DatabaseSchema {
@@ -62,8 +62,6 @@ export function getFeatureTables(features: readonly BetterAppsFeature[]): Databa
     }
     addTables(tables, feature.schema ?? {})
   }
-  if (features.some((feature) => Object.keys(feature.on ?? {}).length > 0)) {
-    addTables(tables, eventTables)
-  }
+  addTables(tables, eventTables)
   return tables
 }

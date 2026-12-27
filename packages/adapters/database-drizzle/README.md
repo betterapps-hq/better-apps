@@ -68,8 +68,12 @@ const adapter = createDatabaseAdapter({
   field in `min`, such as when each group began.
 - `batch` runs its writes atomically. D1, libSQL, Neon's HTTP driver and `sqlite-proxy` with a batch callback send them
   in one `batch()` call. Other drivers run them in a transaction. sqlite-proxy without a batch callback still has a
-  `batch()` that fails, so pass `batch: false` to use transactions there. better-sqlite3 and Bun's SQLite driver only
-  have synchronous transactions, so batches of more than one write fail on them.
+  `batch()` that fails, so pass `batch: false` to use transactions there. better-sqlite3, Bun's SQLite driver and
+  Durable Objects only have synchronous transactions, so batches of more than one write fail on them, before anything is
+  saved.
+- `batchWith` runs the app's own Drizzle inserts, updates and deletes and then other writes, the same way. When the
+  first changes no row, nothing is saved. A `batch()` can't stop halfway, so there a check after the first write makes
+  it fail. `withTransaction` takes the `tx` of your own `db.transaction`.
 - When PostgreSQL or MySQL ends a write because it and another waited for each other, nothing of it was saved, so it
   runs again after a short wait, up to ten times. A write in a transaction of your own doesn't, since your whole
   transaction is over then. Run that again yourself.

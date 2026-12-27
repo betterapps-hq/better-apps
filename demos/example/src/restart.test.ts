@@ -25,11 +25,23 @@ async function start() {
   await Promise.all(seed.afterStart)
   const count = async (table: string) => (await db.all<[number]>(sql.raw(`SELECT count(*) FROM "${table}"`)))[0]![0]
   const people = await db.all<[string]>(sql`SELECT id FROM user ORDER BY name`)
-  const [ada, alan, grace] = people.map(([userId]) => ({ actor: { userId, orgId: null, roles: [] } }))
+  const [ada, alan, grace] = people.map(([userId], index) => ({
+    actor: { userId, orgId: "org-studio", roles: [["owner"], ["member"], ["accountant"]][index]! }
+  }))
   return { app, db, count, ada: ada!, alan: alan!, grace: grace! }
 }
 
-const samples = ["user", "invoice", "invoice_line", "invoice_event", "comment_thread", "comment", "workflow_run"]
+const samples = [
+  "user",
+  "invoice",
+  "organization",
+  "member",
+  "invoice_line",
+  "invoice_event",
+  "comment_thread",
+  "comment",
+  "workflow_run"
+]
 
 it("adds the sample data once, and keeps what people changed since", async () => {
   const first = await start()
@@ -39,7 +51,7 @@ it("adds the sample data once, and keeps what people changed since", async () =>
   const second = await start()
 
   expect(await Promise.all(samples.map(second.count))).toEqual(counts)
-  expect(counts.slice(0, 2)).toEqual([3, 15])
+  expect(counts.slice(0, 4)).toEqual([3, 19, 2, 4])
   expect(await second.db.all(sql`SELECT status FROM invoice WHERE id = 'inv-1009'`)).toEqual([["paid"]])
 })
 
