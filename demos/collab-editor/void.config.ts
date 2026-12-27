@@ -4,7 +4,7 @@ import { defineConfig } from "void/config"
 const direct = process.env.DEPLOY_TARGET === "cloudflare"
 
 export default defineConfig({
-  worker: { compatibility_flags: ["nodejs_compat", "global_fetch_strictly_public"] },
+  worker: { compatibility_flags: ["nodejs_compat"] },
   cloudflare: {
     name: "better-apps-collab-editor-demo",
     main: direct ? "./src/worker.ts" : undefined,

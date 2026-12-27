@@ -1,4 +1,4 @@
-// The Worker's entry when rooms run in this app.
+// The Worker's entry, which has the rooms' classes too.
 import { presenceRoom } from "@better-apps/presence-cloudflare/room"
 import handler from "@tanstack/react-start/server-entry"
 import { roomRules } from "./roomRules"

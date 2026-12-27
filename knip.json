@@ -89,9 +89,6 @@
         ".storybook/vitest.config.ts"
       ]
     },
-    "demos/presence-rooms": {
-      "entry": ["void.config.ts", "env.ts", "durable-objects/*.ts", "routes/**/*.ts"]
-    },
     "demos/booking": {
       "entry": [
         "void.config.ts",

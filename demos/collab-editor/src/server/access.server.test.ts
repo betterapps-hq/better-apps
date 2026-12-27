@@ -34,7 +34,8 @@ function setupAt(appUrl: URL) {
     outline: async () => ({ title: "", words: "" }),
     recheck: async () => undefined,
     clear: async () => undefined,
-    addressOf: (pageId) => `/rooms/${pageId}`
+    addressOf: (pageId) => `/rooms/${pageId}`,
+    connect: async () => new Response(null, { status: 426 })
   }
   const spacesOf = async (pageIds: readonly string[]) => pageIds.map((id) => pages.get(id) ?? null)
   const { app, identity } = createTestApp({

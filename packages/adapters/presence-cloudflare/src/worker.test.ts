@@ -22,16 +22,18 @@ const newInvoice = () => ({ subjectType: "invoice", subjectId: crypto.randomUUID
 type Invoice = ReturnType<typeof newInvoice>
 
 /** The main app of a rooms app, running here, with its rooms in the Worker. */
-const main = createTestApp({
-  subjects,
-  users,
-  features: [
-    presence({
-      adapter: remotePresence({ url: () => worker.url, secret: () => secret }),
-      subjects: presenceSubjects
-    })
-  ]
-})
+const mainWith = ({ path = "", given = secret }: { path?: string; given?: string } = {}) =>
+  createTestApp({
+    subjects,
+    users,
+    features: [
+      presence({
+        adapter: remotePresence({ url: () => `${worker.url}${path}`, secret: () => given }),
+        subjects: presenceSubjects
+      })
+    ]
+  })
+const main = mainWith()
 
 async function askServer<Answer>(name: string, input: object): Promise<Answer> {
   const response = await fetch(`${worker.url}/server/${name}`, { method: "POST", body: JSON.stringify(input) })
@@ -202,6 +204,28 @@ describe("the rooms app", () => {
   it("refuses everything without a long enough secret", async () => {
     const message = "This rooms app needs a secret with at least 32 characters."
     expect(await post("/unprotected/list", { authorization: "Bearer short" })).toEqual({ status: 503, message })
+  })
+
+  it.each([
+    {
+      when: "the two secrets differ",
+      setup: { given: "b".repeat(32) },
+      message: "The presence rooms app refused the secret. Both apps need the same one."
+    },
+    {
+      when: "the rooms app's secret is too short",
+      setup: { path: "/unprotected" },
+      message: "The presence rooms app answered 503. This rooms app needs a secret with at least 32 characters."
+    },
+    {
+      when: "the rooms app has no secret",
+      setup: { path: "/without-secret" },
+      message: "The presence rooms app answered 503. This rooms app needs a secret with at least 32 characters."
+    }
+  ])("lets nobody from the main app in when $when, and says why", async ({ setup, message }) => {
+    const { app } = mainWith(setup)
+    const ada = { userId: "ada", orgId: "acme", roles: [] }
+    await expect(app.api.presence.connect(newInvoice(), { actor: ada })).rejects.toThrow(message)
   })
 
   it("says what's missing, so the main app's logs do too", async () => {
