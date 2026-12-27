@@ -80,6 +80,22 @@ its database in memory and the clock stopped. Two kinds have an ending of their 
 CI also measures how much of the app they run, with `test:coverage`, and fails under 90% of its statements, branches,
 functions or lines. That counts every file in `src`, so a page without tests counts too.
 
+## Stories
+
+`pnpm --filter @better-apps/booking stories` opens [Storybook](https://storybook.js.org) with every page and the parts
+that pages are made of. It needs no server or database: a page's story opens the page at its address, in a studio of its
+own that runs in the browser. What you do in a story lasts until you open another one.
+
+`test:stories` opens every story in Chromium, checks its accessibility, and clicks and types through the ones with a
+`play`. CI does that for each pull request. To run it yourself, install the browser once:
+
+```sh
+pnpm --filter @better-apps/booking exec playwright install chromium
+```
+
+A new page or part gets its story beside it, in a `.stories.tsx` file. [`.storybook/page.tsx`](.storybook/page.tsx)
+opens a page, and [`.storybook/section.tsx`](.storybook/section.tsx) gives a part what it finds around it in the app.
+
 ## Timed jobs
 
 The app's jobs are in [`crons`](crons):

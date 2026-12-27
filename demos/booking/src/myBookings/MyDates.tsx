@@ -61,11 +61,11 @@ export function MyDates({ open, now, timeZone, onMove }: MyDatesProps) {
           <Button
             variant="ghost"
             size="sm"
-            aria-label={`${isComing ? "Can’t make" : "Can make"} ${day}`}
             aria-disabled={isPending()}
             onClick={() => void sayWhether(event, !isComing)}
           >
             {isComing ? "Can’t make it" : "I can make it"}
+            <span className="visually-hidden"> on {day}</span>
           </Button>
         )
       )

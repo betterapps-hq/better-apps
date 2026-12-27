@@ -40,7 +40,7 @@ export function OrganizationMenu() {
       <SidebarMenuItem>
         <DropdownMenu>
           <DropdownMenuTrigger render={<SidebarMenuButton size="lg" />}>
-            <span className="sr-only">Organization:</span>
+            <span className="visually-hidden">Organization:</span>
             <BrandMark />
             <span className="shell-names">
               <strong>{organization.name}</strong>

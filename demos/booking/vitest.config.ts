@@ -20,7 +20,7 @@ export default defineConfig({
       provider: "v8",
       // All of the app, so a page that no test opens counts too.
       include: ["src/**/*.{ts,tsx}"],
-      exclude: ["src/**/*.test.{ts,tsx}", "src/routeTree.gen.ts"],
+      exclude: ["src/**/*.{test,stories}.{ts,tsx}", "src/routeTree.gen.ts"],
       thresholds: { lines: 90, statements: 90, functions: 90, branches: 90 }
     },
     projects: [
