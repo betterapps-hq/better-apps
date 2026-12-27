@@ -11,8 +11,13 @@ export const inZone = (moment: Moment, timeZone: string) => new TZDate(new Date(
 /** The moment that it's a time such as `18:30` on a day somewhere. */
 export function momentAt(day: Date, time: string, timeZone: string): Date {
   const [hours = 0, minutes = 0] = time.split(":").map(Number)
-  return new TZDate(day.getFullYear(), day.getMonth(), day.getDate(), hours, minutes, timeZone)
+  const there = new TZDate(day.getFullYear(), day.getMonth(), day.getDate(), hours, minutes, timeZone)
+  // A plain moment, because one with a time zone writes itself as `+01:00`, which isn't the same text as anyone else's.
+  return new Date(there.getTime())
 }
+
+/** The midnight that a day starts with somewhere, or the one that many days later. */
+export const midnightOf = (day: Date, timeZone: string, later = 0) => momentAt(addDays(day, later), "00:00", timeZone)
 
 /** The Monday of a day's week. */
 export const mondayOf = (day: Date) => startOfWeek(day, { weekStartsOn: 1 })

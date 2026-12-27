@@ -10,7 +10,11 @@ const home = "/book/hollis-street"
 const items = async (part: string) =>
   within(await screen.findByRole("region", { name: part }))
     .getAllByRole("listitem")
-    .map(wordsIn)
+    .map((item) => {
+      const onDesktop = item.cloneNode(true) as Element
+      onDesktop.querySelectorAll(".phone-only").forEach((part) => part.remove())
+      return wordsIn(onDesktop)
+    })
 
 describe("what an organization offers", () => {
   it("is its public lessons and classes, each leading to its page", async () => {
@@ -22,13 +26,13 @@ describe("what an organization offers", () => {
     await studio.addClass({ title: "Band practice", isPublic: false })
     // Its own people see what everyone else does.
     const router = await openPage(studio, home, "ada")
-    expect(await screen.findByRole("heading", { name: "Book a time or join a class" })).toBeTruthy()
-    expect(screen.getByText("With Ada Lovelace and Grace Hopper at Hollis Street Music")).toBeTruthy()
+    expect(await screen.findByRole("heading", { name: "Book a lesson or join a class" })).toBeTruthy()
+    expect(screen.getByText("With Ada and Grace at Hollis Street Music")).toBeTruthy()
     expect(await items("One-on-one")).toEqual(["Piano lessonFor any age.45 minStudio 1Pick a time"])
     expect((await items("Classes")).toSorted()).toEqual([
-      "Beginner guitarJan 12 to Feb 2, 6:00 to 7:30 PM, any dateStudio 2Sign up",
+      "Beginner guitarTuesdays, 6:00 to 7:30 PM, any dateStudio 22 seats left on Jan 12Sign up",
       // Only people who sign up see where this one is.
-      "DrumsJan 12 to Feb 2, 6:00 to 7:30 PM, any dateSign up"
+      "DrumsTuesdays, 6:00 to 7:30 PM, any date2 seats left on Jan 12Sign up"
     ])
     await click(screen.getByRole("button", { name: "Pick a time Piano lesson" }))
     await waitFor(() => expect(router.state.location.pathname).toBe(`${home}/piano-lesson`))
@@ -46,7 +50,7 @@ describe("what an organization offers", () => {
     }
     await openPage(studio, home, null)
     expect(await screen.findByRole("heading", { name: "Join a class" })).toBeTruthy()
-    const when = "Jan 12 to Feb 2, 6:00 to 7:30 PM"
+    const when = "Tuesdays, 6:00 to 7:30 PM"
     expect((await items("Classes")).toSorted()).toEqual([
       `Choir${when}, whole courseFullJoin waitlist`,
       `Drums${when}, whole courseFullSee dates`,

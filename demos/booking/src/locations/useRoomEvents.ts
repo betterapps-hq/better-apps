@@ -11,8 +11,8 @@ export function useRoomEvents(rooms: readonly { id: string }[], time: { from: Da
     useEvents(
       time && ids.length
         ? {
-            from: new Date(time.from.getTime()).toISOString(),
-            to: new Date(time.to.getTime()).toISOString(),
+            from: time.from.toISOString(),
+            to: time.to.toISOString(),
             resourceId: ids.length > roomsPerCall ? undefined : ids,
             limit: 100
           }

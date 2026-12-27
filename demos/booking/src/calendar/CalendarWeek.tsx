@@ -1,7 +1,7 @@
 import { groupByDay } from "@better-apps/scheduling/client"
-import { addDays, format, parseISO } from "date-fns"
+import { format, parseISO } from "date-fns"
 import { LoadError } from "../components/LoadError"
-import { inZone, isoDate } from "../lib/dates"
+import { inZone, isoDate, midnightOf } from "../lib/dates"
 import { useEvents } from "../lib/scheduling"
 import { useEveryPage } from "../lib/useEveryPage"
 import { CalendarEventLink } from "./CalendarEventLink"
@@ -17,16 +17,17 @@ interface CalendarWeekProps {
 
 /** A week of bookings and classes: seven columns by the hour, or a list of days on a phone. */
 export function CalendarWeek({ monday, now, timeZone, hostId }: CalendarWeekProps) {
+  const [from, to] = [midnightOf(monday, timeZone), midnightOf(monday, timeZone, 7)]
   const week = useEveryPage(
     useEvents({
-      from: new Date(monday.getTime()).toISOString(),
-      to: new Date(addDays(monday, 7).getTime()).toISOString(),
+      from: from.toISOString(),
+      to: to.toISOString(),
       hostId,
       limit: 100
     })
   )
   const { events, state } = week
-  const days = groupByDay(events, { from: monday, to: addDays(monday, 7), timeZone }).map(({ date, slots }) => ({
+  const days = groupByDay(events, { from, to, timeZone }).map(({ date, slots }) => ({
     day: parseISO(date),
     placed: placeEvents(slots, timeZone)
   }))

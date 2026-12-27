@@ -40,3 +40,22 @@ export const ByRoom: Story = {
     }
   }
 }
+
+/** Half-term, when both buildings are closed. */
+export const RoomsOnAClosedDay: Story = {
+  args: {
+    open: async (studio) => {
+      await fillStudio(studio)
+      return "/?view=rooms&day=2027-02-16"
+    }
+  }
+}
+
+export const TheRoomsOfOneBuilding: Story = {
+  args: {
+    open: async (studio) => {
+      const idOf = await fillStudio(studio)
+      return `/?view=rooms&location=${idOf("the-annex")}`
+    }
+  }
+}

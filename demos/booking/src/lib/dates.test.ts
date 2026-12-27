@@ -8,6 +8,7 @@ import {
   formatWeek,
   inZone,
   isoDate,
+  midnightOf,
   mondayOf
 } from "./dates"
 
@@ -43,6 +44,13 @@ describe("dates in words", () => {
     expect(formatRange("2027-01-30", "2027-02-02")).toBe("Jan 30 to Feb 2")
     expect(formatRange("2027-02-15", "2027-02-15")).toBe("Mon, Feb 15")
     expect(formatSpan("2027-01-11T17:00:00Z", "2027-03-22T17:00:00Z", london)).toBe("Jan 11 to Mar 22")
+  })
+
+  it("ends a day at its next midnight, also when the clocks change", () => {
+    const day = new Date(2027, 2, 28)
+    expect(midnightOf(day, london).toISOString()).toBe("2027-03-28T00:00:00.000Z")
+    expect(midnightOf(day, london, 1).toISOString()).toBe("2027-03-28T23:00:00.000Z")
+    expect(midnightOf(day, newYork, 7).toISOString()).toBe("2027-04-04T04:00:00.000Z")
   })
 
   it("starts a week on the Monday someone is in", () => {

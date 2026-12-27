@@ -148,7 +148,9 @@ function MoveToDate(props: MoveProps) {
                 <DateChoice key={id} value={id} about={describeSeatsLeft(other)}>
                   <strong>{formatShortDate(startTime, timeZone)}</strong>
                   <span className="muted">{formatTimes(startTime, endTime, timeZone)}</span>
-                  {room && !event.resourceIds.includes(room.id) && <span className="date-room">In {roomAt(room)}</span>}
+                  {room && !event.resourceIds.includes(room.id) && (
+                    <span className="other-room">In {roomAt(room)}</span>
+                  )}
                 </DateChoice>
               )
             })}

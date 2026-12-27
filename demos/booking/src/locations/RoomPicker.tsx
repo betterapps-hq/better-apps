@@ -41,6 +41,7 @@ export function RoomPicker({
   somewhereElse,
   isDisabled = false
 }: RoomPickerProps) {
+  const name = useId()
   const [areSmallShown, setSmallShown] = useState(false)
   const small = tooSmall?.rooms.filter(({ id }) => id !== value) ?? []
   // One that was picked before the class got more seats stays in view.
@@ -50,6 +51,8 @@ export function RoomPicker({
       <RadioGroup
         aria-label={label}
         className="room-options"
+        // Without a name for all of them, a form would want each one picked.
+        name={name}
         required
         disabled={isDisabled}
         value={value}

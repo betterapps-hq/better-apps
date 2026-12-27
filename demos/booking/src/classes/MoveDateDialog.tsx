@@ -9,10 +9,10 @@ import {
   DialogTitle
 } from "@buildkitgg/shadcn"
 import { useStore } from "@tanstack/react-form"
-import { addDays, addMilliseconds, format, parseISO } from "date-fns"
+import { addMilliseconds, format, parseISO } from "date-fns"
 import { useAppForm } from "../forms/useAppForm"
 import { announce } from "../lib/announce"
-import { formatLongDate, inZone, isoDate, momentAt } from "../lib/dates"
+import { formatLongDate, inZone, isoDate, midnightOf, momentAt } from "../lib/dates"
 import type { CalendarEvent, useEvent } from "../lib/scheduling"
 import { warnOverlaps } from "../lib/warnOverlaps"
 import { NotFree } from "../locations/NotFree"
@@ -47,8 +47,10 @@ export function MoveDateDialog({ event, update, writeError, onClose }: MoveDateD
     }
   })
   const { day, time } = useStore(form.store, ({ values }) => values)
-  const midnight = momentAt(day, "00:00", timeZone)
-  const inRoom = useRoomEvents(room ? [room] : [], { from: midnight, to: addDays(midnight, 2) })
+  const inRoom = useRoomEvents(room ? [room] : [], {
+    from: midnightOf(day, timeZone),
+    to: midnightOf(day, timeZone, 2)
+  })
   const newStart = momentAt(day, time, timeZone)
   const newEnd = addMilliseconds(newStart, Date.parse(event.endTime) - Date.parse(startTime))
   const others = inRoom.events.filter(({ id }) => id !== event.id)

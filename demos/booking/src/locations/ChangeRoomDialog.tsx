@@ -8,13 +8,12 @@ import {
   DialogTitle,
   FieldError
 } from "@buildkitgg/shadcn"
-import { addDays, startOfDay } from "date-fns"
 import { MailIcon } from "lucide-react"
 import { useState } from "react"
 import { LoadError } from "../components/LoadError"
 import { StatusBadge } from "../components/StatusBadge"
 import { announce } from "../lib/announce"
-import { formatLongDate, formatTimes, inZone } from "../lib/dates"
+import { formatLongDate, formatTimes, inZone, midnightOf } from "../lib/dates"
 import { useEvents, type CalendarEvent } from "../lib/scheduling"
 import { count } from "../lib/words"
 import { timesAround } from "./aroundTime"
@@ -43,8 +42,10 @@ export function ChangeRoomDialog({ event, coming, who, onClose }: ChangeRoomDial
   const { update, writeError, isPending } = useEvents(null)
   const current = roomOf(event)
   const [pickedId, setPickedId] = useState(current?.id ?? "")
-  const midnight = startOfDay(inZone(startTime, timeZone))
-  const inRooms = useRoomEvents(rooms, { from: midnight, to: addDays(midnight, 1) })
+  const inRooms = useRoomEvents(rooms, {
+    from: midnightOf(inZone(startTime, timeZone), timeZone),
+    to: midnightOf(inZone(endTime, timeZone), timeZone, 1)
+  })
   const stretch = { start: new Date(startTime), end: new Date(endTime) }
   const others = inRooms.events.filter((other) => other.id !== id)
   const options = rooms.map((room) => {

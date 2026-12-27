@@ -50,7 +50,7 @@ export function ClassDates({ series, dates, picked, onPick }: ClassDatesProps) {
       <>
         <strong>{formatDay(startTime, now, timeZone)}</strong>
         <span className="muted">{formatTimes(startTime, endTime, timeZone)}</span>
-        {room && !resourceIds.includes(room.id) && <span className="date-room">In {roomAt(room)}</span>}
+        {room && !resourceIds.includes(room.id) && <span className="other-room">In {roomAt(room)}</span>}
       </>
     )
   }

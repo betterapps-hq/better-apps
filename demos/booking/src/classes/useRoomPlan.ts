@@ -1,5 +1,4 @@
-import { addDays, startOfDay } from "date-fns"
-import { inZone } from "../lib/dates"
+import { inZone, midnightOf } from "../lib/dates"
 import type { Stretch } from "../locations/roomUse"
 import { useLocations } from "../locations/useLocations"
 import { useRoomEvents } from "../locations/useRoomEvents"
@@ -20,7 +19,7 @@ export function useRoomPlan(
 ) {
   const { rooms } = useLocations()
   // Whole days, so another time of day doesn't ask again.
-  const midnight = (day: Date, days: number) => addDays(startOfDay(inZone(day, timeZone)), days)
+  const midnight = (moment: Date, later: number) => midnightOf(inZone(moment, timeZone), timeZone, later)
   const [first, last] = [dates[0], dates.at(-1)]
   const inRooms = useRoomEvents(
     rooms,

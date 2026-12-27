@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
-import { expect, screen } from "storybook/test"
+import { expect, screen, within } from "storybook/test"
 import { page, type PageArgs } from "../../.storybook/page"
 import { fillStudio, fillWeek } from "../../test/samples"
 
@@ -54,6 +54,19 @@ export const TwoRoomsThatShareTheDates: Story = {
     await userEvent.click(await canvas.findByRole("button", { name: "Skip it" }))
     await expect(await canvas.findByText("Every date has a room")).toBeVisible()
     await expect(canvas.getByRole("button", { name: "Create class" })).toBeEnabled()
+  }
+}
+
+export const CreatesAClassInTwoRooms: Story = {
+  args: { open: newClass },
+  play: async (context) => {
+    await TwoRoomsThatShareTheDates.play?.(context)
+    const { canvas, userEvent } = context
+    await userEvent.click(canvas.getByRole("button", { name: "Create class" }))
+    await expect(await canvas.findByRole("heading", { level: 1, name: "Ukulele club" })).toBeVisible()
+    const dates = await canvas.findByRole("table", { name: "Dates of Ukulele club" })
+    await expect(within(dates).getAllByText("Hall")).not.toHaveLength(0)
+    await expect(within(dates).getAllByText("Studio")).not.toHaveLength(0)
   }
 }
 

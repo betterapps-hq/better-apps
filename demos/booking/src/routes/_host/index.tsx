@@ -9,7 +9,7 @@ import { NewBookingDialog } from "../../bookings/NewBookingDialog"
 import { CalendarRooms } from "../../calendar/CalendarRooms"
 import { CalendarWeek } from "../../calendar/CalendarWeek"
 import { Choice } from "../../components/Choice"
-import { formatWeek, inZone, isoDate, momentAt, mondayOf } from "../../lib/dates"
+import { formatWeek, inZone, isoDate, mondayOf } from "../../lib/dates"
 import { useNow } from "../../lib/useNow"
 import { useLocations } from "../../locations/useLocations"
 import { useViewer } from "../../session/useViewer"
@@ -69,7 +69,7 @@ function CalendarPage() {
     shown === "rooms" ? (
       <CalendarRooms locations={withRooms} shownId={place?.id ?? null} date={isoDate(date)} now={now} />
     ) : (
-      <CalendarWeek monday={momentAt(monday, "00:00", timeZone)} now={now} timeZone={timeZone} hostId={host} />
+      <CalendarWeek monday={monday} now={now} timeZone={timeZone} hostId={host} />
     )
 
   return (

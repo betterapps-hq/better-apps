@@ -220,7 +220,7 @@
 }
 
 /* Where a date is, when that isn't where the others are. */
-.date-room {
+.other-room {
   color: var(--brand-soft-foreground);
 }
 
