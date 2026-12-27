@@ -64,3 +64,21 @@ export const TheRoomsOfOneBuilding: Story = {
     }
   }
 }
+
+/** A colleague isn't told what's in a room when that keeps where it is to its own people. */
+export const ARoomTakenBySomethingPrivate: Story = {
+  args: {
+    who: "omar",
+    open: async (studio) => {
+      const idOf = await fillStudio(studio)
+      const recurrence = "FREQ=WEEKLY;BYDAY=TU;COUNT=1"
+      const rooms = [idOf("practice-room")]
+      await studio.addClass({ startTime: "2027-01-12T15:30", recurrence, resourceIds: rooms })
+      return "/?view=rooms"
+    }
+  },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText("Taken")).toBeVisible()
+    await expect(canvas.queryByRole("link", { name: /Beginner guitar.*3:30/ })).toBeNull()
+  }
+}

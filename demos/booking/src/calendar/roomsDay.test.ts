@@ -22,11 +22,12 @@ const events: Record<string, ReturnType<typeof eventAt>[]> = {
   ],
   Hall: [eventAt("Samba band", "2027-01-12T16:30", "2027-01-12T17:30")]
 }
-const eventsIn = (roomId: string) => events[roomId] ?? []
+const usesOf = (roomId: string) =>
+  (events[roomId] ?? []).map((event) => ({ startTime: event.startTime, endTime: event.endTime, event }))
 
 describe("the calendar by room", () => {
   it("puts every building on the same hours, and marks when each is closed", () => {
-    const { first, last, places } = layOutRooms([hollis, annex], eventsIn, "2027-01-12")
+    const { first, last, places } = layOutRooms([hollis, annex], usesOf, "2027-01-12")
     expect([first, last]).toEqual([9, 22])
     expect(places.map(({ closed }) => closed)).toEqual([
       [{ start: 19, end: 22 }],
@@ -36,14 +37,13 @@ describe("the calendar by room", () => {
         { start: 21.5, end: 22 }
       ]
     ])
-    expect(places.map(({ rooms }) => rooms.map(({ placed }) => placed.map(({ event }) => event.title)))).toEqual([
-      [["Kids’ choir"], []],
-      [["Samba band"]]
-    ])
+    expect(
+      places.map(({ rooms }) => rooms.map(({ placed }) => placed.map(({ event: use }) => use.event?.title)))
+    ).toEqual([[["Kids’ choir"], []], [["Samba band"]]])
   })
 
   it("keeps what a closed building has in view, and says why it’s closed", () => {
-    const { first, last, places } = layOutRooms([hollis], eventsIn, "2027-01-13")
+    const { first, last, places } = layOutRooms([hollis], usesOf, "2027-01-13")
     expect([first, last]).toEqual([17, 18])
     expect(places[0]).toMatchObject({ open: [], note: "Teacher training", closed: [{ start: 17, end: 18 }] })
   })

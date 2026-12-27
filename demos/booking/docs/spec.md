@@ -85,8 +85,8 @@ remove them.
 - One date of a class, or one lesson, can move to another room without changing the others.
 - Everyone coming gets an email when the place changes, whether that's another room, an address or a video link. It
   names their dates that are somewhere else now, in one email also when those are in different rooms.
-- Everyone in the organization sees what each room is taken by. Where a class is, when that isn't public, only its host,
-  owners, admins and the people with a seat see on the class itself.
+- Everyone in the organization sees when each room is taken, and by what. Where a class is, when that isn't public, only
+  its host, owners, admins and the people with a seat see. For others, its room is only "Taken" then.
 - A day can have more than one part, such as before and after lunch, and some dates can have other hours or be closed.
   What's booked by then stays.
 - **A room can't be removed while someone is still expected in it.** The page shows what's in the way, each with a link

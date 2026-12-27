@@ -6,7 +6,7 @@ import {
   eventViewer,
   inOrgOf,
   modelOf,
-  ownPlacesIn,
+  openListed,
   showBooking,
   showEvent,
   showsOneOf,
@@ -23,7 +23,7 @@ import { decodeCursor, pageLimit, toPage } from "./cursor.js"
 import { engineOf, findIn, orgOf, requireActor, unique, type Context, type Engine } from "./engine.js"
 import { asList, ofEvent, startingAt, startsFor, whereAnswer, whereOf } from "./filters.js"
 import type { Parsed } from "./inputs.js"
-import { isWhole, loadAround, loadListed, notRunOut, partOfIt, peopleIn, readDirectory } from "./load.js"
+import { isWhole, loadListed, notRunOut, partOfIt, peopleIn, readDirectory } from "./load.js"
 import { minute } from "./localTime.js"
 import { namedIn, withOrgOfNamed } from "./namedOrg.js"
 import type { BookingStatus, EventSeries, EventStatus, ScheduledEvent, Viewer } from "./records.js"
@@ -156,15 +156,11 @@ export async function listEvents(config: Config, context: Context, asked: Parsed
     ...whereListed(input, status)
   ])
   // A request that ran out is over, also before its timer has saved that.
-  const around = await loadAround(engine, page, ownPlacesIn(engine, orgId, { isForPage: true }))
-  const loaded = around.filter(({ event }) => status.includes(event.status))
-  const directory = await readDirectory(engine, peopleIn(loaded))
-  const standings = await standingsIn(engine, loaded, directory)
+  const listed = (await openListed(engine, page, orgId)).filter(({ loaded }) => status.includes(loaded.event.status))
   const events = await Promise.all(
-    loaded.map(async (event, index) => {
-      const opened = { loaded: event, directory, standing: standings[index]! }
+    listed.map(async (opened) => {
       const viewer = eventViewer(engine, { ...opened, canBook: await canBookEvent(engine, opened) })
-      return { ...showEvent(event, directory, opened.standing), viewer }
+      return { ...showEvent(opened.loaded, opened.directory, opened.standing), viewer }
     })
   )
   return { events: events.filter((event) => showsOneOf(event, input.resourceId)), canCreate, cursor }

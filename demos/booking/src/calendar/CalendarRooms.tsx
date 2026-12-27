@@ -7,7 +7,7 @@ import type { CalendarEvent } from "../lib/scheduling"
 import { describeSeats } from "../lib/seats"
 import { streetOf } from "../locations/mapsAddress"
 import { PlacePhoto } from "../locations/PlacePhoto"
-import { useRoomsOn } from "../locations/useRoomsOn"
+import { useRoomsOn, type InRoom } from "../locations/useRoomsOn"
 import type { Location } from "../server/locations"
 import { formatDayHours } from "../times/clock"
 import { EventLink, lookOf, lookWords } from "./EventLink"
@@ -33,7 +33,7 @@ export function CalendarRooms({ locations, shownId, date, now }: CalendarRoomsPr
   const day = useRoomsOn(locations, () => date)
   const { first, last, places } = layOutRooms(
     locations.filter(({ id }) => !shownId || id === shownId),
-    day.eventsIn,
+    day.usesOf,
     date
   )
   const hours = last - first
@@ -146,7 +146,7 @@ function PlaceRooms({ item, isShown, isLoading, date, now, place, first, last }:
               <ul aria-labelledby={`room-${room.id}`}>
                 {placed.map((entry) => (
                   <RoomEntry
-                    key={entry.event.id}
+                    key={entry.event.event?.id ?? entry.event.startTime}
                     entry={entry}
                     style={place(entry)}
                     now={now}
@@ -169,7 +169,7 @@ function PlaceRooms({ item, isShown, isLoading, date, now, place, first, last }:
 }
 
 interface RoomEntryProps {
-  entry: Placed<CalendarEvent>
+  entry: Placed<InRoom>
   style: ReturnType<PlaceRoomsProps["place"]>
   now: Date
   timeZone: string
@@ -179,32 +179,55 @@ interface RoomEntryProps {
 const [short, long] = [0.6, 1.75]
 
 function RoomEntry({ entry, style, now, timeZone }: RoomEntryProps) {
-  const { event, start, end, lane, lanes } = entry
+  const { event: use, start, end, lane, lanes } = entry
+  const hours = end - start
+  const place = { ...style, "--lane": lane, "--lanes": lanes }
+  return use.event ? (
+    <li className="room-entry" data-look={lookOf(use.event, now)} style={place}>
+      <EventInRoom event={use.event} hours={hours} now={now} timeZone={timeZone} />
+    </li>
+  ) : (
+    <li className="room-entry" data-look="kept" style={place}>
+      <p>
+        <strong>Taken</strong>
+        <span className={hours >= long ? "room-entry-time" : "visually-hidden"}>
+          {formatTimes(use.startTime, use.endTime, timeZone)}
+        </span>
+      </p>
+    </li>
+  )
+}
+
+interface EventInRoomProps extends Pick<RoomEntryProps, "now" | "timeZone"> {
+  event: CalendarEvent
+  /** How long it is. */
+  hours: number
+}
+
+function EventInRoom({ event, hours, now, timeZone }: EventInRoomProps) {
   const { title, booking, startTime, endTime, coming, capacity } = event
   const look = lookOf(event, now)
-  const isShort = end - start < short
+  const isShort = hours < short
   const [first, ...others] = (booking?.name ?? title).split(" ")
   const rest = others.join(" ")
   // The bar and the place leave no doubt about what's counted.
   const seats = describeSeats(event).replace(/ coming$/, "")
   return (
-    <li className="room-entry" data-look={look} style={{ ...style, "--lane": lane, "--lanes": lanes }}>
-      <EventLink event={event}>
-        <strong>
-          {first}
-          {rest && <span className={isShort ? "visually-hidden" : undefined}> {rest}</span>}
-        </strong>
-        <span className={isShort ? "visually-hidden" : undefined}>{booking ? title : seats}</span>
-        <span className={booking && end - start >= long ? "room-entry-time" : "visually-hidden"}>
-          {formatTimes(startTime, endTime, timeZone)}
-          {lookWords[look]}
+    <EventLink event={event}>
+      <strong>
+        {first}
+        {rest && <span className={isShort ? "visually-hidden" : undefined}> {rest}</span>}
+      </strong>
+      <span className={isShort ? "visually-hidden" : undefined}>{booking ? title : seats}</span>
+      <span className={booking && hours >= long ? "room-entry-time" : "visually-hidden"}>
+        {formatTimes(startTime, endTime, timeZone)}
+        {lookWords[look]}
+      </span>
+      {!booking && look !== "past" && capacity !== null && (
+        <span className="room-entry-seats" aria-hidden="true">
+          <span style={{ width: `${Math.min(100, (100 * coming) / capacity)}%` }} />
         </span>
-        {!booking && look !== "past" && capacity !== null && (
-          <span className="room-entry-seats" aria-hidden="true">
-            <span style={{ width: `${Math.min(100, (100 * coming) / capacity)}%` }} />
-          </span>
-        )}
-      </EventLink>
-    </li>
+      )}
+    </EventLink>
   )
 }

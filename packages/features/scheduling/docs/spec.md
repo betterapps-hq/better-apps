@@ -567,8 +567,8 @@ const { busyTimes } = await client.scheduling.listBusyTimes({ resourceIds: [hall
 ```
 
 - **It's for members of the resources' organization**, as `getAvailability` is, and the app's own server. An event that
-  someone can't see is in it with its times, and an `eventId` and `title` of `null`. So a hall that's taken never looks
-  free.
+  someone can't see, or that [doesn't tell them where it is](#the-apps-rules), is in it with its times, and an `eventId`
+  and `title` of `null`. So a hall that's taken never looks free, and nobody finds out what's in it from that.
 - **They come by when they start**, and an event that uses two halls is in it once for each. What's going on at `from`
   is in it too. A request that waits for an answer takes a hall as well.
 - **It comes in pages with a `cursor` when there's more than one call can read**, such as a year of 10 halls. `load` in
@@ -1621,7 +1621,7 @@ canView: ({ actor, orgId, type }) =>
 - Without an organization, something private is only for its hosts and whoever made it.
 - **`resourceIds` are for whoever gets the `location`**, since a room says where it is. For anyone else they're empty,
   and an event isn't in `listEvents({ resourceId })`. Members of the organization can still see that the room is taken
-  then, with [`listBusyTimes`](#resources).
+  then, but not by what, with [`listBusyTimes`](#resources).
 
 ### What someone can see
 

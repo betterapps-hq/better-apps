@@ -1,9 +1,9 @@
 // When some rooms or other resources can't be used, and why, such as for a calendar with a column for each room.
-import { seenEvents } from "./access.js"
+import { eventsShownIn } from "./access.js"
 import type { BusyTimePage } from "./calls.js"
 import type { Config } from "./config.js"
 import { decodeCursor, encodeCursor } from "./cursor.js"
-import { engineOf, isPresent, orgOf, type Context, type Engine } from "./engine.js"
+import { engineOf, isPresent, orgOf, unique, type Context, type Engine } from "./engine.js"
 import { startsFor } from "./filters.js"
 import { requireColleagues } from "./freeTimes.js"
 import type { Parsed } from "./inputs.js"
@@ -12,22 +12,18 @@ import type { Range } from "./ranges.js"
 import type { ResourceBusyTime } from "./records.js"
 import { inTheWayOf, readResourcesByIds, toBusyTimes, type ResourceUse } from "./resourceDays.js"
 
-/** Finds which of the events that use something the caller can see. */
-async function readSeen(
+/** Finds which of the events that use some resources the caller can be told about. */
+async function readShown(
   engine: Engine,
-  uses: readonly ResourceUse[],
-  asked: Range
+  resourceIds: readonly string[],
+  { uses, asked }: { uses: readonly ResourceUse[]; asked: Range }
 ): Promise<(eventId: string) => boolean> {
   if (engine.trusted) {
     return () => true
   }
-  const seen = await seenEvents(
-    engine,
-    uses.map(({ eventId }) => eventId),
-    orgOf(engine.actor),
-    startsFor(asked)
-  )
-  return (eventId) => seen.has(eventId)
+  const ids = unique(uses.map(({ eventId }) => eventId))
+  const shown = await eventsShownIn(engine, resourceIds, { ids, orgId: orgOf(engine.actor), starts: startsFor(asked) })
+  return (eventId) => shown.has(eventId)
 }
 
 /**
@@ -52,13 +48,10 @@ export async function listBusyTimes(
   const asked = { start, end }
   const resources = await readResourcesByIds(engine, resourceIds, asked)
   const inTheWay = resources.map((days) => inTheWayOf(days, asked)).filter(isPresent)
-  const isSeen = await readSeen(
-    engine,
-    inTheWay.flatMap(({ uses }) => uses),
-    asked
-  )
+  const uses = inTheWay.flatMap((one) => one.uses)
+  const isShown = await readShown(engine, resourceIds, { uses, asked })
   const hide = (busy: ResourceBusyTime): ResourceBusyTime =>
-    busy.eventId === null || isSeen(busy.eventId) ? busy : { ...busy, eventId: null, title: null }
+    busy.eventId === null || isShown(busy.eventId) ? busy : { ...busy, eventId: null, title: null }
   const busyTimes = inTheWay
     .flatMap((one) => toBusyTimes(one).map((busy) => hide({ resourceId: one.resourceId, ...busy })))
     // What goes on from the page before is on that one.

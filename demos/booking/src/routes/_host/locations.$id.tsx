@@ -41,8 +41,8 @@ function LocationPage() {
   const { rooms, schedule } = location
   const day = today.isReady ? placeDay(location, today.busyTimes, now) : null
   const ahead = rooms
-    .flatMap((room) => today.eventsIn(room.id).map((event) => ({ room, event })))
-    .filter(({ event }) => new Date(event.endTime) > now)
+    .flatMap((room) => today.usesOf(room.id).map((use) => ({ room, use })))
+    .filter(({ use }) => new Date(use.endTime) > now)
   return (
     <>
       <LocationHeader location={location} />
@@ -77,7 +77,7 @@ function LocationPage() {
             )}
           </section>
           <LoadError of={today.loading} />
-          {day && <StillToCome location={location} ahead={sortBy(ahead, [({ event }) => event.startTime])} />}
+          {day && <StillToCome location={location} ahead={sortBy(ahead, [({ use }) => use.startTime])} />}
         </div>
         <div id="hours">
           <PlaceHours schedule={schedule} now={now} />

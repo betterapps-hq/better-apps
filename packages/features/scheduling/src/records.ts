@@ -569,7 +569,7 @@ export type ResourceBusyTime = {
   endTime: Date
   /** `taken` when an event uses it, and `closed` outside its hours. */
   reason: TakenReason
-  /** The event that uses it. `null` when it's closed, and for an event that the caller can't see. */
+  /** The event that uses it. `null` when it's closed, and when the caller can't see it or know where it is. */
   eventId: string | null
   /** What that event is called. `null` when there's no `eventId`. */
   title: string | null

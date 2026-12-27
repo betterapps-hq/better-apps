@@ -33,6 +33,7 @@ import {
   isInWhole,
   isMadeByHost,
   isPartOfIt,
+  loadAround,
   loadBooking,
   loadEvent,
   partOfIt,
@@ -692,16 +693,38 @@ export type OpenEvent = {
   canBook: boolean
 }
 
+/** Opens the events of a list, which the caller can see, in the same order. */
+export async function openListed(
+  engine: Engine,
+  rows: readonly EventRow[],
+  orgId: string | undefined
+): Promise<Omit<OpenEvent, "canBook">[]> {
+  const events = await loadAround(engine, rows, ownPlacesIn(engine, orgId, { isForPage: true }))
+  const directory = await readDirectory(engine, peopleIn(events))
+  const standings = await standingsIn(engine, events, directory)
+  return events.map((loaded, index) => ({ loaded, directory, standing: standings[index]! }))
+}
+
 export const modelOf: { [Rows in SeenRows]: string } = {
   event: eventModel,
   series: seriesModel,
   place: attendeeModel
 }
 
+type Named = {
+  field: string
+  ids: readonly string[]
+  orgId: string
+  /** When they start, where that's known. So the database doesn't read all that someone was ever in. */
+  starts?: readonly Where[] | undefined
+  /** What to read of each, when that isn't all of it. */
+  select?: readonly string[]
+}
+
 async function findSeen<Row extends Record<string, unknown>>(
   engine: Engine,
   rows: SeenRows,
-  { field, ids, orgId, starts }: { field: string; ids: readonly string[]; orgId: string; starts?: readonly Where[] }
+  { field, ids, orgId, starts, select }: Named
 ): Promise<Row[]> {
   const matchAny = (await waysToSee(engine, rows, { orgId }))(starts)
   if (matchAny.length === 0) {
@@ -713,7 +736,7 @@ async function findSeen<Row extends Record<string, unknown>>(
         model: modelOf[rows],
         where: [{ field, operator: "in", value }],
         matchAny,
-        select: [field]
+        ...(select && { select })
       })
     )
   )
@@ -725,22 +748,44 @@ export async function seenEvents(
   engine: Engine,
   ids: readonly string[],
   orgId: string,
-  /** When they start, where that's known. So the database doesn't read all that someone was ever in. */
   starts?: readonly Where[]
 ): Promise<Set<string>> {
-  const rows = await findSeen<Pick<EventRow, "id">>(engine, "event", { field: "id", ids, orgId, starts })
+  const named: Named = { field: "id", ids, orgId, starts, select: ["id"] }
+  const rows = await findSeen<Pick<EventRow, "id">>(engine, "event", named)
   return new Set(rows.map(({ id }) => id))
+}
+
+/**
+ * Which of an organization's events the caller can be told use some resources. That says where an event is, so it goes by
+ * what the event itself shows them.
+ */
+export async function eventsShownIn(
+  engine: Engine,
+  resourceIds: readonly string[],
+  { ids, orgId, starts }: Pick<Named, "ids" | "orgId" | "starts">
+): Promise<Set<string>> {
+  const seen = await findSeen<EventRow>(engine, "event", { field: "id", ids, orgId, starts })
+  // Where a public one is, everyone who sees it knows.
+  const unsure = seen.filter(({ settings }) => !settings.isLocationPublic)
+  const opened = await openListed(engine, unsure, orgId)
+  const hidden = new Set(
+    opened
+      .filter(({ loaded, directory, standing }) => !showsOneOf(showEvent(loaded, directory, standing), resourceIds))
+      .map(({ loaded }) => loaded.event.id)
+  )
+  return new Set(seen.map(({ id }) => id).filter((id) => !hidden.has(id)))
 }
 
 /** Which of an organization's series the caller can see. */
 export async function seenSeries(engine: Engine, ids: readonly string[], orgId: string): Promise<Set<string>> {
-  const rows = await findSeen<Pick<SeriesRow, "id">>(engine, "series", { field: "id", ids, orgId })
+  const rows = await findSeen<Pick<SeriesRow, "id">>(engine, "series", { field: "id", ids, orgId, select: ["id"] })
   return new Set(rows.map(({ id }) => id))
 }
 
 /** Which of an organization's bookings the caller can see. */
 export async function seenBookings(engine: Engine, ids: readonly string[], orgId: string): Promise<Set<string>> {
-  const rows = await findSeen<Pick<AttendeeRow, "bookingId">>(engine, "place", { field: "bookingId", ids, orgId })
+  const named: Named = { field: "bookingId", ids, orgId, select: ["bookingId"] }
+  const rows = await findSeen<Pick<AttendeeRow, "bookingId">>(engine, "place", named)
   return new Set(rows.map(({ bookingId }) => bookingId).filter(isPresent))
 }
 

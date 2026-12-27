@@ -1,7 +1,7 @@
 import { max, min, parseISO } from "date-fns"
 import { keyBy } from "es-toolkit"
 import { inZone, isoDate, midnightOf } from "../lib/dates"
-import { useBusyTimes, useEvents } from "../lib/scheduling"
+import { useBusyTimes, useEvents, type CalendarEvent } from "../lib/scheduling"
 import type { Location } from "../server/locations"
 import { takenIn } from "./roomUse"
 
@@ -31,18 +31,29 @@ const today =
 export const useBusyToday = (locations: readonly Location[], now: Date) =>
   useBusyRooms(roomsOf(locations), dayAt(locations, today(now)))
 
+/** Something that's in a room. */
+export interface InRoom {
+  startTime: string
+  endTime: string
+  /** `null` when it keeps where it is from whoever looks. */
+  event: CalendarEvent | null
+}
+
 /** What some buildings' rooms have on a day, with everything that the calendar knows about each event. */
 export function useRoomsOn(locations: readonly Location[], dayIn: DayIn) {
   const time = dayAt(locations, dayIn)
   const busy = useBusyRooms(roomsOf(locations), time)
-  // An event can keep its room from colleagues. When a room is taken isn't a secret, so that's what says what's in it.
   const calendar = useEvents(time && { ...time, limit: 100 })
   const events = keyBy(calendar.events, ({ id }) => id)
   return {
     busyTimes: busy.busyTimes,
     /** What's in a room, the soonest first. */
-    eventsIn: (roomId: string) =>
-      takenIn({ id: roomId }, busy.busyTimes).flatMap(({ eventId }) => (eventId && events[eventId]) || []),
+    usesOf: (roomId: string): InRoom[] =>
+      takenIn({ id: roomId }, busy.busyTimes).flatMap(({ startTime, endTime, eventId }) => {
+        const event = eventId === null ? null : events[eventId]
+        // The calendar can still be on its way.
+        return event === undefined ? [] : { startTime, endTime, event }
+      }),
     isReady: busy.state === "ready" && calendar.state === "ready",
     hasFailed: busy.state === "error" || calendar.state === "error",
     loading: [busy, calendar]

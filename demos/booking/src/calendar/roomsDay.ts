@@ -1,7 +1,7 @@
 // Lays out a day of the rooms, building by building, on hours that they all share.
 import { hoursOn } from "@better-apps/scheduling/client"
 import type { TimeRange } from "../availability/moreHours"
-import type { CalendarEvent } from "../lib/scheduling"
+import type { InRoom } from "../locations/useRoomsOn"
 import type { Location, Room } from "../server/locations"
 import { minutesOf } from "../times/clock"
 import { placeEvents, type DayPart, type Placed } from "./weekLayout"
@@ -13,7 +13,7 @@ export interface PlaceOnDay {
   note: string | null
   /** The parts of the shown hours that it's closed for. */
   closed: DayPart[]
-  rooms: { room: Room; placed: Placed<CalendarEvent>[] }[]
+  rooms: { room: Room; placed: Placed<InRoom>[] }[]
 }
 
 export interface RoomsDay {
@@ -35,7 +35,7 @@ function closedParts(open: readonly DayPart[], first: number, last: number): Day
 /** Each building's rooms on a day such as `2027-01-12`, with what's in them then, by the room's id and the soonest first. */
 export function layOutRooms(
   locations: readonly Location[],
-  eventsIn: (roomId: string) => readonly CalendarEvent[],
+  usesOf: (roomId: string) => readonly InRoom[],
   date: string
 ): RoomsDay {
   const days = locations.map((location) => {
@@ -47,7 +47,7 @@ export function layOutRooms(
       note,
       rooms: location.rooms.map((room) => ({
         room,
-        placed: placeEvents(eventsIn(room.id), date, schedule.timeZone)
+        placed: placeEvents(usesOf(room.id), date, schedule.timeZone)
       }))
     }
   })
