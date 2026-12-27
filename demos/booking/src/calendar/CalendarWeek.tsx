@@ -41,7 +41,7 @@ export function CalendarWeek({ monday, now, timeZone, hostId }: CalendarWeekProp
     return <LoadError of={week} />
   }
   return (
-    <div className="week" style={{ "--hours": last - first }}>
+    <div className="week" style={{ "--hours": last - first }} aria-busy={state === "loading"}>
       <ol className="week-hours" aria-hidden="true">
         {Array.from({ length: last - first }, (_, index) => (
           <li key={index}>{format(new Date(2027, 0, 1, first + index), "h a")}</li>
@@ -66,7 +66,7 @@ export function CalendarWeek({ monday, now, timeZone, hostId }: CalendarWeekProp
                   />
                 ))}
               </ul>
-              {!placed.length && <p className="week-empty">Nothing booked</p>}
+              {!placed.length && <p className="week-empty">{state === "loading" ? "Loading" : "Nothing booked"}</p>}
               {isToday && nowHour >= first && nowHour <= last && (
                 <div className="week-now" style={{ "--start": nowHour - first }} aria-hidden="true" />
               )}

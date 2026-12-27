@@ -41,7 +41,7 @@ describe("a building’s rooms today", () => {
     const { first, last, time, rooms } = placeDay(hollis, events, new Date("2027-01-12T14:45:00Z"))
     expect([first, last, time]).toEqual([9, 21, 14.75])
     expect(rooms.map(({ uses }) => uses.length)).toEqual([3, 1])
-    expect(placeDay(hollis, [], new Date("2027-01-17T12:00:00Z"))).toMatchObject({ first: 9, last: 17 })
+    expect(placeDay(hollis, [], new Date("2027-01-17T12:00:00Z"))).toMatchObject({ first: 0, last: 0 })
   })
 })
 

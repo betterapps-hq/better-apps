@@ -33,6 +33,26 @@
   background-color: var(--card);
 }
 
+/* A day that isn't here yet shouldn't look free. This only shows when it takes a while. */
+.week[aria-busy="true"] .week-entries::after,
+.rooms-day[aria-busy="true"] .rooms-track::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-color: var(--muted);
+  animation: calendar-loading 1.6s ease-in-out 0.3s infinite alternate both;
+}
+
+@keyframes calendar-loading {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
 .week-hours {
   padding-block-start: var(--day-header);
 }

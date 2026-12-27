@@ -71,7 +71,7 @@ export function CalendarRooms({ locations, shownId, date, now }: CalendarRoomsPr
           {describeOpen(onPhone)}
         </p>
       )}
-      <div className="rooms-day" style={{ "--hours": hours }}>
+      <div className="rooms-day" style={{ "--hours": hours }} aria-busy={!day.isReady}>
         <ol className="rooms-hours" aria-hidden="true">
           {Array.from({ length: hours }, (_, index) => (
             <li key={index}>{format(new Date(2027, 0, 1, first + index), "h a")}</li>
@@ -82,6 +82,7 @@ export function CalendarRooms({ locations, shownId, date, now }: CalendarRoomsPr
             key={item.location.id}
             item={item}
             isShown={index === 0}
+            isLoading={!day.isReady}
             date={date}
             now={now}
             place={place}
@@ -98,6 +99,7 @@ interface PlaceRoomsProps {
   item: PlaceOnDay
   /** Whether it's the one that a phone shows. */
   isShown: boolean
+  isLoading: boolean
   date: string
   now: Date
   place: (part: DayPart) => Record<"--from" | "--share", number>
@@ -105,7 +107,7 @@ interface PlaceRoomsProps {
   last: number
 }
 
-function PlaceRooms({ item, isShown, date, now, place, first, last }: PlaceRoomsProps) {
+function PlaceRooms({ item, isShown, isLoading, date, now, place, first, last }: PlaceRoomsProps) {
   const { location, closed, rooms } = item
   const { id, name, address, photo, schedule } = location
   const local = inZone(now, schedule.timeZone)
@@ -151,7 +153,7 @@ function PlaceRooms({ item, isShown, date, now, place, first, last }: PlaceRooms
                   />
                 ))}
               </ul>
-              {!placed.length && <p className="visually-hidden">Nothing booked</p>}
+              {!placed.length && <p className="visually-hidden">{isLoading ? "Loading" : "Nothing booked"}</p>}
             </div>
           </li>
         ))}

@@ -44,7 +44,10 @@ function describe(uses: readonly PlacedEvent[], open: ReturnType<typeof hoursOn>
 
 /** A building's day, in hours after midnight there. */
 export interface PlaceDay {
-  /** When its bars start and end: its opening hours, and longer where something is outside them. */
+  /**
+   * When its bars start and end: its opening hours, and longer where something is outside them. Both 0 on a day it's
+   * closed with nothing on.
+   */
   first: number
   last: number
   time: number
@@ -75,8 +78,8 @@ export function placeDay(
   const starts = [...open.map(([from]) => hourAt(from)), ...all.map(({ start }) => start)]
   const ends = [...open.map(([, to]) => hourAt(to)), ...all.map(({ end }) => end)]
   return {
-    first: starts.length ? Math.min(...starts) : 9,
-    last: ends.length ? Math.max(...ends) : 17,
+    first: starts.length ? Math.min(...starts) : 0,
+    last: ends.length ? Math.max(...ends) : 0,
     time,
     rooms: days
   }

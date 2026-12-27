@@ -375,8 +375,3 @@
     padding-inline: 0;
   }
 }
-
-/* Keeps "Your bookings" on one line in the phone menu. */
-.site-menu[data-slot="dropdown-menu-content"] {
-  width: max-content;
-}

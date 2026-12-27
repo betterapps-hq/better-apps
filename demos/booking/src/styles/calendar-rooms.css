@@ -41,6 +41,13 @@
   background-color: color-mix(in oklab, var(--muted) 50%, var(--card));
 }
 
+/* Early in the day, the line for the time is where these are. */
+.rooms-place > header > :not(.rooms-open) {
+  position: relative;
+  z-index: 2;
+  background-color: inherit;
+}
+
 .rooms-place > header h2 {
   font-size: var(--text-sm);
   line-height: 1.25rem;

@@ -4,7 +4,7 @@ interface RoomBarProps extends Pick<PlaceDay, "first" | "last" | "time"> {
   uses: RoomDay["uses"]
 }
 
-/** When a room is taken today, and how far the day is. The words beside it say the same. */
+/** When a room is taken today, and how far the day is, unless it's closed. The words beside it say the same. */
 export function RoomBar({ uses, first, last, time }: RoomBarProps) {
   const at = (hour: number) => `${(100 * (hour - first)) / (last - first)}%`
   return (
@@ -16,7 +16,9 @@ export function RoomBar({ uses, first, last, time }: RoomBarProps) {
           style={{ insetInlineStart: at(start), width: `calc(${at(first + end - start)} - 1px)` }}
         />
       ))}
-      {time >= first && time <= last && <span className="room-bar-now" style={{ insetInlineStart: at(time) }} />}
+      {last > first && time >= first && time <= last && (
+        <span className="room-bar-now" style={{ insetInlineStart: at(time) }} />
+      )}
     </span>
   )
 }

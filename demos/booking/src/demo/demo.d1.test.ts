@@ -1,8 +1,9 @@
-import { formatISO, subDays } from "date-fns"
+import { formatISO, subDays, subMinutes } from "date-fns"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 import { createTestEnv, type TestEnv } from "void/testing"
 import { fastBindings } from "../../test/fastBindings"
 import { handoutsType } from "../files/handoutsType"
+import { demoPassword } from "./demoPeople"
 
 // Each test has a new database, and an app that has just started.
 let local: TestEnv
@@ -18,8 +19,11 @@ describe("the sample studio", () => {
       const { demoReady } = await import("./demo.server")
       const { db } = await import("void/db")
       const { app } = await import("../server/app.server")
-      const { member, organization, user } = await import("@schema")
+      const { demoSeed, member, organization, user } = await import("@schema")
       await Promise.all([demoReady(), demoReady()])
+      // It said all along that it was still at it.
+      const [seed] = await db.select().from(demoSeed)
+      expect(seed!.aliveAt!.getTime()).toBeGreaterThan(seed!.startedAt.getTime())
 
       expect((await db.select({ email: user.email }).from(user)).map(({ email }) => email).toSorted()).toEqual([
         "ada@example.com",
@@ -111,32 +115,70 @@ describe("the sample studio", () => {
     await local.run(async () => {
       // The app logs why.
       const logged = vi.spyOn(console, "error").mockImplementation(() => undefined)
-      const { auth } = await import("../server/auth.server")
       const { app } = await import("../server/app.server")
       const { demoReady } = await import("./demo.server")
       const { db } = await import("void/db")
-      const { demoSeed, location, organization, room, user } = await import("@schema")
-      // The studio and its classes are in by the time its links are made.
-      const down = vi.spyOn(app.api.shortLinks, "create").mockRejectedValueOnce(new Error("The database is down."))
-      await expect(demoReady()).rejects.toThrow("The database is down.")
+      const schema = await import("@schema")
+      // Everything else is in by the time its files go up.
+      const down = vi.spyOn(app.api.attachments, "completeUpload").mockRejectedValueOnce(new Error("Storage is down."))
+      await expect(demoReady()).rejects.toThrow("Storage is down.")
       expect(logged).toHaveBeenCalledOnce()
-      expect(await db.select().from(user)).toEqual([])
-      expect(await db.select().from(organization)).toEqual([])
-      expect(await db.select().from(demoSeed)).toEqual([])
-      expect(await db.select().from(location)).toEqual([])
-      expect(await db.select().from(room)).toEqual([])
+      const { attachmentFile, demoSeed, eventType, location, organization, room, shortLink, user } = schema
+      for (const table of [attachmentFile, demoSeed, eventType, location, organization, room, shortLink, user]) {
+        expect(await db.select().from(table)).toEqual([])
+      }
       down.mockRestore()
+      logged.mockRestore()
 
       await demoReady()
-      const { user: ada } = await auth.api.signInEmail({
-        body: { email: "ada@example.com", password: "better-booking-demo" }
-      })
-      expect(ada.name).toBe("Ada Lovelace")
-      expect((await db.select().from(organization)).map(({ slug }) => slug).toSorted()).toEqual([
-        "globex",
-        "hollis-street"
-      ])
-      logged.mockRestore()
+      expect(await studioNow()).toEqual({ signedIn: "Ada Lovelace", organizations: ["globex", "hollis-street"] })
+    })
+  })
+
+  it("starts over when whatever was adding it is gone", async () => {
+    await local.run(async () => {
+      const { db } = await import("void/db")
+      const { demoSeed, organization, shortLink } = await import("@schema")
+      const { demoReady } = await import("./demo.server")
+      const minuteAgo = subMinutes(new Date(), 1)
+      await db.insert(demoSeed).values({ id: "studio", startedAt: minuteAgo, aliveAt: minuteAgo })
+      await db
+        .insert(organization)
+        .values({ id: "half", name: "Hollis Street Music", slug: "hollis-street", createdAt: minuteAgo })
+      const link = { id: "intro", code: "intro", owner: "org", orgId: "half", createdBy: "ada" }
+      await db.insert(shortLink).values({ ...link, createdAt: minuteAgo, updatedAt: minuteAgo })
+
+      await demoReady()
+      expect(await studioNow()).toEqual({ signedIn: "Ada Lovelace", organizations: ["globex", "hollis-street"] })
+    })
+  })
+
+  it("is waited for when something else is adding it", async () => {
+    await local.run(async () => {
+      const { db } = await import("void/db")
+      const { demoSeed, user } = await import("@schema")
+      const { demoReady } = await import("./demo.server")
+      const now = new Date()
+      await db.insert(demoSeed).values({ id: "studio", startedAt: now, aliveAt: now })
+      let isDone = false
+      const waiting = demoReady().then(() => (isDone = true))
+      await new Promise((resolve) => setTimeout(resolve, 600))
+      expect(isDone).toBe(false)
+
+      await db.update(demoSeed).set({ finishedAt: new Date() })
+      await waiting
+      // It didn't add anything itself.
+      expect(await db.select().from(user)).toEqual([])
     })
   })
 })
+
+/** Who Ada's account signs in, and which organizations there are. */
+async function studioNow() {
+  const { auth } = await import("../server/auth.server")
+  const { db } = await import("void/db")
+  const { organization } = await import("@schema")
+  const { user } = await auth.api.signInEmail({ body: { email: "ada@example.com", password: demoPassword } })
+  const organizations = await db.select().from(organization)
+  return { signedIn: user.name, organizations: organizations.map(({ slug }) => slug).toSorted() }
+}

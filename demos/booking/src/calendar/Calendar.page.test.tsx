@@ -141,6 +141,30 @@ describe("the calendar by room", () => {
     expect(await screen.findByRole("heading", { name: "Monday, January 4" })).toBeTruthy()
   })
 
+  it("says that a day is still loading, by room and by week", async () => {
+    const { studio } = await withBuildings()
+    const { promise: held, resolve: letGo } = Promise.withResolvers<void>()
+    await openPage(studio, "/?view=rooms&day=2027-01-05", "ada", {
+      answerFirst: async (request) => {
+        if (new URL(request.url).pathname.endsWith("/scheduling/events")) {
+          await held
+        }
+        return undefined
+      }
+    })
+    const annex = within(await screen.findByRole("region", { name: "The Annex" }))
+    expect(annex.getAllByText("Loading")).toHaveLength(2)
+    expect(annex.queryByText("Nothing booked")).toBeNull()
+
+    await click(screen.getByRole("tab", { name: "Week" }))
+    const monday = (await screen.findByRole("heading", { name: "Monday, January 4" })).closest("li")!
+    expect(within(monday).getByText("Loading")).toBeTruthy()
+
+    letGo()
+    expect(await within(monday).findByText("Nothing booked")).toBeTruthy()
+    expect(screen.queryByText("Loading")).toBeNull()
+  })
+
   it("isn’t there without rooms", async () => {
     await openPage(await openStudio(), "/?view=rooms", "ada")
     expect(await screen.findByRole("heading", { name: "Monday, January 4" })).toBeTruthy()

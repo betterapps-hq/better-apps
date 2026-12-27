@@ -4,7 +4,8 @@ import { defineConfig, lazyPlugins } from "vite-plus"
 import { voidPlugin } from "void"
 import { everyMinute } from "./localJobs"
 
-const entries = ["src/**/*.{ts,tsx}"]
+// Stories and tests load modules that only Storybook and the test runner have, and one of those would stop the search.
+const entries = ["src/**/*.{ts,tsx}", "!src/**/*.{stories,test}.{ts,tsx}"]
 
 export default defineConfig({
   // `@buildkitgg/shadcn` is generated inside this app, but the hoisted Buildkit packages built on it sit at the repo
