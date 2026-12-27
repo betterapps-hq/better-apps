@@ -200,16 +200,29 @@ export function betterAuthIdentity(auth: BetterAuthInstance, options: BetterAuth
           limit: pageLimit,
           offset
         })
+      // Reads the users the database finds, a page at a time, until enough of them are kept.
+      const searchByText = async (pageLimit: number, keep: (users: UserRow[]) => Promise<UserRow[]>) => {
+        const found: IdentityUser[] = []
+        for (let offset = 0; offset < searchedInFull && found.length < limit; offset += pageLimit) {
+          const users = await byText(offset, pageLimit)
+          const kept = await keep(users.filter((user) => !isFoundByMadeUpEmail(user, text)))
+          found.push(...kept.slice(0, limit - found.length).map(toProfile))
+          if (users.length < pageLimit) {
+            break
+          }
+        }
+        return found
+      }
       if (orgId === null) {
-        return (await byText(0, limit)).map(toProfile)
+        return searchByText(Math.max(limit, idsPerQuery), async (users) => users)
       }
       // The organization's members and the name match can't go in one query, because Better Auth's adapters don't all
       // group an AND with ORs the same way. So a search reads one side a page at a time and checks the other.
       const inOrg = [{ field: "organizationId", value: orgId }]
-      const found: IdentityUser[] = []
       const members = await db.count({ model: "member", where: inOrg })
       if (!text || members <= searchedInFull) {
         // Reads the members and keeps those whose name or email matches, until it has enough.
+        const found: IdentityUser[] = []
         for (let offset = 0; offset < members && found.length < limit; offset += idsPerQuery) {
           const page = await db.findMany<{ userId: string }>({
             model: "member",
@@ -225,7 +238,8 @@ export function betterAuthIdentity(auth: BetterAuthInstance, options: BetterAuth
             page.map((member) => member.userId)
           )
           const matches = [...users.values()]
-            .filter((user) => [user.name, user.email].some((value) => value.toLowerCase().includes(text)))
+            .filter((user) => includesText(user.name, text) || includesText(user.email, text))
+            .filter((user) => !isFoundByMadeUpEmail(user, text))
             .sort((a, b) => a.name.localeCompare(b.name))
           found.push(...matches.slice(0, limit - found.length).map(toProfile))
         }
@@ -234,24 +248,14 @@ export function betterAuthIdentity(auth: BetterAuthInstance, options: BetterAuth
       // A larger organization would take too many reads, so the database finds the users whose name or email matches,
       // and the members among them are kept. A short query that matches over 1,000 users can miss some members; a
       // longer one narrows it.
-      for (let offset = 0; offset < searchedInFull && found.length < limit; offset += idsPerQuery) {
-        const users = await byText(offset, idsPerQuery)
+      return searchByText(idsPerQuery, async (users) => {
         const inThisOrg = await findMembers(
           db,
           orgId,
           users.map((user) => user.id)
         )
-        found.push(
-          ...users
-            .filter((user) => inThisOrg.has(user.id))
-            .slice(0, limit - found.length)
-            .map(toProfile)
-        )
-        if (users.length < idsPerQuery) {
-          break
-        }
-      }
-      return found
+        return users.filter((user) => inThisOrg.has(user.id))
+      })
     },
     listMembers: async ({ orgId, role, limit }) => {
       // Only members of an organization have roles.
@@ -303,6 +307,21 @@ function parseRoles(role: string): string[] {
       .map((name) => name.trim())
       .filter(Boolean)
   )
+}
+
+/**
+ * Whether a search found someone only by an email address that was made up for them, which says nothing about who they
+ * are. Better Auth makes one up for people without an account, and for those whose sign-in service shares no address.
+ */
+function isFoundByMadeUpEmail(user: UserRow, text: string): boolean {
+  // An app can choose what guests' addresses look like. The others are under `.invalid`, where nobody can have a real one.
+  const isMadeUp = user.isAnonymous === true || user.email.toLowerCase().endsWith(".invalid")
+  return isMadeUp && includesText(user.email, text) && !includesText(user.name, text)
+}
+
+/** Whether a value has the text in it, ignoring the value's case. */
+function includesText(value: string, text: string): boolean {
+  return value.toLowerCase().includes(text)
 }
 
 function toProfile(user: UserRow): IdentityUser {

@@ -98,7 +98,9 @@ describe("attachments client", () => {
       code: "INVALID_INPUT"
     })
     await expect(attachments.upload(pick("x".repeat(1001)), inv1)).rejects.toMatchObject({
-      code: "PAYLOAD_TOO_LARGE"
+      code: "PAYLOAD_TOO_LARGE",
+      message: "Files here can be up to 1000 bytes.",
+      status: 413
     })
     expect(requests).toEqual(["getSettings"])
     expect(Object.values(attachments.store.getSnapshot().uploads).map((upload) => upload.state)).toEqual([
@@ -287,6 +289,49 @@ describe("attachments client", () => {
     await tick(20)
     expect(attachments.store.getSnapshot().subjects[key1]?.files).toHaveLength(1)
     expect(requests.filter((name) => name === "listFiles").length).toBeGreaterThanOrEqual(3)
+  })
+
+  it("asks for a subject type's limits once while they're on their way, and again after that", async () => {
+    const { attachments, requests } = browser()
+    const [first, second] = await Promise.all([
+      attachments.loadSettings("invoice"),
+      attachments.loadSettings("invoice"),
+      attachments.loadSettings()
+    ])
+    expect(first.maxFiles).toBe(3)
+    expect(second).toEqual(first)
+    expect(requests).toEqual(["getSettings", "getSettings"])
+
+    await attachments.loadSettings("invoice")
+    expect(requests).toHaveLength(3)
+  })
+
+  it("tells everyone who waits for limits that they failed, and asks again for the next", async () => {
+    const { attachments, requests } = browser()
+    const load = () => attachments.loadSettings("ticket" as "invoice")
+    const failed = { status: "rejected", reason: { code: "INVALID_INPUT" } }
+    expect(await Promise.allSettled([load(), load()])).toMatchObject([failed, failed])
+    expect(requests).toEqual(["getSettings"])
+
+    await expect(load()).rejects.toMatchObject({ code: "INVALID_INPUT" })
+    expect(requests).toHaveLength(2)
+  })
+
+  it("asks for limits anew after a reset, even while the previous person's are on their way", async () => {
+    const { attachments, requests, hold } = browser()
+    const letGo = hold("getSettings")
+    const previous = attachments.loadSettings("invoice")
+    await until(() => expect(requests).toHaveLength(1))
+    attachments.reset()
+    const next = attachments.loadSettings("invoice")
+    await expect(previous).rejects.toMatchObject({ code: "ABORTED" })
+    // The previous call has ended, and the next person's is still the one to share.
+    const joined = attachments.loadSettings("invoice")
+    letGo()
+
+    expect((await next).maxFiles).toBe(3)
+    expect(await joined).toEqual(await next)
+    expect(requests).toEqual(["getSettings", "getSettings"])
   })
 
   it("carries loads from a server render, and resets", async () => {

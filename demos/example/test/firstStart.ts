@@ -4,6 +4,7 @@ import { sql } from "drizzle-orm"
 import { app } from "../src/better-apps.server"
 import { db } from "../src/db/database.server"
 import { findDemoPeople } from "../src/db/demo-people.server"
+import { afterStart } from "../src/db/seed-approvals.server"
 import { Route as Apps } from "../src/routes/api/apps/$"
 import { Route as Auth } from "../src/routes/api/auth/$"
 import { Route as Links } from "../src/routes/s/$"
@@ -30,7 +31,7 @@ connect(async (request) => {
 })
 
 // The reasons for the sample approvals' answers are posted once the app has started.
-await app.deliverEvents()
+await Promise.all(afterStart)
 await signInEveryone()
 
 /** Everyone's user ids. */

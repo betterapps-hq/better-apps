@@ -31,9 +31,9 @@ async function createAuthWithoutOrganizations() {
 }
 
 /** A Better Auth instance where people can sign in without an account, and still join organizations. */
-async function createAuthWithAnonymous() {
+async function createAuthWithAnonymous(options?: Parameters<typeof anonymous>[0]) {
   const database = new DatabaseSync(":memory:")
-  const auth = betterAuth({ ...common, database, plugins: [organization(), anonymous()] })
+  const auth = betterAuth({ ...common, database, plugins: [organization(), anonymous(options)] })
   await migrate(auth.options)
   const signInAnonymously = async () => {
     const response = await auth.handler(
@@ -347,6 +347,65 @@ describe("betterAuthIdentity", () => {
       expect(findMany).toHaveBeenCalledTimes(4)
       expect(await identity.searchUsers?.("outside", { orgId: acme.id })).toEqual([])
       expect(await identity.searchUsers?.("", { orgId: acme.id, limit: 5 })).toHaveLength(5)
+    })
+
+    it("finds people without an account by their name, not by the email made up for them", async () => {
+      // An app can choose what these addresses look like, so nothing in the address itself says it's made up.
+      const { auth, signInAnonymously, signUp, addMembers } = await createAuthWithAnonymous({
+        generateRandomEmail: () => "visitor-gr7@app.test",
+        generateName: () => "Dorothy Vaughan"
+      })
+      const guest = await signInAnonymously()
+      const grace = await signUp("Grace Hopper", "visitor-grace@app.test")
+      const acme = await auth.api.createOrganization({ body: { name: "Acme", slug: "acme" }, headers: grace.headers })
+      addMembers(acme.id, [guest.user.id])
+      const search = async (query: string) =>
+        (await betterAuthIdentity(auth).searchUsers?.(query, { orgId: acme.id }))?.map((user) => user.name)
+
+      expect(await search("gr")).toEqual(["Grace Hopper"])
+      expect(await search("visitor")).toEqual(["Grace Hopper"])
+      expect(await search("doro")).toEqual(["Dorothy Vaughan"])
+      expect(await search("")).toEqual(["Dorothy Vaughan", "Grace Hopper"])
+    })
+
+    it("finds people whose sign-in service shares no email by their name only", async () => {
+      const { auth, addUsers, addMembers, acme } = await createOrganizationApp()
+      addMembers(
+        acme.id,
+        addUsers(
+          1,
+          () => "Katherine Johnson",
+          () => "8241@twitter.placeholder.invalid"
+        )
+      )
+      const identity = betterAuthIdentity(auth)
+
+      expect(await identity.searchUsers?.("twitter", { orgId: acme.id })).toEqual([])
+      expect((await identity.searchUsers?.("john", { orgId: acme.id }))?.map((user) => user.name)).toEqual([
+        "Katherine Johnson"
+      ])
+    })
+
+    it("keeps looking when the first people it finds match only by a made-up email", async () => {
+      const { auth, addUsers, addMembers, acme } = await createOrganizationApp()
+      const guests = addUsers(
+        1000,
+        (index) => `Guest ${index}`,
+        (index) => `${index}@anonymous.placeholder.invalid`
+      )
+      // Their names come after every guest's, so the database finds them last.
+      const [mona = ""] = addUsers(
+        2,
+        (index) => (index === 0 ? "Mona Anders" : "Zoe Anders"),
+        (index) => `person${index}@example.com`
+      )
+      addMembers(acme.id, [...guests, mona])
+      const identity = betterAuthIdentity(auth, { searchOutsideOrgs: true })
+      const search = async (query: string, orgId: string | null) =>
+        (await identity.searchUsers?.(query, { orgId }))?.map((user) => user.name)
+
+      expect(await search("an", acme.id)).toEqual(["Mona Anders"])
+      expect(await search("an", null)).toEqual(["Alan Turing", "Mona Anders", "Zoe Anders"])
     })
 
     it("suggests nobody outside an organization unless the app allows it", async () => {

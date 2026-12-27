@@ -93,7 +93,10 @@ describe("uploads onto a record", () => {
       api.createUpload({ ...inv1, name: "x", ...input }, as("bob"))
     await expect(create({ contentType: "application/zip", size: 3 })).rejects.toMatchObject({ code: "INVALID_INPUT" })
     await expect(create({ contentType: "not a type", size: 3 })).rejects.toMatchObject({ code: "INVALID_INPUT" })
-    await expect(create({ contentType: "image/png", size: 1001 })).rejects.toMatchObject({ code: "PAYLOAD_TOO_LARGE" })
+    await expect(create({ contentType: "image/png", size: 1001 })).rejects.toMatchObject({
+      code: "PAYLOAD_TOO_LARGE",
+      message: "Files here can be up to 1000 bytes."
+    })
     for (const index of [1, 2, 3]) {
       await upload("bob", inv1, text(`file ${index}`))
     }

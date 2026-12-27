@@ -12,7 +12,7 @@ import {
   type Store
 } from "better-apps/client"
 import type { ClientAttachmentEvent } from "./feature.js"
-import { allowsType, cleanContentType } from "./files.js"
+import { allowsType, cleanContentType, tooLargeMessage } from "./files.js"
 import type { AttachmentsOptions, AttachmentsTypes, TypesOf, UploadTarget } from "./options.js"
 import type { AttachedFile, FileInfo } from "./present.js"
 import type { AttachmentSettings, AttachResult, ListFilesResult } from "./records.js"
@@ -268,6 +268,8 @@ function createAttachmentsClientFor<Types extends AttachmentsTypes>(
   const reorderChains = new Map<string, Promise<unknown>>()
   const queued = new Map<string, Map<string, { resolve: () => void; reject: (error: unknown) => void }[]>>()
   let flushing: Promise<void> | null = null
+  // Loads of limits under way, by subject type, so every part of a page that needs them shares one call.
+  const settingsLoads = new Map<string, Promise<AttachmentSettings>>()
   // Answers to calls made before a reset() belong to the previous person, so they change the store only in their
   // generation.
   let generation = 0
@@ -381,14 +383,29 @@ function createAttachmentsClientFor<Types extends AttachmentsTypes>(
     return done
   }
 
-  /** Loads the limits for a subject type, or for files on their own without one. */
-  async function loadSettings(subjectType?: Types["subjectType"]): Promise<AttachmentSettings> {
-    const current = scoped()
-    const settings = await run<AttachmentSettings>("getSettings", subjectType === undefined ? {} : { subjectType })
-    if (current()) {
-      store.setState((state) => ({ ...state, settings: { ...state.settings, [subjectType ?? ""]: settings } }))
+  /** Loads the limits for a subject type, or for files on their own without one. Calls made meanwhile share its answer. */
+  function loadSettings(subjectType?: Types["subjectType"]): Promise<AttachmentSettings> {
+    const key = subjectType ?? ""
+    const underway = settingsLoads.get(key)
+    if (underway) {
+      return underway
     }
-    return settings
+    const current = scoped()
+    const loading = run<AttachmentSettings>("getSettings", subjectType === undefined ? {} : { subjectType })
+      .then((settings) => {
+        if (current()) {
+          store.setState((state) => ({ ...state, settings: { ...state.settings, [key]: settings } }))
+        }
+        return settings
+      })
+      .finally(() => {
+        // After a reset, this may already be the next person's.
+        if (settingsLoads.get(key) === loading) {
+          settingsLoads.delete(key)
+        }
+      })
+    settingsLoads.set(key, loading)
+    return loading
   }
 
   /** Refuses a file the loaded limits don't allow, without a call. */
@@ -403,9 +420,7 @@ function createAttachmentsClientFor<Types extends AttachmentsTypes>(
       })
     }
     if (size > settings.maxSize) {
-      throw new BetterAppsClientError("PAYLOAD_TOO_LARGE", `Files here can be up to ${settings.maxSize} bytes.`, {
-        status: 413
-      })
+      throw new BetterAppsClientError("PAYLOAD_TOO_LARGE", tooLargeMessage(settings.maxSize), { status: 413 })
     }
   }
 
@@ -742,6 +757,7 @@ function createAttachmentsClientFor<Types extends AttachmentsTypes>(
     versions.clear()
     reordering.clear()
     reorderChains.clear()
+    settingsLoads.clear()
     store.setState(empty)
     for (const listener of resetListeners) {
       listener()

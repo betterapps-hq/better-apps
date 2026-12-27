@@ -1,0 +1,7 @@
+{
+  "type": "patch",
+  "comment": "Says how large a file can be in KB, MB or GB, instead of bytes",
+  "packageName": "@better-apps/attachments",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}

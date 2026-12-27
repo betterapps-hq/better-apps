@@ -2,6 +2,12 @@
 import { readdir } from "node:fs/promises"
 import { sql } from "drizzle-orm"
 import { beforeEach, expect, it, vi } from "vite-plus/test"
+// The first load of the server takes far longer than any test, so it's done before their time starts.
+import "./better-apps.server"
+import { afterStart } from "./db/seed-approvals.server"
+
+// What that server still had to do would end up in the next one's database.
+await Promise.all(afterStart)
 
 let copy = 0
 beforeEach(() => {
@@ -15,6 +21,8 @@ async function start() {
   vi.resetModules()
   const { app } = await import("./better-apps.server")
   const { db } = await import("./db/database.server")
+  const seed = await import("./db/seed-approvals.server")
+  await Promise.all(seed.afterStart)
   const count = async (table: string) => (await db.all<[number]>(sql.raw(`SELECT count(*) FROM "${table}"`)))[0]![0]
   const people = await db.all<[string]>(sql`SELECT id FROM user ORDER BY name`)
   const [ada, alan, grace] = people.map(([userId]) => ({ actor: { userId, orgId: null, roles: [] } }))

@@ -12,10 +12,10 @@ export default defineConfig({
   test: {
     server: { deps: { inline: [/buildkit/] } },
     fsModuleCachePath: "node_modules/.vitest-cache",
-    // No test here checks speed, so the limit only ends one that hangs. The default 5 seconds can run out on a busy
-    // computer.
-    testTimeout: 30_000,
-    hookTimeout: 60_000,
+    // No test here checks speed, so the limits only end one that hangs. A busy computer can take ten times as long as an
+    // idle one, which needs a few seconds for the slowest.
+    testTimeout: 120_000,
+    hookTimeout: 120_000,
     // The app as it starts on someone's machine, with a database of its own for each test file.
     env: { DATABASE_FILE: ":memory:", BETTER_AUTH_URL: "https://better-invoices.localhost" },
     setupFiles: "test/setup.ts",

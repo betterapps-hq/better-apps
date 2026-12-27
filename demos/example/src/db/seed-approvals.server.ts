@@ -25,6 +25,9 @@ const approvals: SeedApproval[] = [
   }
 ]
 
+/** What the first start still does once the server is up. */
+export const afterStart: Promise<unknown>[] = []
+
 /**
  * Has Alan ask for approval of two of the sample drafts, and Grace answer, when nobody has asked for any yet. So
  * there's an approval waiting on Ada and one back with Alan. The third draft is left for whoever tries the app.
@@ -46,7 +49,7 @@ export async function seedApprovals(app: typeof App) {
       await app.api.workflows.respond(
         { stepId: run.step.id, decision, note },
         // Her reason is posted by code that waits for the app to start, so starting can't wait for it.
-        { ...as("grace"), waitUntil: () => undefined }
+        { ...as("grace"), waitUntil: (work) => void afterStart.push(work) }
       )
     }
   }
