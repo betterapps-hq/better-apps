@@ -1,4 +1,4 @@
-// Opens the app's pages at their addresses, as someone in the workspace, and does what they'd do there.
+// Opens the app's pages at their addresses, as someone in an organization, and does what they'd do there.
 import { RouterProvider } from "@tanstack/react-router"
 import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
@@ -60,9 +60,12 @@ export async function pick(
   await click(await screen.findByRole(role, { name: item }))
 }
 
+/** Finds a field by its label, without the mark that a required one has. */
+export const labeled = (label: string) => (text: string) => text.replace(/ \*$/, "") === label
+
 /** Types over what's in a field. */
 export async function type(label: string, value: string) {
-  const field = await screen.findByLabelText(label)
+  const field = await screen.findByLabelText(labeled(label))
   await user.clear(field)
   if (value) {
     // These two start the name of a key, unless they're there twice.

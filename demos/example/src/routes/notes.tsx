@@ -1,27 +1,27 @@
 import {
-  Button,
   Card,
   CardContent,
   CardDescription,
   CardHeader,
   CardTitle,
-  Field,
-  FieldError,
-  FieldLabel,
   Item,
   ItemContent,
   ItemDescription,
-  ItemTitle,
-  Textarea
+  ItemTitle
 } from "@buildkitgg/shadcn"
+import { Form, FormError, TextareaField } from "@buildkitgg/shadcn-tanstack-form"
+import { useForm } from "@tanstack/react-form"
 import { createFileRoute, useRouter } from "@tanstack/react-router"
-import { useState, type FormEvent } from "react"
+import { z } from "zod"
 import { formatTime } from "../format"
 import { listNotes } from "../notes.functions"
+import { requireOrganization } from "../require-organization"
 import { toSignIn } from "../sign-in-redirect"
+import { SubmitButton } from "../submit-button"
 
 export const Route = createFileRoute("/notes")({
-  loader: async ({ location }) => {
+  loader: async ({ parentMatchPromise, location }) => {
+    await requireOrganization({ parentMatchPromise, location })
     const notes = await listNotes()
     if (!notes) {
       throw toSignIn(location)
@@ -56,26 +56,14 @@ async function addNote(text: string): Promise<string | null> {
 function Notes() {
   const notes = Route.useLoaderData()
   const router = useRouter()
-  const [text, setText] = useState("")
-  const [error, setError] = useState<string | null>(null)
-  const [saving, setSaving] = useState(false)
-
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (saving) {
-      return
-    }
-    setSaving(true)
-    setError(null)
-    const failure = await addNote(text)
-    if (failure) {
-      setError(failure)
-    } else {
-      setText("")
+  const form = useForm({
+    defaultValues: { text: "" },
+    validators: { onSubmitAsync: async ({ value }) => addNote(value.text) },
+    onSubmit: async ({ formApi }) => {
+      formApi.reset()
       await router.invalidate()
     }
-    setSaving(false)
-  }
+  })
 
   return (
     <div className="narrow">
@@ -91,29 +79,23 @@ function Notes() {
       <div className="stack">
         <Card>
           <CardContent>
-            <form className="stack" onSubmit={handleSubmit}>
-              <Field data-invalid={error ? true : undefined}>
-                <FieldLabel htmlFor="note-text">New note</FieldLabel>
-                <Textarea
-                  id="note-text"
-                  name="text"
-                  rows={3}
-                  maxLength={500}
-                  required
-                  value={text}
-                  onChange={(event) => setText(event.target.value)}
-                  aria-invalid={error ? true : undefined}
-                  aria-describedby={error ? "note-error" : undefined}
-                />
-                {error && <FieldError id="note-error">{error}</FieldError>}
-              </Field>
+            <Form form={form} className="stack">
+              <TextareaField
+                form={form}
+                name="text"
+                label="New note"
+                rows={3}
+                maxLength={500}
+                required
+                validators={{ onSubmit: z.string().trim().min(1, "Write a note first.") }}
+              />
+              <FormError form={form} />
               <div>
-                {/* aria-disabled rather than disabled, so the button keeps focus while the note saves. */}
-                <Button type="submit" aria-disabled={saving}>
-                  {saving ? "Adding note" : "Add note"}
-                </Button>
+                <SubmitButton form={form} busy="Adding note">
+                  Add note
+                </SubmitButton>
               </div>
-            </form>
+            </Form>
           </CardContent>
         </Card>
         <Card>
@@ -121,7 +103,7 @@ function Notes() {
             <CardTitle>
               <h2>Recent notes</h2>
             </CardTitle>
-            <CardDescription>The 20 newest, from everyone.</CardDescription>
+            <CardDescription>The 20 newest, from everyone in your organization.</CardDescription>
           </CardHeader>
           <CardContent>
             {notes.length === 0 ? (

@@ -284,8 +284,8 @@ describe("the timeline", () => {
   it("leaves out a step that a request would skip", async () => {
     await openPage("/invoices/inv-1013", "grace")
 
-    // Ada checks what the accountant asks for, and doesn't approve it a second time.
-    expect(timeline()).toEqual(["Alan Turing created the invoiceNov 5", "ALAda LovelaceAccounts check"])
+    // Nobody checks what the only accountant asks for, so it goes straight to Ada.
+    expect(timeline()).toEqual(["Alan Turing created the invoiceNov 5", "ALAda LovelaceOwner approval"])
   })
 
   it("has nobody left to approve it once everyone has", async () => {

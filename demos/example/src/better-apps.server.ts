@@ -1,17 +1,14 @@
 import { drizzleAdapter } from "@better-apps/database-drizzle"
-import { betterAuthIdentity } from "@better-apps/identity-better-auth"
 import { createStartBindings } from "@better-apps/tanstack-start"
 import { createBetterApps } from "better-apps"
-import { auth } from "./auth.server"
+import { organization } from "./db/auth-schema"
 import { db } from "./db/database.server"
 import { seedApprovals } from "./db/seed-approvals.server"
 import { seedComments } from "./db/seed-comments.server"
 import { seedEvents } from "./db/seed-events.server"
 import { deliverEveryMinute } from "./event-delivery.server"
 import { features, linkHosts, publishDemoRecords, subjects } from "./features"
-
-/** Who requests act for: the person signed in with Better Auth. */
-export const identity = betterAuthIdentity(auth)
+import { identity } from "./identity.server"
 
 /** The app's features on its SQLite database. */
 export const app = createBetterApps({
@@ -21,7 +18,7 @@ export const app = createBetterApps({
   features
 })
 
-// Short links open on the workspace's domains, which the domains feature knows.
+// Short links open on organizations' domains, which the domains feature knows.
 linkHosts.connect(app.api.domains)
 
 // Node has no waitUntil, so responses wait for event delivery. A Worker would pass its waitUntil here.
@@ -42,6 +39,8 @@ while (!swept.done) {
 }
 
 // The local DNS forgets the demo's records on restart, so the custom domains' records go back in.
-for (const domain of (await app.api.domains.list({ orgId: null })).domains) {
-  publishDemoRecords(domain.records)
+for (const { id: orgId } of await db.select({ id: organization.id }).from(organization)) {
+  for (const domain of (await app.api.domains.list({ orgId })).domains) {
+    publishDemoRecords(domain.records)
+  }
 }

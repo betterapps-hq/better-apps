@@ -16,8 +16,8 @@ export const SignedOut: Story = {}
 
 export const SignsInAfterAWrongPassword: Story = {
   play: async ({ canvas, userEvent }) => {
-    await userEvent.type(await canvas.findByLabelText("Email"), "grace@example.com")
-    const password = canvas.getByLabelText("Password")
+    await userEvent.type(await canvas.findByRole("textbox", { name: "Email" }), "grace@example.com")
+    const password = canvas.getByLabelText(/^Password/)
     await userEvent.type(password, "not-her-password{Enter}")
     expect(await canvas.findByRole("alert")).toHaveTextContent("Invalid email or password")
     expect(password).toHaveAccessibleDescription("Invalid email or password")

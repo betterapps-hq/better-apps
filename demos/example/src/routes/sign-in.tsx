@@ -1,21 +1,15 @@
-import { useNeedsSignIn } from "@better-apps/short-links/react"
-import {
-  Avatar,
-  AvatarFallback,
-  Button,
-  Field,
-  FieldError,
-  FieldGroup,
-  FieldLabel,
-  FieldSeparator,
-  Input
-} from "@buildkitgg/shadcn"
+import { Avatar, AvatarFallback, FieldGroup, FieldSeparator } from "@buildkitgg/shadcn"
+import { Form, FormError, InputField } from "@buildkitgg/shadcn-tanstack-form"
+import { useForm, useStore } from "@tanstack/react-form"
 import { createFileRoute, redirect } from "@tanstack/react-router"
 import { ChevronRightIcon } from "lucide-react"
-import { useState, type FormEvent } from "react"
-import { BrandMark, initials } from "../app-shell"
+import { z } from "zod"
+import { initials } from "../app-shell"
+import { BrandMark } from "../brand-mark"
 import { demoPassword, demoUsers } from "../demo-users"
+import { leaveFor } from "../leave-for"
 import { SignInPicture } from "../sign-in-picture"
+import { SubmitButton } from "../submit-button"
 
 /**
  * A path on this site to return to after signing in, or `undefined` for anything that would leave it, such as
@@ -58,8 +52,11 @@ interface ErrorBody {
   message?: string
 }
 
-/** Signs in through Better Auth's route, and returns the reason when it fails. */
-async function signIn(email: string, password: string): Promise<string | null> {
+/**
+ * Signs in through Better Auth's route, and returns the reason when it fails: beside the password when the two don't
+ * match, and otherwise about the whole form.
+ */
+async function signIn(email: string, password: string) {
   const response = await fetch("/api/auth/sign-in/email", {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -72,44 +69,20 @@ async function signIn(email: string, password: string): Promise<string | null> {
     return null
   }
   const body = (await response.json().catch(() => ({}))) as ErrorBody
-  return body.message ?? "You couldn’t be signed in."
-}
-
-/** Says so when it's someone's shared invoice that brought them here. */
-function SharedInvoice({ invoiceId }: { invoiceId: string }) {
-  const { needsSignIn } = useNeedsSignIn({ subjectType: "invoice", subjectId: invoiceId })
-  return needsSignIn ? <p className="muted">Someone shared an invoice with you. Sign in to see it.</p> : null
+  const message = body.message ?? "You couldn’t be signed in."
+  return response.status === 401 ? { fields: { password: message } } : message
 }
 
 function SignIn() {
   const { returnTo } = Route.useLoaderData()
-  const invoiceId = /^\/invoices\/([^/?#]+)/.exec(returnTo)?.[1]
-  const [email, setEmail] = useState("")
-  const [password, setPassword] = useState("")
-  const [error, setError] = useState<string | null>(null)
+  const isForInvoice = /^\/invoices\/[^/?#]/.test(returnTo)
+  const form = useForm({
+    defaultValues: { email: "", password: "" },
+    validators: { onSubmitAsync: async ({ value }) => signIn(value.email, value.password) },
+    onSubmit: async () => leaveFor(returnTo)
+  })
   /** Who's being signed in. */
-  const [busy, setBusy] = useState<string | null>(null)
-
-  async function submit(asEmail: string, asPassword: string) {
-    if (busy) {
-      return
-    }
-    setBusy(asEmail)
-    setError(null)
-    const failure = await signIn(asEmail, asPassword)
-    if (failure) {
-      setError(failure)
-      setBusy(null)
-      return
-    }
-    // A full load, so nothing loaded for the signed-out page stays in the browser's stores.
-    window.location.assign(returnTo)
-  }
-
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    void submit(email, password)
-  }
+  const busy = useStore(form.store, ({ isSubmitting, values }) => (isSubmitting ? values.email : null))
 
   return (
     <div className="sign-in">
@@ -117,47 +90,39 @@ function SignIn() {
         <header>
           <BrandMark />
           <h1>Sign in to Better Invoices</h1>
-          {invoiceId && <SharedInvoice invoiceId={invoiceId} />}
+          {isForInvoice && <p className="muted">Only people in the invoice’s organization can open it.</p>}
         </header>
-        <form onSubmit={handleSubmit}>
+        <Form form={form} id={form.formId} method="post">
           <FieldGroup>
-            <Field data-invalid={error ? true : undefined}>
-              <FieldLabel htmlFor="email">Email</FieldLabel>
-              <Input
-                id="email"
-                type="email"
-                autoComplete="username"
-                required
-                value={email}
-                onChange={(event) => setEmail(event.target.value)}
-                aria-invalid={error ? true : undefined}
-                aria-describedby={error ? "sign-in-error" : undefined}
-              />
-            </Field>
-            <Field data-invalid={error ? true : undefined}>
-              <FieldLabel htmlFor="password">Password</FieldLabel>
-              <Input
-                id="password"
-                type="password"
-                autoComplete="current-password"
-                required
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                aria-invalid={error ? true : undefined}
-                aria-describedby={error ? "sign-in-error" : undefined}
-              />
-              {error && (
-                <FieldError id="sign-in-error" role="alert">
-                  {error}
-                </FieldError>
-              )}
-            </Field>
-            {/* aria-disabled rather than disabled, so the button keeps focus while it works. */}
-            <Button type="submit" aria-disabled={busy !== null}>
-              {busy !== null && busy === email ? "Signing in" : "Sign in"}
-            </Button>
+            <InputField
+              form={form}
+              name="email"
+              label="Email"
+              type="email"
+              autoComplete="username"
+              required
+              validators={{
+                onSubmit: z
+                  .string()
+                  .min(1, "Enter your email.")
+                  .pipe(z.email("Enter an email address, such as alex@example.com."))
+              }}
+            />
+            <InputField
+              form={form}
+              name="password"
+              label="Password"
+              type="password"
+              autoComplete="current-password"
+              required
+              validators={{ onSubmit: z.string().min(1, "Enter your password.") }}
+            />
+            <FormError form={form} />
+            <SubmitButton form={form} busy="Signing in">
+              Sign in
+            </SubmitButton>
           </FieldGroup>
-        </form>
+        </Form>
         <section aria-labelledby="demo-title">
           <FieldSeparator>
             <h2 id="demo-title">Or try it as</h2>
@@ -165,11 +130,20 @@ function SignIn() {
           <ul>
             {demoUsers.map((person) => (
               <li key={person.email}>
+                {/* Fills in the form and sends it. */}
                 <button
-                  type="button"
+                  type="submit"
+                  form={form.formId}
                   className="demo-person"
                   aria-disabled={busy !== null}
-                  onClick={() => void submit(person.email, demoPassword)}
+                  onClick={(event) => {
+                    if (busy !== null) {
+                      event.preventDefault()
+                      return
+                    }
+                    form.setFieldValue("email", person.email)
+                    form.setFieldValue("password", demoPassword)
+                  }}
                 >
                   <Avatar aria-hidden="true">
                     <AvatarFallback>{initials(person.name)}</AvatarFallback>
@@ -179,9 +153,7 @@ function SignIn() {
                       <span className="visually-hidden">Sign in as </span>
                       {person.name}
                     </strong>
-                    <span className="muted">
-                      {busy === person.email ? "Signing in" : `${person.role}, ${person.part}`}
-                    </span>
+                    <span className="muted">{busy === person.email ? "Signing in" : person.part}</span>
                   </span>
                   <ChevronRightIcon aria-hidden="true" />
                 </button>

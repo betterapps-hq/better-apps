@@ -679,12 +679,21 @@ importers:
       '@buildkitgg/shadcn-alerts-manager':
         specifier: 0.2.0
         version: 0.2.0(@buildkitgg/shadcn@demos+example+node_modules+.buildkit+shadcn)(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@buildkitgg/shadcn-form-controls':
+        specifier: 0.2.0
+        version: 0.2.0(@buildkitgg/shadcn@demos+example+node_modules+.buildkit+shadcn)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@buildkitgg/shadcn-modals-manager':
-        specifier: 2.0.0
-        version: 2.0.0(@buildkitgg/shadcn@demos+example+node_modules+.buildkit+shadcn)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: 3.0.0
+        version: 3.0.0(@buildkitgg/shadcn@demos+example+node_modules+.buildkit+shadcn)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@buildkitgg/shadcn-tanstack-form':
+        specifier: 0.2.0
+        version: 0.2.0(@buildkitgg/shadcn@demos+example+node_modules+.buildkit+shadcn)(@tanstack/react-form@1.33.6(@tanstack/react-start@1.170.1(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(typescript@7.1.2)(yaml@2.9.1))(esbuild@0.28.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(rolldown@1.5.1)(rollup@4.64.10)(supports-color@10.2.2))(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@buildkitgg/shadcn-theme':
         specifier: 0.3.0
         version: 0.3.0(react@19.3.1)
+      '@tanstack/react-form':
+        specifier: ^1.33.6
+        version: 1.33.6(@tanstack/react-start@1.170.1(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(typescript@7.1.2)(yaml@2.9.1))(esbuild@0.28.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(rolldown@1.5.1)(rollup@4.64.10)(supports-color@10.2.2))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@tanstack/react-router':
         specifier: ^1.171.0
         version: 1.171.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -10063,6 +10072,12 @@ snapshots:
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
 
+  '@buildkitgg/shadcn-form-controls@0.2.0(@buildkitgg/shadcn@demos+example+node_modules+.buildkit+shadcn)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+    dependencies:
+      '@buildkitgg/shadcn': link:demos/example/node_modules/.buildkit/shadcn
+      react: 19.3.1
+      react-dom: 19.3.1(react@19.3.1)
+
   '@buildkitgg/shadcn-modals-manager@2.0.0(@buildkitgg/shadcn@demos+booking+node_modules+.buildkit+shadcn)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
       '@buildkitgg/react-modals': 1.0.1(react@19.3.1)
@@ -10070,17 +10085,17 @@ snapshots:
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
 
-  '@buildkitgg/shadcn-modals-manager@2.0.0(@buildkitgg/shadcn@demos+example+node_modules+.buildkit+shadcn)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
-    dependencies:
-      '@buildkitgg/react-modals': 1.0.1(react@19.3.1)
-      '@buildkitgg/shadcn': link:demos/example/node_modules/.buildkit/shadcn
-      react: 19.3.1
-      react-dom: 19.3.1(react@19.3.1)
-
   '@buildkitgg/shadcn-modals-manager@3.0.0(@buildkitgg/shadcn@demos+collab-editor+node_modules+.buildkit+shadcn)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
       '@buildkitgg/react-modals': 2.0.0(react@19.3.1)
       '@buildkitgg/shadcn': link:demos/collab-editor/node_modules/.buildkit/shadcn
+      react: 19.3.1
+      react-dom: 19.3.1(react@19.3.1)
+
+  '@buildkitgg/shadcn-modals-manager@3.0.0(@buildkitgg/shadcn@demos+example+node_modules+.buildkit+shadcn)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+    dependencies:
+      '@buildkitgg/react-modals': 2.0.0(react@19.3.1)
+      '@buildkitgg/shadcn': link:demos/example/node_modules/.buildkit/shadcn
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
 
@@ -10126,6 +10141,14 @@ snapshots:
     dependencies:
       '@buildkitgg/shadcn': link:demos/collab-editor/node_modules/.buildkit/shadcn
       '@buildkitgg/shadcn-form-controls': 0.2.0(@buildkitgg/shadcn@demos+collab-editor+node_modules+.buildkit+shadcn)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@tanstack/react-form': 1.33.6(@tanstack/react-start@1.170.1(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(typescript@7.1.2)(yaml@2.9.1))(esbuild@0.28.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(rolldown@1.5.1)(rollup@4.64.10)(supports-color@10.2.2))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      react: 19.3.1
+      react-dom: 19.3.1(react@19.3.1)
+
+  '@buildkitgg/shadcn-tanstack-form@0.2.0(@buildkitgg/shadcn@demos+example+node_modules+.buildkit+shadcn)(@tanstack/react-form@1.33.6(@tanstack/react-start@1.170.1(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(typescript@7.1.2)(yaml@2.9.1))(esbuild@0.28.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(rolldown@1.5.1)(rollup@4.64.10)(supports-color@10.2.2))(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+    dependencies:
+      '@buildkitgg/shadcn': link:demos/example/node_modules/.buildkit/shadcn
+      '@buildkitgg/shadcn-form-controls': 0.2.0(@buildkitgg/shadcn@demos+example+node_modules+.buildkit+shadcn)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@tanstack/react-form': 1.33.6(@tanstack/react-start@1.170.1(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(typescript@7.1.2)(yaml@2.9.1))(esbuild@0.28.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(rolldown@1.5.1)(rollup@4.64.10)(supports-color@10.2.2))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)

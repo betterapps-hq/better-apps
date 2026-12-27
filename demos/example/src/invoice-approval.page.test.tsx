@@ -1,13 +1,14 @@
 // Getting a draft approved, from the invoice's page, as each of the people it goes past.
 import { act, screen, waitFor, within } from "@testing-library/react"
-import { eq } from "drizzle-orm"
+import { eq, inArray } from "drizzle-orm"
 import { describe, expect, it } from "vite-plus/test"
 import { hold, lose } from "../test/network"
-import { click, clickTwice, dialog, openPage, part, press, type } from "../test/page"
+import { joinStudioAs, signInTo, bookkeeping } from "../test/organizations"
+import { click, clickTwice, dialog, labeled, openPage, part, press, type } from "../test/page"
 import { answerApproval, approvalFor, askForApproval, waitingOn } from "../test/steps"
-import { call, joinAs, settle } from "../test/visitor"
-import { db } from "../test/workspace"
-import { user } from "./db/auth-schema"
+import { call, settle } from "../test/visitor"
+import { db, ids } from "../test/workspace"
+import { member, user } from "./db/auth-schema"
 
 const headline = async (text: string) => screen.findByRole("heading", { level: 2, name: text })
 
@@ -78,7 +79,7 @@ describe("asking for changes", () => {
 
     await click(form.getByRole("button", { name: "Ask for changes" }))
     expect(await form.findByText("Say what needs to change.")).toBeDefined()
-    expect(document.activeElement).toBe(form.getByLabelText("What needs to change?"))
+    await waitFor(() => expect(document.activeElement).toBe(form.getByLabelText(labeled("What needs to change?"))))
     expect(await waitingOn("inv-1014")).toEqual(["Ada Lovelace"])
 
     await type("What needs to change?", "Bill the boards at the quoted rate")
@@ -174,7 +175,7 @@ describe("rejecting", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
 
     await press("Reject")
-    expect((await screen.findByLabelText<HTMLTextAreaElement>("Why are you rejecting it?")).value).toBe("")
+    expect((await screen.findByLabelText<HTMLTextAreaElement>(labeled("Why are you rejecting it?"))).value).toBe("")
     expect(await waitingOn("inv-1014")).toEqual(["Ada Lovelace"])
   })
 
@@ -188,7 +189,7 @@ describe("rejecting", () => {
     await click(form.getByRole("button", { name: "Reject" }))
 
     await waitFor(() => expect(form.getByRole("alert")).toBeDefined())
-    expect(form.getByLabelText<HTMLTextAreaElement>("Why are you rejecting it?").value).toBe("We lost the bid")
+    expect(form.getByLabelText<HTMLTextAreaElement>(labeled("Why are you rejecting it?")).value).toBe("We lost the bid")
     expect((await approvalFor("ada", "inv-1014")).run.state).toBe("approved")
   })
 
@@ -247,7 +248,7 @@ describe("withdrawing a request", () => {
     await headline("Waiting for Ada Lovelace")
     expect(await choices()).toEqual([])
 
-    await openPage("/invoices/inv-1014", await joinAs("Mary"))
+    await openPage("/invoices/inv-1014", await joinStudioAs("Mary"))
     await headline("Waiting for Ada Lovelace")
     expect(await choices()).toEqual([])
   })
@@ -317,11 +318,38 @@ describe("when something goes wrong", () => {
   })
 })
 
-it("says when there's nobody to approve it, such as once the accountant has left", async () => {
-  await db.update(user).set({ email: "grace@elsewhere.example" }).where(eq(user.email, "grace@example.com"))
+it("says when there's nobody to approve it, once the accountant and the owner have left", async () => {
+  await db.delete(member).where(inArray(member.userId, [ids.ada, ids.grace]))
   await openPage("/invoices/inv-1013", "alan")
   await press("Ask for approval")
 
   await headline("There’s nobody to approve this")
   expect((await part("Timeline")).getByText("Nobody to ask")).toBeDefined()
+})
+
+describe("an owner with nobody else to ask", () => {
+  it("approves an invoice with one press", async () => {
+    await openPage("/invoices/bookkeeping-1004", await signInTo(bookkeeping, "grace"))
+    await headline("You’re the only one who can approve this")
+    expect(await choices()).toEqual(["Approve"])
+    expect((await part("Summary")).getByText("Approvers").parentElement?.textContent).toBe("ApproversGrace Hopper")
+    await press("Approve")
+
+    expect(await screen.findByText("INV-1004 approved")).toBeDefined()
+    await headline("Approved, ready to send")
+    expect(await choices()).toEqual(["Mark as sent"])
+  })
+
+  it("can still approve it when the approval didn't get through with the request", async () => {
+    await openPage("/invoices/bookkeeping-1004", await signInTo(bookkeeping, "grace"))
+    const connection = lose("PUT", /\/responses\/me$/)
+    await press("Approve")
+    expect(await screen.findByText("Asked for approval")).toBeDefined()
+    await headline("You’re the only one who can approve this")
+    expect(await choices()).toEqual(["Approve"])
+
+    connection.mend()
+    await press("Approve")
+    expect(await screen.findByText("INV-1004 approved")).toBeDefined()
+  })
 })

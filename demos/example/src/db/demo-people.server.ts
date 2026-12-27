@@ -1,6 +1,8 @@
+import type { Actor } from "better-apps"
 import { inArray } from "drizzle-orm"
 import { user } from "./auth-schema"
 import { db } from "./database.server"
+import { sampleOrgIds, seedMembers } from "./seed-organizations"
 
 export type Person = "ada" | "grace" | "alan"
 
@@ -20,3 +22,12 @@ export async function findDemoPeople(): Promise<Record<Person, string> | null> {
   const [ada, grace, alan] = [idOf("ada"), idOf("grace"), idOf("alan")]
   return ada && grace && alan ? { ada, grace, alan } : null
 }
+
+/** One of the demo people as they act in the studio, with their role there. */
+export const inStudio = (people: Record<Person, string>, person: Person): Actor => ({
+  userId: people[person],
+  orgId: sampleOrgIds.studio,
+  roles: seedMembers.flatMap((each) =>
+    each.orgId === sampleOrgIds.studio && each.person === person ? [each.role] : []
+  )
+})

@@ -2,7 +2,7 @@
 import { screen, waitFor } from "@testing-library/react"
 import { describe, expect, it, vi } from "vite-plus/test"
 import { hold, lose, replace } from "../test/network"
-import { load, openPage, press, type } from "../test/page"
+import { labeled, load, openPage, press, type } from "../test/page"
 import { shareInvoice } from "../test/steps"
 import { currentVisitor, setVisitor } from "../test/visitor"
 import { demoPassword } from "./demo-users"
@@ -26,7 +26,7 @@ describe("signing in", () => {
     await openPage("/sign-in", null)
     await press(/^Sign in as Ada Lovelace/)
 
-    expect(await screen.findByRole("button", { name: "Account: Ada Lovelace Workspace owner" })).toBeDefined()
+    expect(await screen.findByRole("button", { name: "Account: Ada Lovelace Owner" })).toBeDefined()
   })
 
   it("says why it didn't work, and can be tried again", async () => {
@@ -35,7 +35,9 @@ describe("signing in", () => {
     await type("Password", "wrong-password")
     await press("Sign in")
     expect((await screen.findByRole("alert")).textContent).toBe("Invalid email or password")
-    expect(screen.getByLabelText("Password").getAttribute("aria-describedby")).toBe("sign-in-error")
+    const password = screen.getByLabelText(labeled("Password"))
+    expect(password.getAttribute("aria-describedby")).toBe(screen.getByRole("alert").id)
+    await waitFor(() => expect(document.activeElement).toBe(password))
 
     const connection = lose("POST", /\/sign-in\/email$/)
     await press("Sign in")
@@ -48,6 +50,28 @@ describe("signing in", () => {
     await type("Password", demoPassword)
     await press("Sign in")
     expect(await screen.findByRole("button", { name: "Account: Grace Hopper Accountant" })).toBeDefined()
+  })
+
+  it("keeps a password out of the address when it's sent before the page is ready", async () => {
+    await openPage("/sign-in", null)
+
+    expect(screen.getByLabelText<HTMLInputElement>(labeled("Password")).form?.method).toBe("post")
+  })
+
+  it("says what's missing before it sends anything, and goes to the first of it", async () => {
+    await openPage("/sign-in", null)
+    const requests = hold("POST", /\/sign-in\/email$/)
+    await press("Sign in")
+    expect(await screen.findByText("Enter your email.")).toBeDefined()
+    expect(screen.getByText("Enter your password.")).toBeDefined()
+    const email = screen.getByLabelText(labeled("Email"))
+    await waitFor(() => expect(document.activeElement).toBe(email))
+
+    await type("Email", "grace")
+    expect(screen.queryByText("Enter your email.")).toBeNull()
+    await press("Sign in")
+    expect(await screen.findByText("Enter an email address, such as alex@example.com.")).toBeDefined()
+    expect(requests.count).toBe(0)
   })
 
   it("has something to say when the server doesn't", async () => {
@@ -65,7 +89,7 @@ describe("signing in", () => {
     await press(/^Sign in as Grace Hopper/)
     requests.letGo()
 
-    expect(await screen.findByRole("button", { name: "Account: Ada Lovelace Workspace owner" })).toBeDefined()
+    expect(await screen.findByRole("button", { name: "Account: Ada Lovelace Owner" })).toBeDefined()
     expect(requests.count).toBe(1)
   })
 })
@@ -120,21 +144,21 @@ describe("where signing in leads", () => {
     expect(await screen.findByRole("heading", { name: "Notes" })).toBeDefined()
   })
 
-  it("says that an invoice was shared, and shows it once they've signed in", async () => {
-    const { address } = await shareInvoice("inv-1013", "sign-in")
+  it("says who can open an invoice, and shows it once they've signed in", async () => {
+    const { address } = await shareInvoice("inv-1013", "organization")
     setVisitor(null)
     const response = await currentVisitor().send(address)
     await load(response.headers.get("location")!)
-    expect(await screen.findByText("Someone shared an invoice with you. Sign in to see it.")).toBeDefined()
+    expect(await screen.findByText("Only people in the invoice’s organization can open it.")).toBeDefined()
     await press(/^Sign in as Alan Turing/)
 
     expect(await screen.findByRole("heading", { level: 1, name: /INV-1013/ })).toBeDefined()
   })
 
-  it("doesn't say so to someone who guessed an invoice's address", async () => {
-    await openPage("/invoices/inv-1013", null)
+  it("says nothing about invoices to someone who's on their way to another page", async () => {
+    await openPage("/invoices", null)
 
     expect(await screen.findByRole("heading", { name: "Sign in to Better Invoices" })).toBeDefined()
-    expect(screen.queryByText(/^Someone shared an invoice/)).toBeNull()
+    expect(screen.queryByText(/^Only people in the invoice/)).toBeNull()
   })
 })
