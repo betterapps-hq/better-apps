@@ -22,8 +22,10 @@ const localMoment = z.string().regex(localTimePattern, "Use a moment, or a local
 const minutes = (most: number, least = 0) => z.int().min(least).max(most)
 /** Five years, the furthest ahead anything here counts. */
 const furthest = 5 * 366 * 24 * 60
+/** The most that a call can name of something it only looks for. */
+const mostNamed = 100
 const oneOrMore = <Item extends z.ZodType<string>>(item: Item) =>
-  z.union([item.transform((value) => [value]), z.array(item).max(100)])
+  z.union([item.transform((value) => [value]), z.array(item).max(mostNamed)])
 const scalar = z.union([z.string().max(1000), z.number(), z.boolean()])
 /**
  * A filter on an app's own data. An `undefined` in one is an error, so a value that's missing never finds everything.
@@ -32,6 +34,9 @@ export const dataFilter = z.record(
   z.string().min(1).max(200),
   z.union([scalar.transform((value) => [value]), z.array(scalar).max(100)])
 )
+
+const isForwards = ({ from, to }: { from: Date; to: Date }) => from < to
+const whichWay = { message: "`to` has to be after `from`.", path: ["to"] }
 
 /** An `RRULE` value. What it says is checked where it's read. */
 const recurrence = z.string().trim().min(1).max(1000)
@@ -370,11 +375,23 @@ export function createInputs(limits: SchedulingLimits, usual?: unknown) {
         message: `One call can ask about up to ${limits.eventTypesPerSearch} event types.`,
         path: ["eventTypeId"]
       })
-      .refine(({ from, to }) => from < to, { message: "`to` has to be after `from`.", path: ["to"] })
+      .refine(isForwards, whichWay)
       .refine(({ from, to }) => to.getTime() - from.getTime() <= (limits.daysPerSearch + 1) * 86_400_000, {
         message: `One call can ask about up to ${limits.daysPerSearch} days.`,
         path: ["to"]
       }),
+    listBusyTimes: z
+      .strictObject({
+        resourceIds: z
+          .array(id)
+          .min(1, "Name a resource.")
+          .max(mostNamed, `One call can ask about up to ${mostNamed} resources.`)
+          .transform((ids) => [...new Set(ids)]),
+        from: eventTime,
+        to: eventTime,
+        cursor: page.cursor
+      })
+      .refine(isForwards, whichWay),
     book: z
       .strictObject({
         eventTypeId: id.optional(),

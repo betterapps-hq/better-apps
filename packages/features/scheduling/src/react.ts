@@ -280,6 +280,13 @@ export type SchedulingHooks<App = BetterApp> = {
         input: Omit<InputOf<App, "updateEventType">, "eventTypeId">
       ): Written<App, "updateEventType">
     }
+  /**
+   * When some rooms or other resources are taken or closed, and by what, all of the time that's asked about. For the
+   * members of their organization.
+   */
+  useBusyTimes(
+    input: ReadInput<App, "listBusyTimes"> | null
+  ): ReadResult & { busyTimes: Field<App, "listBusyTimes", "busyTimes"> }
   /** Someone's schedules, or the caller's own. */
   useSchedules(userId?: string | null): ReadResult &
     WriteResult & {
@@ -797,6 +804,11 @@ function useEventTypes(filter: ReadInput<BetterApp, "listEventTypes"> | null = {
   return { eventTypes, canCreate: data?.canCreate ?? false, ...result, ...calls, ...writes }
 }
 
+function useBusyTimes(input: ReadInput<BetterApp, "listBusyTimes"> | null) {
+  const { data, result } = useRead("listBusyTimes", input)
+  return { busyTimes: data?.busyTimes ?? none, ...result }
+}
+
 function useSchedules(userId?: string | null) {
   const { scheduling, about, data, result } = useRead("listSchedules", userId === null ? null : { userId })
   const schedules = data?.schedules ?? none
@@ -838,6 +850,7 @@ const hooks = {
   useAttendees,
   useEventType,
   useEventTypes,
+  useBusyTimes,
   useSchedules,
   useSchedule
 }

@@ -3,7 +3,7 @@ import { largestPage, pageSize } from "./limits.js"
 
 // A page cursor holds what the last row sorts by, so rows that share a time are never skipped or repeated.
 
-function encodeCursor(time: Date, id: string): string {
+export function encodeCursor(time: Date, id: string): string {
   return btoa(JSON.stringify([time.toISOString(), id]))
     .replace(/\+/g, "-")
     .replace(/\//g, "_")

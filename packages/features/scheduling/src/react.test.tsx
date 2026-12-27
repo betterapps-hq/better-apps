@@ -794,12 +794,18 @@ describe("a waitlist", () => {
 })
 
 describe("rooms", () => {
-  const openHalls = async () => {
-    const test = setup()
+  const openHalls = async (options: Parameters<typeof setup>[0] = {}) => {
+    const test = setup(options) as TestApp
     const addHall = async () => (await test.api.createResource({ orgId: "acme" })).resource.id
     const [hallA, hallB] = [await addHall(), await addHall()]
     const { id: eventTypeId } = await openForBooking(test, { durationMinutes: 60, resourceIds: [hallA] })
-    const camp = { title: "Camp", startTime: "2027-01-05T09:00:00Z", durationMinutes: 420, resourceIds: [hallA] }
+    const camp = {
+      title: "Camp",
+      startTime: "2027-01-05T09:00:00Z",
+      durationMinutes: 420,
+      resourceIds: [hallA],
+      isLocationPublic: true
+    }
     await test.api.createEvent(camp, test.as("ada"))
     return { test, hallA, hallB, eventTypeId }
   }
@@ -835,6 +841,25 @@ describe("rooms", () => {
       },
       { startTime: "2027-01-05T16:00:00.000Z", endTime: "2027-01-05T23:59:00.000Z", eventTypeId: null, seatsLeft: null }
     ])
+  })
+
+  it("shows what the halls have on, all of a long time at once, and keeps up with changes", async () => {
+    const { test, hallA, hallB } = await openHalls({ limits: { daysPerSearch: 2 } })
+    const { show, asked } = page(test, "maya")
+    const time = { from: "2027-01-05T00:00:00Z", to: "2027-01-26T00:00:00Z" }
+    const list = await show(() => hooks.useEvents({ mine: true }))
+    asked()
+    const view = await show(() => hooks.useBusyTimes({ resourceIds: [hallA, hallB], ...time }))
+    // Ten days at a time, for two of them.
+    expect(asked()).toEqual(["GET /busy-times", "GET /busy-times", "GET /busy-times"])
+    const taken = () =>
+      view.result.current.busyTimes.filter(({ reason }) => reason === "taken").map(({ title }) => title)
+    expect(taken()).toEqual(["Camp"])
+    const late = { title: "Epee", startTime: "2027-01-25T10:00:00Z", durationMinutes: 60, resourceIds: [hallB] }
+    await act(async () => list.result.current.create({ ...late, allowConflicts: true }))
+    await waitFor(() => expect(taken()).toEqual(["Camp", "Epee"]))
+    const waiting = await show(() => hooks.useBusyTimes(null))
+    expect(waiting.result.current).toMatchObject({ state: "idle", busyTimes: [] })
   })
 
   it("says for which dates a room is taken, and goes over them when a host says so", async () => {

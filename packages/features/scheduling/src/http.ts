@@ -38,6 +38,7 @@ export const schedulingHttp = {
     },
     headers: key
   },
+  listBusyTimes: { method: "GET", path: "/busy-times", query: { resourceIds: "list" } },
   listEvents: { method: "GET", path: "/events", query: list },
   createEvent: { method: "POST", path: "/events", created: "/events/:event.id" },
   getEvent: { method: "GET", path: "/events/:eventId" },

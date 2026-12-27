@@ -559,6 +559,24 @@ export type Slot = {
 /** Why a resource can't be used at a time: something else has it then, or it's closed. */
 export type TakenReason = "taken" | "closed"
 
+/** When a resource can't be used, and why. */
+export type ResourceBusyTime = {
+  /** The resource that's taken or closed. */
+  resourceId: string
+  /** When it starts. An event can start before the time that was asked about, and a closed time starts there. */
+  startTime: Date
+  /** When it ends. An event can end after the time that was asked about, and a closed time ends there. */
+  endTime: Date
+  /** `taken` when an event uses it, and `closed` outside its hours. */
+  reason: TakenReason
+  /** The event that uses it. `null` when it's closed, and for an event that the caller can't see. */
+  eventId: string | null
+  /** The series that event is a date of. `null` when it isn't, or when there's no `eventId`. */
+  seriesId: string | null
+  /** What that event is called. `null` when there's no `eventId`. */
+  title: string | null
+}
+
 /** What a host or a resource already has at a time, or when a resource is closed. */
 export type Overlap = {
   /** The host who has it. `null` when it's about a resource. */

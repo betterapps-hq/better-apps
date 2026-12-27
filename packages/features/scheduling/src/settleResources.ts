@@ -12,6 +12,8 @@ import {
   readResources,
   requireResources,
   timeOf,
+  toBusyTimes,
+  usedBy,
   type InTheWay,
   type ResourceUse
 } from "./resourceDays.js"
@@ -31,13 +33,6 @@ export type MissingResource = { eventId: string; resourceId: string }
 
 type Hit = InTheWay & { event: EventRow }
 
-const usedBy = (event: EventRow): ResourceUse => ({
-  ...timeOf(event),
-  eventId: event.id,
-  title: event.title,
-  hasRunOut: false
-})
-
 /** Refuses a time at which some resources aren't free, and says which they are. */
 export function refuseTaken(
   draft: Pick<Draft, "by">,
@@ -55,15 +50,12 @@ export function refuseTaken(
   throw new SchedulingError("TAKEN", message, { issues })
 }
 
-const toOverlaps = ({ event, resourceId, closed, uses }: Hit): Overlap[] =>
-  [
-    ...uses.map(({ start, end, eventId, title }) => ({ start, end, eventId, title })),
-    ...closed.map(({ start, end }) => ({ start, end, eventId: null, title: null }))
-  ].map(({ start, end, eventId, title }) => ({
+const toOverlaps = ({ event, ...inTheWay }: Hit): Overlap[] =>
+  toBusyTimes(inTheWay).map(({ startTime, endTime, eventId, title }) => ({
     userId: null,
-    resourceId,
-    startTime: new Date(start),
-    endTime: new Date(end),
+    resourceId: inTheWay.resourceId,
+    startTime,
+    endTime,
     eventId,
     title,
     forEventId: event.id

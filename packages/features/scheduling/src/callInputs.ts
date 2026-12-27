@@ -246,6 +246,18 @@ export type PeopleTimesInput<Time = When> = (
 
 export type GetAvailabilityInput<Time = When> = EventTypeTimesInput<Time> | PeopleTimesInput<Time>
 
+/** Which rooms or other resources to ask about, and when. */
+export type ListBusyTimesInput = {
+  /** The resources, up to 100. */
+  resourceIds: readonly string[]
+  /** The start of the time to look in. */
+  from: When
+  /** The end of the time to look in. A long time comes in pages. */
+  to: When
+  /** The `cursor` of the page before. */
+  cursor?: string | undefined
+}
+
 /** Someone else to book for: a member of the organization, or anyone by name. */
 export type PersonInput =
   | {

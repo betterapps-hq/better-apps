@@ -23,6 +23,7 @@ import type {
   InviteToSeriesInput,
   ListAttendeesInput,
   ListBookingsInput,
+  ListBusyTimesInput,
   ListEventsInput,
   ListEventTypesInput,
   ListSeriesAttendeesInput,
@@ -51,6 +52,7 @@ import type {
   EventType,
   Overlap,
   Resource,
+  ResourceBusyTime,
   Schedule,
   ScheduledEvent,
   Slot,
@@ -194,6 +196,13 @@ export type RescheduleBookingAnswer<Data extends MaybeSchema, Fields extends May
   overlaps: Overlap[]
 }
 
+export type BusyTimePage = {
+  /** The soonest first. */
+  busyTimes: ResourceBusyTime[]
+  /** Asks for the next page, which goes on in time. `null` on the last one. */
+  cursor: string | null
+}
+
 export type ScheduleAnswer = {
   schedule: Schedule
   /** Whether the caller can change it. */
@@ -222,6 +231,7 @@ export type SchedulingCalls<
   getEventType: Call<EventTypeRef, EventTypeAnswer<TypeData>>
   updateEventType: Call<UpdateEventTypeInput<DataInput<TypeData, "metadata">>, EventTypeAnswer<TypeData>>
   getAvailability: Call<GetAvailabilityInput, { slots: Slot[] }>
+  listBusyTimes: Call<ListBusyTimesInput, BusyTimePage>
   listEvents: Call<ListEventsInput<Data> | undefined, EventPage<Data, Fields>>
   createEvent: Call<CreateEventInput<DataInput<Data, "metadata">>, CreateEventAnswer<Data, Fields>>
   getEvent: Call<EventRef, EventAnswer<Data, Fields>>

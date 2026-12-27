@@ -1,7 +1,10 @@
 // What someone can see, and what a list asks for, as conditions for the database.
 import type { RelatedWhere, Where } from "better-apps"
 import type { OneOrMore } from "./data.js"
+import { longestEvent } from "./limits.js"
+import { minute } from "./localTime.js"
 import type { BookingFilter, Seen } from "./options.js"
+import type { Range } from "./ranges.js"
 import type { Answer } from "./records.js"
 import { usesOneOf } from "./resourceLinks.js"
 import { attendeeModel, eventModel, eventTypeHostModel, seriesHostModel } from "./schema.js"
@@ -38,6 +41,17 @@ export const seriesHostedBy = (userIds: readonly string[]): Where => ({
 
 /** A series with a date that matches. */
 export const withDate = (...matches: Where[]): Where => ({ from: eventModel, field: "seriesId", matches })
+
+/**
+ * When what's on in a stretch of time can start, which is what the indexes go by. Nothing is on for longer than the
+ * longest event, so the database doesn't read everything that came before.
+ */
+export const startsFor = ({ start, end }: Partial<Range>): Where[] => [
+  ...(start === undefined
+    ? []
+    : [{ field: "startTime", operator: "gte" as const, value: new Date(start - longestEvent * minute) }]),
+  ...(end === undefined ? [] : [{ field: "startTime", operator: "lt" as const, value: new Date(end) }])
+]
 
 /** What someone answered, or that they haven't. */
 export const whereAnswer = (answer: "none" | readonly Answer[]): Where =>

@@ -4,6 +4,7 @@ import { answerRequest } from "./answerRequest.js"
 import { answerBookingEvent, answerInvitation } from "./answers.js"
 import { listAttendees, listSeriesAttendees, markAttendance } from "./attendees.js"
 import { book } from "./book.js"
+import { listBusyTimes } from "./busyTimes.js"
 import type { SchedulingCalls } from "./calls.js"
 import { cancelSeries } from "./cancelSeries.js"
 import { cancelBooking, cancelBookingEvent, updateBooking } from "./changeBooking.js"
@@ -148,6 +149,14 @@ function createFeature<TypeData extends MaybeSchema, Data extends MaybeSchema, F
        * @throws NOT_FOUND The event type, the booking or its date doesn't exist, or the caller can't see it.
        */
       getAvailability: action("getAvailability", inputs.getAvailability, getAvailability),
+      /**
+       * Lists when some rooms or other resources are taken or closed, by when that starts, such as to show each room's
+       * day. A request that waits for an answer takes them too. It's for the members of their organization. An event that
+       * the caller can't see has no `eventId` and no `title`.
+       * @throws UNAUTHENTICATED The caller isn't signed in.
+       * @throws FORBIDDEN They aren't a member of an organization.
+       */
+      listBusyTimes: action("listBusyTimes", inputs.listBusyTimes, listBusyTimes),
       /**
        * Lists the events someone can see, by when they start: the ones ahead, unless it asks for another time.
        * @throws UNAUTHENTICATED A visitor didn't say whose events to list, such as with an `orgId`.

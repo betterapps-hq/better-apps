@@ -13,7 +13,8 @@ import {
   type RanOut
 } from "./change.js"
 import { findIn, groupsOf, isPresent, unique } from "./engine.js"
-import { longestBreak, longestEvent } from "./limits.js"
+import { startsFor } from "./filters.js"
+import { longestBreak } from "./limits.js"
 import { loadHosts, notRunOut, type BookedEvent, type HostedEvent, type LoadedBooking } from "./load.js"
 import { minute } from "./localTime.js"
 import { freeHosts, holdHosts, setPlace, type Hold } from "./places.js"
@@ -134,15 +135,13 @@ async function readRanOut(
   if (!time) {
     return known
   }
-  const { start, end } = withBreak(time)
   const found = await findIn<RanOut>(
     engine.db,
     attendeeModel,
     "userId",
     others.map(({ userId }) => userId),
     [
-      { field: "startTime", operator: "gte", value: new Date(start - longestEvent * minute) },
-      { field: "startTime", operator: "lt", value: new Date(end) },
+      ...startsFor(withBreak(time)),
       { field: "busyTo", operator: "gt", value: new Date(time.start) },
       { field: "answerBy", operator: "lte", value: engine.now }
     ],

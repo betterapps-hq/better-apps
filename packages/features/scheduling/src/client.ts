@@ -45,6 +45,7 @@ export type OutputOf<App, Name extends CallName> =
 
 const reads = [
   "getAvailability",
+  "listBusyTimes",
   "getBooking",
   "listBookings",
   "getEvent",
@@ -75,7 +76,7 @@ export type PagedName =
 export type WriteName = Exclude<CallName, ReadName>
 
 /** What a read takes. The store adds a list's `cursor`. */
-export type ReadInput<App, Name extends ReadName> = Name extends PagedName
+export type ReadInput<App, Name extends ReadName> = Name extends PagedName | "listBusyTimes"
   ? Omit<NonNullable<InputOf<App, Name>>, "cursor">
   : NonNullable<InputOf<App, Name>>
 
@@ -274,13 +275,32 @@ function createClientFor(api: Record<CallName, (input: unknown, options: CallOpt
     }
   }
 
+  /** Reads all of the time that was asked about, since a page with only some of it would show rooms as free. */
+  async function readBusyTimes(input: Answer): Promise<Answer> {
+    const { signal } = calls
+    const busyTimes: unknown[] = []
+    let cursor: unknown
+    do {
+      const page = await send("listBusyTimes", { ...input, ...(cursor ? { cursor } : {}) }, signal)
+      busyTimes.push(...(page.busyTimes as unknown[]))
+      cursor = page.cursor
+    } while (cursor)
+    return { busyTimes, cursor: null }
+  }
+
+  async function read(name: ReadName, input: Answer, held: Answer | null, isMore: boolean): Promise<Answer> {
+    const rows = pagedRows[name]
+    if (rows) {
+      return readPages(name, rows, input, held, isMore)
+    }
+    return name === "listBusyTimes" ? readBusyTimes(input) : send(name, input, calls.signal)
+  }
+
   async function loadKey(key: string, { isMore = false } = {}): Promise<void> {
     const [name, input] = JSON.parse(key) as [ReadName, Answer]
     const held = (readAt(key)?.data ?? null) as Answer | null
-    const rows = pagedRows[name]
     put(key, { state: held ? "ready" : "loading", error: null, isLoading: true, isStale: false })
-    const answer = rows ? readPages(name, rows, input, held, isMore) : send(name, input, calls.signal)
-    const call: Promise<void> = answer.then(
+    const call: Promise<void> = read(name, input, held, isMore).then(
       (data) => settle({ state: "ready", data }),
       (error: unknown) => settle({ state: "error", error: toError(error), ...(isRefusal(error) ? { data: null } : {}) })
     )

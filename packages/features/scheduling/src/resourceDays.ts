@@ -2,12 +2,10 @@
 import type { Draft } from "./change.js"
 import { findIn, groupsOf, isPresent, unique, type Engine } from "./engine.js"
 import { refuseInput } from "./errors.js"
-import { ofEvent } from "./filters.js"
+import { ofEvent, startsFor } from "./filters.js"
 import { openRanges } from "./hours.js"
-import { longestEvent } from "./limits.js"
-import { minute } from "./localTime.js"
 import { intersect, merge, overlaps, subtract, type Range } from "./ranges.js"
-import type { TakenReason } from "./records.js"
+import type { ResourceBusyTime, TakenReason } from "./records.js"
 import { usesOneOf } from "./resourceLinks.js"
 import {
   attendeeModel,
@@ -23,6 +21,7 @@ import {
 /** An event that has a resource on. */
 export type ResourceUse = Range & {
   eventId: string
+  seriesId: string | null
   title: string
   /** Whether it's a request that nobody answered in time, whose timer hasn't run yet. It doesn't take anything. */
   hasRunOut: boolean
@@ -70,7 +69,16 @@ export async function requireResources(
 const isOneOf = (field: string, values: readonly string[]) =>
   values.length === 1 ? { field, value: values[0]! } : { field, operator: "in" as const, value: values }
 
-const useFields = ["id", "title", "startTime", "endTime"] as const
+const useFields = ["id", "seriesId", "title", "startTime", "endTime"] as const
+
+/** What an event takes of the resources that it uses. */
+export const usedBy = (event: Pick<EventRow, (typeof useFields)[number]>, hasRunOut = false): ResourceUse => ({
+  ...timeOf(event),
+  eventId: event.id,
+  seriesId: event.seriesId,
+  title: event.title,
+  hasRunOut
+})
 
 /**
  * Finds what has some resources on in a stretch of time. The database goes through what the organization has on then, so
@@ -83,14 +91,10 @@ async function readUses(
   { db, now }: Engine,
   resourceIds: readonly string[],
   orgIds: readonly string[],
-  { start, end }: Range,
+  time: Range,
   { isInOrder }: { isInOrder: boolean }
 ): Promise<(resourceId: string) => ResourceUse[]> {
-  const inTime = [
-    isOneOf("orgId", orgIds),
-    { field: "startTime", operator: "gte" as const, value: new Date(start - longestEvent * minute) },
-    { field: "startTime", operator: "lt" as const, value: new Date(end) }
-  ]
+  const inTime = [isOneOf("orgId", orgIds), ...startsFor(time)]
   const isLate = { field: "answerBy", operator: "lte" as const, value: now }
   // The hosts of a request keep their time as long as anyone else has a place in it, or can still get one.
   const readingOver = db.findMany<{ eventId: string }>({
@@ -115,7 +119,7 @@ async function readUses(
       model: eventModel,
       where: [
         ...inTime,
-        { field: "endTime", operator: "gt", value: new Date(start) },
+        { field: "endTime", operator: "gt", value: new Date(time.start) },
         { field: "status", value: "scheduled" },
         usesOneOf("event", resourceIds)
       ],
@@ -124,12 +128,7 @@ async function readUses(
     readingOver
   ])
   const overIds = new Set(over.map(({ eventId }) => eventId))
-  const uses = events.map((event) => ({
-    ...timeOf(event),
-    eventId: event.id,
-    title: event.title,
-    hasRunOut: overIds.has(event.id)
-  }))
+  const uses = events.map((event) => usedBy(event, overIds.has(event.id)))
   if (resourceIds.length === 1) {
     return () => uses
   }
@@ -227,6 +226,26 @@ export function inTheWayOf({ resourceId, schedule, uses }: Omit<ResourceDays, "t
   const others = uses.filter((use) => !use.hasRunOut && overlaps(use, time))
   return closed.length + others.length === 0 ? null : { resourceId, closed, uses: others }
 }
+
+/** What's in the way, as the times at which something is. */
+export const toBusyTimes = ({ closed, uses }: InTheWay): Omit<ResourceBusyTime, "resourceId">[] => [
+  ...uses.map(({ start, end, eventId, seriesId, title }) => ({
+    startTime: new Date(start),
+    endTime: new Date(end),
+    reason: "taken" as const,
+    eventId,
+    seriesId,
+    title
+  })),
+  ...closed.map(({ start, end }) => ({
+    startTime: new Date(start),
+    endTime: new Date(end),
+    reason: "closed" as const,
+    eventId: null,
+    seriesId: null,
+    title: null
+  }))
+]
 
 const whyTaken: { [Reason in TakenReason]: string } = {
   taken: "Another event has this resource at that time.",

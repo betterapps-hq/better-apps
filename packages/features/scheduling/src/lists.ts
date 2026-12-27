@@ -21,9 +21,8 @@ import { withoutUndefined, type Config } from "./config.js"
 import { canCreateEvent } from "./createEvent.js"
 import { decodeCursor, pageLimit, toPage } from "./cursor.js"
 import { engineOf, findIn, orgOf, requireActor, unique, type Context, type Engine } from "./engine.js"
-import { asList, ofEvent, startingAt, whereAnswer, whereOf } from "./filters.js"
+import { asList, ofEvent, startingAt, startsFor, whereAnswer, whereOf } from "./filters.js"
 import type { Parsed } from "./inputs.js"
-import { longestEvent } from "./limits.js"
 import { isWhole, loadAround, loadListed, notRunOut, partOfIt, peopleIn, readDirectory } from "./load.js"
 import { minute } from "./localTime.js"
 import { namedIn, withOrgOfNamed } from "./namedOrg.js"
@@ -46,18 +45,7 @@ function whereTime(input: ListInput, now: Date): { starts: Where[]; ends: Where[
   const { to } = input
   const start = startOf(input, now)
   return {
-    starts: [
-      ...(start
-        ? [
-            {
-              field: "startTime",
-              operator: "gte" as const,
-              value: new Date(start.getTime() - longestEvent * minute)
-            }
-          ]
-        : []),
-      ...(to ? [{ field: "startTime", operator: "lt" as const, value: to }] : [])
-    ],
+    starts: startsFor({ start: start?.getTime(), end: to?.getTime() }),
     ends: start ? [{ field: "endTime", operator: "gt", value: start }] : []
   }
 }

@@ -3,8 +3,8 @@ import { busyRange, readDays, readSchedules } from "./availability.js"
 import type { KnownDays } from "./change.js"
 import { findIn, isPresent, membersAmong, orgOf, readVerifiedEmails, requireActor, type Engine } from "./engine.js"
 import { forbid } from "./errors.js"
+import { startsFor } from "./filters.js"
 import { openRanges } from "./hours.js"
-import { longestEvent } from "./limits.js"
 import { hasRunOut } from "./load.js"
 import { minute } from "./localTime.js"
 import { intersect, merge, subtract, type Range } from "./ranges.js"
@@ -39,8 +39,7 @@ async function readBookedByAddress(engine: Engine, userIds: readonly string[], a
   const emails = await readVerifiedEmails(engine, userIds)
   const owners = new Map([...emails].map(([userId, email]) => [email, userId]))
   const rows = await findIn<AttendeeRow>(db, attendeeModel, "email", owners.keys(), [
-    { field: "startTime", operator: "gte", value: new Date(asked.start - longestEvent * minute) },
-    { field: "startTime", operator: "lt", value: new Date(asked.end) },
+    ...startsFor(asked),
     { field: "busyTo", operator: "gt", value: new Date(asked.start) }
   ])
   const booked = rows.filter((row) => !hasRunOut(row, now))

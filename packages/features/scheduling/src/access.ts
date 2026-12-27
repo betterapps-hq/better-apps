@@ -701,9 +701,9 @@ export const modelOf: { [Rows in SeenRows]: string } = {
 async function findSeen<Row extends Record<string, unknown>>(
   engine: Engine,
   rows: SeenRows,
-  { field, ids, orgId }: { field: string; ids: readonly string[]; orgId: string }
+  { field, ids, orgId, starts }: { field: string; ids: readonly string[]; orgId: string; starts?: readonly Where[] }
 ): Promise<Row[]> {
-  const matchAny = (await waysToSee(engine, rows, { orgId }))()
+  const matchAny = (await waysToSee(engine, rows, { orgId }))(starts)
   if (matchAny.length === 0) {
     return []
   }
@@ -721,8 +721,14 @@ async function findSeen<Row extends Record<string, unknown>>(
 }
 
 /** Which of an organization's events the caller can see. */
-export async function seenEvents(engine: Engine, ids: readonly string[], orgId: string): Promise<Set<string>> {
-  const rows = await findSeen<Pick<EventRow, "id">>(engine, "event", { field: "id", ids, orgId })
+export async function seenEvents(
+  engine: Engine,
+  ids: readonly string[],
+  orgId: string,
+  /** When they start, where that's known. So the database doesn't read all that someone was ever in. */
+  starts?: readonly Where[]
+): Promise<Set<string>> {
+  const rows = await findSeen<Pick<EventRow, "id">>(engine, "event", { field: "id", ids, orgId, starts })
   return new Set(rows.map(({ id }) => id))
 }
 
