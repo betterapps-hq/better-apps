@@ -33,14 +33,14 @@
   --warning-foreground: oklch(0.33 0.08 55);
 }
 
-/* A shade darker than the theme's own, so grey text on grey and red text on its tint pass WCAG AA. */
+/* A shade darker than the theme's own, so grey text on grey passes WCAG AA, and red text on its tint does on a grey row. */
 :root:not(.dark) {
   --muted-foreground: oklch(0.54 0 0);
   --sidebar-accent: oklch(0.955 0 0);
 }
 
 .text-destructive.bg-destructive\/10:not(.dark *) {
-  color: oklch(0.53 0.225 27.3);
+  color: oklch(0.51 0.215 27.3);
 }
 
 /*
