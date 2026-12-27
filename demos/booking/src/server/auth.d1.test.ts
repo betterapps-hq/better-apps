@@ -61,20 +61,19 @@ describe("accounts", () => {
 
       const guest = openBrowser(auth.handler)
       await guest.send("/api/auth/sign-in/anonymous", {})
+      const asGuest = () => ({ request: new Request(site, { headers: guest.headers() }) })
       const from = new Date()
-      const { slots } = await scheduling.getAvailability({
-        eventTypeId: eventType.id,
-        from,
-        to: new Date(from.getTime() + 7 * 24 * 60 * 60 * 1000)
-      })
+      const { slots } = await scheduling.getAvailability(
+        { eventTypeId: eventType.id, from, to: new Date(from.getTime() + 7 * 24 * 60 * 60 * 1000) },
+        asGuest()
+      )
       const { booking } = await scheduling.book(
         { eventTypeId: eventType.id, startTime: slots[0]!.startTime, name: "Robin", email: "robin@example.com" },
-        { request: new Request(site, { headers: guest.headers() }) }
+        asGuest()
       )
       expect(booking.status).toBe("confirmed")
       const record = { subjectType: schedulingSubjectTypes.booking, subjectId: booking.id } as const
       const body = new TextEncoder().encode("Moon River")
-      const asGuest = () => ({ request: new Request(site, { headers: guest.headers() }) })
       const { file, upload } = await attachments.createUpload(
         { name: "Song.txt", contentType: "text/plain", size: body.length, ...record },
         asGuest()
