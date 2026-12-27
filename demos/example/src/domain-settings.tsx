@@ -15,26 +15,23 @@ import {
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
-  Field,
-  FieldDescription,
-  FieldError,
-  FieldLabel,
-  FieldLegend,
-  FieldSet,
   Input,
   InputGroup,
   InputGroupAddon,
   InputGroupInput,
   InputGroupText,
-  Label,
-  RadioGroup,
-  RadioGroupItem,
   Spinner,
   toast
 } from "@buildkitgg/shadcn"
+import { FormField } from "@buildkitgg/shadcn-form-controls"
+import { Form, FormError, RadioGroupField } from "@buildkitgg/shadcn-tanstack-form"
+import { useForm, useStore } from "@tanstack/react-form"
+import { BetterAppsClientError } from "better-apps/client"
 import { CopyIcon, GlobeIcon, RefreshCwIcon, StarIcon, Trash2Icon } from "lucide-react"
-import { useRef, useState, type FormEvent } from "react"
+import { useRef, type ChangeEvent } from "react"
+import { z } from "zod"
 import { formatTime } from "./format"
+import { SubmitButton } from "./submit-button"
 import { alerts, modals } from "./ui"
 
 const statusLabels: Record<DomainStatus, string> = { pending: "Pending", active: "Ready", failed: "Failed" }
@@ -150,6 +147,13 @@ interface AddDomainProps {
   customDomains: boolean
 }
 
+/** What's wrong with a field, from a schema's issue or the server's reason. */
+const messageOf = ([first]: readonly (string | { message: string } | undefined)[]) =>
+  first instanceof Object ? first.message : first
+
+/** The reasons that are about what someone typed, which show beside it. */
+const nameProblems = new Set(["INVALID_INPUT", "TAKEN"])
+
 /** Adds a subdomain of the app's zone, or a domain the organization owns. */
 function AddDomain({ subdomainZone, customDomains }: AddDomainProps) {
   const { add } = useDomains()
@@ -157,31 +161,27 @@ function AddDomain({ subdomainZone, customDomains }: AddDomainProps) {
     ...(subdomainZone ? (["subdomain"] as const) : []),
     ...(customDomains ? (["custom"] as const) : [])
   ]
-  const [kind, setKind] = useState<Kind>(kinds[0] ?? "custom")
-  const [value, setValue] = useState("")
-  const [error, setError] = useState<string | null>(null)
-  const [saving, setSaving] = useState(false)
+  const nameRef = useRef<HTMLInputElement>(null)
+  const form = useForm({
+    defaultValues: { kind: kinds[0] ?? "custom", name: "" },
+    validators: {
+      onSubmitAsync: async ({ value: { kind, name } }) => {
+        try {
+          const domain = await add(kind === "subdomain" ? { kind, label: name } : { kind, hostname: name })
+          done(`${domain.hostname} added`)
+          return undefined
+        } catch (caught) {
+          const reason = caught instanceof Error ? caught.message : "The domain couldn’t be added."
+          const isAboutName = caught instanceof BetterAppsClientError && nameProblems.has(caught.code)
+          return isAboutName ? { fields: { name: reason } } : reason
+        }
+      }
+    },
+    onSubmitInvalid: () => nameRef.current?.focus(),
+    onSubmit: ({ value, formApi }) => formApi.reset({ ...value, name: "" })
+  })
+  const kind = useStore(form.store, ({ values }) => values.kind)
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (saving) {
-      return
-    }
-    setSaving(true)
-    setError(null)
-    try {
-      const domain = await add(kind === "subdomain" ? { kind, label: value } : { kind, hostname: value })
-      setValue("")
-      done(`${domain.hostname} added`)
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "The domain couldn’t be added.")
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  const inputId = "new-domain"
-  const describedBy = [`${inputId}-hint`, error ? `${inputId}-error` : null].filter(Boolean).join(" ")
   return (
     <Card>
       <CardHeader>
@@ -191,77 +191,73 @@ function AddDomain({ subdomainZone, customDomains }: AddDomainProps) {
         <CardDescription>A subdomain is ready at once. A domain you own needs DNS records first.</CardDescription>
       </CardHeader>
       <CardContent>
-        <form className="stack" onSubmit={handleSubmit}>
+        <Form form={form} className="stack">
           {kinds.length > 1 && (
-            <FieldSet>
-              <FieldLegend variant="label">Kind of domain</FieldLegend>
-              <RadioGroup
-                value={kind}
-                onValueChange={(next) => {
-                  setKind(next as Kind)
-                  setError(null)
-                }}
-                className="domain-kinds"
-              >
-                <Field orientation="horizontal">
-                  <RadioGroupItem value="subdomain" id="kind-subdomain" />
-                  <Label htmlFor="kind-subdomain">Subdomain of {subdomainZone}</Label>
-                </Field>
-                <Field orientation="horizontal">
-                  <RadioGroupItem value="custom" id="kind-custom" />
-                  <Label htmlFor="kind-custom">Domain you own</Label>
-                </Field>
-              </RadioGroup>
-            </FieldSet>
+            <RadioGroupField
+              form={form}
+              name="kind"
+              label="Kind of domain"
+              className="domain-kinds"
+              items={[
+                { value: "subdomain", label: `Subdomain of ${subdomainZone}` },
+                { value: "custom", label: "Domain you own" }
+              ]}
+              // What was wrong with a name of the last kind may be fine for this one.
+              onChange={() => form.setFieldMeta("name", (meta) => ({ ...meta, errorMap: {} }))}
+            />
           )}
-          <Field data-invalid={error ? true : undefined}>
-            <FieldLabel htmlFor={inputId}>{kind === "subdomain" ? "Subdomain" : "Domain"}</FieldLabel>
-            {kind === "subdomain" ? (
-              <InputGroup>
-                <InputGroupInput
-                  id={inputId}
-                  name="label"
-                  required
-                  autoComplete="off"
-                  spellCheck={false}
-                  placeholder="acme"
-                  value={value}
-                  onChange={(event) => setValue(event.target.value)}
-                  aria-invalid={error ? true : undefined}
-                  aria-describedby={describedBy}
-                />
-                <InputGroupAddon align="inline-end">
-                  <InputGroupText>.{subdomainZone}</InputGroupText>
-                </InputGroupAddon>
-              </InputGroup>
-            ) : (
-              <Input
-                id={inputId}
-                name="hostname"
+          <form.Field
+            name="name"
+            validators={{
+              onSubmit: z
+                .string()
+                .trim()
+                .min(1, kind === "subdomain" ? "Enter a subdomain." : "Enter a domain.")
+            }}
+          >
+            {(field) => (
+              <FormField
+                label={kind === "subdomain" ? "Subdomain" : "Domain"}
                 required
-                autoComplete="off"
-                spellCheck={false}
-                placeholder="links.example.com"
-                value={value}
-                onChange={(event) => setValue(event.target.value)}
-                aria-invalid={error ? true : undefined}
-                aria-describedby={describedBy}
-              />
+                hint={
+                  kind === "subdomain"
+                    ? "Use letters, numbers and hyphens."
+                    : "You’ll add DNS records where you manage the domain, and we’ll check for them."
+                }
+                error={messageOf(field.state.meta.errors)}
+              >
+                {(control) => {
+                  const input = {
+                    ...control,
+                    ref: nameRef,
+                    name: field.name,
+                    value: field.state.value,
+                    autoComplete: "off",
+                    spellCheck: false,
+                    onBlur: field.handleBlur,
+                    onChange: (event: ChangeEvent<HTMLInputElement>) => field.handleChange(event.target.value)
+                  }
+                  return kind === "subdomain" ? (
+                    <InputGroup>
+                      <InputGroupInput {...input} placeholder="acme" />
+                      <InputGroupAddon align="inline-end">
+                        <InputGroupText>.{subdomainZone}</InputGroupText>
+                      </InputGroupAddon>
+                    </InputGroup>
+                  ) : (
+                    <Input {...input} placeholder="links.example.com" />
+                  )
+                }}
+              </FormField>
             )}
-            <FieldDescription id={`${inputId}-hint`}>
-              {kind === "subdomain"
-                ? "Use letters, numbers and hyphens."
-                : "You’ll add DNS records where you manage the domain, and we’ll check for them."}
-            </FieldDescription>
-            {error && <FieldError id={`${inputId}-error`}>{error}</FieldError>}
-          </Field>
+          </form.Field>
+          <FormError form={form} />
           <div>
-            {/* aria-disabled rather than disabled, so the button keeps focus while the domain is added. */}
-            <Button type="submit" aria-disabled={saving}>
-              {saving ? "Adding domain" : "Add domain"}
-            </Button>
+            <SubmitButton form={form} busy="Adding domain">
+              Add domain
+            </SubmitButton>
           </div>
-        </form>
+        </Form>
       </CardContent>
     </Card>
   )

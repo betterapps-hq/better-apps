@@ -178,11 +178,16 @@ tokens, and adds colors for invoice and approval statuses, mentions, reactions a
   header with a button to sign in or out.
 - `src/ui.ts` creates the light and dark theme with
   [`@buildkitgg/shadcn-theme`](https://www.npmjs.com/package/@buildkitgg/shadcn-theme), saved in the browser and applied
-  before the first paint by a script in the page's head, the confirmations with
+  before the first paint by a script in the page's head, the confirmations and the question that a rejection asks with
   [`@buildkitgg/shadcn-modals-manager`](https://www.npmjs.com/package/@buildkitgg/shadcn-modals-manager), and the alerts
   that stay until dismissed with
   [`@buildkitgg/shadcn-alerts-manager`](https://www.npmjs.com/package/@buildkitgg/shadcn-alerts-manager). Short
   confirmations, such as a resolved thread, use shadcn's toasts.
+- Forms, such as signing in, adding a note or a domain, and giving a reason, are
+  [TanStack Form](https://tanstack.com/form) with the fields from
+  [`@buildkitgg/shadcn-tanstack-form`](https://www.npmjs.com/package/@buildkitgg/shadcn-tanstack-form). They check what
+  someone filled in when it's sent, and go to the first field that needs fixing. `src/submit-button.tsx` sends each one
+  once. The comment box and the files have forms of their own.
 - Icons are [Lucide](https://lucide.dev), which the components use too.
 
 ## Database

@@ -1,6 +1,10 @@
-import { Button, Field, FieldDescription, FieldError, FieldLabel, Input } from "@buildkitgg/shadcn"
-import { useId, useState, type FormEvent, type ReactNode } from "react"
+import { Form, FormError, InputField } from "@buildkitgg/shadcn-tanstack-form"
+import { useForm } from "@tanstack/react-form"
+import type { ReactNode } from "react"
+import { z } from "zod"
 import { createOrganization } from "./create-organization"
+import { leaveFor } from "./leave-for"
+import { SubmitButton } from "./submit-button"
 
 interface NewOrganizationFormProps {
   /** Lays out the button that creates it, such as beside one that cancels. */
@@ -9,62 +13,39 @@ interface NewOrganizationFormProps {
 
 /** Asks for a name, then makes the organization and opens it. */
 export function NewOrganizationForm({ children }: NewOrganizationFormProps) {
-  const id = useId()
-  const [name, setName] = useState("")
-  const [error, setError] = useState<string | null>(null)
-  const [isCreating, setCreating] = useState(false)
-
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    // React sends a form in a dialog to the forms around it too.
-    event.stopPropagation()
-    if (isCreating) {
-      return
-    }
-    if (!name.trim()) {
-      setError("Enter a name.")
-      return
-    }
-    setCreating(true)
-    setError(null)
-    try {
-      await createOrganization(name.trim())
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Try again in a moment.")
-      setCreating(false)
-      return
-    }
-    // A full load, so nothing loaded for the last organization stays in the browser.
-    window.location.assign("/invoices")
-  }
+  const form = useForm({
+    defaultValues: { name: "" },
+    validators: {
+      onSubmitAsync: async ({ value }) => {
+        try {
+          await createOrganization(value.name.trim())
+          return undefined
+        } catch (caught) {
+          return caught instanceof Error ? caught.message : "Try again in a moment."
+        }
+      }
+    },
+    onSubmit: async () => leaveFor("/invoices")
+  })
 
   return (
-    <form className="stack" onSubmit={(event) => void handleSubmit(event)} noValidate>
-      <Field data-invalid={error ? true : undefined}>
-        <FieldLabel htmlFor={id}>Name</FieldLabel>
-        <Input
-          id={id}
-          autoComplete="organization"
-          maxLength={80}
-          required
-          value={name}
-          onChange={(event) => setName(event.target.value)}
-          aria-invalid={error ? true : undefined}
-          aria-describedby={error ? `${id}-error ${id}-hint` : `${id}-hint`}
-        />
-        <FieldDescription id={`${id}-hint`}>Customers see it on your invoices.</FieldDescription>
-        {error && (
-          <FieldError id={`${id}-error`} role="alert">
-            {error}
-          </FieldError>
-        )}
-      </Field>
-      {/* aria-disabled rather than disabled, so the button keeps focus while it works. */}
+    <Form form={form} className="stack">
+      <InputField
+        form={form}
+        name="name"
+        label="Name"
+        hint="Customers see it on your invoices."
+        autoComplete="organization"
+        maxLength={80}
+        required
+        validators={{ onSubmit: z.string().trim().min(1, "Enter a name.") }}
+      />
+      <FormError form={form} />
       {children(
-        <Button type="submit" aria-disabled={isCreating}>
-          {isCreating ? "Creating" : "Create organization"}
-        </Button>
+        <SubmitButton form={form} busy="Creating">
+          Create organization
+        </SubmitButton>
       )}
-    </form>
+    </Form>
   )
 }

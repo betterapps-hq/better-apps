@@ -2,7 +2,7 @@
 import { screen, waitFor, within } from "@testing-library/react"
 import { describe, expect, it, vi } from "vite-plus/test"
 import { hold, lose } from "../test/network"
-import { click, dialog, openPage, press, textOf, type } from "../test/page"
+import { click, dialog, labeled, openPage, press, textOf, type } from "../test/page"
 import { shareInvoice } from "../test/steps"
 import { call } from "../test/visitor"
 
@@ -48,7 +48,7 @@ describe("adding a domain", () => {
     expect(added.getByText("Ready")).toBeDefined()
     expect(added.getByText("Primary")).toBeDefined()
     expect(added.queryByRole("button", { name: /^Check/ })).toBeNull()
-    expect(screen.getByLabelText<HTMLInputElement>("Subdomain").value).toBe("")
+    expect(screen.getByLabelText<HTMLInputElement>(labeled("Subdomain")).value).toBe("")
     expect(new URL((await shareInvoice("inv-1013", "view")).address).host).toBe("acme.better-invoices.localhost")
   })
 
@@ -95,15 +95,38 @@ describe("adding a domain", () => {
     await openPage("/settings/domains", "ada")
     await type("Subdomain", "acme widgets")
     await press("Add domain")
-    const field = screen.getByLabelText("Subdomain")
+    const field = screen.getByLabelText(labeled("Subdomain"))
     await waitFor(() => expect(field.getAttribute("aria-invalid")).toBe("true"))
-    const reason = document.getElementById(field.getAttribute("aria-describedby")!.split(" ")[1]!)
+    const reason = document.getElementById(field.getAttribute("aria-describedby")!.split(" ")[0]!)
     expect(reason?.textContent).toBe("Use only letters, numbers and hyphens.")
     expect(field).toHaveProperty("value", "acme widgets")
+    await waitFor(() => expect(document.activeElement).toBe(field))
 
     await click(screen.getByRole("radio", { name: "Domain you own" }))
-    await waitFor(() => expect(screen.getByLabelText("Domain").getAttribute("aria-invalid")).toBeNull())
+    await waitFor(() => expect(screen.getByLabelText(labeled("Domain")).getAttribute("aria-invalid")).toBeNull())
     expect(hostnames()).toEqual([])
+  })
+
+  it("asks for a name before it sends anything, and says when the server can't be reached", async () => {
+    await openPage("/settings/domains", "ada")
+    await press("Add domain")
+    expect(await screen.findByText("Enter a subdomain.")).toBeDefined()
+    expect(document.activeElement).toBe(screen.getByLabelText(labeled("Subdomain")))
+
+    await type("Subdomain", "acme")
+    expect(screen.queryByText("Enter a subdomain.")).toBeNull()
+    const connection = lose("POST", /\/domains$/)
+    await press("Add domain")
+    expect((await screen.findByRole("alert")).textContent).toBe("The server couldn't be reached.")
+    expect(screen.getByLabelText(labeled("Subdomain")).getAttribute("aria-invalid")).toBeNull()
+    connection.mend()
+    await press("Add domain")
+    await domain("acme.better-invoices.localhost")
+    expect(screen.queryByRole("alert")).toBeNull()
+
+    await click(screen.getByRole("radio", { name: "Domain you own" }))
+    await press("Add domain")
+    expect(await screen.findByText("Enter a domain.")).toBeDefined()
   })
 
   it("adds one domain, however often the button is pressed", async () => {
