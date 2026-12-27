@@ -2,6 +2,8 @@
 import { readdir } from "node:fs/promises"
 import { sql } from "drizzle-orm"
 import { beforeEach, expect, it, vi } from "vite-plus/test"
+// The first load of the server takes far longer than any test, so it's done before their time starts.
+import "./better-apps.server"
 
 let copy = 0
 beforeEach(() => {
