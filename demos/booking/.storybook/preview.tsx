@@ -2,6 +2,7 @@
 import type { Preview } from "@storybook/react-vite"
 import { useEffect } from "react"
 import { configure, expect, spyOn } from "storybook/test"
+import { MINIMAL_VIEWPORTS } from "storybook/viewport"
 import "../src/styles.css"
 import { theme } from "../src/ui"
 import { setClock, startClock } from "../test/clock"
@@ -16,6 +17,13 @@ configure({ asyncUtilTimeout: 15_000 })
 export default {
   parameters: {
     layout: "padded",
+    viewport: {
+      options: {
+        ...MINIMAL_VIEWPORTS,
+        // Its pages have the sidebar beside them, and little room next to it.
+        smallLaptop: { name: "Small laptop", styles: { width: "1024px", height: "768px" }, type: "desktop" }
+      }
+    },
     a11y: {
       test: "error",
       config: {

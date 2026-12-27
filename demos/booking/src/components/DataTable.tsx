@@ -4,8 +4,8 @@ import type { ReactNode } from "react"
 
 export interface Column {
   title: string
-  /** In pixels. A column without one takes what's left. */
-  width?: number
+  /** Its share of the table, next to the other columns' widths. The last column is never narrower than what's in it. */
+  width: number
   align?: "end"
   /** For columns of buttons, whose title only assistive technology needs. */
   isTitleHidden?: boolean
@@ -29,7 +29,8 @@ interface DataTableProps {
 }
 
 /**
- * A table in a frame, whose rows become cards on a phone. Its roles are spelled out because of how it's laid out there.
+ * A table in a frame, whose rows become cards where a page has little room, such as on a phone. Its roles are spelled
+ * out because of how it's laid out there.
  */
 export function DataTable({ label, columns, rows, rowHeight = 52, empty }: DataTableProps) {
   if (!rows.length) {
@@ -39,13 +40,20 @@ export function DataTable({ label, columns, rows, rowHeight = 52, empty }: DataT
       </div>
     )
   }
+  const total = columns.reduce((sum, { width }) => sum + width, 0)
   return (
     <div className="data-table" style={{ "--row-height": `${rowHeight}px` }}>
       <Table role="table" aria-label={label}>
         <TableHeader role="rowgroup">
           <TableRow role="row">
             {columns.map(({ title, width, align, isTitleHidden }) => (
-              <TableHead key={title} role="columnheader" scope="col" data-align={align} style={{ width }}>
+              <TableHead
+                key={title}
+                role="columnheader"
+                scope="col"
+                data-align={align}
+                style={{ width: `${(100 * width) / total}%` }}
+              >
                 {isTitleHidden ? <span className="visually-hidden">{title}</span> : title}
               </TableHead>
             ))}

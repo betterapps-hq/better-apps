@@ -20,6 +20,8 @@ type Story = StoryObj<PageArgs>
 
 export const LessonsAndClasses: Story = {}
 
+export const OnASmallLaptop: Story = { globals: { viewport: { value: "smallLaptop" } } }
+
 export const NothingToBookYet: Story = { args: { open: () => "/event-types" } }
 
 export const SomeoneElsesToLookAt: Story = { args: { who: "omar" } }

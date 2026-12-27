@@ -763,7 +763,10 @@ tr[data-selected] .seats-bar [data-slot="progress-track"] {
     flex-direction: column;
     align-items: stretch;
   }
+}
 
+/* A card has room to show all of it. */
+@container page (max-width: 47.99rem) {
   .copy-value > .mono {
     overflow-wrap: anywhere;
     white-space: normal;

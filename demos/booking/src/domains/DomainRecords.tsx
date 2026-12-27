@@ -9,7 +9,7 @@ const columns: Column[] = [
   { title: "Type", width: 90 },
   { title: "Name", width: 346 },
   { title: "Value", width: 336 },
-  { title: "Status", align: "end" }
+  { title: "Status", width: 170, align: "end" }
 ]
 
 /** The DNS records a domain needs, the one that proves whose it is first, and whether each was there at the last check. */
