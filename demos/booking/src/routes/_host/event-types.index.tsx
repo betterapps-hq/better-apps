@@ -49,7 +49,8 @@ function seatWords({ capacity }: Series): string {
 function whereWords(room: PlacedRoom | undefined, location: string | null): ReactNode {
   return room ? (
     <span key="where">
-      {room.name} <span className="muted">{room.location.name}</span>
+      {room.name}
+      <span className="muted">, {room.location.name}</span>
     </span>
   ) : (
     location

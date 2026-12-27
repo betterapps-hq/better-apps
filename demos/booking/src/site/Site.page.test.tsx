@@ -55,7 +55,7 @@ describe("what an organization offers", () => {
       `Choir${when}, whole courseFullJoin waitlist`,
       `Drums${when}, whole courseFullSee dates`,
       `Flute${when}, whole course1 seat leftSign up`,
-      `Harp${when} in America/New York, whole courseOpenSign up`
+      `Harp${when} in New York, whole courseOpenSign up`
     ])
   })
 

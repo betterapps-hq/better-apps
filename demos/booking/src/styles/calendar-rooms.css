@@ -263,6 +263,8 @@
     grid-auto-columns: minmax(max-content, 1fr);
     gap: 0.25rem;
     overflow-x: auto;
+    /* The one that's cut off says enough. */
+    scrollbar-width: none;
     margin-block-end: 1rem;
     padding: 0.1875rem;
     border-radius: 0.625rem;

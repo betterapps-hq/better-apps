@@ -26,7 +26,7 @@ import { EventRoom } from "../locations/EventRoom"
 import { roomAt } from "../locations/roomNames"
 import { useLocations } from "../locations/useLocations"
 import { useViewer } from "../session/useViewer"
-import { timeZoneName } from "../timeZones/TimeZoneField"
+import { timeZoneCity } from "../timeZones/TimeZoneField"
 import { useHostTimeZone } from "../timeZones/useHostTimeZone"
 import { BookingDates } from "./BookingDates"
 import { confirmCancel, confirmDecline } from "./confirmations"
@@ -133,7 +133,7 @@ function BookingContent({ bookingId }: { bookingId: string }) {
         </SheetDescription>
         {guestZone && (
           <p className="muted">
-            {formatTime(first.startTime, guestZone)} for {firstName(name)}, in {timeZoneName(guestZone)}
+            {formatTime(first.startTime, guestZone)} for {firstName(name)}, in {timeZoneCity(guestZone)}
           </p>
         )}
       </div>

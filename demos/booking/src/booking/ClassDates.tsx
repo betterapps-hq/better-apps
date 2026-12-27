@@ -59,7 +59,7 @@ export function ClassDates({ series, dates, picked, onPick }: ClassDatesProps) {
     <ul className="lined">
       {events.map((event) => (
         <li key={event.id} className="date-choice">
-          {describe(event)}
+          <span className="date-choice-words">{describe(event)}</span>
         </li>
       ))}
     </ul>

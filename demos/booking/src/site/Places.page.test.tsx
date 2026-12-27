@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react"
 import type { Window } from "happy-dom"
 import { describe, expect, it } from "vite-plus/test"
-import { choose, click, follow, myDates, openDate, openPage, press, wordsIn } from "../../test/page"
+import { choose, click, follow, myDates, openDate, openPage, press, type, wordsIn } from "../../test/page"
 import { stopTheClock } from "../../test/stopTheClock"
 import { guestCalled, openStudio } from "../../test/studio"
 
@@ -151,6 +151,23 @@ describe("a class with a date in another room", () => {
     const file = screen.getByRole("button", { name: "Add to calendar" })
     expect(file.getAttribute("download")).toBe("ukulele-club.ics")
     expect(decodeURIComponent(file.getAttribute("href")!)).toContain("DTSTART:20270120T180000Z")
+  })
+
+  it("says whose time a building’s hours are in, for someone far away", async () => {
+    const { studio, dates } = await withPlaces()
+    const { booking } = await studio.scheduling.book(
+      { eventId: dates[0]!, ...guestCalled("Robin Vale") },
+      studio.as("robin")
+    )
+    await openPage(studio, `${home}/bookings/${booking.id}`, "robin")
+    expect(await screen.findByText("At The Annex that day")).toBeTruthy()
+    await click(screen.getByLabelText("Time zone"))
+    await screen.findByLabelText("Search time zones")
+    await type("Search time zones", "new york")
+    await click(await screen.findByRole("option", { name: "America/New York" }))
+    await waitFor(async () => expect(await openDate()).toBe("Tuesday, January 12, 1:00 to 2:30 PM"))
+    expect(screen.getByText("Open 10 AM to 9 PM")).toBeTruthy()
+    expect(screen.getByText("At The Annex that day, London time")).toBeTruthy()
   })
 
   it("says so where someone moves to another date, and in their bookings", async () => {

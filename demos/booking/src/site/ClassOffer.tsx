@@ -7,7 +7,7 @@ import { repeatDays } from "../lib/repeatDays"
 import { describeSeatsLeft } from "../lib/seats"
 import { whyNotBook } from "../lib/whyNotBook"
 import { PlacePhoto } from "../locations/PlacePhoto"
-import { timeZoneName } from "../timeZones/TimeZoneField"
+import { timeZoneCity } from "../timeZones/TimeZoneField"
 import { useGuestTimeZone } from "../timeZones/useGuestTimeZone"
 import { Detail } from "./Detail"
 import { describeNextSeats, type NextDate } from "./nextSeats"
@@ -29,7 +29,7 @@ export function ClassOffer({ series, next, org, now }: ClassOfferProps) {
   const { firstStartTime, lastStartTime, startTime, durationMinutes, timeZone } = series
   const room = useSitePlaces().roomOf(series)
   const place = room?.location.name ?? location
-  const zone = timeZone === ownZone ? "" : ` in ${timeZoneName(timeZone)}`
+  const zone = timeZone === ownZone ? "" : ` in ${timeZoneCity(timeZone)}`
   const times = `${formatTimes(startTime, addMinutes(startTime, durationMinutes), timeZone)}${zone}`
   const span = formatSpan(firstStartTime, lastStartTime, timeZone)
   const isOnce = isEqual(firstStartTime, lastStartTime)

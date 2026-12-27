@@ -1,4 +1,5 @@
 import { Button } from "@buildkitgg/shadcn"
+import { tzOffset } from "@date-fns/tz"
 import { kebabCase } from "es-toolkit"
 import { CalendarPlusIcon, Clock3Icon, DoorOpenIcon, MapIcon, MapPinIcon } from "lucide-react"
 import { StatusBadge } from "../components/StatusBadge"
@@ -12,6 +13,7 @@ import { PlacePhoto } from "../locations/PlacePhoto"
 import { roomAt, theRoom } from "../locations/roomNames"
 import { photoOf, type SiteRoom } from "../site/useSitePlaces"
 import { formatDayHours } from "../times/clock"
+import { timeZoneCity } from "../timeZones/TimeZoneField"
 import { calendarFile } from "./calendarFile"
 import { confirmCancel, confirmLeave } from "./confirmations"
 import { myStatus } from "./myStatus"
@@ -39,6 +41,8 @@ export function MyDate({ event, open, room, place, usual, now, timeZone, onMove 
     (each) => formatTime(each.startTime, timeZone) === formatTime(startTime, timeZone)
   )
   const hours = room && hoursOn(room.location.schedule, isoDate(inZone(startTime, room.location.schedule.timeZone)))
+  const zone = room?.location.schedule.timeZone ?? timeZone
+  const isFarAway = tzOffset(zone, new Date(startTime)) !== tzOffset(timeZone, new Date(startTime))
   const where = room ? describeRoom({ ...room, location: { ...room.location, address: address ?? "" } }) : location
   return (
     <section className="my-date" aria-labelledby="my-date">
@@ -83,7 +87,9 @@ export function MyDate({ event, open, room, place, usual, now, timeZone, onMove 
                 <Clock3Icon aria-hidden="true" />
                 <div>
                   <strong>Open {formatDayHours(hours)}</strong>
-                  <p className="muted">At {room.location.name} that day</p>
+                  <p className="muted">
+                    At {room.location.name} that day{isFarAway && `, ${timeZoneCity(zone)} time`}
+                  </p>
                 </div>
               </li>
             )}

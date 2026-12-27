@@ -72,7 +72,7 @@ describe("the list of event types", () => {
     await openPage(studio, "/event-types", "ada")
     await screen.findByRole("link", { name: "Drum lesson" })
     expect((await rowsOf("One-on-one")).map(([title, , , where]) => [title, where])).toEqual([
-      ["Drum lesson", "Drum room The Annex"]
+      ["Drum lesson", "Drum room, The Annex"]
     ])
   })
 
