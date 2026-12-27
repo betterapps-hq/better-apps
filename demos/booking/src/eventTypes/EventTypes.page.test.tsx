@@ -74,11 +74,11 @@ describe("the list of event types", () => {
     const { offers } = await openList()
     const turn = () => click(screen.getByRole("switch", { name: `${title} is on your booking page` }))
 
-    turn()
+    await turn()
     await screen.findByText(`${title} is off your booking page`)
     expect(await offers()).not.toContain(title)
 
-    turn()
+    await turn()
     await screen.findByText(`${title} is on your booking page`)
     expect(await offers()).toContain(title)
   })
@@ -86,7 +86,7 @@ describe("the list of event types", () => {
   it("leaves an event type as it was when a change is refused, and says why", async () => {
     const { offers } = await openList()
     refuse("The calendar is down.", ({ method }) => method === "PATCH")
-    click(screen.getByRole("switch", { name: "Piano lesson is on your booking page" }))
+    await click(screen.getByRole("switch", { name: "Piano lesson is on your booking page" }))
     expect(await screen.findByText("The calendar is down.")).toBeTruthy()
     allow()
     expect(await offers()).toContain("Piano lesson")
@@ -127,7 +127,7 @@ describe("the list of event types", () => {
 
     await pickFrom("More for Beginner guitar", "Cancel class")
     const question = await screen.findByRole("alertdialog", { name: "Cancel Beginner guitar?" })
-    click(within(question).getByRole("button", { name: "Cancel class" }))
+    await click(within(question).getByRole("button", { name: "Cancel class" }))
 
     expect(await screen.findByText("No classes yet. Make one, and people sign up.")).toBeTruthy()
     const emails = (await studio.readEmails()).map(({ to, subject }) => `${to}: ${subject}`)
@@ -148,7 +148,7 @@ describe("the list of event types", () => {
       "Open the booking page",
       "See the details"
     ])
-    click(screen.getByRole("menuitem", { name: "See the details" }))
+    await click(screen.getByRole("menuitem", { name: "See the details" }))
     await waitFor(() => expect(router.state.location.pathname).toMatch(/^\/event-types\/./))
   })
 })

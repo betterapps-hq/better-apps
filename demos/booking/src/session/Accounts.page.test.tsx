@@ -13,8 +13,8 @@ const wentTo = async (path: string) => waitFor(() => expect(currentVisit().wentT
 describe("signing in", () => {
   async function signIn(email: string, password: string) {
     await screen.findByLabelText("Email")
-    type("Email", email)
-    type("Password", password)
+    await type("Email", email)
+    await type("Password", password)
     await press("Sign in")
   }
 
@@ -55,10 +55,10 @@ describe("signing up", () => {
   it("makes one account and its organization, also when the organization was refused at first", async () => {
     await openPage(await openStudio(), "/sign-up", null)
     await screen.findByLabelText("Your name")
-    type("Your name", "Noor Khan")
-    type("Email", "noor@example.com")
-    type("Password", "a long password")
-    type("Organization name", "Café Mélodie")
+    await type("Your name", "Noor Khan")
+    await type("Email", "noor@example.com")
+    await type("Password", "a long password")
+    await type("Organization name", "Café Mélodie")
     refuse("Try again in a moment.", ({ url }) => url.endsWith("/organization/create"))
     await press("Create account")
     expect(await screen.findByText("Try again in a moment.")).toBeTruthy()
@@ -120,8 +120,8 @@ describe("the account and organization menus", () => {
     await openPage(await openStudio(), "/links", "ada")
     await pickFrom("Organization: Hollis Street Music", "New organization")
     const dialog = await screen.findByRole("dialog", { name: "New organization" })
-    type("Name", "!!!")
-    click(within(dialog).getByRole("button", { name: "Create organization" }))
+    await type("Name", "!!!")
+    await click(within(dialog).getByRole("button", { name: "Create organization" }))
     await wentTo("/")
     expect(currentVisit().accountCalls).toEqual([
       ["/organization/create", { name: "!!!", slug: expect.stringMatching(/^organization-[0-9a-f]{4}$/) }]

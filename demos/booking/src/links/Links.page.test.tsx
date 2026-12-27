@@ -40,8 +40,8 @@ describe("an organization's links", () => {
     await press("New link")
     await screen.findByRole("dialog", { name: "New link" })
     await pick("Goes to", "Beginner guitar")
-    type("Shared on", "Café flyers")
-    type("Address", "strings")
+    await type("Shared on", "Café flyers")
+    await type("Address", "strings")
     await press("Create link")
 
     await waitFor(async () => expect(await links()).toHaveLength(2))
@@ -59,8 +59,8 @@ describe("an organization's links", () => {
     await openPage(studio, "/links", "ada")
     await press("New link")
     const dialog = await screen.findByRole("dialog", { name: "New link" })
-    type("Shared on", "Newsletter")
-    type("Address", "guitar")
+    await type("Shared on", "Newsletter")
+    await type("Address", "guitar")
     await press("Create link")
     expect(await within(dialog).findByRole("alert")).toBeTruthy()
     expect(within(dialog).getByLabelText<HTMLInputElement>("Shared on").value).toBe("Newsletter")
@@ -73,7 +73,7 @@ describe("an organization's links", () => {
     await pickFrom("More for /s/guitar", "Change")
     const dialog = await screen.findByRole("dialog", { name: "Change link" })
     expect(within(dialog).queryByLabelText("Address")).toBeNull()
-    type("Shared on", "Bus stop")
+    await type("Shared on", "Bus stop")
     await press("Save changes")
 
     await waitFor(async () => expect((await links())[0]?.slice(1, 3)).toEqual(["Beginner guitar", "Bus stop"]))
@@ -139,7 +139,7 @@ describe("an organization's links", () => {
       )
     }
     await openPage(studio, "/links", "ada")
-    click(await screen.findByRole("link", { name: "See bookings from /s/guitar" }))
+    await click(await screen.findByRole("link", { name: "See bookings from /s/guitar" }))
     await waitFor(async () =>
       expect((await rowsOf("Bookings")).map(([guest]) => guest)).toEqual([expect.stringContaining("Kofi Mensah")])
     )

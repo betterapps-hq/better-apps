@@ -10,8 +10,8 @@ stopTheClock()
 async function addDomain(hostname: string) {
   await press("Add domain")
   const dialog = await screen.findByRole("dialog", { name: "Add a domain" })
-  type("Domain", hostname)
-  click(within(dialog).getByRole("button", { name: "Add domain" }))
+  await type("Domain", hostname)
+  await click(within(dialog).getByRole("button", { name: "Add domain" }))
   await screen.findByRole("heading", { level: 2, name: hostname })
 }
 
@@ -50,8 +50,8 @@ describe("an organization's domains", () => {
     await press("Add domain")
     await choose("A free address")
     await screen.findByLabelText("Name")
-    type("Name", "hollis-street")
-    click(within(screen.getByRole("dialog")).getByRole("button", { name: "Add domain" }))
+    await type("Name", "hollis-street")
+    await click(within(screen.getByRole("dialog")).getByRole("button", { name: "Add domain" }))
 
     expect(await screen.findByRole("heading", { level: 2, name: "hollis-street.booking.localhost" })).toBeTruthy()
     expect(screen.getByText("Ready")).toBeTruthy()
@@ -65,8 +65,8 @@ describe("an organization's domains", () => {
     await openPage(await openStudio(), "/domains", "ada")
     await press("Add domain")
     await screen.findByLabelText("Domain")
-    type("Domain", "not a domain")
-    click(within(screen.getByRole("dialog")).getByRole("button", { name: "Add domain" }))
+    await type("Domain", "not a domain")
+    await click(within(screen.getByRole("dialog")).getByRole("button", { name: "Add domain" }))
     expect(await within(screen.getByRole("dialog")).findByRole("alert")).toBeTruthy()
     expect(screen.getByLabelText("Domain").getAttribute("aria-invalid")).toBe("true")
   })

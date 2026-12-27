@@ -62,8 +62,8 @@ describe("a class's page", () => {
     await openPage(studio, `/classes/${seriesId}`, "grace")
     await press("Move date")
     const dialog = await screen.findByRole("dialog", { name: "Move Tuesday, January 12" })
-    click(within(dialog).getByRole("button", { name: /January 14/ }))
-    click(within(dialog).getByRole("button", { name: "Move date" }))
+    await click(within(dialog).getByRole("button", { name: /January 14/ }))
+    await click(within(dialog).getByRole("button", { name: "Move date" }))
 
     await waitFor(async () =>
       expect((await rowsOf("Dates of Beginner guitar")).map(([day]) => day)).toContain("Thu, Jan 14")
@@ -118,7 +118,7 @@ describe("the dates of a class", () => {
     // What's over can't be changed any more.
     expect(screen.queryByRole("button", { name: "Cancel date" })).toBeNull()
 
-    click(screen.getByRole("tab", { name: "Coming up" }))
+    await click(screen.getByRole("tab", { name: "Coming up" }))
     expect(await screen.findByText("No dates left.")).toBeTruthy()
   })
 
@@ -140,7 +140,7 @@ describe("the dates of a class", () => {
     const studio = await openStudio()
     const { seriesId } = await studio.addClass({ capacity: null, waitlist: null })
     await openPage(studio, `/classes/${seriesId}`, "grace")
-    click(await screen.findByRole("link", { name: "Tue, Jan 26" }))
+    await click(await screen.findByRole("link", { name: "Tue, Jan 26" }))
     expect(await screen.findByRole("heading", { name: "Tuesday, January 26" })).toBeTruthy()
     expect(await screen.findByText("Nobody yet.")).toBeTruthy()
     // Without a limit there's no waitlist, and only a number of people.
@@ -168,7 +168,7 @@ describe("the dates of a class", () => {
     await press("Move date")
     const dialog = await screen.findByRole("dialog", { name: "Move Tuesday, January 12" })
     expect(within(dialog).getByRole("button", { name: "Move date" })).toHaveProperty("disabled", true)
-    click(within(dialog).getAllByRole("button", { name: "Close" })[0]!)
+    await click(within(dialog).getAllByRole("button", { name: "Close" })[0]!)
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
 
     refuse("The calendar is down.", ({ method }) => method !== "GET")
@@ -186,9 +186,9 @@ describe("the dates of a class", () => {
     await openPage(studio, `/classes/${seriesId}`, "grace")
     await press("Move date")
     const dialog = await screen.findByRole("dialog", { name: "Move Tuesday, January 12" })
-    click(within(dialog).getByRole("button", { name: /January 14/ }))
+    await click(within(dialog).getByRole("button", { name: /January 14/ }))
     await pick("Starts", "2:00 PM")
-    click(within(dialog).getByRole("button", { name: "Move date" }))
+    await click(within(dialog).getByRole("button", { name: "Move date" }))
     expect(
       await screen.findByText("Its host already has Piano lesson on Thu, Jan 14, 2:15 PM. Both are on the calendar.")
     ).toBeTruthy()
@@ -235,11 +235,11 @@ describe("checking people in", () => {
     await studio.goTo("2027-01-12T18:05")
     await openPage(studio, `/classes/${seriesId}/check-in/${eventId}`, "grace")
 
-    click(await screen.findByRole("checkbox", { name: "Kofi Mensah is here" }))
+    await click(await screen.findByRole("checkbox", { name: "Kofi Mensah is here" }))
     await screen.findByText(/1 of 1 are here/)
     await press("Add someone")
     await screen.findByLabelText("Name")
-    type("Name", "Ines Duarte")
+    await type("Name", "Ines Duarte")
     await press("Add to class")
 
     await screen.findByText(/2 of 2 are here/)
@@ -257,9 +257,9 @@ describe("checking people in", () => {
     await studio.goTo("2027-01-12T18:05")
     await openPage(studio, `/classes/${seriesId}/check-in/${eventId}`, "grace")
     const box = () => screen.findByRole("checkbox", { name: "Kofi Mensah is here" })
-    click(await box())
+    await click(await box())
     await screen.findByText(/1 of 1 are here/)
-    click(await box())
+    await click(await box())
     await screen.findByText(/0 of 1 are here/)
     const { attendees } = await studio.scheduling.listAttendees({ eventId }, studio.as("grace"))
     expect(attendees.find(({ name }) => name === "Kofi Mensah")?.attended).toBeNull()
@@ -285,7 +285,7 @@ describe("checking people in", () => {
     const add = async (name: string) => {
       await press("Add someone")
       await screen.findByLabelText("Name")
-      type("Name", name)
+      await type("Name", name)
       await press("Add to class")
     }
     const coming = async () => {
@@ -312,12 +312,12 @@ describe("checking people in", () => {
     await openPage(studio, `/classes/${seriesId}/check-in/${eventId}`, "grace")
     await press("Add someone")
     await screen.findByLabelText("Name")
-    type("Name", "Ines Duarte")
+    await type("Name", "Ines Duarte")
     refuse("The calendar is down.", ({ method }) => method === "POST")
     await press("Add to class")
     expect(await screen.findByText("The calendar is down.")).toBeTruthy()
     expect(screen.getByLabelText<HTMLInputElement>("Name").value).toBe("Ines Duarte")
-    click(screen.getAllByRole("button", { name: "Close" })[0]!)
+    await click(screen.getAllByRole("button", { name: "Close" })[0]!)
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
   })
 

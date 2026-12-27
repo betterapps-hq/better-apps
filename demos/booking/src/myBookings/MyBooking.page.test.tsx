@@ -206,7 +206,7 @@ describe("what a host asks of a guest", () => {
     await press("Move to Mon, Jan 11, 11:15 AM")
     const dialog = screen.getByRole("dialog", { name: "Move Monday, January 11" })
     expect((await within(dialog).findByRole("alert")).textContent).toBe("The calendar is down.")
-    click(within(dialog).getAllByRole("button", { name: "Close" })[0]!)
+    await click(within(dialog).getAllByRole("button", { name: "Close" })[0]!)
     await waitFor(async () => expect((await rowsOf("Your dates"))[0]?.[1]).toBe("9:45 to 10:30 AM"))
   })
 

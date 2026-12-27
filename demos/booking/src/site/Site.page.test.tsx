@@ -30,7 +30,7 @@ describe("what an organization offers", () => {
       // Only people who sign up see where this one is.
       "DrumsJan 12 to Feb 2, 6:00 to 7:30 PM, any dateSign up"
     ])
-    click(screen.getByRole("button", { name: "Pick a time Piano lesson" }))
+    await click(screen.getByRole("button", { name: "Pick a time Piano lesson" }))
     await waitFor(() => expect(router.state.location.pathname).toBe(`${home}/piano-lesson`))
   })
 

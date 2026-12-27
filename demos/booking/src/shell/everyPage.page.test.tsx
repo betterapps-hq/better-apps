@@ -60,11 +60,11 @@ describe("the calendar", () => {
   it("has the week’s lessons and classes, and opens a booking", async () => {
     const { studio } = await withBookings()
     await openPage(studio, "/", "ada")
-    click(await screen.findByRole("link", { name: /Piano lesson/ }))
+    await click(await screen.findByRole("link", { name: /Piano lesson/ }))
     expect(await screen.findByText("robin@example.com")).toBeTruthy()
 
     await press("Close")
-    click(await screen.findByRole("button", { name: "Next week" }))
+    await click(await screen.findByRole("button", { name: "Next week" }))
     expect(await screen.findByRole("link", { name: /Beginner guitar/ })).toBeTruthy()
     expect(screen.queryByRole("link", { name: /Piano lesson/ })).toBeNull()
   })

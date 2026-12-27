@@ -14,12 +14,12 @@ describe("the form for a new event type", () => {
     const studio = await openStudio()
     const router = await openPage(studio, "/event-types/new", "ada")
     await screen.findByLabelText("Name")
-    type("Name", "Singing lesson")
+    await type("Name", "Singing lesson")
     await press("Create event type")
     await waitFor(() => expect(router.state.location.pathname).toMatch(/^\/event-types\/(?!new)/))
 
     await openPage(studio, "/book/hollis-street", null)
-    click(await screen.findByRole("button", { name: /Singing lesson/ }))
+    await click(await screen.findByRole("button", { name: /Singing lesson/ }))
     expect(await screen.findByRole("list", { name: /Free times/ })).toBeTruthy()
   })
 })
@@ -39,9 +39,9 @@ describe("the form for an event type", () => {
 
   it("saves what it’s about, how long it is and its limits", async () => {
     const { saved } = await openForm()
-    type("Name", "Long piano lesson")
-    type("Description", "Scales, and a piece you like.")
-    type("Where", "18 Hollis Street")
+    await type("Name", "Long piano lesson")
+    await type("Description", "Scales, and a piece you like.")
+    await type("Where", "18 Hollis Street")
     await turn("Show where on the booking page")
     await pick("Length", "1 hour")
     await pick("Notice", "2 days")
@@ -80,8 +80,8 @@ describe("the form for an event type", () => {
       recurrence: "FREQ=WEEKLY",
       maxOccurrences: 6
     })
-    type("Description", "")
-    type("Where", "")
+    await type("Description", "")
+    await type("Where", "")
     await pick("Most in a day", "No limit")
     await turn("Can repeat weekly")
     await press("Save changes")
@@ -137,7 +137,7 @@ describe("the form for an event type", () => {
 
   it("says why it wasn’t saved, and keeps what was filled in", async () => {
     const { saved } = await openForm()
-    type("Name", "Organ lesson")
+    await type("Name", "Organ lesson")
     refuse("The calendar is down.", ({ method }) => method === "PATCH")
     await press("Save changes")
     expect((await screen.findByRole("alert")).textContent).toBe("The calendar is down.")

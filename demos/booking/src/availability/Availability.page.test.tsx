@@ -36,14 +36,14 @@ const save = async () => {
 describe("someone’s hours", () => {
   it("close a weekday, and people can’t book it any more", async () => {
     const { freeDays } = await openHours()
-    click(screen.getByRole("switch", { name: "Wednesday is available" }))
+    await click(screen.getByRole("switch", { name: "Wednesday is available" }))
     await save()
     expect(await freeDays()).toEqual(["2027-01-11", "2027-01-12", "2027-01-14", "2027-01-15"])
   })
 
   it("open a day with the usual hours, and change when it starts and ends", async () => {
     const { hoursOf } = await openHours()
-    click(screen.getByRole("switch", { name: "Saturday is available" }))
+    await click(screen.getByRole("switch", { name: "Saturday is available" }))
     await pick("Saturday, from", "10:00 AM")
     await pick("Saturday, to", "2:30 PM")
     await save()
@@ -74,7 +74,7 @@ describe("someone’s hours", () => {
 
   it("don’t take another part once a day is full", async () => {
     const { hoursOf } = await openHours()
-    click(screen.getByRole("switch", { name: "Sunday is available" }))
+    await click(screen.getByRole("switch", { name: "Sunday is available" }))
     await pick("Sunday, from", "12:00 AM")
     await pick("Sunday, to", "Midnight")
     await press("Add hours on Sunday")
@@ -84,10 +84,10 @@ describe("someone’s hours", () => {
 
   it("move to another time zone", async () => {
     const { hoursOf } = await openHours()
-    click(screen.getByLabelText("Time zone"))
+    await click(screen.getByLabelText("Time zone"))
     const search = await screen.findByLabelText("Search time zones")
-    type("Search time zones", "lisbon")
-    click(await screen.findByRole("option", { name: "Europe/Lisbon" }))
+    await type("Search time zones", "lisbon")
+    await click(await screen.findByRole("option", { name: "Europe/Lisbon" }))
     await waitFor(() => expect(search.isConnected).toBe(false))
     await save()
     expect((await hoursOf("ada"))?.timeZone).toBe("Europe/Lisbon")
@@ -95,7 +95,7 @@ describe("someone’s hours", () => {
 
   it("say why they weren’t saved", async () => {
     const { freeDays } = await openHours()
-    click(screen.getByRole("switch", { name: "Wednesday is available" }))
+    await click(screen.getByRole("switch", { name: "Wednesday is available" }))
     refuse("The calendar is down.", ({ method }) => method === "PATCH")
     await press("Save changes")
     expect((await screen.findByRole("alert")).textContent).toBe("The calendar is down.")
@@ -115,10 +115,10 @@ describe("time off and changes", () => {
     const dialog = await screen.findByRole("dialog", { name: "Add time off or a change" })
     expect(within(dialog).getByRole("button", { name: "Pick a date first" })).toHaveProperty("disabled", true)
     for (const day of days) {
-      click(within(dialog).getByRole("button", { name: day }))
+      await click(within(dialog).getByRole("button", { name: day }))
     }
     await fill?.()
-    click(within(dialog).getByRole("button", { name: "Add" }))
+    await click(within(dialog).getByRole("button", { name: "Add" }))
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
   }
 
@@ -133,10 +133,10 @@ describe("time off and changes", () => {
   it("give some days other hours, with a note", async () => {
     const { hoursOf } = await openHours()
     await add([/January 12/, /January 14/], async () => {
-      click(screen.getByRole("switch", { name: "Off all day" }))
+      await click(screen.getByRole("switch", { name: "Off all day" }))
       await pick("Hours, from", "10:00 AM")
       await press("Add hours")
-      type("Note", " half-term ")
+      await type("Note", " half-term ")
     })
     expect(changes()).toEqual([["Jan 12 to 14", "10:00 AM to 12:30 PM and 1:30 to 4:30 PM only, half-term"]])
     await save()
@@ -158,7 +158,7 @@ describe("time off and changes", () => {
     await add([/January 20/])
     await add([/January 14/])
     await add([/January 20/], async () => {
-      type("Note", "concert")
+      await type("Note", "concert")
     })
     expect(changes()).toEqual([
       ["Thu, Jan 14", "Off"],
@@ -192,7 +192,7 @@ describe("time off and changes", () => {
   it("aren’t added when someone changes their mind", async () => {
     await openHours()
     await press("Add")
-    click(await screen.findByRole("button", { name: /January 14/ }))
+    await click(await screen.findByRole("button", { name: /January 14/ }))
     await press("Cancel")
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
     expect(screen.getByText("Nothing coming up.")).toBeTruthy()
@@ -204,7 +204,7 @@ describe("whose hours they are", () => {
     const { hoursOf } = await openHours()
     await pick("Whose hours", "Omar Haddad")
     expect(await screen.findByText("People can only book Omar Haddad in these hours")).toBeTruthy()
-    click(screen.getByRole("switch", { name: "Friday is available" }))
+    await click(screen.getByRole("switch", { name: "Friday is available" }))
     await save()
     expect((await hoursOf("omar"))?.hours.FR ?? []).toEqual([])
     expect((await hoursOf("ada"))?.hours.FR).toHaveLength(2)

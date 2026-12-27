@@ -8,8 +8,8 @@ stopTheClock()
 
 async function fillIn(name: string, email: string) {
   await screen.findByLabelText("Name")
-  type("Name", name)
-  type("Email", email)
+  await type("Name", name)
+  await type("Email", email)
 }
 
 describe("booking for someone else", () => {
@@ -87,7 +87,7 @@ describe("booking for someone else", () => {
     await openPage(await openStudio(), "/bookings", "ada")
     await press("New booking")
     expect(await screen.findByText("Make an event type first, so there’s something to book.")).toBeTruthy()
-    click(screen.getByRole("button", { name: "Close" }))
+    await click(screen.getByRole("button", { name: "Close" }))
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
   })
 })

@@ -1,6 +1,7 @@
 // Opens the app's pages at their addresses, as someone in the studio, and does what they'd do there.
 import { RouterProvider } from "@tanstack/react-router"
-import { cleanup, configure, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import { cleanup, configure, render, screen, waitFor, within } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
 import { afterEach, expect } from "vite-plus/test"
 import { getRouter } from "../src/router"
 import { forgetLastPage } from "./forgetLastPage"
@@ -30,13 +31,10 @@ export async function openPage(
   return router
 }
 
-export const click = (element: HTMLElement) => {
-  fireEvent.pointerDown(element)
-  fireEvent.mouseDown(element)
-  fireEvent.pointerUp(element)
-  fireEvent.mouseUp(element)
-  fireEvent.click(element)
-}
+/** Someone's mouse and keyboard. They can pick any file, since a browser's window for that lets them. */
+export const user = userEvent.setup({ delay: null, applyAccept: false })
+
+export const click = async (element: HTMLElement) => user.click(element)
 
 /** Presses the button with this name, once it's there. */
 export const press = async (name: string | RegExp) => click(await screen.findByRole("button", { name }))
@@ -57,18 +55,24 @@ export const pickFrom = async (menu: string | RegExp, item: string | RegExp) => 
     }
     return first
   })
-  click(found)
+  await click(found)
 }
 
 /** Picks something from the list with this label. */
 export const pick = async (label: string | RegExp, option: string | RegExp) => {
-  click(await screen.findByRole("combobox", { name: label }))
-  click(await screen.findByRole("option", { name: option }))
+  await click(await screen.findByRole("combobox", { name: label }))
+  await click(await screen.findByRole("option", { name: option }))
 }
 
-/** Fills in the field with this label. */
-export const type = (label: string | RegExp, value: string) =>
-  fireEvent.change(screen.getByLabelText(label), { target: { value } })
+/** Fills in the field with this label, in place of what it had. */
+export const type = async (label: string | RegExp, value: string) => {
+  const field = screen.getByLabelText(label)
+  await user.clear(field)
+  if (value) {
+    // These two start the name of a key, unless they're there twice.
+    await user.type(field, value.replaceAll(/[{[]/g, "$&$&"))
+  }
+}
 
 /** The words in something, without what's only there to look at, such as someone's initials. */
 export function wordsIn(element: Element): string {

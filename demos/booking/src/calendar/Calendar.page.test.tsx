@@ -69,7 +69,7 @@ describe("the calendar", () => {
   it("opens a class on the date that was picked", async () => {
     const { studio, seriesId, dateId } = await withWeek()
     const router = await openPage(studio, "/", "ada")
-    click(await screen.findByRole("link", { name: /Beginner guitar/ }))
+    await click(await screen.findByRole("link", { name: /Beginner guitar/ }))
     await waitFor(() => expect(router.state.location.pathname).toBe(`/classes/${seriesId}`))
     expect(router.state.location.search).toEqual({ date: dateId })
     expect(await screen.findByRole("heading", { name: "Tuesday, January 5" })).toBeTruthy()
