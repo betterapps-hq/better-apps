@@ -32,10 +32,7 @@ export function timesAround({ location }: PlacedRoom, uses: readonly CalendarEve
           end: Math.max(...ranges.map(([, closes]) => hourAt(closes)))
         }
       : null,
-    taken: placeEvents(
-      uses.filter(({ startTime }) => isoDate(inZone(startTime, timeZone)) === day),
-      timeZone
-    ),
+    taken: placeEvents(uses, day, timeZone),
     own: { start, end: Math.min(24, start + hours) }
   }
 }

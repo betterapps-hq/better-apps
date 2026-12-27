@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test"
 import { stopTheClock } from "../../test/stopTheClock"
-import { openStudio, signUp } from "../../test/studio"
+import { guestCalled, openStudio, signUp } from "../../test/studio"
 
 stopTheClock()
 
@@ -14,7 +14,7 @@ async function withClass() {
     directions: "",
     rooms: [{ name: "Studio", people: 12 }]
   })
-  const { seriesId, dates } = await studio.addClass({ resourceIds: [annex.roomIds[0]!], isLocationPublic: true })
+  const { seriesId, dates } = await studio.addClass({ resourceIds: [annex.roomIds[0]!], capacity: 9 })
   await signUp(studio, dates[0]!, "Robin Vale", "Kofi Mensah")
   const emails = await studio.readEmails()
   return { studio, seriesId, dates, emails, hall: annex.roomIds[0]!, studioRoom: hollis.roomIds[0]! }
@@ -47,10 +47,32 @@ describe("emails about rooms", () => {
 
   it("tell them once when the whole class moves", async () => {
     const { studio, seriesId, studioRoom } = await withClass()
+    await studio.scheduling.book({ seriesId, ...guestCalled("Lena Fischer") }, studio.as(null))
+    await studio.readEmails()
     await studio.scheduling.updateSeries({ seriesId, resourceIds: [studioRoom] }, studio.as("grace"))
-    expect((await studio.readEmails()).map(({ to, lines }) => [to, lines[0]]).toSorted()).toEqual([
-      ["kofi@example.com", "From now on, Beginner guitar is in the Studio at Hollis Street. The times stay the same."],
-      ["robin@example.com", "From now on, Beginner guitar is in the Studio at Hollis Street. The times stay the same."]
+    // Lena is on every date, and the others on one.
+    const one = "On Tuesday, January 12, Beginner guitar is in the Studio at Hollis Street. Same time, 6:00 PM."
+    expect((await studio.readEmails()).map(({ to, lines }) => [to, ...lines]).toSorted()).toEqual([
+      ["kofi@example.com", one],
+      ["lena@example.com", "From now on, Beginner guitar is in the Studio at Hollis Street. The times stay the same."],
+      ["robin@example.com", one]
+    ])
+  })
+
+  it("leave out a date that keeps its own room", async () => {
+    const { studio, seriesId, dates, studioRoom } = await withClass()
+    await studio.scheduling.book({ seriesId, ...guestCalled("Lena Fischer") }, studio.as(null))
+    await signUp(studio, dates[1]!, "Amara Diallo")
+    const { roomIds: barn } = await studio.addLocation({ name: "The Yard", rooms: [{ name: "Barn", people: 9 }] })
+    await studio.scheduling.updateEvent({ eventId: dates[1]!, resourceIds: barn }, studio.as("grace"))
+    await studio.readEmails()
+    // The name changes on every date, and the room only where it was the Hall. So this has everyone in it.
+    const settings = { title: "Guitar for beginners", resourceIds: [studioRoom] }
+    await studio.scheduling.updateSeries({ seriesId, ...settings }, studio.as("grace"))
+    const emails = await studio.readEmails()
+    expect(emails.map(({ to }) => to).toSorted()).toEqual(["kofi@example.com", "lena@example.com", "robin@example.com"])
+    expect(emails.find(({ to }) => to === "lena@example.com")?.lines).toEqual([
+      "On Tue, Jan 12, Tue, Jan 26 and Tue, Feb 2, Guitar for beginners is in the Studio at Hollis Street. The times stay the same."
     ])
   })
 
@@ -63,7 +85,7 @@ describe("emails about rooms", () => {
     const emails = (await studio.readEmails()).filter(({ to }) => to === "robin@example.com")
     const subject = "New place: Beginner guitar"
     expect(emails.map((email) => [email.subject, ...email.lines])).toEqual([
-      [subject, "From now on, Beginner guitar is somewhere new. The times stay the same.", address],
+      [subject, "On Tuesday, January 12, Beginner guitar is somewhere new. Same time, 6:00 PM.", address],
       [subject, "On Tuesday, January 12, Beginner guitar is somewhere new. Same time, 6:00 PM.", link]
     ])
   })

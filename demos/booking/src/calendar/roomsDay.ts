@@ -1,6 +1,5 @@
 // Lays out a day of the rooms, building by building, on hours that they all share.
 import type { TimeRange } from "../availability/moreHours"
-import { inZone, isoDate } from "../lib/dates"
 import type { CalendarEvent } from "../lib/scheduling"
 import { changeOn, hoursOn } from "../locations/openingHours"
 import type { Location, Room } from "../server/locations"
@@ -38,7 +37,6 @@ export function layOutRooms(locations: readonly Location[], events: readonly Cal
   const days = locations.map((location) => {
     const { schedule } = location
     const { timeZone } = schedule
-    const ofDay = events.filter(({ startTime }) => isoDate(inZone(startTime, timeZone)) === date)
     return {
       location,
       open: hoursOn(schedule, date).toSorted(),
@@ -46,7 +44,8 @@ export function layOutRooms(locations: readonly Location[], events: readonly Cal
       rooms: location.rooms.map((room) => ({
         room,
         placed: placeEvents(
-          ofDay.filter(({ resourceIds }) => resourceIds.includes(room.id)),
+          events.filter(({ resourceIds }) => resourceIds.includes(room.id)),
+          date,
           timeZone
         )
       }))

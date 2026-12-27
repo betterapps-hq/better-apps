@@ -37,6 +37,13 @@ describe("a building’s rooms today", () => {
     expect(words("2027-01-14T08:00")[0]).toEqual([false, "Opens at 9 AM", "Nothing today"])
   })
 
+  it("say so while something from the evening before goes on", () => {
+    const late = [eventIn("Studio", "Late session", "2027-01-12T23:30", "2027-01-13T01:30")]
+    expect(words("2027-01-12T23:45", hollis, late)[0]).toEqual([false, "Late session until 1:30 AM", "Free after that"])
+    expect(words("2027-01-13T00:30", hollis, late)[0]).toEqual([false, "Late session until 1:30 AM", "Free after that"])
+    expect(words("2027-01-13T10:00", hollis, late)[0]).toEqual([true, "Free until 7 PM", "Nothing more today"])
+  })
+
   it("have bars from its first hour to its last, and longer where something is outside them", () => {
     const { first, last, time, rooms } = placeDay(hollis, events, new Date("2027-01-12T14:45:00Z"))
     expect([first, last, time]).toEqual([9, 21, 14.75])

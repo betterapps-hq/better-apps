@@ -1,5 +1,4 @@
-import { groupByDay } from "@better-apps/scheduling/client"
-import { format, parseISO } from "date-fns"
+import { addDays, format } from "date-fns"
 import { LoadError } from "../components/LoadError"
 import { inZone, isoDate, midnightOf } from "../lib/dates"
 import { useEvents } from "../lib/scheduling"
@@ -27,9 +26,9 @@ export function CalendarWeek({ monday, now, timeZone, hostId }: CalendarWeekProp
     })
   )
   const { events, state } = week
-  const days = groupByDay(events, { from, to, timeZone }).map(({ date, slots }) => ({
-    day: parseISO(date),
-    placed: placeEvents(slots, timeZone)
+  const days = Array.from({ length: 7 }, (_, index) => addDays(monday, index)).map((day) => ({
+    day,
+    placed: placeEvents(events, isoDate(day), timeZone)
   }))
   const all = days.flatMap(({ placed }) => placed)
   // 9 AM to 8 PM, or more when something is earlier or later.

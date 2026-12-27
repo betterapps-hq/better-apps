@@ -28,9 +28,16 @@ const newPlace = (room: NamedRoom | null) => (room ? `in ${describeRoom(room)}` 
 export const describePlaceChange = ({ title, startTime, timeZone, room }: PlaceChange) =>
   `On ${formatLongDate(startTime, timeZone)}, ${title} is ${newPlace(room)}. Same time, ${formatTime(startTime, timeZone)}.`
 
-/** The same when every date that's left gets it. */
-export const describePlaceChangeForAll = ({ title, room }: Pick<PlaceChange, "title" | "room">) =>
-  `From now on, ${title} is ${newPlace(room)}. The times stay the same.`
+interface PlaceChanges extends Omit<PlaceChange, "startTime"> {
+  /** When they are, or `null` for every date that's left. */
+  dates: readonly (string | Date)[] | null
+}
+
+/** The same when several dates get it. */
+export function describePlaceChanges({ title, timeZone, room, dates }: PlaceChanges): string {
+  const days = dates && joinNames(dates.map((startTime) => formatShortDate(startTime, timeZone)))
+  return `${days ? `On ${days}` : "From now on"}, ${title} is ${newPlace(room)}. The times stay the same.`
+}
 
 interface PlacedDate {
   startTime: string

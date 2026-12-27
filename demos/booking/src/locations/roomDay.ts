@@ -1,3 +1,4 @@
+import { format } from "date-fns"
 // What a building's rooms have today, for its page and the list of locations.
 import { placeEvents, type PlacedEvent } from "../calendar/weekLayout"
 import { inZone, isoDate } from "../lib/dates"
@@ -19,13 +20,19 @@ const formatHour = (hour: number) => formatShortClock(timeAt(Math.round(hour * 6
 
 const hourAt = (time: string) => minutesOf(time) / 60
 
-function describe(uses: readonly PlacedEvent[], open: ReturnType<typeof hoursOn>, time: number): Omit<RoomDay, "uses"> {
+function describe(
+  uses: readonly PlacedEvent[],
+  open: ReturnType<typeof hoursOn>,
+  time: number,
+  timeZone: string
+): Omit<RoomDay, "uses"> {
   const ahead = uses.filter(({ start }) => start > time)
   const more = ahead.length ? `${ahead.length} more today` : null
   const current = uses.find(({ start, end }) => start <= time && time < end)
   if (current) {
-    const { event, end } = current
-    return { isFree: false, now: `${event.title} until ${formatHour(end)}`, next: more ?? "Free after that" }
+    const { title, endTime } = current.event
+    const end = formatShortClock(format(inZone(endTime, timeZone), "HH:mm"))
+    return { isFree: false, now: `${title} until ${end}`, next: more ?? "Free after that" }
   }
   const hours = open.find(([, to]) => hourAt(to) > time)
   if (!hours) {
@@ -66,13 +73,13 @@ export function placeDay(
   const today = isoDate(local)
   const time = local.getHours() + local.getMinutes() / 60
   const open = hoursOn(schedule, today)
-  const ofToday = events.filter(({ startTime }) => isoDate(inZone(startTime, timeZone)) === today)
   const days = rooms.map(({ id }) => {
     const uses = placeEvents(
-      ofToday.filter(({ resourceIds }) => resourceIds.includes(id)),
+      events.filter(({ resourceIds }) => resourceIds.includes(id)),
+      today,
       timeZone
     )
-    return { uses, ...describe(uses, open, time) }
+    return { uses, ...describe(uses, open, time, timeZone) }
   })
   const all = days.flatMap(({ uses }) => uses)
   const starts = [...open.map(([from]) => hourAt(from)), ...all.map(({ start }) => start)]
