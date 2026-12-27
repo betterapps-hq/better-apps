@@ -1,9 +1,8 @@
-import { Toaster, TooltipProvider } from "@buildkitgg/shadcn"
-import { ModalRenderer } from "@buildkitgg/shadcn-modals-manager"
 import { getThemeInitScript } from "@buildkitgg/shadcn-theme"
 import { createRootRoute, HeadContent, Scripts } from "@tanstack/react-router"
 import { useEffect, type ReactNode } from "react"
-import { modals, theme, themeOptions } from "../ui"
+import { AppShell } from "../shell/AppShell"
+import { theme, themeOptions } from "../ui"
 import styles from "../styles.css?url"
 
 export const Route = createRootRoute({
@@ -41,11 +40,7 @@ function RootDocument({ children }: RootDocumentProps) {
         <a className="skip-link" href="#main">
           Skip to content
         </a>
-        <TooltipProvider>
-          {children}
-          <ModalRenderer manager={modals} />
-          <Toaster />
-        </TooltipProvider>
+        <AppShell>{children}</AppShell>
         <Scripts />
       </body>
     </html>

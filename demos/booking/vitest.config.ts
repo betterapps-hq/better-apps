@@ -1,4 +1,5 @@
 import { defineConfig } from "vite-plus"
+import { standIns } from "./test/standIns/plugin"
 
 const tests = "src/**/*.test.{ts,tsx}"
 const pageTests = "src/**/*.page.test.tsx"
@@ -19,7 +20,7 @@ export default defineConfig({
       provider: "v8",
       // All of the app, so a page that no test opens counts too.
       include: ["src/**/*.{ts,tsx}"],
-      exclude: ["src/**/*.test.{ts,tsx}", "src/routeTree.gen.ts"],
+      exclude: ["src/**/*.{test,stories}.{ts,tsx}", "src/routeTree.gen.ts"],
       thresholds: { lines: 90, statements: 90, functions: 90, branches: 90 }
     },
     projects: [
@@ -29,6 +30,7 @@ export default defineConfig({
         extends: true,
         // The Buildkit packages find the app's own components the way they do in `vite.config.ts`.
         resolve: { dedupe: ["@buildkitgg/shadcn"] },
+        plugins: [standIns()],
         test: {
           name: "pages",
           include: [pageTests],

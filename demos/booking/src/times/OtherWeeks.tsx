@@ -14,7 +14,7 @@ interface OtherWeeksProps {
 /** Says which weeks of a weekly booking are taken, and books the others. */
 export function OtherWeeks({ taken, left, timeZone, onBook }: OtherWeeksProps) {
   return (
-    <div className="stack gap-3" role="alert">
+    <div className="stack gap-3">
       <FieldError>
         {joinNames(taken.map((date) => formatShortDate(date, timeZone)))} {taken.length === 1 ? "isn’t" : "aren’t"} free
         at this time.

@@ -1,4 +1,4 @@
-// The studio that the open page is on, and who's looking at it. The stand-ins in `pageSetup.ts` read it.
+// The studio that the open page is on, and who's looking at it. The modules in `standIns` read it.
 import type { openEmptyStudio, UserId } from "./studio"
 
 export interface Visit {
@@ -16,9 +16,15 @@ export interface Visit {
 }
 
 let visit: Visit | undefined
+const listeners: ((visit: Visit) => void)[] = []
+
+/** Hears of each page that's opened. */
+export const onVisit = (listener: (visit: Visit) => void) => void listeners.push(listener)
 
 export function startVisit(next: Pick<Visit, "studio" | "who"> & Partial<Visit>): void {
-  visit = { isDemo: false, accountCalls: [], wentTo: [], ...next }
+  const started: Visit = { isDemo: false, accountCalls: [], wentTo: [], ...next }
+  visit = started
+  listeners.forEach((listener) => listener(started))
 }
 
 export function currentVisit(): Visit {
