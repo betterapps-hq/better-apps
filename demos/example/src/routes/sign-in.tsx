@@ -13,7 +13,8 @@ import {
 import { createFileRoute, redirect } from "@tanstack/react-router"
 import { ChevronRightIcon } from "lucide-react"
 import { useState, type FormEvent } from "react"
-import { BrandMark, initials } from "../app-shell"
+import { initials } from "../app-shell"
+import { BrandMark } from "../brand-mark"
 import { demoPassword, demoUsers } from "../demo-users"
 import { SignInPicture } from "../sign-in-picture"
 
@@ -179,9 +180,7 @@ function SignIn() {
                       <span className="visually-hidden">Sign in as </span>
                       {person.name}
                     </strong>
-                    <span className="muted">
-                      {busy === person.email ? "Signing in" : `${person.role}, ${person.part}`}
-                    </span>
+                    <span className="muted">{busy === person.email ? "Signing in" : person.part}</span>
                   </span>
                   <ChevronRightIcon aria-hidden="true" />
                 </button>

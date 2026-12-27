@@ -26,7 +26,7 @@ describe("signing in", () => {
     await openPage("/sign-in", null)
     await press(/^Sign in as Ada Lovelace/)
 
-    expect(await screen.findByRole("button", { name: "Account: Ada Lovelace Workspace owner" })).toBeDefined()
+    expect(await screen.findByRole("button", { name: "Account: Ada Lovelace Owner" })).toBeDefined()
   })
 
   it("says why it didn't work, and can be tried again", async () => {
@@ -65,7 +65,7 @@ describe("signing in", () => {
     await press(/^Sign in as Grace Hopper/)
     requests.letGo()
 
-    expect(await screen.findByRole("button", { name: "Account: Ada Lovelace Workspace owner" })).toBeDefined()
+    expect(await screen.findByRole("button", { name: "Account: Ada Lovelace Owner" })).toBeDefined()
     expect(requests.count).toBe(1)
   })
 })

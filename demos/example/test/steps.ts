@@ -1,6 +1,7 @@
 // Fills the app with what people did before, each through the call that the page makes for it.
-import { approvalOf } from "../src/approval"
-import { call, Visitor, type Someone } from "./visitor"
+import { approvalOf, peopleAsked } from "../src/approval"
+import { getInvoice } from "../src/invoices.functions"
+import { as, call, Visitor, type Someone } from "./visitor"
 
 const runOf = (invoiceId: string) =>
   `/workflows/subjects/invoice/${invoiceId}/flows/invoice-approval/runs/latest` as const
@@ -11,7 +12,13 @@ export const approvalFor = async (who: Someone, invoiceId: string) => (await cal
 /** Who a request waits on, by name. */
 export async function waitingOn(invoiceId: string): Promise<string[]> {
   const { run } = await approvalFor("ada", invoiceId)
-  return run.step ? run.step.waitingOn.people.map(({ name }: { name: string }) => name) : []
+  if (!run.step?.waitingOn) {
+    return []
+  }
+  const { approvers } = (await as("ada", async () => getInvoice({ data: { id: invoiceId } })))!
+  return peopleAsked({ key: run.step.key, ...run.step.waitingOn }, approvers, run.starter.userId).map(
+    ({ name }) => name ?? "Someone"
+  )
 }
 
 /** Asks for approval of an invoice. */

@@ -12,7 +12,7 @@ import { onLeave } from "./leaving"
 Object.assign(root.options, { shellComponent: AppShell })
 
 export interface Visit {
-  /** Who's looking: someone in the workspace, someone with a link, or `null` for anyone else. */
+  /** Who's looking: someone in an organization, someone with a link, or `null` for anyone else. */
   who: Someone | (() => Promise<Someone>)
   /** Does what people did before, such as asking for an approval. */
   before?: (() => unknown) | undefined

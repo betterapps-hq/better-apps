@@ -28,23 +28,26 @@ import { useId, useState } from "react"
 import { formatTime, plural, shownAddress } from "./format"
 import { LinkActivity } from "./link-activity"
 import { modals } from "./ui"
+import { useTeamMember } from "./viewer"
 
 /** What a failed call says, for a toast. */
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : "Try again in a moment.")
 
-/** What a new link lets people do: see the invoice once they sign in, or at once, or comment on it too. */
+/** What a new link lets anyone who has it do: nothing by itself, see the invoice, or comment on it too. */
 type Access = "sign-in" | "view" | "comment"
 
 /**
- * The short links someone made to an invoice, in a dialog: make one, optionally for anyone who has it to see the invoice
- * or comment on it, copy it, turn it off or on, and delete it. Each shows how often it was opened, and the links'
- * activity shows where they were opened.
+ * The short links to an invoice, in a dialog. An owner sees all of them, and anyone else the ones they made: make one,
+ * optionally for anyone who has it to see the invoice or comment on it, copy it, turn it off or on, and delete it. Each
+ * shows how often it was opened, and the links' activity shows where they were opened.
  */
 export function ShareInvoice({ invoiceId, number }: { invoiceId: string; number: string }) {
   const subject = { subjectType: "invoice", subjectId: invoiceId } as const
   const { links, state, error, cursor, loadMore, client } = useLinks(subject)
   const [access, setAccess] = useState<Access>("sign-in")
   const [busy, setBusy] = useState(false)
+  const member = useTeamMember()
+
   async function create() {
     setBusy(true)
     try {
@@ -80,7 +83,7 @@ export function ShareInvoice({ invoiceId, number }: { invoiceId: string; number:
           <div className="share-access">
             <AccessSwitch
               label="Anyone with the link can view"
-              description="Otherwise, people sign in to see the invoice."
+              description="Otherwise, only people in your organization can."
               checked={access !== "sign-in"}
               onChange={(checked) => setAccess(checked ? "view" : "sign-in")}
             />
@@ -95,10 +98,12 @@ export function ShareInvoice({ invoiceId, number }: { invoiceId: string; number:
             Create link
           </Button>
         </div>
-        <section aria-label="Your links to this invoice">
+        <section aria-label="Links to this invoice">
           {state === "error" && <p className="form-error">Links couldn’t load. {error?.message}</p>}
           {state === "ready" && links.length === 0 && (
-            <p className="muted">You haven’t made a link to this invoice yet.</p>
+            <p className="muted">
+              {member?.isOwner ? "No links to this invoice yet." : "You haven’t made a link to this invoice yet."}
+            </p>
           )}
           <ItemGroup className="share-links">
             {links.map((link) => (
@@ -147,9 +152,8 @@ function AccessSwitch({ label, description, checked, onChange }: AccessSwitchPro
 }
 
 /**
- * What a link is called: its address, or its code while it has none. Short links leave an organization's link on its
- * domain without an address while no domain of the organization is ready, which this app, with no organizations, never
- * makes.
+ * What a link is called: its address, or its code while it has none. A link that was made for an organization's own domain
+ * has none while no domain of the organization is ready.
  */
 function nameOf(link: ShortLink) {
   return link.shortUrl === null ? `Link ${link.code}` : shownAddress(link.shortUrl)
@@ -167,9 +171,9 @@ async function copy(address: string) {
 
 /** Who a link lets in, or that it's off or has no domain to open on, and how often it was opened. */
 function describe(link: ShortLink) {
-  let access = "People sign in to view"
+  let access = "Only your organization can view"
   if (link.shortUrl === null) {
-    access = "Doesn’t open until the workspace domain is ready"
+    access = "Doesn’t open until your organization has a domain that’s ready"
   } else if (!link.enabled) {
     access = "Off, so it doesn’t open"
   } else if (link.grantsView && !link.signIn) {

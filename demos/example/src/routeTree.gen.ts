@@ -14,6 +14,7 @@ import { Route as NotesRouteImport } from "./routes/notes"
 import { Route as SignInRouteImport } from "./routes/sign-in"
 import { Route as InvoicesIndexRouteImport } from "./routes/invoices/index"
 import { Route as InvoicesInvoiceIdRouteImport } from "./routes/invoices/$invoiceId"
+import { Route as OrganizationsNewRouteImport } from "./routes/organizations/new"
 import { Route as SSplatRouteImport } from "./routes/s/$"
 import { Route as SettingsDomainsRouteImport } from "./routes/settings/domains"
 import { Route as ApiAppsSplatRouteImport } from "./routes/api/apps/$"
@@ -44,6 +45,11 @@ const InvoicesInvoiceIdRoute = InvoicesInvoiceIdRouteImport.update({
   path: "/invoices/$invoiceId",
   getParentRoute: () => rootRouteImport,
 } as any)
+const OrganizationsNewRoute = OrganizationsNewRouteImport.update({
+  id: "/organizations/new",
+  path: "/organizations/new",
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SSplatRoute = SSplatRouteImport.update({
   id: "/s/$",
   path: "/s/$",
@@ -70,6 +76,7 @@ export interface FileRoutesByFullPath {
   "/notes": typeof NotesRoute
   "/sign-in": typeof SignInRoute
   "/invoices/$invoiceId": typeof InvoicesInvoiceIdRoute
+  "/organizations/new": typeof OrganizationsNewRoute
   "/s/$": typeof SSplatRoute
   "/settings/domains": typeof SettingsDomainsRoute
   "/invoices/": typeof InvoicesIndexRoute
@@ -81,6 +88,7 @@ export interface FileRoutesByTo {
   "/notes": typeof NotesRoute
   "/sign-in": typeof SignInRoute
   "/invoices/$invoiceId": typeof InvoicesInvoiceIdRoute
+  "/organizations/new": typeof OrganizationsNewRoute
   "/s/$": typeof SSplatRoute
   "/settings/domains": typeof SettingsDomainsRoute
   "/invoices": typeof InvoicesIndexRoute
@@ -93,6 +101,7 @@ export interface FileRoutesById {
   "/notes": typeof NotesRoute
   "/sign-in": typeof SignInRoute
   "/invoices/$invoiceId": typeof InvoicesInvoiceIdRoute
+  "/organizations/new": typeof OrganizationsNewRoute
   "/s/$": typeof SSplatRoute
   "/settings/domains": typeof SettingsDomainsRoute
   "/invoices/": typeof InvoicesIndexRoute
@@ -106,6 +115,7 @@ export interface FileRouteTypes {
     | "/notes"
     | "/sign-in"
     | "/invoices/$invoiceId"
+    | "/organizations/new"
     | "/s/$"
     | "/settings/domains"
     | "/invoices/"
@@ -117,6 +127,7 @@ export interface FileRouteTypes {
     | "/notes"
     | "/sign-in"
     | "/invoices/$invoiceId"
+    | "/organizations/new"
     | "/s/$"
     | "/settings/domains"
     | "/invoices"
@@ -128,6 +139,7 @@ export interface FileRouteTypes {
     | "/notes"
     | "/sign-in"
     | "/invoices/$invoiceId"
+    | "/organizations/new"
     | "/s/$"
     | "/settings/domains"
     | "/invoices/"
@@ -140,6 +152,7 @@ export interface RootRouteChildren {
   NotesRoute: typeof NotesRoute
   SignInRoute: typeof SignInRoute
   InvoicesInvoiceIdRoute: typeof InvoicesInvoiceIdRoute
+  OrganizationsNewRoute: typeof OrganizationsNewRoute
   SSplatRoute: typeof SSplatRoute
   SettingsDomainsRoute: typeof SettingsDomainsRoute
   InvoicesIndexRoute: typeof InvoicesIndexRoute
@@ -184,6 +197,13 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof InvoicesInvoiceIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    "/organizations/new": {
+      id: "/organizations/new"
+      path: "/organizations/new"
+      fullPath: "/organizations/new"
+      preLoaderRoute: typeof OrganizationsNewRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     "/s/$": {
       id: "/s/$"
       path: "/s/$"
@@ -220,6 +240,7 @@ const rootRouteChildren: RootRouteChildren = {
   NotesRoute: NotesRoute,
   SignInRoute: SignInRoute,
   InvoicesInvoiceIdRoute: InvoicesInvoiceIdRoute,
+  OrganizationsNewRoute: OrganizationsNewRoute,
   SSplatRoute: SSplatRoute,
   SettingsDomainsRoute: SettingsDomainsRoute,
   InvoicesIndexRoute: InvoicesIndexRoute,

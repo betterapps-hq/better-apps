@@ -11,7 +11,7 @@ const noLinks = "You haven’t made a link to this invoice yet."
 /** Has Alan make a link to the invoice, and gives back its address. */
 const shareInvoice = async (access: Parameters<typeof share>[1]) => (await share("inv-1013", access, "alan")).address
 
-const links = async () => within(await screen.findByRole("region", { name: "Your links to this invoice" }))
+const links = async () => within(await screen.findByRole("region", { name: "Links to this invoice" }))
 
 /** What each link in the dialog says, without its address. */
 const described = async () =>
@@ -37,7 +37,7 @@ describe("making a link", () => {
     await click(form.getByRole("button", { name: "Create link" }))
 
     expect(await screen.findByText("Link copied")).toBeDefined()
-    expect(await described()).toEqual(["People sign in to view. Not opened yet."])
+    expect(await described()).toEqual(["Only your organization can view. Not opened yet."])
     const address = await navigator.clipboard.readText()
     expect((await links()).getByText(shown(address))).toBeDefined()
     expect((await openLink(address)).headers.get("location")).toContain("/invoices/inv-1013")
@@ -109,9 +109,15 @@ describe("making a link", () => {
 })
 
 describe("a link", () => {
-  it("is listed for whoever made it", async () => {
+  it("is listed for whoever made it, and for the owner", async () => {
+    await openPage("/invoices/inv-1013", "ada")
+    await press("Share")
+    expect(await screen.findByText("No links to this invoice yet.")).toBeDefined()
     const address = await shareInvoice("view")
     await openPage("/invoices/inv-1013", "ada")
+    await press("Share")
+    expect(await (await links()).findByText(shown(address))).toBeDefined()
+    await openPage("/invoices/inv-1013", "grace")
     await press("Share")
     expect(await screen.findByText(noLinks)).toBeDefined()
 

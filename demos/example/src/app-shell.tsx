@@ -43,12 +43,15 @@ import {
   MonitorIcon,
   MoonIcon,
   NotebookPenIcon,
-  ReceiptTextIcon,
   SunIcon
 } from "lucide-react"
 import { useEffect, type ReactNode } from "react"
 import type { App } from "./app-types"
+import { BrandMark } from "./brand-mark"
+import { OrganizationMenu } from "./organization-menu"
+import type { OrganizationSummary } from "./organizations.server"
 import { alerts, modals, theme } from "./ui"
+import { useOrganizationCheck } from "./use-organization-check"
 import { useViewer } from "./viewer"
 import type { Viewer } from "./viewer.functions"
 
@@ -92,14 +95,30 @@ function Frame({ children }: { children: ReactNode }) {
       </main>
     )
   }
-  return viewer ? <WorkspaceFrame viewer={viewer}>{children}</WorkspaceFrame> : <VisitorFrame>{children}</VisitorFrame>
+  return viewer?.organization ? (
+    <OrganizationFrame viewer={viewer} organization={viewer.organization}>
+      {children}
+    </OrganizationFrame>
+  ) : (
+    <VisitorFrame isSignedIn={viewer !== null}>{children}</VisitorFrame>
+  )
 }
 
-/** The app's frame: a sidebar with the app's sections and the signed-in person, and a header over each page. */
-function WorkspaceFrame({ viewer, children }: { viewer: Viewer; children: ReactNode }) {
+interface OrganizationFrameProps {
+  viewer: Viewer
+  organization: OrganizationSummary
+  children: ReactNode
+}
+
+/**
+ * The app's frame: a sidebar with the organization, the app's sections and the signed-in person, and a header over each
+ * page.
+ */
+function OrganizationFrame({ viewer, organization, children }: OrganizationFrameProps) {
+  useOrganizationCheck(organization.id)
   return (
     <SidebarProvider>
-      <AppSidebar viewer={viewer} />
+      <AppSidebar viewer={viewer} organization={organization} />
       <SidebarInset id="main" tabIndex={-1}>
         <header className="app-header">
           <SidebarTrigger />
@@ -114,36 +133,34 @@ function WorkspaceFrame({ viewer, children }: { viewer: Viewer; children: ReactN
   )
 }
 
-/** The frame for someone signed out, who only gets to what was shared with them. */
-function VisitorFrame({ children }: { children: ReactNode }) {
+/** The frame for someone who isn't in an organization, who only gets to what was shared with them until they are. */
+function VisitorFrame({ isSignedIn, children }: { isSignedIn: boolean; children: ReactNode }) {
   const { href } = useLocation()
   return (
     <div className="visitor">
       <header className="app-header">
         <BrandMark />
         <strong>Better Invoices</strong>
-        <Button
-          render={<Link to="/sign-in" search={{ redirect: href }} />}
-          nativeButton={false}
-          variant="outline"
-          size="sm"
-        >
-          Sign in
-        </Button>
+        {isSignedIn ? (
+          <Button variant="outline" size="sm" onClick={() => void signOut(href)}>
+            Sign out
+          </Button>
+        ) : (
+          <Button
+            render={<Link to="/sign-in" search={{ redirect: href }} />}
+            nativeButton={false}
+            variant="outline"
+            size="sm"
+          >
+            Sign in
+          </Button>
+        )}
       </header>
       <main id="main" tabIndex={-1} className="page">
         <AlertRegion manager={alerts} label="Messages" />
         {children}
       </main>
     </div>
-  )
-}
-
-export function BrandMark() {
-  return (
-    <span className="brand-mark" aria-hidden="true">
-      <ReceiptTextIcon size={16} />
-    </span>
   )
 }
 
@@ -157,22 +174,12 @@ function WaitingCount() {
   ) : null
 }
 
-function AppSidebar({ viewer }: { viewer: Viewer }) {
+function AppSidebar({ viewer, organization }: Omit<OrganizationFrameProps, "children">) {
   const { pathname } = useLocation()
   return (
     <Sidebar collapsible="icon">
       <SidebarHeader>
-        <SidebarMenu>
-          <SidebarMenuItem>
-            <SidebarMenuButton size="lg" render={<Link to="/invoices" />} tooltip="Invoices">
-              <BrandMark />
-              <span className="brand-text">
-                <strong>Better Invoices</strong>
-                <span>Better Apps example</span>
-              </span>
-            </SidebarMenuButton>
-          </SidebarMenuItem>
-        </SidebarMenu>
+        <OrganizationMenu organization={organization} organizations={viewer.organizations} />
       </SidebarHeader>
       <SidebarContent>
         <SidebarGroup>
@@ -194,7 +201,7 @@ function AppSidebar({ viewer }: { viewer: Viewer }) {
           </SidebarGroupContent>
         </SidebarGroup>
         <SidebarGroup>
-          <SidebarGroupLabel>Workspace</SidebarGroupLabel>
+          <SidebarGroupLabel>Organization</SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu>
               <SidebarMenuItem>
@@ -242,25 +249,26 @@ const themeChoices: { value: Theme; label: string; icon: ReactNode }[] = [
   { value: "system", label: "System", icon: <MonitorIcon /> }
 ]
 
+/** Ends the session, then opens a page for someone signed out. */
+async function signOut(returnTo: string) {
+  const response = await fetch("/api/auth/sign-out", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: "{}"
+  }).catch(() => null)
+  if (!response?.ok) {
+    alerts.error({ id: "sign-out", title: "Sign-out failed", body: "Check your connection and try again." })
+    return
+  }
+  // A full load, so nothing loaded for the signed-in person stays in the browser's stores. It leads to the sign-in page,
+  // unless a link shares this one.
+  window.location.assign(returnTo)
+}
+
 /** The signed-in person, with their appearance and a way to sign out. */
 function AccountMenu({ viewer }: { viewer: Viewer }) {
   const { href } = useLocation()
   const { theme: preference, setTheme } = useTheme(theme)
-
-  async function signOut() {
-    const response = await fetch("/api/auth/sign-out", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: "{}"
-    }).catch(() => null)
-    if (!response?.ok) {
-      alerts.error({ id: "sign-out", title: "Sign-out failed", body: "Check your connection and try again." })
-      return
-    }
-    // A full load, so nothing loaded for the signed-in person stays in the browser's stores. It leads to the sign-in page,
-    // unless a link shares this one.
-    window.location.assign(href)
-  }
 
   return (
     <SidebarMenu>
@@ -275,9 +283,9 @@ function AccountMenu({ viewer }: { viewer: Viewer }) {
                 <span className="visually-hidden">Account: </span>
                 {viewer.name ?? "Signed in"}
               </strong>{" "}
-              <span>{viewer.isOwner ? "Workspace owner" : (viewer.role ?? "Member")}</span>
+              <span>{viewer.role}</span>
             </span>
-            <ChevronsUpDownIcon className="account-chevron" />
+            <ChevronsUpDownIcon className="menu-chevron" />
           </DropdownMenuTrigger>
           <DropdownMenuContent side="top" align="start">
             <DropdownMenuGroup>
@@ -292,7 +300,7 @@ function AccountMenu({ viewer }: { viewer: Viewer }) {
               </DropdownMenuRadioGroup>
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={() => void signOut()}>
+            <DropdownMenuItem onClick={() => void signOut(href)}>
               <LogOutIcon />
               Sign out
             </DropdownMenuItem>

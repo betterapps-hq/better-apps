@@ -76,7 +76,7 @@ export const MakesALinkToCommentOn: Story = {
     await userEvent.click(dialog.getByRole("button", { name: "Create link" }))
 
     expect(await dialog.findByText("Anyone with the link can view and comment. Not opened yet.")).toBeInTheDocument()
-    const links = within(dialog.getByRole("region", { name: "Your links to this invoice" }))
+    const links = within(dialog.getByRole("region", { name: "Links to this invoice" }))
     expect(links.getByText(/^btap\.app\//)).toBeInTheDocument()
   }
 }

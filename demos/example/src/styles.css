@@ -175,7 +175,7 @@ html {
   flex-shrink: 0;
 }
 
-.account-chevron {
+.menu-chevron {
   margin-inline-start: auto;
 }
 
@@ -184,7 +184,7 @@ html {
   justify-content: center;
 }
 
-[data-collapsible="icon"] .account-chevron {
+[data-collapsible="icon"] .menu-chevron {
   display: none;
 }
 
@@ -202,8 +202,11 @@ html {
 }
 
 .brand-text strong {
+  overflow: hidden;
   font-weight: 600;
   font-size: 0.875rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .brand-text span {
@@ -2309,6 +2312,24 @@ button.reaction:not([aria-disabled="true"]):hover {
 
 .narrow {
   max-width: 40rem;
+}
+
+.other-organizations {
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 2rem;
+  padding-top: 1.5rem;
+  border-top: var(--rule);
+}
+
+.other-organizations h2 {
+  font-weight: 600;
+}
+
+.other-organizations ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
 }
 
 .notes {

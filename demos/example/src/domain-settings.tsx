@@ -1,4 +1,4 @@
-// The workspace's domains settings: add a subdomain or a custom domain, see the DNS records a custom domain needs and
+// An organization's domains settings: add a subdomain or a custom domain, see the DNS records a custom domain needs and
 // whether the last check found them, check again, choose the primary domain and remove domains.
 import type { Domain, DomainStatus } from "@better-apps/domains/client"
 import { useDomains } from "@better-apps/domains/react"
@@ -67,7 +67,7 @@ async function copy(text: string, what: string) {
   }
 }
 
-/** The page's content for a signed-in person: the form to add a domain for the owner, and the workspace's domains. */
+/** The page's content for a signed-in person: the form to add a domain for the owner, and the organization's domains. */
 export function DomainSettings() {
   const { domains, list, state, error, calls, reload } = useDomains()
   if (state === "loading") {
@@ -96,7 +96,7 @@ export function DomainSettings() {
       {list.canManage ? (
         <AddDomain subdomainZone={list.subdomainZone} customDomains={list.customDomains} />
       ) : (
-        <p className="muted">Only the workspace owner can add or change domains.</p>
+        <p className="muted">Only your organization’s owner can add or change domains.</p>
       )}
       <Card>
         <CardHeader>
@@ -122,7 +122,9 @@ export function DomainSettings() {
                   <h3>No domains yet</h3>
                 </EmptyTitle>
                 <EmptyDescription>
-                  {list.canManage ? "Add a subdomain or a domain you own." : "The workspace owner hasn’t added any."}
+                  {list.canManage
+                    ? "Add a subdomain or a domain you own."
+                    : "Your organization’s owner hasn’t added any."}
                 </EmptyDescription>
               </EmptyHeader>
             </Empty>
@@ -148,7 +150,7 @@ interface AddDomainProps {
   customDomains: boolean
 }
 
-/** Adds a subdomain of the app's zone, or a domain the workspace owns. */
+/** Adds a subdomain of the app's zone, or a domain the organization owns. */
 function AddDomain({ subdomainZone, customDomains }: AddDomainProps) {
   const { add } = useDomains()
   const kinds: Kind[] = [

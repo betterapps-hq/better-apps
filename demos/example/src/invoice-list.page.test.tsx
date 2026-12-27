@@ -1,4 +1,4 @@
-// The list of invoices, as the people in the workspace open it.
+// The list of invoices, as the people in the organization open it.
 import { screen, waitFor, within } from "@testing-library/react"
 import { eq } from "drizzle-orm"
 import { describe, expect, it, vi } from "vite-plus/test"

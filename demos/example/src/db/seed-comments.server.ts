@@ -4,8 +4,8 @@ import type { app as App } from "../better-apps.server"
 import type { Block, RichText } from "../rich-text"
 import { commentThread } from "./better-apps-schema"
 import { db } from "./database.server"
-import { findDemoPeople, type Person } from "./demo-people.server"
-import { sampleDate } from "./seed"
+import { findDemoPeople, inStudio, type Person } from "./demo-people.server"
+import { sampleDate } from "./sample-date"
 
 interface SeedComment {
   by: Person
@@ -150,7 +150,7 @@ const threads: SeedThread[] = [
 ]
 
 /**
- * Adds a few conversations on the sample invoices on the first start, written through the features as the demo
+ * Adds a few conversations on the studio's invoices on the first start, written through the features as the demo
  * people would write them, so the invoices have comments, mentions and reactions to look at.
  */
 export async function seedComments(app: typeof App) {
@@ -159,7 +159,7 @@ export async function seedComments(app: typeof App) {
   if (existing?.threads || !people) {
     return
   }
-  const as = (person: Person) => ({ actor: { userId: people[person], orgId: null, roles: [] } })
+  const as = (person: Person) => ({ actor: inStudio(people, person) })
   const content = ({ text }: SeedComment) =>
     typeof text === "string"
       ? { body: text.replace(/@(ada|grace|alan)\b/g, (_, person: Person) => mentionToken(people[person])) }

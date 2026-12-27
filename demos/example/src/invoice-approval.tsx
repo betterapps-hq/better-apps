@@ -1,6 +1,7 @@
-import type { RunPerson } from "@better-apps/approval-workflows"
+import { createWorkflowsClient } from "@better-apps/approval-workflows/client"
 import { createWorkflowHooks } from "@better-apps/approval-workflows/react"
 import { useThreads } from "@better-apps/comments/react"
+import { useBetterApps } from "@better-apps/react"
 import {
   Button,
   Dialog,
@@ -21,12 +22,13 @@ import { useRouter } from "@tanstack/react-router"
 import { useId, useRef, useState, type FormEvent, type RefObject } from "react"
 import { activityOfRun, isStarterStep, type Activity } from "./activity"
 import type { App, CommentTypes } from "./app-types"
-import { approvalOf } from "./approval"
+import { approvalOf, ownStep, peopleAsked, type Approvers, type NamedPerson } from "./approval"
 import { reasonIdOf } from "./approval-reason"
 import type { ApprovalPlan } from "./approvals.functions"
 import { StatusLabel } from "./components"
 import type { Invoice } from "./db/schema"
 import { CommentQuote } from "./invoice-comments"
+import type { SummarizedInvoice } from "./invoice-summary"
 import { modals } from "./ui"
 import { useViewer } from "./viewer"
 
@@ -38,7 +40,7 @@ type Approval = ReturnType<typeof useInvoiceApproval>
 type Run = NonNullable<Approval["run"]>
 type Step = Run["steps"][number]
 type Response = Step["responses"][number]
-type Named = Pick<RunPerson, "name">
+type Named = Pick<NamedPerson, "name">
 
 /** Where an invoice's approval stands. */
 type Standing = "needed" | "review" | "changes" | "approved" | "rejected"
@@ -98,7 +100,7 @@ const lastAnswer = (run: Run, decision: Response["decision"]) =>
 /** Someone an invoice waits on: now, or after everyone before them. */
 export interface Approver {
   key: string
-  people: readonly Pick<RunPerson, "userId" | "name">[]
+  people: readonly NamedPerson[]
   /** What they're there for, such as the step's name. */
   detail: string
   isNow: boolean
@@ -119,9 +121,14 @@ function useSteps(invoiceId: string, plan: ApprovalPlan | null): PlannedSteps {
   return known ?? preview?.steps.filter((step) => !step.passedOver) ?? []
 }
 
+/** Who an open step still waits on. */
+const waitingOn = ({ key, waitingOn: asked }: Step, approvers: Approvers, starterId: string | null | undefined) =>
+  asked ? peopleAsked({ key, ...asked }, approvers, starterId) : []
+
 /** Who still has to approve a draft, in order. Nobody while it's rejected, until someone asks again. */
-export function useApprovers(invoice: Invoice, plan: ApprovalPlan | null): Approver[] {
+export function useApprovers(invoice: SummarizedInvoice, plan: ApprovalPlan | null): Approver[] {
   const { run } = useInvoiceApproval(approvalOf(invoice.id))
+  const signedIn = useViewer()
   const steps = useSteps(invoice.id, plan)
   const standing = run ? standingOf(run) : "needed"
   if (invoice.status !== "draft" || standing === "approved" || standing === "rejected") {
@@ -132,13 +139,15 @@ export function useApprovers(invoice: Invoice, plan: ApprovalPlan | null): Appro
     const people = run?.starter ? [run.starter] : []
     return [{ key: step.key, people, detail: "To make changes", isNow: true, tone: "standing-changes" }]
   }
+  // Whoever would ask is whoever's reading, until someone has.
+  const starterId = step ? run?.starter?.userId : signedIn?.id
   const ahead = steps.slice(step ? steps.findIndex(({ key }) => key === step.key) + 1 : 0)
   return [
     ...(step
       ? [
           {
             key: step.key,
-            people: step.waitingOn?.people ?? [],
+            people: waitingOn(step, invoice.approvers, starterId),
             detail: step.name,
             isNow: true,
             tone: "standing-review"
@@ -146,13 +155,28 @@ export function useApprovers(invoice: Invoice, plan: ApprovalPlan | null): Appro
         ]
       : []),
     ...ahead.map(
-      ({ key, name, people }) => ({ key, people, detail: name, isNow: false, tone: "standing-needed" }) as const
+      (planned) =>
+        ({
+          key: planned.key,
+          people: peopleAsked(planned, invoice.approvers, starterId),
+          detail: planned.name,
+          isNow: false,
+          tone: "standing-needed"
+        }) as const
     )
   ]
 }
 
+/** Where the approval stands, for a sentence about it. */
+interface Situation {
+  run: Run | null
+  viewerId: string | undefined
+  canRespond: boolean
+  approvers: Approvers
+}
+
 /** Where the approval stands in a sentence, from the viewer's side. */
-function headlineOf(run: Run | null, viewerId: string | undefined, canRespond: boolean) {
+function headlineOf({ run, viewerId, canRespond, approvers }: Situation) {
   switch (run?.state) {
     case "running": {
       if (isStarterStep(run.step)) {
@@ -161,9 +185,9 @@ function headlineOf(run: Run | null, viewerId: string | undefined, canRespond: b
           : `Waiting for ${nameOf(run.starter)} to make changes`
       }
       if (canRespond) {
-        return `${nameOf(run.starter)} needs your approval`
+        return run.starter?.userId === viewerId ? onlyYou : `${nameOf(run.starter)} needs your approval`
       }
-      const people = run.step?.waitingOn?.people ?? []
+      const people = run.step ? waitingOn(run.step, approvers, run.starter?.userId) : []
       return people.length > 0 ? `Waiting for ${anyOf(people)}` : "There’s nobody to approve this"
     }
     case "approved":
@@ -176,6 +200,8 @@ function headlineOf(run: Run | null, viewerId: string | undefined, canRespond: b
       return "Needs approval"
   }
 }
+
+const onlyYou = "You’re the only one who can approve this"
 
 /** The answer that keeps an invoice from being sent now: a rejection, or changes someone asked for. */
 function blockingAnswer(run: Run | null) {
@@ -310,7 +336,7 @@ function ReasonDialog(props: ReasonDialogProps) {
 }
 
 interface ApprovalPanelProps {
-  invoice: Invoice
+  invoice: SummarizedInvoice
   isSending: boolean
   /** Marks the invoice as sent. */
   onSend(): Promise<void>
@@ -319,6 +345,7 @@ interface ApprovalPanelProps {
 /** What a draft needs before it's sent: where its approval stands in one sentence, and what the viewer can do about it. */
 export function ApprovalPanel({ invoice, isSending, onSend }: ApprovalPanelProps) {
   const router = useRouter()
+  const workflows = createWorkflowsClient<App>(useBetterApps())
   const signedIn = useViewer()
   const approval = useInvoiceApproval(approvalOf(invoice.id))
   const { run, viewer, state, error, writeError } = approval
@@ -329,6 +356,9 @@ export function ApprovalPanel({ invoice, isSending, onSend }: ApprovalPanelProps
   const isOpen = run?.state === "running"
   const isMine = signedIn !== null && run?.starter?.userId === signedIn.id
   const canAsk = viewer.canStart && run?.state !== "approved"
+  const [firstStep] = useSteps(invoice.id, invoice.plan)
+  // Nobody asks themselves for an approval, so an owner without anyone else to ask just approves it.
+  const approvesAlone = canAsk && firstStep?.key === ownStep
 
   if (!run && state !== "ready") {
     return (
@@ -351,8 +381,10 @@ export function ApprovalPanel({ invoice, isSending, onSend }: ApprovalPanelProps
     )
   }
 
+  const situation = { run, viewerId: signedIn?.id, canRespond: viewer.canRespond, approvers: invoice.approvers }
+
   /** Makes a change, then says so. Whether it went through. The panel's buttons are disabled meanwhile. */
-  async function send(write: () => Promise<Run | null>, wordsFor: (written: Run) => string) {
+  async function send<Written>(write: () => Promise<Written | null>, wordsFor: (written: Written) => string) {
     setBusy(true)
     const written = await write()
     setBusy(false)
@@ -365,7 +397,7 @@ export function ApprovalPanel({ invoice, isSending, onSend }: ApprovalPanelProps
   }
 
   /** The same, from a button on the panel. Focus moves to the heading, since the button may be gone. */
-  async function sendFromPanel(...change: Parameters<typeof send>) {
+  async function sendFromPanel<Written>(...change: Parameters<typeof send<Written>>) {
     if (await send(...change)) {
       headingRef.current?.focus()
     }
@@ -386,8 +418,23 @@ export function ApprovalPanel({ invoice, isSending, onSend }: ApprovalPanelProps
         }
         return written.state === "approved"
           ? `${invoice.number} approved`
-          : `Approved. ${headlineOf(written, signedIn?.id, false)}.`
+          : `Approved. ${headlineOf({ ...situation, run: written, canRespond: false })}.`
       }
+    )
+
+  /** Asks for an approval that only the viewer can give, and gives it. */
+  const approveAlone = async () =>
+    sendFromPanel(
+      async (): Promise<Pick<Run, "state"> | null> => {
+        const started = await approval.start()
+        if (!started?.step) {
+          return started
+        }
+        // If this fails, the request is open and the panel has the button to approve it.
+        const approved = await workflows.write("approve", { stepId: started.step.id }).catch(() => null)
+        return approved?.run ?? started
+      },
+      (written) => (written.state === "approved" ? `${invoice.number} approved` : "Asked for approval")
     )
 
   async function answerWithReason(answer: ReasonedAnswer, reason: string) {
@@ -426,7 +473,7 @@ export function ApprovalPanel({ invoice, isSending, onSend }: ApprovalPanelProps
   return (
     <section className="next" aria-label="Approval">
       <h2 ref={headingRef} tabIndex={-1} className="next-title">
-        {headlineOf(run, signedIn?.id, viewer.canRespond)}
+        {approvesAlone && standing === "needed" ? onlyYou : headlineOf(situation)}
       </h2>
       {answer && <CommentQuote threadId={reasonIdOf(answer.id)} />}
       {(canDecide || canAskAgain || canAsk || standing === "approved") && (
@@ -436,22 +483,26 @@ export function ApprovalPanel({ invoice, isSending, onSend }: ApprovalPanelProps
               <Button className="next-main" disabled={busy} focusableWhenDisabled onClick={() => void approve()}>
                 Approve
               </Button>
-              <Button
-                variant="outline"
-                disabled={busy}
-                focusableWhenDisabled
-                onClick={() => setAsking({ answer: "requestChanges", open: true })}
-              >
-                Ask for changes
-              </Button>
-              <Button
-                variant="outline"
-                disabled={busy}
-                focusableWhenDisabled
-                onClick={() => setAsking({ answer: "reject", open: true })}
-              >
-                Reject
-              </Button>
+              {!isMine && (
+                <>
+                  <Button
+                    variant="outline"
+                    disabled={busy}
+                    focusableWhenDisabled
+                    onClick={() => setAsking({ answer: "requestChanges", open: true })}
+                  >
+                    Ask for changes
+                  </Button>
+                  <Button
+                    variant="outline"
+                    disabled={busy}
+                    focusableWhenDisabled
+                    onClick={() => setAsking({ answer: "reject", open: true })}
+                  >
+                    Reject
+                  </Button>
+                </>
+              )}
             </>
           )}
           {canAskAgain && (
@@ -459,7 +510,12 @@ export function ApprovalPanel({ invoice, isSending, onSend }: ApprovalPanelProps
               Ask for approval again
             </Button>
           )}
-          {canAsk && (
+          {approvesAlone && (
+            <Button className="next-main" disabled={busy} focusableWhenDisabled onClick={() => void approveAlone()}>
+              Approve
+            </Button>
+          )}
+          {canAsk && !approvesAlone && (
             // Nothing presses anyone to ask again after a rejection.
             <Button
               className="next-main"

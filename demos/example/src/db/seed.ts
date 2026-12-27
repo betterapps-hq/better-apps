@@ -1,4 +1,6 @@
+import { sampleDate } from "./sample-date"
 import type { Invoice, InvoiceLine, InvoiceStatus } from "./schema"
+import { sampleOrgIds, type SampleOrg } from "./seed-organizations"
 
 interface Customer {
   name: string
@@ -46,6 +48,21 @@ const customers = {
     name: "Quarry Hill Architects",
     email: "office@quarryhill.example",
     address: "300 Granite Way\nProvidence, RI 02903"
+  },
+  lantern: {
+    name: "Lantern Theatre Company",
+    email: "office@lanterntheatre.example",
+    address: "9 Audubon Street\nNew Haven, CT 06511"
+  },
+  copperline: {
+    name: "Copperline Plumbing",
+    email: "accounts@copperline.example",
+    address: "150 Mill Road\nHamden, CT 06517"
+  },
+  fern: {
+    name: "Fern and Finch Florists",
+    email: "hello@fernandfinch.example",
+    address: "33 Elm Street\nGuilford, CT 06437"
   }
 } satisfies Record<string, Customer>
 
@@ -64,20 +81,11 @@ interface Spec {
   lines: Line[]
 }
 
-/** The day the sample dates below are written for. */
-const writtenFor = Date.UTC(2026, 10, 6)
-
-const dayLength = 24 * 60 * 60 * 1000
-const daysSince = Math.floor((Date.now() - writtenFor) / dayLength)
-
-/** Moves a sample date on to today, so what's late, due or new stays that way whenever the app first starts. */
-export const sampleDate = (date: string) => new Date(Date.parse(date) + daysSince * dayLength)
-
 const sampleDay = (date: string) => sampleDate(date).toISOString().slice(0, 10)
 
 const terms = "Payment is due within 30 days by bank transfer. Include the invoice number with your payment."
 
-const specs: Spec[] = [
+const studioSpecs: Spec[] = [
   {
     number: 1001,
     customer: "harbor",
@@ -269,6 +277,62 @@ const specs: Spec[] = [
   }
 ]
 
+/** Grace's own invoices, for the bookkeeping they do on the side. */
+const bookkeepingSpecs: Spec[] = [
+  {
+    number: 1001,
+    customer: "lantern",
+    status: "paid",
+    issuedOn: "2026-09-30",
+    dueOn: "2026-10-30",
+    paidOn: "2026-10-22",
+    lines: [["Bookkeeping, September", 1, 45_000]]
+  },
+  {
+    number: 1002,
+    customer: "copperline",
+    status: "overdue",
+    issuedOn: "2026-09-28",
+    dueOn: "2026-10-28",
+    lines: [
+      ["Bookkeeping, September", 1, 60_000],
+      ["Payroll for nine people", 2, 9_000]
+    ]
+  },
+  {
+    number: 1003,
+    customer: "lantern",
+    status: "sent",
+    issuedOn: "2026-10-30",
+    dueOn: "2026-11-29",
+    lines: [
+      ["Bookkeeping, October", 1, 45_000],
+      ["Grant report", 5, 8_500]
+    ]
+  },
+  {
+    number: 1004,
+    customer: "fern",
+    status: "draft",
+    issuedOn: "2026-11-04",
+    dueOn: "2026-12-04",
+    lines: [
+      ["Year-end accounts", 1, 120_000],
+      ["Stock count", 1, 18_000]
+    ]
+  }
+]
+
+const specsOf: Record<SampleOrg, Spec[]> = { studio: studioSpecs, bookkeeping: bookkeepingSpecs }
+
+/** An invoice's id. Both organizations number theirs from 1001, so an id also says whose it is. */
+const idOf = (org: SampleOrg, { number }: Spec) => `${org === "studio" ? "inv" : org}-${number}`
+
+/** Every sample invoice, with the organization it's from. */
+const specs = (Object.keys(specsOf) as SampleOrg[]).flatMap((org) =>
+  specsOf[org].map((spec) => ({ ...spec, org, id: idOf(org, spec) }))
+)
+
 /** Adds tax to a subtotal, rounded to the minor unit. */
 export function withTax(subtotal: number, taxRate: number) {
   return subtotal + Math.round((subtotal * taxRate) / 10_000)
@@ -280,7 +344,8 @@ export const seedInvoices: Invoice[] = specs.map((spec) => {
   const subtotal = spec.lines.reduce((sum, [, quantity, unitAmount]) => sum + quantity * unitAmount, 0)
   const taxRate = spec.taxRate ?? 0
   return {
-    id: `inv-${spec.number}`,
+    id: spec.id,
+    orgId: sampleOrgIds[spec.org],
     number: `INV-${spec.number}`,
     customer: customer.name,
     customerEmail: customer.email,
@@ -298,8 +363,8 @@ export const seedInvoices: Invoice[] = specs.map((spec) => {
 
 export const seedInvoiceLines: InvoiceLine[] = specs.flatMap((spec) =>
   spec.lines.map(([description, quantity, unitAmount], position) => ({
-    id: `inv-${spec.number}-${position + 1}`,
-    invoiceId: `inv-${spec.number}`,
+    id: `${spec.id}-${position + 1}`,
+    invoiceId: spec.id,
     position,
     description,
     quantity,

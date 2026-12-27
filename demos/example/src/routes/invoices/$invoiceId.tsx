@@ -1,8 +1,9 @@
 import { Button, Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@buildkitgg/shadcn"
 import { createFileRoute, Link } from "@tanstack/react-router"
-import { FileQuestionIcon, ReceiptTextIcon } from "lucide-react"
+import { FileQuestionIcon } from "lucide-react"
 import { loadInvoiceActivity } from "../../activity.functions"
 import { loadInvoiceApproval } from "../../approvals.functions"
+import { BrandMark } from "../../brand-mark"
 import { loadInvoiceComments } from "../../comments.functions"
 import type { InvoiceLine } from "../../db/schema"
 import { formatDate, formatMoney } from "../../format"
@@ -12,7 +13,7 @@ import { InvoiceSummary, type SummarizedInvoice } from "../../invoice-summary"
 import { Timeline } from "../../invoice-timeline"
 import { getInvoice } from "../../invoices.functions"
 import { toSignIn } from "../../sign-in-redirect"
-import { useViewer } from "../../viewer"
+import { useTeamMember, useViewer } from "../../viewer"
 
 export const Route = createFileRoute("/invoices/$invoiceId")({
   loader: async ({ params, context, location }) => {
@@ -43,22 +44,26 @@ export const Route = createFileRoute("/invoices/$invoiceId")({
 })
 
 /** An invoice with what it bills for, as the loader returns it. */
-type LoadedInvoice = SummarizedInvoice & { lines: InvoiceLine[] }
+type LoadedInvoice = SummarizedInvoice & {
+  lines: InvoiceLine[]
+  /** Who it's from. */
+  organization: { name: string; address: string | null }
+}
 
 const percent = (basisPoints: number) =>
   new Intl.NumberFormat("en-US", { style: "percent", maximumFractionDigits: 2 }).format(basisPoints / 10_000)
 
 function InvoicePage() {
   const invoice = Route.useLoaderData()
-  const viewer = useViewer()
-  // Someone signed out only gets here through a share link, which lets them read the comments, and add some if it was
-  // shared for commenting.
+  const member = useTeamMember()
+  // Anyone else only gets here through a share link, which lets them read the comments, and add some if it was shared for
+  // commenting.
   return (
     <InvoiceCommentsProvider subject={{ subjectType: "invoice", subjectId: invoice.id }}>
       <div className="invoice-layout">
         <InvoiceSummary invoice={invoice} />
         <InvoiceSheet invoice={invoice} />
-        {viewer && <FilesPanel invoiceId={invoice.id} />}
+        {member && <FilesPanel invoiceId={invoice.id} />}
         <Timeline invoice={invoice} activity={invoice.activity} plan={invoice.plan} />
       </div>
     </InvoiceCommentsProvider>
@@ -75,12 +80,10 @@ function InvoiceSheet({ invoice }: { invoice: LoadedInvoice }) {
     <article className="invoice-sheet" aria-labelledby="sheet-title">
       <div className="sheet-top">
         <div className="sheet-from">
-          <span className="brand-mark" aria-hidden="true">
-            <ReceiptTextIcon size={16} />
-          </span>
+          <BrandMark />
           <div>
-            <p className="sheet-company">Better Apps Studio</p>
-            <p className="address">410 Market Street, San Francisco, CA 94105</p>
+            <p className="sheet-company">{invoice.organization.name}</p>
+            {invoice.organization.address && <p className="address">{invoice.organization.address}</p>}
           </div>
         </div>
         <p id="sheet-title" className="sheet-title">
@@ -177,6 +180,9 @@ function InvoiceSheet({ invoice }: { invoice: LoadedInvoice }) {
 }
 
 function InvoiceNotFound() {
+  const viewer = useViewer()
+  const organization = viewer?.organization
+  const isInOthers = viewer !== null && viewer.organizations.length > 1
   return (
     <Empty>
       <EmptyHeader>
@@ -186,7 +192,11 @@ function InvoiceNotFound() {
         <EmptyTitle>
           <h1>Invoice not found</h1>
         </EmptyTitle>
-        <EmptyDescription>There’s no invoice at this address. It may have been deleted.</EmptyDescription>
+        <EmptyDescription>
+          {organization && isInOthers
+            ? `It isn’t in ${organization.name}. If it’s in another of your organizations, switch to that one first.`
+            : "There’s no invoice at this address. It may have been deleted."}
+        </EmptyDescription>
       </EmptyHeader>
       <EmptyContent>
         <Button render={<Link to="/invoices" />} nativeButton={false}>

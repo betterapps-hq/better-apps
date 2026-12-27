@@ -18,10 +18,12 @@ import { createFileRoute, useRouter } from "@tanstack/react-router"
 import { useState, type FormEvent } from "react"
 import { formatTime } from "../format"
 import { listNotes } from "../notes.functions"
+import { requireOrganization } from "../require-organization"
 import { toSignIn } from "../sign-in-redirect"
 
 export const Route = createFileRoute("/notes")({
-  loader: async ({ location }) => {
+  loader: async ({ parentMatchPromise, location }) => {
+    await requireOrganization({ parentMatchPromise, location })
     const notes = await listNotes()
     if (!notes) {
       throw toSignIn(location)
@@ -121,7 +123,7 @@ function Notes() {
             <CardTitle>
               <h2>Recent notes</h2>
             </CardTitle>
-            <CardDescription>The 20 newest, from everyone.</CardDescription>
+            <CardDescription>The 20 newest, from everyone in your organization.</CardDescription>
           </CardHeader>
           <CardContent>
             {notes.length === 0 ? (

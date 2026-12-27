@@ -1,31 +1,43 @@
-import { index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core"
+import { index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core"
+import { organization } from "./auth-schema"
 
 /** The statuses an invoice moves through, in order. */
 export const invoiceStatuses = ["draft", "sent", "overdue", "paid"] as const
 
 export type InvoiceStatus = (typeof invoiceStatuses)[number]
 
-/** The app's own table. Comments attach to invoices as their subject. */
-export const invoice = sqliteTable("invoice", {
-  id: text("id").primaryKey(),
-  number: text("number").notNull().unique(),
-  customer: text("customer").notNull(),
-  customerEmail: text("customer_email").notNull().default(""),
-  /** The billing address, one line per line. */
-  customerAddress: text("customer_address").notNull().default(""),
-  /** The total with tax, in the currency's minor unit, such as cents. */
-  amount: integer("amount").notNull(),
-  currency: text("currency").notNull(),
-  /** Tax on the line items, in basis points: 825 is 8.25%. */
-  taxRate: integer("tax_rate").notNull().default(0),
-  status: text("status", { enum: invoiceStatuses }).notNull(),
-  /** Calendar dates, as `YYYY-MM-DD`. */
-  issuedOn: text("issued_on").notNull(),
-  dueOn: text("due_on").notNull(),
-  paidOn: text("paid_on"),
-  /** A note to the customer, printed under the totals. */
-  notes: text("notes").notNull().default("")
-})
+/** The app's own table. Each invoice belongs to one organization. Comments attach to invoices as their subject. */
+export const invoice = sqliteTable(
+  "invoice",
+  {
+    id: text("id").primaryKey(),
+    orgId: text("org_id")
+      .notNull()
+      .references(() => organization.id),
+    /** Each organization numbers its own invoices. */
+    number: text("number").notNull(),
+    customer: text("customer").notNull(),
+    customerEmail: text("customer_email").notNull().default(""),
+    /** The billing address, one line per line. */
+    customerAddress: text("customer_address").notNull().default(""),
+    /** The total with tax, in the currency's minor unit, such as cents. */
+    amount: integer("amount").notNull(),
+    currency: text("currency").notNull(),
+    /** Tax on the line items, in basis points: 825 is 8.25%. */
+    taxRate: integer("tax_rate").notNull().default(0),
+    status: text("status", { enum: invoiceStatuses }).notNull(),
+    /** Calendar dates, as `YYYY-MM-DD`. */
+    issuedOn: text("issued_on").notNull(),
+    dueOn: text("due_on").notNull(),
+    paidOn: text("paid_on"),
+    /** A note to the customer, printed under the totals. */
+    notes: text("notes").notNull().default("")
+  },
+  (table) => [
+    uniqueIndex("invoice_org_number_idx").on(table.orgId, table.number),
+    index("invoice_org_issued_idx").on(table.orgId, table.issuedOn)
+  ]
+)
 
 /** What an invoice bills for, in the order it lists them. */
 export const invoiceLine = sqliteTable(

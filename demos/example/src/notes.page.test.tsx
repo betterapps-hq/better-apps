@@ -3,14 +3,17 @@ import { screen, waitFor, within } from "@testing-library/react"
 import { eq } from "drizzle-orm"
 import { expect, it } from "vite-plus/test"
 import { hold, lose, replace } from "../test/network"
+import { joinStudioAs } from "../test/organizations"
 import { itemsIn, openPage, press, type } from "../test/page"
-import { call, joinAs } from "../test/visitor"
+import { call } from "../test/visitor"
 import { db } from "../test/workspace"
 import { user } from "./db/auth-schema"
 
 const notes = async () =>
   itemsIn(
-    (await screen.findByText("The 20 newest, from everyone.")).closest('[data-slot="card"]')!.querySelector("ul")!
+    (await screen.findByText("The 20 newest, from everyone in your organization."))
+      .closest('[data-slot="card"]')!
+      .querySelector("ul")!
   )
 
 it("adds a note to the top of everyone's list, and empties the field", async () => {
@@ -29,7 +32,7 @@ it("adds a note to the top of everyone's list, and empties the field", async () 
 })
 
 it("keeps a note whose author has left", async () => {
-  await call(await joinAs("Kim"), "POST /notes", { text: "Close October" })
+  await call(await joinStudioAs("Kim"), "POST /notes", { text: "Close October" })
   await db.delete(user).where(eq(user.email, "kim@example.com"))
   await openPage("/notes", "alan")
 

@@ -1,4 +1,4 @@
-// Opens the app's pages at their addresses, as someone in the workspace, and does what they'd do there.
+// Opens the app's pages at their addresses, as someone in an organization, and does what they'd do there.
 import { RouterProvider } from "@tanstack/react-router"
 import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"

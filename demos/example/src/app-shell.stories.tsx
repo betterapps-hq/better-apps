@@ -14,7 +14,7 @@ const meta = {
 export default meta
 type Story = StoryObj<PageArgs>
 
-const account = { name: "Account: Ada Lovelace Workspace owner" }
+const account = { name: "Account: Ada Lovelace Owner" }
 
 export const ForAVisitor: Story = {
   args: { who: async () => visitorOf("inv-1013", "view"), at: "/invoices/inv-1013" }
@@ -22,12 +22,12 @@ export const ForAVisitor: Story = {
 
 export const FoldsTheSidebar: Story = {
   play: async ({ canvas, userEvent }) => {
-    expect(await canvas.findByText("Workspace owner")).toBeVisible()
+    expect(await canvas.findByText("Owner")).toBeVisible()
     await userEvent.click(canvas.getAllByRole("button", { name: "Toggle Sidebar" })[0]!)
     const menu = canvas.getByRole("button", account)
     await waitFor(() => expect(menu.offsetWidth).toBeLessThan(50))
     // What isn't in sight anymore still says what each button is.
-    expect(canvas.getByRole("link", { name: /^Better Invoices/ })).toBeVisible()
+    expect(canvas.getByRole("button", { name: "Organization: Better Apps Studio Better Invoices" })).toBeVisible()
     expect(canvas.getByRole("link", { name: "Notes" })).toBeVisible()
   }
 }

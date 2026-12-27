@@ -2,11 +2,12 @@
 import { act, screen, waitFor, within } from "@testing-library/react"
 import { describe, expect, it, vi } from "vite-plus/test"
 import { lose, replace } from "../test/network"
+import { joinStudioAs } from "../test/organizations"
 import { click, openPage, pick, press, textOf, write } from "../test/page"
 import { answerApproval, askForApproval, visitorOf } from "../test/steps"
-import { call, currentVisitor, joinAs, settle } from "../test/visitor"
-import { identity } from "./better-apps.server"
+import { call, currentVisitor, settle } from "../test/visitor"
 import { demoPassword } from "./demo-users"
+import { identity } from "./identity.server"
 
 const post = async (path: string, body: object) =>
   currentVisitor().send(path, {
@@ -28,7 +29,7 @@ describe("the sidebar", () => {
     await answerApproval("grace", "inv-1013", "approve")
     await openPage("/notes", "ada")
     expect(await badge()).toBe("2 waiting for you")
-    await openPage("/notes", await joinAs("Mary"))
+    await openPage("/notes", await joinStudioAs("Mary"))
     await act(settle)
     expect(screen.queryByText("waiting for you")).toBeNull()
   })
@@ -52,9 +53,9 @@ describe("the sidebar", () => {
   })
 
   it.each([
-    ["ada", "Ada Lovelace", "Workspace owner"],
+    ["ada", "Ada Lovelace", "Owner"],
     ["grace", "Grace Hopper", "Accountant"],
-    ["alan", "Alan Turing", "Sales"]
+    ["alan", "Alan Turing", "Member"]
   ] as const)("says who %s is", async (who, name, role) => {
     await openPage("/notes", who)
 
@@ -75,12 +76,12 @@ describe("the sidebar", () => {
 describe("the account menu", () => {
   it("changes the appearance, and keeps it for the next visit", async () => {
     await openPage("/notes", "ada")
-    await pick("Account: Ada Lovelace Workspace owner", "Dark", "menuitemradio")
+    await pick("Account: Ada Lovelace Owner", "Dark", "menuitemradio")
     await waitFor(() => expect(document.documentElement.classList.contains("dark")).toBe(true))
 
     await openPage("/invoices", "ada")
     await waitFor(() => expect(document.documentElement.classList.contains("dark")).toBe(true))
-    await press("Account: Ada Lovelace Workspace owner")
+    await press("Account: Ada Lovelace Owner")
     expect((await screen.findByRole("menuitemradio", { name: "Dark" })).getAttribute("aria-checked")).toBe("true")
     await click(screen.getByRole("menuitemradio", { name: "Light" }))
     await waitFor(() => expect(document.documentElement.classList.contains("dark")).toBe(false))
@@ -88,7 +89,7 @@ describe("the account menu", () => {
 
   it("signs out, and leaves nothing of the page behind", async () => {
     await openPage("/notes", "ada")
-    await pick("Account: Ada Lovelace Workspace owner", "Sign out")
+    await pick("Account: Ada Lovelace Owner", "Sign out")
 
     expect(await screen.findByRole("heading", { name: "Sign in to Better Invoices" })).toBeDefined()
     expect(window.location.search).toBe("?redirect=%2Fnotes")
@@ -100,7 +101,7 @@ describe("the account menu", () => {
     await openPage("/invoices/inv-1013", visitor)
     await post("/api/auth/sign-in/email", { email: "ada@example.com", password: demoPassword })
     await openPage("/invoices/inv-1013", visitor)
-    await pick("Account: Ada Lovelace Workspace owner", "Sign out")
+    await pick("Account: Ada Lovelace Owner", "Sign out")
 
     await waitFor(() => expect(screen.queryByRole("button", { name: /^Account/ })).toBeNull())
     expect(await screen.findByText("Bluebird Coffee Roasters", { selector: ".sheet-parties p" })).toBeDefined()
@@ -112,7 +113,7 @@ describe("the account menu", () => {
   ])("says that signing out didn't work when %s, and stays", async (_, fail) => {
     await openPage("/notes", "ada")
     fail()
-    await pick("Account: Ada Lovelace Workspace owner", "Sign out")
+    await pick("Account: Ada Lovelace Owner", "Sign out")
 
     expect(await screen.findByText("Sign-out failed")).toBeDefined()
     expect(screen.getByRole("heading", { name: "Notes" })).toBeDefined()

@@ -1,7 +1,8 @@
 import { eq } from "drizzle-orm"
 import { describe, expect, it, vi } from "vite-plus/test"
+import { joinStudioAs } from "../test/organizations"
 import { answerApproval, approvalFor, approve, askForApproval, shareInvoice, visitorOf } from "../test/steps"
-import { as, call, joinAs, Visitor, type Person, type Someone } from "../test/visitor"
+import { as, call, Visitor, type Person, type Someone } from "../test/visitor"
 import { db } from "../test/workspace"
 import { loadInvoiceActivity } from "./activity.functions"
 import { invoice, type InvoiceStatus } from "./db/schema"
@@ -223,8 +224,8 @@ describe("the timeline", () => {
     expect(await timelineOf(null, "inv-1009")).toEqual([])
   })
 
-  it("names someone who joined by themselves", async () => {
-    await move(await joinAs("Mary"), "inv-1009", "paid")
+  it("names someone new in the organization", async () => {
+    await move(await joinStudioAs("Mary"), "inv-1009", "paid")
 
     expect((await timelineOf("ada", "inv-1009")).at(-1)).toBe("Mary paid")
   })
