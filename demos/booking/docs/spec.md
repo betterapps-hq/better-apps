@@ -78,7 +78,7 @@ have a name, a photo and how many people they fit, not counting whoever teaches.
   closes, and the button then ends in "anyway".
 - A class can be in a room that fits its seats. Smaller ones are left out until the host asks to see them.
 - A new class shows on how many of its dates each room is free. Where the picked one isn't, the host puts those dates in
-  another room, skips them or keeps the room anyway.
+  another room, skips them or keeps the room anyway. The class itself goes by the room that most of its dates are in.
 - One date of a class, or one lesson, can move to another room without changing the others. Everyone coming gets an
   email that says where it is.
 
