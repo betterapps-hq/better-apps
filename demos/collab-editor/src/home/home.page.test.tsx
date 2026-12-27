@@ -100,7 +100,37 @@ describe("the page at the top", () => {
   })
 })
 
+describe("someone who's away", () => {
+  it("isn't writing anymore, so the last page that changed is at the top again", async () => {
+    await addPage({ id: "open-day-sign", title: "The sign for the door", changedAt: ago(minute) })
+    await addPage({ id: "open-day-order", title: "Running order", changedAt: ago(oneDay) })
+    await openPage("/", day.ada)
+    const grace = openElsewhere(day.grace, "open-day-order")
+    await waitFor(() => expect(grace.status()).toBe("saved"))
+    await act(async () => grace.goAfter("if Ada remembers"))
+    await screen.findByRole("region", { name: "Being written now" })
+
+    // Grace's tab stays open, and Grace does nothing in it.
+    await act(async () => pass(6 * minute))
+
+    expect(titleIn(await screen.findByRole("region", { name: "Changed last" }))).toBe("The sign for the door")
+    expect(await cardOf("Running order")).toContain("Grace is reading")
+  })
+})
+
 describe("the other pages", () => {
+  it("are joined by a new one, which opens", async () => {
+    await addPage({ id: "open-day-plan", title: "How we get through open day" })
+    const { path } = await openPage("/", day.grace)
+    const more = await screen.findByRole("region", { name: "More pages" })
+    expect(within(more).getByText("This is the space’s only page so far.")).toBeDefined()
+
+    await press("New page", within(more))
+
+    await waitFor(() => expect(path()).toMatch(/^\/pages\/[0-9a-f-]{36}$/))
+    expect(await screen.findByRole("textbox", { name: "Page" })).toBeDefined()
+  })
+
   it("say who's in them, or who changed them last and when", async () => {
     await addPage({ id: "open-day-plan", title: "How we get through open day" })
     await addPage({ id: "open-day-order", title: "Running order", words: "Ten: doors open", changedAt: ago(oneDay) })

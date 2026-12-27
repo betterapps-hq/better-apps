@@ -3,7 +3,7 @@ import { screen, waitFor } from "@testing-library/react"
 import { describe, expect, it, vi } from "vite-plus/test"
 import { Browser } from "../../test/browser"
 import { password, setUpOpenDay } from "../../test/openDay"
-import { fill, follow, openPage, press } from "../../test/page"
+import { click, fill, follow, openPage, press } from "../../test/page"
 import { emails } from "../../test/site"
 import { network } from "../../test/workers/sockets"
 import { getSpace } from "../spaces/spaces.functions"
@@ -162,6 +162,18 @@ describe("starting a space", () => {
 
     await waitFor(() => expect(wentTo).toEqual(["/"]))
     expect(await browser.ask(() => getSpace())).toMatchObject({ state: "in", space: { name: "Night school" } })
+  })
+
+  it("starts only one when the form is sent twice", async () => {
+    const { wentTo } = await openPage("/new-space", day.noor)
+    await fill(/^Name/, "Night school")
+    const button = screen.getByRole("button", { name: "Start space" })
+
+    click(button)
+    click(button)
+
+    await waitFor(() => expect(wentTo).toEqual(["/"]))
+    expect(await day.noor.ask(() => getSpace())).toMatchObject({ space: { spaces: [{ name: "Night school" }] } })
   })
 
   it("says why it couldn't, such as after signing out in another tab", async () => {

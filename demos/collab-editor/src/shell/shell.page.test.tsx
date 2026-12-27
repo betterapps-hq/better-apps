@@ -9,8 +9,9 @@ import { addPage, setUpOpenDay } from "../../test/openDay"
 import { click, findItem, follow, main, openPage, pickFrom, press, wordsIn } from "../../test/page"
 import { finishWork } from "../../test/site"
 import { network } from "../../test/workers/sockets"
+import { deletePage } from "../pages/pages.functions"
 import { getAccount } from "../session/account.functions"
-import { createSpace, getSpace } from "../spaces/spaces.functions"
+import { createSpace, getSpace, markMentionsSeen, openSpace, removePerson } from "../spaces/spaces.functions"
 
 const day = setUpOpenDay()
 
@@ -76,6 +77,42 @@ describe("mentions", () => {
     await follow(/can you bring these/, main())
 
     expect(await screen.findByRole("article", { name: "Thread about “sandwiches”" })).toBeDefined()
+  })
+
+  it("stay new in one space when someone looks at those of another", async () => {
+    await addPage({ id: "open-day-order", title: "Running order" })
+    await mention(day.ada)
+    const openDayId = day.spaceId
+    await day.ada.ask(() => createSpace({ data: { name: "Winter workshop" } }))
+    await day.ada.ask(() => markMentionsSeen())
+
+    await day.ada.ask(() => openSpace({ data: { spaceId: openDayId } }))
+    await openPage("/", day.ada)
+
+    expect(sidebar().getByText(/^1/).textContent).toBe("1 new")
+  })
+
+  it("stay readable after whoever wrote them has left", async () => {
+    await addPage({ id: "open-day-order", title: "Running order" })
+    await mention(day.ada)
+    await day.ada.ask(() => removePerson({ data: { userId: day.grace.id } }))
+
+    await openPage("/mentions", day.ada)
+
+    const link = main().getByRole("link", { name: /can you bring these/ })
+    expect(wordsIn(link)).toContain("New. Someone wrote @Ada can you bring these?Running order")
+  })
+
+  it("go with the page they were on", async () => {
+    await addPage({ id: "open-day-order", title: "Running order" })
+    await mention(day.ada)
+    await day.ada.ask(() => deletePage({ data: { pageId: "open-day-order" } }))
+    await finishWork()
+
+    await openPage("/mentions", day.ada)
+
+    expect(screen.getByText("Nobody has mentioned you yet")).toBeDefined()
+    expect(sidebar().queryByText(/new$/)).toBeNull()
   })
 
   it("explain themselves before there are any", async () => {

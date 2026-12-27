@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vite-plus/test"
 import { db, eq } from "void/db"
 import { day as oneDay, now } from "../../test/clock"
 import { openElsewhere } from "../../test/elsewhere"
-import { addPage, changeLinks, setUpOpenDay } from "../../test/openDay"
+import { addPage, changeLinks, joinAsGuest, setUpOpenDay } from "../../test/openDay"
 import { click, fill, openPage, pick, pickFrom, press, resizeTo, wordsIn } from "../../test/page"
 import { emails } from "../../test/site"
 import { network } from "../../test/workers/sockets"
@@ -172,6 +172,15 @@ describe("the people in the space", () => {
         "Dorothy VaughanGuest, in Running orderCan write"
       ])
     })
+  })
+
+  it("have whoever just came in", async () => {
+    await openInvite()
+    expect(within(await screen.findByRole("list", { name: "People" })).getAllByRole("listitem")).toHaveLength(5)
+
+    openElsewhere(await joinAsGuest(day.links.writer, "Mary Jackson"))
+
+    await waitFor(async () => expect(wordsIn(await rowOf("Mary Jackson"))).toBe("Mary JacksonGuest, here nowCan write"))
   })
 
   it("show what everyone may do to someone who didn't start it, with nothing to change", async () => {

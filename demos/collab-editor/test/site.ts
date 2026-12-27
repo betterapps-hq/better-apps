@@ -63,6 +63,12 @@ export async function finishWork(): Promise<void> {
 /** Every email the site sent. */
 export const emails = createEmailTestHarness()
 
+/** Void reads who emails come from here, and sends none without it. */
+const setSender = (sender: string | undefined) => void Object.assign(env, { __VOID_EMAIL_FROM: sender })
+
+/** Has the site fail to send emails, until the next test. */
+export const failEmails = () => setSender(undefined)
+
 /** Starts the site afresh, empty or with what another one's database has. */
 export async function openSite(from?: { database: ReturnType<typeof createD1> }) {
   const { PageRoom, PresenceRoom } = await import("../src/worker")
@@ -79,6 +85,7 @@ export async function openSite(from?: { database: ReturnType<typeof createD1> })
     PRESENCE_ROOM: site.peopleRooms
   })
   emails.clear()
+  setSender("Better Pages <pages@betterpages.example>")
   return site
 }
 

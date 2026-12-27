@@ -91,9 +91,10 @@ describe("a session", () => {
     expect(await day.ada.ask(() => getAccount())).toBeNull()
   })
 
-  it("starts in the first space someone joined", async () => {
+  it("starts in the first space someone joined, also when they've started one since", async () => {
+    const { createSpace, getSpace } = await import("../spaces/spaces.functions")
+    await day.alan.ask(() => createSpace({ data: { name: "Night school" } }))
     const { browser } = await signIn("alan@example.com", password)
-    const { getSpace } = await import("../spaces/spaces.functions")
 
     expect(await browser.ask(() => getSpace())).toMatchObject({ state: "in", space: { id: day.spaceId } })
   })

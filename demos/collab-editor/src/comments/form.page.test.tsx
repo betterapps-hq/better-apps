@@ -3,9 +3,10 @@ import { mentionToken } from "@better-apps/mentions"
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { describe, expect, it, vi } from "vite-plus/test"
 import { clientOf, commentOn, replyIn } from "../../test/client"
+import { second } from "../../test/clock"
 import { editorOf, pressKey, type } from "../../test/editing"
 import { addPage, joinAsGuest, setUpOpenDay } from "../../test/openDay"
-import { click, findItem, openPage, press, wordsIn } from "../../test/page"
+import { click, findItem, openPage, press, wait, wordsIn } from "../../test/page"
 import { finishWork } from "../../test/site"
 import { getSpace, removePerson } from "../spaces/spaces.functions"
 
@@ -148,6 +149,37 @@ describe("mentioning someone", () => {
     expect(field.textContent).toBe("@Alan and @")
   })
 
+  it("isn't in the way of posting while the list is open", async () => {
+    const { thread, field } = await openReply()
+    await type(field, "Ask @gr")
+    await waitFor(() => expect(choices()).toEqual(["*Grace Hopper"]))
+
+    pressKey(field, "Enter", { ctrlKey: true })
+
+    await waitFor(() => expect(messages()).toHaveLength(2))
+    expect(await lastBody(thread.id)).toBe("Ask @gr")
+  })
+
+  it("offers nobody while people can't be looked up, and takes the comment all the same", async () => {
+    const { thread, field } = await openReply()
+    const { fetch } = day.ada
+    const lookedUp = vi.spyOn(day.ada, "fetch").mockImplementation(async (address, init) => {
+      if (String(address).includes("mention-suggestions")) {
+        throw new TypeError("Failed to fetch")
+      }
+      return fetch(address, init)
+    })
+    await type(field, "Ask @grace")
+    await waitFor(() => expect(lookedUp).toHaveBeenCalled())
+    await wait(second)
+    expect(people()).toBeNull()
+
+    pressKey(field, "Enter", { ctrlKey: true })
+
+    await waitFor(() => expect(messages()).toHaveLength(2))
+    expect(await lastBody(thread.id)).toBe("Ask @grace")
+  })
+
   it("shows at most five people", async () => {
     await joinAsGuest(day.links.viewer, "Mary Jackson")
     await joinAsGuest(day.links.viewer, "Annie Easley")
@@ -236,6 +268,28 @@ describe("files with a comment", () => {
 
     await waitFor(() => expect(field.textContent).toBe("Words"))
     expect(within(chosen() as HTMLElement).getAllByRole("listitem")).toHaveLength(2)
+  })
+
+  it("are four at most, and the first four go along when there are more", async () => {
+    const { field, form } = await openReply()
+    const picker = form.querySelector("input[type=file]") as HTMLInputElement
+    await waitFor(() => expect(picker.accept).not.toBe(""))
+    const note = (name: string) => new File([name], `${name}.txt`, { type: "text/plain" })
+    fireEvent.drop(form, { dataTransfer: { files: ["1", "2", "3"].map(note) } })
+    await waitFor(() => expect(chosen()?.textContent).toBe("1.txt1 KB2.txt1 KB3.txt1 KB"))
+    expect(within(form).queryByRole("alert")).toBeNull()
+
+    fireEvent.drop(form, { dataTransfer: { files: ["4", "5"].map(note) } })
+    await waitFor(() => expect(chosen()?.textContent).toBe("1.txt1 KB2.txt1 KB3.txt1 KB4.txt1 KB"))
+    expect(within(form).getByRole("alert").textContent).toBe(
+      "A comment can have up to 4 files, so the rest weren’t added."
+    )
+    await type(field, "Here they are.")
+    pressKey(field, "Enter", { ctrlKey: true })
+
+    const files = await screen.findByRole("list", { name: "Files" })
+    await waitFor(() => expect(within(files).getAllByRole("link")).toHaveLength(4))
+    expect(screen.queryByText("The files weren’t added to your comment")).toBeNull()
   })
 
   it("can be taken off again", async () => {
@@ -357,5 +411,18 @@ describe("the emojis", () => {
 
     expect(field.textContent).toBe("Yes 🎉")
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Emojis" })).toBeNull())
+  })
+
+  it("close with Escape, back to what was being written", async () => {
+    const { field, form } = await openReply()
+    await press("Add an emoji", within(form))
+    const picker = await screen.findByRole("dialog", { name: "Emojis" })
+    act(() => within(picker).getByRole("button", { name: "Thumbs up" }).focus())
+
+    pressKey(document.activeElement as Element, "Escape")
+
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Emojis" })).toBeNull())
+    await waitFor(() => expect(document.activeElement).toBe(field))
+    expect(field.textContent).toBe("")
   })
 })

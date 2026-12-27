@@ -2,11 +2,14 @@
 import { act, screen, waitFor, within } from "@testing-library/react"
 import { describe, expect, it, vi } from "vite-plus/test"
 import { Browser } from "../../test/browser"
+import { clientOf } from "../../test/client"
 import { openElsewhere } from "../../test/elsewhere"
 import { addPage, changeLinks, setUpOpenDay } from "../../test/openDay"
 import { fill, openPage, press, wordsIn } from "../../test/page"
+import { refusalOf } from "../../test/refusals"
 import { network } from "../../test/workers/sockets"
 import { getSpace, removePerson } from "../spaces/spaces.functions"
+import { pageSubject } from "../subjects"
 
 const day = setUpOpenDay()
 
@@ -77,6 +80,32 @@ describe("a visitor", () => {
     expect(await sheet().findByText("Katherine is reading")).toBeDefined()
   })
 
+  it("sees only who's there while someone is", async () => {
+    const katherine = openElsewhere(day.katherine)
+    openElsewhere(day.grace)
+    await waitFor(() => expect(katherine.others("space")).toHaveLength(1))
+
+    await visit(day.links.writer)
+
+    const there = within(screen.getByRole("list", { name: "Already in there" })).getAllByRole("listitem")
+    expect(there.map(wordsIn)).toEqual(["Grace Hopper", "Katherine Johnson"])
+  })
+
+  it("can still come in when nobody can say who's there", async () => {
+    await addPage({ id: "open-day-order", title: "Running order" })
+    vi.spyOn(day.site.peopleRooms, "get").mockImplementation(() => {
+      throw new Error("The rooms don't answer.")
+    })
+    const { wentTo } = await visit(day.links.writer)
+    expect(within(screen.getByRole("list", { name: "Who’s in it" })).getAllByRole("listitem")).toHaveLength(5)
+    expect(await sheet().findByText("Noon: sandwiches, if Ada remembers.")).toBeDefined()
+
+    await fill("Your name", "Mary Jackson")
+    await press("Join as a guest")
+
+    await waitFor(() => expect(wentTo).toEqual(["/"]))
+  })
+
   it("sees who's in the space while nobody is there", async () => {
     await visit(day.links.writer)
 
@@ -102,8 +131,13 @@ describe("a visitor", () => {
 
   it("is asked for an account where guests can't come in, and doesn't see the page", async () => {
     await addPage({ id: "open-day-order", title: "Running order" })
+    const readComments = async (visitor: Browser) =>
+      clientOf(visitor).comments.listThreads({ ...pageSubject("open-day-order"), status: "open" })
+    const { browser: before } = await visit(day.links.writer)
+    expect((await readComments(before)).threads).toEqual([])
     await changeLinks({ metadata: { role: "writer", guests: false } })
-    await visit(day.links.writer)
+    const { browser } = await visit(day.links.writer)
+    expect(await refusalOf(readComments(browser))).toBe("UNAUTHENTICATED")
 
     const back = encodeURIComponent(`/join/${day.spaceId}`)
     expect(screen.getByRole("button", { name: "Sign in to join" }).getAttribute("href")).toBe(

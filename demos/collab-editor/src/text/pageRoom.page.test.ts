@@ -164,6 +164,28 @@ describe("someone in the page", () => {
     await waitFor(async () => expect((await room().outline()).words).toContain("sandwiches and soup"))
   })
 
+  it("is checked on their own time, however late someone else came", async () => {
+    const timesAsked = (who: typeof day.grace) => {
+      const asked = vi.spyOn(who, "fetch")
+      return () => asked.mock.calls.filter(([address]) => String(address).includes("/texts/")).length
+    }
+    const [graceAsked, dorothyAsked] = [timesAsked(day.grace), timesAsked(day.dorothy)]
+    const grace = openElsewhere(day.grace, pageId)
+    await isSaved(grace)
+    await pass(5 * minute)
+    const dorothy = openElsewhere(day.dorothy, pageId)
+    await isSaved(grace, dorothy)
+
+    await pass(10 * minute + 5 * second)
+    await waitFor(() => expect(graceAsked()).toBe(2))
+    expect(dorothyAsked()).toBe(1)
+
+    await pass(5 * minute)
+    await waitFor(() => expect(dorothyAsked()).toBe(2))
+    expect(graceAsked()).toBe(2)
+    await isSaved(grace, dorothy)
+  })
+
   it("can write as soon as they're allowed to, and no longer than that", async () => {
     const alan = openElsewhere(day.alan, pageId)
     await isSaved(alan)

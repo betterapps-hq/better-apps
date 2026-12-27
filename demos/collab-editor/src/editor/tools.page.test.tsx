@@ -98,6 +98,9 @@ describe("a “/” on a new line", () => {
     // Others' keys still do what they do in the page.
     pressKey(text, "Shift")
     expect(chosen()).toBe("Quote")
+    pressKey(text, "Enter")
+    await waitFor(() => expect(text.querySelector("blockquote")).not.toBeNull())
+    expect(screen.queryByRole("listbox", { name: "Blocks" })).toBeNull()
   })
 
   it("stays a “/” after Escape, and when nothing is called that", async () => {

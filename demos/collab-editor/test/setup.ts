@@ -6,9 +6,7 @@ import { SocketEnd, SocketResponse, WebSocketPair, WebSocketRequestResponsePair 
 
 Object.assign(env, {
   // Where the site answers.
-  VITE_PAGES_URL: "https://pages.localhost",
-  // Void reads who emails come from here.
-  __VOID_EMAIL_FROM: "Better Pages <pages@betterpages.example>"
+  VITE_PAGES_URL: "https://pages.localhost"
 })
 
 Object.assign(globalThis, {

@@ -116,6 +116,8 @@ describe("what's written", () => {
     )
     expect((await listed("open-day-sign"))?.changedAt.getTime()).toBeGreaterThanOrEqual(now.getTime())
     await waitFor(() => expect(document.title).toBe("The sign for the doors | Better Pages"))
+    // Everyone else in the space hears that the lists changed.
+    await waitFor(() => expect(grace.others("space")).toMatchObject([{ metadata: { revision: 1 } }]))
   })
 
   it("is in the lists as soon as whoever wrote it leaves the page", async () => {

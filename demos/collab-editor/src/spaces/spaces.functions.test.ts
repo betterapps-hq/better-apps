@@ -2,7 +2,7 @@ import { describe, expect, it } from "vite-plus/test"
 import { Browser } from "../../test/browser"
 import { day as oneDay, now } from "../../test/clock"
 import { addPage, changeLinks, joinAsGuest, linksOf, signUp, setUpOpenDay } from "../../test/openDay"
-import { emails } from "../../test/site"
+import { emails, failEmails } from "../../test/site"
 import type { InvitedRole } from "./roles"
 import {
   createSpace,
@@ -308,6 +308,16 @@ describe("inviting by email", () => {
     expect(await day.ada.ask(() => inviteByEmail({ data: { email: "mary@example.com", role: "writer" } }))).toEqual({
       ok: false,
       message: "The link has expired. Choose a later date for it, then send the invite."
+    })
+    expect(emails.messages).toEqual([])
+  })
+
+  it("says so when the email can't be sent", async () => {
+    failEmails()
+
+    expect(await day.ada.ask(() => inviteByEmail({ data: { email: "mary@example.com", role: "writer" } }))).toEqual({
+      ok: false,
+      message: "The invite couldn’t be sent. Copy the link and send it yourself."
     })
     expect(emails.messages).toEqual([])
   })

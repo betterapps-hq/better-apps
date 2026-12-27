@@ -244,6 +244,26 @@ describe("a thread", () => {
     expect(await screen.findByText("2 replies")).toBeDefined()
   })
 
+  it("stays there when what's new doesn't load, and catches up with the next change", async () => {
+    const reported = vi.spyOn(console, "error").mockImplementation(() => undefined)
+    const { thread } = await openThread()
+    const grace = openElsewhere(day.grace, pageId)
+    await waitFor(() => expect(grace.others("page")).toHaveLength(1))
+    await wait(second)
+    await replyIn(day.grace, thread.id, "Then I need more bread.")
+    const failing = vi.spyOn(day.ada, "fetch").mockRejectedValue(new TypeError("Failed to fetch"))
+    await act(async () => grace.announce())
+    await waitFor(() => expect(reported).toHaveBeenCalled())
+    expect(await said("sandwiches")).toEqual(["Grace11:00 AMCheese or ham?"])
+
+    failing.mockRestore()
+    await act(async () => grace.announce())
+
+    await waitFor(async () =>
+      expect(await said("sandwiches")).toEqual(["Grace11:00 AMCheese or ham?", "Grace11:00 AMThen I need more bread."])
+    )
+  })
+
   it("puts a reply back when it isn't posted, above what was written since", async () => {
     await openThread()
     network.pullTheCable()
@@ -268,6 +288,8 @@ describe("a thread", () => {
     expect(within(await panel()).getByText(/^No open comments/)).toBeDefined()
     await waitFor(() => expect(grace.others("page")).toMatchObject([{ metadata: { said: 1 } }]))
     click(await screen.findByRole("tab", { name: "Resolved 1" }))
+    await screen.findByRole("button", { name: "Open the thread about “sandwiches”" })
+    expect(marked()).toEqual([])
     await press("Open the thread about “sandwiches”")
     expect(marked()).toEqual(["*sandwiches*"])
     expect((await screen.findByRole("textbox", { name: "Reply" })).querySelector("p")?.dataset.placeholder).toBe(
@@ -533,6 +555,19 @@ describe("a reaction", () => {
     await wait(second)
 
     expect(await screen.findByText("Alan")).toBeDefined()
+  })
+
+  it("says so when it can't tell who it's from", async () => {
+    await openWithComment()
+    const party = await screen.findByRole("button", { name: "Celebrate, 1 person" })
+    network.pullTheCable()
+
+    act(() => party.focus())
+    fireEvent.pointerEnter(party, { pointerType: "mouse" })
+    fireEvent.mouseMove(party)
+    await wait(second)
+
+    expect(await screen.findByText("Couldn’t load who it’s from")).toBeDefined()
   })
 
   it("says when it didn't go through", async () => {
