@@ -43,6 +43,8 @@ const choices = () =>
     .queryAllByRole("button")
     .map((choice) => `${choice.getAttribute("aria-current") ? "*" : ""}${wordsIn(choice)}`)
 
+// The search also matches email addresses, and a guest's is made of random letters, so it takes a whole name to find only
+// one person.
 describe("mentioning someone", () => {
   it("lists people after @, narrowed by what's typed, and Enter picks one", async () => {
     const { thread, field } = await openReply()
@@ -51,7 +53,7 @@ describe("mentioning someone", () => {
     await waitFor(() =>
       expect(choices()).toEqual(["*Alan Turing", "Dorothy Vaughan", "Grace Hopper", "Katherine Johnson"])
     )
-    await type(field, "gr")
+    await type(field, "grace")
     await waitFor(() => expect(choices()).toEqual(["*Grace Hopper"]))
     expect(screen.getByText("Grace Hopper, 1 of 1. Enter picks.")).toBeDefined()
     await pressKey(field, "Enter")
@@ -109,17 +111,17 @@ describe("mentioning someone", () => {
     await waitFor(() => expect(choices()).toHaveLength(4))
 
     await pressKey(field, "Escape")
-    await type(field, "gr")
+    await type(field, "grace")
     expect(people()).toBeNull()
-    expect(field.textContent).toBe("@gr")
+    expect(field.textContent).toBe("@grace")
 
-    await type(field, " @gr")
+    await type(field, " @grace")
     await waitFor(() => expect(choices()).toEqual(["*Grace Hopper"]))
   })
 
   it("leaves Enter to whoever is still composing a letter", async () => {
     const { field } = await openReply()
-    await type(field, "@gr")
+    await type(field, "@grace")
     await waitFor(() => expect(choices()).toEqual(["*Grace Hopper"]))
 
     fireEvent.compositionStart(field)
@@ -153,13 +155,13 @@ describe("mentioning someone", () => {
 
   it("isn't in the way of posting while the list is open", async () => {
     const { thread, field } = await openReply()
-    await type(field, "Ask @gr")
+    await type(field, "Ask @grace")
     await waitFor(() => expect(choices()).toEqual(["*Grace Hopper"]))
 
     await pressKey(field, "Control+Enter")
 
     await waitFor(() => expect(messages()).toHaveLength(2))
-    expect(await lastBody(thread.id)).toBe("Ask @gr")
+    expect(await lastBody(thread.id)).toBe("Ask @grace")
   })
 
   it("offers nobody while people can't be looked up, and takes the comment all the same", async () => {
