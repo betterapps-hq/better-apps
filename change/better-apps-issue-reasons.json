@@ -1,7 +1,0 @@
-{
-  "type": "minor",
-  "comment": "Lets a feature give each issue of an error a `reason`, for code to act on, and send a `null` in an address with the query kind `nullable`",
-  "packageName": "better-apps",
-  "email": "ajcraswell@gmail.com",
-  "dependentChangeType": "patch"
-}

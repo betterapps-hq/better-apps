@@ -2,6 +2,21 @@
   "name": "better-apps",
   "entries": [
     {
+      "date": "Sun, 27 Dec 2026 20:51:40 GMT",
+      "version": "0.14.0",
+      "tag": "better-apps_v0.14.0",
+      "comments": {
+        "minor": [
+          {
+            "author": "ajcraswell@gmail.com",
+            "package": "better-apps",
+            "commit": "7716c8dc6c857a610e67d27e340d731173429cc4",
+            "comment": "Lets a feature give each issue of an error a `reason`, for code to act on, and send a `null` in an address with the query kind `nullable`"
+          }
+        ]
+      }
+    },
+    {
       "date": "Sat, 26 Dec 2026 23:24:49 GMT",
       "version": "0.13.0",
       "tag": "better-apps_v0.13.0",

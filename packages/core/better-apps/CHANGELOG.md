@@ -1,8 +1,17 @@
 # Change Log - better-apps
 
-<!-- This log was last generated on Sat, 26 Dec 2026 23:24:49 GMT and should not be manually modified. -->
+<!-- This log was last generated on Sun, 27 Dec 2026 20:51:40 GMT and should not be manually modified. -->
 
 <!-- Start content -->
+
+## 0.14.0
+
+Sun, 27 Dec 2026 20:51:40 GMT
+
+### Minor changes
+
+- Lets a feature give each issue of an error a `reason`, for code to act on, and send a `null` in an address with the
+  query kind `nullable` (ajcraswell@gmail.com)
 
 ## 0.13.0
 
