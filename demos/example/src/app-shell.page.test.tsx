@@ -58,7 +58,7 @@ describe("the sidebar", () => {
   ] as const)("says who %s is", async (who, name, role) => {
     await openPage("/notes", who)
 
-    expect((await screen.findByRole("button", { name: `Account: ${name}` })).textContent).toContain(`${name}${role}`)
+    expect(await screen.findByRole("button", { name: `Account: ${name} ${role}` })).toBeDefined()
   })
 
   it("isn't there for a visitor, who gets a way to sign in and come back", async () => {
@@ -75,12 +75,12 @@ describe("the sidebar", () => {
 describe("the account menu", () => {
   it("changes the appearance, and keeps it for the next visit", async () => {
     await openPage("/notes", "ada")
-    await pick("Account: Ada Lovelace", "Dark", "menuitemradio")
+    await pick("Account: Ada Lovelace Workspace owner", "Dark", "menuitemradio")
     await waitFor(() => expect(document.documentElement.classList.contains("dark")).toBe(true))
 
     await openPage("/invoices", "ada")
     await waitFor(() => expect(document.documentElement.classList.contains("dark")).toBe(true))
-    await press("Account: Ada Lovelace")
+    await press("Account: Ada Lovelace Workspace owner")
     expect((await screen.findByRole("menuitemradio", { name: "Dark" })).getAttribute("aria-checked")).toBe("true")
     await click(screen.getByRole("menuitemradio", { name: "Light" }))
     await waitFor(() => expect(document.documentElement.classList.contains("dark")).toBe(false))
@@ -88,7 +88,7 @@ describe("the account menu", () => {
 
   it("signs out, and leaves nothing of the page behind", async () => {
     await openPage("/notes", "ada")
-    await pick("Account: Ada Lovelace", "Sign out")
+    await pick("Account: Ada Lovelace Workspace owner", "Sign out")
 
     expect(await screen.findByRole("heading", { name: "Sign in to Better Invoices" })).toBeDefined()
     expect(window.location.search).toBe("?redirect=%2Fnotes")
@@ -100,7 +100,7 @@ describe("the account menu", () => {
     await openPage("/invoices/inv-1013", visitor)
     await post("/api/auth/sign-in/email", { email: "ada@example.com", password: demoPassword })
     await openPage("/invoices/inv-1013", visitor)
-    await pick("Account: Ada Lovelace", "Sign out")
+    await pick("Account: Ada Lovelace Workspace owner", "Sign out")
 
     await waitFor(() => expect(screen.queryByRole("button", { name: /^Account/ })).toBeNull())
     expect(await screen.findByText("Bluebird Coffee Roasters", { selector: ".sheet-parties p" })).toBeDefined()
@@ -112,7 +112,7 @@ describe("the account menu", () => {
   ])("says that signing out didn't work when %s, and stays", async (_, fail) => {
     await openPage("/notes", "ada")
     fail()
-    await pick("Account: Ada Lovelace", "Sign out")
+    await pick("Account: Ada Lovelace Workspace owner", "Sign out")
 
     expect(await screen.findByText("Sign-out failed")).toBeDefined()
     expect(screen.getByRole("heading", { name: "Notes" })).toBeDefined()
@@ -150,7 +150,7 @@ it("becomes someone else's page when they've signed in in another tab", async ()
   expect(await screen.findByText("You'd write as someone else now. Load the comments again to see who.")).toBeDefined()
   await press("Load comments again")
 
-  expect(await screen.findByRole("button", { name: "Account: Grace Hopper" })).toBeDefined()
+  expect(await screen.findByRole("button", { name: "Account: Grace Hopper Accountant" })).toBeDefined()
   // Their own comments are theirs to change now, and the one Alan wrote wasn't posted under their name.
   expect(textOf(await stopOf("Sent along with the design system handoff."))).toContain("You commented")
   const { body } = await call("ada", "GET /comments/threads?subjectType=invoice&subjectId=inv-1012")

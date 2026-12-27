@@ -7,6 +7,7 @@ import { db } from "./db/database.server"
 import { seedApprovals } from "./db/seed-approvals.server"
 import { seedComments } from "./db/seed-comments.server"
 import { seedEvents } from "./db/seed-events.server"
+import { deliverEveryMinute } from "./event-delivery.server"
 import { features, linkHosts, publishDemoRecords, subjects } from "./features"
 
 /** Who requests act for: the person signed in with Better Auth. */
@@ -26,15 +27,7 @@ linkHosts.connect(app.api.domains)
 // Node has no waitUntil, so responses wait for event delivery. A Worker would pass its waitUntil here.
 export const { api, handlers, client } = createStartBindings(app)
 
-// Node has no cron trigger, so the example delivers events left for later, such as domains' scheduled checks, every
-// minute. One timer per process, even when the dev server reloads this module.
-const timer = Symbol.for("better-apps-example.deliver-events")
-const scope = globalThis as { [timer]?: ReturnType<typeof setInterval> }
-clearInterval(scope[timer])
-scope[timer] = setInterval(() => {
-  app.deliverEvents().catch((error: unknown) => console.error("Delivering events failed", error))
-}, 60_000)
-scope[timer].unref()
+deliverEveryMinute(async () => app.deliverEvents())
 
 // Adds the sample history, conversations and approvals on the first start, through the features, as the demo people.
 await seedEvents()

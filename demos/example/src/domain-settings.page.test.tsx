@@ -32,7 +32,7 @@ async function addReady(hostname: string) {
 
 async function checkAgain(hostname: string) {
   waitToCheck()
-  await press(`Check ${hostname} now`)
+  await press(`Check now ${hostname}`)
 }
 
 describe("adding a domain", () => {
@@ -125,7 +125,7 @@ describe("a domain in the list", () => {
     await addReady("go.acme.com")
     await openPage("/settings/domains", "ada")
     expect((await domain("acme.better-invoices.localhost")).getByText("Primary")).toBeDefined()
-    await press("Make go.acme.com primary")
+    await press("Make primary go.acme.com")
 
     expect(await screen.findByText("go.acme.com is now the primary domain")).toBeDefined()
     expect((await domain("go.acme.com")).getByText("Primary")).toBeDefined()
@@ -166,7 +166,7 @@ describe("a domain in the list", () => {
     const check = lose("POST", /\/domains\//)
     await checkAgain("links.acme.com")
     expect(await screen.findByText("links.acme.com couldn’t be checked")).toBeDefined()
-    await press("Make go.acme.com primary")
+    await press("Make primary go.acme.com")
     expect(await screen.findByText("go.acme.com couldn’t be made primary")).toBeDefined()
     expect(screen.queryByText("links.acme.com couldn’t be checked")).toBeNull()
     await press("Remove acme.better-invoices.localhost")
@@ -176,7 +176,7 @@ describe("a domain in the list", () => {
     for (const trouble of [change, removal, check]) {
       trouble.mend()
     }
-    await press("Make go.acme.com primary")
+    await press("Make primary go.acme.com")
     await waitFor(() => expect(screen.queryByText("acme.better-invoices.localhost couldn’t be removed")).toBeNull())
   })
 })

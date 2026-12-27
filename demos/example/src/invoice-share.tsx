@@ -212,7 +212,7 @@ function LinkRow({ link }: { link: ShortLink }) {
   }
 
   return (
-    <Item variant="outline" size="sm" className={link.enabled ? undefined : "link-off"}>
+    <Item render={<li />} variant="outline" size="sm" className={link.enabled ? undefined : "link-off"}>
       <ItemContent>
         <ItemTitle className="link-address">{nameOf(link)}</ItemTitle>
         <ItemDescription>{describe(link)}</ItemDescription>
