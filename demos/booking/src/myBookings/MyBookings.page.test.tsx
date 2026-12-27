@@ -33,6 +33,24 @@ describe("what someone has booked in this browser", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe(`${address}/${booking.id}`))
   })
 
+  it("doesn’t call a lesson done while it’s still on", async () => {
+    const studio = await openStudio()
+    const { id } = await studio.addLesson()
+    await studio.bookLesson(id, "Robin Vale", "2027-01-05T09:45", {}, "robin")
+    await studio.goTo("2027-01-05T10:00")
+    await openPage(studio, address, "robin")
+    expect(await listed("Coming up")).toEqual(["Piano lessonTuesday, January 5, 9:45 to 10:30 AMBooked"])
+  })
+
+  it("is only their own for a host too, who sees everyone’s on the host’s pages", async () => {
+    const studio = await openStudio()
+    const { id } = await studio.addLesson()
+    await studio.bookLesson(id, "Kofi Mensah", "2027-01-13T09:45")
+    await studio.bookLesson(id, "Grace Osei", "2027-01-14T09:45", {}, "grace")
+    await openPage(studio, address, "grace")
+    expect(await listed("Coming up")).toEqual(["Piano lessonThursday, January 14, 9:45 to 10:30 AMBooked"])
+  })
+
   it("says so when nothing’s ahead", async () => {
     const studio = await openStudio()
     const { id } = await studio.addLesson()

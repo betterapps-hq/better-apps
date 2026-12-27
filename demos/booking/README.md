@@ -77,6 +77,9 @@ its database in memory and the clock stopped. Two kinds have an ending of their 
   guest or a host.
 - `.d1.test.ts` needs real accounts, so it runs on a local D1 database through Void, which is slower.
 
+CI also measures how much of the app they run, with `test:coverage`, and fails under 90% of its statements, branches,
+functions or lines. That counts every file in `src`, so a page without tests counts too.
+
 ## Timed jobs
 
 The app's jobs are in [`crons`](crons):

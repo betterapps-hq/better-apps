@@ -1,3 +1,4 @@
+import { formatISO, subDays } from "date-fns"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 import { createTestEnv, type TestEnv } from "void/testing"
 import { fastBindings } from "../../test/fastBindings"
@@ -56,6 +57,15 @@ describe("the sample studio", () => {
         ["drums", 167],
         ["theory", 96]
       ])
+
+      // Their clicks are over the last month, more of them lately.
+      const { id: linkId } = links.find(({ code }) => code === "intro")!
+      const day = (daysAgo: number) => formatISO(subDays(new Date(), daysAgo), { representation: "date" })
+      const clicksFrom = async (from: number, to: number) =>
+        (await shortLinks.clicksByDay({ linkId, from: day(from), to: day(to) }, asAda)).total
+      const [early, late] = [await clicksFrom(31, 24), await clicksFrom(7, 0)]
+      expect(early).toBeGreaterThan(0)
+      expect(late).toBeGreaterThan(early)
 
       const guitar = series.find(({ title }) => title === "Beginner guitar")!
       const { files } = await attachments.listFiles({ subjectType: handoutsType, subjectIds: [guitar.id] }, asAda)

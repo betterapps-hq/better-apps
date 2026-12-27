@@ -256,6 +256,16 @@ describe("a guest’s class", () => {
     await waitFor(async () => expect(await statuses()).toEqual([["Tue, Jan 26", "Booked"]]))
   })
 
+  it("isn’t offered the date it’s on, also not to someone who opens the link in their email", async () => {
+    const { studio, dates } = await withClass()
+    const [robin] = await signUp(studio, dates[0]!, "Robin Vale")
+    await openPage(studio, `/book/hollis-street/bookings/${robin!.bookingId}#key=${robin!.key}`, null)
+    await press("Move Tue, Jan 12")
+    const dialog = await screen.findByRole("dialog", { name: "Move Tuesday, January 12" })
+    await within(dialog).findByText("Tue, Jan 19")
+    expect(within(dialog).queryByText("Tue, Jan 12")).toBeNull()
+  })
+
   it("stays where it is when no other date has a seat", async () => {
     const { studio, robin } = await withClass({ recurrence: "FREQ=WEEKLY;BYDAY=TU;COUNT=1" })
     await openPage(studio, await robin(), "robin")
@@ -305,6 +315,18 @@ describe("a guest’s class", () => {
     await press("Leave the waitlist for Tue, Jan 12")
     await press("Leave waitlist")
     await waitFor(async () => expect(await statuses()).toEqual([["Tue, Jan 12", "Cancelled"]]))
+  })
+
+  it("takes a held seat for every date of the whole class", async () => {
+    const { studio, seriesId, robin } = await withClass({ bookedAsWhole: true, capacity: 1 })
+    const { booking } = await studio.scheduling.book({ seriesId, ...guestCalled("Kofi Mensah") }, studio.as(null))
+    const address = await robin()
+    await studio.scheduling.cancelBooking({ bookingId: booking.id }, studio.as("grace"))
+    await openPage(studio, address, "robin")
+    // One seat is held, so it’s asked about once.
+    expect(await screen.findAllByText("A seat is yours if you want it: Beginner guitar")).toHaveLength(1)
+    await press("Take the seat")
+    await waitFor(async () => expect((await statuses()).map(([, status]) => status)).toEqual(Array(4).fill("Booked")))
   })
 
   it("gives a held seat to the next person when someone doesn’t want it", async () => {

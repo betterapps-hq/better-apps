@@ -67,6 +67,21 @@ describe("the form for a new class", () => {
     expect(starts).toEqual(["2027-01-12T19:30:00.000Z", "2027-01-21T19:30:00.000Z"])
   })
 
+  it("tells people where it is once they’ve signed up, or everyone when that’s on", async () => {
+    for (const isShown of [false, true]) {
+      const { studio, made } = await openForm()
+      type("Where", "18 Hollis Street")
+      if (isShown) {
+        await turn("Show where on the booking page")
+      }
+      await press("Create class")
+      const { series } = await made()
+      expect(series.location).toBe("18 Hollis Street")
+      const seen = await studio.scheduling.getSeries({ seriesId: series.id }, studio.as(null))
+      expect(seen.series.location).toBe(isShown ? "18 Hollis Street" : null)
+    }
+  })
+
   it("lets people sign up for the whole class, without a waitlist", async () => {
     const { made } = await openForm()
     await pick("People sign up for", "The whole class")

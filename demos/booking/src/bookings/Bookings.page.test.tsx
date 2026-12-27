@@ -36,6 +36,19 @@ describe("a host's bookings", () => {
     ])
   })
 
+  it("says which have other dates", async () => {
+    const studio = await openStudio()
+    const { id } = await studio.addLesson({ recurrence: "FREQ=WEEKLY", maxOccurrences: 6 })
+    await studio.bookLesson(id, "Robin Vale", "2027-01-11T09:45", { recurrenceCount: 3 })
+    await studio.bookLesson(id, "Kofi Mensah", "2027-01-12T09:45", { recurrenceCount: 1 })
+    await openPage(studio, "/bookings", "ada")
+    await screen.findByRole("link", { name: "Kofi Mensah" })
+    expect((await rowsOf("Bookings")).map(([guest, , when]) => [guest, when])).toEqual([
+      ["Robin Vale", "Mon, Jan 11, 9:45 AM, and other dates"],
+      ["Kofi Mensah", "Tue, Jan 12, 9:45 AM"]
+    ])
+  })
+
   it("says when a date is at another time than the others", async () => {
     const studio = await openStudio()
     const { id: eventTypeId } = await studio.addLesson({ recurrence: "FREQ=WEEKLY", maxOccurrences: 6 })

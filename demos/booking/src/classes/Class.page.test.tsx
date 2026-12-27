@@ -267,6 +267,17 @@ describe("checking people in", () => {
     expect(await screen.findByText("Nobody has signed up yet.")).toBeTruthy()
   })
 
+  it("has everyone on it, also in a class that’s bigger than one request can list", async () => {
+    const studio = await openStudio()
+    const { seriesId, dates } = await studio.addClass({ capacity: 200 })
+    const names = Array.from({ length: 103 }, (_, index) => `Guest ${index + 1}`)
+    await signUp(studio, dates[0]!, ...names)
+    await studio.goTo("2027-01-12T18:05")
+    await openPage(studio, `/classes/${seriesId}/check-in/${dates[0]}`, "grace")
+    expect(await screen.findByText(/0 of 103 are here/)).toBeTruthy()
+    await waitFor(() => expect(screen.getAllByRole("checkbox")).toHaveLength(103))
+  })
+
   it("signs someone who walks in up for the whole of a class that’s booked that way", async () => {
     const studio = await openStudio()
     const { seriesId, dates } = await studio.addClass({ bookedAsWhole: true })

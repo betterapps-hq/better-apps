@@ -110,6 +110,30 @@ describe("the emails guests get", () => {
     })
   })
 
+  it("never have a link that doesn’t open the booking", async () => {
+    await local.run(async () => {
+      const { guestLink } = await import("./sendGuestEmail.server")
+      const { app, orgId, asAda } = await openStudio()
+      const { shortLinks, scheduling } = app.api
+      const { bookings } = await scheduling.listBookings({ orgId }, asAda)
+      const target = { subjectType: "scheduling.booking", subjectId: bookings[1]!.booking.id } as const
+      // One that only leads there, without letting anyone in.
+      const { link: plain } = await shortLinks.create({ target })
+      const sent = await guestLink(target.subjectId)
+      expect(sent).not.toBe(plain.shortUrl)
+      expect(await guestLink(target.subjectId)).toBe(sent)
+
+      // Someone turns it off, such as after it was passed on.
+      const { links } = await shortLinks.list(target)
+      const { id: linkId } = links.find(({ shortUrl }) => shortUrl === sent)!
+      await shortLinks.update({ linkId, enabled: false })
+      const next = await guestLink(target.subjectId)
+      expect([sent, plain.shortUrl]).not.toContain(next)
+      const opened = await app.handler(new Request(next!, { redirect: "manual" }))
+      expect(new URL(opened.headers.get("location")!, next!).pathname).toBe(`/bookings/${target.subjectId}`)
+    })
+  })
+
   it("don’t stop a booking when one can’t be sent", async () => {
     await local.run(async () => {
       const inbox = createEmailTestHarness()

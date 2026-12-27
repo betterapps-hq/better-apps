@@ -176,6 +176,18 @@ describe("time off and changes", () => {
     expect(await freeDays()).toHaveLength(5)
   })
 
+  it("are gone from the page once they’re over", async () => {
+    const { studio } = await openHours()
+    await add([/January 14/])
+    await add([/January 20/, /January 21/])
+    await save()
+    await studio.goTo("2027-01-21T12:00")
+    await openPage(studio, "/availability", "ada")
+    // The second is on its last day.
+    await screen.findByRole("button", { name: "Remove Jan 20 to 21" })
+    expect(changes()).toEqual([["Jan 20 to 21", "Off"]])
+  })
+
   it("aren’t added when someone changes their mind", async () => {
     await openHours()
     await press("Add")
