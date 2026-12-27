@@ -24,7 +24,7 @@ function SiteLayout() {
     <div className="site">
       <SiteHeader name={name} org={org} />
       <main id="main" className="site-main" tabIndex={-1}>
-        <AlertRegion manager={alerts} label="Notifications" />
+        <AlertRegion manager={alerts} label="Messages" />
         <Outlet />
       </main>
     </div>

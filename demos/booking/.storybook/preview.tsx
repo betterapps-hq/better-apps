@@ -1,6 +1,7 @@
 /// <reference types="vite/client" />
 import type { Preview } from "@storybook/react-vite"
 import { useEffect } from "react"
+import { configure } from "storybook/test"
 import "../src/styles.css"
 import { theme } from "../src/ui"
 import { setClock, startClock } from "../test/clock"
@@ -9,8 +10,25 @@ import { opening } from "../test/studio"
 import { answerRequests, api } from "./network"
 import { stayHere } from "./stayHere"
 
+// A busy computer can take longer than the second that a story waits for something to show up.
+configure({ asyncUtilTimeout: 15_000 })
+
 export default {
-  parameters: { layout: "padded", a11y: { test: "error" } },
+  parameters: {
+    layout: "padded",
+    a11y: {
+      test: "error",
+      config: {
+        rules: [
+          {
+            // A calendar's "14" is read out as "Thursday, January 14th", and a weekday's "Tu" as "Tuesday".
+            id: "label-content-name-mismatch",
+            selector: ":not([data-day], [data-slot='toggle-group-item'])"
+          }
+        ]
+      }
+    }
+  },
   initialGlobals: { theme: "light" },
   globalTypes: {
     theme: {

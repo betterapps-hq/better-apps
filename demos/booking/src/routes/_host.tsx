@@ -30,7 +30,7 @@ function HostLayout() {
       <SidebarInset id="main" tabIndex={-1}>
         <HostHeader />
         <div className="page">
-          <AlertRegion manager={alerts} label="Notifications" />
+          <AlertRegion manager={alerts} label="Messages" />
           <Outlet />
         </div>
       </SidebarInset>

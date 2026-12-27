@@ -89,7 +89,7 @@ describe("signing up", () => {
 describe("the account and organization menus", () => {
   it("sign out", async () => {
     await openPage(await openStudio(), "/links", "ada")
-    await pickFrom("Account: Ada Lovelace", "Sign out")
+    await pickFrom(/^Account: Ada Lovelace/, "Sign out")
     await wentTo("/sign-in")
     expect(currentVisit().who).toBeNull()
   })
@@ -97,28 +97,28 @@ describe("the account and organization menus", () => {
   it("keep someone signed in when signing out was refused, and say why", async () => {
     await openPage(await openStudio(), "/links", "ada")
     refuse("The accounts are down.", ({ url }) => url.endsWith("/sign-out"))
-    await pickFrom("Account: Ada Lovelace", "Sign out")
+    await pickFrom(/^Account: Ada Lovelace/, "Sign out")
     expect(await screen.findByText("The accounts are down.")).toBeTruthy()
     expect(currentVisit().wentTo).toEqual([])
   })
 
   it("remember the appearance someone picks", async () => {
     await openPage(await openStudio(), "/links", "ada")
-    await pickFrom("Account: Ada Lovelace", "Dark")
+    await pickFrom(/^Account: Ada Lovelace/, "Dark")
     await waitFor(() => expect(document.documentElement.classList.contains("dark")).toBe(true))
     expect(window.localStorage.getItem("better-booking-theme")).toContain("dark")
   })
 
   it("switch to another organization", async () => {
     await openPage(await openStudio(), "/links", "ada")
-    await pickFrom("Organization: Hollis Street Music", "Globex")
+    await pickFrom(/^Organization: Hollis Street Music/, "Globex")
     await wentTo("/")
     expect(currentVisit().accountCalls).toEqual([["/organization/set-active", { organizationId: "globex" }]])
   })
 
   it("make another organization, also when its name has no letters", async () => {
     await openPage(await openStudio(), "/links", "ada")
-    await pickFrom("Organization: Hollis Street Music", "New organization")
+    await pickFrom(/^Organization: Hollis Street Music/, "New organization")
     const dialog = await screen.findByRole("dialog", { name: "New organization" })
     await type("Name", "!!!")
     await click(within(dialog).getByRole("button", { name: "Create organization" }))

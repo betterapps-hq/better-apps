@@ -39,9 +39,8 @@ export function OrganizationMenu() {
     <SidebarMenu>
       <SidebarMenuItem>
         <DropdownMenu>
-          <DropdownMenuTrigger
-            render={<SidebarMenuButton size="lg" aria-label={`Organization: ${organization.name}`} />}
-          >
+          <DropdownMenuTrigger render={<SidebarMenuButton size="lg" />}>
+            <span className="sr-only">Organization:</span>
             <BrandMark />
             <span className="shell-names">
               <strong>{organization.name}</strong>
