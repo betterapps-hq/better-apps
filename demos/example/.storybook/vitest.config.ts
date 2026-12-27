@@ -18,6 +18,8 @@ export default mergeConfig(
             // The share dialog counts days where its reader is, so every computer reads them from the same place.
             timezoneId: "Europe/London",
             locale: "en-US",
+            // Dialogs and menus come and go at once, so no story clicks on one that's on its way out.
+            reducedMotion: "reduce",
             permissions: ["clipboard-read", "clipboard-write"]
           }
         }),

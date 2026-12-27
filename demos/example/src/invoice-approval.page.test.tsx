@@ -191,6 +191,31 @@ describe("rejecting", () => {
     expect(form.getByLabelText<HTMLTextAreaElement>("Why are you rejecting it?").value).toBe("We lost the bid")
     expect((await approvalFor("ada", "inv-1014")).run.state).toBe("approved")
   })
+
+  it("leaves the focus on what became of it, even when the page hears about that a moment later", async () => {
+    await openPage("/invoices/inv-1014", "ada")
+    await press("Reject")
+    await type("Why are you rejecting it?", "We lost the bid")
+    const form = await dialog("Reject INV-1014")
+    const button = form.getByRole("button", { name: "Reject" })
+    const failing = lose("PUT", /\/responses\/me$/)
+    const reading = hold("GET", /\/runs\/latest$/)
+    await click(button)
+    await form.findByRole("alert")
+    failing.mend()
+
+    // What the page reads again after the failure comes in while the second try is being saved. So once that's through,
+    // the page doesn't know yet, and still has the button that opened the question.
+    const saving = hold("PUT", /\/responses\/me$/)
+    await click(button)
+    await db.update(user).set({ name: "Alan M. Turing" }).where(eq(user.email, "alan@example.com"))
+    reading.letGo()
+    const heading = await screen.findByText("Alan M. Turing needs your approval")
+    saving.letGo()
+
+    expect(await headline("Rejected by you")).toBe(heading)
+    await waitFor(() => expect(document.activeElement).toBe(heading))
+  })
 })
 
 describe("withdrawing a request", () => {

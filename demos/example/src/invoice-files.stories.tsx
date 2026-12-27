@@ -60,11 +60,14 @@ export const DidNotLoad: Story = {
 export const StopsAnUpload: Story = {
   play: async (context) => {
     const { canvas, userEvent } = context
-    hold("PUT", /\/content$/)
+    const upload = hold("PUT", /\/content$/)
     await pick(context, textFile("quote.txt"))
     expect(await canvas.findByRole("progressbar", { name: "Uploading quote.txt" })).toBeVisible()
+    await waitFor(() => expect(upload.count).toBe(1))
 
     await userEvent.click(canvas.getByRole("button", { name: "Stop uploading quote.txt" }))
+    // The worker between a story and its server doesn't pass on that the page gave up.
+    upload.fail()
     await waitFor(() => expect(canvas.queryByRole("list", { name: "Uploads" })).toBeNull())
     await waitFor(() => expect(canvas.getByRole("button", { name: /^Add files/ })).toHaveFocus())
   }

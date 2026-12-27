@@ -200,7 +200,7 @@ interface ReasonDialogProps {
   onAnswer(reason: string): Promise<boolean>
   /** Why the last answer didn't go through. */
   error: string | null
-  /** What gets focus after an answer, since the button that opened this goes with it. */
+  /** Gets focus after an answer, which takes the button that opened this with it. */
   headingRef: RefObject<HTMLHeadingElement | null>
 }
 
@@ -209,7 +209,8 @@ function ReasonDialog(props: ReasonDialogProps) {
   const { answer, open, onOpenChange, invoice, starter, onAnswer, error, headingRef } = props
   const id = useId()
   const reasonRef = useRef<HTMLTextAreaElement>(null)
-  const openerRef = useRef<Element | null>(null)
+  /** What gets focus once this closes: what opened it, or the heading after an answer. */
+  const nextFocusRef = useRef<HTMLElement | null>(null)
   const [reason, setReason] = useState("")
   const [isMissing, setMissing] = useState(false)
   const [status, setStatus] = useState<"idle" | "sending" | "failed">("idle")
@@ -241,6 +242,8 @@ function ReasonDialog(props: ReasonDialogProps) {
     }
     setStatus("sending")
     if (await onAnswer(reason)) {
+      // The button that opened this may still be there, but not for long.
+      nextFocusRef.current = headingRef.current
       onOpenChange(false)
     } else {
       setStatus("failed")
@@ -262,10 +265,10 @@ function ReasonDialog(props: ReasonDialogProps) {
       <DialogContent
         className="reason-dialog"
         initialFocus={() => {
-          openerRef.current = document.activeElement
+          nextFocusRef.current = document.activeElement as HTMLElement | null
           return reasonRef.current
         }}
-        finalFocus={() => (openerRef.current?.isConnected ? (openerRef.current as HTMLElement) : headingRef.current)}
+        finalFocus={() => (nextFocusRef.current?.isConnected ? nextFocusRef.current : headingRef.current)}
       >
         <form className="stack" onSubmit={(event) => void submit(event)} noValidate>
           <DialogHeader>

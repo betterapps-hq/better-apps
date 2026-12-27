@@ -30,9 +30,12 @@ export async function track<T>(work: Promise<T>): Promise<T> {
   }
 }
 
+/** Whether something that a page has asked for is still going on. */
+export const isUnderway = () => underway.size > 0
+
 /** Waits for everything that pages have asked for, and what that led to. */
 export async function settle(): Promise<void> {
-  while (underway.size > 0) {
+  while (isUnderway()) {
     await Promise.allSettled(underway)
   }
 }
