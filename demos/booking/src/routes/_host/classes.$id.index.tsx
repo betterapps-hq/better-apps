@@ -17,6 +17,8 @@ import { useEvents, useSeries, type Series } from "../../lib/scheduling"
 import { getClassTitle } from "../../lib/titles.functions"
 import { useNow } from "../../lib/useNow"
 import { joinNames } from "../../lib/words"
+import { roomAt } from "../../locations/roomNames"
+import { useLocations, type PlacedRoom } from "../../locations/useLocations"
 import { useViewer } from "../../session/useViewer"
 
 export const Route = createFileRoute("/_host/classes/$id/")({
@@ -31,11 +33,12 @@ export const Route = createFileRoute("/_host/classes/$id/")({
   component: ClassPage
 })
 
-/** Such as "Jan 12 to Mar 11, 6:00 to 7:30 PM, with Grace Hopper". */
-function describe({ firstStartTime, lastStartTime, startTime, durationMinutes, timeZone, hosts }: Series): string {
+/** Such as "Jan 12 to Mar 11, 6:00 to 7:30 PM, with Grace Hopper in the Hall at The Annex". */
+function describe(series: Series, room: PlacedRoom | undefined): string {
+  const { firstStartTime, lastStartTime, startTime, durationMinutes, timeZone, hosts } = series
   const endTime = addMinutes(startTime, durationMinutes)
   const names = joinNames(hosts.map(({ name }) => name ?? "someone who left"))
-  return `${formatSpan(firstStartTime, lastStartTime, timeZone)}, ${formatTimes(startTime, endTime, timeZone)}, with ${names}`
+  return `${formatSpan(firstStartTime, lastStartTime, timeZone)}, ${formatTimes(startTime, endTime, timeZone)}, with ${names}${room ? ` in ${roomAt(room)}` : ""}`
 }
 
 function ClassPage() {
@@ -43,6 +46,7 @@ function ClassPage() {
   const { date } = Route.useSearch()
   const title = Route.useLoaderData()
   const { site } = useViewer().organization
+  const { rooms, roomOf } = useLocations()
   const now = useNow()
   // When the page opened, so the lists aren't asked for again each moment.
   const [openedAt] = useState(() => new Date().toISOString())
@@ -69,7 +73,7 @@ function ClassPage() {
   const openId = date ?? nextId
   return (
     <>
-      <PageHeader title={series.title} about={describe(series)}>
+      <PageHeader title={series.title} about={describe(series, roomOf(series))}>
         <Button variant="outline" onClick={() => void copyText(`${site}/${series.metadata?.slug}`, "Link")}>
           <CopyIcon />
           Copy link
@@ -81,7 +85,7 @@ function ClassPage() {
           </Button>
         )}
       </PageHeader>
-      <div className="columns class-columns">
+      <div className="columns class-columns" data-rooms={rooms.length > 0 || undefined}>
         <ClassDates series={series} ahead={ahead} past={past} now={now} openId={openId} />
         <div id="date" className="stack gap-6">
           {openId && (

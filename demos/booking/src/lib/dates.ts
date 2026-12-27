@@ -8,6 +8,12 @@ type Moment = Date | string
 /** A moment as a clock and calendar in a time zone show it. */
 export const inZone = (moment: Moment, timeZone: string) => new TZDate(new Date(moment), timeZone)
 
+/** The moment that it's a time such as `18:30` on a day somewhere. */
+export function momentAt(day: Date, time: string, timeZone: string): Date {
+  const [hours = 0, minutes = 0] = time.split(":").map(Number)
+  return new TZDate(day.getFullYear(), day.getMonth(), day.getDate(), hours, minutes, timeZone)
+}
+
 /** The Monday of a moment's week, at midnight. */
 export const mondayOf = (moment: Moment, timeZone: string) => startOfWeek(inZone(moment, timeZone), { weekStartsOn: 1 })
 

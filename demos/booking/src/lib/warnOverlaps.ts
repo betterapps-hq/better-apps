@@ -4,11 +4,11 @@ import { alerts } from "../ui"
 import { formatShortDate, formatTime } from "./dates"
 import { count } from "./words"
 
-type Overlap = OutputOf<App, "updateEvent">["overlaps"][number]
+export type Overlap = OutputOf<App, "updateEvent">["overlaps"][number]
 
-/** Says what a host has already at a time that something was put on top of. */
+/** Says what a host has already at a time that something was put on top of. A form asks about its room itself. */
 export function warnOverlaps(overlaps: readonly Overlap[], timeZone: string): void {
-  const [first, ...others] = overlaps
+  const [first, ...others] = overlaps.filter(({ resourceId }) => !resourceId)
   if (!first) {
     alerts.dismiss("overlaps")
     return

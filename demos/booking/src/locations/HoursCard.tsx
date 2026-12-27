@@ -4,7 +4,7 @@ import type { ReactNode } from "react"
 import { formatRange, inZone, isoDate } from "../lib/dates"
 import { weekdayName, weekdayOf, weekdays } from "../lib/weekdays"
 import { formatDayHours, minutesOf } from "../times/clock"
-import { timeZoneName } from "../timeZones/TimeZoneField"
+import { timeZoneCity } from "../timeZones/TimeZoneField"
 import { changesAhead, hoursOn, type OpeningHours } from "./openingHours"
 
 interface HoursCardProps {
@@ -37,7 +37,7 @@ export function HoursCard({ hours: place, now, change, add }: HoursCardProps) {
     <Card className="hours-card">
       <CardHeader>
         <h2 className="section-heading">Opening hours</h2>
-        <CardDescription>{timeZoneName(timeZone).split("/").at(-1)} time</CardDescription>
+        <CardDescription>{timeZoneCity(timeZone)} time</CardDescription>
         {change && <CardAction>{change}</CardAction>}
       </CardHeader>
       <CardContent className="stack gap-6">

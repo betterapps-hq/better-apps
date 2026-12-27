@@ -20,6 +20,8 @@ import { formatLongDate, formatTimes } from "../lib/dates"
 import { useEvent } from "../lib/scheduling"
 import { useRefusal } from "../lib/useRefusal"
 import { count } from "../lib/words"
+import { whoIsComing } from "../locations/ChangeRoomDialog"
+import { EventRoom } from "../locations/EventRoom"
 import { modals } from "../ui"
 import { ComingList } from "./ComingList"
 import { MoveDateDialog } from "./MoveDateDialog"
@@ -72,16 +74,20 @@ export function ClassDateCard({ dateId, waitingForClass, now }: ClassDateCardPro
         <CardDescription>
           {isCancelled
             ? `This date is cancelled.${reason ? ` ${reason}.` : ""}`
-            : formatTimes(startTime, endTime, timeZone)}
+            : `${formatTimes(startTime, endTime, timeZone)}.${canChange ? " What you change here is only for this date." : ""}`}
         </CardDescription>
       </CardHeader>
       {!isCancelled && !viewer.canManage && (
-        <CardContent className="muted">
-          {count(coming, "person", "people")} {isOver ? "signed up" : "coming"}. You can see who in classes you host.
+        <CardContent>
+          <EventRoom event={event} coming={coming} who={whoIsComing(coming)} canChange={false} />
+          <p className="muted">
+            {count(coming, "person", "people")} {isOver ? "signed up" : "coming"}. You can see who in classes you host.
+          </p>
         </CardContent>
       )}
       {!isCancelled && viewer.canManage && (
         <CardContent>
+          <EventRoom event={event} coming={coming} who={whoIsComing(coming)} canChange={canChange} />
           <DatePeople
             key={dateId}
             event={event}

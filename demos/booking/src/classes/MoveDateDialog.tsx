@@ -8,16 +8,21 @@ import {
   DialogHeader,
   DialogTitle
 } from "@buildkitgg/shadcn"
-import { format, parseISO } from "date-fns"
+import { useStore } from "@tanstack/react-form"
+import { addDays, addMilliseconds, format, parseISO } from "date-fns"
 import { useAppForm } from "../forms/useAppForm"
 import { announce } from "../lib/announce"
-import { formatLongDate, inZone, isoDate } from "../lib/dates"
+import { formatLongDate, inZone, isoDate, momentAt } from "../lib/dates"
 import type { CalendarEvent, useEvent } from "../lib/scheduling"
 import { warnOverlaps } from "../lib/warnOverlaps"
+import { NotFree } from "../locations/NotFree"
+import { inTheWay } from "../locations/roomUse"
+import { useLocations } from "../locations/useLocations"
+import { useRoomEvents } from "../locations/useRoomEvents"
 import { startChoices } from "../times/timeChoices"
 
 interface MoveDateDialogProps {
-  event: Pick<CalendarEvent, "startTime" | "timeZone">
+  event: Pick<CalendarEvent, "id" | "startTime" | "endTime" | "timeZone" | "resourceIds">
   update: ReturnType<typeof useEvent>["update"]
   writeError: Error | null
   onClose: () => void
@@ -27,17 +32,27 @@ interface MoveDateDialogProps {
 export function MoveDateDialog({ event, update, writeError, onClose }: MoveDateDialogProps) {
   const { startTime, timeZone } = event
   const start = inZone(startTime, timeZone)
+  const room = useLocations().roomOf(event)
   const form = useAppForm({
     defaultValues: { day: parseISO(isoDate(start)), time: format(start, "HH:mm") },
     onSubmit: async ({ value: { day, time } }) => {
-      const moved = await update({ startTime: `${isoDate(day)}T${time}` })
+      const moved = await update({ startTime: `${isoDate(day)}T${time}`, allowConflicts: reason !== null })
       if (moved) {
         announce(`Moved to ${formatLongDate(moved.event.startTime, timeZone)}`)
         warnOverlaps(moved.overlaps, timeZone)
         onClose()
+      } else {
+        await inRoom.refresh()
       }
     }
   })
+  const { day, time } = useStore(form.store, ({ values }) => values)
+  const midnight = momentAt(day, "00:00", timeZone)
+  const inRoom = useRoomEvents(room ? [room] : [], { from: midnight, to: addDays(midnight, 2) })
+  const newStart = momentAt(day, time, timeZone)
+  const newEnd = addMilliseconds(newStart, Date.parse(event.endTime) - Date.parse(startTime))
+  const others = inRoom.events.filter(({ id }) => id !== event.id)
+  const reason = room ? inTheWay(room, others, { start: newStart, end: newEnd }) : null
 
   return (
     <Dialog open onOpenChange={(isOpen) => !isOpen && onClose()}>
@@ -65,13 +80,14 @@ export function MoveDateDialog({ event, update, writeError, onClose }: MoveDateD
               </form.Field>
             </div>
             <form.AppField name="time">{({ Choice }) => <Choice label="Starts" items={startChoices} />}</form.AppField>
+            {room && reason && <NotFree room={room} reason={reason} />}
             <form.Refusal error={writeError} />
             <DialogFooter>
               <Button variant="outline" onClick={onClose}>
                 Close
               </Button>
               <form.Subscribe selector={({ isDefaultValue }) => isDefaultValue}>
-                {(isSame) => <form.Submit isDisabled={isSame}>Move date</form.Submit>}
+                {(isSame) => <form.Submit isDisabled={isSame}>Move date{reason && " anyway"}</form.Submit>}
               </form.Subscribe>
             </DialogFooter>
           </form.Form>

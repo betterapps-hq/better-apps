@@ -5,9 +5,11 @@ import { useAppForm } from "../forms/useAppForm"
 import { copyText } from "../lib/copyText"
 import type { EventType } from "../lib/scheduling"
 import { shownAddress } from "../lib/words"
+import { placeOf, placeSettings } from "../locations/roomChoice"
 import { useViewer } from "../session/useViewer"
 import { hostingOf, hostingSettings, type Hosting } from "./hosting"
 import { HostsCard } from "./HostsCard"
+import { LessonRoomCard, whereFields } from "./LessonRoomCard"
 import {
   breakChoices,
   daysAheadChoices,
@@ -23,6 +25,7 @@ function valuesOf(eventType: EventType | null, ownId: string) {
     title: eventType?.title ?? "",
     description: eventType?.description ?? "",
     durationMinutes: String(eventType?.durationMinutes ?? 30),
+    place: placeOf(eventType),
     location: eventType?.location ?? "",
     isLocationPublic: eventType?.isLocationPublic ?? false,
     minimumBookingNotice: String(eventType?.minimumBookingNotice ?? 240),
@@ -38,13 +41,12 @@ function valuesOf(eventType: EventType | null, ownId: string) {
 }
 
 function settingsOf(values: ReturnType<typeof valuesOf>) {
-  const { title, description, location, isLocationPublic, hosting, requiresConfirmation, canRepeat, canAddFiles } =
-    values
+  const { title, description, place, isLocationPublic, hosting, requiresConfirmation, canRepeat, canAddFiles } = values
   return {
     title,
     description: description || null,
     durationMinutes: Number(values.durationMinutes),
-    location: location || null,
+    ...placeSettings(place, values.location),
     isLocationPublic,
     ...hostingSettings(hosting),
     minimumBookingNotice: Number(values.minimumBookingNotice),
@@ -118,33 +120,14 @@ export function EventTypeForm({ eventType, canManage, onSave, writeError }: Even
                     />
                   )}
                 </form.AppField>
-                <div className="field-pair">
-                  <form.AppField name="durationMinutes">
-                    {({ Choice, state }) => (
-                      <Choice label="Length" items={lengthChoices(Number(state.value))} isDisabled={isDisabled} />
-                    )}
-                  </form.AppField>
-                  {hasLocation && (
-                    <form.AppField name="location">
-                      {({ Text }) => (
-                        <Text label="Where" placeholder="Video call" maxLength={200} disabled={isDisabled} />
-                      )}
-                    </form.AppField>
+                <form.AppField name="durationMinutes">
+                  {({ Choice, state }) => (
+                    <Choice label="Length" items={lengthChoices(Number(state.value))} isDisabled={isDisabled} />
                   )}
-                </div>
-                {hasLocation && (
-                  <form.AppField name="isLocationPublic">
-                    {({ OnOff }) => (
-                      <OnOff
-                        title="Show where on the booking page"
-                        about="When it’s off, people see it once they’ve booked."
-                        isDisabled={isDisabled}
-                      />
-                    )}
-                  </form.AppField>
-                )}
+                </form.AppField>
               </CardContent>
             </Card>
+            {hasLocation && <LessonRoomCard form={form} fields={whereFields} isDisabled={isDisabled} />}
             <Card>
               <CardHeader>
                 <h2>Limits</h2>

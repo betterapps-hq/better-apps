@@ -1,0 +1,456 @@
+/* Picking a room. A press anywhere on one picks it. */
+.room-picker {
+  container: rooms / inline-size;
+}
+
+.room-options[data-slot="radio-group"] {
+  gap: 1rem;
+}
+
+.room-option {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.6875rem 1rem 0.6875rem 0.6875rem;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+}
+
+.room-option:has(:is([data-checked], [data-unchecked]):not([data-disabled])) label {
+  cursor: pointer;
+}
+
+.room-option label::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.room-option:hover:not(:has([data-disabled])) {
+  border-color: var(--input);
+}
+
+/* Drawn over the line, so nothing moves when it gets thicker. */
+.room-option:has([data-checked]),
+.room-option[data-used] {
+  border-color: var(--primary);
+  box-shadow: inset 0 0 0 1px var(--primary);
+}
+
+.room-option:has([role="radio"]:focus-visible) {
+  outline: 3px solid color-mix(in oklab, var(--ring) 50%, transparent);
+  outline-offset: 1px;
+}
+
+.room-option > .place-photo {
+  align-self: flex-start;
+  width: 7rem;
+  height: 5rem;
+  border-radius: 0.5rem;
+}
+
+.room-option > .room-option-mark {
+  align-self: center;
+  width: 2.5rem;
+  height: 2.5rem;
+}
+
+.room-option-words {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.room-option-mark + .room-option-words {
+  gap: 0;
+}
+
+.room-option-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+}
+
+.room-option-title label {
+  font-size: var(--text-base);
+  line-height: 1.5rem;
+  font-weight: 600;
+}
+
+.room-option-mark + .room-option-words label {
+  font-size: var(--text-sm);
+  line-height: 1.25rem;
+  font-weight: 500;
+}
+
+/* A check takes the place of the choice in rooms that share the dates. */
+.room-option-used {
+  flex: none;
+  width: 1.125rem;
+  height: 1.125rem;
+  color: var(--primary);
+}
+
+.room-option[data-used] > [role="radio"] {
+  position: absolute;
+  inset-inline-end: 1rem;
+  opacity: 0;
+}
+
+.room-dates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+.room-dates > li {
+  padding: 0.3125rem 0.375rem;
+  border-radius: 0.375rem;
+  background-color: var(--muted);
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+  line-height: 1.125rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.room-dates > [data-look="free"] {
+  background-color: var(--brand-soft);
+  color: var(--brand-soft-foreground);
+}
+
+.room-dates > [data-look="taken"] {
+  background-color: var(--warning);
+  color: var(--warning-foreground);
+}
+
+.room-dates > [data-look="used"] {
+  background-color: var(--primary);
+  color: var(--primary-foreground);
+}
+
+.room-dates > [data-look="more"] {
+  background: none;
+}
+
+/* A class's dates, with what to decide about them. */
+.plan-notice {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 1rem;
+  border-radius: 0.75rem;
+  background-color: var(--muted);
+}
+
+.plan-notice strong {
+  font-weight: 600;
+}
+
+.plan-words {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.plan-notice-title {
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
+.plan-mark {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 999px;
+  background-color: var(--warning);
+  color: var(--warning-foreground);
+}
+
+.plan-mark svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+.plan-buttons {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
+  gap: 0.5rem;
+}
+
+.plan-notice[data-settled] {
+  flex-direction: row;
+  align-items: center;
+  background-color: var(--brand-soft);
+  color: var(--brand-soft-foreground);
+}
+
+.plan-notice[data-settled] > svg {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.plan-notice[data-settled] > [data-slot="button"]:hover {
+  background-color: color-mix(in oklab, var(--primary) 12%, transparent);
+  color: inherit;
+}
+
+.plan-date {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 3.3125rem;
+  padding-block: 0.375rem;
+}
+
+.plan-date > strong {
+  flex: none;
+  width: 5.5rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.plan-date > svg {
+  flex: none;
+  width: 1.125rem;
+  height: 1.125rem;
+  color: var(--muted-foreground);
+}
+
+.plan-date[data-clash] > svg {
+  color: var(--warning-foreground);
+}
+
+.plan-date > [data-free] {
+  color: var(--primary);
+}
+
+.plan-room {
+  min-width: 0;
+}
+
+.plan-room > strong {
+  margin-inline-end: 0.25rem;
+  font-weight: 500;
+}
+
+.plan-room > [data-other] {
+  color: var(--brand-soft-foreground);
+}
+
+.class-basics {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 6.875rem;
+  gap: 1rem;
+}
+
+.class-times {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
+  gap: 1rem;
+}
+
+.class-plan ul {
+  margin-block: -0.5rem;
+}
+
+/* A room's day in the dialog that changes it. */
+.room-dialog[data-slot="dialog-content"] {
+  max-width: 35rem;
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
+}
+
+.times-bar-line {
+  position: relative;
+  height: 0.5rem;
+}
+
+.times-bar-line > span {
+  position: absolute;
+  inset-block: 0;
+  border-radius: 0.25rem;
+}
+
+.times-bar-line > [data-part="open"] {
+  background-color: var(--muted);
+}
+
+.times-bar-line > [data-part="taken"] {
+  background-color: color-mix(in oklab, var(--muted-foreground) 55%, var(--muted));
+}
+
+.times-bar-line > [data-part="own"] {
+  inset-block: -0.125rem;
+  background-color: var(--primary);
+}
+
+.times-bar-words {
+  position: relative;
+  height: 1.125rem;
+  margin-block-start: 0.375rem;
+  font-size: var(--text-xs);
+  line-height: 1.125rem;
+  color: var(--muted-foreground);
+}
+
+.times-bar-words > span {
+  position: absolute;
+  white-space: nowrap;
+}
+
+.times-bar-words > [data-part="own"] {
+  translate: -50%;
+  font-weight: 500;
+  color: var(--brand-soft-foreground);
+}
+
+.room-email {
+  flex-direction: row;
+}
+
+.room-email > svg {
+  flex: none;
+  width: 1.125rem;
+  height: 1.125rem;
+  margin-block-start: 0.0625rem;
+  color: var(--muted-foreground);
+}
+
+.plan-notice.plan-notice-title {
+  flex-direction: row;
+}
+
+/* Where a date of a class or a lesson is. */
+.placed-in {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+}
+
+.placed-in > .place-photo {
+  width: 100%;
+  height: 9.25rem;
+  border-radius: 0;
+}
+
+.placed-in-words {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.75rem 0.75rem 0.75rem 1rem;
+}
+
+.placed-in-words strong {
+  font-weight: 500;
+}
+
+.date-room {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-width: 0;
+}
+
+.date-room > :last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.date-room strong {
+  margin-inline-end: 0.25rem;
+  font-weight: 500;
+  color: var(--foreground);
+}
+
+@container page (max-width: 47.99rem) {
+  .class-basics {
+    grid-template-columns: 1fr;
+  }
+
+  .data-table tbody td:has(> .date-room) {
+    flex-basis: 100%;
+  }
+}
+
+/* Where there's little room, a photo is over the words, and a press is on the side that a list has it. */
+@container rooms (max-width: 30rem) {
+  .room-option:not(:has(> .room-option-mark)) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+    gap: 0.75rem;
+    padding: 0 1rem 0.875rem;
+    overflow: hidden;
+  }
+
+  .room-option:not(:has(> .room-option-mark)) > .place-photo {
+    grid-column: 1 / -1;
+    width: calc(100% + 2rem);
+    height: 6.5rem;
+    margin-inline: -1rem;
+    border-radius: 0;
+  }
+
+  .room-option:not(:has(> .room-option-mark)) > :is([role="radio"], .room-option-used) {
+    grid-row: 2;
+    grid-column: 1;
+    margin-block-start: 0.75rem;
+  }
+
+  .room-option:not(:has(> .room-option-mark)) > .room-option-words {
+    grid-row: 2;
+    grid-column: 2;
+  }
+
+  .room-option:not(:has(> .room-option-mark)) .room-option-title {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0 0.5rem;
+  }
+
+  .room-option-title > .muted {
+    grid-row: 2;
+  }
+
+  .room-option-title > .push {
+    grid-row: 1 / span 2;
+    grid-column: 2;
+  }
+
+  /* The word beside a room's name says as much. */
+  .times-bar {
+    display: none;
+  }
+}
+
+@media (max-width: 47.99rem) {
+  /* Comes up from the bottom, near a thumb. */
+  .room-dialog[data-slot="dialog-content"] {
+    inset-block: auto 0;
+    inset-inline: 0;
+    translate: none;
+    width: 100%;
+    max-width: none;
+    border-end-start-radius: 0;
+    border-end-end-radius: 0;
+  }
+}
+
+/* A word to press in a sentence. */
+.link-inline[data-slot="button"] {
+  height: auto;
+  padding: 0;
+  border: 0;
+  color: var(--foreground);
+}

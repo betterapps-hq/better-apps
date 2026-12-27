@@ -1,23 +1,13 @@
 import { addDays, max, min, startOfDay } from "date-fns"
 import { inZone } from "../lib/dates"
-import { useEvents } from "../lib/scheduling"
-import { useEveryPage } from "../lib/useEveryPage"
 import type { Location } from "../server/locations"
+import { useRoomEvents } from "./useRoomEvents"
 
-/** What's on today, from the first midnight at any of these buildings to the last one. */
+/** What some buildings' rooms have today, from the first midnight at any of them to the last one. */
 export function useTodaysEvents(locations: readonly Location[], now: Date) {
-  const midnights = locations
-    .filter(({ rooms }) => rooms.length)
-    .map(({ schedule }) => startOfDay(inZone(now, schedule.timeZone)))
-  return useEveryPage(
-    useEvents(
-      midnights.length
-        ? {
-            from: new Date(min(midnights).getTime()).toISOString(),
-            to: new Date(max(midnights.map((day) => addDays(day, 1))).getTime()).toISOString(),
-            limit: 100
-          }
-        : null
-    )
+  const midnights = locations.map(({ schedule }) => startOfDay(inZone(now, schedule.timeZone)))
+  return useRoomEvents(
+    locations.flatMap(({ rooms }) => rooms),
+    midnights.length ? { from: min(midnights), to: max(midnights.map((day) => addDays(day, 1))) } : null
   )
 }

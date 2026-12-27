@@ -10,17 +10,19 @@ import { formatDayHours, formatShortClock } from "../times/clock"
 
 export type OpeningHours = Pick<Schedule, "timeZone" | "hours" | "overrides">
 
-/** When it's open on a date such as `2027-02-15`: what was changed for that date, or else its weekday's hours. */
-export function hoursOn({ hours, overrides }: OpeningHours, date: string): readonly TimeRange[] {
+/** What was changed for a date such as `2027-02-15`, if anything was. */
+export function changeOn({ overrides }: Pick<OpeningHours, "overrides">, date: string): HoursChange | undefined {
   const changes = overrides.filter((change) => {
     const { from, to } = datesOf(change)
     return from <= date && date <= to
   })
   // A day off goes before other hours on the same day, like it does for scheduling.
-  return changes.some((change) => !change.hours.length)
-    ? []
-    : (changes[0]?.hours ?? hours[weekdayOf(parseISO(date))] ?? [])
+  return changes.find((change) => !change.hours.length) ?? changes[0]
 }
+
+/** When it's open on a date such as `2027-02-15`: what was changed for that date, or else its weekday's hours. */
+export const hoursOn = (place: OpeningHours, date: string): readonly TimeRange[] =>
+  changeOn(place, date)?.hours ?? place.hours[weekdayOf(parseISO(date))] ?? []
 
 /** How far ahead to look for when it opens again. */
 const daysAhead = 60

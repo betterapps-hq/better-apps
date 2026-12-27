@@ -9,6 +9,7 @@ import {
   SheetTitle,
   Skeleton
 } from "@buildkitgg/shadcn"
+import { isEqual } from "es-toolkit"
 import { Clock3Icon } from "lucide-react"
 import { useState } from "react"
 import { LoadError } from "../components/LoadError"
@@ -20,6 +21,10 @@ import { useBooking, type BookingEvent } from "../lib/scheduling"
 import { useNow } from "../lib/useNow"
 import { useRefusal } from "../lib/useRefusal"
 import { firstName, joinNames } from "../lib/words"
+import { ChangeRoomDialog } from "../locations/ChangeRoomDialog"
+import { EventRoom } from "../locations/EventRoom"
+import { roomAt } from "../locations/roomNames"
+import { useLocations } from "../locations/useLocations"
 import { useViewer } from "../session/useViewer"
 import { timeZoneName } from "../timeZones/TimeZoneField"
 import { useHostTimeZone } from "../timeZones/useHostTimeZone"
@@ -51,12 +56,14 @@ export function BookingSheet({ bookingId, onClose }: BookingSheetProps) {
 
 function BookingContent({ bookingId }: { bookingId: string }) {
   const { people } = useViewer()
+  const { roomOf } = useLocations()
   const timeZone = useHostTimeZone()
   const now = useNow()
   const open = useBooking({ bookingId })
   const { booking, events, viewer, state, writeError } = open
   useRefusal(writeError)
   const [moving, setMoving] = useState<BookingEvent | null>(null)
+  const [changing, setChanging] = useState<BookingEvent | null>(null)
   const [first] = events
   if (!booking || !first) {
     return (
@@ -81,6 +88,11 @@ function BookingContent({ bookingId }: { bookingId: string }) {
   // The first date that can still move. A class's date is everyone's, so that moves on the class's own page.
   const next = events.find(({ canReschedule, eventTypeId }) => canReschedule && eventTypeId !== null)
   const asked = events.find(({ canReschedule, rescheduleRequest }) => canReschedule && rescheduleRequest)
+  // A lesson has a room of its own. A class's is everyone's, so that changes on the class's own page.
+  const lesson = events.length === 1 && first.eventTypeId !== null ? first : null
+  const room = roomOf(first)
+  const isSameRoom = events.every(({ resourceIds }) => isEqual(resourceIds, first.resourceIds))
+  const where = room ? !lesson && isSameRoom && `In ${roomAt(room)}` : !lesson && first.location
   const guestZone = booking.timeZone && booking.timeZone !== timeZone ? booking.timeZone : null
 
   async function cancel(event?: BookingEvent) {
@@ -117,7 +129,7 @@ function BookingContent({ bookingId }: { bookingId: string }) {
         <SheetDescription>
           {events.length > 1 ? `${events.length} dates` : formatLongDate(first.startTime, timeZone)},{" "}
           {formatTimes(first.startTime, first.endTime, timeZone)}
-          {first.location && `. ${first.location}`}
+          {where && `. ${where}`}
         </SheetDescription>
         {guestZone && (
           <p className="muted">
@@ -125,12 +137,21 @@ function BookingContent({ bookingId }: { bookingId: string }) {
           </p>
         )}
       </div>
+      {lesson && (
+        <EventRoom
+          event={lesson}
+          coming={1}
+          who={name}
+          canChange={viewer.canManage && lesson.status === "confirmed" && new Date(lesson.startTime) > now}
+        />
+      )}
       <BookingDates
         events={events}
         now={now}
         timeZone={timeZone}
         viewer={viewer}
         onMove={setMoving}
+        onChangeRoom={setChanging}
         onCancel={(event) => void cancel(event)}
       />
       {asked?.rescheduleRequest?.proposedTime && (
@@ -186,6 +207,7 @@ function BookingContent({ bookingId }: { bookingId: string }) {
           </Button>
         </SheetFooter>
       )}
+      {changing && <ChangeRoomDialog event={changing} coming={1} who={name} onClose={() => setChanging(null)} />}
       {moving && (
         <MoveDialog
           event={moving}
