@@ -3,7 +3,8 @@ import react from "@vitejs/plugin-react"
 import { defineConfig, lazyPlugins } from "vite-plus"
 import { voidPlugin } from "void"
 
-const entries = ["src/**/*.{ts,tsx}"]
+// Stories lead to modules that only Storybook has. One that can't be found ends the search for all the others.
+const entries = ["src/**/*.{ts,tsx}", "!src/**/*.{stories,test}.{ts,tsx}"]
 // Looking through the entries misses these.
 const include = [
   "@buildkitgg/shadcn",
