@@ -169,8 +169,8 @@ storage. Uploads that never finish are removed.
 The app uses stock shadcn components in the Vega style. Teal is the only accent, amber marks what needs attention, and
 people show as initials. It follows the system's light or dark appearance until someone picks one.
 
-On a phone, tables become lists, the sidebar opens from a menu, and a guest's next step stays at the bottom of the
-screen.
+Where a page has little room, tables become lists. On a phone, the sidebar also opens from a menu, and a guest's next
+step stays at the bottom of the screen.
 
 Buttons say what they do, such as "Cancel this date". Anything that cancels, deletes or removes asks first, and says who
 it affects.

@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
-import { expect, screen } from "storybook/test"
+import { expect, screen, waitFor } from "storybook/test"
 import { page, type PageArgs } from "../../.storybook/page"
 import { fillWeek } from "../../test/samples"
 
@@ -38,7 +38,7 @@ export const MarksWhoIsHereAndAddsAWalkIn: Story = {
 
     await userEvent.click(canvas.getByRole("button", { name: "Add someone" }))
     const name = await screen.findByLabelText("Name")
-    await expect(name).toHaveFocus()
+    await waitFor(() => expect(name).toHaveFocus())
     await userEvent.type(name, "Ines Duarte{Enter}")
     await expect(await canvas.findByText(/2 of 3 are here/)).toBeVisible()
     await expect(canvas.getByRole("checkbox", { name: "Ines Duarte is here" })).toBeChecked()

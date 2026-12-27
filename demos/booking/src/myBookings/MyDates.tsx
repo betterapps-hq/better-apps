@@ -21,7 +21,7 @@ const columns: Column[] = [
   { title: "Date", width: 140 },
   { title: "Time", width: 180 },
   { title: "Status", width: 200 },
-  { title: "Actions", align: "end", isTitleHidden: true }
+  { title: "Actions", width: 246, align: "end", isTitleHidden: true }
 ]
 
 /** A guest's dates, each with what they can do about it. */

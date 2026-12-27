@@ -10,7 +10,7 @@ import { PageHeader } from "../../components/PageHeader"
 import { EventTypeActions } from "../../eventTypes/EventTypeActions"
 import { formatMinutes } from "../../eventTypes/limitChoices"
 import { formatSpan, formatTime } from "../../lib/dates"
-import { useEventTypes, useSeriesList, type EventType } from "../../lib/scheduling"
+import { useEventTypes, useSeriesList, type EventType, type Series } from "../../lib/scheduling"
 import { useEveryPage } from "../../lib/useEveryPage"
 import { useRefusal } from "../../lib/useRefusal"
 import { useViewer } from "../../session/useViewer"
@@ -22,11 +22,11 @@ export const Route = createFileRoute("/_host/event-types/")({
 
 const columnsWith = (second: string, fourth: string, fifth: string): Column[] => [
   { title: "Name", width: 190 },
-  { title: second, width: 86 },
-  { title: "Host", width: 206 },
+  { title: second, width: 106 },
+  { title: "Host", width: 186 },
   { title: fourth, width: 196 },
   { title: fifth, width: 156 },
-  { title: "Actions", align: "end", isTitleHidden: true }
+  { title: "Actions", width: 156, align: "end", isTitleHidden: true }
 ]
 
 function bookingWords({ requiresConfirmation, recurrence }: EventType): string {
@@ -34,6 +34,14 @@ function bookingWords({ requiresConfirmation, recurrence }: EventType): string {
     return "Host confirms"
   }
   return recurrence ? "Once or weekly" : "Right away"
+}
+
+/** What comes after a class's number of seats where its column has no title. */
+function seatWords({ capacity }: Series): string {
+  if (capacity === null) {
+    return "on seats"
+  }
+  return capacity === 1 ? "seat" : "seats"
 }
 
 interface EventTypesTableProps {
@@ -120,7 +128,9 @@ function EventTypesPage() {
                 <Link key="name" to="/classes/$id" params={{ id: series.id }} className="row-link item-name">
                   {series.title}
                 </Link>,
-                series.capacity ?? "No limit",
+                <span key="seats">
+                  {series.capacity ?? "No limit"} <span className="card-only">{seatWords(series)}</span>
+                </span>,
                 <HostNames key="host" hosts={series.hosts} />,
                 `${formatSpan(series.firstStartTime, series.lastStartTime, series.timeZone)}, ${formatTime(series.startTime, series.timeZone)}`,
                 series.bookedAsWhole ? "Whole class" : "Any date",

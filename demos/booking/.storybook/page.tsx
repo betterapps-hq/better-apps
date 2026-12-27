@@ -5,6 +5,7 @@ import { AppShell } from "../src/shell/AppShell"
 import { openStudio, type UserId } from "../test/studio"
 import { startVisit, type Visit } from "../test/visit"
 import { settled } from "./settled"
+import { tablesFit } from "./tablesFit"
 
 // Storybook has the document already, so the root only brings what's around a page.
 Object.assign(root.options, { shellComponent: AppShell })
@@ -38,7 +39,10 @@ export const page = {
   parameters: { layout: "fullscreen", controls: { disable: true } },
   loaders: [({ args }: { args: PageArgs }) => openPage(args)],
   // The accessibility check comes after this, so it sees the page and not a placeholder.
-  afterEach: settled,
+  afterEach: async ({ canvasElement }: { canvasElement: HTMLElement }) => {
+    await settled()
+    await tablesFit(canvasElement)
+  },
   render: (_args: PageArgs, { loaded }: { loaded: Record<string, unknown> }) => (
     <RouterProvider router={(loaded as Awaited<ReturnType<typeof openPage>>).router} />
   )

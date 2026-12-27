@@ -85,16 +85,12 @@
   margin-inline-start: -0.25rem;
 }
 
-/* A table in a frame. On a phone each row becomes a card of its cells. */
+/* A table in a frame. Where a page has little room, such as on a phone, each row becomes a card of its cells. */
 .data-table {
   overflow: hidden;
   border: 1px solid var(--border);
   border-radius: 0.625rem;
   background-color: var(--card);
-}
-
-.data-table table {
-  table-layout: fixed;
 }
 
 .data-table th,
@@ -107,6 +103,16 @@
   height: calc(var(--row-height, 3.25rem) + var(--row-line, 1px));
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* Lets a column be narrower than its words, all but the last, so a row's status and buttons are always whole. */
+.data-table :where(th, td):where(:not(:last-child)) {
+  max-width: 0;
+}
+
+/* Words that only make sense in a card, where a column's title doesn't show. */
+.data-table .card-only {
+  display: none;
 }
 
 /* The last row has no line under it. */
@@ -165,7 +171,11 @@
   color: var(--muted-foreground);
 }
 
-@media (max-width: 47.99rem) {
+@container page (max-width: 47.99rem) {
+  .data-table .card-only {
+    display: inline;
+  }
+
   .data-table table,
   .data-table tbody {
     display: block;
