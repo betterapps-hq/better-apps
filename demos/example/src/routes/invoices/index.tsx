@@ -32,7 +32,7 @@ import {
 import { listInvoices, type ListedInvoice } from "../../invoices.functions"
 import { toSignIn } from "../../sign-in-redirect"
 
-interface InvoiceSearch {
+export interface InvoiceSearch {
   q?: string | undefined
   /** Which half of the list shows: open invoices unless it says paid. */
   view?: "paid" | undefined
