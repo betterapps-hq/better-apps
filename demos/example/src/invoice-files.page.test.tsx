@@ -55,7 +55,7 @@ describe("adding files to an invoice", () => {
   it("says what it takes, and lists what was added with its kind and size", async () => {
     await openPage("/invoices/inv-1013", "alan")
     expect((await addButton()).textContent).toBe(
-      "Add files or drop them herePDFs, images, text files and CSV files, up to 10 MB each. No more than 10 files."
+      "Add files or drop them here PDFs, images, text files and CSV files, up to 10 MB each. No more than 10 files."
     )
     expect(await opensPicker(await addButton())).toBe(true)
     await pickFiles(

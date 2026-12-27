@@ -1,22 +1,16 @@
-import { mkdirSync } from "node:fs"
-import { dirname, resolve } from "node:path"
-import { DatabaseSync, type SQLInputValue } from "node:sqlite"
+import type { SQLInputValue } from "node:sqlite"
 import { and, eq } from "drizzle-orm"
 import { drizzle } from "drizzle-orm/sqlite-proxy"
 import { migrate } from "drizzle-orm/sqlite-proxy/migrator"
 import * as authTables from "./auth-schema"
 import * as featureTables from "./better-apps-schema"
+import { openDatabase } from "./open-database.server"
 import * as appTables from "./schema"
 import { seedInvoiceLines, seedInvoices } from "./seed"
 
 type Method = "run" | "all" | "values" | "get"
 
-// Paths are relative to the app folder, where the package scripts run.
-const file = process.env.DATABASE_FILE ?? ".data/example.db"
-if (file !== ":memory:") {
-  mkdirSync(dirname(resolve(file)), { recursive: true })
-}
-const sqlite = new DatabaseSync(file)
+const sqlite = openDatabase()
 sqlite.exec("PRAGMA journal_mode = WAL")
 sqlite.exec("PRAGMA foreign_keys = ON")
 
@@ -58,7 +52,7 @@ await migrate(
   async (queries) => {
     transaction(() => queries.forEach((statement) => sqlite.exec(statement)))
   },
-  { migrationsFolder: resolve("drizzle") }
+  { migrationsFolder: "drizzle" }
 )
 await db.insert(appTables.invoice).values(seedInvoices).onConflictDoNothing()
 await db.insert(appTables.invoiceLine).values(seedInvoiceLines).onConflictDoNothing()
