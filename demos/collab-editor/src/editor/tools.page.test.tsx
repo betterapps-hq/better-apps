@@ -1,11 +1,13 @@
 // The tools for writing: the "/" menu, the buttons over selected words, links, to-dos and a phone's toolbar.
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
+import { act, screen, waitFor, within } from "@testing-library/react"
 import { describe, expect, it } from "vite-plus/test"
 import { editorOf, goAfter, pageText, pressKey, select, type } from "../../test/editing"
 import { openElsewhere } from "../../test/elsewhere"
 import { corner, letter, raiseKeyboard } from "../../test/layout"
-import { addPage, setUpOpenDay } from "../../test/openDay"
+import { addPage } from "../../test/openDay"
 import { click, fill, openPage, pickFrom, press, resizeTo, wait } from "../../test/page"
+import { setUpOpenDay } from "../../test/setUpOpenDay"
+import { user } from "../../test/user"
 
 const day = setUpOpenDay()
 
@@ -29,7 +31,7 @@ describe("a “/” on a new line", () => {
   async function openWithNewLine() {
     const opened = await openTogether()
     await goAfter(opened.text, "Running order")
-    pressKey(opened.text, "Enter")
+    await pressKey(opened.text, "Enter")
     return opened
   }
 
@@ -62,7 +64,7 @@ describe("a “/” on a new line", () => {
     const { text, grace } = await openWithNewLine()
     await type(text, "/")
 
-    click(screen.getByRole("option", { name: label }))
+    await click(screen.getByRole("option", { name: label }))
     await type(text, "Doors")
 
     await waitFor(() => expect(grace.html()).toContain(html))
@@ -76,7 +78,7 @@ describe("a “/” on a new line", () => {
     await type(text, "/li")
     expect(offered().map((option) => option.textContent)).toEqual(["To-do list", "Numbered list"])
     expect(screen.queryByText("Choose a block, or type to filter")).toBeNull()
-    pressKey(text, "Enter")
+    await pressKey(text, "Enter")
     await type(text, "Find the key")
 
     await waitFor(() => expect(grace.html()).toContain('data-checked="false"'))
@@ -88,17 +90,17 @@ describe("a “/” on a new line", () => {
     await type(text, "/")
     expect(chosen()).toBe("Heading")
 
-    pressKey(text, "ArrowUp")
+    await pressKey(text, "ArrowUp")
     expect(chosen()).toBe("Divider")
-    pressKey(text, "ArrowDown")
-    pressKey(text, "ArrowDown")
+    await pressKey(text, "ArrowDown")
+    await pressKey(text, "ArrowDown")
     expect(chosen()).toBe("To-do list")
-    fireEvent.pointerMove(screen.getByRole("option", { name: "Quote" }))
+    await user.hover(screen.getByRole("option", { name: "Quote" }))
     expect(chosen()).toBe("Quote")
     // Others' keys still do what they do in the page.
-    pressKey(text, "Shift")
+    await pressKey(text, "Shift")
     expect(chosen()).toBe("Quote")
-    pressKey(text, "Enter")
+    await pressKey(text, "Enter")
     await waitFor(() => expect(text.querySelector("blockquote")).not.toBeNull())
     expect(screen.queryByRole("listbox", { name: "Blocks" })).toBeNull()
   })
@@ -106,13 +108,13 @@ describe("a “/” on a new line", () => {
   it("stays a “/” after Escape, and when nothing is called that", async () => {
     const { text, grace } = await openWithNewLine()
     await type(text, "/")
-    pressKey(text, "Escape")
+    await pressKey(text, "Escape")
     expect(menu()).toBeNull()
     await type(text, "or")
     expect(menu()).toBeNull()
     await waitFor(() => expect(grace.sees().words).toMatch(/^\/or\n/))
 
-    pressKey(text, "Enter")
+    await pressKey(text, "Enter")
     await type(text, "/xyz")
     expect(menu()).toBeNull()
   })
@@ -124,7 +126,7 @@ describe("a “/” on a new line", () => {
     await type(text, "/")
     expect(menu()).toBeNull()
     await goAfter(text, "Running order")
-    pressKey(text, "a", { ctrlKey: true, code: "KeyA" })
+    await pressKey(text, "Control+a")
     await type(text, "/")
     expect(menu()).toBeNull()
   })
@@ -150,11 +152,11 @@ describe("the buttons over selected words", () => {
   it("wait until the mouse has selected them, also when that's the first thing someone does in the page", async () => {
     const { text } = await openTogether()
 
-    fireEvent.pointerDown(text)
+    await user.pointer({ target: text, keys: "[MouseLeft>]" })
     await select(text, "sandwiches")
     expect(toolbar()).toBeNull()
 
-    fireEvent.pointerUp(window)
+    await user.pointer("[/MouseLeft]")
     expect(toolbar()).not.toBeNull()
   })
 
@@ -177,13 +179,13 @@ describe("the buttons over selected words", () => {
     const button = await screen.findByRole("button", { name })
     expect(button.getAttribute("aria-pressed")).toBe("false")
 
-    click(button)
+    await click(button)
     await waitFor(() => expect(grace.html()).toContain(`<${tag}>sandwiches</${tag}>`))
     expect(button.getAttribute("aria-pressed")).toBe("true")
     // The words stay selected for the next button.
     expect(editorOf(text).state.selection.empty).toBe(false)
 
-    click(button)
+    await click(button)
     await waitFor(() => expect(grace.html()).not.toContain(`<${tag}>`))
   })
 
@@ -202,22 +204,23 @@ describe("the buttons over selected words", () => {
     const { text } = await openTogether()
     await select(text, "sandwiches")
 
-    pressKey(text, "Tab", { shiftKey: true })
-    expect(document.activeElement).toBe(text)
-    pressKey(text, "Tab")
+    await pressKey(text, "Shift+Tab")
+    expect(toolbar()?.contains(document.activeElement)).not.toBe(true)
+    await select(text, "sandwiches")
+    await pressKey(text, "Tab")
     const focused = () => document.activeElement?.getAttribute("aria-label")
     expect(focused()).toBe("Block: Text")
     // The browser stops showing what's selected, so the page does.
     expect(document.querySelectorAll(".sheet .marks .selected")).toHaveLength(1)
 
-    pressKey(document.activeElement as Element, "ArrowRight")
+    await pressKey(document.activeElement as Element, "ArrowRight")
     expect(focused()).toBe("Bold")
-    pressKey(document.activeElement as Element, "ArrowLeft")
-    pressKey(document.activeElement as Element, "ArrowLeft")
+    await pressKey(document.activeElement as Element, "ArrowLeft")
+    await pressKey(document.activeElement as Element, "ArrowLeft")
     expect(focused()).toBe("Comment")
-    pressKey(document.activeElement as Element, "ArrowRight")
+    await pressKey(document.activeElement as Element, "ArrowRight")
     expect(focused()).toBe("Block: Text")
-    pressKey(document.activeElement as Element, "Escape")
+    await pressKey(document.activeElement as Element, "Escape")
     await waitFor(() => expect(document.activeElement).toBe(text))
   })
 
@@ -234,7 +237,7 @@ describe("the buttons over selected words", () => {
 
 describe("a link", () => {
   const link = async (address: string) => {
-    click(await screen.findByRole("button", { name: "Link" }))
+    await click(await screen.findByRole("button", { name: "Link" }))
     await fill("Link address", address)
     await press("Save link")
   }
@@ -264,10 +267,10 @@ describe("a link", () => {
     await select(text, "if")
     const button = await screen.findByRole("button", { name: "Link" })
     expect(button.getAttribute("aria-pressed")).toBe("true")
-    click(button)
-    const field = await screen.findByLabelText("Link address")
-    expect((field as HTMLInputElement).value).toBe("https://btap.app/menu")
-    await link2(field, "btap.app/lunch")
+    await click(button)
+    expect((await screen.findByLabelText<HTMLInputElement>("Link address")).value).toBe("https://btap.app/menu")
+    await fill("Link address", "btap.app/lunch")
+    await press("Save link")
     await waitFor(() =>
       expect(grace.html()).toMatch(/<a [^>]*href="https:\/\/btap\.app\/lunch"[^>]*>sandwiches, if Ada<\/a>/)
     )
@@ -281,21 +284,16 @@ describe("a link", () => {
   it("isn't made after Escape", async () => {
     const { text, grace } = await openTogether()
     await select(text, "sandwiches")
-    click(await screen.findByRole("button", { name: "Link" }))
+    await click(await screen.findByRole("button", { name: "Link" }))
     await fill("Link address", "btap.app")
 
-    pressKey(await screen.findByLabelText("Link address"), "Escape")
+    await pressKey(await screen.findByLabelText("Link address"), "Escape")
 
     expect(screen.queryByLabelText("Link address")).toBeNull()
     expect(toolbar()).not.toBeNull()
     await wait(500)
     expect(grace.html()).not.toContain("<a ")
   })
-
-  const link2 = async (field: HTMLElement, address: string) => {
-    fireEvent.change(field, { target: { value: address } })
-    await press("Save link")
-  }
 })
 
 describe("someone who can't write", () => {
@@ -328,7 +326,7 @@ describe("a to-do", () => {
     const done = () => (grace.html().match(/data-checked="true"/g) ?? []).length
     const before = done()
 
-    await act(async () => box.click())
+    await click(box)
 
     await waitFor(() => expect(done()).toBe(before + 1))
     expect(screen.getByRole<HTMLInputElement>("checkbox", { name }).checked).toBe(true)

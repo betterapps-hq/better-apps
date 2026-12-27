@@ -1,6 +1,7 @@
 import { Button, FieldError, FieldGroup } from "@buildkitgg/shadcn"
 import { Link, useLocation } from "@tanstack/react-router"
 import { useMemo, useState } from "react"
+import { ButtonLink } from "../components/ButtonLink"
 import { TextField } from "../components/TextField"
 import { Faces } from "../people/Faces"
 import { InkContext } from "../people/InkContext"
@@ -105,9 +106,9 @@ function JoinForm({ space, guests, isMember, isUpgrade, signedInAs, guestName }:
   if (!guests) {
     return (
       <div className="entry-actions">
-        <Button size="lg" nativeButton={false} render={<Link to="/sign-in" search={{ redirect: href }} />}>
+        <ButtonLink size="lg" to="/sign-in" search={{ redirect: href }}>
           Sign in to join
-        </Button>
+        </ButtonLink>
         <p className="entry-switch">
           New here?{" "}
           <Link to="/sign-up" search={{ redirect: href }} className="text-link">

@@ -5,8 +5,10 @@ import { minute, second } from "../../test/clock"
 import { goAfter, pageText, select, type } from "../../test/editing"
 import { openElsewhere, type OtherTab } from "../../test/elsewhere"
 import { corner, letter } from "../../test/layout"
-import { addPage, setUpOpenDay } from "../../test/openDay"
+import { addPage } from "../../test/openDay"
 import { openPage, press, wait, wordsIn } from "../../test/page"
+import { setUpOpenDay } from "../../test/setUpOpenDay"
+import { user } from "../../test/user"
 import { isWriting } from "../people/person"
 
 const day = setUpOpenDay()
@@ -14,10 +16,15 @@ const day = setUpOpenDay()
 /** Opens a page of six short lines as someone, with others in it too. */
 async function openWith(others: Parameters<typeof openElsewhere>[0][], who = day.ada) {
   await addPage({ id: "open-day-order", title: "Running order" })
-  const tabs = others.map((other) => openElsewhere(other, "open-day-order"))
+  const tabs: OtherTab[] = []
+  for (const other of others) {
+    const tab = openElsewhere(other, "open-day-order")
+    // A page names people in the order they came in, so nobody comes in before the one ahead of them has.
+    await waitFor(() => expect(tab.isIn()).toBe(true))
+    tabs.push(tab)
+  }
   await openPage("/pages/open-day-order", who)
   const text = await pageText()
-  await waitFor(() => expect(tabs.map((tab) => tab.status())).toEqual(tabs.map(() => "saved")))
   // Who's here has a connection of its own. Everyone sees everyone else once they've all joined.
   await waitFor(() => expect(tabs.map((tab) => tab.others("page").length)).toEqual(tabs.map(() => tabs.length)))
   return { text, tabs: tabs as [OtherTab, ...OtherTab[]] }
@@ -173,7 +180,7 @@ describe("the mouse of someone else", () => {
     // Grace points at what Ada points at.
     const noon = screen.getByText(/^Noon/)
     const place = { clientX: 250, clientY: corner.top + 3 * letter.height + 10 }
-    fireEvent.pointerMove(noon, { ...place, pointerType: "mouse" })
+    await user.pointer({ target: noon, coords: place })
     await waitFor(() => expect(grace.page.cursors.getSnapshot()).toHaveLength(1))
     const [{ place: over } = { place: null }] = grace.page.cursors.getSnapshot()
     await act(async () => grace.page.shareCursor(() => over))

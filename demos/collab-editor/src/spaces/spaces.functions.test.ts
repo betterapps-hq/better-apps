@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vite-plus/test"
 import { Browser } from "../../test/browser"
 import { day as oneDay, now } from "../../test/clock"
-import { addPage, changeLinks, joinAsGuest, linksOf, signUp, setUpOpenDay } from "../../test/openDay"
+import { addPage, changeLinks, joinAsGuest, linksOf, signUp } from "../../test/openDay"
+import { setUpOpenDay } from "../../test/setUpOpenDay"
 import { emails, failEmails } from "../../test/site"
 import type { InvitedRole } from "./roles"
 import {

@@ -25,7 +25,7 @@ function SpaceLayout() {
     <SpaceRoomProvider>
       <SearchProvider>
         <div className="alerts">
-          <AlertRegion manager={alerts} label="Notifications" />
+          <AlertRegion manager={alerts} label="Alerts" />
         </div>
         <Outlet />
       </SearchProvider>

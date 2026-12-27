@@ -20,7 +20,7 @@ export function PhoneToolbar({ editor, onComment }: PhoneToolbarProps) {
     return null
   }
   return (
-    <div className="phone-toolbar machine" style={{ bottom: keyboard }} onPointerDown={keepSelection}>
+    <div className="phone-toolbar machine" style={{ bottom: keyboard }} role="presentation" onMouseDown={keepSelection}>
       <FormatButtons editor={editor} onComment={onComment} />
     </div>
   )

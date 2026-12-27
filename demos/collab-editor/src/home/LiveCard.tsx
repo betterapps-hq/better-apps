@@ -1,6 +1,5 @@
-import { Button } from "@buildkitgg/shadcn"
-import { Link } from "@tanstack/react-router"
 import { PenLineIcon } from "lucide-react"
+import { ButtonLink } from "../components/ButtonLink"
 import { When } from "../components/When"
 import { whenIn } from "../lib/when"
 import { LivePage } from "../page/LivePage"
@@ -39,11 +38,7 @@ export function LiveCard({ page, writers }: LiveCardProps) {
             </>
           )}
         </p>
-        <Button
-          variant="outline"
-          nativeButton={false}
-          render={<Link to="/pages/$pageId" params={{ pageId: page.id }} />}
-        >
+        <ButtonLink variant="outline" to="/pages/$pageId" params={{ pageId: page.id }}>
           {isLive ? (
             <>
               <PenLineIcon className="on-desktop" />
@@ -53,7 +48,7 @@ export function LiveCard({ page, writers }: LiveCardProps) {
           ) : (
             "Open"
           )}
-        </Button>
+        </ButtonLink>
       </header>
       <LivePage page={page} writers={writers} />
     </section>
