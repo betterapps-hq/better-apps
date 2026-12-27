@@ -4,7 +4,7 @@ import type { EventTypeHostInput } from "./callInputs.js"
 import { byStaff, change, claim, create, logEventType, need, send, type Draft } from "./change.js"
 import { changesIn } from "./changesIn.js"
 import { checkData, keptData, withoutUndefined, type Config } from "./config.js"
-import { decodeCursor, pageLimit, toPage } from "./cursor.js"
+import { fillPage } from "./cursor.js"
 import {
   engineOf,
   findById,
@@ -326,33 +326,45 @@ export async function listEventTypes(
   const { orgId, resourceId, isArchived = false, cursor, limit } = await withOrgOfNamed(engine, asked)
   const org = orgId ?? orgOf(engine.actor)
   const uses = whereOf(withoutUndefined({ resourceId }), "eventType")
-  const after = cursor === undefined ? undefined : decodeCursor(cursor)
-  const readRows = async (where: readonly Where[]) =>
-    engine.db.findMany<EventTypeRow>({
-      model: eventTypeModel,
-      where: [
-        { field: "orgId", value: org },
-        { field: "archivedAt", operator: isArchived ? "ne" : "eq", value: null },
-        ...where
-      ],
-      matchAny: await waysToSeeEventTypes(engine, org),
-      sortBy: [
-        { field: "createdAt", direction: "asc" },
-        { field: "id", direction: "asc" }
-      ],
-      after: after && { createdAt: after.time, id: after.id },
-      limit: pageLimit(limit) + 1
+  const show = async (rows: readonly EventTypeRow[]) => {
+    const ids = rows.map(({ id }) => id)
+    const known = await (await readParts(engine, ids))(rows)
+    const standings = await standingsOf(engine, known, new Set(ids))
+    return known.map((opened, index) => {
+      const { eventType, viewer } = toShown(engine, { ...opened, ...standings[index]! })
+      return showsOneOf(eventType, resourceId) ? { ...eventType, viewer } : null
     })
-  const [rows, canCreate] = await Promise.all([uses ? readRows(uses) : [], canCreateIn(engine, org)])
-  const { page, cursor: next } = toPage(rows, limit, ({ createdAt }) => createdAt)
-  const ids = page.map(({ id }) => id)
-  const known = await (await readParts(engine, ids))(page)
-  const standings = await standingsOf(engine, known, new Set(ids))
-  const eventTypes = known.map((opened, index) => {
-    const { eventType, viewer } = toShown(engine, { ...opened, ...standings[index]! })
-    return { ...eventType, viewer }
-  })
-  return { eventTypes: eventTypes.filter((one) => showsOneOf(one, resourceId)), canCreate, cursor: next }
+  }
+  const fill = async (where: readonly Where[]) => {
+    const matchAny = await waysToSeeEventTypes(engine, org)
+    return fillPage({
+      read: async (after, count) =>
+        engine.db.findMany<EventTypeRow>({
+          model: eventTypeModel,
+          where: [
+            { field: "orgId", value: org },
+            { field: "archivedAt", operator: isArchived ? "ne" : "eq", value: null },
+            ...where
+          ],
+          matchAny,
+          sortBy: [
+            { field: "createdAt", direction: "asc" },
+            { field: "id", direction: "asc" }
+          ],
+          after: after && { createdAt: after.time, id: after.id },
+          limit: count
+        }),
+      show,
+      timeOf: ({ createdAt }) => createdAt,
+      cursor,
+      limit
+    })
+  }
+  const [filled, canCreate] = await Promise.all([
+    uses ? fill(uses) : { page: [], cursor: null },
+    canCreateIn(engine, org)
+  ])
+  return { eventTypes: filled.page, canCreate, cursor: filled.cursor }
 }
 
 function hostRow({ now }: Engine, { id }: Pick<EventTypeRow, "id">, host: EventTypeHostInput): EventTypeHostRow {

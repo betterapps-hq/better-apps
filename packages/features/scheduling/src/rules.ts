@@ -33,6 +33,10 @@ export async function canManage(
     : !actor.anonymous && hosts.length === 1 && hosts[0] === actor.userId
 }
 
+/** Whether the app's rule could make the caller a manager in an organization. Otherwise only hosting something does. */
+export const couldManage = ({ config, actor, trusted }: Engine, orgId: string): boolean =>
+  trusted || (actor !== null && orgOf(actor) === orgId && config.options.canManage !== undefined)
+
 /** Someone's hours, or with a `userId` of `null` those of a location in an organization. A new one has no id yet. */
 export type AboutSchedule =
   | { userId: string; orgId: null; id: string | null }

@@ -1,3 +1,4 @@
+import { listSize } from "./engine.js"
 import { refuseInput } from "./errors.js"
 import { largestPage, pageSize } from "./limits.js"
 
@@ -37,6 +38,46 @@ export function toPage<Row extends { id: string }>(
   const page = rows.slice(0, size)
   const last = page.at(-1)
   return { page, cursor: rows.length > size && last ? encodeCursor(timeOf(last), last.id) : null }
+}
+
+type Position = ReturnType<typeof decodeCursor>
+
+type Filling<Row, Shown> = {
+  /** Reads some rows in the list's order, from its start or after a position. */
+  read: (after: Position | undefined, count: number) => Promise<readonly Row[]>
+  /** What the list has for each row, or `null` for one that the caller isn't told belongs in it. */
+  show: (rows: readonly Row[]) => Promise<readonly (Shown | null)[]>
+  timeOf: (row: Row) => Date
+  cursor: string | undefined
+  limit: number | undefined
+}
+
+/**
+ * Fills a page with what the caller can be told. A cursor says which row it's about and when that is, and having one
+ * says that there's more. So this reads on past what's left out, and goes only by what they get.
+ */
+export async function fillPage<Row extends { id: string }, Shown>({
+  read,
+  show,
+  timeOf,
+  cursor,
+  limit
+}: Filling<Row, Shown>): Promise<{ page: Shown[]; cursor: string | null }> {
+  const found: { id: string; time: Date; shown: Shown }[] = []
+  let after = cursor === undefined ? undefined : decodeCursor(cursor)
+  let count = pageLimit(limit) + 1
+  let isLast = false
+  while (!isLast && found.length <= pageLimit(limit)) {
+    const rows = (await read(after, count)).map((row) => ({ row, id: row.id, time: timeOf(row) }))
+    const shown = await show(rows.map(({ row }) => row))
+    found.push(...rows.flatMap(({ id, time }, index) => (shown[index] ? [{ id, time, shown: shown[index] }] : [])))
+    isLast = rows.length < count
+    after = rows.at(-1)
+    // Where a lot is left out, more of it is likely to follow. Reading further each time takes few queries.
+    count = Math.min(Math.max(count, largestPage) * 4, listSize)
+  }
+  const { page, cursor: next } = toPage(found, limit, ({ time }) => time)
+  return { page: page.map(({ shown }) => shown), cursor: next }
 }
 
 export const pageLimit = (limit: number | undefined) => Math.min(limit ?? pageSize, largestPage)

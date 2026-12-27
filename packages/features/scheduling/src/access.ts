@@ -59,7 +59,7 @@ import {
 } from "./notice.js"
 import { pagesOf } from "./pagesOf.js"
 import type { Booking, BookingEvent, EndedBy, Host, ScheduledEvent, Viewer } from "./records.js"
-import { canManage } from "./rules.js"
+import { canManage, couldManage } from "./rules.js"
 import {
   attendeeModel,
   bookingModel,
@@ -235,7 +235,14 @@ type Looking = {
   isNamed?: boolean | undefined
   /** Whether it's only about what has an event type, or only about what hosts made without one. */
   hasEventType?: boolean | undefined
+  /**
+   * Whether it's only about what the caller can know the place of. The database leaves out most of the rest, and what
+   * someone is told of each row has the last word.
+   */
+  isPlaced?: boolean | undefined
 }
+
+const isPublicPlace: Where = { field: "settings", path: "isLocationPublic", value: true }
 
 /**
  * Each way in which the caller can see an event, a series, or someone's place: they host it, they're in it, or the
@@ -247,7 +254,7 @@ type Looking = {
 export async function waysToSee(
   engine: Engine,
   rows: SeenRows,
-  { orgId, isMine = false, isNamed = false, hasEventType }: Looking = {}
+  { orgId, isMine = false, isNamed = false, hasEventType, isPlaced = false }: Looking = {}
 ): Promise<(starts?: readonly Where[], waysIn?: WaysIn) => Where[][]> {
   const { actor, trusted, config } = engine
   const ofPlace = rows === "place" ? [isPlace] : []
@@ -261,14 +268,18 @@ export async function waysToSee(
   // let anything through.
   const isOpen = rows !== "place" && !isMine && hasEventType !== true
   const open = isOpen ? await waysToSeeOpen(engine, rows, org) : { ways: [], isAll: true }
+  // Whoever can't be a manager only knows where their own are, and the public ones. Someone's bookings are few.
+  const isToldLess = isPlaced && rows !== "place" && !couldManage(engine, org)
+  const told = isToldLess ? [isPublicPlace] : []
+  const openWays = open.ways.map((where) => [...where, ...told])
   if (!actor) {
-    return (starts = []) => open.ways.map((where) => startingAt(rows, where, starts))
+    return (starts = []) => openWays.map((where) => startingAt(rows, where, starts))
   }
   const isMember = (await membersAmong(engine, [actor.userId], org)).has(actor.userId)
   const isBooked = rows === "place" || hasEventType !== false
   const rule = isBooked && !isMine && org === orgOf(actor) ? config.options.canViewBooking : undefined
   const seen = rule ? await rule({ actor, orgId: org || null }) : false
-  const seesAll = !isMine && (seen === true || !isBooked) && open.isAll
+  const seesAll = !isMine && !isToldLess && (seen === true || !isBooked) && open.isAll
   // Without an organization to look in, it's about their own places in any.
   const own = seesAll && orgId !== undefined ? [] : await ownPlaces(engine, orgId, isMember)
   const hosted = isMember && !seesAll ? hostedRows(actor.userId, rows, { orgId: org, isMine }) : []
@@ -281,10 +292,11 @@ export async function waysToSee(
         ...ofPlace,
         ...(rows === "place" ? [] : [{ field: "eventTypeId", operator: "ne" as const, value: null }]),
         ...where,
+        ...told,
         ...way
       ])
     ),
-    ...open.ways
+    ...openWays
   ]
   return (starts = [], waysIn) => waysWith(starts, waysIn).map((where) => startingAt(rows, where, starts))
 }

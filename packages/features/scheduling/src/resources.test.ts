@@ -19,6 +19,7 @@ import {
 import { checkEverything } from "../test/check.js"
 import { openClub, whyNot } from "../test/club.js"
 import { isSqlite } from "../test/databases.js"
+import { decodeCursor } from "./cursor.js"
 import type { SchedulingOptions } from "./options.js"
 
 stopTheClock()
@@ -407,6 +408,101 @@ describe("an event's resources", () => {
     expect(await bookingsIn(theo)).toContain((await api.listBookings({ mine: true }, theo)).bookings[0]!.booking.id)
     expect((await api.listEventTypes({ resourceId: [] }, ada)).eventTypes).toEqual([])
     expect((await api.listEventTypes({ resourceId: "gone" }, ada)).eventTypes).toEqual([])
+  })
+
+  it.each<{ who: string; options: Options }>([
+    { who: "a manager by the app's rule", options: {} },
+    { who: "only a host", options: { canManage: undefined } }
+  ])("aren't given away by whether a list goes on, or where, when $who can know them", async ({ options }) => {
+    const club = await openClub(setup({ canView: () => true, canViewBooking: () => true, ...options }) as TestApp)
+    const { test, api, maya, theo, hallA, make } = club
+    // Two say where they are, and four don't.
+    const isOpen = [false, true, false, false, true, false]
+    const events: string[] = []
+    const series: string[] = []
+    const eventTypes: string[] = []
+    const bookings: string[] = []
+    for (const [index, isLocationPublic] of isOpen.entries()) {
+      const more = { isPublic: true, isLocationPublic }
+      const one = await make(`2027-01-05T${10 + index}:00`, [hallA], more)
+      events.push(one.event.id)
+      bookings.push((await api.book({ eventId: one.event.id, ...visitor }, guest)).booking.id)
+      const weekly = await make(`2027-01-06T${10 + index}:00`, [hallA], { ...more, recurrence: "FREQ=WEEKLY;COUNT=2" })
+      series.push(weekly.seriesId!)
+      const settings = { orgId: "acme", resourceIds: [hallA], isLocationPublic }
+      eventTypes.push(await openTeam({ api, as: () => ({}) as never }, hostedBy("maya"), settings))
+    }
+    const asked = { resourceId: hallA, orgId: "acme", limit: 1 }
+    const day = { from: at("2027-01-05T00:00"), to: at("2027-01-06T00:00") }
+    type Page = { ids: string[]; cursor: string | null }
+    const idsOf = (list: { id: string }[]) => list.map(({ id }) => id)
+    const lists = {
+      events: async (more: object, as: object): Promise<Page> => {
+        const { events: found, cursor } = await api.listEvents({ ...asked, ...day, ...more }, as)
+        return { ids: idsOf(found), cursor }
+      },
+      series: async (more: object, as: object): Promise<Page> => {
+        const { series: found, cursor } = await api.listSeries({ ...asked, ...more }, as)
+        return { ids: idsOf(found), cursor }
+      },
+      eventTypes: async (more: object, as: object): Promise<Page> => {
+        const { eventTypes: found, cursor } = await api.listEventTypes({ ...asked, ...more }, as)
+        return { ids: idsOf(found), cursor }
+      },
+      bookings: async (more: object, as: object): Promise<Page> => {
+        const { bookings: found, cursor } = await api.listBookings({ ...asked, ...day, ...more }, as)
+        return { ids: idsOf(found.map(({ booking }) => booking)), cursor }
+      }
+    }
+    /** Everything that someone gets from a list, page by page, and how many times it says that there's more. */
+    const readAll = async (list: keyof typeof lists, as: object) => {
+      const ids: string[] = []
+      const cursors: string[] = []
+      let cursor: string | null = null
+      do {
+        const page: Page = await lists[list](cursor === null ? {} : { cursor }, as)
+        ids.push(...page.ids)
+        cursors.push(...(page.cursor === null ? [] : [page.cursor]))
+        cursor = page.cursor
+      } while (cursor !== null)
+      return { ids: ids.sort(), cursors }
+    }
+    const made = { events, series, eventTypes }
+    for (const [list, ids] of Object.entries(made) as [keyof typeof made, string[]][]) {
+      const open = ids.filter((_, index) => isOpen[index])
+      for (const as of [theo, guest]) {
+        const { ids: found, cursors } = await readAll(list, as)
+        expect(found).toEqual(inOrder(...open))
+        // One for the first page only, and it's about what was on that.
+        expect(cursors.map((cursor) => open.includes(decodeCursor(cursor).id))).toEqual([true])
+      }
+      expect((await readAll(list, maya)).ids).toEqual(inOrder(...ids))
+    }
+    // Nobody but its own people is told where someone's booking is, unless everyone is.
+    const seen = await readAll("bookings", theo)
+    expect(seen.ids).toEqual(inOrder(...bookings.filter((_, index) => isOpen[index])))
+    expect(seen.cursors).toHaveLength(1)
+    expect((await readAll("bookings", maya)).ids).toEqual(inOrder(...bookings))
+    expect(test.errors).toEqual([])
+  })
+
+  it("take few queries to look for when a lot of events keep theirs from someone", async () => {
+    const countFor = async (options: Options, who: "theo" | "visitor") => {
+      const { test, api, theo, ada, make } = await openClub(setup({ canView: () => true, ...options }) as TestApp)
+      const { resource } = await api.createResource({}, ada)
+      const daily = { recurrence: "FREQ=DAILY;COUNT=250", isPublic: true }
+      await make("2027-01-05T10:00", [resource.id], daily)
+      const list = async () =>
+        api.listEvents({ resourceId: resource.id, orgId: "acme", limit: 1 }, who === "theo" ? theo : guest)
+      const { result, queries } = await limitQueries(test.database)(list)
+      expect(result).toMatchObject({ events: [], cursor: null })
+      return queries
+    }
+    // The app's rule is asked about each event, so those are read, and more of them each time.
+    expect(await countFor({}, "theo")).toBeLessThanOrEqual(30)
+    // For anyone else, the database knows.
+    expect(await countFor({}, "visitor")).toBeLessThanOrEqual(2)
+    expect(await countFor({ canManage: undefined }, "theo")).toBeLessThanOrEqual(2)
   })
 
   it("can decide who sees it", async () => {
