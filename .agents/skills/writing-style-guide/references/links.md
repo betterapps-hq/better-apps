@@ -1,8 +1,10 @@
 # Links and web addresses
 
-Search the headings or contents below and read the relevant sections, including their exceptions and examples. All detailed article text is retained here.
+Search the headings or contents below and read the relevant sections, including their exceptions and examples. All
+detailed article text is retained here.
 
 ## Contents
+
 - [URLs and web addresses](#urls-and-web-addresses)
 
 <a id="urls-and-web-addresses"></a>

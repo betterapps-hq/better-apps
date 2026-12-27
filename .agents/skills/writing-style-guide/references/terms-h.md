@@ -1,8 +1,10 @@
 # Terminology: H
 
-Search the headings or contents below and read the relevant sections, including their exceptions and examples. All detailed article text is retained here.
+Search the headings or contents below and read the relevant sections, including their exceptions and examples. All
+detailed article text is retained here.
 
 ## Contents
+
 - [hack, hacker](#hack-hacker)
 - [half inch](#half-inch)
 - [handheld, handheld device](#handheld-handheld-device)

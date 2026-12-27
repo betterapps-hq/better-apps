@@ -9,33 +9,35 @@ tags: handler, namespace, http, rest, v2, migration
 
 ## Problem
 
-AI agents and developers often generate `rest.get()`, `rest.post()` patterns from v1. In v2 the `rest` namespace does not exist — it has been replaced by `http`.
+AI agents and developers often generate `rest.get()`, `rest.post()` patterns from v1. In v2 the `rest` namespace does
+not exist — it has been replaced by `http`.
 
 ## Incorrect
 
 ```typescript
 // BUG: 'rest' is not exported from 'msw' in v2
-import { rest } from 'msw'
+import { rest } from "msw"
 
 const handlers = [
-  rest.get('/api/user', (req, res, ctx) => {
-    return res(ctx.json({ name: 'John' }))
-  }),
+  rest.get("/api/user", (req, res, ctx) => {
+    return res(ctx.json({ name: "John" }))
+  })
 ]
 ```
 
 ## Correct
 
 ```typescript
-import { http, HttpResponse } from 'msw/http'
+import { http, HttpResponse } from "msw/http"
 
 const handlers = [
-  http.get('/api/user', () => {
-    return HttpResponse.json({ name: 'John' })
-  }),
+  http.get("/api/user", () => {
+    return HttpResponse.json({ name: "John" })
+  })
 ]
 ```
 
 ## Why
 
-The `rest` namespace was removed in MSW 2.0. All HTTP request handlers now use the `http` namespace. Using `rest` will produce an import error at build time.
+The `rest` namespace was removed in MSW 2.0. All HTTP request handlers now use the `http` namespace. Using `rest` will
+produce an import error at build time.

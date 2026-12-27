@@ -1,6 +1,9 @@
 ---
 name: pen-design
-description: "Create or revise editable .pen designs and exported previews using the pen.dev CLI. Use when pen.dev or .pen output is requested or established in the task. For frontend code implementation use Impeccable; for image-only concepts use an image-generation skill."
+description:
+  "Create or revise editable .pen designs and exported previews using the pen.dev CLI. Use when pen.dev or .pen output
+  is requested or established in the task. For frontend code implementation use Impeccable; for image-only concepts use
+  an image-generation skill."
 ---
 
 # pen.dev Design
@@ -94,12 +97,12 @@ Agents don’t always get the skills directory from context. When the path isn�
 
 **Typical skill locations** (confirm with your tool’s current docs — layouts change):
 
-| Environment                    | Where to put `SKILL.md`                                                                                                                                      |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Cursor**                     | Project: `.cursor/skills/pen-design/SKILL.md`; user-level: under `~/.cursor/skills/`                                                                         |
-| **Claude Code**                | Often `.claude/skills/pen-design/SKILL.md` or user-level under `~/.claude/`                                                                                  |
-| **OpenClaw**                   | Often `~/.openclaw/skills/`, workspace `.agents/skills/`, or paths in [OpenClaw skills docs](https://docs.openclaw.ai/skills/) — verify for the user’s setup |
-| **Codex** | Project: `.agents/skills/pen-design/SKILL.md`; user-level: `~/.agents/skills/pen-design/SKILL.md`                                                                                                    |
+| Environment     | Where to put `SKILL.md`                                                                                                                                      |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Cursor**      | Project: `.cursor/skills/pen-design/SKILL.md`; user-level: under `~/.cursor/skills/`                                                                         |
+| **Claude Code** | Often `.claude/skills/pen-design/SKILL.md` or user-level under `~/.claude/`                                                                                  |
+| **OpenClaw**    | Often `~/.openclaw/skills/`, workspace `.agents/skills/`, or paths in [OpenClaw skills docs](https://docs.openclaw.ai/skills/) — verify for the user’s setup |
+| **Codex**       | Project: `.agents/skills/pen-design/SKILL.md`; user-level: `~/.agents/skills/pen-design/SKILL.md`                                                            |
 
 Example (adjust the destination path to match your agent):
 

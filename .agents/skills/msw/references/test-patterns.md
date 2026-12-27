@@ -16,22 +16,22 @@
 
 ```typescript
 // vitest.setup.ts
-import { beforeAll, afterEach, afterAll } from 'vitest'
-import { server } from './src/mocks/node'
+import { beforeAll, afterEach, afterAll } from "vitest"
+import { server } from "./src/mocks/node"
 
-beforeAll(() => server.listen({ onUnhandledFrame: 'error' }))
+beforeAll(() => server.listen({ onUnhandledFrame: "error" }))
 afterEach(() => server.resetHandlers())
 afterAll(() => server.close())
 ```
 
 ```typescript
 // vitest.config.ts
-import { defineConfig } from 'vitest/config'
+import { defineConfig } from "vitest/config"
 
 export default defineConfig({
   test: {
-    setupFiles: ['./vitest.setup.ts'],
-  },
+    setupFiles: ["./vitest.setup.ts"]
+  }
 })
 ```
 
@@ -39,9 +39,9 @@ export default defineConfig({
 
 ```typescript
 // jest.setup.ts
-import { server } from './src/mocks/node'
+import { server } from "./src/mocks/node"
 
-beforeAll(() => server.listen({ onUnhandledFrame: 'error' }))
+beforeAll(() => server.listen({ onUnhandledFrame: "error" }))
 afterEach(() => server.resetHandlers())
 afterAll(() => server.close())
 ```
@@ -50,20 +50,21 @@ afterAll(() => server.close())
 // jest.config.js
 // npm i -D jest-fixed-jsdom
 module.exports = {
-  setupFilesAfterEnv: ['./jest.setup.ts'],
+  setupFilesAfterEnv: ["./jest.setup.ts"],
   // jest-environment-jsdom intentionally replaces Node.js built-ins with
   // polyfills, which breaks MSW 2.x's Fetch primitives. jest-fixed-jsdom is a
   // superset of it with the built-in Node.js modules added back.
-  testEnvironment: 'jest-fixed-jsdom',
+  testEnvironment: "jest-fixed-jsdom",
   testEnvironmentOptions: {
     // JSDOM defaults to the "browser" export condition, which breaks
     // `import { setupServer } from 'msw/node'`.
-    customExportConditions: [''],
-  },
+    customExportConditions: [""]
+  }
 }
 ```
 
-Upstream describes the `jest-fixed-jsdom` environment as a workaround and recommends Vitest, which has none of the Node.js globals issues.
+Upstream describes the `jest-fixed-jsdom` environment as a workaround and recommends Vitest, which has none of the
+Node.js globals issues.
 
 ## Per-Test Overrides
 
@@ -144,19 +145,21 @@ test('retries after failure', async () => {
 Use `server.boundary()` to prevent handler leakage between concurrent tests:
 
 ```typescript
-it.concurrent('admin flow', server.boundary(async () => {
-  server.use(
-    http.get('/api/me', () => HttpResponse.json({ role: 'admin' }))
-  )
-  // Only this test sees the admin override
-}))
+it.concurrent(
+  "admin flow",
+  server.boundary(async () => {
+    server.use(http.get("/api/me", () => HttpResponse.json({ role: "admin" })))
+    // Only this test sees the admin override
+  })
+)
 
-it.concurrent('guest flow', server.boundary(async () => {
-  server.use(
-    http.get('/api/me', () => HttpResponse.json({ role: 'guest' }))
-  )
-  // Only this test sees the guest override
-}))
+it.concurrent(
+  "guest flow",
+  server.boundary(async () => {
+    server.use(http.get("/api/me", () => HttpResponse.json({ role: "guest" })))
+    // Only this test sees the guest override
+  })
+)
 ```
 
 ## Handler Organization
@@ -177,39 +180,35 @@ src/mocks/
 ### handlers/user.ts
 
 ```typescript
-import { http, HttpResponse } from 'msw/http'
+import { http, HttpResponse } from "msw/http"
 
 export const userHandlers = [
-  http.get('/api/users', () => {
+  http.get("/api/users", () => {
     return HttpResponse.json([
-      { id: '1', name: 'John' },
-      { id: '2', name: 'Jane' },
+      { id: "1", name: "John" },
+      { id: "2", name: "Jane" }
     ])
   }),
 
-  http.get('/api/users/:id', ({ params }) => {
-    return HttpResponse.json({ id: params.id, name: 'John' })
+  http.get("/api/users/:id", ({ params }) => {
+    return HttpResponse.json({ id: params.id, name: "John" })
   }),
 
-  http.post('/api/users', async ({ request }) => {
+  http.post("/api/users", async ({ request }) => {
     const body = await request.json()
     return HttpResponse.json(body, { status: 201 })
-  }),
+  })
 ]
 ```
 
 ### handlers.ts
 
 ```typescript
-import { userHandlers } from './handlers/user'
-import { postHandlers } from './handlers/posts'
-import { authHandlers } from './handlers/auth'
+import { authHandlers } from "./handlers/auth"
+import { postHandlers } from "./handlers/posts"
+import { userHandlers } from "./handlers/user"
 
-export const handlers = [
-  ...authHandlers,
-  ...userHandlers,
-  ...postHandlers,
-]
+export const handlers = [...authHandlers, ...userHandlers, ...postHandlers]
 ```
 
 ## Higher-Order Resolvers
@@ -219,11 +218,11 @@ Factory functions for reusable response patterns:
 ### Authentication wrapper
 
 ```typescript
-import { http, HttpResponse } from 'msw/http'
+import { http, HttpResponse } from "msw/http"
 
 function withAuth(resolver) {
   return async (info) => {
-    const token = info.request.headers.get('Authorization')
+    const token = info.request.headers.get("Authorization")
     if (!token) {
       return new HttpResponse(null, { status: 401 })
     }
@@ -232,9 +231,12 @@ function withAuth(resolver) {
 }
 
 // Usage
-http.get('/api/profile', withAuth(({ request }) => {
-  return HttpResponse.json({ name: 'John' })
-}))
+http.get(
+  "/api/profile",
+  withAuth(({ request }) => {
+    return HttpResponse.json({ name: "John" })
+  })
+)
 ```
 
 ### Paginated response wrapper
@@ -243,8 +245,8 @@ http.get('/api/profile', withAuth(({ request }) => {
 function withPagination(items) {
   return ({ request }) => {
     const url = new URL(request.url)
-    const page = Number(url.searchParams.get('page') ?? '1')
-    const limit = Number(url.searchParams.get('limit') ?? '10')
+    const page = Number(url.searchParams.get("page") ?? "1")
+    const limit = Number(url.searchParams.get("limit") ?? "10")
     const start = (page - 1) * limit
     const paginatedItems = items.slice(start, start + limit)
 
@@ -252,12 +254,12 @@ function withPagination(items) {
       data: paginatedItems,
       total: items.length,
       page,
-      totalPages: Math.ceil(items.length / limit),
+      totalPages: Math.ceil(items.length / limit)
     })
   }
 }
 
-http.get('/api/posts', withPagination(allPosts))
+http.get("/api/posts", withPagination(allPosts))
 ```
 
 ## Dynamic Mock Scenarios
@@ -265,22 +267,19 @@ http.get('/api/posts', withPagination(allPosts))
 Create scenario-specific handler sets for reuse across tests:
 
 ```typescript
-function createUserHandlers(scenario: 'happy' | 'error' | 'empty') {
+function createUserHandlers(scenario: "happy" | "error" | "empty") {
   switch (scenario) {
-    case 'happy':
-      return http.get('/api/user', () =>
-        HttpResponse.json({ name: 'John', email: 'john@example.com' }))
-    case 'error':
-      return http.get('/api/user', () =>
-        new HttpResponse(null, { status: 500 }))
-    case 'empty':
-      return http.get('/api/user', () =>
-        new HttpResponse(null, { status: 404 }))
+    case "happy":
+      return http.get("/api/user", () => HttpResponse.json({ name: "John", email: "john@example.com" }))
+    case "error":
+      return http.get("/api/user", () => new HttpResponse(null, { status: 500 }))
+    case "empty":
+      return http.get("/api/user", () => new HttpResponse(null, { status: 404 }))
   }
 }
 
-test('error scenario', async () => {
-  server.use(createUserHandlers('error'))
+test("error scenario", async () => {
+  server.use(createUserHandlers("error"))
   // ...
 })
 ```
@@ -288,20 +287,18 @@ test('error scenario', async () => {
 ### Multi-endpoint scenario
 
 ```typescript
-function createScenario(scenario: 'authenticated' | 'anonymous') {
-  if (scenario === 'authenticated') {
+function createScenario(scenario: "authenticated" | "anonymous") {
+  if (scenario === "authenticated") {
     return [
-      http.get('/api/me', () => HttpResponse.json({ id: '1', name: 'John' })),
-      http.get('/api/settings', () => HttpResponse.json({ theme: 'dark' })),
+      http.get("/api/me", () => HttpResponse.json({ id: "1", name: "John" })),
+      http.get("/api/settings", () => HttpResponse.json({ theme: "dark" }))
     ]
   }
-  return [
-    http.get('/api/me', () => new HttpResponse(null, { status: 401 })),
-  ]
+  return [http.get("/api/me", () => new HttpResponse(null, { status: 401 }))]
 }
 
-test('authenticated dashboard', async () => {
-  server.use(...createScenario('authenticated'))
+test("authenticated dashboard", async () => {
+  server.use(...createScenario("authenticated"))
   // ...
 })
 ```
@@ -361,7 +358,9 @@ function renderWithApollo(ui: React.ReactElement) {
 
 ## Conditional Browser Mocking
 
-Browser mocking requires the worker script on disk first — run `npx msw init <PUBLIC_DIR> --save` and commit the generated `mockServiceWorker.js` (see `rules/setup-file-organization.md`). Without it, `worker.start()` fails because the registration 404s.
+Browser mocking requires the worker script on disk first — run `npx msw init <PUBLIC_DIR> --save` and commit the
+generated `mockServiceWorker.js` (see `rules/setup-file-organization.md`). Without it, `worker.start()` fails because
+the registration 404s.
 
 Enable mocking only in development:
 
@@ -384,13 +383,13 @@ enableMocking().then(() => {
 
 ```typescript
 // .storybook/preview.ts
-import { initialize, mswLoader } from 'msw-storybook-addon'
-import { handlers } from '../src/mocks/handlers'
+import { initialize, mswLoader } from "msw-storybook-addon"
+import { handlers } from "../src/mocks/handlers"
 
-initialize({ onUnhandledFrame: 'bypass' })
+initialize({ onUnhandledFrame: "bypass" })
 
 export const parameters = {
-  msw: { handlers },
+  msw: { handlers }
 }
 
 export const loaders = [mswLoader]

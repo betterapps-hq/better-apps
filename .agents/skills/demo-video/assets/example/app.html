@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <title>Expenses</title>
+  <style>
+    * { box-sizing: border-box }
+    body { margin: 0; font: 16px/1.5 system-ui, sans-serif; color: #1c2333; background: #f5f6fa }
+    main { max-width: 760px; margin: 56px auto; padding: 0 24px }
+    h1 { font-size: 30px; margin: 0 0 20px }
+    ul { list-style: none; margin: 0; padding: 0; background: #fff; border: 1px solid #dfe3ee; border-radius: 12px }
+    li { display: grid; grid-template-columns: 1fr 110px 120px 100px; align-items: center; padding: 16px 20px; border-top: 1px solid #edf0f7 }
+    li:first-child { border-top: 0 }
+    small { display: block; color: #657089 }
+    .state { color: #657089 }
+    .approved { color: #13794a; font-weight: 600 }
+    button { font: inherit; font-weight: 600; padding: 8px 16px; border-radius: 8px; border: 1px solid #cbd2e1; background: #fff; cursor: pointer }
+    button.main { background: #2456d6; border-color: #2456d6; color: #fff }
+    dialog { border: 0; border-radius: 14px; padding: 26px; width: 440px; box-shadow: 0 20px 60px #0004 }
+    dialog::backdrop { background: #10162799 }
+    dialog h2 { margin: 0 0 12px; font-size: 21px }
+    textarea { font: inherit; width: 100%; height: 84px; padding: 10px; border: 1px solid #cbd2e1; border-radius: 8px; margin: 6px 0 16px }
+    [role="status"] { margin-top: 18px; color: #13794a; font-weight: 600; min-height: 24px }
+  </style>
+  <main>
+    <h1>Expenses</h1>
+    <ul>
+      <li><span>Train to Leeds<small>Priya, 12 March</small></span><span>£64.20</span><span class="state">Waiting</span><button>Review</button></li>
+      <li><span>Team lunch<small>Tom, 11 March</small></span><span>£118.00</span><span class="state">Waiting</span><button>Review</button></li>
+      <li><span>Monitor<small>Aisha, 9 March</small></span><span>£249.99</span><span class="state">Waiting</span><button>Review</button></li>
+    </ul>
+    <p role="status"></p>
+  </main>
+  <dialog>
+    <h2></h2>
+    <label>Note<textarea placeholder="Add a note"></textarea></label>
+    <button class="main">Approve</button>
+  </dialog>
+  <script>
+    const dialog = document.querySelector("dialog")
+    let row
+    document.querySelector("ul").onclick = ({ target }) => {
+      if (target.tagName !== "BUTTON") return
+      row = target.closest("li")
+      dialog.querySelector("h2").textContent = row.firstChild.firstChild.textContent
+      dialog.showModal()
+    }
+    dialog.querySelector(".main").onclick = () => {
+      dialog.close()
+      row.children[2].textContent = "Approved"
+      row.children[2].className = "approved"
+      row.children[3].style.visibility = "hidden"
+      document.querySelector("[role=status]").textContent = `${row.firstChild.firstChild.textContent} approved`
+    }
+  </script>
+</html>

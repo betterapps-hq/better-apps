@@ -10,10 +10,11 @@
 
 ## HttpResponse Class
 
-`HttpResponse` extends the native `Response` class. It can be used anywhere a `Response` is expected but adds support for forbidden headers like `Set-Cookie`.
+`HttpResponse` extends the native `Response` class. It can be used anywhere a `Response` is expected but adds support
+for forbidden headers like `Set-Cookie`.
 
 ```typescript
-import { HttpResponse } from 'msw/http'
+import { HttpResponse } from "msw/http"
 ```
 
 ### Constructor
@@ -22,21 +23,23 @@ import { HttpResponse } from 'msw/http'
 new HttpResponse(body?, init?)
 ```
 
-- `body` — `Blob | ArrayBuffer | TypedArray | DataView | FormData | ReadableStream | URLSearchParams | string | null | undefined`
+- `body` —
+  `Blob | ArrayBuffer | TypedArray | DataView | FormData | ReadableStream | URLSearchParams | string | null | undefined`
 - `init` — `{ status?, statusText?, headers? }`
 
-`HttpResponse` has the identical constructor signature to the Fetch API `Response` class, including static methods such as `Response.json()` and `Response.error()`.
+`HttpResponse` has the identical constructor signature to the Fetch API `Response` class, including static methods such
+as `Response.json()` and `Response.error()`.
 
 ```typescript
 // Plain body with custom status
-new HttpResponse('Not Found', { status: 404 })
+new HttpResponse("Not Found", { status: 404 })
 
 // No body
 new HttpResponse(null, { status: 204 })
 
 // Streaming body
 new HttpResponse(readableStream, {
-  headers: { 'Content-Type': 'text/event-stream' },
+  headers: { "Content-Type": "text/event-stream" }
 })
 ```
 
@@ -44,51 +47,51 @@ new HttpResponse(readableStream, {
 
 7 static methods for common response types:
 
-| Method | Content-Type | Description |
-|--------|-------------|-------------|
-| `HttpResponse.json(body, init?)` | `application/json` | JSON response |
-| `HttpResponse.text(body, init?)` | `text/plain` | Plain text |
-| `HttpResponse.html(body, init?)` | `text/html` | HTML content |
-| `HttpResponse.xml(body, init?)` | `text/xml` | XML content |
-| `HttpResponse.formData(body, init?)` | `multipart/form-data` | Form data |
-| `HttpResponse.arrayBuffer(body, init?)` | (none) | Binary data |
-| `HttpResponse.error()` | (network error) | Network failure |
+| Method                                  | Content-Type          | Description     |
+| --------------------------------------- | --------------------- | --------------- |
+| `HttpResponse.json(body, init?)`        | `application/json`    | JSON response   |
+| `HttpResponse.text(body, init?)`        | `text/plain`          | Plain text      |
+| `HttpResponse.html(body, init?)`        | `text/html`           | HTML content    |
+| `HttpResponse.xml(body, init?)`         | `text/xml`            | XML content     |
+| `HttpResponse.formData(body, init?)`    | `multipart/form-data` | Form data       |
+| `HttpResponse.arrayBuffer(body, init?)` | (none)                | Binary data     |
+| `HttpResponse.error()`                  | (network error)       | Network failure |
 
 ### HttpResponse.json()
 
 ```typescript
-HttpResponse.json({ name: 'John', age: 30 })
-HttpResponse.json({ name: 'John' }, { status: 201 })
-HttpResponse.json({ error: 'Not found' }, { status: 404 })
+HttpResponse.json({ name: "John", age: 30 })
+HttpResponse.json({ name: "John" }, { status: 201 })
+HttpResponse.json({ error: "Not found" }, { status: 404 })
 HttpResponse.json([{ id: 1 }, { id: 2 }]) // arrays work too
 ```
 
 ### HttpResponse.text()
 
 ```typescript
-HttpResponse.text('Hello, world!')
-HttpResponse.text('Created', { status: 201 })
+HttpResponse.text("Hello, world!")
+HttpResponse.text("Created", { status: 201 })
 ```
 
 ### HttpResponse.html()
 
 ```typescript
-HttpResponse.html('<h1>Hello</h1>')
-HttpResponse.html('<!DOCTYPE html><html><body>Page</body></html>')
+HttpResponse.html("<h1>Hello</h1>")
+HttpResponse.html("<!DOCTYPE html><html><body>Page</body></html>")
 ```
 
 ### HttpResponse.xml()
 
 ```typescript
-HttpResponse.xml('<user><name>John</name></user>')
+HttpResponse.xml("<user><name>John</name></user>")
 ```
 
 ### HttpResponse.formData()
 
 ```typescript
 const form = new FormData()
-form.append('name', 'John')
-form.append('avatar', new Blob(['...'], { type: 'image/png' }))
+form.append("name", "John")
+form.append("avatar", new Blob(["..."], { type: "image/png" }))
 HttpResponse.formData(form)
 ```
 
@@ -115,15 +118,15 @@ All static methods and the constructor accept an optional init object:
 
 ```typescript
 HttpResponse.json(
-  { name: 'John' },
+  { name: "John" },
   {
     status: 201,
-    statusText: 'Created',
+    statusText: "Created",
     headers: {
-      'X-Custom-Header': 'value',
-      'Set-Cookie': 'token=abc; Path=/; HttpOnly',
-    },
-  },
+      "X-Custom-Header": "value",
+      "Set-Cookie": "token=abc; Path=/; HttpOnly"
+    }
+  }
 )
 ```
 
@@ -132,9 +135,9 @@ HttpResponse.json(
 ```typescript
 new HttpResponse(null, {
   headers: [
-    ['Set-Cookie', 'session=abc'],
-    ['Set-Cookie', 'theme=dark'],
-  ],
+    ["Set-Cookie", "session=abc"],
+    ["Set-Cookie", "theme=dark"]
+  ]
 })
 ```
 
@@ -145,12 +148,12 @@ Native `Response` forbids `Set-Cookie` in the constructor. `HttpResponse` bypass
 ```typescript
 // GOOD: HttpResponse supports Set-Cookie
 new HttpResponse(null, {
-  headers: { 'Set-Cookie': 'session=abc123' },
+  headers: { "Set-Cookie": "session=abc123" }
 })
 
 // BAD: native Response silently drops Set-Cookie
 new Response(null, {
-  headers: { 'Set-Cookie': 'session=abc123' },
+  headers: { "Set-Cookie": "session=abc123" }
 })
 ```
 
@@ -159,19 +162,19 @@ new Response(null, {
 ```typescript
 new HttpResponse(null, {
   headers: [
-    ['Set-Cookie', 'session=abc123; Path=/; HttpOnly'],
-    ['Set-Cookie', 'theme=dark; Path=/'],
-  ],
+    ["Set-Cookie", "session=abc123; Path=/; HttpOnly"],
+    ["Set-Cookie", "theme=dark; Path=/"]
+  ]
 })
 ```
 
 ## Comparison with Native Response
 
-| Feature | `Response` | `HttpResponse` |
-|---------|-----------|----------------|
-| JSON body | Manual `JSON.stringify` | `HttpResponse.json()` auto-serializes |
-| Content-Type | Must set manually | Auto-set by static methods |
-| Content-Length | Must set manually | Auto-set by `.arrayBuffer()` from the buffer's byte length |
-| Set-Cookie | Forbidden (silently dropped) | Supported |
-| Network error | Not possible | `HttpResponse.error()` |
-| Use in MSW handlers | Yes (except cookies) | Yes (full support) |
+| Feature             | `Response`                   | `HttpResponse`                                             |
+| ------------------- | ---------------------------- | ---------------------------------------------------------- |
+| JSON body           | Manual `JSON.stringify`      | `HttpResponse.json()` auto-serializes                      |
+| Content-Type        | Must set manually            | Auto-set by static methods                                 |
+| Content-Length      | Must set manually            | Auto-set by `.arrayBuffer()` from the buffer's byte length |
+| Set-Cookie          | Forbidden (silently dropped) | Supported                                                  |
+| Network error       | Not possible                 | `HttpResponse.error()`                                     |
+| Use in MSW handlers | Yes (except cookies)         | Yes (full support)                                         |

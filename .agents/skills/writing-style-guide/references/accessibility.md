@@ -1,8 +1,10 @@
 # Accessibility and inclusive language
 
-Search the headings or contents below and read the relevant sections, including their exceptions and examples. All detailed article text is retained here.
+Search the headings or contents below and read the relevant sections, including their exceptions and examples. All
+detailed article text is retained here.
 
 ## Contents
+
 - [Accessibility guidelines and requirements](#accessibility-guidelines-and-requirements)
 - [Alternative text (alt text)](#alternative-text-alt-text)
 - [Bias-free communication](#bias-free-communication)

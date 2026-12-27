@@ -1,7 +1,9 @@
 ---
 title: Use `server.use()` for Per-Test Overrides
 impact: HIGH
-description: Override specific handlers for error/edge case tests with `server.use()`. Never modify the shared handlers array or create a new server per test.
+description:
+  Override specific handlers for error/edge case tests with `server.use()`. Never modify the shared handlers array or
+  create a new server per test.
 tags: testing, override, server.use, error, edge-case
 ---
 
@@ -9,7 +11,8 @@ tags: testing, override, server.use, error, edge-case
 
 ## Problem
 
-Developers either mutate the shared handlers array, create a new server for each test, or put error handlers in the global handlers list.
+Developers either mutate the shared handlers array, create a new server for each test, or put error handlers in the
+global handlers list.
 
 ## Incorrect
 
@@ -54,4 +57,6 @@ test('shows error on server failure', async () => {
 
 ## Why
 
-`server.use()` prepends handlers that take priority over initial handlers. Combined with `afterEach(() => server.resetHandlers())`, this gives each test an isolated override that's automatically cleaned up. One shared server is more efficient than multiple servers.
+`server.use()` prepends handlers that take priority over initial handlers. Combined with
+`afterEach(() => server.resetHandlers())`, this gives each test an isolated override that's automatically cleaned up.
+One shared server is more efficient than multiple servers.

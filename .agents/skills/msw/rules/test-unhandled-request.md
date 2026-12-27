@@ -9,7 +9,8 @@ tags: testing, unhandled, error, configuration, strictness
 
 ## Problem
 
-The default `onUnhandledFrame` behavior is `'warn'` — unexpected requests print a warning but silently pass through to the actual network. Tests pass even though a handler is missing.
+The default `onUnhandledFrame` behavior is `'warn'` — unexpected requests print a warning but silently pass through to
+the actual network. Tests pass even though a handler is missing.
 
 ## Incorrect
 
@@ -28,7 +29,7 @@ server.listen() // default: { onUnhandledFrame: 'warn' }
 const server = setupServer(...handlers)
 
 beforeAll(() => {
-  server.listen({ onUnhandledFrame: 'error' })
+  server.listen({ onUnhandledFrame: "error" })
 })
 
 // Now a missing handler throws:
@@ -39,13 +40,14 @@ beforeAll(() => {
 
 ## Options
 
-| Strategy | Behavior |
-|----------|----------|
-| `'warn'` (default) | Console warning, request passes through |
-| `'error'` | Throws error, test fails |
-| `'bypass'` | Silent, request passes through |
-| `(request) => {}` | Custom function for conditional handling. Opts you out of the built-in common-asset exemption — re-apply it with `isCommonAssetRequest(request)` (see `references/server-api.md`) |
+| Strategy           | Behavior                                                                                                                                                                          |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `'warn'` (default) | Console warning, request passes through                                                                                                                                           |
+| `'error'`          | Throws error, test fails                                                                                                                                                          |
+| `'bypass'`         | Silent, request passes through                                                                                                                                                    |
+| `(request) => {}`  | Custom function for conditional handling. Opts you out of the built-in common-asset exemption — re-apply it with `isCommonAssetRequest(request)` (see `references/server-api.md`) |
 
 ## Why
 
-`onUnhandledFrame: 'error'` turns missing handlers into immediate test failures with clear error messages. This catches typos in URLs, forgotten handlers for new endpoints, and accidental real network requests during testing.
+`onUnhandledFrame: 'error'` turns missing handlers into immediate test failures with clear error messages. This catches
+typos in URLs, forgotten handlers for new endpoints, and accidental real network requests during testing.

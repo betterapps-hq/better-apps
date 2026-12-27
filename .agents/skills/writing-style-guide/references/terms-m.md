@@ -1,8 +1,10 @@
 # Terminology: M
 
-Search the headings or contents below and read the relevant sections, including their exceptions and examples. All detailed article text is retained here.
+Search the headings or contents below and read the relevant sections, including their exceptions and examples. All
+detailed article text is retained here.
 
 ## Contents
+
 - [machine learning](#machine-learning)
 - [machine](#machine)
 - [main document](#main-document)
