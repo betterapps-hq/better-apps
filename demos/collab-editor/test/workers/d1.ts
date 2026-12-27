@@ -1,16 +1,18 @@
 // A D1 database in memory, on Node's own SQLite. It has what `drizzle-orm/d1` asks of a D1 binding, and D1's limit on how
 // many values a query takes.
-import { readdirSync, readFileSync } from "node:fs"
 import { DatabaseSync, type SQLInputValue } from "node:sqlite"
-import { fileURLToPath } from "node:url"
 
 const mostValues = 100
-const migrations = fileURLToPath(new URL("../../db/migrations/", import.meta.url))
 
-const schema = readdirSync(migrations)
-  .filter((name) => name.endsWith(".sql"))
+const migrations = import.meta.glob<string>("../../db/migrations/*.sql", {
+  query: "?raw",
+  import: "default",
+  eager: true
+})
+
+const schema = Object.keys(migrations)
   .toSorted()
-  .map((name) => readFileSync(`${migrations}${name}`, "utf8"))
+  .map((name) => migrations[name])
   .join("\n")
 
 type Row = Record<string, SQLInputValue>

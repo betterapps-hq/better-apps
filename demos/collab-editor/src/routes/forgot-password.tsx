@@ -1,6 +1,7 @@
-import { Button, FieldGroup } from "@buildkitgg/shadcn"
+import { FieldGroup } from "@buildkitgg/shadcn"
 import { createFileRoute, Link } from "@tanstack/react-router"
 import { useState } from "react"
+import { ButtonLink } from "../components/ButtonLink"
 import { TextField } from "../components/TextField"
 import { authRequest } from "../session/authRequest"
 import { EntryFrame } from "../session/EntryFrame"
@@ -28,9 +29,9 @@ function ForgotPassword() {
       {isSent ? (
         <div className="entry-actions">
           <p className="quiet">Nothing there after a few minutes? Look in your spam folder.</p>
-          <Button variant="outline" size="lg" nativeButton={false} render={<Link to="/sign-in" />}>
+          <ButtonLink variant="outline" size="lg" to="/sign-in">
             Back to sign in
-          </Button>
+          </ButtonLink>
         </div>
       ) : (
         <form

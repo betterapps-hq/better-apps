@@ -1,6 +1,7 @@
 import { Button } from "@buildkitgg/shadcn"
-import { createFileRoute, Link } from "@tanstack/react-router"
+import { createFileRoute } from "@tanstack/react-router"
 import { LogOutIcon, UserPlusIcon } from "lucide-react"
+import { ButtonLink } from "../../../components/ButtonLink"
 import { ThemeSwitch } from "../../../components/ThemeSwitch"
 import { Face } from "../../../people/Face"
 import { signOut } from "../../../shell/signOut"
@@ -33,10 +34,10 @@ function YouScreen() {
         <ThemeSwitch />
       </section>
       {viewer.email === null && (
-        <Button size="lg" nativeButton={false} render={<Link to="/sign-up" />}>
+        <ButtonLink size="lg" to="/sign-up">
           <UserPlusIcon />
           Create an account
-        </Button>
+        </ButtonLink>
       )}
       <Button variant="outline" size="lg" onClick={() => void signOut()}>
         <LogOutIcon />

@@ -1,6 +1,7 @@
-import { Button, FieldGroup, toast } from "@buildkitgg/shadcn"
-import { createFileRoute, Link } from "@tanstack/react-router"
+import { FieldGroup, toast } from "@buildkitgg/shadcn"
+import { createFileRoute } from "@tanstack/react-router"
 import { useState } from "react"
+import { ButtonLink } from "../components/ButtonLink"
 import { authRequest } from "../session/authRequest"
 import { EntryFrame } from "../session/EntryFrame"
 import { NewPasswordField } from "../session/NewPasswordField"
@@ -30,9 +31,9 @@ function ResetPassword() {
   if (!token) {
     return (
       <EntryFrame title="This link has expired" about="Links to choose a new password work once, for an hour.">
-        <Button size="lg" nativeButton={false} render={<Link to="/forgot-password" />}>
+        <ButtonLink size="lg" to="/forgot-password">
           Send a new link
-        </Button>
+        </ButtonLink>
       </EntryFrame>
     )
   }
