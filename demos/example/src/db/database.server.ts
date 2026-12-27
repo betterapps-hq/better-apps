@@ -1,5 +1,4 @@
 import type { SQLInputValue } from "node:sqlite"
-import { and, eq } from "drizzle-orm"
 import { drizzle } from "drizzle-orm/sqlite-proxy"
 import { migrate } from "drizzle-orm/sqlite-proxy/migrator"
 import * as authTables from "./auth-schema"
@@ -7,6 +6,7 @@ import * as featureTables from "./better-apps-schema"
 import { openDatabase } from "./open-database.server"
 import * as appTables from "./schema"
 import { seedInvoiceLines, seedInvoices } from "./seed"
+import { seedOrganizations } from "./seed-organizations"
 
 type Method = "run" | "all" | "values" | "get"
 
@@ -46,7 +46,7 @@ export const db = drizzle(
   { schema: { ...appTables, ...authTables, ...featureTables } }
 )
 
-// Apply the migrations drizzle-kit generated, in one transaction, then add the sample invoices and their lines once.
+// Apply the migrations drizzle-kit generated, in one transaction, then add the sample organizations and their invoices once.
 await migrate(
   db,
   async (queries) => {
@@ -54,12 +54,6 @@ await migrate(
   },
   { migrationsFolder: "drizzle" }
 )
+await db.insert(authTables.organization).values(seedOrganizations).onConflictDoNothing()
 await db.insert(appTables.invoice).values(seedInvoices).onConflictDoNothing()
 await db.insert(appTables.invoiceLine).values(seedInvoiceLines).onConflictDoNothing()
-// Invoices added before invoices had customer details get the seed's details once.
-for (const seeded of seedInvoices) {
-  await db
-    .update(appTables.invoice)
-    .set(seeded)
-    .where(and(eq(appTables.invoice.id, seeded.id), eq(appTables.invoice.customerEmail, "")))
-}

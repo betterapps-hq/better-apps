@@ -1,6 +1,7 @@
 // Fills the app with what people did before, each through the call that the page makes for it.
-import { approvalOf } from "../src/approval"
-import { call, Visitor, type Someone } from "./visitor"
+import { approvalOf, peopleAsked } from "../src/approval"
+import { getInvoice } from "../src/invoices.functions"
+import { as, call, Visitor, type Someone } from "./visitor"
 
 const runOf = (invoiceId: string) =>
   `/workflows/subjects/invoice/${invoiceId}/flows/invoice-approval/runs/latest` as const
@@ -11,7 +12,13 @@ export const approvalFor = async (who: Someone, invoiceId: string) => (await cal
 /** Who a request waits on, by name. */
 export async function waitingOn(invoiceId: string): Promise<string[]> {
   const { run } = await approvalFor("ada", invoiceId)
-  return run.step ? run.step.waitingOn.people.map(({ name }: { name: string }) => name) : []
+  if (!run.step?.waitingOn) {
+    return []
+  }
+  const { approvers } = (await as("ada", async () => getInvoice({ data: { id: invoiceId } })))!
+  return peopleAsked({ key: run.step.key, ...run.step.waitingOn }, approvers, run.starter.userId).map(
+    ({ name }) => name ?? "Someone"
+  )
 }
 
 /** Asks for approval of an invoice. */
@@ -37,7 +44,7 @@ export async function approve(invoiceId: string) {
 }
 
 /** What someone who opens a link can do, as the Share dialog's switches say it. */
-type Access = "sign-in" | "view" | "comment"
+type Access = "organization" | "view" | "comment"
 
 /** Makes a link to an invoice the way the Share dialog does, and gives back its address. */
 export async function shareInvoice(
@@ -47,8 +54,7 @@ export async function shareInvoice(
 ): Promise<{ id: string; address: string }> {
   const { body } = await call(who, "POST /short-links", {
     target: { subjectType: "invoice", subjectId: invoiceId },
-    grantsView: true,
-    signIn: access === "sign-in",
+    grantsView: access !== "organization",
     metadata: { canComment: access === "comment" }
   })
   return { id: body.link.id, address: body.link.shortUrl }

@@ -57,7 +57,7 @@ describe("addresses", () => {
     ["https://btap.app.better-invoices.localhost/s/k3Jd9xQa", "btap.app/s/k3Jd9xQa"],
     ["https://go.acme.com.better-invoices.localhost:4000/s/k3Jd9xQa", "go.acme.com/s/k3Jd9xQa"],
     ["go.acme.com.better-invoices.localhost", "go.acme.com"],
-    // A subdomain of the workspace's is under the app's own name anyway.
+    // An organization's subdomain is under the app's own name anyway.
     ["https://acme.better-invoices.localhost/s/k3Jd9xQa", "acme.better-invoices.localhost/s/k3Jd9xQa"],
     ["https://invoices.example.com/s/k3Jd9xQa", "invoices.example.com/s/k3Jd9xQa"]
   ])("shows %s as %s", (address, shown) => {

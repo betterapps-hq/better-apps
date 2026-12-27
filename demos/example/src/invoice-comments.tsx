@@ -64,7 +64,7 @@ import { AttachButton, CommentFileList, CommentForm, DraftFiles, useCommentFiles
 import { mentionedIn, type NameOf, type RichText } from "./rich-text"
 import { Stop, type StopProps } from "./stop"
 import { alerts, modals } from "./ui"
-import { useViewer } from "./viewer"
+import { useTeamMember, useViewer } from "./viewer"
 
 export type Thread = ThreadOf<CommentTypes>
 
@@ -322,7 +322,7 @@ interface CommentBoxProps {
 function CommentBox(props: CommentBoxProps) {
   const { id, label, placeholder, action, target, startsFocused, audience, onPickAudience, post, error, onClose } =
     props
-  const signedIn = useViewer() !== null
+  const isTeam = useTeamMember() !== null
   const guest = useGuestName()
   const files = useCommentFiles()
   const attachRef = useRef<HTMLButtonElement>(null)
@@ -387,7 +387,7 @@ function CommentBox(props: CommentBoxProps) {
   return (
     <CommentForm
       files={files}
-      takesDrops={signedIn}
+      takesDrops={isTeam}
       className="comment-box"
       data-audience={audience}
       onSubmit={handleSubmit}
@@ -396,22 +396,22 @@ function CommentBox(props: CommentBoxProps) {
       <EditorField
         editor={editor}
         target={target}
-        mentions={signedIn}
+        mentions={isTeam}
         onSubmitShortcut={() => void submit()}
         onCancel={onClose && isEmpty && files.count === 0 ? cancel : undefined}
-        onPasteFiles={signedIn ? (pasted) => void files.uploader.add(pasted) : undefined}
+        onPasteFiles={isTeam ? (pasted) => void files.uploader.add(pasted) : undefined}
       />
       <DraftFiles files={files} returnFocus={attachRef} fallbackFocusId={id} />
       {guest && <GuestNameField guest={guest} />}
       {error && <WriteError id={`${id}-error`} error={error} />}
       <div className="box-foot">
         <div className="box-tools">
-          {signedIn && <AttachButton files={files} buttonRef={attachRef} />}
-          {signedIn && <MentionButton editor={editor} />}
+          {isTeam && <AttachButton files={files} buttonRef={attachRef} />}
+          {isTeam && <MentionButton editor={editor} />}
           <EmojiButton editor={editor} />
         </div>
-        {signedIn && onPickAudience && <AudiencePicker audience={audience} onPick={onPickAudience} />}
-        {signedIn && !onPickAudience && (
+        {isTeam && onPickAudience && <AudiencePicker audience={audience} onPick={onPickAudience} />}
+        {isTeam && !onPickAudience && (
           <span className="audience">
             <Icon aria-hidden="true" />
             <span className="visually-hidden">Who can read it: </span>
@@ -420,7 +420,7 @@ function CommentBox(props: CommentBoxProps) {
         )}
         <span id={`${id}-hint`} className="visually-hidden">
           {files.busy ? "Files are still uploading. " : ""}
-          {signedIn ? "Type @ and a name to mention someone. " : ""}
+          {isTeam ? "Type @ and a name to mention someone. " : ""}
           Ctrl+Enter posts it.
         </span>
         <div className="box-actions">
@@ -441,6 +441,7 @@ function CommentBox(props: CommentBoxProps) {
 /** Starts a thread on the invoice, at the end of its timeline. */
 export function Composer() {
   const viewer = useViewer()
+  const isTeam = useTeamMember() !== null
   const { subject } = useInvoiceComments()
   const create = useCreateThread()
   const [audience, setAudience] = useState<Audience>("default")
@@ -452,7 +453,7 @@ export function Composer() {
       <CommentBox
         id="new-comment"
         label="Comment on the invoice"
-        placeholder={viewer ? "Write a comment, or type @ to mention someone" : "Write a comment"}
+        placeholder={isTeam ? "Write a comment, or type @ to mention someone" : "Write a comment"}
         action="Comment"
         target={subject}
         audience={audience}
@@ -464,7 +465,7 @@ export function Composer() {
             comment: { format: "rich", body },
             guestName,
             // Nobody signed out can choose, and saying so would be refused.
-            ...(viewer ? { visibility: audience } : {})
+            ...(isTeam ? { visibility: audience } : {})
           })
           return comment.id
         }}
@@ -475,7 +476,7 @@ export function Composer() {
 
 /** Changes what one of the viewer's comments says. */
 function EditBox({ id, body, nameOf, threadId, onSave, onCancel }: EditBoxProps) {
-  const signedIn = useViewer() !== null
+  const isTeam = useTeamMember() !== null
   const names = new Map(mentionedIn(body).map((userId) => [userId, nameOf(userId) ?? "Former user"]))
   const editor = useCommentEditor({ id, label: "Edit your comment", initial: { body, names }, startsFocused: true })
   const isEmpty = useIsEmpty(editor)
@@ -498,13 +499,13 @@ function EditBox({ id, body, nameOf, threadId, onSave, onCancel }: EditBoxProps)
       <EditorField
         editor={editor}
         target={{ threadId }}
-        mentions={signedIn}
+        mentions={isTeam}
         onSubmitShortcut={save}
         onCancel={onCancel}
       />
       <div className="box-foot">
         <div className="box-tools">
-          {signedIn && <MentionButton editor={editor} />}
+          {isTeam && <MentionButton editor={editor} />}
           <EmojiButton editor={editor} />
         </div>
         <div className="box-actions">
@@ -780,10 +781,10 @@ interface CommentItemProps {
 const GuestBadge = ({ comment }: { comment: CommentRecord }) =>
   comment.authorType === "guest" && comment.authorName ? <Badge variant="secondary">Guest</Badge> : null
 
-/** One comment, which its author can edit or delete, and anyone signed in can react to. */
+/** One comment, which its author can edit or delete, and anyone in the invoice's organization can react to. */
 function CommentItem(props: CommentItemProps) {
   const { comment, author, pending, canEdit, threadId, nameOf, onDelete, opening } = props
-  const viewer = useViewer()
+  const isTeam = useTeamMember() !== null
   const canModerate = useInvoiceComments().commenter?.canModerate ?? false
   const edit = useEditComment()
   /** What it says, or said before a change to it failed, while it's being edited. */
@@ -894,7 +895,7 @@ function CommentItem(props: CommentItemProps) {
         </p>
       )}
       {!deleted && !pending && <CommentFileList commentId={comment.id} />}
-      {!deleted && !pending && !editing && <CommentReactions commentId={comment.id} readOnly={viewer === null} />}
+      {!deleted && !pending && !editing && <CommentReactions commentId={comment.id} readOnly={!isTeam} />}
     </div>
   )
 }

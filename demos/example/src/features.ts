@@ -1,4 +1,10 @@
-import { workflows, WorkflowsError, type WorkflowsEventData } from "@better-apps/approval-workflows"
+import {
+  workflows,
+  WorkflowsError,
+  type HookArgs,
+  type RunInfo,
+  type WorkflowsEventData
+} from "@better-apps/approval-workflows"
 import { attachments } from "@better-apps/attachments"
 import { comments, commentSubjectTypes } from "@better-apps/comments"
 import {
@@ -12,16 +18,25 @@ import {
 } from "@better-apps/domains"
 import { reactions } from "@better-apps/reactions"
 import { shortLinks } from "@better-apps/short-links"
-import { BetterAppsError, defineAction, defineFeature, type EventHandlers, type SubjectDefinition } from "better-apps"
+import {
+  BetterAppsError,
+  defineAction,
+  defineFeature,
+  type EventHandlers,
+  type SubjectArgs,
+  type SubjectDefinition
+} from "better-apps"
 import { z } from "zod"
 // With their extensions, because generating the schema loads this file in Node without a bundler.
 import { appUrl } from "./app-url.ts"
+import { ownStep } from "./approval.ts"
 import { richText } from "./comment-format.ts"
 import { folderStorage } from "./folder-storage.server.ts"
 import { linkAddress } from "./link-address.ts"
 import { notesHttp } from "./notes-http.ts"
+import { accountantRole, isOwner, ownerRole } from "./roles.ts"
 
-/** A note as the home page shows it. */
+/** A note as the notes page shows it. */
 export interface Note {
   id: string
   text: string
@@ -36,16 +51,21 @@ type NoteRow = {
   createdAt: Date
 }
 
-/** A tiny feature that proves the plumbing: the home page lists notes through a loader and adds them over HTTP. */
+/**
+ * A tiny feature that proves the plumbing: the notes page lists an organization's notes through a loader and adds them
+ * over HTTP.
+ */
 const notes = defineFeature({
   id: "notes",
   schema: {
     note: {
       fields: {
+        orgId: { type: "string" },
         text: { type: "string" },
         authorId: { type: "string", required: false },
-        createdAt: { type: "date", index: true }
-      }
+        createdAt: { type: "date" }
+      },
+      indexes: [{ fields: ["orgId", "createdAt"] }]
     }
   },
   http: notesHttp,
@@ -55,8 +75,12 @@ const notes = defineFeature({
         if (!actor) {
           throw new BetterAppsError("UNAUTHENTICATED", "Sign in to read notes.")
         }
+        if (actor.orgId === null) {
+          return []
+        }
         const rows = await db.findMany<NoteRow>({
           model: "note",
+          where: [{ field: "orgId", value: actor.orgId }],
           sortBy: [
             { field: "createdAt", direction: "desc" },
             { field: "id", direction: "desc" }
@@ -79,8 +103,12 @@ const notes = defineFeature({
         if (!actor) {
           throw new BetterAppsError("UNAUTHENTICATED", "Sign in to add notes.")
         }
+        const { orgId } = actor
+        if (orgId === null) {
+          throw new BetterAppsError("FORBIDDEN", "Create an organization to add notes.")
+        }
         const authorId = author?.type === "user" ? author.userId : null
-        const note = await db.create({ model: "note", data: { text: input.text, authorId, createdAt: now } })
+        const note = await db.create({ model: "note", data: { orgId, text: input.text, authorId, createdAt: now } })
         return { id: note.id as string }
       }
     })
@@ -88,49 +116,68 @@ const notes = defineFeature({
 })
 
 // Loaded when a check runs rather than with this file, so generating the schema never opens the database.
-const invoiceExists = async (id: string) => (await import("./invoices.server")).invoiceExists(id)
-const isOwner = async (userId: string) => (await import("./people.server")).isOwner(userId)
-const approvalRules = async () => import("./invoice-approval.server")
+const invoiceRules = async () => import("./invoices.server")
+const isDraft = async (id: string) => (await import("./invoice-approval.server")).isDraft(id)
+const whoApproves = async (run: RunInfo) => (await import("./invoice-approval.server")).whoApproves(run)
+
+/** Whether someone is acting in the organization an invoice belongs to. A link to it never counts. */
+const isInOrganization = async ({ actor, subjectId }: SubjectArgs) =>
+  (await invoiceRules()).isInOrganization({ actor, subjectId })
 
 /**
- * The records features attach to. Anyone signed in can see any invoice that exists; a real app would check the
- * invoice's owner or organization here.
+ * The records features attach to. An invoice belongs to one organization, and everyone in it can see it. Features keep
+ * what they attach with that organization, and a link lets anyone else see only the invoice it's for.
  */
 export const subjects = {
-  invoice: { canView: ({ subjectId }) => invoiceExists(subjectId) }
+  invoice: {
+    canView: isInOrganization,
+    getOrgId: async ({ subjectId }) => (await invoiceRules()).orgOfInvoice(subjectId)
+  }
 } satisfies Record<string, SubjectDefinition>
 
 /**
- * Comment threads on invoices. Anyone signed in who can see one can discuss it, and so can whoever opened a link that
- * was shared for commenting. The workspace owner moderates. Threads can be for the team only, like the ones that say why
- * someone asked for changes to an invoice or rejected it.
+ * Comment threads on invoices. Everyone in an invoice's organization can discuss it, and so can whoever opened a link
+ * that was shared for commenting. The organization's owner moderates. Threads can be for the team only, like the ones
+ * that say why someone asked for changes to an invoice or rejected it.
  */
 const invoiceComments = comments({
   subjects: {
     invoice: {
-      canComment: ({ subjectId }) => invoiceExists(subjectId),
+      canComment: isInOrganization,
       // `metadata` is what the Share dialog stored on the link. Short links and comments never read it themselves.
       canCommentWhenShared: ({ share }) => share.metadata?.canComment === true,
-      canModerate: ({ actor }) => isOwner(actor.userId),
-      // Everyone with an account here is on the team. A link never lets anyone see these.
-      visibility: { team: () => true }
+      canModerate: ({ actor }) => isOwner(actor),
+      // A link never lets anyone see these, signed in or not.
+      visibility: { team: isInOrganization }
     }
   },
   formats: [richText]
 })
 
 /**
- * Emoji reactions on comments, from a short list. Whoever can see a comment can react to it, and the workspace owner
- * can remove its reactions.
+ * Emoji reactions on comments, from a short list. Everyone in the organization can react to a comment they can see, and
+ * its owner can remove a comment's reactions.
  */
 const commentReactions = reactions({
-  subjects: { [commentSubjectTypes.comment]: { canModerate: ({ actor }) => isOwner(actor.userId) } },
+  subjects: { [commentSubjectTypes.comment]: { canModerate: ({ actor }) => isOwner(actor) } },
   emojis: ["👍", "🎉", "❤️", "👀"],
   maxPerUser: 1
 })
 
+/**
+ * Refuses to change an approval from outside its organization. Workflows knows a request's people by their user ids, so
+ * by itself it lets whoever asked for one, or was asked by name, go on once they've left or switched to another.
+ */
+function requireMember<Input>({ input, actor, run }: HookArgs<Input>): Input {
+  if (actor && run && actor.orgId !== run.orgId) {
+    throw new WorkflowsError("NOT_FOUND", "That record doesn't exist, or you can't see it.")
+  }
+  return input
+}
+
 /** Refuses to ask for changes to an invoice, or reject it, without a reason. */
-function requireReason<Input extends { note?: string | undefined }>({ input }: { input: Input }) {
+function requireReason<Input extends { note?: string | undefined }>(args: HookArgs<Input>): Input {
+  const input = requireMember(args)
   if (!input.note?.trim()) {
     throw new WorkflowsError("INVALID_INPUT", "Add a reason.")
   }
@@ -138,34 +185,52 @@ function requireReason<Input extends { note?: string | undefined }>({ input }: {
 }
 
 /**
- * A draft invoice is approved before it's sent, which `setInvoiceStatus` checks. The accountant checks it, and then the
- * owner approves a larger one. Someone who asks for changes sends it back to whoever asked for approval, and it starts
- * again from there. Nobody approves their own request.
+ * A draft invoice is approved before it's sent, which `setInvoiceStatus` checks. An accountant checks it, and then an
+ * owner approves a larger one. Without an accountant to check it, an owner approves it whatever it's for. Someone who asks
+ * for changes sends it back to whoever asked for approval, and it starts again from there. Nobody approves their own
+ * request, except an owner with nobody else to ask, such as in an organization they've just made.
  */
 const invoiceApprovals = workflows({
   flows: {
     "invoice-approval": {
       name: "Invoice approval",
       steps: [
-        { key: "check", name: "Accounts check", requires: [{ group: "accounts" }] },
-        { key: "owner", name: "Owner approval", requires: [{ group: "owner", when: "needsOwner" }] }
+        { key: "check", name: "Accounts check", requires: [{ role: accountantRole, when: "hasChecker" }] },
+        { key: "owner", name: "Owner approval", requires: [{ role: ownerRole, when: "needsOwner" }] },
+        {
+          key: ownStep,
+          name: "Owner approval",
+          requires: [{ role: ownerRole, when: "approvesAlone" }],
+          selfApproval: true
+        }
       ]
     }
   },
-  groups: {
-    accounts: async ({ run }) => (await approvalRules()).findCheckers(run),
-    owner: async () => (await approvalRules()).findOwners()
+  conditions: {
+    hasChecker: async ({ run }) => (await whoApproves(run)).hasChecker,
+    needsOwner: async ({ run }) => (await whoApproves(run)).needsOwner,
+    approvesAlone: async ({ run }) => (await whoApproves(run)).approvesAlone
   },
-  // Reads the invoice itself, so nothing a browser sends can get it past the owner.
-  conditions: { needsOwner: async ({ run }) => (await approvalRules()).needsOwner(run) },
   subjects: {
     invoice: {
       flows: ["invoice-approval"],
-      canStart: async ({ subjectId }) => (await approvalRules()).isDraft(subjectId)
+      canStart: async (args) => (await isInOrganization(args)) && (await isDraft(args.subjectId)),
+      // Whoever a step asks is in the organization, so they see the invoice for as long as they are.
+      approversCanView: false
     }
   },
-  canManage: ({ actor }) => isOwner(actor.userId),
-  hooks: { before: { reject: requireReason, requestChanges: requireReason } }
+  canManage: ({ actor }) => isOwner(actor),
+  // Someone who answered a request, or asked for it, only sees its steps while they're in its organization.
+  canSeeStep: ({ actor, run }) => (actor?.orgId === run.orgId ? undefined : false),
+  hooks: {
+    before: {
+      approve: requireMember,
+      reject: requireReason,
+      requestChanges: requireReason,
+      retract: requireMember,
+      cancel: requireMember
+    }
+  }
 })
 
 /**
@@ -183,7 +248,7 @@ const approvalReasons = defineFeature({
 })
 
 /**
- * The workspace's subdomains go under it, and its custom domains open in the dev server under it too. In a worktree it's
+ * Organizations' subdomains go under it, and their custom domains open in the dev server under it too. In a worktree it's
  * that copy's own name. It has to be under `localhost`, whatever address the app itself has.
  */
 const zone = appUrl.hostname.endsWith(".localhost") ? appUrl.hostname : "better-invoices.localhost"
@@ -191,8 +256,8 @@ const zone = appUrl.hostname.endsWith(".localhost") ? appUrl.hostname : "better-
 const links = linkAddress(appUrl)
 
 /**
- * Where the workspace's links open: on `btap.app`, and on the workspace's domains once they're ready. The custom
- * domains it owns, such as `go.acme.com`, open in the dev server at `go.acme.com.better-invoices.localhost`.
+ * Where links open: on `btap.app`, and an organization's on its own domains once they're ready. A custom domain, such as
+ * `go.acme.com`, opens in the dev server at `go.acme.com.better-invoices.localhost`.
  * Short links never import domains, so `better-apps.server.ts` connects them once the app exists.
  */
 export const linkHosts = domainHosts({
@@ -202,42 +267,46 @@ export const linkHosts = domainHosts({
 })
 
 /**
- * Short links to invoices, at `/s/{code}` on `btap.app` and on the workspace's domains once they're ready. Whoever can
- * see an invoice can share it, and a link can let anyone who has it see the invoice without signing in, and comment on
- * it when its `metadata` says so. Invoices open on the app's own address, where people are signed in, whichever address
- * the link is on. This app has no organizations, so a ready domain opens every link. Links are shared on the workspace's
- * primary domain once it's ready, or else on its first ready domain.
+ * Short links to invoices, at `/s/{code}` on `btap.app` and on an organization's domains once they're ready. Everyone in
+ * an invoice's organization can share it, and a link can let anyone who has it see the invoice without signing in, and
+ * comment on it when its `metadata` says so. Invoices open on the app's own address, where people are signed in,
+ * whichever address the link is on. An organization's links are shared on its primary domain once that's ready, or else on
+ * its first ready domain, and its domains open no other organization's links. Its owner sees and changes all of them, and
+ * everyone else the ones they made.
  */
 const invoiceLinks = shortLinks({
   subjects: {
     invoice: {
       url: ({ subjectId }) => `${appUrl.origin}/invoices/${subjectId}`,
-      canShare: () => true,
+      // A link is for the invoice's organization or for anyone. One that waits for sign-in would let in people from every
+      // other organization, so nobody makes those.
+      canShare: async (args) => !args.link.signIn && (await isInOrganization(args)),
       metadata: z.object({ canComment: z.boolean() })
     }
   },
   ...links,
-  hosts: linkHosts.hosts
+  hosts: linkHosts.hosts,
+  canManage: ({ actor }) => isOwner(actor)
 })
 
 /** Files up to 10 MB. */
 const maxSize = 10 * 1024 * 1024
 
 /**
- * Files on invoices and on comments. Whoever can see an invoice or a comment can add files to it, whoever added a file
- * can take it off, and so can the workspace owner. The bytes go in a folder beside the database.
+ * Files on invoices and on comments. Everyone in the organization can add files to an invoice or a comment they can see.
+ * Whoever added a file can take it off, and so can the organization's owner. The bytes go in a folder beside the database.
  */
 const invoiceFiles = attachments({
   storage: folderStorage(process.env.FILES_FOLDER ?? ".data/files"),
   subjects: {
     invoice: {
-      canModerate: ({ actor }) => isOwner(actor.userId),
+      canModerate: ({ actor }) => isOwner(actor),
       contentTypes: ["application/pdf", "image/*", "text/plain", "text/csv"],
       maxSize,
       maxFiles: 10
     },
     [commentSubjectTypes.comment]: {
-      canModerate: ({ actor }) => isOwner(actor.userId),
+      canModerate: ({ actor }) => isOwner(actor),
       contentTypes: ["application/pdf", "image/*"],
       maxSize,
       maxFiles: 4
@@ -260,7 +329,7 @@ export function publishDemoRecords(records: readonly DnsRecord[]) {
 
 /**
  * Plays the customer in the demo: a custom domain's records go into the local DNS as soon as it's added, so its next
- * check proves the workspace owns it, and the one after finds it ready.
+ * check proves the organization owns it, and the one after finds it ready.
  */
 const demoCustomer = defineFeature({
   id: "demo-customer",
@@ -275,14 +344,14 @@ const demoCustomer = defineFeature({
 })
 
 /**
- * The workspace's domains: a subdomain of `better-invoices.localhost` and custom domains. Better Auth here has no
- * organizations, so the whole workspace shares one set, and the owner manages them.
+ * An organization's domains: a subdomain of `better-invoices.localhost` and custom domains. Everyone in it sees them, and
+ * its owner manages them.
  */
-const workspaceDomains = domains({
+const organizationDomains = domains({
   subdomains: { zone },
   custom: { provider: hostnames },
   dns: hostnames.dns,
-  canManage: ({ actor }) => isOwner(actor.userId)
+  canManage: ({ actor }) => isOwner(actor)
 })
 
 /** The features the app enables. `better-apps.config.ts` reads them to generate their tables. */
@@ -293,7 +362,7 @@ export const features = [
   invoiceApprovals,
   approvalReasons,
   invoiceLinks,
-  workspaceDomains,
+  organizationDomains,
   demoCustomer,
   invoiceFiles
 ] as const

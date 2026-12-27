@@ -18,10 +18,10 @@ import { initials } from "./app-shell"
 import type { CommentTypes } from "./app-types"
 import { reasonIdOf } from "./approval-reason"
 import type { ApprovalPlan } from "./approvals.functions"
-import type { Invoice } from "./db/schema"
 import { formatDay } from "./format"
 import { anyOf, useActivity, useApprovers, type Approver } from "./invoice-approval"
 import { Composer, ThreadStop, useInvoiceComments, type Thread } from "./invoice-comments"
+import type { SummarizedInvoice } from "./invoice-summary"
 import { Stop } from "./stop"
 import { alerts } from "./ui"
 import { useViewer } from "./viewer"
@@ -126,7 +126,7 @@ function ApproverStop({ approver }: { approver: Approver }) {
 }
 
 interface TimelineProps {
-  invoice: Invoice & { daysLate: number }
+  invoice: SummarizedInvoice
   /** What has happened to the invoice, from first to last. */
   activity: readonly Activity[]
   /** The steps of the open request the page loaded with, if there was one. */
@@ -135,7 +135,7 @@ interface TimelineProps {
 
 /**
  * The invoice's story on one line: what happened to it, what people said about it, and who or what it waits for next.
- * Someone signed out sees what a share link lets them see, and can comment when it was shared for that.
+ * Someone who isn't in its organization sees what a share link lets them see, and can comment when it was shared for that.
  */
 export function Timeline({ invoice, activity, plan }: TimelineProps) {
   const viewer = useViewer()
@@ -236,14 +236,17 @@ export function Timeline({ invoice, activity, plan }: TimelineProps) {
       )}
       <AlertRegion manager={alerts} region="comments" label="Comment alerts" />
       {/* Without a comment box until it's known who's reading, so what one person typed never waits for the next. */}
-      {commenter && (commenter.canComment ? <Composer /> : <SignInToComment />)}
+      {commenter && (commenter.canComment ? <Composer /> : <CannotComment isSignedIn={viewer !== null} />)}
     </section>
   )
 }
 
 /** For a visitor whose link lets them read the comments, but not add any. */
-function SignInToComment() {
+function CannotComment({ isSignedIn }: { isSignedIn: boolean }) {
   const { href } = useLocation()
+  if (isSignedIn) {
+    return <p className="muted">Your link to this invoice lets you read the comments, but not add any.</p>
+  }
   return (
     <p className="muted">
       <Link to="/sign-in" search={{ redirect: href }} className="text-link">

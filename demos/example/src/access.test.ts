@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from "vite-plus/test"
+import { joinStudioAs, signInTo } from "../test/organizations"
 import { shareInvoice, visitorOf } from "../test/steps"
 import { as, browserOf, call, joinAs, Visitor, type Person, type Someone } from "../test/visitor"
 import { ids } from "../test/workspace"
-import { identity } from "./better-apps.server"
 import { loadCommentCounts, loadInvoiceComments } from "./comments.functions"
+import { identity } from "./identity.server"
 import { listNotes } from "./notes.functions"
 import { getViewer } from "./viewer.functions"
 
@@ -137,7 +138,7 @@ describe("short links", () => {
     expect(await opened(new Visitor(), address)).toBe("https://better-invoices.localhost/invoices/inv-1009")
   })
 
-  it("don't open on a host that isn't the workspace's", async () => {
+  it("don't open on a host that isn't the app's", async () => {
     const { address } = await shareInvoice("inv-1009", "view")
     const elsewhere = address.replace("btap.app", "evil.example")
 
@@ -153,12 +154,18 @@ describe("short links", () => {
     }
   })
 
-  it("are for whoever made them to change", async () => {
+  it("are for whoever made them and Ada to list and change", async () => {
     const { id } = await shareInvoice("inv-1009", "view", "alan")
+    const listed = async (who: Person) =>
+      (await call(who, "GET /short-links?subjectType=invoice&subjectId=inv-1009")).body.links.map(
+        (link: { id: string }) => link.id
+      )
+    expect([await listed("alan"), await listed("ada"), await listed("grace")]).toEqual([[id], [id], []])
 
     expect((await call("grace", `PATCH /short-links/${id}`, { enabled: false })).status).toBe(404)
     expect((await call("grace", `DELETE /short-links/${id}`)).status).toBe(404)
     expect((await call("alan", `PATCH /short-links/${id}`, { enabled: false })).body.link.enabled).toBe(false)
+    expect((await call("ada", `PATCH /short-links/${id}`, { enabled: true })).body.link.enabled).toBe(true)
   })
 })
 
@@ -240,12 +247,37 @@ describe("domains", () => {
 })
 
 describe("who the page is for", () => {
-  it("knows each person's part in the workspace", async () => {
+  it("knows each person's part in their organization", async () => {
     const viewer = async (who: Someone) => as(who, async () => getViewer())
 
-    expect(await viewer("ada")).toEqual({ id: ids.ada, name: "Ada Lovelace", isOwner: true, role: "Owner" })
-    expect(await viewer("grace")).toMatchObject({ isOwner: false, role: "Accountant" })
-    expect(await viewer(await joinAs("Mary"))).toMatchObject({ name: "Mary", isOwner: false, role: null })
+    const studio = { id: "org-studio", name: "Better Apps Studio" }
+    const bookkeeping = { id: "org-bookkeeping", name: "Hopper Bookkeeping" }
+    expect(await viewer("ada")).toEqual({
+      id: ids.ada,
+      name: "Ada Lovelace",
+      organization: studio,
+      organizations: [studio],
+      isOwner: true,
+      role: "Owner"
+    })
+    expect(await viewer("grace")).toMatchObject({
+      organization: studio,
+      organizations: [studio, bookkeeping],
+      isOwner: false,
+      role: "Accountant"
+    })
+    expect(await viewer(await signInTo("org-bookkeeping", "grace"))).toMatchObject({
+      organization: bookkeeping,
+      isOwner: true,
+      role: "Owner"
+    })
+    expect(await viewer(await joinStudioAs("Kim"))).toMatchObject({ organization: studio, role: "Member" })
+    expect(await viewer(await joinAs("Mary"))).toMatchObject({
+      name: "Mary",
+      organization: null,
+      organizations: [],
+      isOwner: false
+    })
     expect(await viewer(null)).toBeNull()
   })
 })

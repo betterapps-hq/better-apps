@@ -5,11 +5,12 @@ export const note = sqliteTable(
   "note",
   {
     id: text("id").primaryKey(),
+    orgId: text("org_id").notNull(),
     text: text("text").notNull(),
     authorId: text("author_id"),
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull()
   },
-  (table) => [index("note_createdAt_idx").on(table.createdAt)]
+  (table) => [index("note_orgId_createdAt_idx").on(table.orgId, table.createdAt)]
 )
 
 export const commentThread = sqliteTable(

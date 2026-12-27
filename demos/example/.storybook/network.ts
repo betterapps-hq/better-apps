@@ -3,13 +3,16 @@ import { createApiMock } from "@buildkitgg/api-mocker"
 import { http, type HttpResponseResolver } from "msw/http"
 import { network } from "virtual:msw"
 import { answer } from "../test/network"
+import { site } from "../test/visitor"
 import { BrowserResponse } from "./allHeaders"
 
 /** Answers some of a story's requests in the server's place, such as one that fails. The next story starts without it. */
 export const api = createApiMock(network)
 
-/** The addresses that the app's server answers itself. */
-const ofServer = new RegExp(`^https?://${location.host.replaceAll(".", "\\.")}/(?:api/(?:apps|auth)|s)/`)
+const hosts = [location.host, site.host].map((host) => host.replaceAll(".", "\\."))
+
+/** The addresses that the app's server answers itself. Better Auth's client asks the app's own site, wherever it runs. */
+const ofServer = new RegExp(`^https?://(?:${hosts.join("|")})/(?:api/(?:apps|auth)|s)/`)
 
 /** Passes a page's request on to the app's server, from the browser of whoever is looking. */
 const passOn: HttpResponseResolver = async ({ request }) => {

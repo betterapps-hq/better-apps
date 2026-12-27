@@ -4,7 +4,7 @@ import type { app as App } from "../better-apps.server"
 import { isDraft } from "../invoice-approval.server"
 import { workflowRun } from "./better-apps-schema"
 import { db } from "./database.server"
-import { findDemoPeople, type Person } from "./demo-people.server"
+import { findDemoPeople, inStudio, type Person } from "./demo-people.server"
 
 interface SeedApproval {
   invoiceId: string
@@ -29,7 +29,7 @@ const approvals: SeedApproval[] = [
 export const afterStart: Promise<unknown>[] = []
 
 /**
- * Has Alan ask for approval of two of the sample drafts, and Grace answer, when nobody has asked for any yet. So
+ * Has Alan ask for approval of two of the studio's drafts, and Grace answer, when nobody has asked for any yet. So
  * there's an approval waiting on Ada and one back with Alan. The third draft is left for whoever tries the app.
  */
 export async function seedApprovals(app: typeof App) {
@@ -38,7 +38,7 @@ export async function seedApprovals(app: typeof App) {
   if (existing?.runs || !people) {
     return
   }
-  const as = (person: Person) => ({ actor: { userId: people[person], orgId: null, roles: [] } })
+  const as = (person: Person) => ({ actor: inStudio(people, person) })
   for (const { invoiceId, decision, note } of approvals) {
     // Someone may have sent it already.
     if (!(await isDraft(invoiceId))) {

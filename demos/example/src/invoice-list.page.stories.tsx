@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm"
 import { expect, screen, waitFor, within } from "storybook/test"
 import { page, type PageArgs } from "../.storybook/page"
 import { db } from "../test/firstStart"
+import { ownerOf } from "../test/organizations"
 import { invoice } from "./db/schema"
 
 const meta = {
@@ -82,3 +83,5 @@ export const OpensAnInvoiceAndComesBack: Story = {
     expect(await canvas.findByRole("heading", { level: 1, name: "Invoices" })).toBeVisible()
   }
 }
+
+export const NewOrganization: Story = { args: { who: async () => ownerOf("Corner Bakery", "Sam") } }

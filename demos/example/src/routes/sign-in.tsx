@@ -1,4 +1,3 @@
-import { useNeedsSignIn } from "@better-apps/short-links/react"
 import {
   Avatar,
   AvatarFallback,
@@ -13,7 +12,8 @@ import {
 import { createFileRoute, redirect } from "@tanstack/react-router"
 import { ChevronRightIcon } from "lucide-react"
 import { useState, type FormEvent } from "react"
-import { BrandMark, initials } from "../app-shell"
+import { initials } from "../app-shell"
+import { BrandMark } from "../brand-mark"
 import { demoPassword, demoUsers } from "../demo-users"
 import { SignInPicture } from "../sign-in-picture"
 
@@ -75,15 +75,9 @@ async function signIn(email: string, password: string): Promise<string | null> {
   return body.message ?? "You couldn’t be signed in."
 }
 
-/** Says so when it's someone's shared invoice that brought them here. */
-function SharedInvoice({ invoiceId }: { invoiceId: string }) {
-  const { needsSignIn } = useNeedsSignIn({ subjectType: "invoice", subjectId: invoiceId })
-  return needsSignIn ? <p className="muted">Someone shared an invoice with you. Sign in to see it.</p> : null
-}
-
 function SignIn() {
   const { returnTo } = Route.useLoaderData()
-  const invoiceId = /^\/invoices\/([^/?#]+)/.exec(returnTo)?.[1]
+  const isForInvoice = /^\/invoices\/[^/?#]/.test(returnTo)
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
   const [error, setError] = useState<string | null>(null)
@@ -117,7 +111,7 @@ function SignIn() {
         <header>
           <BrandMark />
           <h1>Sign in to Better Invoices</h1>
-          {invoiceId && <SharedInvoice invoiceId={invoiceId} />}
+          {isForInvoice && <p className="muted">Only people in the invoice’s organization can open it.</p>}
         </header>
         <form onSubmit={handleSubmit}>
           <FieldGroup>
@@ -179,9 +173,7 @@ function SignIn() {
                       <span className="visually-hidden">Sign in as </span>
                       {person.name}
                     </strong>
-                    <span className="muted">
-                      {busy === person.email ? "Signing in" : `${person.role}, ${person.part}`}
-                    </span>
+                    <span className="muted">{busy === person.email ? "Signing in" : person.part}</span>
                   </span>
                   <ChevronRightIcon aria-hidden="true" />
                 </button>

@@ -16,10 +16,11 @@ import {
   InputGroupInput
 } from "@buildkitgg/shadcn"
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router"
-import { ArrowDownWideNarrowIcon, CheckIcon, SearchIcon, SearchXIcon } from "lucide-react"
+import { ArrowDownWideNarrowIcon, CheckIcon, FileTextIcon, SearchIcon, SearchXIcon } from "lucide-react"
 import { startTransition, useOptimistic } from "react"
 import { loadApprovals } from "../../approvals.functions"
 import { loadCommentCounts } from "../../comments.functions"
+import { sampleOrgIds } from "../../db/seed-organizations"
 import { plural } from "../../format"
 import {
   InvoiceGroups,
@@ -31,7 +32,10 @@ import {
   type InvoiceView
 } from "../../invoice-list"
 import { listInvoices, type ListedInvoice } from "../../invoices.functions"
+import { requireOrganization } from "../../require-organization"
 import { toSignIn } from "../../sign-in-redirect"
+import { useSwitchOrganization } from "../../use-switch-organization"
+import { useViewer } from "../../viewer"
 
 export interface InvoiceSearch {
   q?: string | undefined
@@ -47,7 +51,8 @@ export const Route = createFileRoute("/invoices/")({
     view: search.view === "paid" ? "paid" : undefined,
     order: search.order === "amount" || search.order === "customer" ? search.order : undefined
   }),
-  loader: async ({ context, location }) => {
+  loader: async ({ context, parentMatchPromise, location }) => {
+    await requireOrganization({ parentMatchPromise, location })
     const invoices = await listInvoices()
     if (!invoices) {
       throw toSignIn(location)
@@ -69,7 +74,7 @@ export const Route = createFileRoute("/invoices/")({
     return invoices
   },
   head: () => ({ meta: [{ title: "Invoices – Better Invoices" }] }),
-  component: Invoices
+  component: InvoicesPage
 })
 
 /** Whether an invoice matches what someone typed: its number, its customer or the customer's email. */
@@ -79,6 +84,48 @@ function matches(invoice: ListedInvoice, query: string) {
 }
 
 const viewLabels: Record<InvoiceView, string> = { open: "Open", paid: "Paid" }
+
+const isSample = (id: string) => Object.values<string>(sampleOrgIds).includes(id)
+
+function InvoicesPage() {
+  return Route.useLoaderData().length > 0 ? <Invoices /> : <NoInvoices />
+}
+
+/**
+ * The list of an organization without any invoices, such as one that was just made, with a way to a
+ * sample one that has some.
+ */
+function NoInvoices() {
+  const viewer = useViewer()
+  const { isSwitching, switchTo } = useSwitchOrganization()
+  const sample = viewer?.organizations.find(({ id }) => isSample(id) && id !== viewer.organization?.id)
+  return (
+    <div className="invoice-list">
+      <div className="list-head">
+        <h1>Invoices</h1>
+      </div>
+      <Empty>
+        <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <FileTextIcon />
+          </EmptyMedia>
+          <EmptyTitle>No invoices yet</EmptyTitle>
+          <EmptyDescription>
+            This example can’t create invoices. To see some,{" "}
+            {sample ? "switch to a sample organization." : "sign in as one of the sample people."}
+          </EmptyDescription>
+        </EmptyHeader>
+        {sample && (
+          <EmptyContent>
+            <Button aria-disabled={isSwitching} onClick={() => void switchTo(sample.id)}>
+              Switch to {sample.name}
+            </Button>
+          </EmptyContent>
+        )}
+      </Empty>
+    </div>
+  )
+}
 
 function Invoices() {
   const invoices = Route.useLoaderData()

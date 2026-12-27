@@ -3,8 +3,9 @@ import { createServerFn } from "@tanstack/react-start"
 import { getRequest } from "@tanstack/react-start/server"
 import { and, asc, desc, eq, sql } from "drizzle-orm"
 import { z } from "zod"
-import { approvalOf } from "./approval"
-import { app, identity } from "./better-apps.server"
+import { approvalOf, type Approvers } from "./approval"
+import { app } from "./better-apps.server"
+import { organization } from "./db/auth-schema"
 import { db } from "./db/database.server"
 import {
   invoice,
@@ -15,6 +16,9 @@ import {
   type InvoiceEventType,
   type InvoiceStatus
 } from "./db/schema"
+import { identity } from "./identity.server"
+import { isInOrganization } from "./invoices.server"
+import { findApprovers } from "./organizations.server"
 
 /** How many days there are until a `YYYY-MM-DD` date, or since it when that's negative. */
 function daysUntil(date: string) {
@@ -28,18 +32,28 @@ export interface ListedInvoice extends Invoice {
   daysToDue: number
 }
 
-/** Every invoice, for someone signed in, or `null` for a signed-out visitor. */
+/** Every invoice of the organization that someone's in, or `null` for a signed-out visitor. */
 export const listInvoices = createServerFn({ method: "GET" }).handler(async (): Promise<ListedInvoice[] | null> => {
-  if (!(await identity.getActor(getRequest()))) {
+  const actor = await identity.getActor(getRequest())
+  if (!actor) {
     return null
   }
-  const invoices = await db.select().from(invoice).orderBy(desc(invoice.issuedOn), desc(invoice.number))
+  if (actor.orgId === null) {
+    return []
+  }
+  const invoices = await db
+    .select()
+    .from(invoice)
+    .where(eq(invoice.orgId, actor.orgId))
+    .orderBy(desc(invoice.issuedOn), desc(invoice.number))
   return invoices.map((found) => ({ ...found, daysToDue: daysUntil(found.dueOn) }))
 })
 
+const nobody: Approvers = { accountant: [], owner: [] }
+
 /**
- * An invoice with what it bills for, for someone signed in or a visitor who opened a short link that shares it, or
- * `null` for anyone else, who needs to sign in.
+ * An invoice with what it bills for and who it's from, for someone in its organization or whoever opened a short link
+ * that shares it. Or `null` for anyone else who's signed out, who needs to sign in.
  */
 export const getInvoice = createServerFn({ method: "GET" })
   .validator(z.object({ id: z.string() }))
@@ -47,19 +61,36 @@ export const getInvoice = createServerFn({ method: "GET" })
     const request = getRequest()
     const actor = await identity.getActor(request)
     // The request carries the short links its visitor opened, so a link that shares the invoice counts.
-    if (!actor && !(await app.subjects.canView(null, { subjectType: "invoice", subjectId: data.id }, { request }))) {
-      return null
+    if (!(await app.subjects.canView(actor, { subjectType: "invoice", subjectId: data.id }, { request }))) {
+      if (!actor) {
+        return null
+      }
+      throw notFound()
     }
-    const [found] = await db.select().from(invoice).where(eq(invoice.id, data.id))
+    const [found] = await db
+      .select({ invoice, organization: { name: organization.name, address: organization.address } })
+      .from(invoice)
+      .innerJoin(organization, eq(organization.id, invoice.orgId))
+      .where(eq(invoice.id, data.id))
     if (!found) {
       throw notFound()
     }
+    const isTeam = actor !== null && actor.orgId === found.invoice.orgId
     const lines = await db
       .select()
       .from(invoiceLine)
       .where(eq(invoiceLine.invoiceId, data.id))
       .orderBy(asc(invoiceLine.position))
-    return { ...found, lines, daysLate: Math.max(0, -daysUntil(found.dueOn)) }
+    return {
+      ...found.invoice,
+      lines,
+      organization: found.organization,
+      daysLate: Math.max(0, -daysUntil(found.invoice.dueOn)),
+      /** Whether they're in its organization, rather than someone with a link to it. */
+      isTeam,
+      /** Who its approval can ask, for the people who can see that. */
+      approvers: isTeam ? await findApprovers(found.invoice.orgId) : nobody
+    }
   })
 
 /** What moving an invoice from one status to another means, for its timeline. */
@@ -77,9 +108,8 @@ function eventTypeOf(from: InvoiceStatus, to: InvoiceStatus): InvoiceEventType {
 }
 
 /**
- * Moves an invoice to another status for a signed-in person, and adds it to the invoice's timeline. A draft only leaves
- * drafts once it's approved. Paying records today's date, and anything else clears it. A real app would check who may
- * change the invoice.
+ * Moves an invoice to another status for someone in its organization, and adds it to the invoice's timeline. A draft only
+ * leaves drafts once it's approved. Paying records today's date, and anything else clears it.
  */
 export const setInvoiceStatus = createServerFn({ method: "POST" })
   .validator(z.object({ id: z.string(), status: z.enum(invoiceStatuses) }))
@@ -87,6 +117,10 @@ export const setInvoiceStatus = createServerFn({ method: "POST" })
     const actor = await identity.getActor(getRequest())
     if (!actor) {
       throw new Error("Sign in to change invoices.")
+    }
+    // A link lets people see an invoice and maybe comment on it, never change it.
+    if (!(await isInOrganization({ actor, subjectId: data.id }))) {
+      throw notFound()
     }
     const [current] = await db.select({ status: invoice.status }).from(invoice).where(eq(invoice.id, data.id))
     if (!current) {
