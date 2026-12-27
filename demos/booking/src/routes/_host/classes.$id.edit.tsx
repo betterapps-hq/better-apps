@@ -15,12 +15,13 @@ export const Route = createFileRoute("/_host/classes/$id/edit")({
 function EditClassPage() {
   const { id } = Route.useParams()
   const title = Route.useLoaderData()
-  const { series, viewer, state, error, refresh, update, writeError } = useSeries(id)
+  const open = useSeries(id)
+  const { series, viewer, state, update, writeError } = open
   if (!series) {
     return (
       <>
         <PageHeader title={`Edit ${title}`} />
-        {state === "error" ? <LoadError error={error} onRetry={refresh} /> : <PageSkeleton />}
+        {state === "error" ? <LoadError of={open} /> : <PageSkeleton />}
       </>
     )
   }

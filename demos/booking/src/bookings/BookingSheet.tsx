@@ -54,7 +54,7 @@ function BookingContent({ bookingId }: { bookingId: string }) {
   const timeZone = useHostTimeZone()
   const now = useNow()
   const open = useBooking({ bookingId })
-  const { booking, events, viewer, state, error, writeError } = open
+  const { booking, events, viewer, state, writeError } = open
   useRefusal(writeError)
   const [moving, setMoving] = useState<BookingEvent | null>(null)
   const [first] = events
@@ -66,7 +66,7 @@ function BookingContent({ bookingId }: { bookingId: string }) {
           <SheetDescription>{state === "error" ? "It didn’t load." : "Loading the booking"}</SheetDescription>
         </SheetHeader>
         {state === "error" ? (
-          <LoadError error={error} onRetry={open.refresh} />
+          <LoadError of={open} />
         ) : (
           <div className="stack gap-3">
             <Skeleton style={{ height: 40 }} />

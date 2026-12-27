@@ -43,7 +43,7 @@ function CalendarPage() {
   const [isAdding, setAdding] = useState(false)
   // Noon is on the same day in every time zone near it.
   const monday = mondayOf(week ? `${week}T12:00:00Z` : now, timeZone)
-  const { events, state, error, refresh } = useEveryPage(
+  const shown = useEveryPage(
     useEvents({
       from: new Date(monday.getTime()).toISOString(),
       to: new Date(addDays(monday, 7).getTime()).toISOString(),
@@ -51,6 +51,7 @@ function CalendarPage() {
       limit: 100
     })
   )
+  const { events, state } = shown
   const showWeek = (day: Date) => (isSameDay(mondayOf(now, timeZone), day) ? undefined : isoDate(day))
 
   return (
@@ -108,7 +109,7 @@ function CalendarPage() {
         </div>
       </header>
       {state === "error" ? (
-        <LoadError error={error} onRetry={refresh} />
+        <LoadError of={shown} />
       ) : (
         <CalendarWeek monday={monday} now={now} timeZone={timeZone} events={events} />
       )}

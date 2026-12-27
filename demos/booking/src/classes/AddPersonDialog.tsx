@@ -11,8 +11,8 @@ import { useAppForm } from "../forms/useAppForm"
 import { announce } from "../lib/announce"
 
 interface AddPersonDialogProps {
-  /** Gives them a seat, and gives back whether that went through. */
-  onAdd: (person: { name: string; email?: string }) => Promise<boolean>
+  /** Gives them a seat. Gives back when it's from, such as "from Tue, Jan 19", or `null` when it was refused. */
+  onAdd: (person: { name: string; email?: string }) => Promise<{ from: string } | null>
   writeError: Error | null
   onClose: () => void
 }
@@ -22,8 +22,9 @@ export function AddPersonDialog({ onAdd, writeError, onClose }: AddPersonDialogP
   const form = useAppForm({
     defaultValues: { name: "", email: "" },
     onSubmit: async ({ value: { name, email } }) => {
-      if (await onAdd({ name, ...(email ? { email } : {}) })) {
-        announce(`${name} has a seat`)
+      const added = await onAdd({ name, ...(email ? { email } : {}) })
+      if (added) {
+        announce(`${name} has a seat ${added.from}`)
         onClose()
       }
     }

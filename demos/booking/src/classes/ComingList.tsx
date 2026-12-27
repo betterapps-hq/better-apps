@@ -5,9 +5,10 @@ import { useAttendees } from "../lib/scheduling"
 
 /** Who's coming to a date, with what they answered or their address. */
 export function ComingList({ eventId }: { eventId: string }) {
-  const { attendees, state, error, hasMore, loadMore, refresh } = useAttendees({ eventId }, { limit: 100 })
+  const people = useAttendees({ eventId }, { limit: 100 })
+  const { attendees, state, hasMore, loadMore } = people
   if (state === "error") {
-    return <LoadError error={error} onRetry={refresh} />
+    return <LoadError of={people} />
   }
   if (!attendees.length) {
     return <p className="muted">{state === "ready" ? "Nobody yet." : "Loading"}</p>

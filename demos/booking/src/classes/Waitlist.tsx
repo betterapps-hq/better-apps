@@ -1,4 +1,5 @@
 import { Button } from "@buildkitgg/shadcn"
+import { sortBy } from "es-toolkit"
 import { LoadError } from "../components/LoadError"
 import { Person } from "../components/Person"
 import { announce } from "../lib/announce"
@@ -11,31 +12,32 @@ const waiting = { status: ["offered", "waitlisted"], limit: 100 } as const
 /** Who's waiting for a seat on one date. */
 export function DateWaitlist({ eventId, canPromote }: { eventId: string; canPromote: boolean }) {
   const list = useEveryPage(useAttendees({ eventId }, waiting))
-  return <Waitlist {...list} canPromote={canPromote} />
+  return <Waitlist list={list} canPromote={canPromote} />
 }
 
 /** Who's waiting for a seat in a class that people sign up for as a whole. */
 export function ClassWaitlist({ seriesId }: { seriesId: string }) {
   const list = useEveryPage(useAttendees({ seriesId }, waiting))
   const { viewer } = useSeries(seriesId)
-  return <Waitlist {...list} canPromote={viewer.canManage} />
+  return <Waitlist list={list} canPromote={viewer.canManage} />
 }
 
 interface WaitlistProps {
-  attendees: readonly Attendee[]
-  state: ReturnType<typeof useAttendees>["state"]
-  error: Error | null
-  refresh: () => Promise<unknown>
-  writeError: Error | null
-  isPending: (id?: string) => boolean
-  promote: (attendee: Attendee) => Promise<unknown>
+  /** Who's waiting, for a date or for the whole class. */
+  list: Pick<
+    ReturnType<typeof useAttendees>,
+    "attendees" | "state" | "error" | "refresh" | "writeError" | "isPending"
+  > & {
+    promote: (attendee: Attendee) => Promise<unknown>
+  }
   canPromote: boolean
 }
 
-function Waitlist({ attendees, state, error, refresh, writeError, isPending, promote, canPromote }: WaitlistProps) {
+function Waitlist({ list, canPromote }: WaitlistProps) {
+  const { attendees, state, writeError, isPending, promote } = list
   useRefusal(writeError)
   if (state === "error") {
-    return <LoadError error={error} onRetry={refresh} />
+    return <LoadError of={list} />
   }
   if (!attendees.length) {
     return <p className="muted">{state === "ready" ? "Nobody is waiting." : "Loading"}</p>
@@ -45,9 +47,11 @@ function Waitlist({ attendees, state, error, refresh, writeError, isPending, pro
       announce(`${attendee.name} has a seat`)
     }
   }
+  // Whoever signed up first isn't always next: people who leave and come back wait at the end.
+  const inTurn = sortBy(attendees, [({ waitlistPosition }) => waitlistPosition ?? 0])
   return (
     <ol className="stack gap-1">
-      {attendees.map((attendee) => {
+      {inTurn.map((attendee) => {
         const { id, name, email, status, waitlistPosition } = attendee
         return (
           <li key={id} className="class-seat">

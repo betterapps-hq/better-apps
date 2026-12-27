@@ -24,6 +24,8 @@ export const Route = createFileRoute("/_host/classes/$id/")({
     /** The id of the date that's open. The next one without it. */
     date: z.string().optional().catch(undefined)
   }),
+  // Another class starts over, with its own next date.
+  remountDeps: ({ params }) => params,
   loader: ({ params: { id } }) => getClassTitle({ data: { id } }),
   head: ({ loaderData }) => ({ meta: [{ title: `${loaderData ?? "Class"} | Better Booking` }] }),
   component: ClassPage
@@ -44,20 +46,27 @@ function ClassPage() {
   const now = useNow()
   // When the page opened, so the lists aren't asked for again each moment.
   const [openedAt] = useState(() => new Date().toISOString())
-  const { series, viewer, state, error, refresh } = useSeries(id)
+  const open = useSeries(id)
+  const { series, viewer, state } = open
   const shown = { seriesId: id, status: ["scheduled", "cancelled"], limit: 12 } as const
   const ahead = useEvents({ ...shown, from: openedAt })
   const past = useEvents({ ...shown, to: openedAt, direction: "desc" })
+  // The next date when the page opened. It stays open while a host cancels or moves it, until they pick another.
+  const [nextId, setNextId] = useState<string | null>(null)
+  const next =
+    ahead.state === "ready" ? (ahead.events.find(({ status }) => status === "scheduled") ?? past.events[0]) : undefined
+  if (nextId === null && next) {
+    setNextId(next.id)
+  }
   if (!series) {
     return (
       <>
         <PageHeader title={title} />
-        {state === "error" ? <LoadError error={error} onRetry={refresh} /> : <PageSkeleton />}
+        {state === "error" ? <LoadError of={[open, ahead, past]} /> : <PageSkeleton />}
       </>
     )
   }
-  const next = ahead.events.find(({ status }) => status === "scheduled") ?? past.events[0]
-  const openId = date ?? next?.id ?? null
+  const openId = date ?? nextId
   return (
     <>
       <PageHeader title={series.title} about={describe(series)}>
@@ -73,8 +82,8 @@ function ClassPage() {
         )}
       </PageHeader>
       <div className="columns class-columns">
-        <ClassDates key={id} series={series} ahead={ahead} past={past} now={now} openId={openId} />
-        <div className="stack gap-6">
+        <ClassDates series={series} ahead={ahead} past={past} now={now} openId={openId} />
+        <div id="date" className="stack gap-6">
           {openId && (
             <ClassDateCard
               key={openId}

@@ -30,7 +30,7 @@ function DomainsPage() {
           </Button>
         )}
       </PageHeader>
-      {state === "error" && <LoadError error={error} onRetry={reload} />}
+      <LoadError of={{ error, refresh: reload }} />
       {state === "loading" && (
         <div className="stack gap-4">
           <output className="visually-hidden">Loading domains</output>

@@ -3,8 +3,8 @@ import { Link } from "@tanstack/react-router"
 import { useState } from "react"
 import { DataTable, type Column } from "../components/DataTable"
 import { LoadError } from "../components/LoadError"
-import { formatDay, formatTime } from "../lib/dates"
-import type { CalendarEvent, Series, useEvents } from "../lib/scheduling"
+import { formatDateOf } from "../lib/dates"
+import type { Series, useEvents } from "../lib/scheduling"
 import { DateStatus } from "./DateStatus"
 
 const columns: Column[] = [
@@ -20,7 +20,7 @@ interface ClassDatesProps {
   ahead: Dates
   past: Dates
   now: Date
-  /** The date that's open beside the table. */
+  /** The date that's open beside the table, or under it where there's no room. */
   openId: string | null
 }
 
@@ -52,19 +52,13 @@ interface DatesTableProps {
 }
 
 function DatesTable({ series, dates, now, openId, empty }: DatesTableProps) {
-  const { title, timeZone } = series
-  const usual = formatTime(series.startTime, timeZone)
-  const dayOf = ({ startTime }: CalendarEvent) => {
-    const time = formatTime(startTime, timeZone)
-    return `${formatDay(startTime, now, timeZone)}${time === usual ? "" : `, ${time}`}`
-  }
   if (dates.state === "error") {
-    return <LoadError error={dates.error} onRetry={dates.refresh} />
+    return <LoadError of={dates} />
   }
   return (
     <div className="stack gap-3">
       <DataTable
-        label={`Dates of ${title}`}
+        label={`Dates of ${series.title}`}
         columns={columns}
         rowHeight={48}
         empty={dates.state === "ready" ? empty : "Loading dates"}
@@ -79,9 +73,11 @@ function DatesTable({ series, dates, now, openId, empty }: DatesTableProps) {
               search={{ date: event.id }}
               replace
               resetScroll={false}
+              hash="date"
+              hashScrollIntoView={{ block: "nearest" }}
               className="row-link item-name"
             >
-              {dayOf(event)}
+              {formatDateOf(event.startTime, series.startTime, now, series.timeZone)}
             </Link>,
             event.status !== "cancelled" && (
               <span key="seats" className="row">
