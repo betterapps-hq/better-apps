@@ -3,10 +3,10 @@ import { expect, waitFor } from "storybook/test"
 import type { Browser } from "../test/browser"
 import { openElsewhere } from "../test/elsewhere"
 
-/** Has someone open a page in a tab of their own. */
+/** Has someone open a page in a tab of their own. The app names people in the order they came in. */
 export async function readElsewhere(person: Browser, pageId: string) {
   const tab = openElsewhere(person, pageId)
-  await waitFor(() => expect(tab.status()).toBe("saved"))
+  await waitFor(() => expect(tab.isIn()).toBe(true))
   return tab
 }
 

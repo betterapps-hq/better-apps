@@ -74,6 +74,10 @@ export function openElsewhere(browser: Browser, pageId: string | null = null) {
     close,
     /** How the text is doing in their tab. */
     status: () => status,
+    /** Whether they've joined everything: the space, and the page's people and text if they have one open. */
+    isIn: () =>
+      [space, ...(pageId === null ? [] : [page])].every(({ store }) => store.getSnapshot().connection === "open") &&
+      (pageId === null || status === "saved"),
     /** The page's title and words in their tab. */
     sees: () => outlineOf(doc),
     /** The page with how its words look and what kind of block they're in. */
