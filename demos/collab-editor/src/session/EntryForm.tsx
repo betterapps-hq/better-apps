@@ -10,7 +10,7 @@ type EntryFormProps = Pick<FormProps, "form" | "children">
 export function EntryForm({ form, children }: EntryFormProps) {
   // Until the page is ready the browser sends the form itself. As a post, that keeps a password out of the address.
   return (
-    <Form form={form} method="post">
+    <Form form={form} id={form.formId} method="post">
       <FieldGroup>{children}</FieldGroup>
     </Form>
   )

@@ -1,5 +1,5 @@
 // Coming in: signing in and up, and choosing a new password.
-import { screen, waitFor } from "@testing-library/react"
+import { act, screen, waitFor } from "@testing-library/react"
 import { describe, expect, it, vi } from "vite-plus/test"
 import { Browser } from "../../test/browser"
 import { password } from "../../test/openDay"
@@ -92,6 +92,24 @@ describe("signing in", () => {
     await press("Ada Lovelace")
     expect((await screen.findByRole("alert")).textContent).toBe("Invalid email or password")
     expect(await nameIn(browser)).toBe("signed-out")
+  })
+
+  it("signs in one way at a time", async () => {
+    const { wentTo } = await openPage("/sign-in")
+    await fill("Email", "grace@example.com")
+    await fill("Password", password)
+    const answer = Promise.withResolvers<Response>()
+    const requests = vi.spyOn(globalThis, "fetch").mockReturnValue(answer.promise)
+
+    await press("Sign in")
+    await press("Ada Lovelace")
+    expect(requests).toHaveBeenCalledTimes(1)
+
+    await act(async () => answer.resolve(Response.json({})))
+    await waitFor(() => expect(wentTo).toEqual(["/"]))
+    requests.mockRestore()
+    await press("Ada Lovelace")
+    expect(wentTo).toEqual(["/"])
   })
 
   it("comes back to the page someone wanted", async () => {

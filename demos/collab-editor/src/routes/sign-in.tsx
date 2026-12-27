@@ -32,12 +32,11 @@ export const Route = createFileRoute("/sign-in")({
 
 function SignIn() {
   const { returnTo, demo } = Route.useLoaderData()
-  // A full load, so nothing loaded for a visitor stays in the browser.
-  const enter = () => window.location.assign(returnTo)
   const form = useForm({
     defaultValues: { email: "", password: "" },
     validators: { onSubmitAsync: ({ value }) => failureOf(() => authRequest("sign-in/email", value)) },
-    onSubmit: enter
+    // A full load, so nothing loaded for a visitor stays in the browser.
+    onSubmit: () => window.location.assign(returnTo)
   })
 
   return (
@@ -71,7 +70,7 @@ function SignIn() {
           </Link>
         </p>
       </EntryForm>
-      {demo && <DemoAccounts {...demo} onSignedIn={enter} />}
+      {demo && <DemoAccounts {...demo} form={form} />}
     </EntryFrame>
   )
 }
