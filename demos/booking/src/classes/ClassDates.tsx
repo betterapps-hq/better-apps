@@ -10,7 +10,7 @@ import { DateStatus } from "./DateStatus"
 const columns: Column[] = [
   { title: "Date", width: 190 },
   { title: "Coming", width: 210 },
-  { title: "Status", align: "end", isTitleHidden: true }
+  { title: "Status", width: 146, align: "end", isTitleHidden: true }
 ]
 
 type Dates = ReturnType<typeof useEvents>
