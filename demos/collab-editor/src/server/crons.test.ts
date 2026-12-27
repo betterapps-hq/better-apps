@@ -3,12 +3,12 @@ import { mentionToken } from "@better-apps/mentions"
 import { attachmentFile } from "@schema"
 import { expect, it, vi } from "vite-plus/test"
 import { db } from "void/db"
-import { clientOf, commentOn } from "../test/client"
-import { hour, minute } from "../test/clock"
-import { addPage, setUpOpenDay } from "../test/openDay"
-import { finishWork } from "../test/site"
-import deliverEvents, { cron as deliverCron } from "./deliver-events"
-import sweepFiles, { cron as sweepCron } from "./sweep-files"
+import deliverEvents, { cron as deliverCron } from "../../crons/deliver-events"
+import sweepFiles, { cron as sweepCron } from "../../crons/sweep-files"
+import { clientOf, commentOn } from "../../test/client"
+import { hour, minute } from "../../test/clock"
+import { addPage, setUpOpenDay } from "../../test/openDay"
+import { finishWork } from "../../test/site"
 
 const day = setUpOpenDay()
 

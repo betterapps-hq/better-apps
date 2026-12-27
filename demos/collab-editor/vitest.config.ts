@@ -4,7 +4,6 @@ import { defineConfig } from "vite-plus"
 
 const tests = "src/**/*.test.{ts,tsx}"
 const pageTests = "src/**/*.page.test.{ts,tsx}"
-const cronTests = "crons/**/*.test.ts"
 
 const fromHere = (path: string) => fileURLToPath(new URL(path, import.meta.url))
 
@@ -50,7 +49,7 @@ export default defineConfig({
       thresholds: { lines: 90, statements: 90, functions: 90, branches: 90 }
     },
     projects: [
-      { extends: true, test: { name: "app", include: [tests, cronTests], exclude: [pageTests] } },
+      { extends: true, test: { name: "app", include: [tests], exclude: [pageTests] } },
       // Whole pages, at their addresses.
       {
         extends: true,
