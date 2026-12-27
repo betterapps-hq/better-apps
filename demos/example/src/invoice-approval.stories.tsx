@@ -118,7 +118,9 @@ export const RejectsAfterAFailure: Story = {
 
     api.reset()
     await userEvent.click(form.getByRole("button", { name: "Reject" }))
-    await waitFor(() => expect(canvas.getByRole("heading", { name: "Rejected by you" })).toHaveFocus())
-    expect(screen.queryByRole("dialog", { name: "Reject INV-1014" })).toBeNull()
+    const heading = await canvas.findByRole("heading", { name: "Rejected by you" })
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+    // The button that opened the dialog is gone.
+    await waitFor(() => expect(heading).toHaveFocus())
   }
 }
