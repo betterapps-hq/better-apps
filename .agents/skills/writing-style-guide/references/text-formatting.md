@@ -1,8 +1,10 @@
 # Text formatting and typography
 
-Search the headings or contents below and read the relevant sections, including their exceptions and examples. All detailed article text is retained here.
+Search the headings or contents below and read the relevant sections, including their exceptions and examples. All
+detailed article text is retained here.
 
 ## Contents
+
 - [Don't compress line spacing](#don-t-compress-line-spacing)
 - [Formatting common text elements](#formatting-common-text-elements)
 - [Formatting titles](#formatting-titles)

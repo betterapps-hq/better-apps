@@ -1,131 +1,173 @@
 {
-  "version": 1,
   "skills": {
     "brand-voice": {
-      "source": "betterapps-hq/playbook",
-      "sourceType": "github",
+      "commit": "2b8c8ca7de52f41e498d077fa08194781afb04eb",
+      "computedHash": "01eea1fb9e3e11cb6025adb6105c08ab24c36d69d4f439354ecc206423d8a940",
       "skillPath": ".agents/skills/brand-voice/SKILL.md",
-      "computedHash": "a658a57d9ae0f5f0109190a0c5e8d76ba010b4a2c2d1077d9fadbc1e86703c79"
+      "source": "betterapps-hq/playbook",
+      "sourceType": "github"
+    },
+    "codebase-design": {
+      "commit": "2b8c8ca7de52f41e498d077fa08194781afb04eb",
+      "computedHash": "d40f025dc1b0f2020663260f38f2bcb8d6ed3523afb11e5fda624b01238677e8",
+      "skillPath": ".agents/skills/codebase-design/SKILL.md",
+      "source": "betterapps-hq/playbook",
+      "sourceType": "github"
     },
     "copy-editing": {
-      "source": "betterapps-hq/playbook",
-      "sourceType": "github",
+      "commit": "2b8c8ca7de52f41e498d077fa08194781afb04eb",
+      "computedHash": "b88f5521ef9e09313cecf3dc3519e579aacf33506305c6783f12c7696e5e91bf",
       "skillPath": ".agents/skills/copy-editing/SKILL.md",
-      "computedHash": "518fe1bee52da66c3aed7fbb51c03ee9363c398322edb5545fd039e0982eb9dc"
+      "source": "betterapps-hq/playbook",
+      "sourceType": "github"
+    },
+    "demo-video": {
+      "commit": "2b8c8ca7de52f41e498d077fa08194781afb04eb",
+      "computedHash": "f80b63a292787c940645b3cffaa885b84752ba0fa8793d4429f053c2af29b214",
+      "skillPath": ".agents/skills/demo-video/SKILL.md",
+      "source": "betterapps-hq/playbook",
+      "sourceType": "github"
     },
     "deslopify-writing": {
-      "source": "betterapps-hq/playbook",
-      "sourceType": "github",
+      "commit": "2b8c8ca7de52f41e498d077fa08194781afb04eb",
+      "computedHash": "390f737a2fde0ba37cfcd5250d66d55e7bd84d778adbbdcf50179e603954bc3c",
       "skillPath": ".agents/skills/deslopify-writing/SKILL.md",
-      "computedHash": "0574b45bf37b0328d2bb0c3220dd12afefdc1bef9c3375e1fdaf19bcc62b4548"
+      "source": "betterapps-hq/playbook",
+      "sourceType": "github"
+    },
+    "domain-modeling": {
+      "commit": "2b8c8ca7de52f41e498d077fa08194781afb04eb",
+      "computedHash": "b78689833404148c769077355e12dbe5ad996a158a1e21e58ddf169e439d9d8c",
+      "skillPath": ".agents/skills/domain-modeling/SKILL.md",
+      "source": "betterapps-hq/playbook",
+      "sourceType": "github"
     },
     "grill-me": {
-      "source": "betterapps-hq/playbook",
-      "sourceType": "github",
+      "commit": "2b8c8ca7de52f41e498d077fa08194781afb04eb",
+      "computedHash": "7fda5baacb56e383ca4f778153ab2181f98b4cdc8c9ad7442924d9264bdb2c26",
       "skillPath": ".agents/skills/grill-me/SKILL.md",
-      "computedHash": "12d394a76ce92567b9c90a640865ed815fd54d2f4c6a6717216ba64f655fa729"
+      "source": "betterapps-hq/playbook",
+      "sourceType": "github"
     },
     "grilling": {
-      "source": "betterapps-hq/playbook",
-      "sourceType": "github",
+      "commit": "2b8c8ca7de52f41e498d077fa08194781afb04eb",
+      "computedHash": "cc779e6f6121096c224133214d50642c47a1199de24ca3172314a34713e0f19d",
       "skillPath": ".agents/skills/grilling/SKILL.md",
-      "computedHash": "c4d88fc37a17a0b3864109d3a42bf8e30d78a085c78f2df5ff02fcfbeaf59540"
+      "source": "betterapps-hq/playbook",
+      "sourceType": "github"
     },
     "handoff": {
-      "source": "betterapps-hq/playbook",
-      "sourceType": "github",
+      "commit": "2b8c8ca7de52f41e498d077fa08194781afb04eb",
+      "computedHash": "0db5b968ae4953850c4d84f159577e68dbb8d9c00dd9938b35be0f450f89caa8",
       "skillPath": ".agents/skills/handoff/SKILL.md",
-      "computedHash": "00e2d31992d62490083ed2fa2fc2a4418362f765875a59e7a3dc52836f826ab2"
+      "source": "betterapps-hq/playbook",
+      "sourceType": "github"
     },
     "impeccable": {
-      "source": "betterapps-hq/playbook",
-      "sourceType": "github",
+      "commit": "2b8c8ca7de52f41e498d077fa08194781afb04eb",
+      "computedHash": "4b85fd2596269d7c5fe8231f772837549bfbe232769c246c0b641f5c5d259917",
       "skillPath": ".agents/skills/impeccable/SKILL.md",
-      "computedHash": "2f6574130e9ff78098396076d0c5443cef8794e5504621506e9f001b35910905"
+      "source": "betterapps-hq/playbook",
+      "sourceType": "github"
     },
     "improve-codebase-architecture": {
-      "source": "betterapps-hq/playbook",
-      "sourceType": "github",
+      "commit": "2b8c8ca7de52f41e498d077fa08194781afb04eb",
+      "computedHash": "9026ba4c86f7155ff7ac8bcffadb6f2c0fbf17267c1d5edda2f066a2927f5eb9",
       "skillPath": ".agents/skills/improve-codebase-architecture/SKILL.md",
-      "computedHash": "11cfd9568d71445df710d5a9332c674ad773de0c9d5fc22d3ffa175bdd7d988b"
+      "source": "betterapps-hq/playbook",
+      "sourceType": "github"
     },
     "internal-documentation": {
-      "source": "betterapps-hq/playbook",
-      "sourceType": "github",
+      "commit": "2b8c8ca7de52f41e498d077fa08194781afb04eb",
+      "computedHash": "cfebb6a5c62919739daf15b7b17d9391eac88f253444624d3384326eecc29b0e",
       "skillPath": ".agents/skills/internal-documentation/SKILL.md",
-      "computedHash": "ab90059d619192d895f4408e7a5492b776559cd100c21274239fbcd47225fa37"
+      "source": "betterapps-hq/playbook",
+      "sourceType": "github"
     },
     "msw": {
-      "source": "betterapps-hq/playbook",
-      "sourceType": "github",
+      "commit": "2b8c8ca7de52f41e498d077fa08194781afb04eb",
+      "computedHash": "f33741b52805c8dd2e6876fb7a9dcdd5c14fd9009ac4b6b3ed2afb6cdd34585c",
       "skillPath": ".agents/skills/msw/SKILL.md",
-      "computedHash": "c9bf8559954ee374b35658def686ddc10127f249a282ca9350bb41f2bd1db591"
+      "source": "betterapps-hq/playbook",
+      "sourceType": "github"
     },
     "pen-design": {
-      "source": "betterapps-hq/playbook",
-      "sourceType": "github",
+      "commit": "2b8c8ca7de52f41e498d077fa08194781afb04eb",
+      "computedHash": "98c80713af5fea6581a35ce6d8848773c63a6ee7b0ddd1774faad7e594f44b7a",
       "skillPath": ".agents/skills/pen-design/SKILL.md",
-      "computedHash": "910c7851531e6908605b4488a889b6f957b373bacc960329064600bb83eba34d"
+      "source": "betterapps-hq/playbook",
+      "sourceType": "github"
     },
     "pr": {
-      "source": "betterapps-hq/playbook",
-      "sourceType": "github",
+      "commit": "2b8c8ca7de52f41e498d077fa08194781afb04eb",
+      "computedHash": "6062cb242cbeb34a1d515cc51e917871b4c955291f81e85e256b31c247f30756",
       "skillPath": ".agents/skills/pr/SKILL.md",
-      "computedHash": "e6e63bada1f038e0b5488f8b62f77ebbd36c97669ddc5afaffcd17f974709f9a"
+      "source": "betterapps-hq/playbook",
+      "sourceType": "github"
     },
     "react-components": {
-      "source": "betterapps-hq/playbook",
-      "sourceType": "github",
+      "commit": "2b8c8ca7de52f41e498d077fa08194781afb04eb",
+      "computedHash": "c72d721b2b690084236b9b4ef2f0a652d01253b780b29d54774eecef1796bff7",
       "skillPath": ".agents/skills/react-components/SKILL.md",
-      "computedHash": "96d105d132b7d754468164450e581b69d180a95442893e22dd0603414115feef"
+      "source": "betterapps-hq/playbook",
+      "sourceType": "github"
     },
     "show-me": {
-      "source": "betterapps-hq/playbook",
-      "sourceType": "github",
+      "commit": "2b8c8ca7de52f41e498d077fa08194781afb04eb",
+      "computedHash": "031b793cf775d96ff4716f40e18c51f6d3bbf4754fe0e04d8608a2b4a7103e8f",
       "skillPath": ".agents/skills/show-me/SKILL.md",
-      "computedHash": "57ebd85cbff1bf53c74de911af93aa071b6353ffe6f887322541cb02c3128542"
+      "source": "betterapps-hq/playbook",
+      "sourceType": "github"
     },
     "storybook-development": {
-      "source": "betterapps-hq/playbook",
-      "sourceType": "github",
+      "commit": "2b8c8ca7de52f41e498d077fa08194781afb04eb",
+      "computedHash": "da285d9f0a012cd5bf2af09475d7ca97c76050c7f372d6d5530d6cddbb68c996",
       "skillPath": ".agents/skills/storybook-development/SKILL.md",
-      "computedHash": "f3ea23f62969f1c62c1f1080c226cb2103cd685d7712c432716792bcd6e57ea5"
+      "source": "betterapps-hq/playbook",
+      "sourceType": "github"
     },
     "test-quality": {
-      "source": "betterapps-hq/playbook",
-      "sourceType": "github",
+      "commit": "2b8c8ca7de52f41e498d077fa08194781afb04eb",
+      "computedHash": "08bb43f45103a2c0484c0417fbee4ee83841007eb3635a71b434ab18cd0157f6",
       "skillPath": ".agents/skills/test-quality/SKILL.md",
-      "computedHash": "fc64c09ef6239689bd7ee5f5d0bb9f8ac5c836270c276fac572427cff0fc3af5"
+      "source": "betterapps-hq/playbook",
+      "sourceType": "github"
     },
     "vitest": {
-      "source": "betterapps-hq/playbook",
-      "sourceType": "github",
+      "commit": "2b8c8ca7de52f41e498d077fa08194781afb04eb",
+      "computedHash": "66d427caf3aae14bf434b0c45cbcd299499461b0d5a9a772f0c96d74a64c6532",
       "skillPath": ".agents/skills/vitest/SKILL.md",
-      "computedHash": "61e8ebc1118999f481f403d974033c5f7f4fa40037f1497f6ca7090e88f8ffd6"
+      "source": "betterapps-hq/playbook",
+      "sourceType": "github"
     },
     "wait-what": {
-      "source": "betterapps-hq/playbook",
-      "sourceType": "github",
+      "commit": "2b8c8ca7de52f41e498d077fa08194781afb04eb",
+      "computedHash": "f6fdeb1add33548925203c8ac8f6c518ebcf21530d64266b777b36006c47f1e3",
       "skillPath": ".agents/skills/wait-what/SKILL.md",
-      "computedHash": "b4f3760a199cbd6415e4c885de230bef4eecba563791de211a92d335e16a9cb0"
+      "source": "betterapps-hq/playbook",
+      "sourceType": "github"
     },
     "wayfinder": {
-      "source": "betterapps-hq/playbook",
-      "sourceType": "github",
+      "commit": "2b8c8ca7de52f41e498d077fa08194781afb04eb",
+      "computedHash": "e24db13ce19c56746a7c11b76597e108c284f0d7ef990945e03c581e1d412470",
       "skillPath": ".agents/skills/wayfinder/SKILL.md",
-      "computedHash": "4af8ec5362024e82017056169efdcb1bc7671d11a1d6e2a8a8aab997675426e0"
+      "source": "betterapps-hq/playbook",
+      "sourceType": "github"
     },
     "writing-for-agents": {
-      "source": "betterapps-hq/playbook",
-      "sourceType": "github",
+      "commit": "2b8c8ca7de52f41e498d077fa08194781afb04eb",
+      "computedHash": "924f89a4b55b9a1bdc2cc912aa243e7dd8c0e99f86532603421654183a286836",
       "skillPath": ".agents/skills/writing-for-agents/SKILL.md",
-      "computedHash": "7db5b86d202d7cf250dfa95c1a69b34d7a6505b2b2b72af49d8d27be805494f3"
+      "source": "betterapps-hq/playbook",
+      "sourceType": "github"
     },
     "writing-style-guide": {
-      "source": "betterapps-hq/playbook",
-      "sourceType": "github",
+      "commit": "2b8c8ca7de52f41e498d077fa08194781afb04eb",
+      "computedHash": "4cb5263ac9de68b3aba348684e523c03b78142e16c57a76faa811756f7e62732",
       "skillPath": ".agents/skills/writing-style-guide/SKILL.md",
-      "computedHash": "595b2bba782f5aa2544793174d3864229cb35006c773ce233c846e457f30d254"
+      "source": "betterapps-hq/playbook",
+      "sourceType": "github"
     }
-  }
+  },
+  "version": 2
 }

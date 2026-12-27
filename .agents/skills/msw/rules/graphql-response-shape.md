@@ -9,54 +9,53 @@ tags: graphql, response, data, errors, v2, migration
 
 ## Problem
 
-v1 used `res(ctx.data({ user: ... }))` for GraphQL responses. In v2, you return the standard GraphQL response shape via `HttpResponse.json()`.
+v1 used `res(ctx.data({ user: ... }))` for GraphQL responses. In v2, you return the standard GraphQL response shape via
+`HttpResponse.json()`.
 
 ## Incorrect
 
 ```typescript
 // BUG: ctx.data() is removed in v2
-import { graphql } from 'msw/graphql'
+import { graphql } from "msw/graphql"
 
-graphql.query('GetUser', (req, res, ctx) => {
-  return res(ctx.data({ user: { id: '1', name: 'John' } }))
+graphql.query("GetUser", (req, res, ctx) => {
+  return res(ctx.data({ user: { id: "1", name: "John" } }))
 })
 ```
 
 ## Correct
 
 ```typescript
-import { graphql } from 'msw/graphql'
-import { HttpResponse } from 'msw/http'
+import { graphql } from "msw/graphql"
+import { HttpResponse } from "msw/http"
 
 // Success response
-graphql.query('GetUser', ({ variables }) => {
+graphql.query("GetUser", ({ variables }) => {
   return HttpResponse.json({
     data: {
-      user: { id: '1', name: 'John' },
-    },
+      user: { id: "1", name: "John" }
+    }
   })
 })
 
 // Error response
-graphql.query('GetUser', () => {
+graphql.query("GetUser", () => {
   return HttpResponse.json({
-    errors: [
-      { message: 'User not found' },
-    ],
+    errors: [{ message: "User not found" }]
   })
 })
 
 // Partial data with errors
-graphql.query('GetUser', () => {
+graphql.query("GetUser", () => {
   return HttpResponse.json({
     data: { user: null },
-    errors: [
-      { message: 'Unauthorized field access' },
-    ],
+    errors: [{ message: "Unauthorized field access" }]
   })
 })
 ```
 
 ## Why
 
-v2 removes the GraphQL-specific context utilities. You construct the standard GraphQL response shape (`{ data, errors, extensions }`) directly. This is more explicit and consistent with how GraphQL servers actually respond.
+v2 removes the GraphQL-specific context utilities. You construct the standard GraphQL response shape
+(`{ data, errors, extensions }`) directly. This is more explicit and consistent with how GraphQL servers actually
+respond.

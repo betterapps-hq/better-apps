@@ -60,11 +60,13 @@ vitest list --json             # Output as JSON
 vitest list --filesOnly        # List only test files
 ```
 
-> v5: `list` parses test files **statically** instead of running them. Pass `--no-static-parse` to run them; tune with `--static-parse-concurrency`.
+> v5: `list` parses test files **statically** instead of running them. Pass `--no-static-parse` to run them; tune with
+> `--static-parse-concurrency`.
 
 ### `vitest doctor` (v5)
 
-Run the suite under alternative configs and recommend faster options (e.g. a different `pool`, `isolate: false`, `fsModuleCache`, lower `maxWorkers`). Needs a passing baseline; takes several times a normal run:
+Run the suite under alternative configs and recommend faster options (e.g. a different `pool`, `isolate: false`,
+`fsModuleCache`, lower `maxWorkers`). Needs a passing baseline; takes several times a normal run:
 
 ```bash
 vitest doctor
@@ -168,6 +170,7 @@ vitest --merge-reports=reports --reporter=junit --reporter=default
 ## Watch Mode Keyboard Shortcuts
 
 In watch mode, press:
+
 - `a` - Run all tests
 - `f` - Run only failed tests
 - `u` - Update snapshots
@@ -181,11 +184,13 @@ In watch mode, press:
 - Use `--run` flag to ensure single run (important for lint-staged)
 - Both camelCase (`--testTimeout`) and kebab-case (`--test-timeout`) work
 - Boolean options can be negated with `--no-` prefix
-- Filter tests by tag with `--tagsFilter` (tags must be declared in config) — see [features-test-tags](features-test-tags.md)
-- `--merge-reports` and `--reporter=blob` do not work in watch mode (`--merge-reports` now handles non-sharded multi-environment runs)
+- Filter tests by tag with `--tagsFilter` (tags must be declared in config) — see
+  [features-test-tags](features-test-tags.md)
+- `--merge-reports` and `--reporter=blob` do not work in watch mode (`--merge-reports` now handles non-sharded
+  multi-environment runs)
 - v5: use `-p` as shorthand for `--project`; `vitest doctor` suggests faster config
 
-<!-- 
+<!--
 Source references:
 - https://vitest.dev/guide/cli.html
 -->

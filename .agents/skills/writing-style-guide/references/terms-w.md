@@ -1,8 +1,10 @@
 # Terminology: W
 
-Search the headings or contents below and read the relevant sections, including their exceptions and examples. All detailed article text is retained here.
+Search the headings or contents below and read the relevant sections, including their exceptions and examples. All
+detailed article text is retained here.
 
 ## Contents
+
 - [W3C](#w3c)
 - [want](#want)
 - [we](#we)

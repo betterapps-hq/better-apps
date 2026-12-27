@@ -1,8 +1,10 @@
 # Terminology: S
 
-Search the headings or contents below and read the relevant sections, including their exceptions and examples. All detailed article text is retained here.
+Search the headings or contents below and read the relevant sections, including their exceptions and examples. All
+detailed article text is retained here.
 
 ## Contents
+
 - [(s), (es)](#s-es)
 - [sample vs. preview](#sample-vs-preview)
 - [save](#save)

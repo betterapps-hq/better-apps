@@ -1,8 +1,10 @@
 # Content planning and publishing review
 
-Search the headings or contents below and read the relevant sections, including their exceptions and examples. All detailed article text is retained here.
+Search the headings or contents below and read the relevant sections, including their exceptions and examples. All
+detailed article text is retained here.
 
 ## Contents
+
 - [Content planning](#content-planning)
 - [Design planning](#design-planning)
 - [Final publishing review](#final-publishing-review)

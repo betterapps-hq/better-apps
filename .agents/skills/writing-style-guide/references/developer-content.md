@@ -1,8 +1,10 @@
 # Developer documentation and code presentation
 
-Search the headings or contents below and read the relevant sections, including their exceptions and examples. All detailed article text is retained here.
+Search the headings or contents below and read the relevant sections, including their exceptions and examples. All
+detailed article text is retained here.
 
 ## Contents
+
 - [Code examples](#code-examples)
 - [Developer content](#developer-content)
 - [Formatting developer text elements](#formatting-developer-text-elements)

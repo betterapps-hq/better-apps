@@ -9,15 +9,16 @@ tags: handler, resolver, signature, v2, migration, destructuring
 
 ## Problem
 
-v1 used `(req, res, ctx) => res(ctx.json(...))`. v2 uses a single info object with `request`, `params`, `cookies`. Using the v1 signature causes runtime errors.
+v1 used `(req, res, ctx) => res(ctx.json(...))`. v2 uses a single info object with `request`, `params`, `cookies`. Using
+the v1 signature causes runtime errors.
 
 ## Incorrect
 
 ```typescript
 // BUG: v1 resolver signature — does not work in v2
-http.get('/api/user/:id', (req, res, ctx) => {
+http.get("/api/user/:id", (req, res, ctx) => {
   const { id } = req.params
-  return res(ctx.json({ id, name: 'John' }))
+  return res(ctx.json({ id, name: "John" }))
 })
 ```
 
@@ -25,22 +26,23 @@ http.get('/api/user/:id', (req, res, ctx) => {
 
 ```typescript
 // v2 resolver receives a single info object
-http.get('/api/user/:id', ({ request, params, cookies }) => {
+http.get("/api/user/:id", ({ request, params, cookies }) => {
   const { id } = params
-  return HttpResponse.json({ id, name: 'John' })
+  return HttpResponse.json({ id, name: "John" })
 })
 ```
 
 ## Resolver Info Properties
 
-| Property | Type | Description |
-|----------|------|-------------|
-| `request` | `Request` | Standard Fetch API Request object |
-| `params` | `Record<string, string \| string[]>` | Path parameters. Repeating params (`:segments+`) yield an array of strings |
-| `cookies` | `Record<string, string>` | Parsed request cookies |
-| `requestId` | `string` | Unique request identifier |
-| `finalize` | `Function` | Schedule a cleanup callback to run after the resolver completes |
+| Property    | Type                                 | Description                                                                |
+| ----------- | ------------------------------------ | -------------------------------------------------------------------------- |
+| `request`   | `Request`                            | Standard Fetch API Request object                                          |
+| `params`    | `Record<string, string \| string[]>` | Path parameters. Repeating params (`:segments+`) yield an array of strings |
+| `cookies`   | `Record<string, string>`             | Parsed request cookies                                                     |
+| `requestId` | `string`                             | Unique request identifier                                                  |
+| `finalize`  | `Function`                           | Schedule a cleanup callback to run after the resolver completes            |
 
 ## Why
 
-v2 aligns with web standards. The resolver receives a Fetch API `Request` object instead of MSW's custom `req`. Responses are standard `Response` objects (or `HttpResponse`), not composed via `res(ctx.*)`.
+v2 aligns with web standards. The resolver receives a Fetch API `Request` object instead of MSW's custom `req`.
+Responses are standard `Response` objects (or `HttpResponse`), not composed via `res(ctx.*)`.

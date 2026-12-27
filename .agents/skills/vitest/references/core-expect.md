@@ -10,11 +10,11 @@ Vitest uses Chai assertions with Jest-compatible API.
 ## Basic Assertions
 
 ```ts
-import { expect, test } from 'vitest'
+import { expect, test } from "vitest"
 
-test('assertions', () => {
+test("assertions", () => {
   // Equality
-  expect(1 + 1).toBe(2)              // Strict equality (===)
+  expect(1 + 1).toBe(2) // Strict equality (===)
   expect({ a: 1 }).toEqual({ a: 1 }) // Deep equality
 
   // Truthiness
@@ -22,7 +22,7 @@ test('assertions', () => {
   expect(false).toBeFalsy()
   expect(null).toBeNull()
   expect(undefined).toBeUndefined()
-  expect('value').toBeDefined()
+  expect("value").toBeDefined()
 
   // Numbers
   expect(10).toBeGreaterThan(5)
@@ -31,8 +31,8 @@ test('assertions', () => {
   expect(0.1 + 0.2).toBeCloseTo(0.3, 5)
 
   // Strings
-  expect('hello world').toMatch(/world/)
-  expect('hello').toContain('ell')
+  expect("hello world").toMatch(/world/)
+  expect("hello").toContain("ell")
 
   // Arrays
   expect([1, 2, 3]).toContain(2)
@@ -40,13 +40,13 @@ test('assertions', () => {
   expect([1, 2, 3]).toHaveLength(3)
 
   // Objects
-  expect({ a: 1, b: 2 }).toHaveProperty('a')
-  expect({ a: 1, b: 2 }).toHaveProperty('a', 1)
-  expect({ a: { b: 1 } }).toHaveProperty('a.b', 1)
+  expect({ a: 1, b: 2 }).toHaveProperty("a")
+  expect({ a: 1, b: 2 }).toHaveProperty("a", 1)
+  expect({ a: { b: 1 } }).toHaveProperty("a.b", 1)
   expect({ a: 1 }).toMatchObject({ a: 1 })
 
   // Types
-  expect('string').toBeTypeOf('string')
+  expect("string").toBeTypeOf("string")
   expect(new Date()).toBeInstanceOf(Date)
 })
 ```
@@ -63,7 +63,7 @@ expect({ a: 1 }).not.toEqual({ a: 2 })
 ```ts
 // Sync errors - wrap in function
 expect(() => throwError()).toThrow()
-expect(() => throwError()).toThrow('message') // string = substring of the message
+expect(() => throwError()).toThrow("message") // string = substring of the message
 expect(() => throwError()).toThrow(/pattern/)
 expect(() => throwError()).toThrow(CustomError)
 
@@ -71,7 +71,7 @@ expect(() => throwError()).toThrow(CustomError)
 // To assert an empty message, match the pattern: .toThrow(/^$/)
 
 // Async errors - use rejects
-await expect(asyncThrow()).rejects.toThrow('error')
+await expect(asyncThrow()).rejects.toThrow("error")
 ```
 
 ## Promise Assertions
@@ -82,30 +82,31 @@ await expect(Promise.resolve(1)).resolves.toBe(1)
 await expect(fetchData()).resolves.toEqual({ data: true })
 
 // Rejects
-await expect(Promise.reject('error')).rejects.toBe('error')
+await expect(Promise.reject("error")).rejects.toBe("error")
 await expect(failingFetch()).rejects.toThrow()
 ```
 
-> **v5:** unawaited async assertions (`resolves`, `rejects`, `toMatchFileSnapshot`) now **fail the test** — v4 only printed a warning and auto-awaited at the end. Always `await` them.
+> **v5:** unawaited async assertions (`resolves`, `rejects`, `toMatchFileSnapshot`) now **fail the test** — v4 only
+> printed a warning and auto-awaited at the end. Always `await` them.
 
 ## Spy/Mock Assertions
 
 ```ts
 const fn = vi.fn()
-fn('arg1', 'arg2')
-fn('arg3')
+fn("arg1", "arg2")
+fn("arg3")
 
 expect(fn).toHaveBeenCalled()
 expect(fn).toHaveBeenCalledTimes(2)
-expect(fn).toHaveBeenCalledWith('arg1', 'arg2')
-expect(fn).toHaveBeenLastCalledWith('arg3')
-expect(fn).toHaveBeenNthCalledWith(1, 'arg1', 'arg2')
+expect(fn).toHaveBeenCalledWith("arg1", "arg2")
+expect(fn).toHaveBeenLastCalledWith("arg3")
+expect(fn).toHaveBeenNthCalledWith(1, "arg1", "arg2")
 
 expect(fn).toHaveReturned()
 expect(fn).toHaveReturnedWith(value)
 
 // v4 additions
-expect(fn).toHaveBeenCalledExactlyOnceWith('arg1', 'arg2')
+expect(fn).toHaveBeenCalledExactlyOnceWith("arg1", "arg2")
 expect(fnA).toHaveBeenCalledBefore(fnB)
 expect(fnA).toHaveBeenCalledAfter(fnB)
 ```
@@ -117,8 +118,8 @@ Sinon-chai-compatible aliases, useful when migrating from Sinon:
 ```ts
 expect(spy).to.have.been.called
 expect(spy).to.have.been.calledOnce
-expect(spy).to.have.been.calledWith('arg1', 'arg2')
-expect(spy).to.have.been.calledOnceWith('arg')
+expect(spy).to.have.been.calledWith("arg1", "arg2")
+expect(spy).to.have.been.calledOnceWith("arg")
 ```
 
 ### Conditional Mock Exhaustion (v5)
@@ -126,7 +127,7 @@ expect(spy).to.have.been.calledOnceWith('arg')
 Assert every `vi.when` behavior was consumed:
 
 ```ts
-const w = vi.when(spy).calledWith(1).thenReturnOnce('a')
+const w = vi.when(spy).calledWith(1).thenReturnOnce("a")
 spy(1)
 expect(w).toHaveBeenExhausted()
 ```
@@ -136,71 +137,63 @@ expect(w).toHaveBeenExhausted()
 Use inside `toEqual`, `toHaveBeenCalledWith`, etc:
 
 ```ts
-expect({ id: 1, name: 'test' }).toEqual({
+expect({ id: 1, name: "test" }).toEqual({
   id: expect.any(Number),
-  name: expect.any(String),
+  name: expect.any(String)
 })
 
-expect({ a: 1, b: 2, c: 3 }).toEqual(
-  expect.objectContaining({ a: 1 })
-)
+expect({ a: 1, b: 2, c: 3 }).toEqual(expect.objectContaining({ a: 1 }))
 
-expect([1, 2, 3, 4]).toEqual(
-  expect.arrayContaining([1, 3])
-)
+expect([1, 2, 3, 4]).toEqual(expect.arrayContaining([1, 3]))
 
-expect('hello world').toEqual(
-  expect.stringContaining('world')
-)
+expect("hello world").toEqual(expect.stringContaining("world"))
 
-expect('hello world').toEqual(
-  expect.stringMatching(/world$/)
-)
+expect("hello world").toEqual(expect.stringMatching(/world$/))
 
 expect({ value: null }).toEqual({
   value: expect.anything() // Matches anything except null/undefined
 })
 
 // Negate with expect.not
-expect([1, 2]).toEqual(
-  expect.not.arrayContaining([3])
-)
+expect([1, 2]).toEqual(expect.not.arrayContaining([3]))
 
 // toBeOneOf - value matches any option (great for optional props)
 expect(user).toEqual({
   name: expect.any(String),
-  middleName: expect.toBeOneOf([expect.any(String), undefined]),
+  middleName: expect.toBeOneOf([expect.any(String), undefined])
 })
 
 // schemaMatching (4.0+) - matches any Standard Schema (Zod, Valibot, ArkType)
-import { z } from 'zod'
+import { z } from "zod"
 expect(payload).toEqual({
-  email: expect.schemaMatching(z.string().email()),
+  email: expect.schemaMatching(z.string().email())
 })
 expect(repo.save).toHaveBeenCalledWith(expect.schemaMatching(UserSchema))
 ```
 
 ## Soft Assertions
 
-Prefer `expect.soft` for **non-critical assertions** — it marks the test failed but continues so all failures are reported together:
+Prefer `expect.soft` for **non-critical assertions** — it marks the test failed but continues so all failures are
+reported together:
 
 ```ts
 expect.soft(response.status).toBe(200) // non-critical, keeps going
-expect.soft(response.headers.get('x-id')).toBeTruthy()
+expect.soft(response.headers.get("x-id")).toBeTruthy()
 expect(response.body).toBeDefined() // critical: hard expect stops on failure
 ```
 
 ## Type-Narrowing Assertions (4.0+)
 
-`expect.assert` throws at runtime **and** narrows the TypeScript type (unlike `toBeTruthy`/`toBeDefined`, which return `void`):
+`expect.assert` throws at runtime **and** narrows the TypeScript type (unlike `toBeTruthy`/`toBeDefined`, which return
+`void`):
 
 ```ts
-const user = cache.get('alice') // { id, name } | undefined
-expect.assert(user)             // throws if undefined, narrows below
-expect(user.name).toBe('Alice') // no `!`, no `as`
+const user = cache.get("alice") // { id, name } | undefined
+expect.assert(user) // throws if undefined, narrows below
+expect(user.name).toBe("Alice") // no `!`, no `as`
 
 // Narrows typeof / instanceof too
-expect.assert(typeof input === 'string')
+expect.assert(typeof input === "string")
 input.toUpperCase()
 
 // Chai assert helpers via the same namespace
@@ -214,48 +207,51 @@ Type is `(message?: string) => never`, so a plain `if` guard narrows discriminat
 
 ```ts
 const result = v.safeParse(UserSchema, input) // { success: true, output } | { success: false, ... }
-if (!result.success)
-  expect.unreachable('should parse')
+if (!result.success) expect.unreachable("should parse")
 expect(result.output.age).toBe(25) // narrowed to the success branch
 ```
 
-Also use it to mark branches that must not run, e.g. after an `await` that should throw, or a `default` case in an exhaustive `switch`.
+Also use it to mark branches that must not run, e.g. after an `await` that should throw, or a `default` case in an
+exhaustive `switch`.
 
 ## Poll Assertions
 
 Retry until passes (with fake timers on, timers are auto-advanced by `interval` after each failed attempt):
 
 ```ts
-await expect.poll(() => fetchStatus()).toBe('ready')
+await expect.poll(() => fetchStatus()).toBe("ready")
 
-await expect.poll(
-  () => document.querySelector('.element'),
-  { interval: 100, timeout: 5000 }
-).toBeTruthy()
+await expect.poll(() => document.querySelector(".element"), { interval: 100, timeout: 5000 }).toBeTruthy()
 ```
 
-> **v5:** `expect.poll` now **rejects when it times out** (v4 could still pass on a late attempt). The callback receives an `AbortSignal` that aborts on timeout so you can cancel in-flight work:
+> **v5:** `expect.poll` now **rejects when it times out** (v4 could still pass on a late attempt). The callback receives
+> an `AbortSignal` that aborts on timeout so you can cancel in-flight work:
 
 ```ts
-await expect.poll(async ({ signal }) => {
-  const res = await fetch('/api/status', { signal })
-  return res.status
-}, { timeout: 1000 }).toBe(200)
+await expect
+  .poll(
+    async ({ signal }) => {
+      const res = await fetch("/api/status", { signal })
+      return res.status
+    },
+    { timeout: 1000 }
+  )
+  .toBe(200)
 ```
 
 ## Assertion Count
 
 ```ts
-test('async assertions', async () => {
+test("async assertions", async () => {
   expect.assertions(2) // Exactly 2 assertions must run
-  
+
   await doAsync((data) => {
     expect(data).toBeDefined()
     expect(data.id).toBe(1)
   })
 })
 
-test('at least one', () => {
+test("at least one", () => {
   expect.hasAssertions() // At least 1 assertion must run
 })
 ```
@@ -268,27 +264,28 @@ expect.extend({
     const pass = received >= floor && received <= ceiling
     return {
       pass,
-      message: () => 
-        `expected ${received} to be within range ${floor} - ${ceiling}`,
+      message: () => `expected ${received} to be within range ${floor} - ${ceiling}`
     }
-  },
+  }
 })
 
-test('custom matcher', () => {
+test("custom matcher", () => {
   expect(100).toBeWithinRange(90, 110)
 })
 ```
 
-Inside a matcher, `this.equals(a, b, customTesters)` doesn't compare `Map`/`Set` contents; to match `toEqual`, pass `[...this.customTesters, this.utils.iterableEquality]` as the third argument.
+Inside a matcher, `this.equals(a, b, customTesters)` doesn't compare `Map`/`Set` contents; to match `toEqual`, pass
+`[...this.customTesters, this.utils.iterableEquality]` as the third argument.
 
 ### TypeScript Declarations (v5)
 
-The `Matchers` interface now takes the **return type first** (`R`) and the received type second (`T`). `R` is `void` synchronously, `Promise<void>` through `.resolves`/`.rejects`/`expect.poll`/`expect.element`:
+The `Matchers` interface now takes the **return type first** (`R`) and the received type second (`T`). `R` is `void`
+synchronously, `Promise<void>` through `.resolves`/`.rejects`/`expect.poll`/`expect.element`:
 
 ```ts
-import 'vitest'
+import "vitest"
 
-declare module 'vitest' {
+declare module "vitest" {
   interface Matchers<R, T> {
     toBeFoo: () => R
     toEqualTyped: (expected: T) => R // T mirrors the received value's type
@@ -296,7 +293,9 @@ declare module 'vitest' {
 }
 ```
 
-Referencing assertion types directly also needs the return type first: `Assertion<void, string>` (sync) / `Assertion<Promise<void>, string>` (async). v5 no longer reads matchers from the global `jest.Matchers` interface — augment `vitest.Matchers` separately.
+Referencing assertion types directly also needs the return type first: `Assertion<void, string>` (sync) /
+`Assertion<Promise<void>, string>` (async). v5 no longer reads matchers from the global `jest.Matchers` interface —
+augment `vitest.Matchers` separately.
 
 ## Snapshot Assertions
 
@@ -318,7 +317,7 @@ expect(() => throw new Error('fail')).toThrowErrorMatchingSnapshot()
 - Use `expect.soft` for non-critical assertions; reserve hard `expect` for must-pass conditions
 - Use `expect.assert` (not `toBeTruthy`) when you also need TypeScript narrowing
 
-<!-- 
+<!--
 Source references:
 - https://vitest.dev/api/expect.html
 - https://vitest.dev/guide/recipes/type-narrowing

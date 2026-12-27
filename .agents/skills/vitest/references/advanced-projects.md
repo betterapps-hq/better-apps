@@ -9,23 +9,31 @@ Run different test configurations in the same Vitest process.
 
 ## v5 Config Inheritance & Nested Projects
 
-- **Inline projects inherit the root config by default** — `extends` now defaults to `true`, so root Vite options (`plugins`, `resolve.alias`) and test options are inherited. Arrays like `setupFiles` are appended, not replaced. Opt out with `extends: false`, or inherit from another file with `extends: './vitest.shared.ts'`. Projects referenced as config files/directories still don't inherit the root.
-- **Referenced config files can declare their own `projects`** — such a config acts as a container providing *nested projects* named `app (unit)`, `app (e2e)`, etc. In v4 a referenced config's `projects` field was silently ignored, so audit merged configs that pull one in.
-- **Inline projects share the declaring config's Vite server by default** ([`sharedViteServer`](core-config.md)) — the declaring config runs once, so plugin `config` hooks no longer run per project. A project gets its own server only when it changes the Vite config (`plugins`, `alias`, `css`, `deps.optimizer`, `root`, `browser`, `mode`). Set `sharedViteServer: false` if a plugin must be re-instantiated per project.
+- **Inline projects inherit the root config by default** — `extends` now defaults to `true`, so root Vite options
+  (`plugins`, `resolve.alias`) and test options are inherited. Arrays like `setupFiles` are appended, not replaced. Opt
+  out with `extends: false`, or inherit from another file with `extends: './vitest.shared.ts'`. Projects referenced as
+  config files/directories still don't inherit the root.
+- **Referenced config files can declare their own `projects`** — such a config acts as a container providing _nested
+  projects_ named `app (unit)`, `app (e2e)`, etc. In v4 a referenced config's `projects` field was silently ignored, so
+  audit merged configs that pull one in.
+- **Inline projects share the declaring config's Vite server by default** ([`sharedViteServer`](core-config.md)) — the
+  declaring config runs once, so plugin `config` hooks no longer run per project. A project gets its own server only
+  when it changes the Vite config (`plugins`, `alias`, `css`, `deps.optimizer`, `root`, `browser`, `mode`). Set
+  `sharedViteServer: false` if a plugin must be re-instantiated per project.
 
 ```ts
-import { defineConfig } from 'vitest/config'
-import react from '@vitejs/plugin-react'
+import react from "@vitejs/plugin-react"
+import { defineConfig } from "vitest/config"
 
 export default defineConfig({
   plugins: [react()], // inherited by every inline project (v4 needed extends: true)
   test: {
     projects: [
-      { test: { name: 'unit', include: ['**/*.unit.test.ts'] } },
+      { test: { name: "unit", include: ["**/*.unit.test.ts"] } },
       // a package that declares its own projects becomes a nested container:
-      './packages/app/vitest.config.ts', // -> "app (unit)", "app (e2e)", ...
-    ],
-  },
+      "./packages/app/vitest.config.ts" // -> "app (unit)", "app (e2e)", ...
+    ]
+  }
 })
 ```
 
@@ -37,25 +45,25 @@ defineConfig({
   test: {
     projects: [
       // Glob patterns for config files
-      'packages/*',
-      
+      "packages/*",
+
       // Inline config
       {
         test: {
-          name: 'unit',
-          include: ['tests/unit/**/*.test.ts'],
-          environment: 'node',
-        },
+          name: "unit",
+          include: ["tests/unit/**/*.test.ts"],
+          environment: "node"
+        }
       },
       {
         test: {
-          name: 'integration',
-          include: ['tests/integration/**/*.test.ts'],
-          environment: 'jsdom',
-        },
-      },
-    ],
-  },
+          name: "integration",
+          include: ["tests/integration/**/*.test.ts"],
+          environment: "jsdom"
+        }
+      }
+    ]
+  }
 })
 ```
 
@@ -66,11 +74,11 @@ defineConfig({
   test: {
     projects: [
       // Each package has its own vitest.config.ts
-      'packages/core',
-      'packages/cli',
-      'packages/utils',
-    ],
-  },
+      "packages/core",
+      "packages/cli",
+      "packages/utils"
+    ]
+  }
 })
 ```
 
@@ -78,14 +86,14 @@ Package config:
 
 ```ts
 // packages/core/vitest.config.ts
-import { defineConfig } from 'vitest/config'
+import { defineConfig } from "vitest/config"
 
 export default defineConfig({
   test: {
-    name: 'core',
-    include: ['src/**/*.test.ts'],
-    environment: 'node',
-  },
+    name: "core",
+    include: ["src/**/*.test.ts"],
+    environment: "node"
+  }
 })
 ```
 
@@ -99,22 +107,22 @@ defineConfig({
     projects: [
       {
         test: {
-          name: 'happy-dom',
-          root: './shared-tests',
-          environment: 'happy-dom',
-          setupFiles: ['./setup.happy-dom.ts'],
-        },
+          name: "happy-dom",
+          root: "./shared-tests",
+          environment: "happy-dom",
+          setupFiles: ["./setup.happy-dom.ts"]
+        }
       },
       {
         test: {
-          name: 'node',
-          root: './shared-tests',
-          environment: 'node',
-          setupFiles: ['./setup.node.ts'],
-        },
-      },
-    ],
-  },
+          name: "node",
+          root: "./shared-tests",
+          environment: "node",
+          setupFiles: ["./setup.node.ts"]
+        }
+      }
+    ]
+  }
 })
 ```
 
@@ -126,24 +134,24 @@ defineConfig({
     projects: [
       {
         test: {
-          name: 'unit',
-          include: ['tests/unit/**/*.test.ts'],
-          environment: 'node',
-        },
+          name: "unit",
+          include: ["tests/unit/**/*.test.ts"],
+          environment: "node"
+        }
       },
       {
         test: {
-          name: 'browser',
-          include: ['tests/browser/**/*.test.ts'],
+          name: "browser",
+          include: ["tests/browser/**/*.test.ts"],
           browser: {
             enabled: true,
-            name: 'chromium',
-            provider: 'playwright',
-          },
-        },
-      },
-    ],
-  },
+            name: "chromium",
+            provider: "playwright"
+          }
+        }
+      }
+    ]
+  }
 })
 ```
 
@@ -153,11 +161,11 @@ defineConfig({
 // vitest.shared.ts
 export const sharedConfig = {
   testTimeout: 10000,
-  setupFiles: ['./tests/setup.ts'],
+  setupFiles: ["./tests/setup.ts"]
 }
 
 // vitest.config.ts
-import { sharedConfig } from './vitest.shared'
+import { sharedConfig } from "./vitest.shared"
 
 defineConfig({
   test: {
@@ -165,19 +173,19 @@ defineConfig({
       {
         test: {
           ...sharedConfig,
-          name: 'unit',
-          include: ['tests/unit/**/*.test.ts'],
-        },
+          name: "unit",
+          include: ["tests/unit/**/*.test.ts"]
+        }
       },
       {
         test: {
           ...sharedConfig,
-          name: 'e2e',
-          include: ['tests/e2e/**/*.test.ts'],
-        },
-      },
-    ],
-  },
+          name: "e2e",
+          include: ["tests/e2e/**/*.test.ts"]
+        }
+      }
+    ]
+  }
 })
 ```
 
@@ -191,16 +199,16 @@ defineConfig({
     projects: [
       {
         test: {
-          name: 'project-a',
+          name: "project-a",
           server: {
             deps: {
-              inline: ['package-a'],
-            },
-          },
-        },
-      },
-    ],
-  },
+              inline: ["package-a"]
+            }
+          }
+        }
+      }
+    ]
+  }
 })
 ```
 
@@ -234,32 +242,32 @@ defineConfig({
     projects: [
       {
         test: {
-          name: 'staging',
+          name: "staging",
           provide: {
-            apiUrl: 'https://staging.api.com',
-            debug: true,
-          },
-        },
+            apiUrl: "https://staging.api.com",
+            debug: true
+          }
+        }
       },
       {
         test: {
-          name: 'production',
+          name: "production",
           provide: {
-            apiUrl: 'https://api.com',
-            debug: false,
-          },
-        },
-      },
-    ],
-  },
+            apiUrl: "https://api.com",
+            debug: false
+          }
+        }
+      }
+    ]
+  }
 })
 
 // In tests, use inject
-import { inject } from 'vitest'
+import { inject } from "vitest"
 
-test('uses correct api', () => {
-  const url = inject('apiUrl')
-  expect(url).toContain('api.com')
+test("uses correct api", () => {
+  const url = inject("apiUrl")
+  expect(url).toContain("api.com")
 })
 ```
 
@@ -267,10 +275,10 @@ test('uses correct api', () => {
 
 ```ts
 const test = base.extend({
-  apiUrl: ['/default', { injected: true }],
+  apiUrl: ["/default", { injected: true }]
 })
 
-test('uses injected url', ({ apiUrl }) => {
+test("uses injected url", ({ apiUrl }) => {
   // apiUrl comes from project's provide config
 })
 ```
@@ -285,26 +293,26 @@ defineConfig({
     projects: [
       {
         test: {
-          name: 'unit',
-          isolate: false,                 // fast, non-isolated unit tests
-          exclude: ['**/*.integration.test.ts'],
-        },
+          name: "unit",
+          isolate: false, // fast, non-isolated unit tests
+          exclude: ["**/*.integration.test.ts"]
+        }
       },
       {
         test: {
-          name: 'sequential',
-          include: ['**/*.sequential.test.ts'],
-          fileParallelism: false,         // run these files one at a time
-        },
+          name: "sequential",
+          include: ["**/*.sequential.test.ts"],
+          fileParallelism: false // run these files one at a time
+        }
       },
       {
         test: {
-          name: 'staging',
-          execArgv: ['--env-file=.env.staging'], // per-project Node flags
-        },
-      },
-    ],
-  },
+          name: "staging",
+          execArgv: ["--env-file=.env.staging"] // per-project Node flags
+        }
+      }
+    ]
+  }
 })
 ```
 
@@ -316,12 +324,12 @@ defineConfig({
     projects: [
       {
         test: {
-          name: 'with-db',
-          globalSetup: ['./tests/db-setup.ts'],
-        },
-      },
-    ],
-  },
+          name: "with-db",
+          globalSetup: ["./tests/db-setup.ts"]
+        }
+      }
+    ]
+  }
 })
 ```
 
@@ -335,7 +343,7 @@ defineConfig({
 - Inline projects inherit root config by default (v5 `extends: true`); set `extends: false` to opt out
 - Referenced configs that declare `projects` provide nested projects (`name (child)`)
 
-<!-- 
+<!--
 Source references:
 - https://vitest.dev/guide/projects.html
 -->

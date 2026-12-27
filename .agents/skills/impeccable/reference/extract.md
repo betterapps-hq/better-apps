@@ -1,12 +1,16 @@
 # Extract Flow
 
-Identify reusable patterns, components, and design tokens, then extract and consolidate them into the design system for systematic reuse.
+Identify reusable patterns, components, and design tokens, then extract and consolidate them into the design system for
+systematic reuse.
 
 ## Step 1: Discover the Design System
 
-Find the design system, component library, or shared UI directory. Understand its structure: component organization, naming conventions, design token structure, import/export conventions.
+Find the design system, component library, or shared UI directory. Understand its structure: component organization,
+naming conventions, design token structure, import/export conventions.
 
-If no design system exists, do not create one yet. Ask with Codex's structured user-input/question tool when available, or directly in chat if it is not, and wait for the answer before continuing. Understand the preferred location and structure first.
+If no design system exists, do not create one yet. Ask with Codex's structured user-input/question tool when available,
+or directly in chat if it is not, and wait for the answer before continuing. Understand the preferred location and
+structure first.
 
 ## Step 2: Identify Patterns
 
@@ -37,8 +41,10 @@ Design systems grow incrementally. Extract what is clearly reusable now, not eve
 
 Build improved, reusable versions:
 
-- **Components**: Clear props API with sensible defaults, proper variants for different use cases, accessibility built in (ARIA, keyboard navigation, focus management), documentation and usage examples
-- **Design tokens**: Clear naming (primitive vs semantic), proper hierarchy and organization, documentation of when to use each token
+- **Components**: Clear props API with sensible defaults, proper variants for different use cases, accessibility built
+  in (ARIA, keyboard navigation, focus management), documentation and usage examples
+- **Design tokens**: Clear naming (primitive vs semantic), proper hierarchy and organization, documentation of when to
+  use each token
 - **Patterns**: When to use this pattern, code examples, variations and combinations
 
 ## Step 5: Migrate
@@ -60,10 +66,10 @@ Update design system documentation:
 - Update any Storybook or component catalog
 
 **Avoid**:
+
 - Extract one-off, context-specific implementations without generalization
 - Create components so generic they are useless
 - Extract without considering existing design system conventions
 - Skip proper TypeScript types or prop documentation
 - Create tokens for every single value (tokens should have semantic meaning)
 - Extract things that differ in intent (two buttons that look similar but serve different purposes should stay separate)
-

@@ -1,8 +1,10 @@
 # Rule checklists
 
-Search the headings or contents below and read the relevant sections, including their exceptions and examples. All detailed article text is retained here.
+Search the headings or contents below and read the relevant sections, including their exceptions and examples. All
+detailed article text is retained here.
 
 ## Contents
+
 - [Acronyms checklist](#acronyms-checklist)
 - [Capitalization checklist](#capitalization-checklist)
 - [Checklists](#checklists)

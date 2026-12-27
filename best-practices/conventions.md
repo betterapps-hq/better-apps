@@ -4,23 +4,24 @@ These conventions apply to TypeScript and React code.
 
 ## Toolchain
 
-Use Vite+ as the primary toolchain and pnpm for dependencies and workspaces.
-Migration is pending; use existing repository scripts until Vite+ is configured.
+Use Vite+ as the primary toolchain and pnpm for dependencies and workspaces. Migration is pending; use existing
+repository scripts until Vite+ is configured.
 
-| Command | Purpose |
-| --- | --- |
-| `vp dev` | Development server |
-| `vp build` | Application build |
-| `vp pack` | Library packaging |
-| `vp test` | Tests |
-| `vp check` | Formatting, linting, and type checks |
-| `vp check --fix` | Apply formatting and lint fixes |
-| `vp run <task>` | Repository scripts and task workflows |
+| Command          | Purpose                               |
+| ---------------- | ------------------------------------- |
+| `vp dev`         | Development server                    |
+| `vp build`       | Application build                     |
+| `vp pack`        | Library packaging                     |
+| `vp test`        | Tests                                 |
+| `vp check`       | Formatting, linting, and type checks  |
+| `vp check --fix` | Apply formatting and lint fixes       |
+| `vp run <task>`  | Repository scripts and task workflows |
 
 - Use `vp` in package scripts; use `pnpm exec vp` from a shell without the global CLI.
 - Define lint and formatting policy in the root `vite.config.ts`. Enable `lint.options.typeAware` and
   `lint.options.typeCheck` for type checks.
-- Keep shared TypeScript and Storybook configuration in workspace packages. Configure builds and tests in the owning workspace.
+- Keep shared TypeScript and Storybook configuration in workspace packages. Configure builds and tests in the owning
+  workspace.
 - Define task dependencies and caching explicitly. Keep Knip for unused-code checks.
 - Use Vite+ hooks in `.vite-hooks/`. Configure staged-file checks and hooks according to the quality gates below.
 
@@ -32,7 +33,8 @@ Migration is pending; use existing repository scripts until Vite+ is configured.
 - Keep very long or disruptive checks, including Storybook interaction tests and end-to-end tests, out of hooks and
   required local verification. Local runs are optional; these checks can run in CI.
 - Read the owning workspace's scripts and documentation for verification requirements. Confirm the root gate covers it.
-- Across local gates and CI, cover formatting, lint, types, unused-code checks, coverage, required builds, and integration checks.
+- Across local gates and CI, cover formatting, lint, types, unused-code checks, coverage, required builds, and
+  integration checks.
 - Keep coverage thresholds passing. Preserve specialized checks when migrating tooling.
 - Don't bypass Git hooks with `--no-verify` without explicit user permission.
 
@@ -85,7 +87,7 @@ Split a component by concern so the `.tsx` stays focused on rendering:
 | File                          | Holds                                                                    |
 | ----------------------------- | ------------------------------------------------------------------------ |
 | `{ComponentName}.tsx`         | The component **and** its `{ComponentName}Props` type                    |
-| `{ComponentName}.styles.ts`   | Griffel styles for Fluent components; omit when utility classes suffice |
+| `{ComponentName}.styles.ts`   | Griffel styles for Fluent components; omit when utility classes suffice  |
 | `useName.ts`                  | One purpose-named hook per file, beside its component when private       |
 | `{ComponentName}.utils.ts`    | Non-render helpers and logic                                             |
 | `{ComponentName}.test.tsx`    | Tests (`.tsx` when they render JSX, otherwise `{ComponentName}.test.ts`) |

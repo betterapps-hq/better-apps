@@ -1,8 +1,10 @@
 # Terminology: G
 
-Search the headings or contents below and read the relevant sections, including their exceptions and examples. All detailed article text is retained here.
+Search the headings or contents below and read the relevant sections, including their exceptions and examples. All
+detailed article text is retained here.
 
 ## Contents
+
 - [gallery](#gallery)
 - [game pad](#game-pad)
 - [garbage collection, garbage collector](#garbage-collection-garbage-collector)

@@ -17,49 +17,50 @@
 
 ```typescript
 // BAD
-import { rest } from 'msw'
-rest.get('/api/user', (req, res, ctx) => res(ctx.json({ name: 'John' })))
+import { rest } from "msw"
+rest.get("/api/user", (req, res, ctx) => res(ctx.json({ name: "John" })))
 
 // GOOD
-import { http, HttpResponse } from 'msw/http'
-http.get('/api/user', () => HttpResponse.json({ name: 'John' }))
+import { http, HttpResponse } from "msw/http"
+http.get("/api/user", () => HttpResponse.json({ name: "John" }))
 ```
 
 ## 2. Putting query params in URL predicates
 
 ```typescript
 // BAD: '?id=1' is stripped — this is just http.get('/post') and serves every /post request
-http.get('/post?id=1', resolver)
+http.get("/post?id=1", resolver)
 
 // GOOD: read query params inside resolver
-http.get('/post', ({ request }) => {
+http.get("/post", ({ request }) => {
   const url = new URL(request.url)
-  const id = url.searchParams.get('id')
+  const id = url.searchParams.get("id")
   return HttpResponse.json({ id })
 })
 ```
 
-The GOOD block above is the right default, but it still matches every `/post` request. To scope the handler so that requests without the param fall through to other handlers, use a function predicate:
+The GOOD block above is the right default, but it still matches every `/post` request. To scope the handler so that
+requests without the param fall through to other handlers, use a function predicate:
 
 ```typescript
 // ALSO GOOD: scope the handler to requests carrying the param,
 // so requests without it fall through to other handlers
 http.get(
-  ({ request }) => new URL(request.url).searchParams.get('id') === '1',
-  () => HttpResponse.json({ id: 1, title: 'First Post' }),
+  ({ request }) => new URL(request.url).searchParams.get("id") === "1",
+  () => HttpResponse.json({ id: 1, title: "First Post" })
 )
 ```
 
-See also upstream's `withSearchParams` higher-order resolver, which calls `passthrough()` when the predicate fails: https://mswjs.io/docs/best-practices/custom-request-predicate
+See also upstream's `withSearchParams` higher-order resolver, which calls `passthrough()` when the predicate fails:
+https://mswjs.io/docs/best-practices/custom-request-predicate
 
 ## 3. Importing setupServer from wrong path
 
 ```typescript
 // BAD
-import { setupServer } from 'msw'
-
+import { setupServer } from "msw"
 // GOOD
-import { setupServer } from 'msw/node'
+import { setupServer } from "msw/node"
 ```
 
 ## 4. Missing afterEach(resetHandlers)
@@ -79,43 +80,49 @@ afterAll(() => server.close())
 
 ```typescript
 // BAD: tests implementation, not behavior
-expect(fetch).toHaveBeenCalledWith('/api/login', expect.objectContaining({
-  method: 'POST',
-}))
+expect(fetch).toHaveBeenCalledWith(
+  "/api/login",
+  expect.objectContaining({
+    method: "POST"
+  })
+)
 
 // GOOD: tests what the user sees
 await waitFor(() => {
-  expect(screen.getByText('Welcome!')).toBeInTheDocument()
+  expect(screen.getByText("Welcome!")).toBeInTheDocument()
 })
 ```
 
 ```typescript
 // ALSO GOOD: validate the request inside the handler
-http.post('/login', async ({ request }) => {
+http.post("/login", async ({ request }) => {
   const data = await request.formData()
-  const email = data.get('email')
+  const email = data.get("email")
 
   if (!email) {
-    return new HttpResponse('Missing email', { status: 400 })
+    return new HttpResponse("Missing email", { status: 400 })
   }
 })
 ```
 
-Upstream's rationale: "Not only is this the right way to assert the request's validity, error handling also brings your request handlers closer to the production behavior."
+Upstream's rationale: "Not only is this the right way to assert the request's validity, error handling also brings your
+request handlers closer to the production behavior."
 
-**Exception:** some requests leave no observable trace in the application — typically one-way calls to third-party services such as analytics or monitoring. For those, use the life-cycle events API (`server.events.on('request:start', ...)`, see `references/server-api.md`) to assert on requests directly.
+**Exception:** some requests leave no observable trace in the application — typically one-way calls to third-party
+services such as analytics or monitoring. For those, use the life-cycle events API
+(`server.events.on('request:start', ...)`, see `references/server-api.md`) to assert on requests directly.
 
 ## 6. Not awaiting request.json()
 
 ```typescript
 // BAD: body is a ReadableStream, not parsed data
-http.post('/api/user', ({ request }) => {
+http.post("/api/user", ({ request }) => {
   const body = request.body
   return HttpResponse.json({ received: body })
 })
 
 // GOOD: await the async method
-http.post('/api/user', async ({ request }) => {
+http.post("/api/user", async ({ request }) => {
   const body = await request.json()
   return HttpResponse.json({ received: body })
 })
@@ -126,12 +133,12 @@ http.post('/api/user', async ({ request }) => {
 ```typescript
 // BAD: Set-Cookie silently dropped
 new Response(null, {
-  headers: { 'Set-Cookie': 'token=abc' },
+  headers: { "Set-Cookie": "token=abc" }
 })
 
 // GOOD: HttpResponse supports Set-Cookie
 new HttpResponse(null, {
-  headers: { 'Set-Cookie': 'token=abc' },
+  headers: { "Set-Cookie": "token=abc" }
 })
 ```
 
@@ -139,14 +146,17 @@ new HttpResponse(null, {
 
 ```typescript
 // BAD: overrides leak across concurrent tests
-it.concurrent('test A', async () => {
-  server.use(http.get('/api/user', () => HttpResponse.json({ role: 'admin' })))
+it.concurrent("test A", async () => {
+  server.use(http.get("/api/user", () => HttpResponse.json({ role: "admin" })))
 })
 
 // GOOD: boundary isolates overrides
-it.concurrent('test A', server.boundary(async () => {
-  server.use(http.get('/api/user', () => HttpResponse.json({ role: 'admin' })))
-}))
+it.concurrent(
+  "test A",
+  server.boundary(async () => {
+    server.use(http.get("/api/user", () => HttpResponse.json({ role: "admin" })))
+  })
+)
 ```
 
 ## 9. Not setting onUnhandledFrame: 'error'
@@ -156,21 +166,22 @@ it.concurrent('test A', server.boundary(async () => {
 server.listen()
 
 // GOOD: missing handlers fail the test
-server.listen({ onUnhandledFrame: 'error' })
+server.listen({ onUnhandledFrame: "error" })
 ```
 
 ## 10. Throwing an Error to simulate a network failure
 
 ```typescript
 // BAD: MSW handles this as an unhandled resolver exception, not a network error
-http.get('/api/data', () => {
-  throw new Error('Network failure')
+http.get("/api/data", () => {
+  throw new Error("Network failure")
 })
 
 // GOOD: simulates actual network error
-http.get('/api/data', () => {
+http.get("/api/data", () => {
   return HttpResponse.error()
 })
 ```
 
-Note: throwing a `Response`/`HttpResponse` is a separate, supported feature — it short-circuits the resolver and is used as the mocked response. Only non-`Response` throws are the anti-pattern.
+Note: throwing a `Response`/`HttpResponse` is a separate, supported feature — it short-circuits the resolver and is used
+as the mocked response. Only non-`Response` throws are the anti-pattern.
