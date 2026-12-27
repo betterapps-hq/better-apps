@@ -147,7 +147,7 @@ function BookingsPage() {
         </div>
       </div>
       {list.error ? (
-        <LoadError error={list.error} onRetry={list.refresh} />
+        <LoadError of={list} />
       ) : (
         <BookingsTable
           list={list}
@@ -201,9 +201,12 @@ function Filter({ title, all, items, value, onChange }: FilterProps) {
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         <DropdownMenuRadioGroup value={value} onValueChange={(next) => onChange(String(next))}>
-          <DropdownMenuRadioItem value="">{all}</DropdownMenuRadioItem>
+          {/* It closes on a pick, since it's over the list that a filter changes. */}
+          <DropdownMenuRadioItem value="" closeOnClick>
+            {all}
+          </DropdownMenuRadioItem>
           {items.map((item) => (
-            <DropdownMenuRadioItem key={item.value} value={item.value}>
+            <DropdownMenuRadioItem key={item.value} value={item.value} closeOnClick>
               {item.label}
             </DropdownMenuRadioItem>
           ))}

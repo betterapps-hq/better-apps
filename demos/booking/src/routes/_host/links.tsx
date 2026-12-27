@@ -4,6 +4,7 @@ import { createFileRoute, Link } from "@tanstack/react-router"
 import { PlusIcon } from "lucide-react"
 import { useState } from "react"
 import { DataTable, type Column } from "../../components/DataTable"
+import { LoadError } from "../../components/LoadError"
 import { PageHeader } from "../../components/PageHeader"
 import { StatusBadge } from "../../components/StatusBadge"
 import { shownAddress } from "../../lib/words"
@@ -32,18 +33,13 @@ const columns: Column[] = [
 function LinksPage() {
   const origin = Route.useLoaderData()
   const targets = useLinkTargets()
-  const { links, state, error, cursor, loadMore, client } = useStudioLinks()
+  const list = useStudioLinks()
+  const { links, state, cursor, loadMore, client } = list
   const [editing, setEditing] = useState<ShortLink | "new" | null>(null)
   const titleOf = ({ target }: ShortLink) =>
     target.type === "subject"
       ? (targets.find(({ subjectId }) => subjectId === target.subjectId)?.title ?? "Something that’s over")
       : target.url
-  const empty = {
-    idle: "Loading links",
-    loading: "Loading links",
-    ready: "No links yet. Make one for each place you share.",
-    error: error?.message ?? "The links didn’t load. Reload the page to try again."
-  }[state]
 
   return (
     <>
@@ -53,33 +49,37 @@ function LinksPage() {
           New link
         </Button>
       </PageHeader>
-      <DataTable
-        label="Links"
-        columns={columns}
-        empty={empty}
-        rows={links.map((link) => ({
-          id: link.id,
-          cells: [
-            <span key="link" className="mono link-address">
-              <span>
-                {link.shortUrl && shownAddress(new URL(link.shortUrl).origin)}
-                <wbr />
-                /s/{link.code}
-              </span>
-              {!link.enabled && <StatusBadge tone="neutral">Off</StatusBadge>}
-            </span>,
-            titleOf(link),
-            sharedOnOf(link.metadata),
-            <span key="clicks" className="number">
-              {link.clicks} <span className="phone-only">{link.clicks === 1 ? "click" : "clicks"}</span>
-            </span>,
-            <Link key="bookings" to="/bookings" search={{ via: link.code ?? undefined }} className="text-link">
-              See bookings<span className="visually-hidden"> from /s/{link.code}</span>
-            </Link>,
-            <LinkActions key="actions" link={link} client={client} onEdit={() => setEditing(link)} />
-          ]
-        }))}
-      />
+      {state === "error" ? (
+        <LoadError of={list} />
+      ) : (
+        <DataTable
+          label="Links"
+          columns={columns}
+          empty={state === "ready" ? "No links yet. Make one for each place you share." : "Loading links"}
+          rows={links.map((link) => ({
+            id: link.id,
+            cells: [
+              <span key="link" className="mono link-address">
+                <span>
+                  {link.shortUrl && shownAddress(new URL(link.shortUrl).origin)}
+                  <wbr />
+                  /s/{link.code}
+                </span>
+                {!link.enabled && <StatusBadge tone="neutral">Off</StatusBadge>}
+              </span>,
+              titleOf(link),
+              sharedOnOf(link.metadata),
+              <span key="clicks" className="number">
+                {link.clicks} <span className="phone-only">{link.clicks === 1 ? "click" : "clicks"}</span>
+              </span>,
+              <Link key="bookings" to="/bookings" search={{ via: link.code ?? undefined }} className="text-link">
+                See bookings<span className="visually-hidden"> from /s/{link.code}</span>
+              </Link>,
+              <LinkActions key="actions" link={link} client={client} onEdit={() => setEditing(link)} />
+            ]
+          }))}
+        />
+      )}
       {cursor && (
         <div>
           <Button variant="outline" onClick={() => void loadMore()}>

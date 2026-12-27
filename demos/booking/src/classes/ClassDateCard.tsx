@@ -34,11 +34,12 @@ interface ClassDateCardProps {
 
 /** One date of a class: who's coming, who's waiting, and what to change about it. */
 export function ClassDateCard({ dateId, waitingForClass, now }: ClassDateCardProps) {
-  const { event, viewer, state, error, refresh, update, cancel, isPending, writeError } = useEvent(dateId)
+  const date = useEvent(dateId)
+  const { event, viewer, state, update, cancel, isPending, writeError } = date
   const [isMoving, setMoving] = useState(false)
   useRefusal(isMoving ? null : writeError)
   if (!event) {
-    return state === "error" ? <LoadError error={error} onRetry={refresh} /> : <Skeleton style={{ height: 320 }} />
+    return state === "error" ? <LoadError of={date} /> : <Skeleton style={{ height: 320 }} />
   }
   const { seriesId, status, reason, startTime, endTime, timeZone, coming } = event
   const day = formatLongDate(startTime, timeZone)

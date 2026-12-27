@@ -1,11 +1,13 @@
-import type { WeeklyHours } from "@better-apps/scheduling"
+import { schedulingSubjectTypes, type WeeklyHours } from "@better-apps/scheduling"
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test"
 import { createTestEnv, type TestEnv } from "void/testing"
+import { fastBindings } from "../../test/fastBindings"
 
 const site = "http://booking.localhost"
 let local: TestEnv
 beforeAll(async () => {
-  local = await createTestEnv({ vars: { VITE_BOOKING_URL: site } })
+  // The local bucket only takes a body whose length it's told, which a request without a network doesn't say.
+  local = await createTestEnv({ vars: { VITE_BOOKING_URL: site, STORAGE: fastBindings().STORAGE } })
 })
 afterAll(() => local.dispose())
 
@@ -32,11 +34,11 @@ function openBrowser(answer: (request: Request) => Promise<Response>) {
 }
 
 describe("accounts", () => {
-  it("runs a studio from a new account, and keeps a guest’s booking when they make one", async () => {
+  it("runs a studio from a new account, and keeps a guest’s booking and files when they make one", async () => {
     await local.run(async () => {
       const { auth } = await import("./auth.server")
       const { app } = await import("./app.server")
-      const { scheduling } = app.api
+      const { attachments, scheduling } = app.api
 
       const host = openBrowser(auth.handler)
       await host.send("/api/auth/sign-up/email", { name: "Ada", email: "ada@example.com", password: "a long password" })
@@ -70,17 +72,55 @@ describe("accounts", () => {
         { request: new Request(site, { headers: guest.headers() }) }
       )
       expect(booking.status).toBe("confirmed")
+      const record = { subjectType: schedulingSubjectTypes.booking, subjectId: booking.id } as const
+      const body = new TextEncoder().encode("Moon River")
+      const asGuest = () => ({ request: new Request(site, { headers: guest.headers() }) })
+      const { file, upload } = await attachments.createUpload(
+        { name: "Song.txt", contentType: "text/plain", size: body.length, ...record },
+        asGuest()
+      )
+      await app.handler(
+        new Request(new URL(upload.url, site), { method: upload.method, headers: upload.headers, body })
+      )
+      await attachments.completeUpload({ fileId: file.id }, asGuest())
 
       await guest.send("/api/auth/sign-up/email", {
         name: "Robin",
         email: "robin@example.com",
         password: "another long one"
       })
-      const { bookings } = await scheduling.listBookings(
-        { mine: true },
-        { request: new Request(site, { headers: guest.headers() }) }
-      )
+      const { bookings } = await scheduling.listBookings({ mine: true }, asGuest())
       expect(bookings.map(({ booking: { id } }) => id)).toEqual([booking.id])
+      // It's still their file, so they can take it off again.
+      await attachments.detach({ ...record, fileId: file.id }, asGuest())
+      const { files } = await attachments.listFiles(
+        { subjectType: record.subjectType, subjectIds: [record.subjectId] },
+        asGuest()
+      )
+      expect(files[booking.id]).toEqual([])
+    })
+  })
+
+  it("starts someone who’s in more than one organization in the first they joined", async () => {
+    await local.run(async () => {
+      const { auth } = await import("./auth.server")
+      const { identity } = await import("./app.server")
+      const person = { email: "grace@example.com", password: "a long password" }
+      const first = openBrowser(auth.handler)
+      await first.send("/api/auth/sign-up/email", { name: "Grace", ...person })
+      // In reverse order of their names, so that isn't what decides.
+      const { id: firstId } = (await first.send("/api/auth/organization/create", {
+        name: "Zither",
+        slug: "zither"
+      })) as {
+        id: string
+      }
+      await first.send("/api/auth/organization/create", { name: "Accordion", slug: "accordion" })
+
+      const next = openBrowser(auth.handler)
+      await next.send("/api/auth/sign-in/email", person)
+      const actor = await identity.getActor(new Request(site, { headers: next.headers() }))
+      expect(actor?.orgId).toBe(firstId)
     })
   })
 })

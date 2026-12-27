@@ -11,14 +11,12 @@ import { shortLinks } from "@better-apps/short-links"
 import { defineFeature, type SubjectArgs, type SubjectRef } from "better-apps"
 import { z } from "zod"
 // With their extensions, because generating the schema loads this file in Node without a bundler.
+import { fileLimits } from "../files/fileLimits.ts"
 import { handoutsType } from "../files/handoutsType.ts"
 import { guestEmails, type SendGuestEmail } from "./guestEmails.ts"
 import { linkAddress } from "./linkAddress.ts"
-import { localDns } from "./localDns.ts"
+import { localDns, type ReadDomains } from "./localDns.ts"
 import { bookingScheduling, isManager, type FreeSlug } from "./schedulingRules.ts"
-
-/** The largest file, in bytes. */
-const maxSize = 10 * 1024 * 1024
 
 /** What every organization's own data on a link is: where it's shared. */
 const linkNotes = z.object({ sharedOn: z.string().trim().max(60) })
@@ -43,6 +41,8 @@ export interface FeatureOptions {
   zone: string | null
   /** Serves organizations' own domains. */
   hostnames: HostnameProvider | LocalHostnames
+  /** What the local DNS gets its records from. */
+  readDomains: ReadDomains
   storage: StorageAdapter
   /** Signs download addresses. */
   secret: string
@@ -53,7 +53,7 @@ export interface FeatureOptions {
 
 /** The app's features, and the hosts its short links open on. */
 export function createFeatures(options: FeatureOptions) {
-  const { url, zone, hostnames, storage, secret, records, freeSlug, sendEmail } = options
+  const { url, zone, hostnames, readDomains, storage, secret, records, freeSlug, sendEmail } = options
   const local = "dns" in hostnames ? hostnames : null
   const links = linkAddress(url)
 
@@ -93,7 +93,7 @@ export function createFeatures(options: FeatureOptions) {
         custom: { provider: hostnames },
         ...(local ? { dns: local.dns } : {})
       }),
-      ...(local ? [localDns(local)] : []),
+      ...(local ? [localDns(local, readDomains)] : []),
       shortLinks({
         subjects: {
           [schedulingSubjectTypes.eventType]: page,
@@ -110,8 +110,7 @@ export function createFeatures(options: FeatureOptions) {
       attachments({
         storage,
         secret,
-        maxSize,
-        contentTypes: ["application/pdf", "image/*", "audio/*", "text/plain"],
+        ...fileLimits,
         subjects: {
           [handoutsType]: { canUpload: records.canManage, canModerate: records.canManage },
           [schedulingSubjectTypes.booking]: {

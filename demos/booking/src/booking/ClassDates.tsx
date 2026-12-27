@@ -4,9 +4,9 @@ import { LoadError } from "../components/LoadError"
 import { PageSkeleton } from "../components/PageSkeleton"
 import { formatDay, formatTimes } from "../lib/dates"
 import type { CalendarEvent, useEvents } from "../lib/scheduling"
+import { describeSeatsLeft } from "../lib/seats"
 import { useNow } from "../lib/useNow"
 import { whyNotBook } from "../lib/whyNotBook"
-import { count } from "../lib/words"
 import type { BookableClass } from "../site/site.functions"
 import { GuestTimeZone } from "../timeZones/GuestTimeZone"
 import { useGuestTimeZone } from "../timeZones/useGuestTimeZone"
@@ -16,16 +16,17 @@ import { DateChoice } from "./DateChoice"
 export const everyDate = "all"
 
 interface ClassDatesProps {
-  series: Pick<BookableClass, "bookedAsWhole" | "seatsLeft" | "waitlist">
+  series: Pick<BookableClass, "bookedAsWhole" | "capacity" | "seatsLeft" | "waitlist">
   dates: ReturnType<typeof useEvents>
   /** The id of the picked date, or `everyDate`. */
   picked: string | null
   onPick: (picked: string) => void
 }
 
-function aboutDate({ seatsLeft, viewer }: CalendarEvent): string {
+function aboutDate(event: CalendarEvent): string {
+  const { viewer } = event
   if (viewer.canBook) {
-    return `${count(seatsLeft, "seat")} left`
+    return describeSeatsLeft(event)
   }
   if (viewer.canJoinWaitlist) {
     return "Full, with a waitlist"
@@ -35,8 +36,8 @@ function aboutDate({ seatsLeft, viewer }: CalendarEvent): string {
 
 /** A class's dates: to pick one or all of them, or only to see when people sign up for the whole class. */
 export function ClassDates({ series, dates, picked, onPick }: ClassDatesProps) {
-  const { bookedAsWhole, seatsLeft, waitlist } = series
-  const { events, state, error, hasMore, loadMore, refresh } = dates
+  const { bookedAsWhole, capacity, seatsLeft, waitlist } = series
+  const { events, state, hasMore, loadMore } = dates
   const { timeZone } = useGuestTimeZone()
   const now = useNow()
   const describe = ({ startTime, endTime }: CalendarEvent) => (
@@ -87,12 +88,12 @@ export function ClassDates({ series, dates, picked, onPick }: ClassDatesProps) {
       <CardHeader>
         <h2>{bookedAsWhole ? "Every date" : "Pick a date"}</h2>
         {bookedAsWhole && seatsLeft !== null && (
-          <CardAction className="muted">{seatsLeft ? `${count(seatsLeft, "seat")} left` : "Full"}</CardAction>
+          <CardAction className="muted">{seatsLeft ? describeSeatsLeft({ capacity, seatsLeft }) : "Full"}</CardAction>
         )}
       </CardHeader>
       <CardContent className="stack gap-3">
         <GuestTimeZone />
-        {state === "error" && <LoadError error={error} onRetry={refresh} />}
+        <LoadError of={dates} />
         {state === "loading" ? <PageSkeleton /> : list}
         {hasMore && (
           <div>

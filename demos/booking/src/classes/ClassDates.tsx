@@ -53,7 +53,7 @@ interface DatesTableProps {
 
 function DatesTable({ series, dates, now, openId, empty }: DatesTableProps) {
   if (dates.state === "error") {
-    return <LoadError error={dates.error} onRetry={dates.refresh} />
+    return <LoadError of={dates} />
   }
   return (
     <div className="stack gap-3">

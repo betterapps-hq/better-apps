@@ -59,20 +59,25 @@ export function HostsCard({ value: { way, userIds }, onChange, isDisabled }: Hos
           ))}
         </RadioGroup>
         <ul className="stack gap-1" aria-label="People">
-          {people.map((person) => (
-            <li key={person.id}>
-              <label className="host-choice">
-                <Checkbox
-                  aria-label={person.name}
-                  checked={userIds.includes(person.id)}
-                  disabled={isDisabled}
-                  onCheckedChange={(isPicked) => pick(person.id, isPicked)}
-                />
-                <PersonAvatar name={person.name} size={28} />
-                <span className="grow">{person.name}</span>
-              </label>
-            </li>
-          ))}
+          {people.map((person) => {
+            const isPicked = userIds.includes(person.id)
+            // Someone has to host it, so the last one stays until another is picked.
+            const isLast = isPicked && userIds.length === 1
+            return (
+              <li key={person.id}>
+                <label className="host-choice">
+                  <Checkbox
+                    aria-label={person.name}
+                    checked={isPicked}
+                    disabled={isDisabled || isLast}
+                    onCheckedChange={(next) => pick(person.id, next)}
+                  />
+                  <PersonAvatar name={person.name} size={28} />
+                  <span className="grow">{person.name}</span>
+                </label>
+              </li>
+            )
+          })}
         </ul>
       </CardContent>
     </Card>

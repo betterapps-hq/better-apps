@@ -1,5 +1,5 @@
 import { drizzleAdapter } from "@better-apps/database-drizzle"
-import { localHostnames } from "@better-apps/domains"
+import { localHostnames, type Domain } from "@better-apps/domains"
 import { cloudflareHostnames } from "@better-apps/hostnames-cloudflare"
 import { betterAuthIdentity } from "@better-apps/identity-better-auth"
 import { r2Storage } from "@better-apps/storage-r2"
@@ -34,6 +34,7 @@ const { features, linkHosts } = createFeatures({
   zone: env.BOOKING_SUBDOMAIN_ZONE ?? (localDomains ? appUrl.hostname : null),
   hostnames:
     localDomains ?? cloudflareHostnames({ apiToken: apiToken!, zoneId: zoneId!, zone: zone!, target: target! }),
+  readDomains,
   storage: r2Storage({ bucket: storage }),
   secret: env.ATTACHMENTS_SECRET ?? localSecret("attachments"),
   records,
@@ -54,6 +55,11 @@ export { linkHosts }
 
 export const { api, handlers } = createStartBindings(app, { waitUntil: () => waitUntil })
 
+/** An organization's domains, each with the records it needs. */
+async function readDomains(orgId: string): Promise<Domain[]> {
+  return (await app.api.domains.list({ orgId })).domains
+}
+
 /**
  * The local DNS and provider forget everything on restart, so an organization's domains get their records back, and the
  * ready ones are served again. Otherwise their next check would find them new, and take them offline until the one after.
@@ -63,7 +69,7 @@ export async function restoreLocalDomains(orgIds: readonly string[]): Promise<vo
     return
   }
   for (const orgId of orgIds) {
-    const { domains } = await app.api.domains.list({ orgId })
+    const domains = await readDomains(orgId)
     for (const domain of domains.filter(({ kind }) => kind === "custom")) {
       publishRecords(localDomains, domain)
       if (domain.status === "active") {
