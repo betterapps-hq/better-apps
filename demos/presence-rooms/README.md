@@ -23,3 +23,14 @@ pnpm --filter @better-apps/presence-rooms dev
 ```
 
 [Better Pages' README](../collab-editor/README.md#with-rooms-in-an-app-of-their-own) says how to connect it.
+
+## Tests
+
+`pnpm --filter @better-apps/presence-rooms test` builds the app, then tests it.
+
+- [`tests/app.test.ts`](tests/app.test.ts) runs the build in Cloudflare's own runtime, and connects to it with the code
+  that Better Pages uses: its text editor's connection and its presence.
+- [`tests/routes.test.ts`](tests/routes.test.ts) calls the routes in Node, where coverage can see them, with that app's
+  rooms.
+
+`test:coverage` also fails under 90% of the app's statements, branches, functions or lines. CI runs it.

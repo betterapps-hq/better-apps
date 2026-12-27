@@ -16,6 +16,6 @@ export const POST = defineHandler(async (context) => {
   if (!isQuestion(question)) {
     return new Response(null, { status: 404 })
   }
-  const answer = await questions[question](pageRoom.get(context.req.param("pageId") ?? ""), await context.req.json())
+  const answer = await questions[question](pageRoom.get(context.req.param("pageId")!), await context.req.json())
   return Response.json(answer ?? null)
 })

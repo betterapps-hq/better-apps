@@ -23,6 +23,9 @@ export const isDemo = import.meta.env.DEV || env.PAGES_DEMO
 const minute = 60_000
 const day = 24 * 60 * minute
 
+/** The sample guest has no account, but their row needs an address, and starting over finds them by it. */
+const guestEmail = "dorothy@guests.invalid"
+
 let ready: Promise<void> | undefined
 
 /** Adds the sample space to an empty database, once. Requests wait for it, so nobody sees half of it. */
@@ -93,12 +96,7 @@ async function clearSamples(): Promise<void> {
   await db.batch([
     db.delete(shortLink).where(inArray(shortLink.orgId, orgIds)),
     db.delete(organization).where(inArray(organization.id, orgIds)),
-    db.delete(user).where(
-      inArray(
-        user.email,
-        demoPeople.map(({ email }) => email)
-      )
-    )
+    db.delete(user).where(inArray(user.email, [...demoPeople.map(({ email }) => email), guestEmail]))
   ])
 }
 
@@ -115,7 +113,7 @@ async function addSamples(): Promise<void> {
   await db.insert(user).values({
     id: dorothy,
     name: "Dorothy Vaughan",
-    email: `${dorothy}@guests.invalid`,
+    email: guestEmail,
     isAnonymous: true,
     createdAt: new Date(),
     updatedAt: new Date()

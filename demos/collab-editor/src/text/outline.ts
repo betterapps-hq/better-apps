@@ -18,6 +18,9 @@ function wordsOf(part: Part | undefined): string {
       .map(({ insert }) => (typeof insert === "string" ? insert : ""))
       .join("")
   }
+  if (part instanceof XmlElement && part.nodeName === "hardBreak") {
+    return " "
+  }
   return part instanceof XmlElement
     ? part
         .toArray()

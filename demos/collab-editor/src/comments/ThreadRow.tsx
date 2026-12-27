@@ -15,10 +15,11 @@ export function ThreadRow({ thread, onOpen }: ThreadRowProps) {
   const { comments, users } = useThread<CommentTypes>(thread.id)
   const authorOf = useAuthorOf(users)
   const [first] = comments
-  const replies = thread.commentCount - 1
   if (!first) {
     return <div className="thread-row quiet">Loading…</div>
   }
+  // Deleted comments don't count, and the first one stays in its place after it's deleted.
+  const replies = thread.commentCount - (first.deletedAt ? 0 : 1)
   return (
     <article className="thread-row">
       <AuthorLine author={authorOf(first)} at={first.createdAt} />
