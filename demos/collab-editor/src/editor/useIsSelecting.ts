@@ -1,7 +1,7 @@
 import type { Editor } from "@tiptap/react"
 import { useEffect, useState } from "react"
 
-/** Whether words are being selected with the mouse, when a toolbar would be in the way. */
+/** Whether words are being selected with the mouse. */
 export function useIsSelecting(editor: Editor): boolean {
   const [isSelecting, setIsSelecting] = useState(false)
   useEffect(() => {

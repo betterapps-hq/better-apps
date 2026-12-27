@@ -9,8 +9,13 @@ interface LinkFormProps {
   onDone(): void
 }
 
-/** Accepts an address without its beginning, as people type them. */
-const wholeAddress = (typed: string) => (/^(?:https?:|mailto:|tel:|\/|#)/i.test(typed) ? typed : `https://${typed}`)
+/** Accepts an address without its beginning, as people type them: a site's, or someone's email. */
+function wholeAddress(typed: string): string {
+  if (/^(?:https?:|mailto:|tel:|\/|#)/i.test(typed)) {
+    return typed
+  }
+  return /^[^\s/@]+@[^\s/@]+$/.test(typed) ? `mailto:${typed}` : `https://${typed}`
+}
 
 /** Asks where the selected words should link to. */
 export function LinkForm({ editor, address, onDone }: LinkFormProps) {

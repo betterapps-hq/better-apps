@@ -15,5 +15,10 @@ export function matchIn({ title, words }: Pick<PageSummary, "title" | "words">, 
     return title.toLowerCase().includes(wanted) ? (lines[0] ?? "") : null
   }
   const start = line.toLowerCase().indexOf(wanted)
-  return start <= before ? line : `…${line.slice(line.indexOf(" ", start - before) + 1)}`
+  if (start <= before) {
+    return line
+  }
+  // From the first whole word, unless it's all one long word up to what was found.
+  const space = line.slice(start - before, start).indexOf(" ")
+  return `…${line.slice(start - before + space + 1)}`
 }

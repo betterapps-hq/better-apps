@@ -1,0 +1,361 @@
+// Writing a comment: people to mention, files that go with it, and emojis.
+import { mentionToken } from "@better-apps/mentions"
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
+import { describe, expect, it, vi } from "vite-plus/test"
+import { clientOf, commentOn, replyIn } from "../../test/client"
+import { editorOf, pressKey, type } from "../../test/editing"
+import { addPage, joinAsGuest, setUpOpenDay } from "../../test/openDay"
+import { click, findItem, openPage, press, wordsIn } from "../../test/page"
+import { finishWork } from "../../test/site"
+import { getSpace, removePerson } from "../spaces/spaces.functions"
+
+const day = setUpOpenDay()
+
+const pageId = "open-day-order"
+
+/** Opens Grace's thread on "sandwiches" as Ada, and gives back where a reply is written. */
+async function openReply() {
+  await addPage({ id: pageId, title: "Running order" })
+  const { thread } = await commentOn(day.grace, pageId, "sandwiches", "Cheese or ham?")
+  await openPage(`/pages/${pageId}?thread=${thread.id}`, day.ada)
+  const field = await screen.findByRole("textbox", { name: "Reply" })
+  act(() => void editorOf(field).commands.focus("end"))
+  const form = field.closest("form") as HTMLFormElement
+  return { thread, field, form }
+}
+
+/** What the last comment in a thread has as its text. */
+async function lastBody(threadId: string) {
+  const { comments } = await clientOf(day.grace).comments.listComments({ threadId })
+  return comments.at(-1)?.body
+}
+
+const messages = () => [...document.querySelectorAll(".messages > li")]
+
+const people = () => screen.queryByRole("list", { name: "People to mention" })
+
+/** The people to choose from, with "*" before the one Enter picks. */
+const choices = () =>
+  within(people() ?? document.createElement("ul"))
+    .queryAllByRole("button")
+    .map((choice) => `${choice.getAttribute("aria-current") ? "*" : ""}${wordsIn(choice)}`)
+
+describe("mentioning someone", () => {
+  it("lists people after @, narrowed by what's typed, and Enter picks one", async () => {
+    const { thread, field } = await openReply()
+
+    await type(field, "Ask @")
+    await waitFor(() =>
+      expect(choices()).toEqual(["*Alan Turing", "Dorothy Vaughan", "Grace Hopper", "Katherine Johnson"])
+    )
+    await type(field, "gr")
+    await waitFor(() => expect(choices()).toEqual(["*Grace Hopper"]))
+    expect(screen.getByText("Grace Hopper, 1 of 1. Enter picks.")).toBeDefined()
+    pressKey(field, "Enter")
+    expect(field.textContent).toBe("Ask @Grace ")
+    expect(people()).toBeNull()
+    await type(field, "about it.")
+    pressKey(field, "Enter", { ctrlKey: true })
+
+    await waitFor(() =>
+      expect(
+        messages()
+          .map((message) => wordsIn(message))
+          .at(-1)
+      ).toContain("Ask @Grace about it.")
+    )
+    expect(await lastBody(thread.id)).toBe(`Ask ${mentionToken(day.grace.id)} about it.`)
+    await finishWork()
+    const answer = await day.grace.ask(() => getSpace())
+    expect(answer).toMatchObject({ space: { mentions: [{ pageId, text: "Ask @Grace about it.", isNew: true }] } })
+  })
+
+  it("moves through people with the arrow keys, around the ends, and Tab picks one", async () => {
+    const { field } = await openReply()
+    await type(field, "@")
+    await waitFor(() => expect(choices()).toHaveLength(4))
+
+    pressKey(field, "ArrowDown")
+    expect(choices()[1]).toBe("*Dorothy Vaughan")
+    pressKey(field, "ArrowUp")
+    pressKey(field, "ArrowUp")
+    expect(choices()[3]).toBe("*Katherine Johnson")
+    pressKey(field, "ArrowDown")
+    expect(choices()[0]).toBe("*Alan Turing")
+    pressKey(field, "Tab")
+
+    expect(field.textContent).toBe("@Alan ")
+  })
+
+  it("picks someone with the mouse", async () => {
+    const { field } = await openReply()
+    await type(field, "@")
+    await waitFor(() => expect(choices()).toHaveLength(4))
+    const katherine = within(people() as HTMLElement).getByRole("button", { name: "Katherine Johnson" })
+
+    fireEvent.mouseEnter(katherine)
+    expect(choices()[3]).toBe("*Katherine Johnson")
+    fireEvent.mouseDown(katherine)
+
+    expect(field.textContent).toBe("@Katherine ")
+  })
+
+  it("closes the list with Escape, and it stays closed for that @", async () => {
+    const { field } = await openReply()
+    await type(field, "@")
+    await waitFor(() => expect(choices()).toHaveLength(4))
+
+    pressKey(field, "Escape")
+    await type(field, "gr")
+    expect(people()).toBeNull()
+    expect(field.textContent).toBe("@gr")
+
+    await type(field, " @gr")
+    await waitFor(() => expect(choices()).toEqual(["*Grace Hopper"]))
+  })
+
+  it("leaves Enter to whoever is still composing a letter", async () => {
+    const { field } = await openReply()
+    await type(field, "@gr")
+    await waitFor(() => expect(choices()).toEqual(["*Grace Hopper"]))
+
+    fireEvent.compositionStart(field)
+    pressKey(field, "Enter", { isComposing: true })
+
+    expect(choices()).toEqual(["*Grace Hopper"])
+    expect(field.textContent).not.toContain("@Grace")
+  })
+
+  it("isn't started by an email address", async () => {
+    const { field } = await openReply()
+
+    await type(field, "Write to grace@")
+    await type(field, "a")
+
+    expect(people()).toBeNull()
+  })
+
+  it("starts with its button too, apart from the word before it", async () => {
+    const { field, form } = await openReply()
+    await press("Mention someone", within(form))
+    expect(field.textContent).toBe("@")
+    await waitFor(() => expect(choices()).toHaveLength(4))
+    pressKey(field, "Enter")
+    await type(field, "and")
+
+    await press("Mention someone", within(form))
+
+    expect(field.textContent).toBe("@Alan and @")
+  })
+
+  it("shows at most five people", async () => {
+    await joinAsGuest(day.links.viewer, "Mary Jackson")
+    await joinAsGuest(day.links.viewer, "Annie Easley")
+    const { field } = await openReply()
+
+    await type(field, "@")
+
+    await waitFor(() => expect(choices()).toHaveLength(5))
+  })
+
+  it("keeps who's mentioned readable once they've left", async () => {
+    const { thread, field } = await openReply()
+    await type(field, "@alan")
+    await waitFor(() => expect(choices()).toEqual(["*Alan Turing"]))
+    pressKey(field, "Enter")
+    pressKey(field, "Enter", { ctrlKey: true })
+    await waitFor(() => expect(messages()).toHaveLength(2))
+    await day.ada.ask(() => removePerson({ data: { userId: day.alan.id } }))
+
+    await openPage(`/pages/${pageId}?thread=${thread.id}`, day.grace)
+
+    await waitFor(() => expect(wordsIn(messages()[1] as Element)).toMatch(/@Alan$/))
+  })
+})
+
+describe("what people type", () => {
+  it("stays as they typed it, on as many lines", async () => {
+    const { thread, field } = await openReply()
+
+    await type(field, "Mail info@[museum]")
+    pressKey(field, "Enter")
+    await type(field, "or call.")
+    pressKey(field, "Enter", { shiftKey: true })
+    await type(field, "Thanks!")
+    pressKey(field, "Enter", { ctrlKey: true })
+
+    await waitFor(() => expect(messages()).toHaveLength(2))
+    expect(await lastBody(thread.id)).toBe("Mail info\\@[museum]\nor call.\nThanks!")
+    expect(messages()[1]?.querySelector(".comment-text")?.textContent).toBe("Mail info@[museum]\nor call.\nThanks!")
+  })
+})
+
+describe("files with a comment", () => {
+  const plan = () => new File(["x".repeat(2048)], "plan.pdf", { type: "application/pdf" })
+  const photo = () => new File(["a photo"], "photo.png", { type: "image/png" })
+  const chosen = () => screen.queryByRole("list", { name: "Files to send" })
+
+  it("go along with it, and open for everyone in the space", async () => {
+    const { field, form } = await openReply()
+    const picker = form.querySelector("input[type=file]") as HTMLInputElement
+    await waitFor(() => expect(picker.accept).toBe("application/pdf,image/*,text/plain"))
+    const picked = vi.spyOn(picker, "click")
+    await press("Add files", within(form))
+    expect(picked).toHaveBeenCalledTimes(1)
+    fireEvent.change(picker, { target: { files: [plan(), photo()] } })
+
+    await waitFor(() => expect(chosen()?.textContent).toBe("plan.pdf2 KBphoto.png1 KB"))
+    await type(field, "Here it is.")
+    pressKey(field, "Enter", { ctrlKey: true })
+
+    const files = await screen.findByRole("list", { name: "Files" })
+    await waitFor(() => expect(within(files).getAllByRole("link")).toHaveLength(2))
+    expect(chosen()).toBeNull()
+    const [first, second] = within(files).getAllByRole("link")
+    expect(first?.textContent).toBe("plan.pdf2 KB")
+    expect(second?.querySelector("img")?.getAttribute("src")).toBe(second?.getAttribute("href"))
+    const answer = await day.grace.fetch(second?.getAttribute("href") ?? "")
+    expect(await answer.text()).toBe("a photo")
+  })
+
+  it("can be dropped on it or pasted, but text that's pasted stays text", async () => {
+    const { field, form } = await openReply()
+
+    expect(fireEvent.dragOver(form)).toBe(false)
+    fireEvent.drop(form, { dataTransfer: { files: [plan()] } })
+    await waitFor(() => expect(chosen()?.textContent).toBe("plan.pdf2 KB"))
+    fireEvent.paste(field, { clipboardData: { files: [photo()], types: ["Files"], getData: () => "" } })
+    await waitFor(() => expect(chosen()?.textContent).toBe("plan.pdf2 KBphoto.png1 KB"))
+    fireEvent.paste(field, {
+      clipboardData: {
+        files: [photo()],
+        types: ["text/plain", "Files"],
+        getData: (kind: string) => (kind === "text/plain" ? "Words" : "")
+      }
+    })
+
+    await waitFor(() => expect(field.textContent).toBe("Words"))
+    expect(within(chosen() as HTMLElement).getAllByRole("listitem")).toHaveLength(2)
+  })
+
+  it("can be taken off again", async () => {
+    const { thread, field, form } = await openReply()
+    fireEvent.drop(form, { dataTransfer: { files: [plan(), photo()] } })
+    await waitFor(() => expect(chosen()?.textContent).toBe("plan.pdf2 KBphoto.png1 KB"))
+
+    await press("Remove plan.pdf")
+    await type(field, "Only a photo.")
+    pressKey(field, "Enter", { ctrlKey: true })
+
+    const files = await screen.findByRole("list", { name: "Files" })
+    expect(
+      within(files)
+        .getAllByRole("link")
+        .map((link) => link.textContent)
+    ).toEqual(["photo.png1 KB"])
+    expect(await lastBody(thread.id)).toBe("Only a photo.")
+  })
+
+  it("say why they can't go along", async () => {
+    const { form } = await openReply()
+    const film = new File(["film"], "film.mp4", { type: "video/mp4" })
+    const poster = new File([new Uint8Array(10 * 1024 * 1024 + 1)], "poster.png", { type: "image/png" })
+
+    fireEvent.drop(form, { dataTransfer: { files: [film, poster] } })
+
+    await waitFor(() =>
+      expect(screen.queryAllByRole("alert").map((reason) => reason.textContent)).toEqual([
+        "Files of type video/mp4 aren't allowed here.",
+        "It’s too large. Files can be up to 10 MB."
+      ])
+    )
+  })
+
+  it("hold the comment back until they're there", async () => {
+    const { field, form } = await openReply()
+    const { fetch } = day.ada
+    let arrive = () => undefined as void
+    const wait = new Promise<void>((resolve) => {
+      arrive = resolve
+    })
+    vi.spyOn(day.ada, "fetch").mockImplementation(async (address, init) => {
+      if (init?.method === "PUT") {
+        await wait
+      }
+      return fetch(address, init)
+    })
+    fireEvent.drop(form, { dataTransfer: { files: [plan()] } })
+    await waitFor(() => expect(chosen()?.textContent).toBe("plan.pdfUploading, 0%"))
+
+    await type(field, "Here it is.")
+    pressKey(field, "Enter", { ctrlKey: true })
+    expect(field.textContent).toBe("Here it is.")
+    expect(within(form).getByRole("button", { name: "Reply" }).getAttribute("aria-disabled")).toBe("true")
+    arrive()
+    await waitFor(() => expect(chosen()?.textContent).toBe("plan.pdf2 KB"))
+    pressKey(field, "Enter", { ctrlKey: true })
+
+    await waitFor(() => expect(messages()).toHaveLength(2))
+  })
+
+  it("leave the comment there when they couldn't be added, which an alert says", async () => {
+    const { field, form } = await openReply()
+    fireEvent.drop(form, { dataTransfer: { files: [plan()] } })
+    await waitFor(() => expect(chosen()?.textContent).toBe("plan.pdf2 KB"))
+    const { fetch } = day.ada
+    vi.spyOn(day.ada, "fetch").mockImplementation(async (address, init) => {
+      if (String(address).includes("/attachments")) {
+        throw new TypeError("Failed to fetch")
+      }
+      return fetch(address, init)
+    })
+
+    await type(field, "Here it is.")
+    pressKey(field, "Enter", { ctrlKey: true })
+
+    expect(await screen.findByText("The files weren’t added to your comment")).toBeDefined()
+    expect(messages()).toHaveLength(2)
+  })
+
+  it("aren't added to a comment that's being changed", async () => {
+    const { thread } = await openReply()
+    await replyIn(day.ada, thread.id, "Ham.")
+    await openPage(`/pages/${pageId}?thread=${thread.id}`, day.ada)
+    await waitFor(() => expect(messages()).toHaveLength(2))
+    click(await within(messages()[1] as HTMLElement).findByRole("button", { name: "More" }))
+    click(await findItem("Edit"))
+    const form = (await screen.findByRole("textbox", { name: "Edit comment" })).closest("form") as HTMLFormElement
+
+    expect(within(form).queryByRole("button", { name: "Add files" })).toBeNull()
+    fireEvent.drop(form, { dataTransfer: { files: [plan()] } })
+
+    expect(chosen()).toBeNull()
+  })
+})
+
+describe("the emojis", () => {
+  it("are gone through with the arrow keys, and go where the caret is", async () => {
+    const { field, form } = await openReply()
+    await type(field, "Yes ")
+    await press("Add an emoji", within(form))
+    const picker = await screen.findByRole("dialog", { name: "Emojis" })
+    const emojis = within(picker).getAllByRole("button")
+    const at = () => document.activeElement?.getAttribute("aria-label")
+    act(() => emojis[0]?.focus())
+
+    pressKey(emojis[0] as Element, "ArrowRight")
+    expect(at()).toBe("Clapping")
+    pressKey(document.activeElement as Element, "ArrowDown")
+    expect(at()).toBe("Looking")
+    pressKey(document.activeElement as Element, "ArrowLeft")
+    expect(at()).toBe("Grimace")
+    pressKey(document.activeElement as Element, "ArrowUp")
+    expect(at()).toBe("Thumbs up")
+    pressKey(document.activeElement as Element, "ArrowUp")
+    expect(at()).toBe("Thumbs up")
+    click(within(picker).getByRole("button", { name: "Celebrate" }))
+
+    expect(field.textContent).toBe("Yes 🎉")
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Emojis" })).toBeNull())
+  })
+})

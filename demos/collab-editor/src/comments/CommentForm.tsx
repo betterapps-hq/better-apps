@@ -133,7 +133,7 @@ export function CommentForm(props: CommentFormProps) {
         onCancel={onCancel}
         onFiles={(pasted) => isNew && add(pasted)}
       />
-      <DraftFiles uploads={files.uploads} onRemove={files.remove} />
+      <DraftFiles uploads={files.uploads} maxSize={settings?.maxSize} onRemove={files.remove} />
       {error && <FieldError role="alert">{error}</FieldError>}
       <div className="comment-form-foot">
         <Button type="button" variant="ghost" size="icon-sm" aria-label="Mention someone" onClick={mention}>

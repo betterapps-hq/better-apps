@@ -13,7 +13,9 @@
     "db",
     "crons",
     "env.ts",
+    "test",
     "vite.config.ts",
+    "vitest.config.ts",
     "void.config.ts",
     "better-apps.config.ts",
     ".void/*.d.ts"

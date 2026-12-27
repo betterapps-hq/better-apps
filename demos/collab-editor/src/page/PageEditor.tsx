@@ -10,6 +10,7 @@ import { coveredAtTop } from "../editor/coveredAtTop"
 import { extensionsFor } from "../editor/extensions"
 import { FormatTools } from "../editor/FormatTools"
 import { OwnMark } from "../editor/OwnMark"
+import { useIsSelecting } from "../editor/useIsSelecting"
 import { useShareCaret } from "../editor/useShareCaret"
 import { LiveMarks } from "../people/LiveMarks"
 import type { Someone } from "../people/person"
@@ -109,6 +110,8 @@ interface AroundProps extends Pick<PageEditorProps, "canWrite" | "canComment" | 
 function Around({ editor, canWrite, canComment, others, comments, onCaret, isInUse }: AroundProps) {
   useShareCaret(editor, onCaret)
   useMarkedWords(editor, comments)
+  // Read here and not in the tools, which only come once the page is in use: after the press that starts a selection.
+  const isSelecting = useIsSelecting(editor)
   const comment = () => {
     const words = wordsIn(editor.state)
     if (words) {
@@ -122,7 +125,7 @@ function Around({ editor, canWrite, canComment, others, comments, onCaret, isInU
       {isInUse && (
         <>
           {canWrite && <OwnMark editor={editor} />}
-          {canComment && <FormatTools editor={editor} onComment={comment} />}
+          {canComment && <FormatTools editor={editor} isSelecting={isSelecting} onComment={comment} />}
         </>
       )}
     </>
