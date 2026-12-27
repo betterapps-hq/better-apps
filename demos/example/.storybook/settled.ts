@@ -24,7 +24,10 @@ const isMoving = () =>
 
 const isChanging = () => waiting > 0 || isUnderway() || isMoving()
 
-/** Waits until a page has everything it asked for and shows it, also what it only asks for once it has the rest. */
+/**
+ * Waits until a page has everything it asked for and shows it, also what it only asks for once it has the rest. A story
+ * that holds a request back has to end it first.
+ */
 export async function settled(): Promise<void> {
   for (let quietFrames = 0; quietFrames < 3; quietFrames = isChanging() ? 0 : quietFrames + 1) {
     await nextFrame()
