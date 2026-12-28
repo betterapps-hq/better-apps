@@ -1,0 +1,211 @@
+// Saves an event once, with a delivery for each destination that chose it, and starts the first tries.
+import type { DatabaseAdapter, EventContext, OrgEvent, Where } from "better-apps"
+import { tryDelivery } from "./attempt.js"
+import type { Config } from "./config.js"
+import type { Tools } from "./context.js"
+import { toDestinations } from "./destinations.js"
+import type { WebhooksEvents } from "./events.js"
+import type { FirstTries } from "./firstTries.js"
+import { groupBy } from "./groupBy.js"
+import { toJson } from "./json.js"
+import type { OutgoingEvent } from "./options.js"
+import { isDown, spacingMs, wake } from "./schedule.js"
+import {
+  deliveryModel,
+  destinationModel,
+  eventModel,
+  subscriptionModel,
+  type DeliveryRow,
+  type DestinationRow,
+  type EventRow
+} from "./schema.js"
+import { readSecrets } from "./secrets.js"
+import { after } from "./times.js"
+import { is, isIn } from "./where.js"
+
+/** Destinations that get events, or keep them until they're turned on again. */
+export const isListening = isIn("status", ["enabled", "paused"])
+
+/** Destinations that chose one of these types, or all of them. */
+export const choseOneOf = (types: readonly string[]): Where => ({
+  from: subscriptionModel,
+  field: "destinationId",
+  // Every organization can have chosen the same type, so the organization's destinations are found first.
+  isMany: true,
+  matches: [isIn("eventType", [...types, "*"])]
+})
+
+/** The destinations that hear from an organization: its own, and those for all of them. */
+const ofOrganization = (orgId: string | null): Where[][] => [
+  [is("orgId", orgId), is("allOrgs", false)],
+  [is("orgId", null), is("allOrgs", true)]
+]
+
+/** The destinations that the app's own rule lets have an event. */
+async function findReceivers(
+  { canReceive }: Config,
+  db: DatabaseAdapter,
+  event: OutgoingEvent
+): Promise<DestinationRow[]> {
+  const rows = await db.findMany<DestinationRow>({
+    model: destinationModel,
+    where: [isListening, choseOneOf([event.type])],
+    matchAny: ofOrganization(event.orgId)
+  })
+  if (!canReceive) {
+    return rows
+  }
+  const destinations = await toDestinations(db, rows)
+  const answers = await Promise.all(destinations.map(async (destination) => canReceive({ destination, event })))
+  return rows.filter((_, index) => answers[index] === true)
+}
+
+const isSaved = async (db: DatabaseAdapter, id: string): Promise<boolean> =>
+  (await db.findOne({ model: eventModel, where: [is("id", id)], select: ["id"] })) !== null
+
+/**
+ * Core handed over an event that's saved already, since something went wrong after that. It isn't sent again. It counts
+ * as new for as long as core repeats it, so it's still known the next time.
+ */
+async function repeat(db: DatabaseAdapter, eventId: string): Promise<void> {
+  const now = new Date()
+  const waiting = await db.findMany<Pick<DeliveryRow, "destinationId">>({
+    model: deliveryModel,
+    where: [is("eventId", eventId), is("status", "pending")],
+    select: ["destinationId"]
+  })
+  const destinationIds = waiting.map(({ destinationId }) => destinationId)
+  await db.batch([
+    { type: "updateMany", model: eventModel, where: [is("id", eventId)], update: { createdAt: now } },
+    // The process that saved it may have stopped before a run could know of it.
+    ...(destinationIds.length > 0 ? [wake(destinationIds, now)] : [])
+  ])
+}
+
+/** Has a run look at each destination in time, for what isn't tried now and in case this process stops. */
+async function wakeAll(
+  { holdMs }: Config,
+  db: DatabaseAdapter,
+  destinations: readonly DestinationRow[],
+  isFirst: (destination: DestinationRow) => boolean
+): Promise<void> {
+  const now = new Date()
+  const waitOf = (destination: DestinationRow) => {
+    if (isFirst(destination)) {
+      return holdMs
+    }
+    return isDown(destination) ? spacingMs(destination) : 0
+  }
+  await db.batch(
+    [...groupBy(destinations, waitOf)].map(([wait, group]) =>
+      wake(
+        group.map(({ id }) => id),
+        after(now, wait)
+      )
+    )
+  )
+}
+
+/** Handles one event. It also gets those that nobody chose, when another feature wanted them. */
+export async function handleEvent(
+  config: Config,
+  firstTries: FirstTries,
+  { isRestricted, ...event }: OrgEvent & { isRestricted: boolean },
+  { db, emit, waitUntil }: EventContext<WebhooksEvents>
+): Promise<void> {
+  if (isRestricted || event.silent || !config.isOffered(event)) {
+    return
+  }
+  if (await isSaved(db, event.id)) {
+    return repeat(db, event.id)
+  }
+  const receivers = await findReceivers(config, db, event)
+  if (receivers.length === 0) {
+    return
+  }
+  const data = config.transform ? toJson(await config.transform({ event })) : event.data
+  const now = new Date()
+  const row: EventRow = {
+    id: event.id,
+    type: event.type,
+    orgId: event.orgId,
+    author: event.author,
+    data: data ?? null,
+    timestamp: event.createdAt,
+    createdAt: now
+  }
+  const planned = receivers.map((destination) => {
+    const delivery: DeliveryRow = {
+      id: crypto.randomUUID(),
+      eventId: event.id,
+      destinationId: destination.id,
+      status: "pending",
+      attemptCount: 0,
+      nextAttemptTime: now,
+      createdAt: now
+    }
+    return { delivery, destination }
+  })
+  const isReady = ({ status, ...destination }: DestinationRow) => status === "enabled" && !isDown(destination)
+  const first = waitUntil
+    ? firstTries.take(planned.filter(({ destination }) => isReady(destination)).map(({ delivery }) => delivery))
+    : []
+  const firstIds = new Set(first.map(({ destinationId }) => destinationId))
+  // Their tries start right away, so they're saved as taken.
+  const taken = { attemptCount: 1, nextAttemptTime: after(now, config.holdMs) }
+  const deliveries = planned.map(({ delivery }) =>
+    firstIds.has(delivery.destinationId) ? { ...delivery, ...taken } : delivery
+  )
+  const leaveAll = () => first.forEach(({ id }) => firstTries.leave(id))
+
+  try {
+    await db.batch([
+      { type: "create", model: eventModel, data: row },
+      { type: "createMany", model: deliveryModel, data: deliveries }
+    ])
+  } catch (error) {
+    leaveAll()
+    // Another process that handles the same event saved it first.
+    if (await isSaved(db, event.id)) {
+      return repeat(db, event.id)
+    }
+    throw error
+  }
+  try {
+    await wakeAll(config, db, receivers, ({ id }) => firstIds.has(id))
+  } catch (error) {
+    leaveAll()
+    throw error
+  }
+  if (!waitUntil || first.length === 0) {
+    return
+  }
+  const tools: Tools = { db, emit, reportError: (error) => waitUntil(Promise.reject(error)) }
+  waitUntil(
+    (async () => {
+      try {
+        const secrets = groupBy(await readSecrets(db, [...firstIds]), ({ destinationId }) => destinationId)
+        await Promise.all(
+          planned
+            .filter(({ destination }) => firstIds.has(destination.id))
+            .map(async ({ destination, delivery }) => {
+              try {
+                await tryDelivery(config, tools, {
+                  delivery: { ...delivery, ...taken },
+                  destination,
+                  event: row,
+                  secrets: secrets.get(destination.id) ?? []
+                })
+              } catch (error) {
+                tools.reportError(error)
+              } finally {
+                firstTries.leave(delivery.id)
+              }
+            })
+        )
+      } finally {
+        leaveAll()
+      }
+    })()
+  )
+}
