@@ -1,7 +1,0 @@
-{
-  "type": "minor",
-  "comment": "Types the dates in `app.$Infer.Events` as the text they arrive as, and adds `ReceivedEventData`, which gives a feature's handlers that type from the events it declares",
-  "packageName": "better-apps",
-  "email": "ajcraswell@gmail.com",
-  "dependentChangeType": "patch"
-}
