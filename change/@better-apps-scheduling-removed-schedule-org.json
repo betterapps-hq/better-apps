@@ -1,0 +1,7 @@
+{
+  "type": "minor",
+  "comment": "Says which organization a location's removed hours belonged to, in `schedule.removed`",
+  "packageName": "@better-apps/scheduling",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}

@@ -7,7 +7,7 @@ import { engineFor, engineOf, findIn, type Context, type Engine } from "./loadRu
 import { runQueries, shareOf, type Share } from "./queries.js"
 import { assignmentModel, flowModel, logModel, responseModel, runModel, stepModel, type RunRow } from "./schema.js"
 import { findLatest, runKey } from "./startRun.js"
-import { eventRun, note, updateRun, type Draft } from "./updateRun.js"
+import { eventRun, keepRunInEvents, note, tell, updateRun, type Draft } from "./updateRun.js"
 
 /** Whether a removal is done. Each call does a bounded part, so an app calls again until it is. */
 export type RemovalStep = { done: boolean }
@@ -84,7 +84,10 @@ async function moveDraft(draft: Draft, toOrgId: string): Promise<void> {
   }
   if (run.state === "running") {
     cancelDraft(draft)
+    // The organization whose approval it was hears that it's cancelled, and the new one only that it has it now.
+    keepRunInEvents(draft)
   }
+  const fromOrgId = run.orgId || null
   const latestKey = await runKey(toOrgId, run)
   const [latest, [oldest]] = await Promise.all([
     findLatest(engine, latestKey),
@@ -117,6 +120,7 @@ async function moveDraft(draft: Draft, toOrgId: string): Promise<void> {
     }))
   )
   note(draft, "run.moved")
+  tell(draft, "run.moved", { fromOrgId })
 }
 
 async function moveRuns({ engine, hasRoomFor }: Share, ref: SubjectRef, toOrgId: string): Promise<RemovalStep> {

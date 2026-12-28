@@ -519,11 +519,13 @@ Errors are `ShortLinksError`s:
 
 - `link.created`, `link.updated` and `link.removed` carry the link. As in every event with a link, `code` and `shortUrl`
   are `null` for a person who doesn't sign in.
+- `link.updated` also carries what `changed`: `target`, `grantsView`, `metadata`, `enabled` or `expiresAt`, the names
+  `update` takes. An update that asks for what the link already has writes nothing and emits nothing.
 - `subject.removed` carries the record whose links went.
 - `owner.removed` carries the owner whose links went.
 - `person.removed` carries the `id` of the person whose links went, and the `orgId` it was kept to, if any.
 - `link.expired` carries the link once its `expiresAt` passes, whether or not anyone opens it, and whether or not it's
-  on.
+  on. It has no `actor` and no `author`, since whoever set the expiry had no part in the moment it passed.
 - `link.milestone` carries the link and `clicks`, the milestone its click count reached, one of `events.milestones`.
 
 Opening a link emits these, only for `GET`, never `HEAD`, and writes them after the response. They have no actor, since
@@ -540,7 +542,9 @@ reading the visitor would cost a lookup on every open.
   - `referrer` is the site the visitor came from: the origin of an `http` or `https` `Referer`, such as
     `https://news.example`, without its path or query, or `null`.
 - `link.granted` is a link that grants access setting its cookie for a visitor whose cookie didn't hold it. It carries
-  the same link fields as `link.clicked`, with the `host` and `grantedAt`. A visitor who opens the link again with the
+  the same link fields as `link.clicked`, with the `host`, `grantedAt`, `for`, the person the link was made for, or
+  `null` for anyone who has it, and `signIn`, whether the visitor still has to sign in before they see the record. A
+  forwarded link may be opened by somebody else than the person it's for. A visitor who opens the link again with the
   cookie emits only `link.clicked`.
 - `link.notFound` is a code that didn't open on a host that opens links. It carries the `host`, `orgId`, the
   organization whose domain the host is, or `null` for the app's own host, the `code` as the visitor gave it, and

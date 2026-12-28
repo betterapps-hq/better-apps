@@ -379,7 +379,10 @@ describe("cancel", () => {
     // The first cancellation counts, so this one's note isn't kept.
     await api.cancel({ runId: id, note: "Never mind." }, as("dana"))
     expect(events("run.cancelled")).toMatchObject([
-      { author: { userId: "ada" }, data: { run: { state: "cancelled" }, step: { key: "legal", state: "cancelled" } } }
+      {
+        author: { userId: "ada" },
+        data: { run: { state: "cancelled" }, step: { key: "legal", state: "cancelled" }, note: "Client left." }
+      }
     ])
     const { entries } = await api.history({ runId: id }, as("dana"))
     expect(JSON.stringify(entries)).not.toContain("Never mind.")

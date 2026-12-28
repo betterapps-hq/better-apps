@@ -10,19 +10,32 @@ export interface DomainSummary {
   kind: DomainKind
   status: DomainStatus
   primary: boolean
+  /**
+   * Why it isn't ready, or why a ready one couldn't renew its certificate, in words to show, or `null`. A `failed`
+   * domain's says whether time ran out, the provider refused it or another organization has it now.
+   */
+  error: string | null
 }
 
-/** The events domains emits. */
+/**
+ * The events domains emits. One from a check that ran by itself, or about a domain that another organization's proof
+ * took, has no actor and no author.
+ */
 export const domainEvents = {
   "domain.added": defineEvent<{ domain: DomainSummary }>(),
   /** A custom domain became `active`. */
   "domain.verified": defineEvent<{ domain: DomainSummary }>(),
   /** A domain's status changed, such as to `failed` when another organization proved it owns the hostname. */
   "domain.status.changed": defineEvent<{ domain: DomainSummary; from: DomainStatus }>(),
+  /**
+   * An `active` domain couldn't renew its certificate, and `error` says why. It's emitted once, until a renewal works
+   * again. The current certificate still serves until it expires, so there's time to fix it.
+   */
+  "domain.certificate.renewalFailed": defineEvent<{ domain: DomainSummary; error: string }>(),
   /** A domain was removed. */
   "domain.removed": defineEvent<{ domain: DomainSummary }>(),
   /** An organization's primary domain changed, or it has none when `domain` is `null`. */
-  "primary.changed": defineEvent<{ orgId: string | null; domain: DomainSummary | null }>(),
+  "domain.primary.changed": defineEvent<{ orgId: string | null; domain: DomainSummary | null }>(),
   /**
    * Domains' own: a custom domain's next scheduled check, which the outbox holds until it's due, delivered by a later
    * `app.deliverEvents()` run.

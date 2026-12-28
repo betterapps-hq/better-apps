@@ -1,5 +1,5 @@
 import type { LinkClick, LinkGrant, OpenedLink } from "./events.js"
-import { ownerOf } from "./link.js"
+import { ownerOf, personOf } from "./link.js"
 import type { LinkEventOptions } from "./options.js"
 import type { LinkRow } from "./schema.js"
 
@@ -94,7 +94,9 @@ export function clickOf(
 
 export function grant(row: LinkRow, host: string, at: Date): LinkGrant | null {
   const link = opened(row, host)
-  return link.subject === null ? null : { ...link, subject: link.subject, grantedAt: at }
+  return link.subject === null
+    ? null
+    : { ...link, subject: link.subject, for: personOf(row), signIn: row.signIn, grantedAt: at }
 }
 
 /** Whether this open is sampled for `link.clicked`. */

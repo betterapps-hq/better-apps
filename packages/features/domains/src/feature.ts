@@ -7,7 +7,7 @@ import {
   type WriteOperation
 } from "better-apps"
 import { z } from "zod"
-import { announce, hasPrimary, removeDomain, runCheck, scheduledCheck } from "./checking.js"
+import { announce, hasPrimary, removeDomain, runCheck, scheduleCheck, scheduledCheck } from "./checking.js"
 import { checkCooldownMs, nextCheckAt, ownershipRecord, proveError, unchecked } from "./checks.js"
 import { limits, resolve, type Config } from "./config.js"
 import { DomainsError } from "./errors.js"
@@ -257,10 +257,10 @@ async function insert(config: Config, context: Context, row: NewDomain): Promise
     // first scheduled check is written with it, so it's never left without one.
     context.emit("domain.added", { domain: summary(data) })
     if (takesPrimary) {
-      context.emit("primary.changed", { orgId: publicOrg(row.orgId), domain: summary(data) })
+      context.emit("domain.primary.changed", { orgId: publicOrg(row.orgId), domain: summary(data) })
     }
     if (data.checkToken !== null && data.nextCheckAt !== null) {
-      context.emit("check.scheduled", { domainId: data.id, token: data.checkToken }, { availableAt: data.nextCheckAt })
+      scheduleCheck(context, { domainId: data.id, token: data.checkToken }, data.nextCheckAt)
     }
     try {
       const [created] = await db.batch([{ type: "create", model: domainModel, data }])
@@ -396,7 +396,7 @@ async function setPrimary(config: Config, context: Context, input: SetPrimaryInp
     where: [{ field: "primaryOf", value: orgId }],
     update: { primaryOf: null }
   } satisfies WriteOperation
-  const cleared = [["primary.changed", { orgId: publicOrg(orgId), domain: null }] as const]
+  const cleared = [["domain.primary.changed", { orgId: publicOrg(orgId), domain: null }] as const]
   const row = await requireDomain(db, orgId, input.domainId)
   if ((row.primaryOf !== null) === input.primary) {
     return toDomain(row)
@@ -433,7 +433,7 @@ async function setPrimary(config: Config, context: Context, input: SetPrimaryInp
     await announce(context, count > 0 ? cleared : [])
     throw new DomainsError("CONFLICT", "That domain just changed. Check its status, then try again.")
   }
-  await announce(context, [["primary.changed", { orgId: publicOrg(orgId), domain: summary(updated) }]])
+  await announce(context, [["domain.primary.changed", { orgId: publicOrg(orgId), domain: summary(updated) }]])
   return toDomain(updated)
 }
 

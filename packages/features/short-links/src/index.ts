@@ -4,6 +4,7 @@ export {
   shortLinkEvents,
   type ClickOutcome,
   type LinkClick,
+  type LinkField,
   type LinkGrant,
   type LinkNotFound,
   type OpenedLink,

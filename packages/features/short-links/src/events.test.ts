@@ -150,6 +150,8 @@ describe("link.granted", () => {
         orgId: "acme",
         subject: inv1,
         metadata: null,
+        for: null,
+        signIn: false,
         host: "app.test",
         grantedAt: expect.any(String)
       },
@@ -158,6 +160,19 @@ describe("link.granted", () => {
     expect(dataOf(t, "link.clicked")).toEqual(
       Array.from({ length: 3 }, () => expect.objectContaining({ outcome: "granted" }))
     )
+  })
+
+  it("says who the link was made for, and whether they still have to sign in", async () => {
+    const t = setup({ baseUrl: "https://app.test" })
+    const sam = { email: "sam@client.example", name: "Sam Reyes" }
+    const { link: open } = await t.api.create({ target: inv1, grantsView: true, for: sam }, t.as("ada"))
+    const { link: signIn } = await t.api.create({ target: inv1, grantsView: true, for: sam, signIn: true }, t.as("ada"))
+    await openOn(t, "app.test", open.code)
+    await openOn(t, "app.test", signIn.code)
+    expect(dataOf(t, "link.granted")).toMatchObject([
+      { linkId: open.id, for: sam, signIn: false },
+      { linkId: signIn.id, for: sam, signIn: true }
+    ])
   })
 })
 
@@ -288,7 +303,12 @@ describe("link.expired", () => {
     const { t, link, runAt, start } = await expiring()
     expect(await runAt(later(start, 0.5))).toEqual([])
     expect(await runAt(later(start, 1))).toEqual([link.code])
-    expect(t.events("link.expired")[0]?.data).toMatchObject({ link: { id: link.id, expiresAt: expect.any(String) } })
+    // Ada made the link, and has nothing to do with the moment it expires.
+    expect(t.events("link.expired")[0]).toMatchObject({
+      actor: null,
+      author: null,
+      data: { link: { id: link.id, expiresAt: expect.any(String) } }
+    })
     expect(await runAt(later(start, 2))).toEqual([link.code])
   })
 

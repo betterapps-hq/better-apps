@@ -19,9 +19,36 @@ import { maxStepsPerRun, sendRun } from "./moveRun.js"
 import type { OverrideInput } from "./options.js"
 import { loadStep, stepEnded } from "./respond.js"
 import { requireManager, runHook } from "./rules.js"
-import type { StepRow, VoteTotals } from "./schema.js"
-import { note, updateRun, type Draft } from "./updateRun.js"
+import type { StepRow, StepState, VoteTotals } from "./schema.js"
+import { eventStep, note, tell, updateRun, type Draft } from "./updateRun.js"
 import { viewRun, type RunAndViewer } from "./viewRuns.js"
+
+/** Keeps what an admin decided in the run's history, and tells it. `step` is as their decision leaves it. */
+function noteOverride(
+  draft: Draft,
+  step: StepRow,
+  {
+    state = step.state,
+    decision,
+    to,
+    note: why
+  }: Pick<OverrideInput, "decision" | "to" | "note"> & { state?: StepState }
+): void {
+  note(draft, "step.overridden", {
+    step,
+    details: {
+      ...(decision === undefined ? {} : { decision }),
+      ...(to === undefined ? {} : { to }),
+      ...(why ? { note: why } : {})
+    }
+  })
+  tell(draft, "step.overridden", {
+    step: { ...eventStep(draft, step), state },
+    decision: decision ?? null,
+    to: to ?? null,
+    note: why || null
+  })
+}
 
 /** Where an admin sends a run, with the step's people worked out. */
 async function placeFor(draft: Draft, to: string): Promise<NextPlace> {
@@ -50,10 +77,7 @@ async function overrideOpen(draft: Draft, step: StepRow, { decision, to, note: w
   }
   const votes = await votesAt(draft, step)
   const next = to === undefined ? null : await placeFor(draft, to)
-  note(draft, "step.overridden", {
-    step,
-    details: { decision, ...(to === undefined ? {} : { to }), ...(why ? { note: why } : {}) }
-  })
+  noteOverride(draft, step, { state: endedStates[decision], decision, to, note: why })
   if (!next) {
     return decide(draft, step, { outcome: decision, response: null, votes })
   }
@@ -71,10 +95,7 @@ async function overrideStuck(
     throw new WorkflowsError("CONFLICT", "That step is already decided. Say only where to send the run, with `to`.")
   }
   const next = await (to === undefined ? findNextPlace(draft, step, outcome, null) : placeFor(draft, to))
-  note(draft, "step.overridden", {
-    step,
-    details: { ...(to === undefined ? {} : { to }), ...(why ? { note: why } : {}) }
-  })
+  noteOverride(draft, step, { to, note: why })
   goToPlace(draft, next)
 }
 
