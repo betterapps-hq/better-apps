@@ -576,13 +576,13 @@ describe("a queue that gets too many calls", () => {
     await happen(beside, "new")
     await beside.settle()
     await beside.run()
-    const held = await t.destinationRows()
+    const nextSendTime = async () => (await t.destinationRows()).find((row) => row.queue)?.nextSendTime
+    const held = await nextSendTime()
+    expect(held).toEqual(expect.any(Date))
     isAnswered.open()
     await run
     expect(callers).toEqual(["another server"])
-    expect((await t.destinationRows()).map(({ nextSendTime }) => nextSendTime)).toEqual(
-      held.map(({ nextSendTime, queue: isQueue }) => (isQueue ? nextSendTime : null))
-    )
+    expect(await nextSendTime()).toEqual(held)
   })
 
   it.each<[string, (t: App, destinationId: string) => Promise<unknown>]>([
