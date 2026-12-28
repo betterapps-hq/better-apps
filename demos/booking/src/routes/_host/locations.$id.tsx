@@ -1,5 +1,5 @@
+import { sortBy } from "@buildkitgg/typescript-utils"
 import { createFileRoute, notFound } from "@tanstack/react-router"
-import { sortBy } from "es-toolkit"
 import { LoadError } from "../../components/LoadError"
 import { useNow } from "../../lib/useNow"
 import { AddRoomButton } from "../../locations/AddRoomButton"

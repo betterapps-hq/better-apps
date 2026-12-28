@@ -1,11 +1,13 @@
 import { useDraftAttachments } from "@better-apps/attachments/react"
 import { schedulingSubjectTypes } from "@better-apps/scheduling/client"
 import { Button, Card, CardContent, CardFooter } from "@buildkitgg/shadcn"
+import { InputField } from "@buildkitgg/shadcn-tanstack-form"
 import { getRouteApi } from "@tanstack/react-router"
 import { useState } from "react"
 import type { AttachmentTypes } from "../appTypes"
 import { AddFileButton } from "../files/AddFileButton"
 import { UploadCard } from "../files/UploadCard"
+import { checkEmail, checkGiven } from "../forms/checks"
 import { useAppForm } from "../forms/useAppForm"
 import { formatLongDate, formatTime } from "../lib/dates"
 import { describeHosts } from "../lib/hosts"
@@ -100,36 +102,32 @@ export function GuestDetails({ eventType, times, startTime, occurrences }: Guest
         <form.Form>
           <Card>
             <CardContent className="stack gap-6">
-              <form.AppField name="name">
-                {({ Text }) => (
-                  <Text
-                    label="Name"
-                    name="name"
-                    autoComplete="name"
-                    required
-                    // oxlint-disable-next-line jsx-a11y/no-autofocus -- The step before is gone, and focus with it.
-                    autoFocus
-                    maxLength={100}
-                  />
-                )}
-              </form.AppField>
-              <form.AppField name="email">
-                {({ Text }) => (
-                  <Text
-                    label="Email"
-                    name="email"
-                    type="email"
-                    autoComplete="email"
-                    hint={
-                      requiresConfirmation
-                        ? "We’ll email you when it’s confirmed."
-                        : "We’ll email you the details, with a link to change them."
-                    }
-                    required
-                    maxLength={200}
-                  />
-                )}
-              </form.AppField>
+              <InputField
+                form={form}
+                name="name"
+                label="Name"
+                autoComplete="name"
+                required
+                validators={{ onSubmit: checkGiven("Enter your name.") }}
+                // oxlint-disable-next-line jsx-a11y/no-autofocus -- The step before is gone, and focus with it.
+                autoFocus
+                maxLength={100}
+              />
+              <InputField
+                form={form}
+                name="email"
+                label="Email"
+                type="email"
+                autoComplete="email"
+                hint={
+                  requiresConfirmation
+                    ? "We’ll email you when it’s confirmed."
+                    : "We’ll email you the details, with a link to change them."
+                }
+                required
+                maxLength={200}
+                validators={{ onSubmit: checkGiven("Enter your email.", checkEmail) }}
+              />
               {metadata.canAddFiles && (
                 <section className="stack gap-3" aria-label="Files">
                   <div className="row">

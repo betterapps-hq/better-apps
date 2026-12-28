@@ -1,5 +1,6 @@
 import { screen, waitFor } from "@testing-library/react"
 import { describe, expect, it } from "vite-plus/test"
+import { labelled } from "../../test/labelled"
 import { click, openPage, pick, press, rowsOf, type } from "../../test/page"
 import { stopTheClock } from "../../test/stopTheClock"
 import { openStudio } from "../../test/studio"
@@ -7,7 +8,7 @@ import { openStudio } from "../../test/studio"
 stopTheClock()
 
 async function fillIn(name: string, email: string) {
-  await screen.findByLabelText("Name")
+  await screen.findByLabelText(labelled("Name"))
   await type("Name", name)
   await type("Email", email)
 }

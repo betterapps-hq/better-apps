@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import { expect, screen, within } from "storybook/test"
 import { page, type PageArgs } from "../../.storybook/page"
+import { labelled } from "../../test/labelled"
 import { fillStudio, fillWeek } from "../../test/samples"
 
 const meta = {
@@ -20,7 +21,7 @@ export const AClassToChange: Story = {
 
 export const ShowsTheDatesARuleGives: Story = {
   play: async ({ canvas, userEvent }) => {
-    await userEvent.type(await canvas.findByLabelText("Name"), "Choir")
+    await userEvent.type(await canvas.findByLabelText(labelled("Name")), "Choir")
     await userEvent.click(canvas.getByRole("button", { name: "Create class" }))
     await expect(await canvas.findByRole("heading", { level: 1, name: "Choir" })).toBeVisible()
     await expect(await canvas.findByRole("table", { name: "Dates of Choir" })).toBeVisible()
@@ -37,7 +38,7 @@ async function newClass(studio: Parameters<PageArgs["open"]>[0]) {
 export const ARoomThatIsTakenOnSomeDates: Story = {
   args: { open: newClass },
   play: async ({ canvas, userEvent }) => {
-    await userEvent.type(await canvas.findByLabelText("Name"), "Ukulele club")
+    await userEvent.type(await canvas.findByLabelText(labelled("Name")), "Ukulele club")
     await userEvent.click(canvas.getByRole("radio", { name: "Hall" }))
     await expect(await canvas.findByText(/^The Hall isn’t free on \d dates$/)).toBeVisible()
     await expect(canvas.getByRole("button", { name: "Create class" })).toBeDisabled()

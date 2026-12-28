@@ -1,4 +1,6 @@
 import { Card, CardContent } from "@buildkitgg/shadcn"
+import { InputField } from "@buildkitgg/shadcn-tanstack-form"
+import { checkCount, checkGiven } from "../forms/checks"
 import { withForm } from "../forms/useAppForm"
 import { useViewer } from "../session/useViewer"
 import { valuesOf } from "./classForm"
@@ -14,23 +16,37 @@ export const AboutCard = withForm({
       <Card>
         <CardContent className="stack gap-6">
           <div className="class-basics">
-            <form.AppField name="title">
-              {({ Text }) => <Text label="Name" placeholder="Beginner guitar" required maxLength={80} />}
-            </form.AppField>
+            <InputField
+              form={form}
+              name="title"
+              label="Name"
+              placeholder="Beginner guitar"
+              required
+              validators={{ onSubmit: checkGiven("Enter a name.") }}
+              maxLength={80}
+            />
             <form.AppField name="hostId">
               {({ Choice }) => (
                 <Choice label="Host" items={people.map(({ id, name }) => ({ value: id, label: name }))} />
               )}
             </form.AppField>
-            <form.AppField name="capacity">
-              {({ Text }) => <Text label="Seats" type="number" min={1} required />}
-            </form.AppField>
+            <InputField
+              form={form}
+              name="capacity"
+              label="Seats"
+              type="number"
+              min={1}
+              required
+              validators={{ onSubmit: checkGiven("Enter how many can come.", checkCount()) }}
+            />
           </div>
-          <form.AppField name="description">
-            {({ Text }) => (
-              <Text label="Description" placeholder="Chords, strumming and a first song." maxLength={300} />
-            )}
-          </form.AppField>
+          <InputField
+            form={form}
+            name="description"
+            label="Description"
+            placeholder="Chords, strumming and a first song."
+            maxLength={300}
+          />
           {isNew && <DatesFields form={form} />}
         </CardContent>
       </Card>

@@ -1,5 +1,5 @@
 import { Button, DialogFooter } from "@buildkitgg/shadcn"
-import { pick } from "es-toolkit"
+import { pick } from "@buildkitgg/typescript-utils"
 import { GlobeIcon } from "lucide-react"
 import { useState } from "react"
 import { WeekHours } from "../availability/WeekHours"

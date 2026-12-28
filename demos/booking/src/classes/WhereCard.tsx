@@ -1,4 +1,5 @@
 import { Card, CardContent, CardDescription, CardHeader } from "@buildkitgg/shadcn"
+import { InputField, SwitchField } from "@buildkitgg/shadcn-tanstack-form"
 import { format } from "date-fns"
 import { StatusBadge } from "../components/StatusBadge"
 import { withForm } from "../forms/useAppForm"
@@ -20,9 +21,13 @@ export const WhereCard = withForm({
   render: function WhereCard({ form, plan, dates, timeZone }) {
     const { options, isReady } = plan
     const somewhere = (
-      <form.AppField name="location">
-        {({ Text }) => <Text label="Where" placeholder="A video call, or 18 Hollis Street" maxLength={200} />}
-      </form.AppField>
+      <InputField
+        form={form}
+        name="location"
+        label="Where"
+        placeholder="A video call, or 18 Hollis Street"
+        maxLength={200}
+      />
     )
     const describe = (option: RoomOption) => {
       const free = option.dates.filter((reason) => !reason).length
@@ -73,14 +78,12 @@ export const WhereCard = withForm({
                   somewhere
                 )}
                 {(options.length === 0 || room.picked !== "") && (
-                  <form.AppField name="isLocationPublic">
-                    {({ OnOff }) => (
-                      <OnOff
-                        title="Show where on the booking page"
-                        about="When it’s off, people see it once they’ve signed up."
-                      />
-                    )}
-                  </form.AppField>
+                  <SwitchField
+                    form={form}
+                    name="isLocationPublic"
+                    label="Show where on the booking page"
+                    hint="When it’s off, people see it once they’ve signed up."
+                  />
                 )}
               </CardContent>
             </>

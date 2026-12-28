@@ -38,7 +38,7 @@ export default defineConfig({
           env: { VITE_BOOKING_URL: "http://booking.localhost" },
           environmentOptions: { happyDOM: { url: "http://booking.localhost" } },
           setupFiles: "test/pageSetup.ts",
-          server: { deps: { inline: [/buildkit/] } }
+          server: { deps: { inline: [/[@.]buildkit/] } }
         }
       },
       // Through Void, on a local D1 database. It's much slower, so these only have what needs real accounts.

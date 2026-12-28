@@ -24,18 +24,19 @@ The first start makes a certificate authority for your machine and asks you to t
 ## Names below a demo's address
 
 Short links on `btap.app` and domains that customers own open below the demo's address, such as
-`https://btap.app.booking.localhost` and `https://book.example.com.booking.localhost`. The proxy routes them when it was
-started by one of these demos.
+`https://btap.app.booking.localhost` and `https://book.example.com.booking.localhost`. The proxy routes them in its
+wildcard mode, which `dev-domains.config.ts` turns on.
 
-Every project that uses Portless shares one proxy. If another project started it, these names answer with a 404 page.
-Stop the proxy, then start the demo again:
+Every project that uses Portless shares one proxy. If another project started it without that mode, these names answer
+with a 404 page, and the demo prints how to restart the proxy when it starts:
 
 ```sh
 pnpm exec portless proxy stop
+pnpm exec dev-domains setup
 ```
 
 ## Requests from a server
 
-Browsers send every name under `localhost` to your own machine. On Windows, Node and Cloudflare's runtime don't, so a
-server can't call a demo at its address. An app that another app's server calls has to run at `http://127.0.0.1`, with a
-port of its own.
+Browsers send every name under `localhost` to your own machine. On Windows, Node doesn't, but `dev-domains` teaches it
+to in the servers it starts, so one Node server can call another at its address. Cloudflare's runtime can't. An app that
+Better Pages or Better Booking calls has to run at `http://127.0.0.1`, with a port of its own.

@@ -1,5 +1,5 @@
 import { Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@buildkitgg/shadcn"
-import { isEqual } from "es-toolkit"
+import { isEqual } from "@buildkitgg/typescript-utils"
 import { CalendarClockIcon, CalendarXIcon, DoorOpenIcon, EllipsisIcon } from "lucide-react"
 import { StatusBadge } from "../components/StatusBadge"
 import { formatDateOf } from "../lib/dates"

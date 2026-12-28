@@ -2,6 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react"
 import { describe, expect, it } from "vite-plus/test"
 import { dialogCalled, dialogCloses, openAnnex } from "../../test/annex"
 import { addFiles, photo } from "../../test/files"
+import { labelled } from "../../test/labelled"
 import { click, openPage, pickFrom, press, type, wordsIn } from "../../test/page"
 import { stopTheClock } from "../../test/stopTheClock"
 import { allow, refuse } from "../../test/visit"
@@ -19,7 +20,7 @@ describe("a building’s rooms", () => {
     await press("Add room")
     const dialog = await dialogCalled("Add a room")
     expect(dialog.getByText("At The Annex. It’s open whenever the building is.")).toBeTruthy()
-    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Name")))
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText(labelled("Name"))))
     await addFiles(newPhoto, photo("Rehearsal.png"))
     await type("Name", "Rehearsal room")
     await type("How many people fit", "8")

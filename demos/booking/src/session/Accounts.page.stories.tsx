@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import { expect, screen, waitFor } from "storybook/test"
 import { page, type PageArgs } from "../../.storybook/page"
+import { labelled } from "../../test/labelled"
 import { currentVisit } from "../../test/visit"
 import { demoPassword } from "../demo/demoPeople"
 
@@ -19,8 +20,8 @@ export const NameTheOrganization: Story = { args: { who: "noor", open: () => "/s
 
 export const SignsInOnTheSecondTry: Story = {
   play: async ({ canvas, userEvent }) => {
-    await userEvent.type(await canvas.findByLabelText("Email"), "grace@example.com")
-    const password = canvas.getByLabelText("Password")
+    await userEvent.type(await canvas.findByLabelText(labelled("Email")), "grace@example.com")
+    const password = canvas.getByLabelText(labelled("Password"))
     await userEvent.type(password, "a wrong password{Enter}")
     await expect(await canvas.findByRole("alert")).toHaveTextContent("Invalid email or password")
 

@@ -1,7 +1,7 @@
 import { hoursOn } from "@better-apps/scheduling/client"
 import { Button } from "@buildkitgg/shadcn"
+import { kebabCase } from "@buildkitgg/typescript-utils"
 import { tzOffset } from "@date-fns/tz"
-import { kebabCase } from "es-toolkit"
 import { CalendarPlusIcon, Clock3Icon, DoorOpenIcon, MapIcon, MapPinIcon } from "lucide-react"
 import { StatusBadge } from "../components/StatusBadge"
 import { announce } from "../lib/announce"

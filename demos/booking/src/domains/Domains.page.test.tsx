@@ -1,5 +1,6 @@
 import { screen, waitFor, within } from "@testing-library/react"
 import { describe, expect, it } from "vite-plus/test"
+import { labelled } from "../../test/labelled"
 import { choose, click, openPage, pickFrom, press, rowsOf, type } from "../../test/page"
 import { stopTheClock } from "../../test/stopTheClock"
 import { openStudio } from "../../test/studio"
@@ -49,7 +50,7 @@ describe("an organization's domains", () => {
     await openPage(studio, "/domains", "ada")
     await press("Add domain")
     await choose("A free address")
-    await screen.findByLabelText("Name")
+    await screen.findByLabelText(labelled("Name"))
     await type("Name", "hollis-street")
     await click(within(screen.getByRole("dialog")).getByRole("button", { name: "Add domain" }))
 
@@ -64,11 +65,11 @@ describe("an organization's domains", () => {
   it("say why an address can’t be added", async () => {
     await openPage(await openStudio(), "/domains", "ada")
     await press("Add domain")
-    await screen.findByLabelText("Domain")
+    await screen.findByLabelText(labelled("Domain"))
     await type("Domain", "not a domain")
     await click(within(screen.getByRole("dialog")).getByRole("button", { name: "Add domain" }))
     expect(await within(screen.getByRole("dialog")).findByRole("alert")).toBeTruthy()
-    expect(screen.getByLabelText("Domain").getAttribute("aria-invalid")).toBe("true")
+    expect(screen.getByLabelText(labelled("Domain")).getAttribute("aria-invalid")).toBe("true")
   })
 
   it("change which one new links use, and are removed once someone says so", async () => {

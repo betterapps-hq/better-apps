@@ -1,4 +1,5 @@
 import { Button, Calendar, DialogFooter } from "@buildkitgg/shadcn"
+import { InputField, SwitchField } from "@buildkitgg/shadcn-tanstack-form"
 import { useState } from "react"
 import { Panel } from "../components/Panel"
 import { useAppForm } from "../forms/useAppForm"
@@ -84,7 +85,7 @@ export function AddChangeDialog({ onAdd, isPlace, writeError = null, onClose }: 
             </form.Field>
           </div>
           <div className="stack gap-3">
-            <form.AppField name="isOff">{({ OnOff }) => <OnOff title={words.isOff} />}</form.AppField>
+            <SwitchField form={form} name="isOff" label={words.isOff} />
             <form.Subscribe selector={({ values }) => values.isOff}>
               {(isOff) =>
                 !isOff && (
@@ -100,11 +101,14 @@ export function AddChangeDialog({ onAdd, isPlace, writeError = null, onClose }: 
               }
             </form.Subscribe>
           </div>
-          <form.AppField name="note">
-            {({ Text }) => (
-              <Text label="Note" placeholder={words.note} hint="Optional. Only your team sees it." maxLength={100} />
-            )}
-          </form.AppField>
+          <InputField
+            form={form}
+            name="note"
+            label="Note"
+            placeholder={words.note}
+            hint="Optional. Only your team sees it."
+            maxLength={100}
+          />
           <form.Refusal error={writeError} />
           <DialogFooter>
             <Button variant="outline" className="panel-cancel" onClick={onClose}>

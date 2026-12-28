@@ -1,6 +1,8 @@
 import { FieldGroup } from "@buildkitgg/shadcn"
+import { InputField } from "@buildkitgg/shadcn-tanstack-form"
 import { createFileRoute, Link, redirect } from "@tanstack/react-router"
 import { useState } from "react"
+import { checkEmail, checkGiven } from "../forms/checks"
 import { useAppForm } from "../forms/useAppForm"
 import { useAction } from "../lib/useAction"
 import { authClient } from "../session/authClient"
@@ -19,6 +21,9 @@ export const Route = createFileRoute("/sign-up")({
   head: () => ({ meta: [{ title: "Sign up | Better Booking" }] }),
   component: SignUp
 })
+
+/** Better Auth takes no shorter ones. */
+const checkPassword = ({ value }: { value: string }) => (value.length < 8 ? "Use at least 8 characters." : undefined)
 
 function SignUp() {
   const loaded = Route.useLoaderData()
@@ -50,39 +55,46 @@ function SignUp() {
           <FieldGroup>
             {!hasAccount && (
               <>
-                <form.AppField name="name">
-                  {({ Text }) => <Text label="Your name" autoComplete="name" required />}
-                </form.AppField>
-                <form.AppField name="email">
-                  {({ Text }) => (
-                    <Text label="Email" type="email" autoComplete="username" placeholder="you@example.com" required />
-                  )}
-                </form.AppField>
-                <form.AppField name="password">
-                  {({ Text }) => (
-                    <Text
-                      label="Password"
-                      type="password"
-                      autoComplete="new-password"
-                      minLength={8}
-                      hint="At least 8 characters."
-                      required
-                    />
-                  )}
-                </form.AppField>
-              </>
-            )}
-            <form.AppField name="organization">
-              {({ Text }) => (
-                <Text
-                  label="Organization name"
-                  autoComplete="organization"
-                  hint="People see it on your booking pages."
-                  maxLength={80}
+                <InputField
+                  form={form}
+                  name="name"
+                  label="Your name"
+                  autoComplete="name"
+                  required
+                  validators={{ onSubmit: checkGiven("Enter your name.") }}
+                />
+                <InputField
+                  form={form}
+                  name="email"
+                  label="Email"
+                  type="email"
+                  autoComplete="username"
+                  placeholder="you@example.com"
+                  required
+                  validators={{ onSubmit: checkGiven("Enter your email.", checkEmail) }}
+                />
+                <InputField
+                  form={form}
+                  name="password"
+                  label="Password"
+                  type="password"
+                  autoComplete="new-password"
+                  validators={{ onSubmit: checkGiven("Enter a password.", checkPassword) }}
+                  hint="At least 8 characters."
                   required
                 />
-              )}
-            </form.AppField>
+              </>
+            )}
+            <InputField
+              form={form}
+              name="organization"
+              label="Organization name"
+              autoComplete="organization"
+              hint="People see it on your booking pages."
+              maxLength={80}
+              required
+              validators={{ onSubmit: checkGiven("Enter a name for your organization.") }}
+            />
             <form.Refusal error={writeError} />
             <div className="stack gap-3">
               <form.Submit busy="Creating">{hasAccount ? "Create organization" : "Create account"}</form.Submit>
