@@ -1,9 +1,7 @@
 import { z } from "zod"
+import { largestPage } from "./limits.js"
 import { longestUrl } from "./url.js"
 
-/** The largest page of a list, and how many it has unless a call says so. */
-const largestPage = 100
-export const pageSize = 50
 /** The most events that a destination can name. With more, it takes all of them. */
 const mostEvents = 200
 /** The longest that an earlier secret can still count, in hours. */

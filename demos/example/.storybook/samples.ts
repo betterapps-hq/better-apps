@@ -55,3 +55,13 @@ export async function addReadyDomain(hostname: string): Promise<void> {
 
 /** Lets the ten minutes pass that a domain waits between checks. */
 export const waitToCheck = () => setClock(new Date(Date.now() + 10 * 60_000))
+
+/** Adds a webhook as Ada, and gives back its id. */
+export async function addWebhook(url: string, events = ["*"]): Promise<string> {
+  const { body } = await call("ada", "POST /webhooks/destinations", { url, events })
+  return body.destination.id
+}
+
+/** Sends a webhook the example of an event as Ada. */
+export const sendTestTo = async (webhookId: string, type: string) =>
+  call("ada", `POST /webhooks/destinations/${webhookId}/deliveries`, { type })

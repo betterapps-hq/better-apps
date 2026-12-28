@@ -163,7 +163,7 @@ describe("removeSecret", () => {
     const ref = { destinationId: destination.id }
     expect(await refusal(t.api.removeSecret({ ...ref, secretId: first.id }, t.as("alex")))).toMatchObject({
       code: "CONFLICT",
-      message: expect.stringContaining("rotateSecret")
+      message: expect.stringContaining("Make a new one first.")
     })
     travel(1)
     const { secret: second } = await t.api.rotateSecret(ref, t.as("alex"))

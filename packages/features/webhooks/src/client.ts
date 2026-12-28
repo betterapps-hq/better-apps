@@ -1,0 +1,457 @@
+// The browser half of webhooks, for any framework: a store of what's been read, and the calls that change it. It
+// imports nothing that only a server needs.
+import type { BetterApp } from "better-apps"
+import {
+  BetterAppsClientError,
+  createStore,
+  untilRemoved,
+  type BetterAppsClient,
+  type CallOptions,
+  type Serialized,
+  type Store
+} from "better-apps/client"
+import type { WebhookEventOf, WebhookEventType } from "./appTypes.js"
+import type { WebhooksFeature } from "./feature.js"
+import { largestPage, pageSize } from "./limits.js"
+import type {
+  EventTypeExample,
+  NewWebhookSecret,
+  OfferedEventType,
+  WebhookAttempt,
+  WebhookDelivery,
+  WebhookDestination,
+  WebhookSecret
+} from "./records.js"
+import type { WebhookEvent } from "./verify.js"
+
+type Api = BetterAppsClient<BetterApp<readonly [WebhooksFeature]>>["webhooks"]
+
+// An app typed only as `BetterApp` could have any schema.
+type ApiOf<App> = BetterAppsClient<App> extends { webhooks: infer Own } ? Own : Api
+
+type CallName = keyof Api
+
+/** What the server takes, before the app's events narrow it. */
+type SentInput<App, Name extends CallName> =
+  ApiOf<App> extends { [Each in Name]: (input: infer Input, options?: CallOptions) => unknown }
+    ? NonNullable<Input>
+    : never
+
+type OwnName<App> = Exclude<WebhookEventType<App>, "*">
+
+/** The name of an event that a destination can choose. It's any text for an app typed only as `BetterApp`. */
+export type EventName<App = BetterApp> = [OwnName<App>] extends [never] ? string : OwnName<App>
+
+/** What a destination can choose: some events by name, or only `*` for all of them. */
+export type ChosenEvent<App = BetterApp> = EventName<App> | "*"
+
+type MetadataIn<App> =
+  ApiOf<App> extends { get: (...args: never[]) => Promise<{ destination: { metadata: infer Metadata } }> }
+    ? Metadata
+    : never
+
+/** A destination in a browser, where each date is ISO text. */
+export type ShownDestination<App = BetterApp> = Omit<Serialized<WebhookDestination>, "metadata" | "events"> & {
+  /** The app's own data, with the type of its schema. Null without one. */
+  metadata: MetadataIn<App>
+  /** The events it chose, by name, or only `*` for all of them. */
+  events: ChosenEvent<App>[]
+}
+
+/** A delivery in a browser. */
+export type ShownDelivery<App = BetterApp> = Omit<Serialized<WebhookDelivery>, "event"> & {
+  event: { id: string; type: EventName<App> | "webhook.test"; timestamp: string }
+}
+
+/** A delivery with what's sent, which is one of the app's events or a test. */
+export type ShownDeliveryWithPayload<App = BetterApp> = ShownDelivery<App> & {
+  /** The body of its requests. */
+  payload: [OwnName<App>] extends [never] ? Serialized<WebhookEvent> : WebhookEventOf<App>
+}
+
+/** An event that a destination can choose, with what its `data` looks like. */
+export type ShownEventType<App = BetterApp, Type extends EventName<App> = EventName<App>> = Omit<
+  Serialized<EventTypeExample>,
+  "type" | "example"
+> & {
+  type: Type
+  /** Null when the app gave no example. */
+  example:
+    | ([OwnName<App>] extends [never]
+        ? Serialized<EventTypeExample>["example"]
+        : Extract<WebhookEventOf<App>, { type: Type }>["data"])
+    | null
+}
+
+/** Something that was just sent, and how that went. */
+export type Sent<App = BetterApp> = { delivery: ShownDelivery<App>; attempt: Serialized<WebhookAttempt> }
+
+type Page = { cursor: string | null }
+
+/** What each call answers. */
+type Outputs<App> = {
+  list: Page & { destinations: ShownDestination<App>[] }
+  get: { destination: ShownDestination<App> }
+  listSecrets: { secrets: Serialized<WebhookSecret>[] }
+  getSecret: { secret: Serialized<WebhookSecret> }
+  listDeliveries: Page & { deliveries: ShownDelivery<App>[] }
+  getDelivery: { delivery: ShownDeliveryWithPayload<App> }
+  listAttempts: Page & { attempts: Serialized<WebhookAttempt>[] }
+  getAttempt: { attempt: Serialized<WebhookAttempt> }
+  listEventTypes: { eventTypes: (Omit<OfferedEventType, "type"> & { type: EventName<App> })[] }
+  getEventType: { eventType: ShownEventType<App> }
+  create: { destination: ShownDestination<App>; secret: Serialized<NewWebhookSecret> }
+  update: { destination: ShownDestination<App> }
+  remove: undefined
+  rotateSecret: { secret: Serialized<NewWebhookSecret> }
+  removeSecret: undefined
+  sendTest: Sent<App>
+  resend: Sent<App>
+}
+
+/** The calls whose input has the names of the app's events in it. */
+type NarrowedInputs<App> = {
+  getEventType: { type: EventName<App> }
+  create: Omit<SentInput<App, "create">, "events" | "orgId" | "allOrgs"> & {
+    /** The events to send, by name, or `["*"]` for all of them. */
+    events: readonly ChosenEvent<App>[]
+  }
+  update: Omit<SentInput<App, "update">, "events"> & {
+    /** The events to send from now on. They replace all that it had. */
+    events?: readonly ChosenEvent<App>[] | undefined
+  }
+  sendTest: Omit<SentInput<App, "sendTest">, "type"> & {
+    /** An event that has an example, which is what's sent. Without one it's `webhook.test`, with empty data. */
+    type?: EventName<App> | undefined
+  }
+}
+
+/** What a call takes in a browser. The store asks for the pages of a list. */
+export type InputOf<App, Name extends CallName> = Name extends keyof NarrowedInputs<App>
+  ? NarrowedInputs<App>[Name]
+  : Omit<SentInput<App, Name>, "cursor" | "limit" | "orgId" | "allOrgs">
+
+/** What a call answers in a browser. */
+export type OutputOf<App, Name extends CallName> = Outputs<App>[Name]
+
+const reads = [
+  "list",
+  "get",
+  "listSecrets",
+  "getSecret",
+  "listDeliveries",
+  "getDelivery",
+  "listAttempts",
+  "getAttempt",
+  "listEventTypes",
+  "getEventType"
+] as const satisfies readonly CallName[]
+
+/** The calls that only read. The store has their answers. */
+export type ReadName = (typeof reads)[number]
+
+/** The lists that come a page at a time. */
+export type PagedName = "list" | "listDeliveries" | "listAttempts"
+
+/** The calls that change something, or send something. */
+export type WriteName = Exclude<CallName, ReadName>
+
+/** One read, as the store has it. */
+export type Read<Answer = unknown> = {
+  /** `ready` once there's something to show, also while it loads again. */
+  state: "loading" | "ready" | "error"
+  /** The latest answer. A list has every page that was loaded. It stays when loading it again fails. */
+  data: Answer | null
+  /** Why it last failed. */
+  error: Error | null
+  isLoading: boolean
+  /** Whether something may have changed since. */
+  isStale: boolean
+}
+
+export type WebhooksState = {
+  /** By `readKey`. */
+  reads: Readonly<Record<string, Read>>
+  /** What's being changed or sent now, as the ids of destinations, secrets and deliveries. */
+  pending: readonly string[]
+  /** Goes up with each `reset()`, when someone else signs in. */
+  person: number
+}
+
+export type WebhooksClient<App = BetterApp> = {
+  store: Store<WebhooksState>
+  /** What the store has of a read, or `undefined` before it's first asked for. */
+  find<Name extends ReadName>(name: Name, input: InputOf<App, Name>): Read<OutputOf<App, Name>> | undefined
+  /** Loads something into the store. A list that's longer than a page keeps its length. Any error is in the store. */
+  load<Name extends ReadName>(name: Name, input: InputOf<App, Name>): Promise<void>
+  /** Adds the next page to a list. Any error is in the store. */
+  loadMore<Name extends PagedName>(name: Name, input: InputOf<App, Name>): Promise<void>
+  /**
+   * Keeps something current while it's on screen: loads it now unless the store has it, and again after each change.
+   * Returns a function that says it's gone.
+   */
+  show<Name extends ReadName>(name: Name, input: InputOf<App, Name>): () => void
+  /**
+   * Makes a change, then loads again whatever is on screen. The same change twice at once is made once. A new secret is
+   * only in the answer. The store never has it.
+   */
+  write<Name extends WriteName>(name: Name, input: InputOf<App, Name>): Promise<OutputOf<App, Name>>
+  /** Loads again whatever is on screen, such as every 10 seconds on a page that shows deliveries arrive. */
+  refresh(): void
+  /** Forgets everything, such as when someone signs out. Calls on their way fail with `ABORTED`. */
+  reset(): void
+}
+
+/** Where the store has a read. The order of the input's fields doesn't matter. */
+export function readKey(name: ReadName, input: object): string {
+  const fields = Object.entries(input).filter(([, value]) => value !== undefined)
+  return JSON.stringify([name, Object.fromEntries(fields.sort(([a], [b]) => (a < b ? -1 : 1)))])
+}
+
+type Answer = Record<string, unknown>
+type Row = { id: string }
+
+const pagedRows: Partial<Record<ReadName, string>> = {
+  list: "destinations",
+  listDeliveries: "deliveries",
+  listAttempts: "attempts"
+} satisfies Record<PagedName, string>
+
+/** What a read shows once a change has answered, until it's loaded again. */
+function follow(data: Answer, changed: Answer): Answer {
+  const next = { ...data }
+  for (const [one, many] of [
+    ["destination", "destinations"],
+    ["delivery", "deliveries"]
+  ] as const) {
+    const record = changed[one] as Row | undefined
+    if (!record) {
+      continue
+    }
+    const shown = data[one] as Row | undefined
+    if (shown?.id === record.id) {
+      // Only `getDelivery` has the payload, and that never changes.
+      next[one] = { ...shown, ...record }
+    }
+    const rows = data[many] as Row[] | undefined
+    if (rows) {
+      next[many] = rows.map((row) => (row.id === record.id ? record : row))
+    }
+  }
+  return next
+}
+
+/** What a read shows once something was removed. */
+const without = (data: Answer, removedId: string): Answer =>
+  Object.fromEntries(
+    Object.entries(data).map(([name, value]) => [
+      name,
+      Array.isArray(value) ? (value as Partial<Row>[]).filter(({ id }) => id !== removedId) : value
+    ])
+  )
+
+const missing: Read = { state: "loading", data: null, error: null, isLoading: false, isStale: true }
+
+const refusals: readonly string[] = ["UNAUTHENTICATED", "FORBIDDEN", "NOT_FOUND"]
+
+/** Whether the server said they can't see it, rather than failing to answer. */
+const isRefusal = (error: unknown) => error instanceof BetterAppsClientError && refusals.includes(error.code)
+
+const toError = (error: unknown) => (error instanceof Error ? error : new Error(String(error)))
+
+/** What a change is about, for `pending`. Something new has no id yet, so it goes by the name of its call. */
+function idsOf(name: WriteName, { destinationId, secretId, deliveryId }: Answer): string[] {
+  const ids = [destinationId, secretId, deliveryId].filter((id) => typeof id === "string")
+  return ids.length > 0 ? ids : [name]
+}
+
+function createClientFor(api: Record<CallName, (input: unknown, options: CallOptions) => Promise<unknown>>) {
+  const store = createStore<WebhooksState>({ reads: {}, pending: [], person: 0 })
+  /** Cancelled by a reset, so a call that waits for its headers never goes out as the next person. */
+  let calls = new AbortController()
+  /** The latest call for each read. The answer of any other is out of date. */
+  const latest = new Map<string, Promise<void>>()
+  const shown = new Map<string, number>()
+  const writes = new Map<string, Promise<Answer | undefined>>()
+
+  const readAt = (key: string) => store.getSnapshot().reads[key]
+  const put = (key: string, change: Partial<Read>) =>
+    store.setState((state) => ({
+      ...state,
+      reads: { ...state.reads, [key]: { ...(state.reads[key] ?? missing), ...change } }
+    }))
+
+  const send = async (name: CallName, input: Answer) => (await api[name](input, { signal: calls.signal })) as Answer
+
+  /** Reads one page of a list after another, until it has as many as were there before, or only the next page. */
+  async function readPages(name: ReadName, rows: string, input: Answer, held: Answer | null, isMore: boolean) {
+    const before = (held?.[rows] ?? []) as Row[]
+    const found: Row[] = isMore ? [...before] : []
+    const wanted = isMore ? before.length + 1 : Math.max(before.length, pageSize)
+    let cursor = isMore ? held?.cursor : undefined
+    do {
+      const left = wanted - found.length
+      const limit = left > pageSize ? { limit: Math.min(largestPage, left) } : {}
+      const page = await send(name, { ...input, ...limit, ...(cursor ? { cursor } : {}) })
+      const has = new Set(found.map(({ id }) => id))
+      found.push(...(page[rows] as Row[]).filter(({ id }) => !has.has(id)))
+      cursor = page.cursor
+    } while (cursor && found.length < wanted)
+    return { [rows]: found, cursor }
+  }
+
+  async function loadKey(key: string, { isMore = false } = {}): Promise<void> {
+    const [name, input] = JSON.parse(key) as [ReadName, Answer]
+    const held = (readAt(key)?.data ?? null) as Answer | null
+    const rows = pagedRows[name]
+    put(key, { state: held ? "ready" : "loading", error: null, isLoading: true, isStale: false })
+    const call: Promise<void> = (rows ? readPages(name, rows, input, held, isMore) : send(name, input)).then(
+      (data) => settle({ state: "ready", data }),
+      (error: unknown) => settle({ state: "error", error: toError(error), ...(isRefusal(error) ? { data: null } : {}) })
+    )
+    const settle = (change: Partial<Read>) => {
+      if (latest.get(key) === call) {
+        latest.delete(key)
+        put(key, { ...change, isLoading: false })
+      }
+    }
+    latest.set(key, call)
+    await call
+  }
+
+  /** Loads it unless the store has it, or has asked for it. */
+  const ensure = (key: string) => {
+    const read = readAt(key)
+    if (!latest.has(key) && (!read || read.isStale)) {
+      void loadKey(key)
+    }
+  }
+
+  /** Says that anything may have changed, and drops the answers on their way. What's on screen loads again. */
+  function outdate(change: (data: Answer) => Answer = (data) => data) {
+    latest.clear()
+    store.setState((state) => ({
+      ...state,
+      reads: Object.fromEntries(
+        Object.entries(state.reads).map(([key, read]) => [
+          key,
+          { ...read, data: read.data && change(read.data as Answer), isLoading: false, isStale: true }
+        ])
+      )
+    }))
+    Array.from(shown.keys()).forEach(ensure)
+  }
+
+  async function makeChange(name: WriteName, input: Answer): Promise<Answer | undefined> {
+    if (name === "remove" || name === "removeSecret") {
+      await untilRemoved(send(name, input))
+      const removedId = (name === "remove" ? input.destinationId : input.secretId) as string
+      outdate((data) => without(data, removedId))
+      return undefined
+    }
+    const answer = await send(name, input)
+    outdate((data) => follow(data, answer))
+    return answer
+  }
+
+  async function sendWrite(name: WriteName, input: Answer, key: string): Promise<Answer | undefined> {
+    const { signal } = calls
+    const ids = idsOf(name, input)
+    const setPending = (change: (pending: readonly string[]) => readonly string[]) =>
+      store.setState((state) => ({ ...state, pending: change(state.pending) }))
+    setPending((pending) => [...pending, ...ids])
+    try {
+      return await makeChange(name, input)
+    } catch (error) {
+      // It was often refused because what's on screen is out of date, such as when someone else removed it.
+      if (!signal.aborted && !(error instanceof BetterAppsClientError && error.code === "INVALID_INPUT")) {
+        outdate()
+      }
+      throw error
+    } finally {
+      if (!signal.aborted) {
+        writes.delete(key)
+        setPending((pending) => {
+          const left = [...pending]
+          ids.forEach((id) => left.splice(left.indexOf(id), 1))
+          return left
+        })
+      }
+    }
+  }
+
+  return {
+    store,
+    find: (name: ReadName, input: object) => readAt(readKey(name, input)),
+    async load(name: ReadName, input: object) {
+      const key = readKey(name, input)
+      // One that's on its way is new enough, and starting over each time could keep a slow server from ever answering.
+      // A change drops the answers on their way, so then there may be nothing yet.
+      do {
+        await (latest.get(key) ?? loadKey(key))
+      } while (readAt(key)?.state === "loading" && !latest.has(key))
+    },
+    async loadMore(name: PagedName, input: object) {
+      const key = readKey(name, input)
+      if (!latest.has(key) && (readAt(key)?.data as Answer | null | undefined)?.cursor) {
+        await loadKey(key, { isMore: true })
+      }
+    },
+    show(name: ReadName, input: object) {
+      const key = readKey(name, input)
+      shown.set(key, (shown.get(key) ?? 0) + 1)
+      ensure(key)
+      return () => {
+        const left = (shown.get(key) ?? 1) - 1
+        if (left > 0) {
+          shown.set(key, left)
+          return
+        }
+        shown.delete(key)
+        // Nothing keeps it current now. What shows it again in the same update takes it over as it is.
+        queueMicrotask(() => {
+          if (!shown.has(key) && readAt(key)) {
+            put(key, { isStale: true })
+          }
+        })
+      }
+    },
+    async write(name: WriteName, input: object) {
+      const key = JSON.stringify([name, input])
+      const going = writes.get(key) ?? sendWrite(name, input as Answer, key)
+      writes.set(key, going)
+      return going
+    },
+    refresh() {
+      for (const key of shown.keys()) {
+        if (!latest.has(key)) {
+          void loadKey(key)
+        }
+      }
+    },
+    reset() {
+      calls.abort()
+      calls = new AbortController()
+      latest.clear()
+      writes.clear()
+      store.setState(({ person }) => ({ reads: {}, pending: [], person: person + 1 }))
+      Array.from(shown.keys()).forEach(ensure)
+    }
+  }
+}
+
+const clients = new WeakMap<object, WebhooksClient<never>>()
+
+/**
+ * The webhooks store of a Better Apps client. Each client has one, so asking again, as the hooks do, returns the same.
+ * Pass `typeof app` as the client's type for the names of the app's own events.
+ */
+export function createWebhooksClient<App = BetterApp>(client: BetterAppsClient<App>): WebhooksClient<App> {
+  let webhooks = clients.get(client)
+  if (!webhooks) {
+    // The store doesn't know the app's events. Its types do.
+    webhooks = createClientFor((client as unknown as { webhooks: never }).webhooks) as never
+    clients.set(client, webhooks)
+  }
+  return webhooks as unknown as WebhooksClient<App>
+}

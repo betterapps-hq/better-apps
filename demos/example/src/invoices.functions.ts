@@ -3,6 +3,7 @@ import { createServerFn } from "@tanstack/react-start"
 import { getRequest } from "@tanstack/react-start/server"
 import { and, asc, desc, eq, sql } from "drizzle-orm"
 import { z } from "zod"
+import { appEventOf, toEventInvoice } from "./app-events"
 import { approvalOf, type Approvers } from "./approval"
 import { app } from "./better-apps.server"
 import { organization } from "./db/auth-schema"
@@ -16,6 +17,7 @@ import {
   type InvoiceEventType,
   type InvoiceStatus
 } from "./db/schema"
+import { keepWorking } from "./event-delivery.server"
 import { identity } from "./identity.server"
 import { isInOrganization } from "./invoices.server"
 import { findApprovers } from "./organizations.server"
@@ -94,7 +96,7 @@ export const getInvoice = createServerFn({ method: "GET" })
   })
 
 /** What moving an invoice from one status to another means, for its timeline. */
-function eventTypeOf(from: InvoiceStatus, to: InvoiceStatus): InvoiceEventType {
+function eventTypeOf(from: InvoiceStatus, to: InvoiceStatus) {
   switch (to) {
     case "draft":
       return "movedToDrafts"
@@ -108,8 +110,9 @@ function eventTypeOf(from: InvoiceStatus, to: InvoiceStatus): InvoiceEventType {
 }
 
 /**
- * Moves an invoice to another status for someone in its organization, and adds it to the invoice's timeline. A draft only
- * leaves drafts once it's approved. Paying records today's date, and anything else clears it.
+ * Moves an invoice to another status for someone in its organization, adds it to the invoice's timeline, and tells the
+ * organization's webhooks. A draft only leaves drafts once it's approved. Paying records today's date, and anything else
+ * clears it.
  */
 export const setInvoiceStatus = createServerFn({ method: "POST" })
   .validator(z.object({ id: z.string(), status: z.enum(invoiceStatuses) }))
@@ -122,7 +125,7 @@ export const setInvoiceStatus = createServerFn({ method: "POST" })
     if (!(await isInOrganization({ actor, subjectId: data.id }))) {
       throw notFound()
     }
-    const [current] = await db.select({ status: invoice.status }).from(invoice).where(eq(invoice.id, data.id))
+    const [current] = await db.select().from(invoice).where(eq(invoice.id, data.id))
     if (!current) {
       throw notFound()
     }
@@ -136,23 +139,33 @@ export const setInvoiceStatus = createServerFn({ method: "POST" })
     const paidOn = data.status === "paid" ? now.toISOString().slice(0, 10) : null
     // Only from the status just checked, so one that went back to drafts meanwhile still needs its approval.
     const unchanged = and(eq(invoice.id, data.id), eq(invoice.status, current.status))
-    // Both or neither, and the event goes first, while the status it depends on is still there.
-    const [, updated] = await db.batch([
-      db.insert(invoiceEvent).select(
-        db
-          .select({
-            id: sql<string>`${crypto.randomUUID()}`.as("id"),
-            invoiceId: invoice.id,
-            type: sql<InvoiceEventType>`${eventTypeOf(current.status, data.status)}`.as("type"),
-            userId: sql<string>`${actor.userId}`.as("user_id"),
-            createdAt: sql<Date>`${now.getTime()}`.as("created_at")
-          })
-          .from(invoice)
-          .where(unchanged)
-      ),
-      db.update(invoice).set({ status: data.status, paidOn }).where(unchanged).returning({ id: invoice.id })
-    ])
-    if (updated.length === 0) {
+    const eventType = eventTypeOf(current.status, data.status)
+    const changed = toEventInvoice({ ...current, status: data.status, paidOn })
+    // All of it or nothing, and the timeline goes first, while the status it depends on is still there.
+    const isUpdated = await app.emit(
+      appEventOf[eventType],
+      { invoice: changed },
+      {
+        batch: [
+          db.insert(invoiceEvent).select(
+            db
+              .select({
+                id: sql<string>`${crypto.randomUUID()}`.as("id"),
+                invoiceId: invoice.id,
+                type: sql<InvoiceEventType>`${eventType}`.as("type"),
+                userId: sql<string>`${actor.userId}`.as("user_id"),
+                createdAt: sql<Date>`${now.getTime()}`.as("created_at")
+              })
+              .from(invoice)
+              .where(unchanged)
+          ),
+          db.update(invoice).set({ status: data.status, paidOn }).where(unchanged)
+        ],
+        actor,
+        waitUntil: keepWorking
+      }
+    )
+    if (!isUpdated) {
       throw new Error("Someone else just changed this invoice. Reload the page and try again.")
     }
   })

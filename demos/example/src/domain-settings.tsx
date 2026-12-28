@@ -30,6 +30,7 @@ import { BetterAppsClientError } from "better-apps/client"
 import { CopyIcon, GlobeIcon, RefreshCwIcon, StarIcon, Trash2Icon } from "lucide-react"
 import { useRef, type ChangeEvent } from "react"
 import { z } from "zod"
+import { copy } from "./copy"
 import { formatTime } from "./format"
 import { SubmitButton } from "./submit-button"
 import { alerts, modals } from "./ui"
@@ -53,15 +54,6 @@ function reportError(title: string, error: unknown) {
 function done(title: string) {
   alerts.dismiss("domain-write", alertRegion)
   toast.add({ title, timeout: 4000 })
-}
-
-async function copy(text: string, what: string) {
-  try {
-    await navigator.clipboard.writeText(text)
-    toast.add({ title: `${what} copied`, timeout: 3000 })
-  } catch {
-    toast.add({ title: `Couldn’t copy the ${what}. Select it and copy it instead.`, timeout: 5000 })
-  }
 }
 
 /** The page's content for a signed-in person: the form to add a domain for the owner, and the organization's domains. */

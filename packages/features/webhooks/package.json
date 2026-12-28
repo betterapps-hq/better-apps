@@ -14,6 +14,14 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
+    "./client": {
+      "types": "./dist/client.d.ts",
+      "import": "./dist/client.js"
+    },
+    "./react": {
+      "types": "./dist/react.d.ts",
+      "import": "./dist/react.js"
+    },
     "./http": {
       "types": "./dist/http.d.ts",
       "import": "./dist/http.js"
@@ -44,24 +52,33 @@
     "zod": "^4.6.7"
   },
   "peerDependencies": {
-    "better-apps": "workspace:*"
+    "@better-apps/react": "workspace:*",
+    "better-apps": "workspace:*",
+    "react": "^19.0.0"
   },
   "devDependencies": {
     "@better-apps/cli": "workspace:*",
     "@better-apps/comments": "workspace:*",
     "@better-apps/database-drizzle": "workspace:*",
+    "@better-apps/react": "workspace:*",
     "@better-apps/reactions": "workspace:*",
     "@better-apps/testing": "workspace:*",
     "@repo/typescript-config": "workspace:*",
+    "@testing-library/react": "^16.3.3",
     "@types/node": "24.19.5",
     "@types/pg": "8.23.1",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
     "@vitest/coverage-v8": "catalog:",
     "better-apps": "workspace:*",
     "drizzle-kit": "0.31.11",
     "drizzle-orm": "0.45.4",
+    "happy-dom": "^21.0.4",
     "miniflare": "5.20261217.1",
     "mysql2": "3.27.0",
     "pg": "8.23.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
     "typescript": "catalog:",
     "vite": "catalog:",
     "vite-plus": "catalog:",

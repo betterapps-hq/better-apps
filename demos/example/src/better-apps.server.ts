@@ -1,12 +1,13 @@
 import { drizzleAdapter } from "@better-apps/database-drizzle"
 import { createStartBindings } from "@better-apps/tanstack-start"
 import { createBetterApps } from "better-apps"
+import { appEvents } from "./app-events"
 import { organization } from "./db/auth-schema"
 import { db } from "./db/database.server"
 import { seedApprovals } from "./db/seed-approvals.server"
 import { seedComments } from "./db/seed-comments.server"
 import { seedEvents } from "./db/seed-events.server"
-import { deliverEveryMinute } from "./event-delivery.server"
+import { deliverEveryMinute, keepWorking } from "./event-delivery.server"
 import { on } from "./event-handlers"
 import { features, linkHosts, publishDemoRecords, subjects } from "./features"
 import { identity } from "./identity.server"
@@ -17,6 +18,7 @@ export const app = createBetterApps({
   identity,
   subjects,
   features,
+  events: appEvents,
   on
 })
 
@@ -26,7 +28,7 @@ linkHosts.connect(app.api.domains)
 // Node has no waitUntil, so responses wait for event delivery. A Worker would pass its waitUntil here.
 export const { api, handlers, client } = createStartBindings(app)
 
-deliverEveryMinute(async () => app.deliverEvents())
+deliverEveryMinute(async () => app.deliverEvents({ waitUntil: keepWorking }))
 
 // Adds the sample history, conversations and approvals on the first start, through the features, as the demo people.
 await seedEvents()

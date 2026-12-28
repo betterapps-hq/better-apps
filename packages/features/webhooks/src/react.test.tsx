@@ -1,0 +1,381 @@
+// @vitest-environment happy-dom
+// The hooks in a page that talks to a real app.
+import { BetterAppsProvider } from "@better-apps/react"
+import { act, configure, renderHook, waitFor } from "@testing-library/react"
+import { StrictMode, type ReactNode } from "react"
+import { describe, expect, it } from "vite-plus/test"
+import { z } from "zod"
+import { add, receiver, setup, stopTheClock, travel, type TestApp } from "../test/app.js"
+import { browser } from "../test/browser.js"
+import { createWebhookHooks } from "./react.js"
+
+stopTheClock()
+
+const hooks = createWebhookHooks<TestApp["app"]>()
+
+// Some databases that the tests run on take longer than the second that this library waits.
+configure({ asyncUtilTimeout: 10_000 })
+
+type Shown = { result: { current: { state: string; isRefreshing: boolean } } }
+
+/** Waits until nothing newer is on its way. */
+const settled = async ({ result }: Shown) =>
+  waitFor(() => {
+    expect(result.current.state).not.toBe("loading")
+    expect(result.current.isRefreshing).toBe(false)
+  })
+
+function page<Test extends Parameters<typeof browser>[0]>(test: Test, userId: string | null = "alex") {
+  const server = browser(test, userId)
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <StrictMode>
+      <BetterAppsProvider client={server.client}>{children}</BetterAppsProvider>
+    </StrictMode>
+  )
+  /** Shows a hook until it has loaded. */
+  const show = async <Result extends Shown["result"]["current"], Props = undefined>(
+    hook: (props: Props) => Result,
+    initialProps?: NoInfer<Props>
+  ) => {
+    const view = renderHook(hook, { wrapper, ...(initialProps === undefined ? {} : { initialProps }) })
+    await settled(view)
+    return view
+  }
+  return { ...server, show }
+}
+
+describe("useWebhookDestinations", () => {
+  it("adds, changes and removes them, and shows each change at once", async () => {
+    const t = setup()
+    const { show, asked, webhooks } = page(t)
+    const view = await show(() => hooks.useWebhookDestinations())
+    const { result } = view
+    // Strict mode shows everything twice, and it's still asked for once.
+    expect(asked()).toEqual(["GET /destinations"])
+    expect(result.current).toMatchObject({ state: "ready", destinations: [], canManage: true, hasMore: false })
+
+    const made = await act(async () => result.current.create({ url: receiver, events: ["invoice.paid"] }))
+    expect(made?.secret.value).toMatch(/^whsec_/)
+    // The page that shows it is the only place that has it.
+    expect(JSON.stringify(webhooks.store.getSnapshot())).not.toContain("whsec_")
+    await settled(view)
+    expect(result.current.destinations).toEqual([made?.destination])
+
+    const [destination] = result.current.destinations
+    const paused = await act(async () => result.current.update(destination!, { status: "paused" }))
+    expect(paused).toMatchObject({ id: destination!.id, status: "paused" })
+    expect(result.current.destinations).toEqual([paused])
+    await settled(view)
+
+    expect(await act(async () => result.current.remove(destination!))).toBe(true)
+    expect(result.current.destinations).toEqual([])
+    // Someone else can have been first.
+    expect(await act(async () => result.current.remove(destination!))).toBe(true)
+    expect(result.current.writeError).toBeNull()
+  })
+
+  it("says why something was refused, until the next change", async () => {
+    const t = setup()
+    const { show, asked } = page(t)
+    const view = await show(() => hooks.useWebhookDestinations())
+    const { result } = view
+    asked()
+    const create = async (url: string) => act(async () => result.current.create({ url, events: ["*"] }))
+    expect(await create("http://example.com")).toBeNull()
+    expect(result.current.writeError).toMatchObject({ code: "INVALID_INPUT" })
+    // What's on screen can't be why, so it isn't loaded again.
+    expect(asked()).toEqual(["POST /destinations"])
+    expect(await create(receiver)).not.toBeNull()
+    expect(result.current.writeError).toBeNull()
+  })
+
+  it("tells someone who can't manage them that they can't, and that isn't an error", async () => {
+    const t = setup()
+    const { show } = page(t, "bob")
+    const { result } = await show(() => hooks.useWebhookDestinations())
+    expect(result.current).toMatchObject({ state: "ready", error: null, canManage: false, destinations: [] })
+    const signedOut = page(t, null)
+    const { result: other } = await signedOut.show(() => hooks.useWebhookDestinations())
+    expect(other.current).toMatchObject({ state: "error", error: { code: "UNAUTHENTICATED" }, canManage: null })
+  })
+
+  it("shows those with some value in the app's own data, and waits while it's given nothing", async () => {
+    const t = setup({ metadata: z.object({ formId: z.string() }) })
+    const formHooks = createWebhookHooks<(typeof t)["app"]>()
+    for (const formId of ["one", "two"]) {
+      await t.api.create({ url: receiver, events: ["*"], metadata: { formId } }, t.as("alex"))
+    }
+    const { show, asked } = page(t)
+    const view = await show<ReturnType<typeof formHooks.useWebhookDestinations>, { formId: string } | null>(
+      (metadata) => formHooks.useWebhookDestinations(metadata && { metadata }),
+      { formId: "one" }
+    )
+    expect(view.result.current.destinations.map(({ metadata }) => metadata?.formId)).toEqual(["one"])
+    view.rerender({ formId: "two" })
+    expect(view.result.current).toMatchObject({ state: "loading", destinations: [] })
+    await settled(view)
+    expect(view.result.current.destinations.map(({ metadata }) => metadata?.formId)).toEqual(["two"])
+    asked()
+    view.rerender(null)
+    expect(view.result.current).toMatchObject({ state: "idle", destinations: [], canManage: null })
+    expect(asked()).toEqual([])
+  })
+
+  it("is empty at once when someone else signs in, who hears nothing of the one before", async () => {
+    const t = setup()
+    await add(t)
+    const { show, session, webhooks, hold } = page(t)
+    const view = await show(() => hooks.useWebhookDestinations())
+    const [destination] = view.result.current.destinations
+    const release = hold("PATCH /destinations/:id")
+    let answer: Promise<unknown> = Promise.resolve()
+    act(() => void (answer = view.result.current.update(destination!, { status: "paused" })))
+    expect(view.result.current.isPending(destination!.id)).toBe(true)
+    session.userId = "bob"
+    act(() => webhooks.reset())
+    expect(view.result.current).toMatchObject({ state: "loading", destinations: [], canManage: null })
+    release()
+    await act(async () => expect(await answer).toBeNull())
+    await settled(view)
+    expect(view.result.current).toMatchObject({ canManage: false, destinations: [], writeError: null })
+    expect(view.result.current.isPending(destination!.id)).toBe(false)
+  })
+})
+
+describe("isPending in a list", () => {
+  it("is true while one is added, changed or removed, and says which one", async () => {
+    const t = setup()
+    await add(t)
+    await add(t)
+    const { show, hold } = page(t)
+    const view = await show(() => hooks.useWebhookDestinations())
+    const { result } = view
+    const [one, other] = result.current.destinations
+    const during = async (route: string, change: () => Promise<unknown>) => {
+      const release = hold(route)
+      let answer: Promise<unknown> = Promise.resolve()
+      act(() => void (answer = change()))
+      const { isPending } = result.current
+      const pending = [isPending(), isPending(one!.id), isPending(other!.id)]
+      release()
+      await act(async () => answer)
+      await settled(view)
+      expect(result.current.isPending()).toBe(false)
+      return pending
+    }
+    const create = async () => result.current.create({ url: receiver, events: ["*"] })
+    expect(await during("POST /destinations", create)).toEqual([true, false, false])
+    expect(result.current.destinations).toHaveLength(3)
+    const pause = async () => result.current.update(one!, { status: "paused" })
+    expect(await during("PATCH /destinations/:id", pause)).toEqual([true, true, false])
+    expect(await during("DELETE /destinations/:id", async () => result.current.remove(one!))).toEqual([
+      true,
+      true,
+      false
+    ])
+  })
+})
+
+describe("useWebhookDestination", () => {
+  it("replaces its secrets, and removes an earlier one", async () => {
+    const t = setup()
+    const { destination } = await add(t)
+    const { show } = page(t)
+    const view = await show(() => hooks.useWebhookDestination(destination.id))
+    const { result } = view
+    expect(result.current.destination).toMatchObject({ id: destination.id, url: receiver })
+    expect(result.current.secrets).toMatchObject([{ expiresAt: null }])
+    const [first] = result.current.secrets
+    const made = await act(async () => result.current.rotateSecret({ keepPreviousHours: 1 }))
+    expect(made?.value).toMatch(/^whsec_/)
+    await settled(view)
+    expect(result.current.secrets).toHaveLength(2)
+    expect(await act(async () => result.current.removeSecret(first!))).toBe(true)
+    expect(result.current.secrets.map(({ id }) => id)).toEqual([made?.id])
+    await settled(view)
+    // The newest is what requests are signed with.
+    expect(await act(async () => result.current.removeSecret(made!))).toBe(false)
+    expect(result.current.writeError).toMatchObject({ code: "CONFLICT" })
+  })
+
+  it("sends a test once for a double click, and the log beside it has it", async () => {
+    const t = setup()
+    const { destination } = await add(t)
+    const { show, hold, asked } = page(t)
+    const view = await show(() => {
+      const one = hooks.useWebhookDestination(destination.id)
+      const log = hooks.useWebhookDeliveries({ destinationId: destination.id })
+      return { ...one, log, isRefreshing: one.isRefreshing || log.isRefreshing || log.state === "loading" }
+    })
+    const { result } = view
+    asked()
+    const release = hold("POST /destinations/:id/deliveries")
+    let answers: Promise<unknown[]> = Promise.resolve([])
+    act(() => void (answers = Promise.all([result.current.sendTest(), result.current.sendTest()])))
+    expect(result.current.isPending()).toBe(true)
+    release()
+    const [once, twice] = await act(async () => answers)
+    expect(twice).toEqual(once)
+    expect(result.current.isPending()).toBe(false)
+    expect(once).toMatchObject({ delivery: { event: { type: "webhook.test" } }, attempt: { statusCode: 200 } })
+    expect(asked().filter((request) => request.startsWith("POST"))).toHaveLength(1)
+    await settled(view)
+    expect(result.current.log.deliveries).toEqual([(once as { delivery: unknown }).delivery])
+    await act(async () => result.current.sendTest({ type: "invoice.paid" }))
+    expect(t.receivers.requests.at(-1)?.event).toMatchObject({ type: "invoice.paid", isTest: true })
+  })
+
+  it("keeps what's there when loading again fails, and says why", async () => {
+    const t = setup()
+    const { destination } = await add(t)
+    const { show, dropped } = page(t)
+    const view = await show(() => hooks.useWebhookDestination(destination.id))
+    // One of its two answers is enough.
+    dropped.count = 1
+    await act(async () => view.result.current.refresh())
+    expect(view.result.current).toMatchObject({
+      state: "error",
+      error: { code: "NETWORK_ERROR" },
+      destination: { id: destination.id }
+    })
+    await act(async () => view.result.current.refresh())
+    expect(view.result.current).toMatchObject({ state: "ready", error: null })
+    // What's gone isn't shown any more.
+    await t.api.remove({ destinationId: destination.id }, t.as("alex"))
+    await act(async () => view.result.current.refresh())
+    expect(view.result.current).toMatchObject({ state: "error", error: { code: "NOT_FOUND" }, destination: null })
+  })
+
+  it("shows nothing until both it and its secrets are there, and says when either fails", async () => {
+    const t = setup()
+    const { destination } = await add(t)
+    const { show, hold, webhooks } = page(t)
+    const release = hold("GET /destinations/:id/secrets")
+    const seen = new Set<string>()
+    const shown = show(() => {
+      const one = hooks.useWebhookDestination(destination.id)
+      seen.add(`${one.state}, ${one.secrets.length} secrets`)
+      return one
+    })
+    const states = () => {
+      const { reads } = webhooks.store.getSnapshot()
+      return Object.values(reads).map(({ state }) => state)
+    }
+    await waitFor(() => expect(states()).toEqual(["ready", "loading"]))
+    release()
+    await shown
+    expect([...seen]).toEqual(["loading, 0 secrets", "ready, 1 secrets"])
+  })
+
+  it("forgets why something was refused once it's about another one", async () => {
+    const t = setup()
+    const { destination } = await add(t)
+    const other = await add(t)
+    const { show } = page(t)
+    const view = await show(hooks.useWebhookDestination, destination.id as string | null)
+    expect(await act(async () => view.result.current.update({ url: "nowhere" }))).toBeNull()
+    expect(view.result.current.writeError).toMatchObject({ code: "INVALID_INPUT" })
+    view.rerender(other.destination.id)
+    expect(view.result.current.writeError).toBeNull()
+  })
+
+  it("waits until someone picks one", async () => {
+    const t = setup()
+    const { show, asked } = page(t)
+    const { result } = await show(() => hooks.useWebhookDestination(null))
+    expect(result.current).toMatchObject({ state: "idle", destination: null, secrets: [] })
+    expect(asked()).toEqual([])
+  })
+})
+
+describe("the log", () => {
+  it("comes a page at a time, and keeps its length when it's loaded again", async () => {
+    const t = setup()
+    const { destination } = await add(t)
+    await t.pay()
+    const [event] = await t.eventRows()
+    const [delivery] = await t.deliveryRows()
+    const ids = Array.from({ length: 119 }, () => ({ event: crypto.randomUUID(), delivery: crypto.randomUUID() }))
+    await t.db.createMany({ model: "webhookEvent", data: ids.map((made) => ({ ...event, id: made.event })) })
+    await t.db.createMany({
+      model: "webhookDelivery",
+      data: ids.map((made) => ({ ...delivery, id: made.delivery, eventId: made.event }))
+    })
+    const { show, asked } = page(t)
+    const view = await show(() => hooks.useWebhookDeliveries({ destinationId: destination.id }))
+    const { result } = view
+    expect(result.current).toMatchObject({ hasMore: true })
+    expect(result.current.deliveries).toHaveLength(50)
+    await act(async () => result.current.loadMore())
+    await act(async () => result.current.loadMore())
+    expect(new Set(result.current.deliveries.map(({ id }) => id)).size).toBe(120)
+    expect(result.current.hasMore).toBe(false)
+    await act(async () => result.current.loadMore())
+    expect(asked()).toHaveLength(3)
+    await act(async () => result.current.refresh())
+    expect(result.current.deliveries).toHaveLength(120)
+    // As few pages as it can.
+    expect(asked()).toHaveLength(2)
+  })
+
+  it("sends one again, and says which one is on its way", async () => {
+    const t = setup({ retryDelays: [] })
+    const { destination } = await add(t)
+    t.receivers.set(receiver, 500)
+    await t.pay()
+    travel(1000)
+    await t.pay()
+    const { show, hold } = page(t)
+    const view = await show(() =>
+      hooks.useWebhookDeliveries({ destinationId: destination.id, status: ["failed"], from: new Date(0) })
+    )
+    const { result } = view
+    const [newer, older] = result.current.deliveries
+    t.receivers.set(receiver, 200)
+    const release = hold("POST /deliveries/:id/attempts")
+    let answer: ReturnType<typeof result.current.resend> = Promise.resolve(null)
+    act(() => void (answer = result.current.resend(older!)))
+    expect([older, newer].map((one) => result.current.isPending(one!.id))).toEqual([true, false])
+    expect(result.current.isPending()).toBe(true)
+    release()
+    const sent = await act(async () => answer)
+    expect(sent).toMatchObject({ delivery: { id: older!.id, status: "delivered" }, attempt: { isManual: true } })
+    expect(result.current.isPending()).toBe(false)
+    await settled(view)
+    // It isn't one that failed any more.
+    expect(result.current.deliveries.map(({ id }) => id)).toEqual([newer!.id])
+  })
+
+  it("shows one delivery with what was sent and every attempt", async () => {
+    const t = setup()
+    const { destination } = await add(t)
+    t.receivers.set(receiver, 500)
+    await t.pay({ id: "invoice_7" })
+    const { deliveries } = await t.api.listDeliveries({ destinationId: destination.id }, t.as("alex"))
+    const { show } = page(t)
+    const view = await show(() => hooks.useWebhookDelivery(deliveries[0]!.id))
+    const { result } = view
+    expect(result.current.delivery?.payload).toMatchObject({ data: { invoice: { id: "invoice_7" } } })
+    expect(result.current).toMatchObject({ attempts: [{ statusCode: 500 }], hasMore: false })
+    t.receivers.set(receiver, 200)
+    travel(1000)
+    await act(async () => result.current.resend())
+    // The answer to sending has no payload, and the page still shows it.
+    expect(result.current.delivery).toMatchObject({ status: "delivered", payload: { type: "invoice.paid" } })
+    await settled(view)
+    expect(result.current.attempts).toMatchObject([{ statusCode: 200, isManual: true }, { statusCode: 500 }])
+  })
+})
+
+describe("the events to choose from", () => {
+  it("are listed, each with an example when it's asked for", async () => {
+    const t = setup()
+    const { show } = page(t)
+    const { result } = await show(() => hooks.useWebhookEventTypes())
+    expect(result.current.eventTypes).toContainEqual({ feature: "app", type: "invoice.paid", hasExample: true })
+    const one = await show(() => hooks.useWebhookEventType("invoice.paid"))
+    expect(one.result.current.eventType).toMatchObject({ type: "invoice.paid", example: { invoice: {} } })
+    const nothing = await show(() => hooks.useWebhookEventType(null))
+    expect(nothing.result.current).toMatchObject({ state: "idle", eventType: null })
+  })
+})

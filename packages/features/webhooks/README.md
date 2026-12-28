@@ -94,6 +94,41 @@ showBody(delivery.payload)
   accepts, one that was down gets everything that waits.
 - **Limit how often someone can call these two**, as with other calls that make requests.
 
+## In the browser
+
+`@better-apps/webhooks/react` has hooks with no UI. Make them once, from the app's type:
+
+```ts
+import { createWebhookHooks } from "@better-apps/webhooks/react"
+import type { app } from "./server/app"
+
+export const { useWebhookDestinations, useWebhookDestination, useWebhookDeliveries } = createWebhookHooks<typeof app>()
+```
+
+```tsx
+function Destinations() {
+  const { destinations, canManage, update, isPending } = useWebhookDestinations()
+  if (!canManage) return null
+  return destinations.map((destination) => (
+    <li key={destination.id}>
+      {destination.url}
+      <button disabled={isPending(destination.id)} onClick={() => update(destination, { status: "paused" })}>
+        Pause
+      </button>
+    </li>
+  ))
+}
+```
+
+- **The names of events are checked**, so `events: ["booking.confirm"]` doesn't compile.
+- **A change returns what changed, or `null` when it was refused**, with the reason in `writeError`.
+- **A new secret is only in what `create` and `rotateSecret` return.** Show it right away.
+- **What's on screen loads again after each change**, and otherwise when you call `refresh`.
+- **`createWebhooksClient(client).reset()` empties everything**, for when someone else signs in without a full page
+  load.
+
+[Hooks](docs/hooks.md) has all of them, with examples. `@better-apps/webhooks/client` has the same without React.
+
 ## Options
 
 [Options](docs/options.md) explains each of these:
