@@ -1,5 +1,5 @@
 // The app's own events, saved with the app's own Drizzle writes, on every kind of database.
-import { createBetterApps, defineEvent, localIdentity } from "better-apps"
+import { createBetterApps, defineEvent, defineFeature, localIdentity } from "better-apps"
 import { and, eq, sql } from "drizzle-orm"
 import type { SqliteRemoteDatabase } from "drizzle-orm/sqlite-proxy"
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vite-plus/test"
@@ -190,6 +190,43 @@ describe.each(databases)("app.emit on $name", ({ connect, dispose, unavailable }
       })
       await expect(undone).rejects.toThrow("Changed my mind")
       expect(await waiting()).toBe(0)
+    })
+
+    it("lets a feature that hears every event read what the transaction has written so far", async () => {
+      const heard: unknown[] = []
+      const listening = createBetterApps({
+        database: drizzleAdapter(database.db, {
+          provider: database.provider,
+          schema: database.schema,
+          ...database.config
+        }),
+        identity: localIdentity({ id: "alex", name: "Alex" }),
+        features: [
+          comments,
+          defineFeature({
+            id: "digest",
+            onAny: {
+              wants: async (events, { db: reading }) => {
+                const published = await reading.findMany<{ id: string }>({
+                  model: "comment",
+                  where: [{ field: "pinned", value: true }]
+                })
+                return events.map(({ data }) => published.some(({ id }) => id === (data as { postId: string }).postId))
+              },
+              handle: ({ data }) => void heard.push(data)
+            }
+          })
+        ],
+        events: { "post.edited": defineEvent<{ postId: string; edit: number }>({ getOrgId: () => null }) }
+      })
+      await db.transaction(async (tx) => {
+        await listening.emit("post.edited", { postId: "p1", edit: 1 }, { tx })
+        await tx.update(tables.comment).set({ pinned: true }).where(eq(tables.comment.id, "p1"))
+        await listening.emit("post.edited", { postId: "p1", edit: 2 }, { tx })
+      })
+      expect(await waiting()).toBe(1)
+      await listening.deliverEvents()
+      expect(heard).toEqual([{ postId: "p1", edit: 2 }])
     })
   })
 

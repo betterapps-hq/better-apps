@@ -677,6 +677,61 @@ describe("events", () => {
     expect(memory.tables.get(eventModel)).toEqual([])
   })
 
+  it("runs every handler of an event, also after one that fails, and counts and retries the event once", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] })
+    vi.setSystemTime(new Date("2026-01-01T00:00:00.000Z"))
+    let isDown = true
+    const handledBy: string[] = []
+    const on = (id: string, fails: boolean) => ({
+      id,
+      on: {
+        notes: {
+          "note.added": () => {
+            handledBy.push(id)
+            if (fails && isDown) {
+              throw new Error(`${id} is down`)
+            }
+          }
+        }
+      }
+    })
+    const { app, memory, onError } = setup({
+      features: [
+        defineFeature(on("search", true)),
+        relays.defineFeature({
+          id: "relay",
+          on: { notes: { "note.added": (_event, { emit }) => emit("relayed", { from: "n1" }, { later: true }) } }
+        }),
+        defineFeature(on("email", true)),
+        defineFeature({ ...on("audit", false), on: { ...on("audit", false).on, relay: { relayed: () => undefined } } })
+      ]
+    })
+    await app.api.notes.add({ text: "Hi" })
+    expect(handledBy).toEqual(["search", "email", "audit"])
+    const where = { feature: "notes", event: expect.objectContaining({ type: "note.added" }) }
+    expect(onError.mock.calls).toEqual([
+      [expect.objectContaining({ message: "search is down" }), where],
+      [expect.objectContaining({ message: "email is down" }), where]
+    ])
+    // What a handler left for later waits until they all succeed, so a retry doesn't write it twice.
+    expect(memory.tables.get(eventModel)).toEqual([
+      expect.objectContaining({
+        type: "note.added",
+        attempts: 1,
+        lastError: "search is down\nemail is down",
+        availableAt: new Date("2026-01-01T00:00:30.000Z")
+      })
+    ])
+
+    vi.setSystemTime(new Date("2026-01-01T00:00:30.000Z"))
+    expect(await app.deliverEvents()).toEqual({ delivered: 0, failed: 1 })
+    isDown = false
+    vi.setSystemTime(new Date("2026-01-01T00:01:30.000Z"))
+    expect(await app.deliverEvents()).toEqual({ delivered: 1, failed: 0 })
+    expect(handledBy.slice(3)).toEqual(["search", "email", "audit", "search", "email", "audit"])
+    expect(memory.tables.get(eventModel)?.map((row) => row.type)).toEqual(["relayed"])
+  })
+
   it("backs off longer after each failure, up to an hour", async () => {
     vi.useFakeTimers({ toFake: ["Date"] })
     let now = new Date("2026-01-01T00:00:00.000Z").getTime()

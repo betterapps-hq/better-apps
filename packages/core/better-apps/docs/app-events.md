@@ -73,6 +73,27 @@ one transaction. better-sqlite3, Bun's SQLite driver and Durable Objects can't k
 An app that gave Drizzle a query cache calls `db.$cache.invalidate({ tables: [invoices, invoiceHistory] })` afterwards,
 because Drizzle doesn't see which tables these writes changed.
 
+## Which organization an event is about
+
+An event of the app's own can say which organization it's about, so features that
+[hear every event](../README.md#hearing-every-event) get it too:
+
+```ts
+events: {
+  "invoice.paid": defineEvent<{ invoice: Invoice; cardFingerprint: string }>({
+    getOrgId: ({ invoice }) => invoice.orgId,
+    isRestricted: ({ invoice }, { subjects }) =>
+      subjects.isRestricted({ subjectType: "invoice", subjectId: invoice.id }),
+    omit: ["cardFingerprint"],
+    example: { invoice: exampleInvoice, cardFingerprint: "" }
+  })
+}
+```
+
+Only `getOrgId` is needed. The options are the same
+[as for a feature's events](../README.md#which-organization-an-event-is-about). An event without them reaches only the
+handlers that name it.
+
 ## In a transaction of the app's own
 
 An app that reads, decides and writes in one transaction passes that as `tx`:
@@ -89,8 +110,11 @@ await db.transaction(async (tx) => {
 ```
 
 - When the transaction is undone, so is the event.
-- The event goes out with the next `app.deliverEvents()`, because only the app knows when its transaction is done. An
-  app that can't wait for its scheduled job calls it after the transaction. It takes the oldest events first.
+- The event goes out with the next `app.deliverEvents()`, because only the app knows when its transaction is done. It
+  takes the oldest events first.
+- An app that can't wait for its scheduled job calls `app.deliverEvents({ scheduled: false })` right after the
+  transaction. Without `scheduled: false`, the features also do their own [scheduled work](../README.md#scheduled-work),
+  such as retries, and somebody's page could wait 30 seconds or longer for that.
 - `request` and `waitUntil` don't go with `tx`. Reading the actor could wait for the transaction, so do that first.
 - Without `tx`, an event sent inside a transaction is saved on its own, and stays when the transaction is undone.
 - D1 and Neon over HTTP have no such transactions. Use `batch` there.
@@ -116,9 +140,12 @@ await db.transaction(async (tx) => {
 
 - `on` has the handlers for each feature's events under its id, and those for the app's own under `app`. The data's type
   comes from the features and from `events`, so a name that doesn't exist doesn't compile.
-- A handler gets the event and the same context as a feature's: `db`, `identity`, `subjects` and `emit`. Its `emit`
-  sends the app's own events, and keeps who did it and `silent`. Use it there in place of `app.emit`.
-- A handler that throws is tried again later, so skip an event `id` that it has already handled.
+- A handler gets the event and the same context as a feature's: `db`, `identity`, `subjects`, `emit` and `waitUntil`.
+  Its `emit` sends the app's own events, and keeps who did it and `silent`. Use it there in place of `app.emit`.
+- `waitUntil` keeps work running after the handler is done, and is `undefined` when whoever delivers the event gave
+  none.
+- Each handler gets the event, also when another one fails. Then they all get it again later, so skip an event `id` that
+  a handler has already handled.
 - A handler that calls `app` needs braces, as in the example. TypeScript can't work out the type of a short one that
   returns what `app` gives.
 - A feature listens to the app's own events the same way, with `on: { app: { … } }`.
@@ -131,8 +158,9 @@ await db.transaction(async (tx) => {
 - `app.emit` returns `Promise<boolean>`. It's `false` only when the first write in `batch` changed no row. What handlers
   return isn't passed back, since they can run later, and more than once.
 - `app.$Infer.Events` has the app's own events next to its features', with `feature: "app"`. No feature can have the id
-  `app`, so a feature and the app can both have an event of the same name.
+  `app`, so a feature and the app can both have an event of the same name. Two that say which organization they're about
+  can't, in an app with a feature that hears every event.
 - Events are kept as JSON, so dates arrive as text, and the types of the app's own events say `string` for them.
   `bigint` and binary values can't be sent.
-- An event that nobody listens to isn't saved, and its actor isn't looked up. What's in `batch` is saved all the same,
-  with the same answer.
+- An event that nobody listens to isn't saved, and its actor isn't looked up. Neither is one saved that no feature which
+  hears every event wants. What's in `batch` is saved all the same, with the same answer.

@@ -76,6 +76,9 @@ Run `better-apps generate` from `@better-apps/cli` to write the schema file that
   [RESTful calls](#restful-calls).
 - `on` handles other features' events, keyed by the emitting feature's id and the event type, so features never import
   each other.
+- `onAny` hears the events of every feature and of the app that say which organization they're about. See
+  [Hearing every event](#hearing-every-event).
+- `scheduled` does the feature's own due work, such as retries. See [Scheduled work](#scheduled-work).
 - `subjects` declares subject types for the feature's own records, so other features can attach to them, and
   `usesSubjects` lists the subject types it needs.
 - `routes` are public pages and endpoints outside the actions' addresses, such as a short link's redirect. See
@@ -86,10 +89,16 @@ Run `better-apps generate` from `@better-apps/cli` to write the schema file that
 A feature that emits events starts with `setupFeature` instead. See [Emitting](#emitting).
 
 An action's handler receives its checked `input`, the `db` adapter, the `actor`, the `author`, the `identity` adapter,
-`subjects`, `now`, `silent`, `source` (`http` or `api`), the `request`, `trusted`, `emit` and `reportError`.
+`subjects`, `now`, `silent`, `source` (`http` or `api`), the `request`, `trusted`, `emit`, `reportError`, `waitUntil`
+and `eventTypes`.
 
-`reportError(error)` sends an error the action recovered from to the app's `onError`, such as one of many items that
-failed while the rest went through.
+- `reportError(error)` sends an error the action recovered from to the app's `onError`, such as one of many items that
+  failed while the rest went through.
+- `waitUntil(promise)` keeps work running after the call returns, such as a request to a slow server. A failure goes to
+  `onError` with the feature and action. It's `undefined` when the platform, or the server code that makes the call,
+  gave no `waitUntil`, so the action knows to wait for the work itself.
+- `eventTypes` lists the events that say [which organization they're about](#which-organization-an-event-is-about), as
+  `{ feature, type, example }`, such as for a page where people choose some.
 
 ## Trusted calls
 
@@ -133,15 +142,18 @@ export const app = createBetterApps({
   many subjects at once, for lists; without it, `getOrgId` runs for each.
 - `publicRead` lets signed-out visitors see subjects: `true` for all of them, or a check per subject. Nobody, by
   default. `publicReadMany` answers for many subjects at once; without it, `publicRead` runs for each.
+- `isRestricted` says whether only some people in the organization can see a subject, such as a thread for staff, so
+  features don't tell everyone there about it. Answer `true` for one that's gone. Without it, no subject of the type is
+  restricted.
 - Each feature adds its own rules on top, such as who can comment. A feature that uses a subject type the app doesn't
   declare stops `createBetterApps` with an error.
 - Features declare subject types for their own records, such as comments' `comments.comment`, so a reaction on a comment
   follows the comment's access.
 - Actions and subscribers check access through `context.subjects`, and server code through `app.subjects`:
-  `canView(actor, { subjectType, subjectId })`, `canViewMany`, `isPublic`, `isPublicMany`, `getVisitor`, `getVisitors`,
-  `getOrgId` and `getOrgIds`. The lists make one call per subject type. `null` as the actor is a signed-out visitor.
-  Checks receive the `db`, `identity` and `subjects` as a second argument, for subject types that read Better Apps'
-  tables.
+  `canView(actor, { subjectType, subjectId })`, `canViewMany`, `isPublic`, `isPublicMany`, `isRestricted`, `getVisitor`,
+  `getVisitors`, `getOrgId` and `getOrgIds`. The lists make one call per subject type. `null` as the actor is a
+  signed-out visitor. Only `has` and `isRestricted` take a type that nobody declares, which counts as restricted. Checks
+  receive the `db`, `identity` and `subjects` as a second argument, for subject types that read Better Apps' tables.
 
 ## Access grants
 
@@ -352,13 +364,14 @@ const links = defineFeature({
 
 - `path` starts at the site's root. A segment starting with `:` matches any one segment and reaches the handler in
   `params`, decoded. A literal segment wins over a parameter, so `/s/new` is matched before `/s/:code`.
-- A route may sit under `basePath` when it can't match an action's address, such as
-  `GET /api/apps/attachments/files/:fileId/content`. The app's catch-all route at the base path then serves it too.
+- A route may sit under `basePath`, such as `GET /api/apps/attachments/files/:fileId/content`. The app's catch-all route
+  at the base path then serves it too. It can share an action's address when each takes another method, so a sender can
+  post to the list that a page reads.
 - The handler gets the `request` as it arrived, its body unread, so an upload can stream straight to storage. Actions'
   `maxBodySize` and JSON checks don't apply; a route checks what it accepts itself.
 - The response goes out as the handler returns it: streamed bodies, statuses such as 206 and 304, and headers.
 - `GET` routes also answer `HEAD`, without a body: the handler's body is cancelled, so a stream it opened closes. A path
-  that matches with another method gets 405 with `Allow`.
+  that matches with another method gets 405 with `Allow`, which names the methods of the routes and actions there.
 - The handler receives the `request`, its parsed `url`, such as for its host, `params`, `db`, `identity`, `subjects`,
   `now`, `getActor()`, which reads the signed-in user only when called, `waitUntil(promise)` and `emit`.
 - `waitUntil` keeps work running after the response, such as recording a click, with the platform's `waitUntil` that
@@ -372,8 +385,8 @@ const links = defineFeature({
 - A route's doc comment says what it's for and what it throws, [as on an action](#describing-calls). Its `docs` say what
   it takes and answers, since the handler reads the request by itself: its `params` in the path, `query`, `headers`,
   `bearer` token, `body` and `answers` by status. They describe the route and check nothing.
-- Creating the app fails for a malformed path, one that could match an action's address, or two routes with the same
-  method and path.
+- Creating the app fails for a malformed path, one that could match the address of an action with the same method, or
+  two routes with the same method and path.
 - Frameworks route paths outside the base path to `app.handler` the way they route the base path, such as with a
   catch-all route at `/s`.
 
@@ -439,6 +452,31 @@ function tellAdded({ emit, now }: ActionContext<unknown, typeof noteEvents>, not
 - `defineAction`, `defineRoute` and `defineFeature` from `better-apps` itself are for features that emit nothing, so
   their `emit` takes no events.
 
+### Which organization an event is about
+
+An event can say which organization it's about. Then a feature with [`onAny`](#hearing-every-event), such as one that
+tells other systems what happens, hears it without knowing the feature it's from. An event that doesn't say stays
+between its feature and the handlers that name it.
+
+```ts
+export const noteEvents = {
+  "note.edited": defineEvent<{ noteId: string; orgId: string | null; previousText: string }>({
+    getOrgId: ({ orgId }) => orgId,
+    isRestricted: ({ noteId }, { subjects }) => subjects.isRestricted({ subjectType: "notes.note", subjectId: noteId }),
+    omit: ["previousText"],
+    example: { noteId: "note_example", orgId: "org_example", previousText: "Call Alex" }
+  })
+}
+```
+
+- `getOrgId` gives the organization, or `null` for an event outside any. Empty text counts as `null`. It's asked about
+  the data as it's sent, and again as it was kept, when dates are text.
+- `isRestricted` says whether only some people in the organization may see what the event is about. It's asked when the
+  event is delivered, and can read the app's [subjects](#subjects). When it throws, the event is tried again later.
+  Without it, everyone in the organization may.
+- `omit` names fields of the data that `onAny` never gets. Handlers in `on` do.
+- `example` is made-up data the event could have, such as for trying out what receives it.
+
 ### Listening
 
 A feature listens to other features' events with `on`. `EventHandlers` types what each event carries, from the type that
@@ -465,6 +503,45 @@ feature's events name those too, as in `EventHandlers<DomainsEventData, typeof n
 An app's own code needs no feature for this. It declares its events in `createBetterApps`, sends one with `app.emit`,
 together with its own database writes, and listens with `on`. See [the app's own events](docs/app-events.md).
 
+A handler receives the event and a context with `db`, `identity`, `subjects`, `emit` and `waitUntil`. The last keeps
+work running after the handler is done, such as a request to a slow server, so it doesn't hold up the others. A failure
+of it goes to `onError`, and the event isn't tried again for it. It's `undefined` when whoever delivers the event has
+none, so the handler waits for the work itself.
+
+### Hearing every event
+
+A feature with `onAny` hears every event that says
+[which organization it's about](#which-organization-an-event-is-about), whatever feature it's from, and the app's own:
+
+```ts
+const activity = defineFeature({
+  id: "activity",
+  onAny: {
+    wants: async (events, { db }) => {
+      const followed = await findFollowed(db, events)
+      return events.map(({ orgId }) => orgId !== null && followed.has(orgId))
+    },
+    handle: async (event, { db }) => {
+      if (!event.isRestricted) {
+        await addToActivity(db, event)
+      }
+    }
+  }
+})
+```
+
+- `wants` is asked once for each write, before it, about the events in it that no handler in `on` hears, and answers for
+  each in the same order. One that nobody wants isn't saved. When `wants` throws, that goes to `onError`, and the events
+  are saved.
+- `wants` reads through the `db` it's given. That's the app's own transaction when an event is
+  [sent in one](docs/app-events.md#in-a-transaction-of-the-apps-own), so another connection could wait for it forever.
+  On PostgreSQL a query that fails there undoes the whole transaction, so `wants` keeps to queries that no event's data
+  can make fail.
+- `handle` gets each event with its `orgId` and `isRestricted`, and without the fields in `omit`. It also gets events
+  this feature didn't want, when somebody else listens to them, so it checks again what matters.
+- With such a feature in the app, two events that say which organization they're about can't have the same name.
+  Otherwise the app doesn't start, and the error names both features.
+
 ### Delivery
 
 - `emit` adds an event to the action's next `db.batch`, so it's written to the core's outbox in the same transaction as
@@ -475,11 +552,13 @@ together with its own database writes, and listens with `on`. See [the app's own
   the response is sent. Without one, or if `waitUntil` throws, the call waits for delivery.
 - A long run of deliveries lets other work in every few milliseconds. With a database in the same process, such as
   SQLite in Node, other requests would otherwise wait until the run is done.
-- An event every subscriber handled is removed from the outbox. One a subscriber failed on stays, reported through
-  `onError`, and `app.deliverEvents()` retries it after a backoff: 30 seconds, doubling up to an hour. Call it from a
-  scheduled job. Delivery is at least once, so subscribers skip event ids they've already handled.
+- Every subscriber gets an event, also after one that fails. An event they all handled is removed from the outbox. One
+  that a subscriber failed on stays, with each failure reported through `onError`, and `app.deliverEvents()` hands it to
+  all of them again after a backoff: 30 seconds, doubling up to an hour. Call it from a scheduled job. Delivery is at
+  least once, so subscribers skip event ids they've already handled.
 - When delivery has a `waitUntil`, a report `onError` is still making is handed to it too, so it isn't cut off. Pass a
-  scheduled job's own `waitUntil` to `app.deliverEvents({ waitUntil })` for the same.
+  scheduled job's own `waitUntil` to `app.deliverEvents({ waitUntil })` for the same, and for the work that handlers
+  keep running.
 - `emit(type, data, { later: true })` writes an event the same way but leaves it for the next `app.deliverEvents()` run,
   so a bulk job can do a step per run and continue in the next instead of in one long request. A subscriber's later
   events are written with its event's removal, so a delivery that fails or is retried emits them once, even when a
@@ -490,8 +569,38 @@ together with its own database writes, and listens with `on`. See [the app's own
 - An event has the `actor` and `author` of the call that emitted it. `emit(type, data, { author })` names someone else,
   such as the guest [`getVisitor`](#visitors) returned. `{ author: null }` names nobody, so the event has no `actor`
   either, such as for a vote whose voters stay private.
-- Events nobody subscribes to aren't written. The outbox table, `betterAppsEvent`, is generated for every app, so one
-  can start listening without changing its database.
+- Events nobody subscribes to, or wants, aren't written. The outbox table, `betterAppsEvent`, is generated for every
+  app, so one can start listening without changing its database.
+
+## Scheduled work
+
+A feature with work of its own that's due, such as retries, does it in `scheduled`. It runs in each
+`app.deliverEvents()`, after the events that were waiting, so an app needs one scheduled job for all its features:
+
+```ts
+const reminders = defineFeature({
+  id: "reminders",
+  scheduled: async ({ db, reportError }) => {
+    const due = await findDue(db, { limit: 100 })
+    for (const reminder of due) {
+      await send(reminder).catch(reportError)
+    }
+    return { hasMore: due.length === 100 }
+  }
+})
+```
+
+- It does one part at a time. While it returns `{ hasMore: true }`, it's called again in the same run, after the events
+  that part emitted were handled. So a long job's events don't pile up in front of everybody else's.
+- It isn't called again after `until`, 30 seconds after the features' work started. A part that takes long checks
+  `until` itself. What's left is for the next run.
+- The context has `db`, `identity`, `subjects`, `emit`, `waitUntil`, `until` and `reportError`. Its events name nobody,
+  unless `emit` gets an `author`.
+- The features do their work side by side, also when nobody listens to events. A failure goes to `onError` with the
+  feature's id, and the others go on.
+- Two runs can overlap, such as when a job starts while the last one is still at it, so claim what you work on.
+- `app.deliverEvents({ scheduled: false })` leaves this work out, for an app that only wants its events to go out. What
+  `app.deliverEvents()` returns counts the events of this work too.
 
 ## Tables
 
