@@ -1070,28 +1070,6 @@
   .sides.is-editor {
     grid-template-columns: minmax(0, 1fr);
   }
-}
-
-@media (max-width: 47.99rem) {
-  .editor {
-    padding: 1rem 1rem 2rem;
-  }
-
-  .editor-cover {
-    height: 4rem;
-    align-items: center;
-    padding: 0.5rem;
-  }
-
-  .editor-cover > img {
-    width: 62%;
-  }
-
-  .cover-word,
-  .question-row .question-kind,
-  .add-hint {
-    display: none;
-  }
 
   /* Still read out, since the short words leave out what's published. */
   .publish-words {
@@ -1118,6 +1096,28 @@
     background: var(--on-pen);
     color: var(--pen);
     font-size: 0.875rem;
+  }
+}
+
+@media (max-width: 47.99rem) {
+  .editor {
+    padding: 1rem 1rem 2rem;
+  }
+
+  .editor-cover {
+    height: 4rem;
+    align-items: center;
+    padding: 0.5rem;
+  }
+
+  .editor-cover > img {
+    width: 62%;
+  }
+
+  .cover-word,
+  .question-row .question-kind,
+  .add-hint {
+    display: none;
   }
 
   .form-head-words {

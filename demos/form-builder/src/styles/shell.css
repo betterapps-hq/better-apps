@@ -220,6 +220,23 @@
   }
 }
 
+/* Its picture says it where the words would cover the tabs. They're still read out. */
+@media (max-width: 79.99rem) {
+  .see-form {
+    justify-content: center;
+    width: 2.625rem;
+    padding: 0;
+  }
+
+  .see-form-words {
+    position: absolute;
+    overflow: hidden;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+  }
+}
+
 @media (max-width: 63.99rem) {
   .sides {
     grid-template-columns: minmax(0, 1fr);
@@ -234,7 +251,18 @@
     display: block;
   }
 
-  .is-busy .top-note {
+  .top-bar.is-busy {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+
+  /* What can be done with the open form takes the place of what stands around it. */
+  .is-busy :is(.brand-mark, .account-button, .see-form),
+  .top-note:not(.is-bad) {
+    display: none;
+  }
+
+  /* What isn't saved can't be published, so trying again takes that place. */
+  .top-note.is-bad ~ button {
     display: none;
   }
 }
@@ -244,18 +272,14 @@
     padding-bottom: calc(4.75rem + env(safe-area-inset-bottom));
   }
 
-  .top-bar {
+  .top-bar,
+  .top-bar.is-busy {
     grid-template-columns: minmax(0, 1fr) auto;
     height: 4rem;
     padding: 0 1rem;
   }
 
-  .top-note {
-    display: none;
-  }
-
-  /* What can be done with the open form takes the place of what stands around it. */
-  .is-busy :is(.brand-mark, .pill, .account-button, .see-form) {
+  .is-busy .pill {
     display: none;
   }
 

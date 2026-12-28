@@ -39,13 +39,15 @@ export function FormBar() {
           {isReading && (
             <a className="see-form" href={`/forms/${form.id}/answers.csv`} download>
               <DownloadIcon className="icon" />
-              {reading.search.search ? `Download all ${form.answers}` : "Download spreadsheet"}
+              <span className="see-form-words">
+                {reading.search.search ? `Download all ${form.answers}` : "Download spreadsheet"}
+              </span>
             </a>
           )}
           {address && !isReading && (!isEditing || changes.length === 0) && (
             <a className="see-form" href={address} target="_blank" rel="noreferrer">
               <ExternalLinkIcon className="icon" />
-              See the form
+              <span className="see-form-words">See the form</span>
             </a>
           )}
           <PublishButton />

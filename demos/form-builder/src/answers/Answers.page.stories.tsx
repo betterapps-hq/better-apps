@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import { expect, screen, waitFor } from "storybook/test"
-import { ofForm, onPhone, page, type PageArgs } from "../../.storybook/page"
+import { ofForm, onLaptop, onPhone, onTablet, page, type PageArgs } from "../../.storybook/page"
 
 const meta = {
   title: "Pages/Answers",
@@ -14,6 +14,10 @@ type Story = StoryObj<PageArgs>
 export const List: Story = {}
 
 export const ListOnAPhone: Story = { globals: onPhone }
+
+export const ListOnATablet: Story = { globals: onTablet }
+
+export const ListOnASmallLaptop: Story = { globals: onLaptop }
 
 export const ListInTheDark: Story = { globals: { theme: "dark" } }
 

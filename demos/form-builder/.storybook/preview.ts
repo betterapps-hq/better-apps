@@ -17,7 +17,13 @@ export default definePreview({
   parameters: {
     layout: "padded",
     a11y: { test: "error" },
-    viewport: { options: { phone: { name: "Phone", styles: { width: "390px", height: "844px" }, type: "mobile" } } }
+    viewport: {
+      options: {
+        phone: { name: "Phone", styles: { width: "390px", height: "844px" }, type: "mobile" },
+        tablet: { name: "Tablet", styles: { width: "768px", height: "1024px" }, type: "tablet" },
+        laptop: { name: "Small laptop", styles: { width: "1024px", height: "768px" }, type: "desktop" }
+      }
+    }
   },
   initialGlobals: { theme: "light" },
   globalTypes: {

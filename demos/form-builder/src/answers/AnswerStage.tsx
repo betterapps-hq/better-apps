@@ -101,7 +101,13 @@ export function AnswerStage({ formId, answer, isOpened, newer, older, onOlder }:
             </>
           )}
         </header>
-        <div key={id} className="answer-ticket">
+        {/* A long answer scrolls beside the list, also with the keyboard. */}
+        <section
+          key={id}
+          className="answer-ticket"
+          aria-label="What they answered"
+          {...(isNarrow ? {} : { tabIndex: 0 })}
+        >
           <Ticket
             isTall
             number={number}
@@ -116,7 +122,7 @@ export function AnswerStage({ formId, answer, isOpened, newer, older, onOlder }:
               ])
             )}
           />
-        </div>
+        </section>
       </div>
     </aside>
   )

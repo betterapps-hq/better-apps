@@ -45,6 +45,12 @@ export const ofForm = (slug: Parameters<typeof sampleForm>[0], path: string) => 
 /** A story's window, as large as a phone's. */
 export const onPhone = { viewport: { value: "phone", isRotated: false } }
 
+/** As large as a tablet that's held upright. */
+export const onTablet = { viewport: { value: "tablet", isRotated: false } }
+
+/** As large as the smallest window with both sides of a page. */
+export const onLaptop = { viewport: { value: "laptop", isRotated: false } }
+
 /** What the stories of a whole page share. */
 export const page = {
   parameters: { layout: "fullscreen", controls: { disable: true } },

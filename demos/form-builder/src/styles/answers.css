@@ -27,7 +27,9 @@
 }
 
 .answer-search {
+  flex: 0 1 13.75rem;
   width: 13.75rem;
+  min-width: 0;
   height: 2.625rem;
 }
 
@@ -49,6 +51,7 @@
 }
 
 .answer-list {
+  container: answer-list / inline-size;
   overflow: hidden;
   padding-top: 0.25rem;
 }
@@ -230,6 +233,10 @@
   overflow-y: auto;
   scrollbar-color: color-mix(in srgb, var(--on-stage) 40%, transparent) transparent;
   scrollbar-width: thin;
+}
+
+.answer-ticket:focus-visible {
+  outline-offset: -3px;
 }
 
 /* Before anyone answered. */
@@ -579,6 +586,13 @@
   font-size: 0.9375rem;
 }
 
+/* What someone wrote matters more in a narrow list. The rating is in the open answer. */
+@container answer-list (max-width: 36rem) {
+  .answer-row .marks {
+    display: none;
+  }
+}
+
 @media (max-width: 80rem) {
   .answer-stage .answer-bar {
     padding: 2.25rem 1.75rem 1.25rem;
@@ -589,6 +603,7 @@
   }
 
   .answers-tools {
+    max-width: 100%;
     margin-left: 0;
   }
 }
@@ -720,10 +735,6 @@
     grid-template-columns: auto minmax(0, 1fr);
     gap: 0.1875rem 0.75rem;
     padding: 0.75rem 1rem;
-  }
-
-  .answer-row .marks {
-    display: none;
   }
 
   .answer-row .answer-picture {
