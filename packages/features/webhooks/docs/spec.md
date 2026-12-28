@@ -204,8 +204,6 @@ own timers and clean-up stay inside, and nobody can choose them.
 | Short links | `link.created`, `link.updated`, `link.removed`, `link.milestone`, `link.expired`, `link.notFound`, and `link.clicked` when the app [offers it](options.md#isoffered)                       |
 | The app     | [Its own](#an-apps-own-events)                                                                                                                                                             |
 
-- **Four of these don't exist yet**: `run.unblocked`, `run.moved`, `step.overridden` and
-  `domain.certificate.renewalFailed`. [Events](events.md) has them, and what else the features' events need.
 - **A destination names its events, or takes all of them with `["*"]`.** All means also those of a feature that's added
   later, and never one that `isOffered` leaves out.
 - **`link.clicked` can't be chosen by default.** Otherwise anybody could open a link a million times and make the app
@@ -738,9 +736,8 @@ Seven changes, each for any feature and not only for this one:
    page reads what came in. Today the app doesn't start with such a pair. Two with the same method are still refused,
    and a 405 names the methods of both.
 
-Then each feature adds `getOrgId` to its [events](#which-events), and `isRestricted` where the table says so. Domains
-renames `primary.changed` to `domain.primary.changed`, since another system can't tell what "primary" means.
-[Events](events.md) has what else changes in the features.
+Then each feature adds `getOrgId` to its [events](#which-events), and `isRestricted` where the table says so, with an
+[example](events.md#an-example-of-each) of each.
 
 **A queue isn't used to do the sending.** Core's own table and a job every minute are enough for that, and they work on
 every platform.
@@ -874,8 +871,8 @@ for the developer docs: one sentence for each, and the [errors](api.md#errors) i
 
 1. **Core, and who each event belongs to.** The seven changes above, with one or two lines for each event of the
    [features](#which-events). Nothing changes for apps.
-2. **The features' events.** What's [wrong, missing or unclear](events.md) in them today, and an example of each. Each
-   feature can be a change of its own, and they don't have to wait for webhooks.
+2. **The features' events.** What was wrong or missing in them is fixed. Left is an
+   [example of each](events.md#an-example-of-each).
 3. **Destinations that get events.** The tables, the calls for destinations and secrets, sending from Node and Workers
    with every check of an address, `verifyWebhook`, retries, pausing, removing and cleaning up.
 4. **The log.** Reading deliveries and attempts, "Send a test" and "Send again".
