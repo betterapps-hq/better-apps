@@ -1,6 +1,7 @@
-import { Button, Calendar, DialogFooter } from "@buildkitgg/shadcn"
+import { Button, DialogFooter } from "@buildkitgg/shadcn"
 import { InputField, SwitchField } from "@buildkitgg/shadcn-tanstack-form"
 import { useState } from "react"
+import { Calendar } from "../components/Calendar"
 import { Panel } from "../components/Panel"
 import { useAppForm } from "../forms/useAppForm"
 import { formatRange, isoDate } from "../lib/dates"

@@ -1,0 +1,510 @@
+/* The organization's forms, and what came in last. */
+
+.alerts {
+  position: fixed;
+  top: 4.75rem;
+  left: 50%;
+  z-index: 30;
+  width: min(34rem, calc(100vw - 2rem));
+  translate: -50% 0;
+}
+
+.account-button {
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.account-who {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.625rem 0.75rem;
+}
+
+/* Light, dark or auto, side by side. */
+.appearance {
+  display: flex;
+  gap: 0.25rem;
+  margin: 0 0.75rem 0.5rem;
+  padding: 0.25rem;
+  border-radius: 0.75rem;
+  background: var(--soft);
+}
+
+.appearance [data-slot="dropdown-menu-radio-item"] {
+  flex: 1;
+  justify-content: center;
+  min-height: 2.25rem;
+  gap: 0.5rem;
+  padding: 0 0.625rem;
+  border: 1.5px solid transparent;
+  color: var(--muted-ink);
+}
+
+.appearance [data-slot="dropdown-menu-radio-item"][data-checked] {
+  border-color: var(--edge);
+  background: var(--tab);
+  color: var(--ink);
+}
+
+.appearance [data-slot="dropdown-menu-radio-item"] svg {
+  width: 1rem;
+  height: 1rem;
+  color: inherit;
+}
+
+.appearance [data-slot="dropdown-menu-radio-item-indicator"] {
+  display: none;
+}
+
+@media (min-width: 48rem) {
+  :is(.account-menu, .organization-menu)[data-slot="dropdown-menu-content"] {
+    width: 20rem;
+  }
+}
+
+.organization-menu [data-slot="dropdown-menu-radio-item"] {
+  min-height: 3.75rem;
+  padding: 0 2.75rem 0 0.875rem;
+}
+
+.organization-menu [data-slot="dropdown-menu-radio-item"][data-checked] {
+  background: var(--pen-soft);
+}
+
+.organization-people {
+  font-weight: 400;
+}
+
+.home-actions {
+  gap: 0.875rem;
+}
+
+.home-search {
+  width: 13.75rem;
+  height: 2.625rem;
+}
+
+.home-search [data-slot="input-group-addon"] {
+  padding-right: 0;
+}
+
+.form-rows {
+  container: form-rows / inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.form-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+  height: 7.375rem;
+  padding-right: 1.125rem;
+  border-radius: 0.875rem;
+}
+
+.form-row:hover {
+  box-shadow: var(--float);
+}
+
+/* The form's picture, cut off by the row it's in. */
+.form-row-picture {
+  align-self: stretch;
+  flex: none;
+  width: 9.375rem;
+  overflow: hidden;
+  padding: 0.875rem 1rem 0;
+  border-radius: 0.875rem 0 0 0.875rem;
+  background: var(--soft);
+}
+
+.form-row-picture .mini {
+  min-height: 7.5rem;
+}
+
+.form-row-words {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.form-row-name {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-width: 0;
+}
+
+.form-row-link {
+  overflow: hidden;
+  font-size: 1.25rem;
+  font-weight: 750;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The whole row opens the form. Its menu stays on top. */
+.form-row-link::after {
+  position: absolute;
+  inset: 0;
+  border-radius: 0.875rem;
+  content: "";
+}
+
+.form-row-link:focus-visible {
+  outline: none;
+}
+
+.form-row-link:focus-visible::after {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.form-row-menu {
+  position: relative;
+  z-index: 1;
+}
+
+.form-row-note {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  color: var(--on-yellow);
+  font-size: 0.90625rem;
+  font-weight: 600;
+}
+
+.form-row-note .icon {
+  width: 0.9375rem;
+}
+
+.form-row-numbers {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-end;
+  color: var(--muted-ink);
+  font-size: 0.9375rem;
+}
+
+.form-row-count {
+  margin-right: 0.25rem;
+  color: var(--ink);
+  font-size: 1.75rem;
+  font-weight: 750;
+  line-height: 1;
+}
+
+.form-row-new {
+  color: var(--ink);
+  font-weight: 650;
+}
+
+.latest,
+.latest ul {
+  display: flex;
+  flex-direction: column;
+  gap: 1.125rem;
+}
+
+.latest-heading {
+  margin-bottom: 1rem;
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+
+.slip {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.875rem;
+  border-radius: 0.75rem;
+  background: var(--sheet);
+  transition: translate 0.15s;
+}
+
+.slip:hover {
+  translate: 0 -2px;
+}
+
+.slip-photo {
+  flex: none;
+  width: 5.5rem;
+  height: 5.5rem;
+  overflow: hidden;
+  border-radius: 0.5rem;
+  object-fit: cover;
+}
+
+.slip-photo.is-form {
+  padding: 0.5rem 0.5rem 0;
+  background: var(--soft);
+}
+
+.slip-photo .mini-pad {
+  scale: 0.6;
+  transform-origin: 0 0;
+}
+
+.slip-photo .mini {
+  min-height: 9rem;
+}
+
+.slip-words {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.1875rem;
+  min-width: 0;
+}
+
+.slip-title {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+
+.slip-title .in-pen {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.slip-title .pill {
+  height: 1.375rem;
+}
+
+.mini-name {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.mini-question {
+  display: block;
+}
+
+/* Before the first form. */
+.first-visit {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1rem;
+}
+
+.first-visit .page-about {
+  max-width: 37rem;
+}
+
+.first-templates {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr));
+  gap: 1rem;
+  margin-top: 0.75rem;
+}
+
+.first-template {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  width: 100%;
+  height: 6rem;
+  padding-right: 1.125rem;
+  overflow: hidden;
+  text-align: left;
+  cursor: pointer;
+}
+
+.first-template:hover {
+  box-shadow: var(--float);
+}
+
+.first-template strong {
+  font-size: 1.125rem;
+}
+
+.first-template-picture {
+  align-self: stretch;
+  flex: none;
+  width: 6rem;
+  padding: 0.75rem 0 0 0.75rem;
+  background: var(--soft);
+}
+
+.first-template-picture .mini-pad {
+  width: 4.5rem;
+}
+
+.first-template-picture .mini {
+  width: 4.5rem;
+  min-height: 6rem;
+}
+
+.first-stage {
+  display: grid;
+  place-items: center;
+}
+
+.sample-pad {
+  width: 100%;
+  max-width: 25.25rem;
+}
+
+.sample-pad .start-slip.is-yellow {
+  top: 1.875rem;
+  right: -1rem;
+  bottom: -2.5rem;
+  left: 1rem;
+  padding: 0.625rem 1.125rem;
+}
+
+.sample-pad .start-slip.is-pink {
+  top: 3.75rem;
+  right: -2rem;
+  bottom: -5rem;
+  left: 2rem;
+  padding: 0.625rem 1.125rem;
+}
+
+.sample-questions {
+  display: flex;
+  flex-direction: column;
+  gap: 1.375rem;
+  padding: 1.5rem 1.625rem 4rem;
+  font-weight: 650;
+}
+
+.sample-title {
+  font-size: 1.625rem;
+  font-weight: 800;
+}
+
+.sample-line {
+  padding-bottom: 2.25rem;
+  border-bottom: 1.5px solid var(--edge);
+}
+
+.sample-voices {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+  margin-top: -0.625rem;
+  font-weight: 400;
+}
+
+.sample-voices > span {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+}
+
+.sample-voices > span::before {
+  width: 1.25rem;
+  height: 1.25rem;
+  border: 1.5px solid var(--edge);
+  border-radius: 50%;
+  content: "";
+}
+
+/* In a narrow list a form's name gets the whole line, and two of them when it's long. */
+@container form-rows (max-width: 43.99rem) {
+  .form-row {
+    height: auto;
+    min-height: 7.375rem;
+  }
+
+  /* As tall as the row's words make it, whatever the form is. */
+  .form-row-picture {
+    position: relative;
+  }
+
+  .form-row-picture .mini-pad {
+    position: absolute;
+  }
+
+  .form-row-picture .mini {
+    min-height: 10rem;
+  }
+
+  .form-row-words {
+    padding: 0.75rem 0;
+  }
+
+  .form-row-name {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.375rem;
+  }
+
+  .form-row-link {
+    display: -webkit-box;
+    max-width: 100%;
+    line-height: 1.2;
+    white-space: normal;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+
+  .form-row-address {
+    display: none;
+  }
+
+  .form-row-numbers {
+    max-width: 7.5rem;
+    text-align: right;
+  }
+}
+
+@media (max-width: 47.99rem) {
+  .page-heading {
+    flex-wrap: nowrap;
+  }
+
+  .home-search {
+    display: none;
+  }
+
+  .form-row {
+    min-height: 6.5rem;
+    gap: 0.875rem;
+    padding-right: 1rem;
+  }
+
+  .form-row-picture {
+    width: 6.25rem;
+    padding: 0.625rem 0 0 0.625rem;
+  }
+
+  .form-row-picture :is(.mini-pad, .mini) {
+    width: 4.9375rem;
+  }
+
+  .form-row-link {
+    font-size: 1.125rem;
+  }
+
+  .form-row-numbers {
+    font-size: 0.875rem;
+  }
+
+  .form-row-numbers > :first-child {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 0.25rem;
+  }
+
+  .form-row-count {
+    margin: 0;
+  }
+
+  .sample-pad {
+    max-width: 21rem;
+  }
+}

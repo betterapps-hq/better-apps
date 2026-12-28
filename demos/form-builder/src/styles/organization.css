@@ -1,0 +1,809 @@
+/* The organization's pages: its people, domains, settings and brand. */
+
+.back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  margin: -0.75rem 0 1.375rem -0.25rem;
+  color: var(--pen);
+  font-size: 1rem;
+  font-weight: 650;
+}
+
+.back-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.setting-title,
+.role-label {
+  font-size: 0.9375rem;
+  font-weight: 650;
+}
+
+/* People. */
+.person {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  width: 100%;
+  min-height: 4.8125rem;
+  padding: 0.75rem 1.25rem;
+  text-align: left;
+}
+
+.people > li + li {
+  border-top: 1px solid var(--line);
+}
+
+.people > li:first-child,
+.people > li:first-child > .person {
+  border-radius: 1rem 1rem 0 0;
+}
+
+.people > li:last-child,
+.people > li:last-child > .person {
+  border-radius: 0 0 1rem 1rem;
+}
+
+.people > li:only-child,
+.people > li:only-child > .person {
+  border-radius: 1rem;
+}
+
+.person > .avatar {
+  width: 2.625rem;
+  height: 2.625rem;
+}
+
+.person > .grow {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.person strong {
+  font-size: 1.0625rem;
+}
+
+.person-name {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+
+.person-role {
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+span.person-role.muted {
+  margin-right: 1rem;
+}
+
+button.person:hover {
+  background: var(--soft);
+}
+
+.invited {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.625rem;
+  height: 2.625rem;
+  border-radius: 0.5rem;
+  background: var(--yellow-soft);
+  color: var(--on-yellow);
+}
+
+.invited svg {
+  width: 1.25rem;
+}
+
+.role-menu[data-slot="dropdown-menu-content"] {
+  width: 19rem;
+}
+
+.role-menu [data-slot="dropdown-menu-radio-item"] {
+  align-items: flex-start;
+  padding-block: 0.625rem;
+}
+
+/* A choice with a line about it. */
+.choice-card {
+  display: flex;
+  gap: 0.75rem;
+  padding: 0.75rem 0.875rem;
+  border: 1.5px solid var(--edge);
+  border-radius: 0.75rem;
+  background: var(--box);
+  cursor: pointer;
+}
+
+.choice-card > span:last-child {
+  display: flex;
+  flex-direction: column;
+}
+
+.choice-card strong {
+  font-size: 1rem;
+  font-weight: 650;
+}
+
+.choice-card:hover {
+  background: var(--soft);
+}
+
+.choice-card:has([data-checked]) {
+  border-color: var(--pen);
+  background: var(--pen-soft);
+  box-shadow: inset 0 0 0 1px var(--pen);
+}
+
+.choice-card:has([data-checked]) strong {
+  color: var(--pen);
+}
+
+.invite {
+  overflow: hidden;
+  border-radius: 0.25rem;
+  background: var(--sheet);
+  color: var(--ink);
+  box-shadow: 0 1.25rem 2.5rem -1rem #0e133580;
+}
+
+.invite-top {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-height: 3.375rem;
+  padding: 0 1.5rem;
+  border-bottom: 2px dashed var(--yellow-ink);
+  background: var(--yellow);
+  color: var(--yellow-ink);
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.invite-top h2 {
+  flex: 1;
+  font-size: 1.1875rem;
+  font-weight: 700;
+}
+
+.invite-body {
+  padding: 1.375rem 1.5rem 1.625rem;
+}
+
+.invite-button {
+  display: none;
+}
+
+.invitation-title {
+  font-size: 1.1875rem;
+  font-weight: 700;
+}
+
+.invitation-title:focus-visible {
+  outline: 0;
+}
+
+.invitation-address {
+  padding: 0.75rem 0.875rem;
+  border-radius: 0.625rem;
+  background: var(--soft);
+  font-size: 0.9375rem;
+}
+
+/* Domains. */
+.domains {
+  overflow: hidden;
+}
+
+.domain {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  min-height: 5.5rem;
+  padding: 1rem 1.25rem;
+}
+
+.domain + .domain {
+  border-top: 1px solid var(--line);
+}
+
+.domain.is-used {
+  background: var(--pen-soft);
+  box-shadow: inset 4px 0 0 var(--pen);
+}
+
+.domain > .tile {
+  width: 2.75rem;
+  height: 2.75rem;
+}
+
+.domain.is-used > .tile {
+  background: var(--pen);
+  color: var(--on-pen);
+}
+
+.domain > .grow {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.domain strong {
+  font-size: 1.125rem;
+  overflow-wrap: anywhere;
+}
+
+.domain-end {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.connect {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 1.375rem;
+}
+
+.connect > .back-link {
+  align-self: flex-start;
+  margin-bottom: 0;
+}
+
+.connect .page-title {
+  overflow-wrap: anywhere;
+}
+
+.record {
+  padding: 1.125rem 1.25rem 1.25rem;
+}
+
+.record header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.625rem;
+}
+
+.record h2 {
+  font-size: 1.0625rem;
+  font-weight: 700;
+}
+
+.record-parts {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.record-part {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.625rem 0.75rem 0.625rem 0.875rem;
+  border-radius: 0.625rem;
+  background: var(--soft);
+}
+
+.record-part p {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.record-part code {
+  font-family: inherit;
+  font-size: 1rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.connect-note {
+  padding: 0.75rem 1rem;
+  border-radius: 0.625rem;
+  background: var(--yellow-soft);
+  color: var(--on-yellow);
+}
+
+.connect-check {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.connect-check .group\/button {
+  flex: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .is-turning {
+    animation: turn 1s linear infinite;
+  }
+}
+
+@keyframes turn {
+  to {
+    rotate: 1turn;
+  }
+}
+
+/* What people see, beside what changes it. */
+.example {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.example.is-short .browser-screen {
+  height: min(27.5rem, calc(100dvh - 33rem));
+  min-height: 16rem;
+}
+
+.example-header {
+  display: none;
+}
+
+.brand-examples {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.small-screen {
+  aspect-ratio: 424 / 590;
+  overflow: hidden;
+  border-radius: 0.25rem;
+  background: #f1f3f6;
+  box-shadow: 0 1.25rem 2.5rem -1rem #0e133580;
+  container-type: inline-size;
+}
+
+.small-page {
+  --scale: tan(atan2(100cqw, 400px));
+  display: grid;
+  width: 400px;
+  min-height: 560px;
+  scale: var(--scale);
+  transform-origin: 0 0;
+}
+
+/* Settings. */
+.settings-page {
+  display: flex;
+  flex-direction: column;
+  gap: 1.375rem;
+}
+
+.settings-card {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  padding: 1.625rem;
+}
+
+.settings-brand {
+  display: flex;
+  align-items: center;
+  gap: 1.125rem;
+}
+
+.settings-brand .avatar {
+  width: 4.5rem;
+  height: 4.5rem;
+  font-size: 1.5rem;
+}
+
+:is(.settings-brand, .settings-delete, .logo-card) h2 {
+  font-size: 1.0625rem;
+  font-weight: 650;
+}
+
+.settings-color {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  color: var(--muted-ink);
+}
+
+.settings-delete {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 1.25rem 1.625rem;
+}
+
+/* The brand. */
+.brand-editor .side-work {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.brand-top .back-link {
+  display: flex;
+  width: fit-content;
+}
+
+.logo-card {
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+  padding: 1.25rem 1.625rem;
+}
+
+.logo-card[data-dragging] {
+  background: var(--pen-soft);
+  box-shadow: inset 0 0 0 2px var(--pen);
+}
+
+.logo-card .logo-choice-picture {
+  width: 4.75rem;
+  height: 4.75rem;
+}
+
+.logo-card .logo-choice-picture:has(img) {
+  border: 1px solid var(--line);
+}
+
+.logo-card .logo-choice-picture svg {
+  width: 1.75rem;
+}
+
+.brand-colors {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  padding: 1.625rem;
+}
+
+.brand-colors label[for] {
+  color: var(--ink);
+  font-size: 0.9375rem;
+  font-weight: 650;
+}
+
+.brand-colors .exact-color {
+  flex-wrap: wrap;
+}
+
+.brand-colors .exact-color [data-slot="input-group"] {
+  flex: 0 1 14.25rem;
+}
+
+.logo-colors[data-slot="radio-group"] {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: 0.75rem;
+}
+
+.logo-color {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+  padding: 0.5625rem;
+  border: 1.5px solid var(--edge);
+  border-radius: 0.75rem;
+  background: var(--box);
+  cursor: pointer;
+}
+
+.logo-color .swatch {
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 0.5rem;
+}
+
+.logo-color > .grow {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.3;
+}
+
+.logo-color > .icon {
+  display: none;
+  color: var(--pen);
+}
+
+.logo-color:hover {
+  background: var(--soft);
+}
+
+.logo-color:has([data-checked]) {
+  border-color: var(--pen);
+  background: var(--pen-soft);
+  box-shadow: inset 0 0 0 1px var(--pen);
+}
+
+.logo-color:has([data-checked]) > .icon {
+  display: block;
+}
+
+.logo-color:has(:focus-visible) {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.readable-note {
+  display: flex;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  border-radius: 0.625rem;
+  background: var(--good-soft);
+  color: var(--good);
+  font-weight: 600;
+}
+
+.readable-note .icon {
+  margin-top: 0.125rem;
+}
+
+.readable-shade {
+  display: flex;
+  margin-top: 0.25rem;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 500;
+}
+
+.brand-save {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+}
+
+.brand-save .group\/button {
+  flex: none;
+}
+
+@media (max-width: 80rem) {
+  .settings-card,
+  .brand-colors {
+    padding: 1.375rem;
+  }
+
+  .logo-card,
+  .settings-delete {
+    padding: 1.125rem 1.375rem;
+  }
+}
+
+/* Without the side for it, inviting opens over the page. */
+@media (max-width: 63.99rem) {
+  .invite-button {
+    display: flex;
+  }
+}
+
+@media (max-width: 47.99rem) {
+  .page-heading .page-about {
+    display: none;
+  }
+
+  .person {
+    min-height: 0;
+    padding: 0.875rem 1rem;
+  }
+
+  .person strong {
+    font-size: 1rem;
+  }
+
+  .domain {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+    gap: 0.625rem 0.875rem;
+    padding: 1rem;
+  }
+
+  .domain > .tile {
+    width: 2.25rem;
+    height: 2.25rem;
+  }
+
+  .domain strong {
+    font-size: 1rem;
+  }
+
+  .domain-end {
+    grid-column: 2;
+    flex-wrap: wrap;
+    gap: 0.375rem 0.625rem;
+  }
+
+  .domain-end > .group\/button {
+    margin: 0 -0.5rem 0 auto;
+    padding-inline: 0.5rem;
+  }
+
+  .record-parts {
+    margin-inline: -0.375rem;
+  }
+
+  .connect-check {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .settings-brand {
+    flex-wrap: wrap;
+    gap: 0.875rem;
+  }
+
+  .settings-brand > .grow {
+    flex-basis: calc(100% - 4.375rem);
+  }
+
+  .settings-brand .avatar {
+    width: 3.5rem;
+    height: 3.5rem;
+    font-size: 1.1875rem;
+  }
+
+  .settings-brand > .group\/button {
+    margin-left: auto;
+  }
+
+  .settings-delete {
+    flex-wrap: wrap;
+  }
+
+  .settings-delete > .group\/button {
+    margin-left: auto;
+  }
+
+  /* The brand opens over everything, with what it changes above it and the button to save below it. */
+  .app:has(.brand-editor) {
+    padding-bottom: 0;
+  }
+
+  .app:has(.brand-editor) > :is(.top-bar, .tabs) {
+    display: none;
+  }
+
+  .brand-editor .side-work {
+    gap: 0.75rem;
+    padding-top: 0;
+    padding-bottom: 0;
+  }
+
+  .brand-top {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 3.5rem;
+    margin: 0 -1rem 0.25rem;
+    padding: 0 1rem;
+    border-bottom: 1px solid var(--line);
+    background: var(--sheet);
+  }
+
+  .brand-top .back-link {
+    width: 2.75rem;
+    height: 2.75rem;
+    align-items: center;
+    justify-content: center;
+    margin: 0 0 0 -0.75rem;
+    color: var(--ink);
+  }
+
+  .brand-top .page-title {
+    font-size: 1.0625rem;
+    font-weight: 650;
+  }
+
+  .brand-top .page-about {
+    display: none;
+  }
+
+  .example-header {
+    display: block;
+    overflow: hidden;
+    border-radius: 0.875rem;
+    box-shadow: var(--card);
+  }
+
+  .example-header .form-main {
+    display: none;
+  }
+
+  /* What's wrong with a color shows over the bar that saves. */
+  html:has(.brand-save) {
+    scroll-padding-bottom: 12rem;
+  }
+
+  /* The logo, its name and a button. Removing it, or adding the first, goes under the words. */
+  .logo-card {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 0.25rem 0.875rem;
+    padding: 0.875rem;
+  }
+
+  .logo-card .logo-choice-picture {
+    grid-row: span 2;
+  }
+
+  .logo-card > .button-quiet {
+    grid-column: 2;
+    justify-self: start;
+    margin-left: -0.875rem;
+  }
+
+  .logo-card:not(:has(img)) > .grow {
+    grid-column: 2 / -1;
+  }
+
+  .logo-card:not(:has(img)) > .group\/button {
+    grid-column: 2 / -1;
+    justify-self: start;
+  }
+
+  .logo-card .logo-choice-picture {
+    width: 3.25rem;
+    height: 3.25rem;
+  }
+
+  .brand-colors {
+    padding: 1rem 0.875rem;
+  }
+
+  .logo-colors[data-slot="radio-group"] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.5rem;
+  }
+
+  .logo-color {
+    position: relative;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.5rem;
+    padding: 0.4375rem;
+  }
+
+  .logo-color .swatch {
+    width: 100%;
+    height: 1.875rem;
+  }
+
+  .logo-color > .icon {
+    position: absolute;
+    right: 0.5rem;
+    bottom: 1.625rem;
+  }
+
+  .brand-colors .exact-color [data-slot="input-group"] {
+    flex: 1 1 100%;
+  }
+
+  .readable-note {
+    padding: 0;
+    background: none;
+  }
+
+  .brand-save {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    flex-direction: column-reverse;
+    align-items: stretch;
+    gap: 0.625rem;
+    margin: auto -1rem 0;
+    padding: 0.75rem 1rem calc(1rem + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--line);
+    background: var(--sheet);
+    text-align: center;
+  }
+
+  .brand-save .group\/button {
+    height: 3rem;
+  }
+}

@@ -1,0 +1,361 @@
+/* The generated controls in the sizes and lines of Better Forms. */
+
+/*
+ * One ring for everything that takes the keyboard: 2 thick, 2 away from the edge, in the color of the writing where it
+ * is. A text box turns its own edge that color instead.
+ */
+:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.group\/button,
+[data-slot="switch"],
+[data-slot="checkbox"],
+[data-slot="radio-group-item"],
+[data-slot="toggle-group-item"],
+[data-slot="select-trigger"],
+[data-slot="popover-trigger"],
+.toggle-item {
+  --tw-ring-shadow: 0 0 #0000;
+}
+
+.group\/button:focus-visible,
+[data-slot="switch"]:focus-visible,
+[data-slot="checkbox"]:focus-visible,
+[data-slot="radio-group-item"]:focus-visible,
+[data-slot="toggle-group-item"]:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+  box-shadow: none;
+}
+
+.group\/button {
+  height: 2.625rem;
+  gap: 0.5rem;
+  padding: 0 1rem;
+  border-width: 1.5px;
+  border-radius: 0.625rem;
+  font-size: 0.9375rem;
+  font-weight: 650;
+  cursor: pointer;
+  transition:
+    background-color 0.12s,
+    border-color 0.12s;
+}
+
+.group\/button[aria-disabled="true"] {
+  cursor: progress;
+}
+
+/* Nothing to do yet. It still takes focus, so people can find it. */
+.group\/button[data-disabled] {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.group\/button[data-size="sm"],
+.button-sm.group\/button {
+  height: 2.25rem;
+  padding: 0 0.8125rem;
+  border-radius: 0.5625rem;
+}
+
+.group\/button.button-icon {
+  width: 2.25rem;
+  height: 2.25rem;
+  padding: 0;
+}
+
+.button-line.group\/button {
+  border-color: var(--edge);
+  background: var(--sheet);
+  color: var(--ink);
+  box-shadow: none;
+}
+
+.button-line.group\/button:hover {
+  background: var(--soft);
+}
+
+.button-quiet.group\/button {
+  background: transparent;
+  color: var(--ink);
+}
+
+.button-quiet.group\/button:hover {
+  background: var(--soft);
+}
+
+.button-pen.group\/button {
+  background: transparent;
+  color: var(--pen);
+}
+
+.button-pen.group\/button:hover {
+  background: var(--pen-soft);
+}
+
+.button-bad.group\/button {
+  background: var(--bad-soft);
+  color: var(--bad);
+}
+
+.button-bad.group\/button:hover {
+  background: color-mix(in srgb, var(--bad-soft), var(--bad) 12%);
+}
+
+.button-wide.group\/button {
+  width: 100%;
+}
+
+.button-big.group\/button {
+  height: 3.375rem;
+  font-size: 1.0625rem;
+}
+
+/* Text boxes, lists and dates. */
+[data-slot="input"],
+[data-slot="textarea"],
+[data-slot="select-trigger"],
+[data-slot="input-group"],
+[data-slot="native-select"],
+.date-button[data-slot] {
+  height: 2.875rem;
+  padding: 0 0.875rem;
+  border: 1.5px solid var(--edge);
+  border-radius: 0.625rem;
+  background: var(--box);
+  color: var(--ink);
+  font-size: 1rem;
+  font-weight: 400;
+  box-shadow: none;
+}
+
+[data-slot="input-group"] {
+  padding: 0;
+}
+
+[data-slot="input-group"] [data-slot="input-group-control"] {
+  height: 100%;
+  padding: 0 0.875rem;
+  border: 0;
+  background: transparent;
+  font-size: 1rem;
+  box-shadow: none;
+}
+
+[data-slot="input-group-addon"] {
+  padding: 0 0.875rem;
+  font-size: 1rem;
+}
+
+[data-slot="input-group-addon"][data-align="inline-end"] {
+  padding-left: 0;
+}
+
+[data-slot="textarea"] {
+  height: auto;
+  min-height: 5.5rem;
+  padding: 0.6875rem 0.875rem;
+  line-height: 1.45;
+  resize: none;
+}
+
+[data-slot="select-trigger"],
+.date-button[data-slot] {
+  width: 100%;
+  cursor: pointer;
+}
+
+[data-slot="input"]:focus-visible,
+[data-slot="textarea"]:focus-visible,
+[data-slot="select-trigger"]:focus-visible,
+[data-slot="select-trigger"][data-popup-open],
+[data-slot="input-group"]:has([data-slot="input-group-control"]:focus-visible),
+.date-button[data-slot]:focus-visible,
+.date-button[data-slot][data-popup-open] {
+  border-color: var(--ring);
+  outline: none;
+  box-shadow: 0 0 0 1.5px var(--ring);
+}
+
+[data-slot="input-group-control"]:focus-visible {
+  outline: none;
+}
+
+[data-slot="input"][aria-invalid="true"],
+[data-slot="textarea"][aria-invalid="true"],
+[data-slot="select-trigger"][aria-invalid="true"],
+[data-slot="input-group"]:has([aria-invalid="true"]),
+.date-button[data-slot][aria-invalid="true"] {
+  border-color: var(--bad);
+  box-shadow: 0 0 0 0.5px var(--bad);
+}
+
+[data-slot="input"][aria-invalid="true"]:focus-visible,
+[data-slot="textarea"][aria-invalid="true"]:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+/* What can't be changed here is still there to read. */
+[data-slot="field"][data-disabled="true"] [data-slot="field-label"] {
+  opacity: 1;
+}
+
+[data-slot="input"]:disabled,
+[data-slot="textarea"]:disabled {
+  background: var(--soft);
+  color: var(--muted-ink);
+  opacity: 1;
+}
+
+::placeholder {
+  color: var(--muted-ink);
+}
+
+/* Labels, help and mistakes. */
+[data-slot="field"] {
+  gap: 0.5rem;
+}
+
+[data-slot="field-group"] {
+  gap: 1.375rem;
+}
+
+[data-slot="field-label"] {
+  font-size: 0.9375rem;
+  font-weight: 650;
+}
+
+[data-slot="field-description"] {
+  font-size: 0.875rem;
+}
+
+[data-slot="field-error"] {
+  color: var(--bad);
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+/* On and off. */
+[data-slot="switch"] {
+  width: 2.5rem;
+  height: 1.5rem;
+  padding: 0 2px;
+  border: 0;
+  background: var(--edge);
+  cursor: pointer;
+}
+
+[data-slot="switch"][data-checked] {
+  background: var(--pen);
+}
+
+[data-slot="switch-thumb"] {
+  width: 1.25rem;
+  height: 1.25rem;
+  background: var(--sheet);
+  translate: 0;
+  transition: translate 0.15s;
+}
+
+[data-slot="switch"][data-checked] [data-slot="switch-thumb"] {
+  translate: 1rem;
+  background: var(--on-pen);
+}
+
+[data-slot="switch-thumb"][data-slot] {
+  transform: none;
+}
+
+[data-slot="checkbox"] {
+  width: 1.375rem;
+  height: 1.375rem;
+  border: 1.5px solid var(--edge);
+  border-radius: 0.375rem;
+  background: var(--box);
+  box-shadow: none;
+  cursor: pointer;
+}
+
+[data-slot="checkbox"][data-checked] {
+  border-color: var(--pen);
+  background: var(--pen);
+  color: var(--on-pen);
+}
+
+[data-slot="radio-group-item"] {
+  width: 1.375rem;
+  height: 1.375rem;
+  border: 1.5px solid var(--edge);
+  background: var(--box);
+  cursor: pointer;
+}
+
+[data-slot="radio-group-item"][data-checked] {
+  border-color: var(--pen);
+  background: var(--pen);
+}
+
+[data-slot="radio-group-indicator"] {
+  width: 100%;
+  height: 100%;
+}
+
+[data-slot="radio-group-indicator"] > * {
+  width: 0.5rem;
+  height: 0.5rem;
+  background: var(--on-pen);
+}
+
+/* A choice between a few things side by side. */
+[data-slot="toggle-group"] {
+  gap: 0.25rem;
+  padding: 0.1875rem;
+  border-radius: 0.6875rem;
+  background: var(--soft);
+}
+
+[data-slot="toggle-group"] [data-slot="toggle-group-item"] {
+  flex: 1 1 auto;
+  height: 2.25rem;
+  gap: 0.5rem;
+  padding: 0 0.875rem;
+  border: 1.5px solid transparent;
+  border-radius: 0.5625rem;
+  background: transparent;
+  color: var(--muted-ink);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+[data-slot="toggle-group"] [data-slot="toggle-group-item"][data-pressed] {
+  border-color: var(--edge);
+  background: var(--tab);
+  color: var(--ink);
+}
+
+[data-slot="toggle-group-item"] svg {
+  width: 1.0625rem;
+  height: 1.0625rem;
+}
+
+/* A word that goes somewhere. */
+.text-link {
+  border: 0;
+  background: none;
+  color: var(--pen);
+  font: inherit;
+  font-weight: 650;
+  text-decoration: underline;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
+
+.text-link.is-quiet {
+  color: var(--muted-ink);
+}

@@ -23,6 +23,7 @@ export default defineConfig({
     "example-preview": demo("better-invoices-preview", "example", "BETTER_AUTH_URL", "preview"),
     pages: demo("pages", "collab-editor", "VITE_PAGES_URL"),
     booking: demo("booking", "booking", "VITE_BOOKING_URL"),
+    forms: demo("forms", "form-builder", "VITE_FORMS_URL"),
     website: {
       cwd: "apps/website",
       command: ["astro", "dev"],

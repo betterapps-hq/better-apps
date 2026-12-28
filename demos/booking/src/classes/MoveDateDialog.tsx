@@ -1,6 +1,5 @@
 import {
   Button,
-  Calendar,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -10,6 +9,7 @@ import {
 } from "@buildkitgg/shadcn"
 import { useStore } from "@tanstack/react-form"
 import { addMilliseconds, format, parseISO } from "date-fns"
+import { Calendar } from "../components/Calendar"
 import { useAppForm } from "../forms/useAppForm"
 import { announce } from "../lib/announce"
 import { formatLongDate, inZone, isoDate, midnightOf, momentAt } from "../lib/dates"
