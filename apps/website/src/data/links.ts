@@ -15,6 +15,7 @@ export const links = {
   examples: "/#examples",
   howItWorks: "/#how-it-works",
   cloud: "/cloud/",
+  privacy: "/privacy/",
   buildkit: "https://buildkit.gg",
   refracto: "https://refracto.dev"
 }

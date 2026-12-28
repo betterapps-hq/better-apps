@@ -1,5 +1,6 @@
 ---
 import { Font } from "astro:assets"
+import CookieBanner from "../components/site/CookieBanner.astro"
 import Footer from "../components/site/Footer.astro"
 import Header from "../components/site/Header.astro"
 import Later from "../components/site/Later.astro"
@@ -59,6 +60,7 @@ const picture = new URL("/share.jpg", Astro.site)
     <a href="#content" class="skip-link">
       Skip to the content
     </a>
+    <CookieBanner />
     <Header />
     <main id="content" tabindex="-1">
       <slot />

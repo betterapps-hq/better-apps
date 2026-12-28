@@ -1,0 +1,94 @@
+---
+import { links } from "../../data/links.ts"
+import Button from "./Button.astro"
+---
+
+<section id="cookie-banner" class="on-ink on-color" aria-labelledby="cookie-title" tabindex="-1" hidden>
+  <svg class="knob" width="32" height="30" viewBox="0 0 32 30" aria-hidden="true">
+    <path d="M8 30V29.5A15 15 0 1 1 24 29.5V30"></path>
+  </svg>
+  <h2 id="cookie-title">Can we use analytics cookies?</h2>
+  <p>They show us which pages people visit. We don’t use them for ads.</p>
+  <div class="answers">
+    <Button size="small" look="white" type="button" data-cookies="accepted">Accept</Button>
+    <Button size="small" look="white" type="button" data-cookies="declined">Decline</Button>
+    <a href={links.privacy}>Privacy policy</a>
+  </div>
+</section>
+
+<script>
+  import "../../scripts/cookies.ts"
+</script>
+
+<style>
+  section {
+    position: fixed;
+    z-index: 20;
+    bottom: 24px;
+    left: 24px;
+    display: grid;
+    gap: 8px;
+    width: 430px;
+    padding: 22px 24px;
+    border: 1px solid var(--ink-line);
+    border-radius: 18px;
+    box-shadow: 0 12px 32px #1a204540;
+  }
+
+  section[hidden] {
+    display: none;
+  }
+
+  /* Keeps what the keyboard reaches clear of the banner. */
+  :global(html:has(#cookie-banner:not([hidden]))) {
+    scroll-padding-bottom: 250px;
+  }
+
+  .knob {
+    position: absolute;
+    right: 48px;
+    bottom: 100%;
+    fill: var(--ink);
+    stroke: var(--ink-line);
+  }
+
+  h2 {
+    font-size: 1.375rem;
+    font-weight: 700;
+    line-height: 1.25;
+  }
+
+  p {
+    color: var(--on-ink);
+    line-height: 1.5;
+  }
+
+  .answers {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    margin-top: 10px;
+  }
+
+  .answers :global(.button) {
+    height: 44px;
+  }
+
+  a {
+    margin-left: 6px;
+    padding-block: 10px;
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+
+  @media (width < 720px) {
+    section {
+      right: 12px;
+      bottom: 12px;
+      left: 12px;
+      width: auto;
+      padding-inline: 20px;
+    }
+  }
+</style>

@@ -28,14 +28,17 @@ export default defineConfig({
     csp: {
       directives: [
         "default-src 'self'",
-        "img-src 'self' data:",
-        "connect-src 'self' https://cloudflareinsights.com",
+        "img-src 'self' data: https://www.googletagmanager.com https://*.google-analytics.com",
+        "connect-src 'self' https://cloudflareinsights.com https://www.googletagmanager.com https://*.google-analytics.com https://*.google.com",
         "object-src 'none'",
         "base-uri 'none'",
         "form-action 'self'"
       ],
-      // Cloudflare adds the script that counts visits.
-      scriptDirective: { resources: ["'self'", "https://static.cloudflareinsights.com"], hashes: inlineHashes },
+      // Cloudflare adds a script that counts visits without cookies. Google's loads once a visitor accepts its cookies.
+      scriptDirective: {
+        resources: ["'self'", "https://static.cloudflareinsights.com", "https://www.googletagmanager.com"],
+        hashes: inlineHashes
+      },
       // The drawings are placed with style attributes, which can't be on a list of hashes.
       styleDirective: { resources: ["'self'", "'unsafe-inline'"] }
     }
