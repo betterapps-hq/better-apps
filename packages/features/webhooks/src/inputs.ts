@@ -12,6 +12,8 @@ export const usuallyKeptHours = 24
 
 const id = z.string().min(1).max(255)
 const url = z.string().trim().max(longestUrl, "Use an address of up to 2,048 characters.")
+/** What its kind of queue asks for is checked by that kind. */
+const queue = z.looseObject({ type: z.string().min(1).max(100) })
 const description = z.string().max(500)
 const events = z
   .array(z.string().min(1).max(200))
@@ -58,7 +60,7 @@ const receivedFilter = {
   ...page
 }
 const secret = z.string().trim().min(1, "Paste the secret.").max(longestSecret)
-const changes = ["url", "events", "description", "metadata", "status"] as const
+const changes = ["url", "queue", "events", "description", "metadata", "status"] as const
 
 /** The checks for what each call takes. */
 export const inputs = {
@@ -72,12 +74,25 @@ export const inputs = {
       ...whose
     })
     .optional(),
-  create: z.strictObject({ url, events, description: description.optional(), metadata, ...whose }),
+  create: z
+    .strictObject({
+      url: url.optional(),
+      queue: queue.optional(),
+      events,
+      description: description.optional(),
+      metadata,
+      ...whose
+    })
+    .refine((input) => (input.url === undefined) !== (input.queue === undefined), {
+      message: "Pass a `url` or a `queue`, and not both.",
+      path: ["url"]
+    }),
   destination: z.strictObject({ destinationId: id }),
   update: z
     .strictObject({
       destinationId: id,
       url: url.optional(),
+      queue: queue.optional(),
       events: events.optional(),
       description: description.nullable().optional(),
       metadata,

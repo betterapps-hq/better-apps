@@ -1,0 +1,631 @@
+import { describe, expect, it, vi } from "vite-plus/test"
+import { days, encryptionKey, hours, minutes, setup, start, stopTheClock, travel, type UserId } from "../test/app.js"
+import { refusal } from "../test/errors.js"
+import { messagesOf, queueUrl, testQueue } from "../test/queues.js"
+import { createLatch } from "../test/receivers.js"
+import { holdSleep } from "../test/sleep.js"
+import { webhooks, type WebhooksOptions } from "./index.js"
+import { deliveryModel } from "./schema.js"
+import { SendError } from "./sendError.js"
+
+vi.mock("./sleep.js", async () => import("../test/sleep.js"))
+
+stopTheClock()
+
+const token = "a token that nobody may see"
+const bookings = queueUrl("bookings")
+const queues = [testQueue()]
+
+const open = (
+  options: Partial<WebhooksOptions<undefined, never, Record<never, never>, typeof queues>> = {},
+  extra: Parameters<typeof setup>[1] = {}
+) => setup({ queues, ...options }, extra)
+
+type App = ReturnType<typeof open>
+
+const queue = { type: "testQueue", name: "bookings", token } as const
+
+/** Adds a queue as an organization's owner. */
+const addQueue = async (t: App, { name = "bookings", userId = "alex" }: { name?: string; userId?: UserId } = {}) => {
+  const { destination } = await t.api.create({ queue: { ...queue, name }, events: ["*"] }, t.as(userId))
+  return destination
+}
+
+/** Has something happen, and waits until webhooks has saved it and planned a call. The call itself comes later. */
+async function happen(t: App, id: string, type: "invoice.paid" | "invoice.sent" = "invoice.paid") {
+  let handled: Promise<unknown> | undefined
+  const waitUntil = (work: Promise<unknown>) => {
+    // Core hands over its own work first, and then what the handlers keep going.
+    handled ??= work
+    t.waitUntil(work)
+  }
+  await t.app.emit(type, { invoice: { id, orgId: "acme", paidAt: new Date() } }, { waitUntil })
+  await handled
+}
+
+/** Has several things happen in the same second, and waits for what that sends. */
+async function payMany(t: App, count: number) {
+  const letGo = holdSleep()
+  await Promise.all(Array.from({ length: count }, async (_, index) => happen(t, `many_${index}`)))
+  letGo()
+  await t.settle()
+}
+
+const reads = async (t: App, destinationId: string) => (await t.api.get({ destinationId }, t.as("alex"))).destination
+
+describe("a queue as a destination", () => {
+  it("shows what was filled in, without the token", async () => {
+    const t = open()
+    const made = await t.api.create({ queue, events: ["invoice.paid"], description: "Our orders" }, t.as("alex"))
+    expect(made).toMatchObject({
+      destination: {
+        orgId: "acme",
+        url: null,
+        queue: { type: "testQueue", name: "bookings" },
+        description: "Our orders",
+        events: ["invoice.paid"],
+        status: "enabled"
+      },
+      secret: null
+    })
+    expect(made.destination.queue).toEqual({ type: "testQueue", name: "bookings" })
+    expect(await reads(t, made.destination.id)).toEqual(made.destination)
+    expect((await t.api.list({}, t.as("alex"))).destinations).toEqual([made.destination])
+    expect(t.events()).toMatchObject([
+      { type: "destination.created", data: { destination: { url: null, queue: { name: "bookings" } } } }
+    ])
+    await t.pay()
+    const everything = [await t.destinationRows(), await t.attemptRows(), await t.deliveryRows(), t.events(), t.errors]
+    expect(JSON.stringify(everything)).not.toContain(token)
+  })
+
+  it("is added and shown over HTTP", async () => {
+    const t = open()
+    const response = await t.fetch("POST", "/destinations", { body: { queue, events: ["*"] }, userId: "alex" })
+    expect(response.status).toBe(201)
+    const body = await response.text()
+    expect(body).not.toContain(token)
+    const { destination, secret } = JSON.parse(body) as { destination: { id: string }; secret: unknown }
+    expect(secret).toBeNull()
+    expect(response.headers.get("location")).toBe(`/api/apps/webhooks/destinations/${destination.id}`)
+    const read = await t.fetch("GET", `/destinations/${destination.id}`, { userId: "alex" })
+    expect(await read.json()).toMatchObject({ destination: { url: null, queue: { type: "testQueue" } } })
+  })
+
+  it.each([
+    ["both", { url: "https://example.com", queue }, ["url"], "Pass a `url` or a `queue`, and not both."],
+    ["neither", {}, ["url"], "Pass a `url` or a `queue`, and not both."],
+    [
+      "a kind that the app doesn't offer",
+      { queue: { type: "carrierPigeons" } },
+      ["queue", "type"],
+      "Choose a kind of queue that this app offers."
+    ],
+    ["a queue without a type", { queue: { name: "bookings", token } }, ["queue", "type"], undefined],
+    ["what its kind can't use", { queue: { ...queue, name: "?" } }, ["queue", "name"], "Enter the queue's name."],
+    ["a queue without its token", { queue: { ...queue, token: undefined } }, ["queue", "token"], "Enter a token."]
+  ])("refuses %s", async (_, input, path, message) => {
+    const t = open()
+    const response = await t.fetch("POST", "/destinations", { body: { ...input, events: ["*"] }, userId: "alex" })
+    expect(response.status).toBe(400)
+    const { error } = (await response.json()) as { error: { issues: { path: unknown; message: string }[] } }
+    expect(error.issues).toMatchObject([{ path, ...(message && { message }) }])
+    expect(await t.destinationRows()).toEqual([])
+  })
+
+  it("isn't there in an app that offers none", async () => {
+    const t = setup()
+    const response = await t.fetch("POST", "/destinations", { body: { queue, events: ["*"] }, userId: "alex" })
+    expect(response.status).toBe(400)
+    expect(await response.text()).toContain("This app sends to addresses, and not to queues.")
+  })
+
+  it("has no secrets", async () => {
+    const t = open()
+    const { id } = await addQueue(t)
+    expect(await t.api.listSecrets({ destinationId: id }, t.as("alex"))).toEqual({ secrets: [] })
+    expect(await refusal(t.api.rotateSecret({ destinationId: id }, t.as("alex")))).toMatchObject({ code: "CONFLICT" })
+    expect(await t.secretRows()).toEqual([])
+  })
+
+  it("loses its token as soon as it's removed", async () => {
+    const t = open()
+    const { id } = await addQueue(t)
+    expect(await t.destinationRows()).toMatchObject([{ encryptedCredentials: expect.any(String) }])
+    await t.pay()
+    await t.pay()
+    await t.api.remove({ destinationId: id }, t.as("alex"))
+    expect(await t.destinationRows()).toEqual([])
+  })
+
+  it("can be of each kind once", () => {
+    expect(() => webhooks({ encryptionKey, queues: [testQueue(), testQueue()] })).toThrow("same kind of queue twice")
+  })
+})
+
+describe("changing a queue", () => {
+  it("takes back what was shown, without a token", async () => {
+    const t = open()
+    const before = await addQueue(t)
+    travel(minutes(1))
+    const { destination } = await t.api.update(
+      { destinationId: before.id, queue: before.queue!, events: before.events },
+      t.as("alex")
+    )
+    expect(destination).toEqual(before)
+    expect(t.events("destination.updated")).toEqual([])
+    await t.pay()
+    expect(t.receivers.requests).toHaveLength(1)
+  })
+
+  it("needs a token for another queue", async () => {
+    const t = open()
+    const { id } = await addQueue(t)
+    const other = { type: "testQueue", name: "orders" } as const
+    expect(await refusal(t.api.update({ destinationId: id, queue: other }, t.as("alex")))).toMatchObject({
+      code: "INVALID_INPUT",
+      paths: [["queue", "token"]]
+    })
+    const { destination } = await t.api.update({ destinationId: id, queue: { ...other, token } }, t.as("alex"))
+    expect(destination.queue).toEqual(other)
+    expect(t.events("destination.updated")).toMatchObject([{ data: { changed: ["queue"] } }])
+  })
+
+  it("starts afresh with a new token", async () => {
+    const t = open()
+    t.receivers.set(bookings, ({ headers }) => (headers["authorization"] === "Bearer new" ? 200 : 403))
+    const { id } = await addQueue(t)
+    await t.pay()
+    await t.runFor(hours(2), minutes(5))
+    expect(await reads(t, id)).toMatchObject({ failingSince: expect.any(Date) })
+    expect(t.events("destination.failing")).toHaveLength(1)
+    const { destination } = await t.api.update({ destinationId: id, queue: { ...queue, token: "new" } }, t.as("alex"))
+    expect(destination).toMatchObject({ failingSince: null, queue: { name: "bookings" } })
+    expect(await t.deliveryRows()).toMatchObject([{ status: "pending", attemptCount: 0 }])
+    await t.run()
+    expect(await t.deliveryRows()).toMatchObject([{ status: "delivered", attemptCount: 1 }])
+    expect(t.events("destination.updated")).toMatchObject([{ data: { changed: ["queue"] } }])
+  })
+
+  it("never makes an address of a queue, or a queue of an address", async () => {
+    const t = open()
+    const { id } = await addQueue(t)
+    const { destination } = await t.api.create({ url: "https://example.com", events: ["*"] }, t.as("alex"))
+    expect(await refusal(t.api.update({ destinationId: id, url: "https://example.com" }, t.as("alex")))).toMatchObject({
+      code: "INVALID_INPUT",
+      paths: [["url"]]
+    })
+    expect(await refusal(t.api.update({ destinationId: destination.id, queue }, t.as("alex")))).toMatchObject({
+      code: "INVALID_INPUT",
+      paths: [["queue"]]
+    })
+  })
+
+  it("stores its token again with a new key", async () => {
+    const t = open()
+    const { id } = await addQueue(t)
+    const newKey = "another key, which is long enough as well"
+    const later = open({ encryptionKey: [newKey, encryptionKey] }, { beside: t })
+    await later.run()
+    const last = open({ encryptionKey: newKey }, { beside: t })
+    await last.pay()
+    expect(last.receivers.requests).toMatchObject([{ headers: { authorization: `Bearer ${token}` } }])
+    expect(await last.deliveryRows()).toMatchObject([{ destinationId: id, status: "delivered" }])
+  })
+})
+
+describe("sending to a queue", () => {
+  it("puts an event in it a second later, without a signature", async () => {
+    const t = open()
+    const { id } = await addQueue(t)
+    const invoice = await t.pay()
+    expect(Date.now()).toBe(start.getTime() + 1000)
+    const [request] = t.receivers.requests
+    expect(t.receivers.requests).toHaveLength(1)
+    expect(request).toMatchObject({ url: bookings, headers: { authorization: `Bearer ${token}` } })
+    expect(Object.keys(request!.headers).filter((name) => name.toLowerCase().startsWith("webhook-"))).toEqual([])
+    expect(messagesOf(request!)).toMatchObject([
+      { type: "invoice.paid", orgId: "acme", isTest: false, data: { invoice: { id: invoice.id } } }
+    ])
+    const { deliveries } = await t.api.listDeliveries({ destinationId: id }, t.as("alex"))
+    expect(deliveries).toMatchObject([
+      { status: "delivered", nextAttemptTime: null, lastAttempt: { statusCode: 200, error: null } }
+    ])
+    expect(await t.destinationRows()).toMatchObject([{ nextSendTime: null, failingSince: null }])
+  })
+
+  it("sends all events of the same second in one call", async () => {
+    const t = open()
+    await addQueue(t)
+    t.receivers.set(bookings, () => ({ statusCode: 200, body: "done" }))
+    await payMany(t, 4)
+    expect(t.receivers.requests).toHaveLength(1)
+    expect(messagesOf(t.receivers.requests[0]!)).toHaveLength(4)
+    const attempts = await t.attemptRows()
+    expect(attempts).toHaveLength(4)
+    expect(new Set(attempts.map(({ deliveryId }) => deliveryId)).size).toBe(4)
+    attempts.forEach((attempt) => expect(attempt).toMatchObject({ statusCode: 200, responseBody: "done" }))
+    expect((await t.deliveryRows()).map(({ status }) => status)).toEqual(Array(4).fill("delivered"))
+  })
+
+  it("makes one call a second, with as many events as fit", async () => {
+    const t = open()
+    await addQueue(t)
+    const times: number[] = []
+    t.receivers.set(bookings, () => {
+      times.push(Date.now() - start.getTime())
+      return 200
+    })
+    await payMany(t, 12)
+    expect(t.receivers.requests.map((request) => messagesOf(request).length)).toEqual([5, 5, 2])
+    expect(times).toEqual([1000, 2000, 3000])
+  })
+
+  it("puts no more bytes in a call than the queue takes", async () => {
+    const t = open({ transform: () => ({ text: "x".repeat(1500) }) as never })
+    await addQueue(t)
+    await payMany(t, 5)
+    expect(t.receivers.requests.map((request) => messagesOf(request).length)).toEqual([2, 2, 1])
+    expect((await t.deliveryRows()).map(({ status }) => status)).toEqual(Array(5).fill("delivered"))
+  })
+
+  it("leaves the next call to an event that comes during a call", async () => {
+    const t = open()
+    await addQueue(t)
+    const times: number[] = []
+    const latch = createLatch()
+    t.receivers.set(bookings, async () => {
+      times.push(Date.now() - start.getTime())
+      if (times.length === 1) {
+        // Another event comes while the first call waits for its answer.
+        travel(300)
+        await happen(t, "late")
+        latch.open()
+      }
+      return 200
+    })
+    await payMany(t, 7)
+    await latch.opened
+    // The first call was full, so its turn would have made the next one. The event had planned that already.
+    expect(times[1]! - times[0]!).toBeGreaterThanOrEqual(1000)
+    expect(t.receivers.requests.map((request) => messagesOf(request).length)).toEqual([5, 3])
+  })
+
+  it("leaves it to the scheduled job in an app without background work", async () => {
+    const t = open()
+    await addQueue(t)
+    await t.app.emit("invoice.paid", { invoice: { id: "one", orgId: "acme", paidAt: new Date() } })
+    expect(t.receivers.requests).toEqual([])
+    await t.run()
+    expect(t.receivers.requests).toHaveLength(1)
+  })
+
+  it("isn't done twice by two servers", async () => {
+    const t = open()
+    await addQueue(t)
+    const beside = open({}, { beside: t })
+    const letGo = holdSleep()
+    await happen(t, "here")
+    await happen(beside, "there")
+    letGo()
+    await Promise.all([t.settle(), beside.settle()])
+    await Promise.all([t.run(), beside.run()])
+    const calls = [...t.receivers.requests, ...beside.receivers.requests]
+    expect(calls).toHaveLength(1)
+    expect(messagesOf(calls[0]!)).toHaveLength(2)
+  })
+
+  it("waits while it's paused", async () => {
+    const t = open()
+    const { id } = await addQueue(t)
+    await t.api.update({ destinationId: id, status: "paused" }, t.as("alex"))
+    await t.pay()
+    await t.run()
+    expect(t.receivers.requests).toEqual([])
+    await t.api.update({ destinationId: id, status: "enabled" }, t.as("alex"))
+    await t.run()
+    expect(t.receivers.requests).toHaveLength(1)
+  })
+})
+
+describe("an event that's too big for a queue", () => {
+  it("fails at once, and says nothing about the queue", async () => {
+    const t = open({
+      transform: ({ event }) => ({ text: event.type === "invoice.sent" ? "x".repeat(3000) : "" }) as never
+    })
+    const { id } = await addQueue(t)
+    const letGo = holdSleep()
+    for (const type of ["invoice.paid", "invoice.sent"] as const) {
+      await happen(t, type, type)
+    }
+    letGo()
+    await t.settle()
+    expect(t.receivers.requests).toHaveLength(1)
+    expect(messagesOf(t.receivers.requests[0]!)).toMatchObject([{ type: "invoice.paid" }])
+    const { deliveries } = await t.api.listDeliveries({ destinationId: id }, t.as("alex"))
+    const large = deliveries.find(({ event }) => event.type === "invoice.sent")
+    expect(large).toMatchObject({ status: "failed", lastAttempt: { statusCode: null, error: "TOO_LARGE" } })
+    expect(deliveries.find(({ event }) => event.type === "invoice.paid")).toMatchObject({ status: "delivered" })
+    expect(await reads(t, id)).toMatchObject({ failingSince: null })
+    // What work after an answer tells the app goes out with the next run.
+    await t.run()
+    expect(t.events("delivery.failed")).toMatchObject([
+      { data: { delivery: { id: large!.id, status: "failed", lastAttempt: { error: "TOO_LARGE" } } } }
+    ])
+  })
+})
+
+describe("a queue that gets too many calls", () => {
+  it("is left alone for as long as it says, without using up a try", async () => {
+    const t = open()
+    const { id } = await addQueue(t)
+    t.receivers.set(bookings, () => ({ statusCode: 429, retryAfter: 300 }))
+    await payMany(t, 2)
+    expect(t.receivers.requests).toHaveLength(1)
+    expect((await t.deliveryRows()).map(({ attemptCount }) => attemptCount)).toEqual([0, 0])
+    const [first] = (await t.api.listDeliveries({ destinationId: id }, t.as("alex"))).deliveries
+    expect(first).toMatchObject({ status: "pending", lastAttempt: { statusCode: 429 } })
+    expect(first!.nextAttemptTime).toEqual(new Date(Date.now() + 300_000))
+
+    // A new event waits with the others.
+    await t.pay()
+    await t.runFor(minutes(4))
+    expect(t.receivers.requests).toHaveLength(1)
+
+    t.receivers.set(bookings, 200)
+    await t.runFor(minutes(2))
+    expect(t.receivers.requests.slice(1).flatMap(messagesOf)).toHaveLength(3)
+    expect((await t.deliveryRows()).map(({ status }) => status)).toEqual(Array(3).fill("delivered"))
+    expect(await reads(t, id)).toMatchObject({ failingSince: null })
+  })
+
+  it("is left alone for a minute when it doesn't say how long", async () => {
+    const t = open()
+    await addQueue(t)
+    t.receivers.set(bookings, 429)
+    await t.pay()
+    expect(await t.destinationRows()).toMatchObject([{ nextSendTime: new Date(Date.now() + 60_000) }])
+  })
+
+  it("is paused when that goes on for days, like one that's down", async () => {
+    const t = open()
+    const { id } = await addQueue(t)
+    t.receivers.set(bookings, () => ({ statusCode: 429, retryAfter: 1800 }))
+    await payMany(t, 2)
+    await t.runFor(hours(2), minutes(10))
+    expect(t.events("destination.failing")).toHaveLength(1)
+    await t.runFor(days(3), hours(1))
+    expect(t.events("destination.paused")).toHaveLength(1)
+    expect(await reads(t, id)).toMatchObject({ status: "paused", statusReason: "failing" })
+    expect(t.events("delivery.failed")).toEqual([])
+  })
+})
+
+describe("a queue that refuses a call", () => {
+  it("gives each event in it another try", async () => {
+    const t = open()
+    const { id } = await addQueue(t)
+    t.receivers.set(bookings, () => ({ statusCode: 503, body: "Not now." }))
+    await payMany(t, 3)
+    const { deliveries } = await t.api.listDeliveries({ destinationId: id }, t.as("alex"))
+    expect(deliveries).toHaveLength(3)
+    deliveries.forEach((delivery) =>
+      expect(delivery).toMatchObject({
+        status: "pending",
+        nextAttemptTime: new Date(Date.now() + 30_000),
+        lastAttempt: { statusCode: 503 }
+      })
+    )
+    // A new event doesn't bring the next call forward.
+    await t.pay()
+    expect(t.receivers.requests).toHaveLength(1)
+    t.receivers.set(bookings, 200)
+    travel(minutes(1))
+    await t.run()
+    expect(messagesOf(t.receivers.requests[1]!)).toHaveLength(4)
+    expect(await reads(t, id)).toMatchObject({ failingSince: null })
+  })
+
+  it("tells the app of each event that has no tries left", async () => {
+    const t = open({ retryDelays: [60], pauseAfterDays: false })
+    await addQueue(t)
+    t.receivers.set(bookings, 500)
+    await payMany(t, 2)
+    await t.runFor(minutes(5))
+    expect((await t.deliveryRows()).map(({ status, attemptCount }) => [status, attemptCount])).toEqual([
+      ["failed", 2],
+      ["failed", 2]
+    ])
+    const failed = t.events("delivery.failed") as unknown as { data: { delivery: { id: string } } }[]
+    expect(new Set(failed.map(({ data }) => data.delivery.id)).size).toBe(2)
+    expect(failed).toHaveLength(2)
+    expect(await t.destinationRows()).toMatchObject([{ failingSince: null, nextSendTime: null }])
+  })
+
+  it("gets one event at a time while it's down, and all of them once it's back", async () => {
+    const t = open()
+    const { id } = await addQueue(t)
+    t.receivers.set(bookings, "unreachable")
+    await payMany(t, 5)
+    await t.runFor(minutes(10))
+    const before = t.receivers.requests.length
+    await t.pay()
+    await t.runFor(minutes(3))
+    expect(t.receivers.requests.length).toBeGreaterThan(before)
+    expect(t.receivers.requests.slice(before).map((request) => messagesOf(request).length)).not.toContain(2)
+    t.receivers.set(bookings, 200)
+    const down = t.receivers.requests.length
+    await t.runFor(minutes(15))
+    expect(t.receivers.requests.slice(down).map((request) => messagesOf(request).length)).toEqual([1, 5])
+    expect(await reads(t, id)).toMatchObject({ failingSince: null })
+    expect((await t.attemptRows()).filter(({ error }) => error === "UNREACHABLE").length).toBeGreaterThan(5)
+  })
+
+  it("is disabled once it's gone for good", async () => {
+    const t = open()
+    const { id } = await addQueue(t)
+    t.receivers.set(bookings, 410)
+    await payMany(t, 2)
+    expect(await reads(t, id)).toMatchObject({ status: "disabled", statusReason: "gone" })
+    expect((await t.deliveryRows()).map(({ status }) => status)).toEqual(["failed", "failed"])
+  })
+
+  it("keeps what each message got when they differ", async () => {
+    const t = open({
+      queues: [
+        testQueue({
+          send: async (messages) =>
+            messages.map((_, index) => ({ statusCode: index === 1 ? 500 : 200, body: "", retryAfter: null }))
+        })
+      ]
+    })
+    const { id } = await addQueue(t)
+    await payMany(t, 3)
+    expect((await t.deliveryRows()).map(({ status }) => status).sort()).toEqual(["delivered", "delivered", "pending"])
+    expect(await reads(t, id)).toMatchObject({ failingSince: expect.any(Date) })
+  })
+})
+
+describe("the requests of a kind of queue", () => {
+  const sendsWith = (send: (fetch: typeof globalThis.fetch) => Promise<Response>) =>
+    open({
+      queues: [
+        testQueue({
+          send: async (messages, { fetch }) => {
+            const { status } = await send(fetch)
+            return messages.map(() => ({ statusCode: status, body: "", retryAfter: null }))
+          }
+        })
+      ]
+    })
+
+  it("never go to a private address", async () => {
+    const t = sendsWith(async (fetch) => fetch("https://10.0.0.1/queue", { method: "POST" }))
+    await addQueue(t)
+    await t.pay()
+    expect(t.receivers.requests).toEqual([])
+    expect(await t.attemptRows()).toMatchObject([{ error: "BLOCKED_ADDRESS", statusCode: null }])
+  })
+
+  it("can only send something", async () => {
+    const t = sendsWith(async (fetch) => fetch(bookings))
+    await addQueue(t)
+    await t.pay()
+    expect(t.receivers.requests).toEqual([])
+    expect(await t.attemptRows()).toMatchObject([{ error: "UNREACHABLE" }])
+  })
+
+  it("can have an answer without a body", async () => {
+    const t = sendsWith(async (fetch) => fetch(bookings, { method: "POST", body: "{}" }))
+    t.receivers.set(bookings, 204)
+    await addQueue(t)
+    await t.pay()
+    expect(await t.attemptRows()).toMatchObject([{ error: null, statusCode: 204, responseBody: null }])
+  })
+
+  it("are given up on after a while", async () => {
+    const t = open({ timeoutSeconds: 1, queues: [testQueue({ send: async () => new Promise(() => undefined) })] })
+    await addQueue(t)
+    await t.pay()
+    expect(await t.attemptRows()).toMatchObject([{ error: "TIMEOUT" }])
+  })
+
+  it("need an answer for each message", async () => {
+    const t = open({ queues: [testQueue({ send: async () => [] })] })
+    await addQueue(t)
+    await t.pay()
+    expect(String(t.errors[0])).toContain('"testQueue" answered for 0 of 1 messages.')
+    // It may have arrived. So it stays taken for a while, and then it's tried again.
+    expect(await t.deliveryRows()).toMatchObject([{ status: "pending", attemptCount: 1 }])
+    travel(minutes(10))
+    await t.run()
+    expect(await t.deliveryRows()).toMatchObject([{ status: "pending", attemptCount: 2 }])
+  })
+
+  it("stop once the platform allows no more", async () => {
+    const t = open()
+    await addQueue(t)
+    t.receivers.set(bookings, () => {
+      throw new SendError("NOT_SENT")
+    })
+    await payMany(t, 2)
+    expect((await t.deliveryRows()).map(({ attemptCount, status }) => [attemptCount, status])).toEqual([
+      [0, "pending"],
+      [0, "pending"]
+    ])
+    expect(await t.attemptRows()).toEqual([])
+    t.receivers.set(bookings, 200)
+    await t.run()
+    expect((await t.deliveryRows()).map(({ status }) => status)).toEqual(["delivered", "delivered"])
+  })
+
+  it("end for an event whose last try stopped halfway", async () => {
+    const t = open({ retryDelays: [] })
+    const { id } = await addQueue(t)
+    await t.app.emit("invoice.paid", { invoice: { id: "one", orgId: "acme", paidAt: new Date() } })
+    await t.db.updateMany({ model: deliveryModel, where: [], update: { attemptCount: 1 } })
+    await t.run()
+    await t.run()
+    expect(t.receivers.requests).toEqual([])
+    expect(await t.deliveryRows()).toMatchObject([{ destinationId: id, status: "failed" }])
+    expect(t.events("delivery.failed")).toHaveLength(1)
+  })
+})
+
+describe("a queue that can't be sent to", () => {
+  it("keeps its events when its token can't be read", async () => {
+    const t = open()
+    const { id } = await addQueue(t)
+    const later = open({ encryptionKey: "a key that never stored a thing here" }, { beside: t })
+    await later.pay()
+    await later.run()
+    expect(later.receivers.requests).toEqual([])
+    expect(await later.deliveryRows()).toMatchObject([{ status: "pending", attemptCount: 0 }])
+    expect(String(later.errors[0])).toContain(`The token of webhook destination ${id} can't be read`)
+    const test = later.api.sendTest({ destinationId: id }, later.as("alex"))
+    expect(await refusal(test)).toMatchObject({ code: "CONFLICT", message: expect.stringContaining("Enter it again") })
+    travel(minutes(2))
+    await t.run()
+    expect(t.receivers.requests).toHaveLength(1)
+  })
+
+  it("keeps its events when the app no longer offers its kind", async () => {
+    const t = open()
+    const { id } = await addQueue(t)
+    const later = setup({}, { beside: t })
+    await later.pay()
+    await later.run()
+    expect(await later.deliveryRows()).toMatchObject([{ status: "pending", attemptCount: 0 }])
+    expect(String(later.errors[0])).toContain('a queue of the kind "testQueue"')
+    expect(await refusal(later.api.sendTest({ destinationId: id }, later.as("alex")))).toMatchObject({
+      code: "CONFLICT"
+    })
+    travel(minutes(2))
+    await t.run()
+    expect(t.receivers.requests).toHaveLength(1)
+  })
+})
+
+describe("sending to a queue because somebody asked", () => {
+  it("tests it, and sends again", async () => {
+    const t = open()
+    const { id } = await addQueue(t)
+    const { delivery, attempt } = await t.api.sendTest({ destinationId: id }, t.as("alex"))
+    expect(delivery).toMatchObject({ status: "delivered", event: { type: "webhook.test" } })
+    expect(attempt).toMatchObject({ status: "delivered", isManual: true, statusCode: 200 })
+    expect(messagesOf(t.receivers.requests[0]!)).toMatchObject([{ type: "webhook.test", isTest: true }])
+    const again = await t.api.resend({ deliveryId: delivery.id }, t.as("alex"))
+    expect(again.attempt).toMatchObject({ status: "delivered" })
+    expect(t.receivers.requests).toHaveLength(2)
+  })
+
+  it("says that an event is too big", async () => {
+    const t = open({
+      queues: [testQueue({ limits: { messageBytes: 100, batchMessages: 5, batchBytes: 200, callsPerSecond: 1 } })]
+    })
+    const { id } = await addQueue(t)
+    const { attempt } = await t.api.sendTest({ destinationId: id, type: "invoice.paid" }, t.as("alex"))
+    expect(attempt).toMatchObject({ status: "failed", error: "TOO_LARGE", statusCode: null })
+    expect(t.receivers.requests).toEqual([])
+  })
+})

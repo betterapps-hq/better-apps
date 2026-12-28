@@ -8,9 +8,10 @@ import type { WebhooksEvents } from "./events.js"
 import { createGate, createGateWithin, type Gate } from "./gate.js"
 import { handleReceivedDue } from "./receivedJob.js"
 import { deleteRemovedConnections } from "./removeConnection.js"
+import type { Run } from "./run.js"
 import { destinationModel, type DestinationRow } from "./schema.js"
 import { storeSecretsAgain } from "./storeSecretsAgain.js"
-import { takeTurn, type Run } from "./turn.js"
+import { takeTurn } from "./turn.js"
 import { hasTime, is, isNotIn, isUntil } from "./where.js"
 
 /** How many destinations a run reads at a time. */

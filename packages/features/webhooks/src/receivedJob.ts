@@ -4,8 +4,8 @@ import { handleReceived } from "./handleReceived.js"
 import { customerOf, takeDue, withoutPayload } from "./received.js"
 import type { ReceivedEvent } from "./records.js"
 import type { Source } from "./resolveSources.js"
+import type { Run } from "./run.js"
 import { receivedEventModel } from "./schema.js"
-import type { Run } from "./turn.js"
 import { hasTime, is, isAfter, isNotIn, isUntil } from "./where.js"
 
 /** How many events of one source are handled at the same time, and how many of those from one customer. */

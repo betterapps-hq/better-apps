@@ -1,14 +1,17 @@
-// Saves an event once, with a delivery for each destination that chose it, and starts the first tries.
+// Saves an event once, with a delivery for each destination that chose it, and starts the first tries. An address gets
+// its own right away. A queue gets one call for all events of the same second.
 import type { DatabaseAdapter, EventContext, OrgEvent, Where } from "better-apps"
 import { giveBack, tryDelivery } from "./attempt.js"
 import type { Config } from "./config.js"
-import type { Tools } from "./context.js"
+import type { HandlingTools } from "./context.js"
 import { toDestinations } from "./destinations.js"
 import type { WebhooksEvents } from "./events.js"
 import { groupBy } from "./groupBy.js"
 import { toJson } from "./json.js"
 import type { OutgoingEvent } from "./options.js"
-import { isDown, spacingMs, wake } from "./schedule.js"
+import type { QueueRow } from "./queue.js"
+import { paceMs } from "./queueTurn.js"
+import { isDown, planCall, spacingMs, wake } from "./schedule.js"
 import {
   deliveryModel,
   destinationModel,
@@ -20,6 +23,7 @@ import {
 } from "./schema.js"
 import { readSecrets } from "./storedSecrets.js"
 import { after } from "./times.js"
+import { takePlannedTurn } from "./turn.js"
 import { is, isIn } from "./where.js"
 
 /** Destinations that get events, or keep them until they're turned on again. */
@@ -105,6 +109,35 @@ async function wakeAll(
   )
 }
 
+/** A queue whose next call is for this process to make, and when. */
+type Planned = { destination: QueueRow; time: Date }
+
+/**
+ * Plans a call to each queue, unless one is coming already, so all the events of the same second go in one. Returns those
+ * that this process has to make. A run makes the others, and any that this process doesn't get to.
+ */
+async function planCalls(
+  { queues }: Config,
+  db: DatabaseAdapter,
+  destinations: readonly QueueRow[],
+  canWait: boolean
+): Promise<Planned[]> {
+  if (destinations.length === 0) {
+    return []
+  }
+  const now = new Date()
+  const waitOf = (destination: QueueRow) => {
+    if (isDown(destination)) {
+      return spacingMs(destination)
+    }
+    const adapter = queues.get(destination.queue.type)
+    return canWait && adapter ? paceMs(adapter) : 0
+  }
+  const planned = destinations.map((destination) => ({ destination, time: after(now, waitOf(destination)) }))
+  const results = await db.batch(planned.map(({ destination, time }) => planCall(destination.id, time)))
+  return planned.filter(({ destination }, index) => canWait && results[index] === 1 && !isDown(destination))
+}
+
 /** The destinations as they are now, by id, without those that were turned off meanwhile. */
 async function readEnabled(db: DatabaseAdapter, ids: readonly string[]): Promise<Map<string, DestinationRow>> {
   const rows = await db.findMany<DestinationRow>({
@@ -143,7 +176,7 @@ export async function handleEvent(
     timestamp: event.createdAt,
     createdAt: now
   }
-  const planned = receivers.map((destination) => {
+  const made = receivers.map((destination) => {
     const delivery: DeliveryRow = {
       id: crypto.randomUUID(),
       eventId: event.id,
@@ -155,14 +188,15 @@ export async function handleEvent(
     }
     return { delivery, destination }
   })
-  const isReady = ({ status, ...destination }: DestinationRow) => status === "enabled" && !isDown(destination)
+  const isReady = (destination: DestinationRow) =>
+    destination.status === "enabled" && !destination.queue && !isDown(destination)
   const first = waitUntil
-    ? firstTries.take(planned.filter(({ destination }) => isReady(destination)).map(({ delivery }) => delivery))
+    ? firstTries.take(made.filter(({ destination }) => isReady(destination)).map(({ delivery }) => delivery))
     : []
   const firstIds = new Set(first.map(({ destinationId }) => destinationId))
   // Their tries start right away, so they're saved as taken.
   const taken = { attemptCount: 1, nextAttemptTime: after(now, config.holdMs) }
-  const deliveries = planned.map(({ delivery }) =>
+  const deliveries = made.map(({ delivery }) =>
     firstIds.has(delivery.destinationId) ? { ...delivery, ...taken } : delivery
   )
   const leaveAll = () => first.forEach(({ id }) => firstTries.leave(id))
@@ -180,16 +214,28 @@ export async function handleEvent(
     }
     throw error
   }
+  let planned: Planned[]
   try {
-    await wakeAll(config, db, receivers, ({ id }) => firstIds.has(id))
+    const addresses = receivers.filter(({ queue }) => !queue)
+    if (addresses.length > 0) {
+      await wakeAll(config, db, addresses, ({ id }) => firstIds.has(id))
+    }
+    const queues = receivers.filter((destination): destination is QueueRow => destination.queue !== null)
+    planned = await planCalls(config, db, queues, waitUntil !== undefined)
   } catch (error) {
     leaveAll()
     throw error
   }
-  if (!waitUntil || first.length === 0) {
+  if (!waitUntil) {
     return
   }
-  const tools: Tools = { db, emit, reportError: (error) => waitUntil(Promise.reject(error)) }
+  const tools: HandlingTools = { db, emit, waitUntil, reportError: (error) => waitUntil(Promise.reject(error)) }
+  for (const { destination, time } of planned) {
+    waitUntil(takePlannedTurn(config, tools, destination, time))
+  }
+  if (first.length === 0) {
+    return
+  }
   waitUntil(
     (async () => {
       try {
@@ -200,7 +246,7 @@ export async function handleEvent(
         // Read last, so nothing comes between this and the requests.
         const enabled = await readEnabled(db, [...firstIds])
         await Promise.all(
-          planned
+          made
             .filter(({ destination }) => firstIds.has(destination.id))
             .map(async ({ destination: seen, delivery: saved }) => {
               const delivery = { ...saved, ...taken }

@@ -3,6 +3,7 @@ import { createKeyring, type Keyring } from "./encryption.js"
 import { createFirstTries, type FirstTries } from "./firstTries.js"
 import type { OutgoingEvent, SendWebhook, WebhooksOptions } from "./options.js"
 import { findPlatform, type Platform } from "./platform.js"
+import type { QueueAdapter, QueueAdapters } from "./queueAdapter.js"
 import { holdMs as handlingHoldMs } from "./received.js"
 import type { WebhookDestination } from "./records.js"
 import { resolveSources, type Source } from "./resolveSources.js"
@@ -46,7 +47,9 @@ export type Config = {
   allowLocal: boolean
   send: SendWebhook
   /** Which deliveries get their first try right away. */
-  firstTries: FirstTries<DeliveryRow>
+  firstTries: FirstTries<Pick<DeliveryRow, "id" | "destinationId">>
+  /** The kinds of queue that customers can choose, by their type. */
+  queues: ReadonlyMap<string, QueueAdapter>
 
   /** The app's own sources, by name. */
   sources: ReadonlyMap<string, Source>
@@ -100,6 +103,14 @@ function chooseSend(send: SendWebhook | undefined, platform: Platform | null, al
         "Webhooks can only make its own requests on Node and Cloudflare Workers. Pass a `send` that refuses private addresses."
       )
   }
+}
+
+function readQueues(queues: QueueAdapters): Map<string, QueueAdapter> {
+  const byType = new Map(queues.map((queue) => [queue.type, queue]))
+  if (byType.size < queues.length) {
+    throw new Error("The webhooks option `queues` has the same kind of queue twice.")
+  }
+  return byType
 }
 
 function readPath(path: string): string {
@@ -157,6 +168,7 @@ export function resolveConfig(options: WebhooksOptions): Config {
       holdMs,
       ownerOf: ({ destinationId }) => destinationId
     }),
+    queues: readQueues(options.queues ?? []),
     sources,
     canManageSources: options.canManageSources ?? (() => false),
     path: readPath(options.path ?? "/api/apps/webhooks"),

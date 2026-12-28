@@ -12,7 +12,7 @@ export const toDestination = (row: DestinationRow, events: readonly string[]): W
   id: row.id,
   orgId: row.orgId,
   allOrgs: row.allOrgs,
-  url: row.url,
+  ...(row.queue ? { url: null, queue: row.queue } : { url: row.url, queue: null }),
   description: row.description,
   metadata: row.metadata,
   events: [...events].sort(),

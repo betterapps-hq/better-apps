@@ -2,24 +2,40 @@ import { longestAnswer, readText } from "./answer.js"
 import type { Config } from "./config.js"
 import type { SendResult } from "./options.js"
 import type { AttemptError } from "./records.js"
-import type { DestinationRow, EventRow, SecretRow } from "./schema.js"
+import type { EventRow, SecretRow } from "./schema.js"
 import { SendError } from "./sendError.js"
 import { sign } from "./signature.js"
 import { secondMs } from "./times.js"
 import { findUrlProblem } from "./url.js"
 import type { WebhookEvent } from "./verify.js"
 
-/** What one request came to. `UNREADABLE` and `NOT_SENT` say that it was never made. */
+/**
+ * Why a request was never made: the platform allows no more of them, the secret or the token can't be read, or the app
+ * no longer offers that kind of queue. None of these uses up a try.
+ */
+export type NotMade = "NOT_SENT" | "UNREADABLE" | "NOT_OFFERED"
+
+/** What one request came to for an event. */
 export type Answer =
   | (SendResult & { error: null })
-  | { statusCode: null; body: null; retryAfter: null; error: AttemptError | "NOT_SENT" | "UNREADABLE" }
+  | { statusCode: null; body: null; retryAfter: null; error: AttemptError | NotMade }
 
-const noAnswer = (error: AttemptError | "NOT_SENT" | "UNREADABLE"): Answer => ({
+export const noAnswer = (error: AttemptError | NotMade): Answer => ({
   statusCode: null,
   body: null,
   retryAfter: null,
   error
 })
+
+/** What came back, with only the start of a long body. The app's own `send` may give all of it. */
+export const toAnswer = ({ statusCode, body, retryAfter }: SendResult): Answer => ({
+  statusCode,
+  body: readText(new TextEncoder().encode(body.slice(0, longestAnswer))),
+  retryAfter,
+  error: null
+})
+
+export const userAgent = "BetterApps-Webhooks"
 
 export const isAccepted = ({ statusCode }: { statusCode: number | null }): boolean =>
   statusCode !== null && statusCode >= 200 && statusCode < 300
@@ -50,10 +66,10 @@ async function openSecrets(
   }
 }
 
-/** Sends an event to a destination once, signed with each of its secrets that count. */
+/** Sends an event to an address once, signed with each of the destination's secrets that count. */
 export async function sendRequest(
   config: Config,
-  { id, url }: Pick<DestinationRow, "id" | "url">,
+  { id, url }: { id: string; url: string },
   event: EventRow,
   secrets: readonly SecretRow[]
 ): Promise<Answer> {
@@ -68,15 +84,11 @@ export async function sendRequest(
   const body = JSON.stringify(toPayload(event))
   const timestamp = String(Math.floor(Date.now() / secondMs))
   try {
-    const {
-      statusCode,
-      body: answer,
-      retryAfter
-    } = await config.send({
+    const result = await config.send({
       url,
       headers: {
         "Content-Type": "application/json",
-        "User-Agent": "BetterApps-Webhooks",
+        "User-Agent": userAgent,
         "Webhook-Id": event.id,
         "Webhook-Timestamp": timestamp,
         "Webhook-Signature": await sign(opened, { id: event.id, timestamp, body })
@@ -84,9 +96,7 @@ export async function sendRequest(
       body,
       timeoutMs: config.timeoutMs
     })
-    // The app's own `send` may give all of it.
-    const start = readText(new TextEncoder().encode(answer.slice(0, longestAnswer)))
-    return { statusCode, body: start, retryAfter, error: null }
+    return toAnswer(result)
   } catch (error) {
     if (error instanceof SendError) {
       return noAnswer(error.code)

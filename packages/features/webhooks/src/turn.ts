@@ -2,43 +2,23 @@
 import type { Where } from "better-apps"
 import { takeAndTry, type Outcome } from "./attempt.js"
 import type { Config } from "./config.js"
-import type { HandlingTools, Tools } from "./context.js"
+import type { HandlingTools } from "./context.js"
 import { deletePart } from "./deletePart.js"
-import type { Gate } from "./gate.js"
+import { createGate, type Gate } from "./gate.js"
+import { sendCalls } from "./queueTurn.js"
+import { findEnabled, longestTurnMs, type Next, type Run } from "./run.js"
 import { findNextTime, isDown, spacingMs, wake } from "./schedule.js"
 import { deliveryModel, destinationModel, type DestinationRow } from "./schema.js"
-import { after, latestOf, secondMs } from "./times.js"
+import { sleep } from "./sleep.js"
+import { after, latestOf } from "./times.js"
 import { hasTime, is, isIn, isUntil } from "./where.js"
 
-/** A run of the scheduled job. */
-export type Run = {
-  config: Config
-  tools: HandlingTools
-  /** Whether there's time to start something new, and the platform allows more requests. */
-  canStart: () => boolean
-  /** Has the run send nothing more, once the platform allows no more requests. */
-  stop: () => void
-}
-
-/** How long a turn starts new work, so one with much waiting doesn't keep the others from theirs. */
-const longestTurnMs = 5 * secondMs
-/** How many events a destination gets at the same time. */
+/** How many events an address gets at the same time. */
 const sentAtOnce = 3
 /** How many deliveries are given up on in one write. */
 const endedAtOnce = 500
 
-/** When to look at a destination again: `null` when nothing waits, or `unknown` when somebody else has said so. */
-type Next = Date | null | "unknown"
-
-/** The destination as it is now, or `null` once it's paused, disabled or removed. */
-async function findEnabled({ db }: Tools, { id }: DestinationRow): Promise<DestinationRow | null> {
-  return db.findOne<DestinationRow>({
-    model: destinationModel,
-    where: [is("id", id), is("status", "enabled")]
-  })
-}
-
-/** Sends what's due, a few at a time, until nothing is, nothing gets through or the time is up. */
+/** Sends an address what's due, a few at a time, until nothing is, nothing gets through or the time is up. */
 async function sendWaiting({ config, tools, canStart, stop }: Run, seen: DestinationRow, gate: Gate): Promise<Next> {
   const { db } = tools
   const turnEnds = after(new Date(), longestTurnMs)
@@ -54,7 +34,7 @@ async function sendWaiting({ config, tools, canStart, stop }: Run, seen: Destina
       }
       // Somebody can have paused it or changed its address meanwhile too.
       const [latest, due] = await Promise.all([
-        findEnabled(tools, seen),
+        findEnabled(tools, seen.id),
         db.findMany<{ id: string }>({
           model: deliveryModel,
           where: [is("destinationId", seen.id), isUntil("nextAttemptTime", new Date())],
@@ -81,7 +61,7 @@ async function sendWaiting({ config, tools, canStart, stop }: Run, seen: Destina
       stop()
       return new Date()
     }
-    const current = await findEnabled(tools, seen)
+    const current = await findEnabled(tools, seen.id)
     if (!current) {
       return "unknown"
     }
@@ -138,13 +118,13 @@ async function deleteLog({ tools: { db }, canStart }: Run, { id }: DestinationRo
   return new Date()
 }
 
-async function work(run: Run, seen: DestinationRow, gate: Gate): Promise<Next> {
+async function work(run: Run, seen: DestinationRow, claim: Date, gate: Gate): Promise<Next> {
   if (seen.removedAt) {
     return deleteLog(run, seen)
   }
   switch (seen.status) {
     case "enabled":
-      return sendWaiting(run, seen, gate)
+      return seen.queue ? sendCalls(run, seen.id, claim, gate) : sendWaiting(run, seen, gate)
     case "disabled":
       return giveUp(run, seen)
     case "paused":
@@ -165,7 +145,7 @@ export async function takeTurn(run: Run, seen: DestinationRow, gate: Gate): Prom
   if (isMine === 0) {
     return
   }
-  const next = await work(run, seen, gate)
+  const next = await work(run, seen, claim, gate)
   if (next === "unknown") {
     return
   }
@@ -183,5 +163,33 @@ export async function takeTurn(run: Run, seen: DestinationRow, gate: Gate): Prom
   const missed = await findNextTime(db, seen.id)
   if (missed) {
     await db.batch([wake([seen.id], latestOf(missed, new Date()))])
+  }
+}
+
+/**
+ * Gives a queue its turn at the time that this process planned, with what other events added until then. When somebody
+ * else had it before that, or this process has no room, it's not for this one.
+ */
+export async function takePlannedTurn(
+  config: Config,
+  tools: HandlingTools,
+  destination: DestinationRow,
+  time: Date
+): Promise<void> {
+  await sleep(time.getTime() - Date.now())
+  const { firstTries } = config
+  const place = { id: crypto.randomUUID(), destinationId: destination.id }
+  if (firstTries.take([place]).length === 0) {
+    return
+  }
+  let isStopped = false
+  const stop = () => {
+    isStopped = true
+  }
+  try {
+    const run = { config, tools, canStart: () => !isStopped, stop }
+    await takeTurn(run, { ...destination, nextSendTime: time }, createGate(1))
+  } finally {
+    firstTries.leave(place.id)
   }
 }
