@@ -2,6 +2,47 @@
   "name": "better-apps",
   "entries": [
     {
+      "date": "Mon, 28 Dec 2026 04:32:08 GMT",
+      "version": "0.18.0",
+      "tag": "better-apps_v0.18.0",
+      "comments": {
+        "minor": [
+          {
+            "author": "ajcraswell@gmail.com",
+            "package": "better-apps",
+            "commit": "84a5a44c0eb14319004164cf19422082d8bba42a",
+            "comment": "Adds `waitUntil` to the context of actions and event handlers, for work that goes on after them. A failure of it goes to `onError`"
+          },
+          {
+            "author": "ajcraswell@gmail.com",
+            "package": "better-apps",
+            "commit": "84a5a44c0eb14319004164cf19422082d8bba42a",
+            "comment": "Adds `onAny`, with which a feature hears the events of every feature and of the app that say which organization they're about. `defineEvent` takes `getOrgId` for that, with `isRestricted`, `omit` and an `example`, and an action lists these events in `context.eventTypes`. A subject type can say with `isRestricted` that only some people see a record"
+          },
+          {
+            "author": "ajcraswell@gmail.com",
+            "package": "better-apps",
+            "commit": "84a5a44c0eb14319004164cf19422082d8bba42a",
+            "comment": "Adds `scheduled`, a feature's own work in each `app.deliverEvents()`, such as retries. An app that calls it right after a transaction of its own passes `scheduled: false`"
+          },
+          {
+            "author": "ajcraswell@gmail.com",
+            "package": "better-apps",
+            "commit": "84a5a44c0eb14319004164cf19422082d8bba42a",
+            "comment": "Lets a route and an action share an address when each takes another method"
+          }
+        ],
+        "patch": [
+          {
+            "author": "ajcraswell@gmail.com",
+            "package": "better-apps",
+            "commit": "84a5a44c0eb14319004164cf19422082d8bba42a",
+            "comment": "Hands an event to every handler, also after one that fails, and reports each failure"
+          }
+        ]
+      }
+    },
+    {
       "date": "Mon, 28 Dec 2026 02:43:34 GMT",
       "version": "0.17.0",
       "tag": "better-apps_v0.17.0",

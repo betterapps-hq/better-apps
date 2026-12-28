@@ -1,7 +1,0 @@
-{
-  "type": "patch",
-  "comment": "Hands an event to every handler, also after one that fails, and reports each failure",
-  "packageName": "better-apps",
-  "email": "ajcraswell@gmail.com",
-  "dependentChangeType": "patch"
-}

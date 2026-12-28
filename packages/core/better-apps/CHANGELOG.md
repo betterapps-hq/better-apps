@@ -1,8 +1,28 @@
 # Change Log - better-apps
 
-<!-- This log was last generated on Mon, 28 Dec 2026 02:43:34 GMT and should not be manually modified. -->
+<!-- This log was last generated on Mon, 28 Dec 2026 04:32:08 GMT and should not be manually modified. -->
 
 <!-- Start content -->
+
+## 0.18.0
+
+Mon, 28 Dec 2026 04:32:08 GMT
+
+### Minor changes
+
+- Adds `waitUntil` to the context of actions and event handlers, for work that goes on after them. A failure of it goes
+  to `onError` (ajcraswell@gmail.com)
+- Adds `onAny`, with which a feature hears the events of every feature and of the app that say which organization
+  they're about. `defineEvent` takes `getOrgId` for that, with `isRestricted`, `omit` and an `example`, and an action
+  lists these events in `context.eventTypes`. A subject type can say with `isRestricted` that only some people see a
+  record (ajcraswell@gmail.com)
+- Adds `scheduled`, a feature's own work in each `app.deliverEvents()`, such as retries. An app that calls it right
+  after a transaction of its own passes `scheduled: false` (ajcraswell@gmail.com)
+- Lets a route and an action share an address when each takes another method (ajcraswell@gmail.com)
+
+### Patches
+
+- Hands an event to every handler, also after one that fails, and reports each failure (ajcraswell@gmail.com)
 
 ## 0.17.0
 
