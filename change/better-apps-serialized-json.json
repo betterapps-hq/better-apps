@@ -1,0 +1,7 @@
+{
+  "type": "patch",
+  "comment": "Types a value that's JSON already, such as an event's `JsonValue` payload, as itself. It was `never`",
+  "packageName": "better-apps",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}

@@ -287,6 +287,13 @@ describe("Serialized", () => {
       meta: { [key: string]: JsonValue } | null
     }>()
   })
+
+  it("leaves what's JSON already as it is", () => {
+    type Payload = { body: unknown; at: Date }
+    expectTypeOf<Serialized<JsonValue>>().toEqualTypeOf<JsonValue>()
+    expectTypeOf<Serialized<{ payload: JsonValue; at: Date }>>().toEqualTypeOf<{ payload: JsonValue; at: string }>()
+    expectTypeOf<Serialized<Serialized<Payload>>>().toEqualTypeOf<{ body: JsonValue; at: string }>()
+  })
 })
 
 describe("createStore", () => {
