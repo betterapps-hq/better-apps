@@ -23,7 +23,7 @@ const noAnswer = (error: AttemptError | "NOT_SENT" | "UNREADABLE"): Answer => ({
 export const isAccepted = ({ statusCode }: { statusCode: number | null }): boolean =>
   statusCode !== null && statusCode >= 200 && statusCode < 300
 
-/** The body of an event's requests. It has no data of a person's own when that never leaves the app. */
+/** The body of an event's requests. Core has already left out what never leaves the app. */
 const toBody = ({ id, type, timestamp, orgId, author, data }: EventRow): string =>
   JSON.stringify({ id, type, timestamp, orgId, author, isTest: false, data })
 

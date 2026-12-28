@@ -205,16 +205,13 @@ async function saveSuccess(
       where: [is("id", delivery.id)],
       update: { status: "delivered", nextAttemptTime: null }
     },
-    ...(destination.failingSince
-      ? [
-          {
-            type: "updateMany",
-            model: destinationModel,
-            where: atSameAddress(destination),
-            update: { failingSince: null, warnedAt: null }
-          } as const
-        ]
-      : []),
+    // Another event can have been refused since this try began, so what the destination was then doesn't say it all.
+    {
+      type: "updateMany",
+      model: destinationModel,
+      where: [...atSameAddress(destination), hasTime("failingSince")],
+      update: { failingSince: null, warnedAt: null }
+    },
     // It was down and it's back, so nothing has to wait for its next try. What somebody is trying now stays theirs.
     ...(isDown(destination)
       ? [

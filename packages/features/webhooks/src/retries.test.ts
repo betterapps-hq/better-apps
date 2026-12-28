@@ -76,6 +76,27 @@ describe("an event that's refused while others are accepted", () => {
     expect(t.events("delivery.failed")).toHaveLength(1)
   })
 
+  it("doesn't make its receiver count as down when another gets through at the same moment", async () => {
+    const t = setup()
+    await add(t)
+    const answer = createLatch()
+    t.receivers.set(receiver, async ({ event }) => {
+      if ((event.data as { invoice: { id: string } }).invoice.id === "bad") {
+        return 500
+      }
+      await answer.opened
+      return 200
+    })
+    const fine = t.pay({ id: "fine" })
+    await vi.waitFor(() => expect(t.receivers.requests).toHaveLength(1), { timeout: 20_000 })
+    const bad = { id: "bad", orgId: "acme", paidAt: new Date() }
+    await t.app.emit("invoice.paid", { invoice: bad }, { waitUntil: t.waitUntil })
+    await vi.waitFor(async () => expect((await only(t)).failingSince).not.toBeNull(), { timeout: 20_000 })
+    answer.open()
+    await fine
+    expect(await only(t)).toMatchObject({ failingSince: null })
+  })
+
   it("waits up to a tenth longer, so not everything comes back in the same second", async () => {
     vi.spyOn(Math, "random").mockReturnValue(0.5)
     const t = setup()

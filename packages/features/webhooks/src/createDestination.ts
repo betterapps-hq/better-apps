@@ -2,13 +2,13 @@ import type { DatabaseAdapter } from "better-apps"
 import { readOwner, type Owner } from "./access.js"
 import type { Config } from "./config.js"
 import type { Context } from "./context.js"
-import { toDestination } from "./destinations.js"
+import { toDestination, toSubscriptionWrite } from "./destinations.js"
 import { refuseInput, WebhooksError } from "./errors.js"
 import { checkEvents } from "./eventTypes.js"
 import type { Parsed } from "./inputs.js"
 import { checkMetadata } from "./metadata.js"
 import type { NewWebhookSecret, WebhookDestination } from "./records.js"
-import { destinationModel, secretModel, subscriptionModel, type DestinationRow } from "./schema.js"
+import { destinationModel, secretModel, type DestinationRow } from "./schema.js"
 import { makeSecret } from "./secrets.js"
 import { findUrlProblem } from "./url.js"
 import { is } from "./where.js"
@@ -71,11 +71,7 @@ export async function createDestination(
   emit("destination.created", { destination })
   await db.batch([
     { type: "create", model: destinationModel, data: row },
-    {
-      type: "createMany",
-      model: subscriptionModel,
-      data: events.map((eventType) => ({ id: crypto.randomUUID(), destinationId: row.id, eventType }))
-    },
+    toSubscriptionWrite(row.id, events),
     { type: "create", model: secretModel, data: secret.row }
   ])
   return { destination, secret: secret.shown }

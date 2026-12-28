@@ -36,7 +36,7 @@ async function sendWaiting({ config, tools, canStart, stop }: Run, seen: Destina
   let destination = seen
   while (canStart() && new Date() < turnEnds) {
     const wasDown = isDown(destination)
-    const places = await gate.enter(wasDown ? 1 : sentAtOnce)
+    let places = await gate.enter(wasDown ? 1 : sentAtOnce)
     let outcomes: Outcome[]
     try {
       const due = await db.findMany<{ id: string }>({
@@ -47,6 +47,9 @@ async function sendWaiting({ config, tools, canStart, stop }: Run, seen: Destina
         limit: places,
         select: ["id"]
       })
+      // Most have one event waiting, so the other places are for the next destinations right away.
+      gate.leave(places - due.length)
+      places = due.length
       if (due.length === 0) {
         break
       }

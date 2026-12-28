@@ -1,16 +1,15 @@
-import type { WriteOperation } from "better-apps"
 import { notFound, requireDestination } from "./access.js"
 import type { Config } from "./config.js"
 import type { Context } from "./context.js"
 import { checkUrl } from "./createDestination.js"
-import { readDestination, toDestination } from "./destinations.js"
+import { readDestination, toDestination, toSubscriptionWrite } from "./destinations.js"
 import { checkEvents } from "./eventTypes.js"
 import type { Parsed } from "./inputs.js"
 import { isSameJson } from "./json.js"
 import { checkMetadata } from "./metadata.js"
 import type { WebhookDestination } from "./records.js"
 import { deliveryModel, destinationModel, subscriptionModel, type DestinationRow } from "./schema.js"
-import { is, isAfter, isIn } from "./where.js"
+import { is, isAfter } from "./where.js"
 
 type Changes = Partial<Pick<DestinationRow, "url" | "description" | "metadata" | "status">> & { events?: string[] }
 
@@ -35,32 +34,6 @@ async function findChanges(
     ...(!isSameJson(kept, before.metadata) && { metadata: kept }),
     ...(status !== undefined && status !== before.status && { status })
   }
-}
-
-/** Replaces what a destination chose, without touching what stays. */
-function toSubscriptionWrites(id: string, before: readonly string[], events: readonly string[]): WriteOperation[] {
-  const gone = before.filter((name) => !events.includes(name))
-  const added = events.filter((name) => !before.includes(name))
-  return [
-    ...(gone.length > 0
-      ? [
-          {
-            type: "deleteMany",
-            model: subscriptionModel,
-            where: [is("destinationId", id), isIn("eventType", gone)]
-          } as const
-        ]
-      : []),
-    ...(added.length > 0
-      ? [
-          {
-            type: "createMany",
-            model: subscriptionModel,
-            data: added.map((eventType) => ({ id: crypto.randomUUID(), destinationId: id, eventType }))
-          } as const
-        ]
-      : [])
-  ]
 }
 
 /** What a new status or address means for what waits. */
@@ -107,7 +80,13 @@ export async function updateDestination(
   emit("destination.updated", { destination, changed })
   const [updated] = await db.batch([
     { type: "updateMany", model: destinationModel, where: [is("id", row.id), is("removedAt", null)], update },
-    ...toSubscriptionWrites(row.id, before.events, events),
+    // All of them are replaced, so of two people who change them at once, the last one's stay.
+    ...(changes.events
+      ? [
+          { type: "deleteMany", model: subscriptionModel, where: [is("destinationId", row.id)] } as const,
+          toSubscriptionWrite(row.id, events)
+        ]
+      : []),
     ...(schedule.startsAfresh
       ? [
           {

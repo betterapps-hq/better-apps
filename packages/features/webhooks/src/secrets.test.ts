@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vite-plus/test"
+import { describe, expect, it, vi } from "vite-plus/test"
 import {
   add,
   encryptionKey,
@@ -12,6 +12,7 @@ import {
   type TestApp
 } from "../test/app.js"
 import { codeOf, refusal } from "../test/errors.js"
+import { createLatch } from "../test/receivers.js"
 import { verifyWebhook } from "./verify.js"
 
 stopTheClock()
@@ -116,6 +117,36 @@ describe("rotateSecret", () => {
     expect(await t.secretRows()).toHaveLength(1)
   })
 
+  it("keeps the one that doesn't run out when two people rotate at once", async () => {
+    let isHeld = false
+    const latch = createLatch()
+    const t = setup(
+      {},
+      {
+        onQuery: async (method, args) => {
+          if (isHeld && method === "batch" && JSON.stringify(args).includes("encryptedSecret")) {
+            isHeld = false
+            await latch.opened
+          }
+        }
+      }
+    )
+    const { destination } = await add(t)
+    const ref = { destinationId: destination.id }
+    isHeld = true
+    const slow = t.api.rotateSecret(ref, t.as("alex"))
+    await vi.waitFor(() => expect(isHeld).toBe(false), { timeout: 20_000 })
+    travel(1000)
+    const { secret: quick } = await t.api.rotateSecret(ref, t.as("alex"))
+    latch.open()
+    // It was made first and saved last, so it ended the other one.
+    const { secret: lasting } = await slow
+    const { secrets } = await t.api.listSecrets(ref, t.as("alex"))
+    expect(secrets[0]).toMatchObject({ id: lasting.id, expiresAt: null })
+    expect(await codeOf(t.api.removeSecret({ ...ref, secretId: lasting.id }, t.as("alex")))).toBe("CONFLICT")
+    await t.api.removeSecret({ ...ref, secretId: quick.id }, t.as("alex"))
+  })
+
   it.each([-1, 169, Number.NaN])("takes no %o hours", async (keepPreviousHours) => {
     const t = setup()
     const { destination } = await add(t)
@@ -183,6 +214,30 @@ describe("a new encryptionKey", () => {
     expect(await signedWith(newer, [secret.value])).toEqual([secret.value])
     expect([...both.errors, ...newer.errors]).toEqual([])
     expect(destination.id).toBe(storedAgain!.destinationId)
+  })
+
+  it("leaves the rest for the next run after half a minute", async () => {
+    const earlier = setup()
+    for (let index = 0; index < 3; index += 1) {
+      await add(earlier)
+    }
+    const stored = new Set((await earlier.secretRows()).map(({ encryptedSecret }) => encryptedSecret))
+    const both = setup(
+      { encryptionKey: [newKey, encryptionKey] },
+      {
+        beside: earlier,
+        onQuery: (method, [query]) => {
+          if (method === "updateMany" && (query as { model: string }).model === "webhookSecret") {
+            travel(20_000)
+          }
+        }
+      }
+    )
+    const left = async () => (await both.secretRows()).filter(({ encryptedSecret }) => stored.has(encryptedSecret))
+    await both.run()
+    expect(await left()).toHaveLength(1)
+    await both.run()
+    expect(await left()).toEqual([])
   })
 
   it("leaves a damaged secret as it is, and stores the others again", async () => {

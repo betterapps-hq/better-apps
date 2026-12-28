@@ -14,14 +14,20 @@ import { is, isEmptyOrAfter, isIn, isUntil } from "./where.js"
 /** The most secrets that count for a destination at the same time. */
 export const mostSecrets = 5
 
-/** The secrets that count now for some destinations, the newest first. */
+/** The secrets that count now for some destinations, first the newest, which never runs out. */
 export async function readSecrets(db: DatabaseAdapter, destinationIds: readonly string[]): Promise<SecretRow[]> {
   const rows = await db.findMany<SecretRow>({
     model: secretModel,
     where: [isIn("destinationId", destinationIds), isEmptyOrAfter("expiresAt", new Date())]
   })
-  // The newest never runs out. When two people rotate at once there are two of those, so the time decides.
-  return rows.sort((one, other) => other.createdAt.getTime() - one.createdAt.getTime() || (one.id < other.id ? -1 : 1))
+  // When two people rotate at once, the one that's saved last ends the other, whichever was made first. A database can
+  // also save both without either seeing the other, and then the time decides.
+  return rows.sort(
+    (one, other) =>
+      Number(one.expiresAt !== null) - Number(other.expiresAt !== null) ||
+      other.createdAt.getTime() - one.createdAt.getTime() ||
+      (one.id < other.id ? -1 : 1)
+  )
 }
 
 /** Makes a secret for a destination: the row to save, and what's shown once. */

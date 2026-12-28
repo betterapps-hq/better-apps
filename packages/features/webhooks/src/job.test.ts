@@ -261,6 +261,20 @@ describe("how many requests are open at the same time", () => {
     expect(t.receivers.mostOpen).toBe(8)
   })
 
+  it("is as many as fit, also when each destination has one event", async () => {
+    const t = setup({ maxConcurrentSends: 6 })
+    const urls = ["a", "b", "c", "d", "e", "f"].map(address)
+    for (const url of urls) {
+      await add(t, { url })
+    }
+    await payLater(t, 1)
+    const latch = hold(t, urls)
+    const running = t.run()
+    await eventually(() => expect(t.receivers.requests).toHaveLength(6))
+    latch.open()
+    await running
+  })
+
   it("is at most half for destinations that are failing, so the others always have room", async () => {
     const t = setup({ maxConcurrentSends: 6, maxPerOrg: 40 })
     const dead = Array.from({ length: 20 }, (_, index) => address(`dead${index}`))
@@ -404,6 +418,23 @@ describe("what's kept of each try", () => {
 })
 
 describe("the log", () => {
+  /** Saves events that are a day too old. */
+  async function fillWithOld(t: TestApp, count: number) {
+    const old = new Date(Date.now() - hours(24 * 31))
+    const data = Array.from({ length: count }, (_, index) => ({
+      id: `event_${index}`,
+      type: "invoice.paid",
+      orgId: "acme",
+      author: null,
+      data: null,
+      timestamp: old,
+      createdAt: old
+    }))
+    for (let index = 0; index < data.length; index += 50) {
+      await t.db.createMany({ model: "webhookEvent", data: data.slice(index, index + 50) })
+    }
+  }
+
   it("is deleted after `retentionDays`, with what still waits", async () => {
     const t = setup({ retentionDays: 4 })
     const { destination } = await add(t)
@@ -422,19 +453,25 @@ describe("the log", () => {
 
   it("is deleted a part at a time", async () => {
     const t = setup()
-    const old = new Date(Date.now() - hours(24 * 31))
-    const data = Array.from({ length: 2150 }, (_, index) => ({
-      id: `event_${index}`,
-      type: "invoice.paid",
-      orgId: "acme",
-      author: null,
-      data: null,
-      timestamp: old,
-      createdAt: old
-    }))
-    for (let index = 0; index < data.length; index += 50) {
-      await t.db.createMany({ model: "webhookEvent", data: data.slice(index, index + 50) })
-    }
+    await fillWithOld(t, 2150)
+    await t.run()
+    expect(await t.db.count({ model: "webhookEvent" })).toBe(150)
+    await t.run()
+    expect(await t.db.count({ model: "webhookEvent" })).toBe(0)
+  })
+
+  it("leaves the rest for the next run after half a minute", async () => {
+    const t = setup(
+      {},
+      {
+        onQuery: (method, [query]) => {
+          if (method === "deleteMany" && (query as { model: string }).model === "webhookEvent") {
+            travel(20_000)
+          }
+        }
+      }
+    )
+    await fillWithOld(t, 350)
     await t.run()
     expect(await t.db.count({ model: "webhookEvent" })).toBe(150)
     await t.run()

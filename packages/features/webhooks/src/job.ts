@@ -79,7 +79,7 @@ export async function runJob(
     safely(takeTurns(run, is("failingSince", null), { width: size, gate })),
     // Those that are failing take at most half of the places, so the others always have room.
     safely(takeTurns(run, hasTime("failingSince"), { width: half, gate: createGateWithin(gate, half) })),
-    safely(storeSecretsAgain(config, db)),
-    safely(cleanUp(config, db))
+    safely(storeSecretsAgain(run)),
+    safely(cleanUp(run))
   ])
 }

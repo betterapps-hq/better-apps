@@ -1,4 +1,4 @@
-import type { DatabaseAdapter } from "better-apps"
+import type { DatabaseAdapter, WriteOperation } from "better-apps"
 import { groupBy } from "./groupBy.js"
 import type { WebhookDestination } from "./records.js"
 import { subscriptionModel, type DestinationRow, type SubscriptionRow } from "./schema.js"
@@ -22,6 +22,13 @@ export const toDestination = (row: DestinationRow, events: readonly string[]): W
   createdBy: row.createdBy,
   createdAt: row.createdAt,
   updatedAt: row.updatedAt
+})
+
+/** Saves what a destination chose. */
+export const toSubscriptionWrite = (destinationId: string, events: readonly string[]): WriteOperation => ({
+  type: "createMany",
+  model: subscriptionModel,
+  data: events.map((eventType) => ({ id: crypto.randomUUID(), destinationId, eventType }))
 })
 
 /** Destinations with what each of them chose. */

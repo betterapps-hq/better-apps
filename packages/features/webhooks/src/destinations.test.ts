@@ -226,6 +226,19 @@ describe("update", () => {
     expect(await codeOf(change(["invoice.sent"]))).toBe("INVALID_INPUT")
   })
 
+  it("keeps the events of whoever was last when two people change them at once", async () => {
+    const t = setup()
+    const { destination } = await add(t, { events: ["invoice.paid"] })
+    const change = async (events: string[]) =>
+      (await t.api.update({ destinationId: destination.id, events }, t.as("alex"))).destination.events
+    const same = ["invoice.paid", "invoice.sent"]
+    expect(await Promise.all([change(same), change(same)])).toEqual([same, same])
+    await change(["invoice.paid"])
+    await Promise.all([change(["*"]), change(["invoice.sent"])])
+    const { destination: after } = await t.api.get({ destinationId: destination.id }, t.as("alex"))
+    expect([["*"], ["invoice.sent"]]).toContainEqual(after.events)
+  })
+
   it("checks a new address", async () => {
     const t = setup()
     const { destination } = await add(t)
