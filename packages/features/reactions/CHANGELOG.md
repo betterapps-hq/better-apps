@@ -1,8 +1,18 @@
 # Change Log - @better-apps/reactions
 
-<!-- This log was last generated on Mon, 28 Dec 2026 04:32:08 GMT and should not be manually modified. -->
+<!-- This log was last generated on Mon, 28 Dec 2026 05:17:52 GMT and should not be manually modified. -->
 
 <!-- Start content -->
+
+## 0.3.0
+
+Mon, 28 Dec 2026 05:17:52 GMT
+
+### Minor changes
+
+- `reaction.added` and `reaction.removed` say which organization they're about, so a feature with `onAny` hears them,
+  and have an example. Reactions on a restricted record, where only moderators see who reacted, or that went with their
+  record or person are restricted (ajcraswell@gmail.com)
 
 ## 0.2.6
 

@@ -1,5 +1,5 @@
 import type { Domain } from "@better-apps/domains/react"
-import { formatDistanceStrict } from "date-fns"
+import { differenceInMinutes, formatDistanceStrict } from "date-fns"
 
 /** What to say under a domain's name. */
 export function aboutDomain({ kind, status, primary, records, error }: Domain): string {
@@ -20,11 +20,13 @@ export function aboutDomain({ kind, status, primary, records, error }: Domain): 
     : "Links to it work too. Make it primary to use it on new ones."
 }
 
+/** Such as "2 minutes ago". The page's clock can be half a minute behind, which puts a new check in its future. */
+const whenChecked = (at: Date, now: Date) =>
+  differenceInMinutes(now, at) < 1 ? "just now" : formatDistanceStrict(at, now, { addSuffix: true })
+
 /** Such as "Checked 2 minutes ago. Next check in 5 minutes." */
 export function describeChecks({ lastCheckedAt, nextCheckAt }: Domain, now: Date): string {
-  const last = lastCheckedAt
-    ? `Checked ${formatDistanceStrict(lastCheckedAt, now, { addSuffix: true })}.`
-    : "Not checked yet."
+  const last = lastCheckedAt ? `Checked ${whenChecked(lastCheckedAt, now)}.` : "Not checked yet."
   if (!nextCheckAt) {
     return last
   }
