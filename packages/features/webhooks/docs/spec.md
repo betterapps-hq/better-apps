@@ -689,11 +689,13 @@ Seven changes, each for any feature and not only for this one:
    `wants` is asked once for each write, before it, with the events of that write. Those that nobody wants aren't saved.
 
    ```ts
-   type OnAny = {
+   type OnAny<Events> = {
      wants: (events: OrgEvent[], context: { db: DatabaseAdapter }) => Promise<boolean[]>
-     handle: (event: OrgEvent & { isRestricted: boolean }, context: EventContext) => Promise<void>
+     handle: (event: OrgEvent & { isRestricted: boolean }, context: EventContext<Events>) => Promise<void>
    }
    ```
+
+   `Events` are the feature's own, so `emit` in `handle` is typed as in its other handlers.
 
    `app.emit` asks it too. When the app passes its own transaction as `tx`, `wants` reads inside that transaction, so it
    never waits for it. With `batch`, the app's writes are saved also when nobody wants the event.
