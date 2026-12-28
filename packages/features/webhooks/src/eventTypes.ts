@@ -21,18 +21,30 @@ export async function listEventTypes(config: Config, context: Context): Promise<
 }
 
 /** An event's example as a receiver would get it: as JSON, and in the app's own shape. */
-async function toSentExample(config: Config, { actor, author, now }: Context, found: OrgEventType): Promise<unknown> {
-  const { feature, type, example } = found
-  if (example === undefined) {
-    return null
-  }
+async function toSentExample(
+  config: Config,
+  { actor, author, now }: Context,
+  { feature, type, example }: OrgEventType,
+  { id, orgId }: { id: string; orgId: string | null }
+): Promise<unknown> {
   const data = toJson(example)
   if (!config.transform) {
     return data
   }
-  const orgId = actor?.orgId ?? null
-  const event = { id: crypto.randomUUID(), feature, type, data, actor, author, silent: false, createdAt: now, orgId }
+  const event = { id, feature, type, data, actor, author, silent: false, createdAt: now, orgId }
   return toJson(await config.transform({ event }))
+}
+
+/** The `data` of a made-up event that a destination could get, for a test. */
+export async function makeExample(
+  config: Config,
+  context: Context,
+  { type, ...about }: { type: string; id: string; orgId: string | null }
+): Promise<unknown> {
+  const found = offeredTypes(config, context).find((offered) => offered.type === type)
+  return found?.example === undefined
+    ? refuseInput(`There's no example of "${type}". \`listEventTypes\` says which events have one.`, ["type"])
+    : toSentExample(config, context, found, about)
 }
 
 export async function getEventType(
@@ -45,7 +57,15 @@ export async function getEventType(
   if (!found) {
     throw new WebhooksError("NOT_FOUND", "There's no such event.")
   }
-  return { eventType: { feature: found.feature, type, example: await toSentExample(config, context, found) } }
+  const { feature, example } = found
+  const about = { id: crypto.randomUUID(), orgId: context.actor?.orgId ?? null }
+  return {
+    eventType: {
+      feature,
+      type,
+      example: example === undefined ? null : await toSentExample(config, context, found, about)
+    }
+  }
 }
 
 /** Refuses events that nobody can choose. A destination keeps those `had`, also when they're no longer offered. */

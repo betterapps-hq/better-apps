@@ -7,6 +7,7 @@ import { SendError } from "./sendError.js"
 import { sign } from "./signature.js"
 import { secondMs } from "./times.js"
 import { findUrlProblem } from "./url.js"
+import type { WebhookEvent } from "./verify.js"
 
 /** What one request came to. `UNREADABLE` and `NOT_SENT` say that it was never made. */
 export type Answer =
@@ -23,9 +24,16 @@ const noAnswer = (error: AttemptError | "NOT_SENT" | "UNREADABLE"): Answer => ({
 export const isAccepted = ({ statusCode }: { statusCode: number | null }): boolean =>
   statusCode !== null && statusCode >= 200 && statusCode < 300
 
-/** The body of an event's requests. Core has already left out what never leaves the app. */
-const toBody = ({ id, type, timestamp, orgId, author, data }: EventRow): string =>
-  JSON.stringify({ id, type, timestamp, orgId, author, isTest: false, data })
+/** What an event's requests have in their body. Core has already left out what never leaves the app. */
+export const toPayload = ({ id, type, timestamp, orgId, author, isTest, data }: EventRow): WebhookEvent => ({
+  id,
+  type,
+  timestamp: timestamp.toISOString(),
+  orgId,
+  author,
+  isTest,
+  data
+})
 
 /** The secrets themselves, or `null` when one of them can't be read. */
 async function openSecrets({ keyring }: Config, secrets: readonly SecretRow[]): Promise<string[] | null> {
@@ -53,7 +61,7 @@ export async function sendRequest(
   if (findUrlProblem(url, config)) {
     return noAnswer("BLOCKED_ADDRESS")
   }
-  const body = toBody(event)
+  const body = JSON.stringify(toPayload(event))
   const timestamp = String(Math.floor(Date.now() / secondMs))
   try {
     const {

@@ -140,6 +140,7 @@ export async function handleEvent(
     orgId: event.orgId,
     author: event.author,
     data: data ?? null,
+    isTest: false,
     timestamp: event.createdAt,
     createdAt: now
   }

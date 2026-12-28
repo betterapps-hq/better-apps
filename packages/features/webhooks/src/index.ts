@@ -1,12 +1,20 @@
 export type { WebhookEventOf, WebhookEventType } from "./appTypes.js"
 export type {
+  AttemptPage,
+  AttemptRef,
   CreateDestinationInput,
+  DeliveryPage,
+  DeliveryRef,
   DestinationPage,
   DestinationRef,
+  ListAttemptsInput,
+  ListDeliveriesInput,
   ListDestinationsInput,
+  PageInput,
   RemovalStep,
   RotateSecretInput,
   SecretRef,
+  SendTestInput,
   UpdateDestinationInput,
   WebhooksCalls,
   WhoseInput
@@ -26,7 +34,9 @@ export type {
   NewWebhookSecret,
   OfferedEventType,
   StatusReason,
+  WebhookAttempt,
   WebhookDelivery,
+  WebhookDeliveryWithPayload,
   WebhookDestination,
   WebhookSecret
 } from "./records.js"

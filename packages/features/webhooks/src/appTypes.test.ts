@@ -53,6 +53,8 @@ describe("the types of an app", () => {
     expectTypeOf<Paid["data"]>().toEqualTypeOf<{ invoice: { id: string; orgId: string; paidAt: string } }>()
     expectTypeOf<Extract<Event, { type: "comment.created" }>["data"]["comment"]["createdAt"]>().toEqualTypeOf<string>()
     expectTypeOf<Paid["isTest"]>().toEqualTypeOf<boolean>()
+    // Somebody can try an address out without choosing an event.
+    expectTypeOf<Extract<Event, { type: "webhook.test" }>["data"]>().toEqualTypeOf<Record<string, never>>()
     // What stays inside the app isn't one of them, and neither are webhooks' own.
     expectTypeOf<Extract<Event, { type: "report.made" }>>().toBeNever()
     expectTypeOf<Extract<Event, { type: "destination.paused" }>>().toBeNever()
@@ -67,7 +69,9 @@ describe("the types of an app", () => {
     const inside: WebhookEventType<typeof plain> = "report.made"
     // @ts-expect-error Webhooks doesn't send its own events.
     const own: WebhookEventType<typeof plain> = "delivery.failed"
-    expect([wrong, inside, own]).toHaveLength(3)
+    // @ts-expect-error A test is sent when somebody asks for it.
+    const test: WebhookEventType<typeof plain> = "webhook.test"
+    expect([wrong, inside, own, test]).toHaveLength(4)
   })
 
   it("know what a transform sends", () => {
@@ -123,6 +127,9 @@ describe("the types of an app", () => {
       version: number
       tags?: string[] | undefined
     } | null>()
+    type Logged = Awaited<ReturnType<typeof client.webhooks.getDelivery>>["delivery"]
+    expectTypeOf<Logged["event"]["timestamp"]>().toEqualTypeOf<string>()
+    expectTypeOf<Logged["payload"]["isTest"]>().toEqualTypeOf<boolean>()
     expectTypeOf(client.webhooks).not.toHaveProperty("removeOrganization")
     // @ts-expect-error A client needs the addresses of webhooks.
     const wrong = () => createBetterAppsClient<typeof typed>({ http: { comments: commentsHttp } })

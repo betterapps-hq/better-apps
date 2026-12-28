@@ -23,6 +23,9 @@
     },
     {
       "name": "Destinations"
+    },
+    {
+      "name": "Deliveries"
     }
   ],
   "paths": {
@@ -238,7 +241,7 @@
           {
             "name": "direction",
             "in": "query",
-            "description": "Whether the oldest come first, which is `asc` and the default, or the newest.",
+            "description": "Whether the oldest come first, which is `asc`, or the newest, which is `desc`.",
             "schema": {
               "type": "string",
               "enum": [
@@ -1242,10 +1245,640 @@
           }
         }
       }
+    },
+    "/api/apps/webhooks/destinations/{destinationId}/deliveries": {
+      "get": {
+        "operationId": "listDeliveries",
+        "tags": [
+          "Destinations"
+        ],
+        "summary": "Lists what was sent to a destination and what still waits, the newest first unless it asks otherwise.",
+        "parameters": [
+          {
+            "name": "destinationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "Only those with one of these statuses.",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "pending",
+                  "delivered",
+                  "failed"
+                ]
+              }
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "Only those from this moment on.",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Only those before this moment.",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "direction",
+            "in": "query",
+            "description": "Whether the oldest come first, which is `asc`, or the newest, which is `desc`.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "Where the page before this one ended.",
+            "schema": {
+              "type": "string",
+              "maxLength": 500
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "How many to return, up to 100. It's 50 unless it says otherwise.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What was asked for.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeliveryPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidInput"
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`: The caller isn't signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: The destination doesn't exist, or the caller can't manage it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/UnexpectedError"
+          }
+        }
+      },
+      "post": {
+        "operationId": "sendTest",
+        "tags": [
+          "Destinations"
+        ],
+        "summary": "Sends a made-up event to a destination once, and waits for the answer.",
+        "description": "It works whatever the destination's status is. The answer is a 201 when the receiver refused it too, and `attempt.status` says how it went.",
+        "parameters": [
+          {
+            "name": "destinationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "type": {
+                    "description": "An event that has an example, which is what's sent. Without one it's `webhook.test`, with empty data.",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "It's made. `Location` has its address.",
+            "headers": {
+              "Location": {
+                "description": "Where to read what was made.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "delivery": {
+                      "$ref": "#/components/schemas/WebhookDelivery"
+                    },
+                    "attempt": {
+                      "$ref": "#/components/schemas/WebhookAttempt"
+                    }
+                  },
+                  "required": [
+                    "delivery",
+                    "attempt"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidInput"
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`: The caller isn't signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: The destination doesn't exist, or the caller can't manage it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`CONFLICT`: The destination's secret can't be read any more. `rotateSecret` with `keepPreviousHours: 0` helps.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "default": {
+            "$ref": "#/components/responses/UnexpectedError"
+          }
+        }
+      }
+    },
+    "/api/apps/webhooks/deliveries/{deliveryId}": {
+      "get": {
+        "operationId": "getDelivery",
+        "tags": [
+          "Deliveries"
+        ],
+        "summary": "Reads a delivery, with the body that's sent.",
+        "parameters": [
+          {
+            "name": "deliveryId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What was asked for.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "delivery": {
+                      "$ref": "#/components/schemas/WebhookDeliveryWithPayload"
+                    }
+                  },
+                  "required": [
+                    "delivery"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidInput"
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`: The caller isn't signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: It doesn't exist, or the caller can't manage its destination.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/UnexpectedError"
+          }
+        }
+      }
+    },
+    "/api/apps/webhooks/deliveries/{deliveryId}/attempts": {
+      "get": {
+        "operationId": "listAttempts",
+        "tags": [
+          "Deliveries"
+        ],
+        "summary": "Lists the attempts of a delivery, the newest first unless it asks otherwise.",
+        "parameters": [
+          {
+            "name": "deliveryId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          },
+          {
+            "name": "direction",
+            "in": "query",
+            "description": "Whether the oldest come first, which is `asc`, or the newest, which is `desc`.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "Where the page before this one ended.",
+            "schema": {
+              "type": "string",
+              "maxLength": 500
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "How many to return, up to 100. It's 50 unless it says otherwise.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What was asked for.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttemptPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidInput"
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`: The caller isn't signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: The delivery doesn't exist, or the caller can't manage its destination.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/UnexpectedError"
+          }
+        }
+      },
+      "post": {
+        "operationId": "resend",
+        "tags": [
+          "Deliveries"
+        ],
+        "summary": "Sends a delivery once more now, and waits for the answer. It doesn't use up one of its tries.",
+        "description": "It works whatever the status of the delivery or its destination is. The answer is a 201 when the receiver refused it too, and `attempt.status` says how it went.",
+        "parameters": [
+          {
+            "name": "deliveryId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "It's made. `Location` has its address.",
+            "headers": {
+              "Location": {
+                "description": "Where to read what was made.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "delivery": {
+                      "$ref": "#/components/schemas/WebhookDelivery"
+                    },
+                    "attempt": {
+                      "$ref": "#/components/schemas/WebhookAttempt"
+                    }
+                  },
+                  "required": [
+                    "delivery",
+                    "attempt"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidInput"
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`: The caller isn't signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: The delivery doesn't exist, or the caller can't manage its destination.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`CONFLICT`: The destination's secret can't be read any more. `rotateSecret` with `keepPreviousHours: 0` helps.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "default": {
+            "$ref": "#/components/responses/UnexpectedError"
+          }
+        }
+      }
+    },
+    "/api/apps/webhooks/deliveries/{deliveryId}/attempts/{attemptId}": {
+      "get": {
+        "operationId": "getAttempt",
+        "tags": [
+          "Deliveries"
+        ],
+        "summary": "Reads one attempt, with the start of what came back.",
+        "parameters": [
+          {
+            "name": "deliveryId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          },
+          {
+            "name": "attemptId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What was asked for.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "attempt": {
+                      "$ref": "#/components/schemas/WebhookAttempt"
+                    }
+                  },
+                  "required": [
+                    "attempt"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidInput"
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`: The caller isn't signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: The attempt or its delivery doesn't exist, or the caller can't manage its destination.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/UnexpectedError"
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "AttemptPage": {
+        "description": "A page of the attempts of a delivery.",
+        "type": "object",
+        "properties": {
+          "attempts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WebhookAttempt"
+            }
+          },
+          "cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where the next page starts, or null on the last one."
+          }
+        },
+        "required": [
+          "attempts",
+          "cursor"
+        ]
+      },
+      "DeliveryPage": {
+        "description": "A page of a destination's log.",
+        "type": "object",
+        "properties": {
+          "deliveries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WebhookDelivery"
+            }
+          },
+          "cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where the next page starts, or null on the last one."
+          }
+        },
+        "required": [
+          "deliveries",
+          "cursor"
+        ]
+      },
+      "DeliveryStatus": {
+        "description": "How far a delivery is: it waits for a try, it was accepted, or there are no tries left.",
+        "type": "string",
+        "enum": [
+          "delivered",
+          "failed",
+          "pending"
+        ]
+      },
       "DestinationPage": {
         "description": "A page of destinations.",
         "type": "object",
@@ -1354,6 +1987,45 @@
           "example"
         ]
       },
+      "LastAttempt": {
+        "description": "How the last try of a delivery went.",
+        "type": "object",
+        "properties": {
+          "startTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "durationMs": {
+            "type": "number"
+          },
+          "statusCode": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "What the receiver answered, or null when it didn't."
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "BLOCKED_ADDRESS",
+              "TIMEOUT",
+              "UNREACHABLE",
+              null
+            ],
+            "description": "Why there was no answer, or null when there was."
+          }
+        },
+        "required": [
+          "startTime",
+          "durationMs",
+          "statusCode",
+          "error"
+        ]
+      },
       "NewWebhookSecret": {
         "description": "A secret that was just made.",
         "allOf": [
@@ -1394,6 +2066,162 @@
           "feature",
           "type",
           "hasExample"
+        ]
+      },
+      "WebhookAttempt": {
+        "description": "One try of a delivery.",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "deliveryId": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "delivered",
+              "failed"
+            ],
+            "description": "Whether the receiver accepted it."
+          },
+          "isManual": {
+            "type": "boolean",
+            "description": "Whether somebody asked for it, with a test or by sending it again."
+          },
+          "startTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "durationMs": {
+            "type": "number"
+          },
+          "statusCode": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "What the receiver answered, or null when it didn't."
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "BLOCKED_ADDRESS",
+              "TIMEOUT",
+              "UNREACHABLE",
+              null
+            ],
+            "description": "Why there was no answer, or null when there was."
+          },
+          "responseBody": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The first 1 KB of what came back, or null when that was nothing."
+          }
+        },
+        "required": [
+          "id",
+          "deliveryId",
+          "status",
+          "isManual",
+          "startTime",
+          "durationMs",
+          "statusCode",
+          "error",
+          "responseBody"
+        ]
+      },
+      "WebhookDelivery": {
+        "description": "One event on its way to one destination.",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "destinationId": {
+            "type": "string"
+          },
+          "event": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              },
+              "timestamp": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            "required": [
+              "id",
+              "type",
+              "timestamp"
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/DeliveryStatus"
+          },
+          "nextAttemptTime": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Null when nothing is planned: it's over, the destination is off, or it waits for the destination to answer."
+          },
+          "lastAttempt": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LastAttempt"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How the last try went, or null before the first."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "destinationId",
+          "event",
+          "status",
+          "nextAttemptTime",
+          "lastAttempt",
+          "createdAt"
+        ]
+      },
+      "WebhookDeliveryWithPayload": {
+        "description": "A delivery with what's sent.",
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/WebhookDelivery"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "payload": {
+                "$ref": "#/components/schemas/WebhookEvent",
+                "description": "The body of its requests."
+              }
+            },
+            "required": [
+              "payload"
+            ]
+          }
         ]
       },
       "WebhookDestination": {
@@ -1491,6 +2319,137 @@
           "createdBy",
           "createdAt",
           "updatedAt"
+        ]
+      },
+      "WebhookEvent": {
+        "description": "An event as a receiver gets it.",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The same in every try, so a receiver can skip one it has handled."
+          },
+          "type": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string",
+            "description": "When it happened, as ISO text."
+          },
+          "orgId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The organization it's about, or null for one outside any."
+          },
+          "author": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "user",
+                    "description": "`user`: a signed-in user."
+                  },
+                  "userId": {
+                    "type": "string",
+                    "description": "Their id."
+                  }
+                },
+                "required": [
+                  "type",
+                  "userId"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "external",
+                    "description": "`external`: someone outside the identity provider whom the app or a share vouches for, such as an email sender, or the person a link was made for."
+                  },
+                  "name": {
+                    "type": "string",
+                    "description": "What the app or the share calls them."
+                  },
+                  "id": {
+                    "type": "string",
+                    "description": "One the app assigns, such as an email address, so features can tell that author's writes apart."
+                  }
+                },
+                "required": [
+                  "type",
+                  "name"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "guest",
+                    "description": "`guest`: someone a share for anyone let in."
+                  },
+                  "name": {
+                    "type": "string",
+                    "description": "The one they typed, or `\"\"` without one. Nobody checked it."
+                  },
+                  "id": {
+                    "type": "string",
+                    "description": "Tells them apart from other guests on the same record."
+                  }
+                },
+                "required": [
+                  "type",
+                  "name",
+                  "id"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "system",
+                    "description": "`system`: the app itself, such as a sync job."
+                  },
+                  "name": {
+                    "type": "string",
+                    "description": "What the app calls it."
+                  },
+                  "id": {
+                    "type": "string",
+                    "description": "One the app assigns."
+                  }
+                },
+                "required": [
+                  "type",
+                  "name"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who did it, or null when nobody did."
+          },
+          "isTest": {
+            "type": "boolean",
+            "description": "Whether somebody only tried it out, so its data is made up."
+          },
+          "data": {}
+        },
+        "required": [
+          "id",
+          "type",
+          "timestamp",
+          "orgId",
+          "author",
+          "isTest",
+          "data"
         ]
       },
       "WebhookSecret": {

@@ -17,5 +17,23 @@ export const webhooksHttp = {
     created: "/destinations/:secret.destinationId/secrets/:secret.id"
   },
   getSecret: { method: "GET", path: "/destinations/:destinationId/secrets/:secretId" },
-  removeSecret: { method: "DELETE", path: "/destinations/:destinationId/secrets/:secretId" }
+  removeSecret: { method: "DELETE", path: "/destinations/:destinationId/secrets/:secretId" },
+  listDeliveries: {
+    method: "GET",
+    path: "/destinations/:destinationId/deliveries",
+    query: { status: "list", limit: "number" }
+  },
+  sendTest: {
+    method: "POST",
+    path: "/destinations/:destinationId/deliveries",
+    created: "/deliveries/:delivery.id"
+  },
+  getDelivery: { method: "GET", path: "/deliveries/:deliveryId" },
+  listAttempts: { method: "GET", path: "/deliveries/:deliveryId/attempts", query: { limit: "number" } },
+  resend: {
+    method: "POST",
+    path: "/deliveries/:deliveryId/attempts",
+    created: "/deliveries/:attempt.deliveryId/attempts/:attempt.id"
+  },
+  getAttempt: { method: "GET", path: "/deliveries/:deliveryId/attempts/:attemptId" }
 } as const satisfies FeatureHttp

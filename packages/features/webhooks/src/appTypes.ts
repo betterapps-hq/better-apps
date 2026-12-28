@@ -22,8 +22,10 @@ type EventsOf<Source, App> = Source extends { events: infer Events }
     }[keyof Events & string]
   : never
 
-/** Each event an app can send, as a receiver gets it. Pass `typeof app`. */
-export type WebhookEventOf<App> = EventsOf<FeaturesOf<App>, App> | EventsOf<OwnOf<App>, App>
+type OfferedEventOf<App> = EventsOf<FeaturesOf<App>, App> | EventsOf<OwnOf<App>, App>
+
+/** Each event an app can send, as a receiver gets it, with the one that only tries an address out. Pass `typeof app`. */
+export type WebhookEventOf<App> = OfferedEventOf<App> | WebhookEvent<"webhook.test", Record<string, never>>
 
 /** The names a destination can choose from, with `*` for all of them. Pass `typeof app`. */
-export type WebhookEventType<App> = WebhookEventOf<App>["type"] | "*"
+export type WebhookEventType<App> = OfferedEventOf<App>["type"] | "*"
