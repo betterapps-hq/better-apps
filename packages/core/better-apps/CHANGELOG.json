@@ -2,6 +2,29 @@
   "name": "better-apps",
   "entries": [
     {
+      "date": "Mon, 28 Dec 2026 01:31:42 GMT",
+      "version": "0.16.0",
+      "tag": "better-apps_v0.16.0",
+      "comments": {
+        "minor": [
+          {
+            "author": "ajcraswell@gmail.com",
+            "package": "better-apps",
+            "commit": "00073130845aeb34ecb41ab03ebbbdc9d14de4d8",
+            "comment": "Types the dates in `app.$Infer.Events` as the text they arrive as, and adds `ReceivedEventData`, which gives a feature's handlers that type from the events it declares"
+          }
+        ],
+        "patch": [
+          {
+            "author": "ajcraswell@gmail.com",
+            "package": "better-apps",
+            "commit": "00073130845aeb34ecb41ab03ebbbdc9d14de4d8",
+            "comment": "Types a value that's JSON already, such as an event's `JsonValue` payload, as itself. It was `never`"
+          }
+        ]
+      }
+    },
+    {
       "date": "Sun, 27 Dec 2026 23:44:49 GMT",
       "version": "0.15.0",
       "tag": "better-apps_v0.15.0",

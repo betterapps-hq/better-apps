@@ -1,5 +1,6 @@
-import { afterEach, describe, expect, it, vi } from "vite-plus/test"
+import { afterEach, describe, expect, expectTypeOf, it, vi } from "vite-plus/test"
 import { cookieOf, setup } from "../test/app.js"
+import type { ShortLinksEventData } from "./events.js"
 import { shortLinks, type LinkHosts } from "./index.js"
 
 const inv1 = { subjectType: "invoice", subjectId: "inv-1" } as const
@@ -329,5 +330,14 @@ describe("link.expired", () => {
     // The same schedule, delivered again, finds its token gone.
     await t.app.db.create({ model: "betterAppsEvent", data: { ...scheduled, id: crypto.randomUUID() } })
     expect(await runAt(later(start, 2))).toEqual([link.code])
+  })
+})
+
+describe("the types of the events' data", () => {
+  it("says that dates arrive as text", () => {
+    expectTypeOf<ShortLinksEventData["link.clicked"]["clickedAt"]>().toEqualTypeOf<string>()
+    expectTypeOf<ShortLinksEventData["link.granted"]["grantedAt"]>().toEqualTypeOf<string>()
+    expectTypeOf<ShortLinksEventData["link.notFound"]["requestedAt"]>().toEqualTypeOf<string>()
+    expectTypeOf<ShortLinksEventData["link.created"]["link"]["createdAt"]>().toEqualTypeOf<string>()
   })
 })

@@ -8,8 +8,9 @@ import {
   type EventHandler,
   type SubjectDefinition
 } from "better-apps"
-import { describe, expect, it, vi } from "vite-plus/test"
+import { describe, expect, expectTypeOf, it, vi } from "vite-plus/test"
 import { setup as setupApp, subjects, users } from "../test/app.js"
+import type { AttachmentsEventData } from "./events.js"
 import { attachmentEvents, attachmentModel, attachments, fileModel, memoryStorage, moveModel } from "./index.js"
 
 // Comments' subject types and events, as @better-apps/comments declares them, without its tables.
@@ -543,5 +544,12 @@ describe("a record with a 255-character id", () => {
     await api.removeSubject(page)
     expect(count("attachmentRemoval")).toBeGreaterThan(0)
     expect(longIds(database.sqlite)).toEqual([])
+  })
+})
+
+describe("the types of the events' data", () => {
+  it("says that dates arrive as text", () => {
+    expectTypeOf<AttachmentsEventData["file.uploaded"]["file"]["createdAt"]>().toEqualTypeOf<string>()
+    expectTypeOf<AttachmentsEventData["attachment.added"]["attachment"]["createdAt"]>().toEqualTypeOf<string>()
   })
 })

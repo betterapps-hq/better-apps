@@ -11,6 +11,7 @@ import { BetterAppsEvent } from 'better-apps';
 import { EventContext } from 'better-apps';
 import { EventDefinition } from 'better-apps';
 import { FeatureSchema } from 'better-apps';
+import { ReceivedEventData } from 'better-apps';
 import { z } from 'zod';
 
 // @public
@@ -361,11 +362,7 @@ export class DomainsError extends BetterAppsError {
 export type DomainsErrorCode = "UNAUTHENTICATED" | "FORBIDDEN" | "NOT_FOUND" | "INVALID_INPUT" | "CONFLICT" | "TAKEN" | "LIMIT_EXCEEDED" | "RATE_LIMITED" | "PROVIDER_ERROR";
 
 // @public
-export type DomainsEventData = {
-    [Type in keyof typeof domainEvents]: (typeof domainEvents)[Type] extends {
-        "~data"?: infer Data;
-    } ? NonNullable<Data> : never;
-};
+export type DomainsEventData = ReceivedEventData<typeof domainEvents>;
 
 // @public
 export type DomainsFeature<Options extends DomainsOptions = DomainsOptions> = ReturnType<typeof domains<Options>>;

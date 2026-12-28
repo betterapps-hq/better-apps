@@ -12,6 +12,7 @@ import { EventContext } from 'better-apps';
 import { EventDefinition } from 'better-apps';
 import { EventHandlers } from 'better-apps';
 import { FeatureSchema } from 'better-apps';
+import { ReceivedEventData } from 'better-apps';
 import { RouteDefinition } from 'better-apps';
 import { StandardSchemaIssue } from 'better-apps';
 import { StandardSchemaV1 } from 'better-apps';
@@ -398,11 +399,7 @@ export interface AttachmentSettings {
 }
 
 // @public
-export type AttachmentsEventData = {
-    [Type in keyof typeof attachmentEvents]: (typeof attachmentEvents)[Type] extends {
-        "~data"?: infer Data;
-    } ? NonNullable<Data> : never;
-};
+export type AttachmentsEventData = ReceivedEventData<typeof attachmentEvents>;
 
 // @public
 export type AttachmentsFeature<Options extends AttachmentsOptions = AttachmentsOptions> = ReturnType<typeof attachments<Options>>;

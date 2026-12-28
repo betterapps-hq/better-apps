@@ -1,0 +1,7 @@
+{
+  "type": "none",
+  "comment": "Takes the type of its events' data from the core",
+  "packageName": "@better-apps/domains",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "none"
+}

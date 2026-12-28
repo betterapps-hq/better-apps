@@ -1,3 +1,4 @@
+import type { Serialized } from "./client.js"
 import type { DatabaseAdapter } from "./database.js"
 import type { Actor, Author, Identity } from "./identity.js"
 import type { FeatureSchema } from "./schema.js"
@@ -22,6 +23,17 @@ export interface BetterAppsEvent<Data = unknown> {
 export interface EventDefinition<Data = unknown> {
   /** Carries the data type only; it's never set. */
   readonly "~data"?: Data | undefined
+}
+
+/** The data an event is declared with, as it's sent. */
+export type EventData<Definition> = Definition extends EventDefinition<infer Data> ? Data : unknown
+
+/**
+ * What handlers get of each event in a feature's `events`. Events are kept as JSON, so a `Date` arrives as text. A feature
+ * exports it for its own events, such as `ReceivedEventData<typeof commentEvents>`, for `EventHandlers`.
+ */
+export type ReceivedEventData<Events> = {
+  [Type in keyof Events]: Serialized<EventData<Events[Type]>>
 }
 
 /** Declares an event with the type of its data. */

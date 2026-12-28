@@ -430,7 +430,7 @@ export type FeatureEvent<Feature> = Feature extends {
     id: infer Id extends string;
     events: infer Events;
 } ? {
-    [Type in keyof Events & string]: BetterAppsEvent<EventData<Events[Type]>> & {
+    [Type in keyof Events & string]: BetterAppsEvent<ReceivedEventData<Events>[Type]> & {
         feature: Id;
         type: Type;
     };
@@ -619,6 +619,11 @@ export function lookupProfiles(identity: Identity, userIds: Iterable<string>): P
 
 // @public
 export type QueryKind = "boolean" | "number" | "list" | "nullable" | "json";
+
+// @public
+export type ReceivedEventData<Events> = {
+    [Type in keyof Events]: Serialized<EventData<Events[Type]>>;
+};
 
 // @public
 export interface RelatedWhere {

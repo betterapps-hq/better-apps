@@ -1,6 +1,6 @@
 import type { ApiCallOptions } from "./app.js"
 import type { Serialized } from "./client.js"
-import type { BetterAppsEvent, EmitOptions, EventContext, EventDefinition } from "./events.js"
+import type { BetterAppsEvent, EmitOptions, EventContext, EventData, EventDefinition } from "./events.js"
 import type { BetterAppsFeature } from "./feature.js"
 import type { Author } from "./identity.js"
 
@@ -9,9 +9,6 @@ export const appId = "app"
 
 /** The events of the app's own code, keyed by type, such as `invoice.paid`. Declare each with `defineEvent`. */
 export type AppEvents = Readonly<Record<string, EventDefinition>>
-
-/** The data an event is declared with. */
-export type EventData<Definition> = Definition extends EventDefinition<infer Data> ? Data : unknown
 
 /** Options for `app.emit`: what `app.api` calls and a feature's `emit` take, and what the event is saved with. */
 export type AppEmitOptions = Omit<ApiCallOptions, "author" | "request" | "waitUntil"> &

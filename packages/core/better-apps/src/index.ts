@@ -7,15 +7,7 @@ export {
   type CallOutput
 } from "./action.js"
 export { featureSegment } from "./address.js"
-export type {
-  AppEmit,
-  AppEmitOptions,
-  AppEvent,
-  AppEventContext,
-  AppEventHandlers,
-  AppEvents,
-  EventData
-} from "./app-events.js"
+export type { AppEmit, AppEmitOptions, AppEvent, AppEventContext, AppEventHandlers, AppEvents } from "./app-events.js"
 export {
   createBetterApps,
   type ApiCallOptions,
@@ -52,9 +44,11 @@ export {
   type BetterAppsEvent,
   type EmitOptions,
   type EventContext,
+  type EventData,
   type EventDefinition,
   type EventHandler,
-  type EventHandlers
+  type EventHandlers,
+  type ReceivedEventData
 } from "./events.js"
 export { defineFeature, type BetterAppsFeature } from "./feature.js"
 export {

@@ -1,4 +1,4 @@
-import { defineEvent } from "better-apps"
+import { defineEvent, type ReceivedEventData } from "better-apps"
 import type { LinkOwner, ShortLink } from "./link.js"
 import type { LinkSubject, OwnerType } from "./options.js"
 
@@ -93,9 +93,5 @@ export const shortLinkEvents = {
   "expiry.scheduled": defineEvent<{ linkId: string; token: string }>()
 }
 
-/** The data of each short links event, by type. */
-export type ShortLinksEventData = {
-  [Type in keyof typeof shortLinkEvents]: (typeof shortLinkEvents)[Type] extends { "~data"?: infer Data }
-    ? NonNullable<Data>
-    : never
-}
+/** The data of each short links event as handlers get it, by type. Dates are ISO text. */
+export type ShortLinksEventData = ReceivedEventData<typeof shortLinkEvents>

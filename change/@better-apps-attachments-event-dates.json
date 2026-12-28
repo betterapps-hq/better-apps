@@ -1,0 +1,7 @@
+{
+  "type": "patch",
+  "comment": "Types the dates in `AttachmentsEventData` as text, which is how handlers get them",
+  "packageName": "@better-apps/attachments",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}

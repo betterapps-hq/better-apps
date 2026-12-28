@@ -1,4 +1,4 @@
-import { defineEvent } from "better-apps"
+import { defineEvent, type ReceivedEventData } from "better-apps"
 import type { DomainKind, DomainStatus } from "./schema.js"
 
 /** What domain events carry about a domain, so a subscriber never needs to query back. */
@@ -30,9 +30,5 @@ export const domainEvents = {
   "check.scheduled": defineEvent<{ domainId: string; token: string }>()
 }
 
-/** The data of each domains event, by type. */
-export type DomainsEventData = {
-  [Type in keyof typeof domainEvents]: (typeof domainEvents)[Type] extends { "~data"?: infer Data }
-    ? NonNullable<Data>
-    : never
-}
+/** The data of each domains event as handlers get it, by type. Dates are ISO text. */
+export type DomainsEventData = ReceivedEventData<typeof domainEvents>

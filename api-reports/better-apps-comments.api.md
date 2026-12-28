@@ -15,6 +15,7 @@ import { EventDefinition } from 'better-apps';
 import { FeatureSchema } from 'better-apps';
 import type { FieldAttribute } from 'better-apps';
 import { MentionSource } from '@better-apps/mentions';
+import { ReceivedEventData } from 'better-apps';
 import type { Share } from 'better-apps';
 import { StandardSchemaIssue } from 'better-apps';
 import { StandardSchemaV1 } from 'better-apps';
@@ -573,11 +574,7 @@ export class CommentsError extends BetterAppsError {
 export type CommentsErrorCode = "UNAUTHENTICATED" | "NOT_FOUND" | "FORBIDDEN" | "INVALID_INPUT" | "RATE_LIMITED" | "CONFLICT" | "REJECTED_BY_HOOK";
 
 // @public
-export type CommentsEventData = {
-    [Type in keyof typeof commentEvents]: (typeof commentEvents)[Type] extends {
-        "~data"?: infer Data;
-    } ? NonNullable<Data> : never;
-};
+export type CommentsEventData = ReceivedEventData<typeof commentEvents>;
 
 // @public
 export type CommentsFeature<Options extends CommentsOptions = CommentsOptions> = ReturnType<typeof comments<Options>>;

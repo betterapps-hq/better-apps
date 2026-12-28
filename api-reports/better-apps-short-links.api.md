@@ -11,6 +11,7 @@ import { BetterAppsEvent } from 'better-apps';
 import { EventContext } from 'better-apps';
 import { EventDefinition } from 'better-apps';
 import { FeatureSchema } from 'better-apps';
+import { ReceivedEventData } from 'better-apps';
 import { RouteDefinition } from 'better-apps';
 import { StandardSchemaIssue } from 'better-apps';
 import { StandardSchemaV1 } from 'better-apps';
@@ -625,11 +626,7 @@ export class ShortLinksError extends BetterAppsError {
 export type ShortLinksErrorCode = "UNAUTHENTICATED" | "FORBIDDEN" | "NOT_FOUND" | "INVALID_INPUT" | "TAKEN";
 
 // @public
-export type ShortLinksEventData = {
-    [Type in keyof typeof shortLinkEvents]: (typeof shortLinkEvents)[Type] extends {
-        "~data"?: infer Data;
-    } ? NonNullable<Data> : never;
-};
+export type ShortLinksEventData = ReceivedEventData<typeof shortLinkEvents>;
 
 // @public
 export type ShortLinksFeature<Options extends ShortLinksOptions = ShortLinksOptions> = ReturnType<typeof shortLinks<Options>>;
