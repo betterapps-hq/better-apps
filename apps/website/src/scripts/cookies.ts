@@ -1,17 +1,36 @@
 /** Asks before Google Analytics sets cookies, and lets a visitor change the answer from the footer. */
-import { countedHost, readChoice, saveChoice, startAnalytics, stopAnalytics } from "../lib/analytics.ts"
+import { countedHost, readChoice, saveChoice, startAnalytics, stopAnalytics, storageKey } from "../lib/analytics.ts"
 
 const banner = document.querySelector<HTMLElement>("#cookie-banner")
 const counted = location.hostname === countedHost
 let opener: HTMLElement | null = null
 
-if (banner && counted) {
+function followSavedChoice() {
+  if (!banner || !counted) {
+    return
+  }
   const choice = readChoice()
   if (choice === "accepted") {
     startAnalytics()
+  } else {
+    stopAnalytics()
   }
   banner.hidden = choice !== undefined
 }
+
+followSavedChoice()
+
+// The visitor may answer in another tab, or on a later page before they come back to this one.
+window.addEventListener("storage", ({ key }) => {
+  if (key === storageKey || key === null) {
+    followSavedChoice()
+  }
+})
+window.addEventListener("pageshow", ({ persisted }) => {
+  if (persisted) {
+    followSavedChoice()
+  }
+})
 
 document.addEventListener("click", (event) => {
   if (!banner || !(event.target instanceof Element)) {

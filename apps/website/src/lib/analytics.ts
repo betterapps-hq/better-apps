@@ -6,7 +6,7 @@ export const measurementId = "G-QFTJC570N9"
 /** The only address where visits count, so previews and local copies never ask or send anything. */
 export const countedHost = "betterapps.io"
 
-const storageKey = "analytics-cookies"
+export const storageKey = "analytics-cookies"
 
 const choices = ["accepted", "declined"] as const
 type Choice = (typeof choices)[number]
