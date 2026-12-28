@@ -1,5 +1,5 @@
 import type { ActionDefinition } from "./action.js"
-import type { EventDefinition, EventHandler, NoEvents } from "./events.js"
+import type { EventDefinition, EventHandler, NoEvents, OnAny, ScheduledWork } from "./events.js"
 import type { FeatureHttp } from "./http.js"
 import type { RouteDefinition } from "./route.js"
 import type { FeatureSchema } from "./schema.js"
@@ -32,6 +32,17 @@ export interface BetterAppsFeature<Events = NoEvents> {
   on?:
     | Readonly<Record<string, Readonly<Record<string, EventHandler<unknown, Events> | undefined>> | undefined>>
     | undefined
+  /**
+   * Hears every event that says which organization it's about, whatever feature declares it, and the app's own. Two of
+   * them can't have the same name then.
+   */
+  onAny?: OnAny<Events> | undefined
+  /**
+   * The feature's own due work, such as retries, done in each `app.deliverEvents()` after the events, also when nobody
+   * listens to any. It does one part at a time: while it returns `{ hasMore: true }`, it's called again in the same run,
+   * after the events of that part were handled, until `context.until`. A failure goes to the app's `onError`.
+   */
+  scheduled?: ScheduledWork<Events> | undefined
   /**
    * Subject types for the feature's own records, keyed by name, such as `comments.comment`, so other features can
    * attach to them with the same access rules.

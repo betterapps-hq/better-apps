@@ -125,6 +125,35 @@ describe("subjects", () => {
     expect(error).toMatchObject({ code: "INVALID_INPUT", message: 'There\'s no "order" subject type.' })
   })
 
+  it("says whether only some people see a subject, which none is by default and an unknown one always is", async () => {
+    const threads: Record<string, { invoiceId: string; isInternal: boolean }> = {
+      open: { invoiceId: "inv-1", isInternal: false },
+      staff: { invoiceId: "inv-1", isInternal: true },
+      "on-salary": { invoiceId: "inv-salary", isInternal: false }
+    }
+    const { subjects } = setup({
+      page,
+      invoice: { ...invoice, isRestricted: ({ subjectId }) => subjectId === "inv-salary" },
+      thread: {
+        canView: () => true,
+        isRestricted: async ({ subjectId }, context) => {
+          const thread = threads[subjectId]
+          return (
+            !thread ||
+            thread.isInternal ||
+            context.subjects.isRestricted({ subjectType: "invoice", subjectId: thread.invoiceId })
+          )
+        }
+      }
+    })
+    const threadIds = ["open", "staff", "on-salary", "deleted"]
+    expect(
+      await Promise.all(threadIds.map((subjectId) => subjects.isRestricted({ subjectType: "thread", subjectId })))
+    ).toEqual([false, true, true, true])
+    expect(await subjects.isRestricted({ subjectType: "page", subjectId: "draft" })).toBe(false)
+    expect(await subjects.isRestricted({ subjectType: "order", subjectId: "1" })).toBe(true)
+  })
+
   it("adds features' subject types, whose checks can read the database and other subjects", async () => {
     const notes = defineFeature({
       id: "notes",

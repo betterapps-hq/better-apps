@@ -10,8 +10,10 @@ import type { Actor, Author, Identity } from "./identity.js"
 import type { BetterAppsOptions } from "./options.js"
 import { createOutbox, type DeliverOptions, type DeliveryReport, type ErrorContext } from "./outbox.js"
 import { compileEndpoints, matchEndpoint, overlap, type Endpoint, type RouteDefinition } from "./route.js"
+import { createScheduledRun } from "./scheduled.js"
 import type { StandardSchemaV1 } from "./standard-schema.js"
 import { createSubjects, type SubjectDefinition, type Subjects } from "./subjects.js"
+import { reportingWaitUntil, type WaitUntil } from "./wait-until.js"
 
 /** Options for `createBetterApps`. */
 export interface CreateBetterAppsOptions<
@@ -42,10 +44,10 @@ export interface CreateBetterAppsOptions<
   maxBodySize?: number | undefined
   /**
    * Reports errors no caller sees: unexpected errors in actions called over HTTP and in routes, ones an action recovered
-   * from, work routes keep running after their response, and subscribers that fail. The default logs them with `console.error`. If it throws or
-   * rejects, that's logged too, and delivery and the action's result go on as if it hadn't. A promise it returns is
-   * handed to the request's, call's or delivery run's `waitUntil` when it has one, so the report isn't cut off on
-   * Workers. Otherwise nothing waits for it.
+   * from, work handed to a context's `waitUntil`, subscribers that fail, and features' scheduled work. The default logs
+   * them with `console.error`. If it throws or rejects, that's logged too, and delivery and the action's result go on as
+   * if it hadn't. A promise it returns is handed to the request's, call's or delivery run's `waitUntil` when it has one,
+   * so the report isn't cut off on Workers. Otherwise nothing waits for it.
    */
   onError?: ((error: unknown, context: ErrorContext) => void | Promise<void>) | undefined
 }
@@ -68,15 +70,18 @@ export interface ApiCallOptions {
   createdAt?: Date | undefined
   /** Marks the call's events silent, so notifications skip them. */
   silent?: boolean | undefined
-  /** Keeps event delivery running after the call returns. Without it, the call waits for delivery. */
+  /**
+   * Keeps event delivery, and work the action hands it, running after the call returns. Without it, the call waits for
+   * delivery, and the action for its own work.
+   */
   waitUntil?: ((promise: Promise<unknown>) => void) | undefined
 }
 
 /** The platform hooks `app.handler` uses, such as a Cloudflare Worker's execution context. */
 export interface HandlerContext {
   /**
-   * Keeps event delivery, and work routes hand it, running after the response is sent. Without it, the response waits
-   * for them.
+   * Keeps event delivery, and work that routes and actions hand it, running after the response is sent. Without it, the
+   * response waits for delivery and for a route's work, and an action waits for its own.
    */
   waitUntil?(promise: Promise<unknown>): void
 }
@@ -121,7 +126,7 @@ export interface BetterApp<
   /**
    * Sends one of the app's own events, saved together with the app's own writes in `batch`, or in its transaction
    * `tx`. It returns `false` when the first write in `batch` changed no row, and then nothing was saved. An event that
-   * nobody listens to isn't saved, but what's in `batch` is.
+   * nobody listens to, or wants, isn't saved, but what's in `batch` is.
    */
   emit: AppEmit<Events>
   /**
@@ -129,7 +134,10 @@ export interface BetterApp<
    * such as `GET /s/:code`. Works on any runtime with the Fetch API, such as Cloudflare Workers and Node.
    */
   handler(request: Request, context?: HandlerContext): Promise<Response>
-  /** Delivers events left in the outbox by a crash or a failing subscriber. Call it from a scheduled job. */
+  /**
+   * Delivers events left in the outbox by a crash or a failing subscriber, then has the features do their own scheduled
+   * work, such as retries. Call it from a scheduled job. Its report counts the events of that work too.
+   */
   deliverEvents(options?: DeliverOptions): Promise<DeliveryReport>
   /** The database adapter, for server code and tests. */
   db: DatabaseAdapter
@@ -154,7 +162,7 @@ interface Call {
   source: "http" | "api"
   request: Request | null
   trusted: boolean
-  waitUntil: ((promise: Promise<unknown>) => void) | undefined
+  waitUntil: WaitUntil | undefined
 }
 
 // Feature ids and action names appear in URLs, so they're limited to characters that need no escaping.
@@ -169,10 +177,7 @@ async function validate(schema: StandardSchemaV1, value: unknown): Promise<unkno
 }
 
 /** Hands work to `waitUntil`, or waits for it without one, or when the runtime refuses it, such as after its context ended. */
-async function handOff(
-  work: Promise<void>,
-  waitUntil: ((promise: Promise<unknown>) => void) | undefined
-): Promise<void> {
+async function handOff(work: Promise<void>, waitUntil: WaitUntil | undefined): Promise<void> {
   if (waitUntil) {
     try {
       waitUntil(work)
@@ -243,7 +248,7 @@ export function createBetterApps<
   // A reporter that fails, such as one using a context that has ended, mustn't stop delivery or replace a result.
   const reportFailed = (reportError: unknown) =>
     console.error("Better Apps: onError failed while reporting an error.", reportError)
-  const onError = (error: unknown, context: ErrorContext, waitUntil?: (promise: Promise<unknown>) => void) => {
+  const onError = (error: unknown, context: ErrorContext, waitUntil?: WaitUntil) => {
     let reporting: Promise<void>
     try {
       reporting = Promise.resolve(report(error, context)).catch(reportFailed)
@@ -260,7 +265,7 @@ export function createBetterApps<
   }
   // The waitUntil each request was served or called with, so a grant's report from a check on it isn't cut off. Entries
   // go with their request, and a waitUntil the runtime refuses after the response is sent is ignored.
-  const waitUntils = new WeakMap<Request, (promise: Promise<unknown>) => void>()
+  const waitUntils = new WeakMap<Request, WaitUntil>()
   const subjects = createSubjects(declareSubjects(options), {
     db,
     identity,
@@ -275,6 +280,7 @@ export function createBetterApps<
   // The app sends and hears events the way a feature does.
   const own: BetterAppsFeature = { id: appId, events: options.events, on: options.on as BetterAppsFeature["on"] }
   const outbox = createOutbox({ db, features: [...features, own], identity, subjects, onError })
+  const runScheduled = createScheduledRun({ features, outbox, identity, subjects, onError })
 
   for (const feature of features) {
     if (feature.id === appId) {
@@ -315,12 +321,14 @@ export function createBetterApps<
     .split("/")
     .slice(1)
     .map((literal) => ({ literal }))
-  for (const { target, segments } of routes) {
+  for (const { target, method, segments } of routes) {
     for (const [literal, { feature, endpoints }] of actionEndpoints) {
-      const hidden = endpoints.find((action) => overlap(segments, [...base, { literal }, ...action.segments]))
+      const hidden = endpoints.find(
+        (action) => action.method === method && overlap(segments, [...base, { literal }, ...action.segments])
+      )
       if (hidden) {
         throw new Error(
-          `The "${target.feature.id}" route "${target.name}" could match the address of the "${feature.id}" action "${hidden.target.name}".`
+          `The "${target.feature.id}" route "${target.name}" could match the address of the "${feature.id}" action "${hidden.target.name}", which also takes ${method}.`
         )
       }
     }
@@ -332,7 +340,8 @@ export function createBetterApps<
     call: Call
   ) {
     const input = action.input ? await validate(action.input, rawInput) : rawInput
-    const events = outbox.track(feature, call)
+    const events = outbox.track(feature, call, { waitUntil: call.waitUntil })
+    const reportError = (error: unknown) => onError(error, { feature: feature.id, action: name }, call.waitUntil)
     try {
       const output = await action.handler({
         input,
@@ -347,7 +356,9 @@ export function createBetterApps<
         request: call.request,
         trusted: call.trusted,
         emit: events.emit,
-        reportError: (error) => onError(error, { feature: feature.id, action: name }, call.waitUntil)
+        reportError,
+        waitUntil: reportingWaitUntil(call.waitUntil, reportError),
+        eventTypes: outbox.eventTypes
       })
       await events.flush()
       return output
@@ -361,7 +372,7 @@ export function createBetterApps<
   async function deliverWritten(
     written: readonly string[],
     feature: BetterAppsFeature,
-    waitUntil: ((promise: Promise<unknown>) => void) | undefined
+    waitUntil: WaitUntil | undefined
   ): Promise<void> {
     if (written.length === 0) {
       return
@@ -401,14 +412,14 @@ export function createBetterApps<
     }
     const target = tx ? db.withTransaction(tx) : db
     // Looking up who's signed in can take a query, so it's left out when nobody hears the event.
-    const actor = outbox.isHeard(appId, type) ? await findActor(emitOptions) : null
+    const actor = outbox.isHeard({ feature: appId, type }) ? await findActor(emitOptions) : null
     const scope = {
       actor,
       author: actor ? ({ type: "user", userId: actor.userId } as const) : null,
       now: createdAt ?? new Date(),
       silent: silent ?? false
     }
-    const events = outbox.track(own, scope, { db: target })
+    const events = outbox.track(own, scope, { db: target, waitUntil })
     events.emit(type, data, { author, later, availableAt })
     if (batch) {
       if (!(await events.saveWith(batch))) {
@@ -455,11 +466,11 @@ export function createBetterApps<
     params: Record<string, string>,
     request: Request,
     url: URL,
-    waitUntil: ((promise: Promise<unknown>) => void) | undefined
+    waitUntil: WaitUntil | undefined
   ): Promise<Response> {
     const where = { feature: feature.id, route: name }
     const now = new Date()
-    const events = outbox.track(feature, { actor: null, author: null, now, silent: false })
+    const events = outbox.track(feature, { actor: null, author: null, now, silent: false }, { waitUntil })
     // Work the handler keeps running after the response, settled before its events are written and delivered.
     const kept: Promise<unknown>[] = []
     const keep = (promise: Promise<unknown>) => {
@@ -528,18 +539,21 @@ export function createBetterApps<
     }
   }
 
+  /** Answers with an action. `routeMethods` are those of the routes at the same address, which take other methods. */
   async function serveAction(
     request: Request,
     url: URL,
-    waitUntil: ((promise: Promise<unknown>) => void) | undefined
+    routeMethods: readonly string[],
+    waitUntil: WaitUntil | undefined
   ): Promise<Response> {
     const [segment = "", ...parts] = url.pathname.startsWith(`${basePath}/`)
       ? url.pathname.slice(basePath.length + 1).split("/")
       : []
     const match = matchEndpoint(actionEndpoints.get(segment)?.endpoints ?? [], request.method, parts)
     if (!match.found) {
-      return match.allowed.length > 0
-        ? methodNotAllowed(match.allowed)
+      const allowed = [...new Set([...routeMethods, ...match.allowed])]
+      return allowed.length > 0
+        ? methodNotAllowed(allowed)
         : errorResponse(new BetterAppsError("NOT_FOUND", "There is no such action."))
     }
     const response = await answerAction(match.found, match.params, request, url, waitUntil)
@@ -553,7 +567,7 @@ export function createBetterApps<
     params: Record<string, string>,
     request: Request,
     url: URL,
-    waitUntil: ((promise: Promise<unknown>) => void) | undefined
+    waitUntil: WaitUntil | undefined
   ): Promise<Response> {
     const { target } = endpoint
     try {
@@ -589,17 +603,23 @@ export function createBetterApps<
     if (match.found) {
       return serveRoute(match.found, match.params, request, url, waitUntil)
     }
-    if (match.allowed.length > 0) {
-      return methodNotAllowed(match.allowed)
+    return serveAction(request, url, match.allowed, waitUntil)
+  }
+
+  async function deliverEvents(deliverOptions: DeliverOptions = {}): Promise<DeliveryReport> {
+    const pending = await outbox.deliverPending(deliverOptions)
+    if (deliverOptions.scheduled === false) {
+      return pending
     }
-    return serveAction(request, url, waitUntil)
+    const caused = await runScheduled(deliverOptions.waitUntil)
+    return { delivered: pending.delivered + caused.delivered, failed: pending.failed + caused.failed }
   }
 
   return {
     api: api as BetterAppsApi<Features>,
     emit: emit as AppEmit<Events>,
     handler,
-    deliverEvents: outbox.deliverPending,
+    deliverEvents,
     db,
     subjects,
     options,
