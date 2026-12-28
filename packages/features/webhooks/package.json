@@ -1,0 +1,89 @@
+{
+  "name": "@better-apps/webhooks",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Sends an app's events to other systems as signed webhooks, with retries, pausing and rotating secrets.",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=24"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./http": {
+      "types": "./dist/http.d.ts",
+      "import": "./dist/http.js"
+    },
+    "./verify": {
+      "types": "./dist/verify.d.ts",
+      "import": "./dist/verify.js"
+    }
+  },
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist/**/*.js",
+    "dist/**/*.d.ts",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "prepack": "pnpm build",
+    "test": "vp test run",
+    "test:coverage": "vp test run --coverage",
+    "test:d1": "vp test run --mode d1",
+    "test:mysql": "docker compose -f ../../adapters/database-drizzle/test/compose.yaml up --detach --wait mysql && vp test run --mode mysql",
+    "test:postgres": "docker compose -f ../../adapters/database-drizzle/test/compose.yaml up --detach --wait postgres && vp test run --mode postgres"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  },
+  "peerDependencies": {
+    "better-apps": "workspace:*"
+  },
+  "devDependencies": {
+    "@better-apps/cli": "workspace:*",
+    "@better-apps/comments": "workspace:*",
+    "@better-apps/database-drizzle": "workspace:*",
+    "@better-apps/reactions": "workspace:*",
+    "@better-apps/testing": "workspace:*",
+    "@repo/typescript-config": "workspace:*",
+    "@types/node": "24.19.5",
+    "@types/pg": "8.23.1",
+    "@vitest/coverage-v8": "catalog:",
+    "better-apps": "workspace:*",
+    "drizzle-kit": "0.31.11",
+    "drizzle-orm": "0.45.4",
+    "miniflare": "5.20261217.1",
+    "mysql2": "3.27.0",
+    "pg": "8.23.1",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vite-plus": "catalog:",
+    "vitest": "catalog:"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/betterapps-hq/better-apps.git",
+    "directory": "packages/features/webhooks"
+  },
+  "homepage": "https://github.com/betterapps-hq/better-apps/tree/main/packages/features/webhooks#readme",
+  "bugs": {
+    "url": "https://github.com/betterapps-hq/better-apps/issues"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "keywords": [
+    "better-apps",
+    "webhooks",
+    "standard-webhooks",
+    "events"
+  ]
+}

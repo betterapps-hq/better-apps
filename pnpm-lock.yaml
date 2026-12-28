@@ -1700,6 +1700,70 @@ importers:
         specifier: 'catalog:'
         version: 5.1.2(@types/node@24.19.5)(@vitest/browser-playwright@5.1.2)(@vitest/browser-preview@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(typescript@7.1.2)(yaml@2.9.1))(esbuild@0.28.2)(happy-dom@21.0.4)(jiti@2.7.0)(msw@3.0.13(@types/node@24.19.5)(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(typescript@7.1.2)(yaml@2.9.1))(supports-color@10.2.2)(typescript@7.1.2))(tsx@4.23.15)(typescript@7.1.2)(yaml@2.9.1)
 
+  packages/features/webhooks:
+    dependencies:
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@better-apps/cli':
+        specifier: workspace:*
+        version: link:../../tooling/cli
+      '@better-apps/comments':
+        specifier: workspace:*
+        version: link:../comments
+      '@better-apps/database-drizzle':
+        specifier: workspace:*
+        version: link:../../adapters/database-drizzle
+      '@better-apps/reactions':
+        specifier: workspace:*
+        version: link:../reactions
+      '@better-apps/testing':
+        specifier: workspace:*
+        version: link:../../tooling/testing
+      '@repo/typescript-config':
+        specifier: workspace:*
+        version: link:../../../internal/typescript-config
+      '@types/node':
+        specifier: 24.19.5
+        version: 24.19.5
+      '@types/pg':
+        specifier: 8.23.1
+        version: 8.23.1
+      '@vitest/coverage-v8':
+        specifier: 'catalog:'
+        version: 5.1.2(@vitest/browser@5.1.2)(vitest@5.1.2)
+      better-apps:
+        specifier: workspace:*
+        version: link:../../core/better-apps
+      drizzle-kit:
+        specifier: 0.31.11
+        version: 0.31.11
+      drizzle-orm:
+        specifier: 0.45.4
+        version: 0.45.4(@cloudflare/workers-types@5.20261217.1)(@neondatabase/serverless@1.2.2)(@types/pg@8.23.1)(better-sqlite3@13.2.0)(kysely@0.29.7)(mysql2@3.27.0(@types/node@24.19.5))(pg@8.23.1)
+      miniflare:
+        specifier: 5.20261217.1
+        version: 5.20261217.1(@types/node@24.19.5)
+      mysql2:
+        specifier: 3.27.0
+        version: 3.27.0(@types/node@24.19.5)
+      pg:
+        specifier: 8.23.1
+        version: 8.23.1
+      typescript:
+        specifier: 'catalog:'
+        version: 7.1.2
+      vite:
+        specifier: 'catalog:'
+        version: '@voidzero-dev/vite-plus-core@8.4.4001(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(typescript@7.1.2)(yaml@2.9.1)'
+      vite-plus:
+        specifier: 'catalog:'
+        version: 1.11.1(@astrojs/compiler-rs@0.6.0)(@types/node@24.19.5)(@vitest/browser-playwright@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(esbuild@0.28.2)(happy-dom@21.0.4)(jiti@2.7.0)(msw@3.0.13(@types/node@24.19.5)(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(typescript@7.1.2)(yaml@2.9.1))(supports-color@10.2.2)(typescript@7.1.2))(playwright@1.64.0)(tsx@4.23.15)(typescript@7.1.2)(yaml@2.9.1)
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@24.19.5)(@vitest/browser-playwright@5.1.2)(@vitest/browser-preview@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(typescript@7.1.2)(yaml@2.9.1))(esbuild@0.28.2)(happy-dom@21.0.4)(jiti@2.7.0)(msw@3.0.13(@types/node@24.19.5)(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(typescript@7.1.2)(yaml@2.9.1))(supports-color@10.2.2)(typescript@7.1.2))(tsx@4.23.15)(typescript@7.1.2)(yaml@2.9.1)
+
   packages/integrations/react:
     dependencies:
       better-apps:
