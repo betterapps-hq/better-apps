@@ -32,6 +32,7 @@
     "@better-apps/short-links": "workspace:*",
     "@better-apps/tanstack-start": "workspace:*",
     "@better-apps/uploadcn": "workspace:*",
+    "@better-apps/webhooks": "workspace:*",
     "@buildkitgg/shadcn": "link:node_modules/.buildkit/shadcn",
     "@buildkitgg/shadcn-alerts-manager": "0.2.0",
     "@buildkitgg/shadcn-form-controls": "0.2.0",

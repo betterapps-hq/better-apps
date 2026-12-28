@@ -387,6 +387,112 @@ export const domain = sqliteTable(
   ]
 )
 
+export const webhookDestination = sqliteTable(
+  "webhook_destination",
+  {
+    id: text("id").primaryKey(),
+    orgId: text("org_id"),
+    allOrgs: integer("all_orgs", { mode: "boolean" }).default(false).notNull(),
+    url: text("url").notNull(),
+    description: text("description"),
+    metadata: text("metadata", { mode: "json" }),
+    status: text("status").notNull(),
+    statusReason: text("status_reason"),
+    failingSince: integer("failing_since", { mode: "timestamp_ms" }),
+    warnedAt: integer("warned_at", { mode: "timestamp_ms" }),
+    nextSendTime: integer("next_send_time", { mode: "timestamp_ms" }),
+    createdBy: text("created_by"),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+    removedAt: integer("removed_at", { mode: "timestamp_ms" })
+  },
+  (table) => [
+    index("webhookDestination_orgId_createdAt_idx").on(table.orgId, table.createdAt),
+    index("webhookDestination_nextSendTime_idx").on(table.nextSendTime)
+  ]
+)
+
+export const webhookSubscription = sqliteTable(
+  "webhook_subscription",
+  {
+    id: text("id").primaryKey(),
+    destinationId: text("destination_id")
+      .notNull()
+      .references(() => webhookDestination.id, { onDelete: "cascade" }),
+    eventType: text("event_type").notNull()
+  },
+  (table) => [uniqueIndex("webhookSubscription_destinationId_eventType_uidx").on(table.destinationId, table.eventType)]
+)
+
+export const webhookSecret = sqliteTable(
+  "webhook_secret",
+  {
+    id: text("id").primaryKey(),
+    destinationId: text("destination_id")
+      .notNull()
+      .references(() => webhookDestination.id, { onDelete: "cascade" }),
+    encryptedSecret: text("encrypted_secret").notNull(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+    expiresAt: integer("expires_at", { mode: "timestamp_ms" })
+  },
+  (table) => [index("webhookSecret_destinationId_idx").on(table.destinationId)]
+)
+
+export const webhookEvent = sqliteTable(
+  "webhook_event",
+  {
+    id: text("id").primaryKey(),
+    type: text("type").notNull(),
+    orgId: text("org_id"),
+    author: text("author", { mode: "json" }),
+    data: text("data", { mode: "json" }),
+    isTest: integer("is_test", { mode: "boolean" }).default(false).notNull(),
+    timestamp: integer("timestamp", { mode: "timestamp_ms" }).notNull(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull()
+  },
+  (table) => [index("webhookEvent_createdAt_idx").on(table.createdAt), index("webhookEvent_orgId_idx").on(table.orgId)]
+)
+
+export const webhookDelivery = sqliteTable(
+  "webhook_delivery",
+  {
+    id: text("id").primaryKey(),
+    eventId: text("event_id")
+      .notNull()
+      .references(() => webhookEvent.id, { onDelete: "cascade" }),
+    destinationId: text("destination_id")
+      .notNull()
+      .references(() => webhookDestination.id, { onDelete: "cascade" }),
+    status: text("status").notNull(),
+    attemptCount: integer("attempt_count").default(0).notNull(),
+    nextAttemptTime: integer("next_attempt_time", { mode: "timestamp_ms" }),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull()
+  },
+  (table) => [
+    uniqueIndex("webhookDelivery_eventId_destinationId_uidx").on(table.eventId, table.destinationId),
+    index("webhookDelivery_destinationId_nextAttemptTime_idx").on(table.destinationId, table.nextAttemptTime),
+    index("webhookDelivery_destinationId_createdAt_idx").on(table.destinationId, table.createdAt),
+    index("webhookDelivery_destinationId_status_createdAt_idx").on(table.destinationId, table.status, table.createdAt)
+  ]
+)
+
+export const webhookAttempt = sqliteTable(
+  "webhook_attempt",
+  {
+    id: text("id").primaryKey(),
+    deliveryId: text("delivery_id")
+      .notNull()
+      .references(() => webhookDelivery.id, { onDelete: "cascade" }),
+    isManual: integer("is_manual", { mode: "boolean" }).default(false).notNull(),
+    startTime: integer("start_time", { mode: "timestamp_ms" }).notNull(),
+    durationMs: integer("duration_ms").notNull(),
+    statusCode: integer("status_code"),
+    error: text("error"),
+    responseBody: text("response_body")
+  },
+  (table) => [index("webhookAttempt_deliveryId_startTime_idx").on(table.deliveryId, table.startTime)]
+)
+
 export const attachmentFile = sqliteTable(
   "attachment_file",
   {
@@ -546,6 +652,49 @@ export const shortLinkClickRelations = relations(shortLinkClick, ({ one }) => ({
   shortLink: one(shortLink, {
     fields: [shortLinkClick.linkId],
     references: [shortLink.id]
+  })
+}))
+
+export const webhookDestinationRelations = relations(webhookDestination, ({ many }) => ({
+  webhookSubscriptions: many(webhookSubscription),
+  webhookSecrets: many(webhookSecret),
+  webhookDeliverys: many(webhookDelivery)
+}))
+
+export const webhookSubscriptionRelations = relations(webhookSubscription, ({ one }) => ({
+  webhookDestination: one(webhookDestination, {
+    fields: [webhookSubscription.destinationId],
+    references: [webhookDestination.id]
+  })
+}))
+
+export const webhookSecretRelations = relations(webhookSecret, ({ one }) => ({
+  webhookDestination: one(webhookDestination, {
+    fields: [webhookSecret.destinationId],
+    references: [webhookDestination.id]
+  })
+}))
+
+export const webhookEventRelations = relations(webhookEvent, ({ many }) => ({
+  webhookDeliverys: many(webhookDelivery)
+}))
+
+export const webhookDeliveryRelations = relations(webhookDelivery, ({ one, many }) => ({
+  webhookEvent: one(webhookEvent, {
+    fields: [webhookDelivery.eventId],
+    references: [webhookEvent.id]
+  }),
+  webhookDestination: one(webhookDestination, {
+    fields: [webhookDelivery.destinationId],
+    references: [webhookDestination.id]
+  }),
+  webhookAttempts: many(webhookAttempt)
+}))
+
+export const webhookAttemptRelations = relations(webhookAttempt, ({ one }) => ({
+  webhookDelivery: one(webhookDelivery, {
+    fields: [webhookAttempt.deliveryId],
+    references: [webhookDelivery.id]
   })
 }))
 

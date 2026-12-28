@@ -679,6 +679,9 @@ importers:
       '@better-apps/uploadcn':
         specifier: workspace:*
         version: link:../../packages/integrations/uploadcn
+      '@better-apps/webhooks':
+        specifier: workspace:*
+        version: link:../../packages/features/webhooks
       '@buildkitgg/shadcn':
         specifier: link:node_modules/.buildkit/shadcn
         version: link:node_modules/.buildkit/shadcn
