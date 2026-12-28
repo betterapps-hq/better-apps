@@ -8,6 +8,7 @@ import { createTestApp, type TestUser } from "@better-apps/testing"
 import type { AttachmentTypes } from "../src/appTypes"
 import { handoutsType } from "../src/files/handoutsType"
 import type { PlaceType } from "../src/locations/photoTypes"
+import { createEventHandlers } from "../src/server/eventHandlers"
 import { createFeatures } from "../src/server/features"
 import type { GuestEmail } from "../src/server/guestEmails"
 import { createRecords, type BookingApp } from "../src/server/records"
@@ -70,20 +71,24 @@ export function openEmptyStudio() {
     readApp: async (): Promise<BookingApp> => app,
     siteOf: async (id) => `${url.origin}/book/${id}`
   })
+  const hostnames = localHostnames({ target: "customers.betterbooking.example" })
   const { features, linkHosts } = createFeatures({
     url,
     zone: url.hostname,
-    hostnames: localHostnames({ target: "customers.betterbooking.example" }),
-    readDomains: async (id): Promise<Domain[]> => (await app.api.domains.list({ orgId: id })).domains,
+    hostnames,
     storage: memoryStorage(),
     secret: "a".repeat(32),
     records,
     readApi: async () => app.api,
-    readRooms: async (roomIds) => (await app.api.locations.findRooms({ roomIds })).rooms,
-    freeSlug,
-    sendEmail: async (email) => void emails.push(email)
+    freeSlug
   })
-  const { app, identity } = createTestApp({ users, features })
+  const on = createEventHandlers({
+    sendEmail: async (email) => void emails.push(email),
+    readRooms: async (roomIds) => (await app.api.locations.findRooms({ roomIds })).rooms,
+    hostnames,
+    readDomains: async (id): Promise<Domain[]> => (await app.api.domains.list({ orgId: id })).domains
+  })
+  const { app, identity } = createTestApp({ users, features, on })
   linkHosts.connect(app.api.domains)
   const { scheduling } = app.api
 

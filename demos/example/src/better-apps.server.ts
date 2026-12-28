@@ -7,6 +7,7 @@ import { seedApprovals } from "./db/seed-approvals.server"
 import { seedComments } from "./db/seed-comments.server"
 import { seedEvents } from "./db/seed-events.server"
 import { deliverEveryMinute } from "./event-delivery.server"
+import { on } from "./event-handlers"
 import { features, linkHosts, publishDemoRecords, subjects } from "./features"
 import { identity } from "./identity.server"
 
@@ -15,7 +16,8 @@ export const app = createBetterApps({
   database: drizzleAdapter(db, { provider: "sqlite" }),
   identity,
   subjects,
-  features
+  features,
+  on
 })
 
 // Short links open on organizations' domains, which the domains feature knows.

@@ -10,7 +10,6 @@ const { features } = createFeatures({
   url: new URL("http://booking.localhost"),
   zone: "booking.localhost",
   hostnames: localHostnames(),
-  readDomains: async () => [],
   storage: memoryStorage(),
   secret: "only-for-generating-the-schema-0000",
   records: {
@@ -20,9 +19,7 @@ const { features } = createFeatures({
     urlOf: async () => ""
   },
   readApi: async () => Promise.reject(new Error("There’s no app yet.")),
-  readRooms: async () => Promise.reject(new Error("There’s no app yet.")),
-  freeSlug: async (_orgId, title) => title,
-  sendEmail: async () => undefined
+  freeSlug: async (_orgId, title) => title
 })
 
 export default {
