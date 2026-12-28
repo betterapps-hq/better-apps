@@ -1,7 +1,0 @@
-{
-  "type": "minor",
-  "comment": "`reaction.added` and `reaction.removed` say which organization they're about, so a feature with `onAny` hears them, and have an example. Reactions on a restricted record, where only moderators see who reacted, or that went with their record or person are restricted",
-  "packageName": "@better-apps/reactions",
-  "email": "ajcraswell@gmail.com",
-  "dependentChangeType": "patch"
-}
