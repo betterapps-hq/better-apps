@@ -1,6 +1,6 @@
 // Saving something that came in, and taking it to handle. Each step is one write that says what it expects, so of two
 // that do the same at the same moment, one does it.
-import type { DatabaseAdapter, WriteOperation } from "better-apps"
+import type { DatabaseAdapter, Where, WriteOperation } from "better-apps"
 import type { HandlingTools } from "./context.js"
 import type { ReceivedEvent } from "./records.js"
 import { receivedEventModel, type ReceivedRow } from "./schema.js"
@@ -151,6 +151,11 @@ export async function takeAgain(db: DatabaseAdapter, seen: ReceivedRow, isTaken 
   return changed > 0 && isTaken ? { ...seen, ...update } : null
 }
 
+/** Leaves out what's from a removed connection. A long log goes a part at a time, and nothing in it is handled anymore. */
+export const isStillConnected: Where = {
+  anyOf: [[is("connectionId", null)], [{ field: "connectionId", matches: [is("removedAt", null)] }]]
+}
+
 /** Something that came in, as long as whoever took it still has it. */
 export const stillTaken = ({ id, attemptCount, nextAttemptTime }: ReceivedEvent) => [
   is("id", id),
@@ -205,7 +210,7 @@ export async function takeDue(tools: HandlingTools, seen: ReceivedEvent): Promis
   }
   return tools.db.incrementOne<ReceivedRow>({
     model: receivedEventModel,
-    where: stillTaken(seen),
+    where: [...stillTaken(seen), isStillConnected],
     increment: { attemptCount: 1 },
     set: { nextAttemptTime: after(new Date(), holdMs), error: null }
   })

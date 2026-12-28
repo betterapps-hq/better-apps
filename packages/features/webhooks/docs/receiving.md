@@ -84,6 +84,8 @@ only reach their own organization.
 - **When something's wrong, the page says what**: `lastRefusal` is `WRONG_SIGNATURE`, or `NO_SECRET` while nobody has
   pasted one yet.
 - **One customer can't get in the way of the others.** Each connection has [its own limits](#limits).
+- **Removing a connection stops it at once.** Its address answers 404, and what still waits isn't handled. Only what's
+  being handled at that moment is finished.
 
 ## What happens to a request
 

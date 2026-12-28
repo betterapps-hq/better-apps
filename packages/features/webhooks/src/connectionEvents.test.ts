@@ -70,6 +70,8 @@ describe("what a customer's system sends", () => {
     for (const { path } of [...shops, ...shops]) {
       expect((await t.postTo(path, fromShopify())).status).toBe(200)
       await t.settle()
+      // The rows of one moment come back in any order.
+      travel(1)
     }
     expect((await t.receivedRows()).map(({ connectionId }) => connectionId)).toEqual(shops.map(({ id }) => id))
     expect(handle).toHaveBeenCalledTimes(3)
@@ -462,6 +464,126 @@ describe("a customer with much going on", () => {
     await run
     expect(most.get("acme")).toBe(2)
     expect((await t.receivedRows()).every(({ status }) => status === "handled")).toBe(true)
+  })
+
+  it("isn't left waiting when it gets its places back while somebody else looks for more", async () => {
+    const latches: Record<string, ReturnType<typeof createLatch>> = { acme: createLatch(), globex: createLatch() }
+    const running: (string | null)[] = []
+    let isDown = true
+    let isSlow = false
+    /** How many looks passed over this customer, since it had enough going. */
+    let looks = 0
+    const pause = async () => new Promise((resolve) => setTimeout(resolve, 20))
+    const handled = async () => (await t.receivedRows()).filter(({ status }) => status === "handled")
+    const t = withShops(
+      async (args) => {
+        if (isDown) {
+          return failing(args)
+        }
+        running.push(args.event.orgId)
+        return latches[args.event.orgId ?? ""]?.opened
+      },
+      {},
+      {
+        onQuery: async (method, [query]) => {
+          const { model, where } = query as { model?: string; where?: unknown }
+          if (method !== "findMany" || model !== "webhookReceivedEvent" || !JSON.stringify(where).includes("acme")) {
+            return
+          }
+          looks += 1
+          if (isSlow) {
+            // It ends after both of the customer's places are free.
+            latches.acme!.open()
+            await vi.waitUntil(async () => (await handled()).length >= 3)
+            await pause()
+          }
+        }
+      }
+    )
+    const [acme, globex] = [await connect(t), await connect(t, { userId: "gus" })]
+    for (const [index, { path }] of [acme, acme, acme, acme, globex].entries()) {
+      await t.postTo(path, fromShopify({ id: `order_${index}` }))
+      await t.settle()
+    }
+    isDown = false
+    travel(minutes(1))
+    const run = t.run()
+    await vi.waitFor(() => {
+      expect([...running].sort()).toEqual(["acme", "acme", "globex"])
+      expect(looks).toBeGreaterThan(0)
+    })
+    await pause()
+    const before = looks
+    isSlow = true
+    latches.globex!.open()
+    await run
+    expect(looks).toBeGreaterThan(before)
+    expect(await handled()).toHaveLength(5)
+  })
+})
+
+describe("a connection that's removed", () => {
+  /** A connection with 600 events that wait: more than go at once. Those that are due first are deleted last. */
+  async function connectBusy(t: App): Promise<string> {
+    const { id: connectionId, path } = await connect(t)
+    await t.postTo(path, fromShopify())
+    await t.settle()
+    const [example] = await t.receivedRows()
+    await t.db.createMany({
+      model: "webhookReceivedEvent",
+      data: Array.from({ length: 600 }, (_, index) => ({
+        ...example,
+        id: `row_${index}`,
+        externalId: `order_${index}`,
+        createdAt: new Date(start.getTime() + index),
+        nextAttemptTime: new Date(start.getTime() - index)
+      }))
+    })
+    travel(minutes(1))
+    return connectionId
+  }
+
+  it("has nothing more handled, also when its log is too long to go at once", async () => {
+    const latch = createLatch()
+    let isDown = true
+    const handle = vi.fn<Handle>(async (args) => (isDown ? failing(args) : latch.opened))
+    const t = withShops(handle)
+    const connectionId = await connectBusy(t)
+    handle.mockClear()
+    isDown = false
+    const run = t.run()
+    await vi.waitFor(() => expect(handle).toHaveBeenCalledTimes(2))
+    await t.api.removeConnection({ connectionId }, t.as("alex"))
+    expect((await t.receivedRows()).length).toBeGreaterThan(2)
+    latch.open()
+    await run
+    await t.run()
+    expect(handle).toHaveBeenCalledTimes(2)
+    expect(await t.receivedRows()).toEqual([])
+  })
+
+  it("has nothing handled that a run had already found", async () => {
+    let connectionId = ""
+    let removal: Promise<unknown> | undefined
+    const handle = vi.fn<Handle>(failing)
+    const t = withShops(
+      handle,
+      {},
+      {
+        onQuery: async (method, [query]) => {
+          const { model } = query as { model?: string }
+          if (method === "incrementOne" && model === "webhookReceivedEvent" && connectionId) {
+            removal ??= t.api.removeConnection({ connectionId }, t.as("alex"))
+            await removal
+          }
+        }
+      }
+    )
+    connectionId = await connectBusy(t)
+    handle.mockReset()
+    await t.run()
+    expect(removal).toBeDefined()
+    expect(handle).not.toHaveBeenCalled()
   })
 })
 
