@@ -145,12 +145,13 @@ for worktrees.
   registers them again. The UI is in `src/domain-settings.tsx`, on `useDomains` from `@better-apps/domains/react`.
 - **Webhooks** from [`@better-apps/webhooks`](../../packages/features/webhooks/README.md), at `/settings/webhooks`, tell
   an organization's own systems what happens to its invoices. Its owner adds an address, picks the events and gets a
-  secret to check requests with. A webhook's page has what was sent and what came back, sends a test, sends something
-  again, pauses the webhook and creates a new secret. `src/app-events.ts` has the app's own events, such as
-  `invoice.paid`, and `src/invoices.functions.ts` saves each with the change it's about. `src/webhook-events.ts` says
-  which events can be picked. The UI is in `src/webhook-settings.tsx` and `src/webhook-details.tsx`, on
-  `useWebhookDestinations` and `useWebhookDestination` from `@better-apps/webhooks/react`.
-  [Try a webhook](#try-a-webhook) has a receiver for your own machine.
+  secret to check requests with. Instead of an address it can be a Cloudflare queue of theirs, through
+  [`@better-apps/queue-cloudflare`](../../packages/adapters/queue-cloudflare/README.md). A webhook's page has what was
+  sent and what came back, sends a test, sends something again, pauses the webhook and creates a new secret.
+  `src/app-events.ts` has the app's own events, such as `invoice.paid`, and `src/invoices.functions.ts` saves each with
+  the change it's about. `src/webhook-events.ts` says which events can be picked. The UI is in
+  `src/webhook-settings.tsx` and `src/webhook-details.tsx`, on `useWebhookDestinations` and `useWebhookDestination` from
+  `@better-apps/webhooks/react`. [Try a webhook](#try-a-webhook) has a receiver for your own machine.
 - **Payments from Stripe** come in the other way, on the same settings page. An owner connects their own Stripe account,
   and a payment that has an invoice's number in its metadata marks that invoice as paid. The source is in
   `src/features.ts`, and `src/stripe-payments.server.ts` compares the amount and says what's wrong, such as "INV-1013 is

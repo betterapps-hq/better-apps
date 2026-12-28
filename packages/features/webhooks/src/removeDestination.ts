@@ -8,7 +8,7 @@ import type { Parsed } from "./inputs.js"
 import { destinationModel, secretModel, subscriptionModel } from "./schema.js"
 import { is, isIn } from "./where.js"
 
-/** Takes destinations away at once, with their secrets. Runs delete their logs, a part at a time. */
+/** Takes destinations away at once, with their secrets and tokens. Runs delete their logs, a part at a time. */
 export function toRemovalWrites(destinationIds: readonly string[]): WriteOperation[] {
   const now = new Date()
   return [
@@ -16,7 +16,7 @@ export function toRemovalWrites(destinationIds: readonly string[]): WriteOperati
       type: "updateMany",
       model: destinationModel,
       where: [isIn("id", destinationIds), is("removedAt", null)],
-      update: { status: "disabled", removedAt: now, nextSendTime: now }
+      update: { status: "disabled", encryptedCredentials: null, removedAt: now, nextSendTime: now }
     },
     { type: "deleteMany", model: subscriptionModel, where: [isIn("destinationId", destinationIds)] },
     { type: "deleteMany", model: secretModel, where: [isIn("destinationId", destinationIds)] }

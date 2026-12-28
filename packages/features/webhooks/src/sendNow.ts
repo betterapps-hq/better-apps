@@ -28,6 +28,16 @@ const testType = "webhook.test"
 
 type Sent = { delivery: WebhookDelivery; attempt: WebhookAttempt }
 
+/** Why nothing can be sent, and what helps. */
+function toProblem(made: "UNREADABLE" | "NOT_OFFERED", { queue }: DestinationRow): string {
+  if (made === "NOT_OFFERED") {
+    return "This app no longer sends to this kind of queue. Add a destination of another kind."
+  }
+  return queue
+    ? "This destination's token can't be read, so nothing can be sent. Enter it again."
+    : "This destination's secret can't be read, so nothing can be sent. Make a new secret, and don't keep the old one."
+}
+
 /** Makes the request, or says why it can't be made. */
 async function request(
   config: Config,
@@ -36,16 +46,13 @@ async function request(
 ): Promise<AttemptRow> {
   const secrets = await readSecrets(context.db, "destinationId", [about.destination.id])
   const made = await makeAttempt(config, { ...about, secrets }, { isManual: true })
-  if (made === "unsent") {
+  if (made === "NOT_SENT") {
     throw new Error("This platform allows no more requests in one call, so webhooks couldn't send anything.")
   }
-  if (made === "unreadable") {
+  if (typeof made === "string") {
     // A destination that was just removed has no secrets either.
     await requireDestination(config, context, about.destination.id)
-    throw new WebhooksError(
-      "CONFLICT",
-      "This destination's secret can't be read, so nothing can be sent. Make a new secret, and don't keep the old one."
-    )
+    throw new WebhooksError("CONFLICT", toProblem(made, about.destination))
   }
   return made.attempt
 }
@@ -94,7 +101,7 @@ export async function resend(config: Config, context: Context, { deliveryId }: P
   try {
     await db.batch([
       { type: "create", model: attemptModel, data: attempt },
-      ...(isAccepted(attempt) ? [toDelivered(delivery), ...toBack(config, destination)] : [])
+      ...(isAccepted(attempt) ? [toDelivered([delivery]), ...toBack(config, destination)] : [])
     ])
   } catch (error) {
     await requireDelivery(config, context, deliveryId)

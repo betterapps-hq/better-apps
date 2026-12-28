@@ -1,5 +1,6 @@
 import type { Author, FeatureSchema } from "better-apps"
 import type { Refusal } from "./errors.js"
+import type { WebhookQueue } from "./queueAdapter.js"
 import type {
   AttemptError,
   DeliveryStatus,
@@ -17,12 +18,22 @@ export const attemptModel = "webhookAttempt"
 export const connectionModel = "webhookConnection"
 export const receivedEventModel = "webhookReceivedEvent"
 
+/** Where a destination's events go, as the table holds it. */
+export type PlaceRow =
+  | { url: string; queue: null; encryptedCredentials: null }
+  | {
+      url: null
+      /** What was filled in, without the token. */
+      queue: WebhookQueue
+      /** The token, or `null` for a kind of queue that has none. */
+      encryptedCredentials: string | null
+    }
+
 /** A destination as the table holds it. What it chose is in subscriptions. */
-export type DestinationRow = {
+export type DestinationRow = PlaceRow & {
   id: string
   orgId: string | null
   allOrgs: boolean
-  url: string
   description: string | null
   metadata: Record<string, unknown> | null
   status: DestinationStatus
@@ -129,7 +140,9 @@ export const webhooksSchema: FeatureSchema = {
     fields: {
       orgId: { type: "string", required: false, sortable: true },
       allOrgs: { type: "boolean", defaultValue: false },
-      url: { type: "string" },
+      url: { type: "string", required: false },
+      queue: { type: "json", required: false },
+      encryptedCredentials: { type: "string", required: false },
       description: { type: "string", required: false },
       metadata: { type: "json", required: false },
       status: { type: "string" },

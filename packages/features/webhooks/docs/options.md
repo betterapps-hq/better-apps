@@ -17,7 +17,7 @@ export const appWebhooks = webhooks({
 })
 ```
 
-[Receiving](receiving.md) has examples with `sources`. `queues` is [planned](spec.md#build-order).
+[Receiving](receiving.md) has examples with `sources`. [Queues](queues.md) has what `queues` takes.
 
 ## The type
 

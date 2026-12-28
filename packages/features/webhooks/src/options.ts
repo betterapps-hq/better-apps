@@ -1,6 +1,7 @@
 import type { Actor, BetterAppsEvent } from "better-apps"
 import type { DataSchema, MaybeSchema, MetadataOf } from "./data.js"
 import type { SourceDefinitions } from "./defineSource.js"
+import type { QueueAdapters, QueueIn } from "./queueAdapter.js"
 import type { WebhookDestination } from "./records.js"
 
 /** An event, as `canReceive` and `transform` get it: without the fields that never leave the app. */
@@ -21,10 +22,11 @@ export type SendWebhook = (request: {
 export type WebhooksOptions<
   Schema extends MaybeSchema = MaybeSchema,
   Sent = unknown,
-  Sources extends SourceDefinitions = SourceDefinitions
+  Sources extends SourceDefinitions = SourceDefinitions,
+  Queues extends QueueAdapters = QueueAdapters
 > = {
   /**
-   * What secrets are encrypted with in the database: at least 32 characters that only the server knows. With a list, the
+   * What secrets and tokens are encrypted with in the database: at least 32 characters that only the server knows. With a list, the
    * first encrypts, and all of them can read what they stored.
    */
   encryptionKey: string | readonly [string, ...string[]]
@@ -44,12 +46,14 @@ export type WebhooksOptions<
   /** Whether a destination gets an event that it chose. It does, by default. */
   canReceive?:
     | ((args: {
-        destination: WebhookDestination<MetadataOf<Schema>>
+        destination: WebhookDestination<MetadataOf<Schema>, QueueIn<Queues>>
         event: OutgoingEvent
       }) => boolean | Promise<boolean>)
     | undefined
   /** What's sent as an event's `data`. The event's own data, by default. */
   transform?: ((args: { event: OutgoingEvent }) => Sent) | undefined
+  /** The kinds of queue that customers can choose besides an address, such as `[cloudflareQueues()]`. None, by default. */
+  queues?: Queues | undefined
 
   /** What webhooks come in from, by a name that's part of each one's address, such as `{ stripe: stripe({ … }) }`. */
   sources?: Sources | undefined

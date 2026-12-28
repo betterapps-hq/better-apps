@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test"
-import { createKeyring, UnreadableError } from "./encryption.js"
+import { createKeyring, markOf, UnreadableError } from "./encryption.js"
 
 const first = "the first key of the app, long enough"
 const second = "the second key of the app, long enough"
@@ -30,6 +30,18 @@ describe("createKeyring", () => {
     const again = await both.encrypt("destination_1", "whsec_secret")
     expect(again.startsWith(earlier!)).toBe(false)
     expect(await createKeyring(second).decrypt("destination_1", again)).toBe("whsec_secret")
+  })
+
+  it("keeps the mark of what it encrypts again, and gives a new one to what's entered anew", async () => {
+    const stored = await createKeyring(first).encrypt("destination_1", "whsec_secret")
+    const both = createKeyring([second, first])
+    const again = await both.encryptAgain("destination_1", stored)
+    expect(again).not.toBe(stored)
+    expect(markOf(again)).toBe(markOf(stored))
+    expect(await createKeyring(second).decrypt("destination_1", again)).toBe("whsec_secret")
+    expect(markOf(await both.encrypt("destination_1", "whsec_secret"))).not.toBe(markOf(stored))
+    await expect(both.encryptAgain("destination_2", stored)).rejects.toThrow(UnreadableError)
+    expect(markOf("damaged")).toBe("damaged")
   })
 
   it("has no earlier keys when a key is listed twice", async () => {

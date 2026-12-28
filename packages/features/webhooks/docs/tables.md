@@ -1,7 +1,6 @@
 # Webhooks tables
 
-Eight tables. The columns for queues are [planned](spec.md#build-order). This page has the diagram, why each index is
-there, what a delete does, and what was measured.
+Eight tables. This page has the diagram, why each index is there, what a delete does, and what was measured.
 
 ```mermaid
 erDiagram
@@ -223,7 +222,8 @@ it's sent, so its signature always fits.
 D1 has no transactions that hold a row, so each step is one write that says what it expects:
 
 - **A run takes a destination** by moving its `nextSendTime` a minute ahead, if it's still what the run read. Another
-  run that read the same changes nothing, and goes on.
+  run that read the same changes nothing, and goes on. It takes a queue only once it has room for a call, so whoever has
+  it makes that call right away.
 - **A run takes a delivery** by moving its `nextAttemptTime` a minute ahead and counting the try, if it's still
   `pending` and due. When the run stops halfway, the delivery is due again after that minute. The result is only saved
   while the run still has it.
@@ -231,7 +231,9 @@ D1 has no transactions that hold a row, so each step is one write that says what
   them.
 - **The first try to a queue is shared.** The process whose event sets `nextSendTime` a second ahead sends a second
   later, and takes along what others saved meanwhile. They see that it's set, and leave theirs to it. While a queue
-  refuses calls, a new event doesn't bring `nextSendTime` forward, so the queue is left alone until then.
+  refuses calls, a new event doesn't bring `nextSendTime` forward, so the queue is left alone until then. In an app
+  without `waitUntil`, a run makes that call. It waits for one that's due within a second, so new events don't keep it
+  from what's left.
 - **A turn takes up to 5 seconds.** A destination with more to send goes to the back of the line, with the current time
   as its `nextSendTime`. Its old time would put it in front of the others again.
 - **Whoever saves or moves a delivery also sets `nextSendTime`**, when it's empty or later than that delivery. A run

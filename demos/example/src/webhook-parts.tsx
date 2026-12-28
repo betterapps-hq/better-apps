@@ -49,15 +49,20 @@ export const done = (title: string): void => void toast.add({ title, timeout: 40
 /** What the server says is wrong with a field, so the reason goes beside it. */
 export function problemWith(error: Error | null, field: string): string | null {
   const [issue] = (error instanceof BetterAppsClientError && error.issues) || []
-  return issue?.path?.[0] === field ? issue.message : null
+  return issue?.path?.at(-1) === field ? issue.message : null
 }
+
+/** What a webhook is called: its address, or its queue. */
+export const nameOf = ({ url, queue }: Pick<Webhook, "url" | "queue">): string =>
+  url ?? `Cloudflare queue ${queue?.queueId}`
 
 type LastAttempt = NonNullable<ShownDelivery["lastAttempt"]>
 
 const noAnswer: Record<NonNullable<LastAttempt["error"]>, string> = {
   TIMEOUT: "No answer in time",
   UNREACHABLE: "Couldn’t connect",
-  BLOCKED_ADDRESS: "The address is on a private network"
+  BLOCKED_ADDRESS: "The address is on a private network",
+  TOO_LARGE: "Too big for your queue"
 }
 
 /** How a try went, such as "Answered 503 in 85 ms". */

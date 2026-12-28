@@ -1,6 +1,7 @@
 // What each call takes and answers, typed by the app's own schema.
 import type { MaybeSchema, MetadataFilter, MetadataInput, MetadataOf } from "./data.js"
 import type { SourceDefinitions } from "./defineSource.js"
+import type { QueueAdapters, QueueIn, QueueInputIn, WebhookQueue } from "./queueAdapter.js"
 import type {
   DeliveryStatus,
   DestinationStatus,
@@ -51,22 +52,47 @@ export type ListDestinationsInput<Filter = Readonly<Record<string, unknown>>> = 
     metadata?: Filter | undefined
   }
 
+/** Where the events of a new destination go: to an address, or to a queue in an app that offers some. */
+export type WebhookTargetInput<Queue> =
+  | {
+      /** An address that starts with `https://` and that anyone on the internet can reach. */
+      url: string
+      queue?: undefined
+    }
+  | ([Queue] extends [never]
+      ? never
+      : {
+          /** What its kind of queue asks for, with its `type`. The token is stored encrypted, and never shown again. */
+          queue: Queue
+          url?: undefined
+        })
+
 /** A destination to add. */
-export type CreateDestinationInput<Metadata = { metadata?: Record<string, unknown> | undefined }> = WhoseInput & {
-  /** Where events go: an address that starts with `https://` and that anyone on the internet can reach. */
-  url: string
-  /** The events to send, by their names from `listEventTypes`, or `["*"]` for all of them. */
-  events: readonly string[]
-  description?: string | undefined
-} & Metadata
+export type CreateDestinationInput<
+  Metadata = { metadata?: Record<string, unknown> | undefined },
+  Queue = { type: string } & Record<string, unknown>
+> = WebhookTargetInput<Queue> &
+  WhoseInput & {
+    /** The events to send, by their names from `listEventTypes`, or `["*"]` for all of them. */
+    events: readonly string[]
+    description?: string | undefined
+  } & Metadata
 
 /** The destination a call is about. */
 export type DestinationRef = { destinationId: string }
 
 /** What to change about a destination. What's left out stays as it is. */
-export type UpdateDestinationInput<Metadata = Record<string, unknown>> = DestinationRef & {
-  /** A new address. What waits goes there, with all its tries ahead of it. */
+export type UpdateDestinationInput<
+  Metadata = Record<string, unknown>,
+  Queue = { type: string } & Record<string, unknown>
+> = DestinationRef & {
+  /** A new address. What waits goes there, with all its tries ahead of it. A queue has none. */
   url?: string | undefined
+  /**
+   * Replaces all of the queue, for a destination that is one. What waits goes there, with all its tries ahead of it. It
+   * stays the same when this is what was shown, without a token.
+   */
+  queue?: ([Queue] extends [never] ? never : Queue) | undefined
   /** The events to send from now on. They replace all that it had. */
   events?: readonly string[] | undefined
   /** `null` removes it. */
@@ -205,8 +231,8 @@ export type ReceivedEventPage<Name extends string = string> = {
 }
 
 /** A page of destinations. */
-export type DestinationPage<Metadata = Record<string, unknown> | null> = {
-  destinations: WebhookDestination<Metadata>[]
+export type DestinationPage<Metadata = Record<string, unknown> | null, Queue = WebhookQueue> = {
+  destinations: WebhookDestination<Metadata, Queue>[]
   /** Where the next page starts, or null on the last one. */
   cursor: string | null
 }
@@ -229,7 +255,10 @@ export type AttemptPage = {
 export type RemovalStep = { done: boolean }
 
 type Call<Input, Output> = { input: Input; output: Output }
-type Destination<Schema extends MaybeSchema> = WebhookDestination<MetadataOf<Schema>>
+type Destination<Schema extends MaybeSchema, Queues extends QueueAdapters> = WebhookDestination<
+  MetadataOf<Schema>,
+  QueueIn<Queues>
+>
 type MetadataChange<Schema extends MaybeSchema> =
   MetadataInput<Schema> extends { metadata?: infer Metadata } ? Exclude<Metadata, undefined> : never
 
@@ -246,20 +275,31 @@ type NamesWhere<Sources extends SourceDefinitions, HasConnections extends boolea
   [Name in keyof Sources & string]: HasConnections extends Sources[Name]["hasConnections"] ? Name : never
 }[keyof Sources & string]
 
-/** What each call takes and gives back, for an app whose metadata has some schema and that has some sources. */
+/** What each call takes and gives back, for an app with some schema for its metadata, some sources and some queues. */
 export type WebhooksCalls<
   Schema extends MaybeSchema = MaybeSchema,
-  Sources extends SourceDefinitions = SourceDefinitions
+  Sources extends SourceDefinitions = SourceDefinitions,
+  Queues extends QueueAdapters = QueueAdapters
 > = {
   listEventTypes: Call<Record<never, never> | undefined, { eventTypes: OfferedEventType[] }>
   getEventType: Call<{ type: string }, { eventType: EventTypeExample }>
-  list: Call<ListDestinationsInput<MetadataFilter<Schema>> | undefined, DestinationPage<MetadataOf<Schema>>>
-  create: Call<
-    CreateDestinationInput<MetadataInput<Schema>>,
-    { destination: Destination<Schema>; secret: NewWebhookSecret }
+  list: Call<
+    ListDestinationsInput<MetadataFilter<Schema>> | undefined,
+    DestinationPage<MetadataOf<Schema>, QueueIn<Queues>>
   >
-  get: Call<DestinationRef, { destination: Destination<Schema> }>
-  update: Call<UpdateDestinationInput<MetadataChange<Schema>>, { destination: Destination<Schema> }>
+  create: Call<
+    CreateDestinationInput<MetadataInput<Schema>, QueueInputIn<Queues>>,
+    {
+      destination: Destination<Schema, Queues>
+      /** Null for a queue, which isn't sent a signature. */
+      secret: NewWebhookSecret | ([QueueIn<Queues>] extends [never] ? never : null)
+    }
+  >
+  get: Call<DestinationRef, { destination: Destination<Schema, Queues> }>
+  update: Call<
+    UpdateDestinationInput<MetadataChange<Schema>, QueueInputIn<Queues> | QueueIn<Queues>>,
+    { destination: Destination<Schema, Queues> }
+  >
   remove: Call<DestinationRef, void>
   listSecrets: Call<DestinationRef, { secrets: WebhookSecret[] }>
   rotateSecret: Call<RotateSecretInput, { secret: NewWebhookSecret }>

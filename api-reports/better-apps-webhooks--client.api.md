@@ -103,10 +103,12 @@ export type ShownDeliveryWithPayload<App = BetterApp> = ShownDelivery<App> & {
     payload: [OwnName<App>] extends [never] ? Serialized<WebhookEvent> : WebhookEventOf<App>;
 };
 
+// Warning: (ae-forgotten-export) The symbol "WebhookTarget" needs to be exported by the entry point client.d.ts
+// Warning: (ae-forgotten-export) The symbol "QueueOf" needs to be exported by the entry point client.d.ts
 // Warning: (ae-forgotten-export) The symbol "WebhookDestination" needs to be exported by the entry point client.d.ts
 //
 // @public
-export type ShownDestination<App = BetterApp> = Omit<Serialized<WebhookDestination>, "metadata" | "events"> & {
+export type ShownDestination<App = BetterApp> = WebhookTarget<QueueOf<App>> & Omit<Serialized<WebhookDestination<null, never>>, "url" | "queue" | "metadata" | "events"> & {
     metadata: MetadataIn<App>;
     events: ChosenEvent<App>[];
 };
@@ -171,10 +173,10 @@ export type WriteName = Exclude<CallName, ReadName>;
 
 // Warnings were encountered during analysis:
 //
-// dist/client.d.ts:31:5 - (ae-forgotten-export) The symbol "MetadataIn" needs to be exported by the entry point client.d.ts
-// dist/client.d.ts:46:5 - (ae-forgotten-export) The symbol "WebhookEvent" needs to be exported by the entry point client.d.ts
-// dist/client.d.ts:46:5 - (ae-forgotten-export) The symbol "WebhookEventOf" needs to be exported by the entry point client.d.ts
-// dist/client.d.ts:85:5 - (ae-forgotten-export) The symbol "WebhookAttempt" needs to be exported by the entry point client.d.ts
+// dist/client.d.ts:38:5 - (ae-forgotten-export) The symbol "MetadataIn" needs to be exported by the entry point client.d.ts
+// dist/client.d.ts:53:5 - (ae-forgotten-export) The symbol "WebhookEvent" needs to be exported by the entry point client.d.ts
+// dist/client.d.ts:53:5 - (ae-forgotten-export) The symbol "WebhookEventOf" needs to be exported by the entry point client.d.ts
+// dist/client.d.ts:92:5 - (ae-forgotten-export) The symbol "WebhookAttempt" needs to be exported by the entry point client.d.ts
 
 // (No @packageDocumentation comment for this package)
 

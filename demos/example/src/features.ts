@@ -2,6 +2,7 @@ import { workflows, WorkflowsError, type HookArgs, type RunInfo } from "@better-
 import { attachments } from "@better-apps/attachments"
 import { comments, commentSubjectTypes } from "@better-apps/comments"
 import { domainHosts, domains, localHostnames, type DnsRecord } from "@better-apps/domains"
+import { cloudflareQueues } from "@better-apps/queue-cloudflare"
 import { reactions } from "@better-apps/reactions"
 import { shortLinks } from "@better-apps/short-links"
 import { webhooks } from "@better-apps/webhooks"
@@ -328,6 +329,7 @@ const organizationWebhooks = webhooks({
       }
     })
   },
+  queues: [cloudflareQueues()],
   allowLocalAddresses: /(^|\.)localhost$/.test(appUrl.hostname),
   send: sendWebhook
 })

@@ -19,6 +19,7 @@ describe("create", () => {
         orgId: "acme",
         allOrgs: false,
         url: receiver,
+        queue: null,
         description: "Our shop",
         metadata: null,
         events: ["invoice.paid", "invoice.sent"],

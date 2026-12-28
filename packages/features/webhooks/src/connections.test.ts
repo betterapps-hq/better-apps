@@ -19,7 +19,7 @@ const sources = {
 }
 
 const open = (
-  options: Omit<Partial<WebhooksOptions<undefined, never, typeof sources>>, "sources"> = {},
+  options: Omit<Partial<WebhooksOptions<undefined, never, typeof sources, readonly []>>, "sources"> = {},
   extra: Parameters<typeof setup>[1] = {}
 ) => setup({ sources, ...options }, extra)
 

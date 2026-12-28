@@ -323,7 +323,8 @@
         "tags": [
           "Destinations"
         ],
-        "summary": "Adds a destination, which gets events from then on. The answer has its first secret, which is never shown again.",
+        "summary": "Adds a destination, which gets events from then on: an address, or a queue of one of the kinds that the app offers.",
+        "description": "The answer has an address's first secret, which is never shown again. A queue has none, and its token is in no answer.",
         "requestBody": {
           "required": true,
           "content": {
@@ -333,9 +334,24 @@
                 "additionalProperties": false,
                 "properties": {
                   "url": {
-                    "description": "Where events go: an address that starts with `https://` and that anyone on the internet can reach.",
+                    "description": "An address that starts with `https://` and that anyone on the internet can reach.",
                     "type": "string",
                     "maxLength": 2048
+                  },
+                  "queue": {
+                    "description": "What its kind of queue asks for, with its `type`. The token is stored encrypted, and never shown again.",
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100
+                      }
+                    },
+                    "required": [
+                      "type"
+                    ],
+                    "additionalProperties": {}
                   },
                   "events": {
                     "description": "The events to send, by their names from `listEventTypes`, or `[\"*\"]` for all of them.",
@@ -357,7 +373,6 @@
                   }
                 },
                 "required": [
-                  "url",
                   "events"
                 ]
               }
@@ -381,96 +396,218 @@
                   "type": "object",
                   "properties": {
                     "destination": {
-                      "type": "object",
-                      "properties": {
-                        "id": {
-                          "type": "string"
-                        },
-                        "orgId": {
-                          "type": [
-                            "string",
-                            "null"
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "url": {
+                              "type": "string",
+                              "description": "Null for a queue."
+                            },
+                            "queue": {
+                              "type": "null",
+                              "description": "Null for an address."
+                            },
+                            "id": {
+                              "type": "string"
+                            },
+                            "orgId": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "allOrgs": {
+                              "type": "boolean"
+                            },
+                            "description": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "metadata": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "additionalProperties": {}
+                            },
+                            "events": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "status": {
+                              "$ref": "#/components/schemas/DestinationStatus"
+                            },
+                            "statusReason": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "enum": [
+                                "failing",
+                                "gone",
+                                null
+                              ]
+                            },
+                            "failingSince": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "format": "date-time"
+                            },
+                            "createdBy": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "createdAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "updatedAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            }
+                          },
+                          "required": [
+                            "url",
+                            "queue",
+                            "id",
+                            "orgId",
+                            "allOrgs",
+                            "description",
+                            "metadata",
+                            "events",
+                            "status",
+                            "statusReason",
+                            "failingSince",
+                            "createdBy",
+                            "createdAt",
+                            "updatedAt"
                           ]
                         },
-                        "allOrgs": {
-                          "type": "boolean"
-                        },
-                        "url": {
-                          "type": "string"
-                        },
-                        "description": {
-                          "type": [
-                            "string",
-                            "null"
+                        {
+                          "type": "object",
+                          "properties": {
+                            "url": {
+                              "type": "null"
+                            },
+                            "queue": {
+                              "type": "object",
+                              "properties": {
+                                "type": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "type"
+                              ],
+                              "additionalProperties": {
+                                "type": "string"
+                              },
+                              "description": "What was filled in, without the token."
+                            },
+                            "id": {
+                              "type": "string"
+                            },
+                            "orgId": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "allOrgs": {
+                              "type": "boolean"
+                            },
+                            "description": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "metadata": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "additionalProperties": {}
+                            },
+                            "events": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "status": {
+                              "$ref": "#/components/schemas/DestinationStatus"
+                            },
+                            "statusReason": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "enum": [
+                                "failing",
+                                "gone",
+                                null
+                              ]
+                            },
+                            "failingSince": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "format": "date-time"
+                            },
+                            "createdBy": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "createdAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "updatedAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            }
+                          },
+                          "required": [
+                            "url",
+                            "queue",
+                            "id",
+                            "orgId",
+                            "allOrgs",
+                            "description",
+                            "metadata",
+                            "events",
+                            "status",
+                            "statusReason",
+                            "failingSince",
+                            "createdBy",
+                            "createdAt",
+                            "updatedAt"
                           ]
-                        },
-                        "metadata": {
-                          "type": [
-                            "object",
-                            "null"
-                          ],
-                          "additionalProperties": {}
-                        },
-                        "events": {
-                          "type": "array",
-                          "items": {
-                            "type": "string"
-                          }
-                        },
-                        "status": {
-                          "$ref": "#/components/schemas/DestinationStatus"
-                        },
-                        "statusReason": {
-                          "type": [
-                            "string",
-                            "null"
-                          ],
-                          "enum": [
-                            "failing",
-                            "gone",
-                            null
-                          ]
-                        },
-                        "failingSince": {
-                          "type": [
-                            "string",
-                            "null"
-                          ],
-                          "format": "date-time"
-                        },
-                        "createdBy": {
-                          "type": [
-                            "string",
-                            "null"
-                          ]
-                        },
-                        "createdAt": {
-                          "type": "string",
-                          "format": "date-time"
-                        },
-                        "updatedAt": {
-                          "type": "string",
-                          "format": "date-time"
                         }
-                      },
-                      "required": [
-                        "id",
-                        "orgId",
-                        "allOrgs",
-                        "url",
-                        "description",
-                        "metadata",
-                        "events",
-                        "status",
-                        "statusReason",
-                        "failingSince",
-                        "createdBy",
-                        "createdAt",
-                        "updatedAt"
                       ]
                     },
                     "secret": {
-                      "$ref": "#/components/schemas/NewWebhookSecret"
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/NewWebhookSecret"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [
@@ -551,92 +688,207 @@
                   "type": "object",
                   "properties": {
                     "destination": {
-                      "type": "object",
-                      "properties": {
-                        "id": {
-                          "type": "string"
-                        },
-                        "orgId": {
-                          "type": [
-                            "string",
-                            "null"
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "url": {
+                              "type": "string",
+                              "description": "Null for a queue."
+                            },
+                            "queue": {
+                              "type": "null",
+                              "description": "Null for an address."
+                            },
+                            "id": {
+                              "type": "string"
+                            },
+                            "orgId": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "allOrgs": {
+                              "type": "boolean"
+                            },
+                            "description": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "metadata": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "additionalProperties": {}
+                            },
+                            "events": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "status": {
+                              "$ref": "#/components/schemas/DestinationStatus"
+                            },
+                            "statusReason": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "enum": [
+                                "failing",
+                                "gone",
+                                null
+                              ]
+                            },
+                            "failingSince": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "format": "date-time"
+                            },
+                            "createdBy": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "createdAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "updatedAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            }
+                          },
+                          "required": [
+                            "url",
+                            "queue",
+                            "id",
+                            "orgId",
+                            "allOrgs",
+                            "description",
+                            "metadata",
+                            "events",
+                            "status",
+                            "statusReason",
+                            "failingSince",
+                            "createdBy",
+                            "createdAt",
+                            "updatedAt"
                           ]
                         },
-                        "allOrgs": {
-                          "type": "boolean"
-                        },
-                        "url": {
-                          "type": "string"
-                        },
-                        "description": {
-                          "type": [
-                            "string",
-                            "null"
+                        {
+                          "type": "object",
+                          "properties": {
+                            "url": {
+                              "type": "null"
+                            },
+                            "queue": {
+                              "type": "object",
+                              "properties": {
+                                "type": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "type"
+                              ],
+                              "additionalProperties": {
+                                "type": "string"
+                              },
+                              "description": "What was filled in, without the token."
+                            },
+                            "id": {
+                              "type": "string"
+                            },
+                            "orgId": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "allOrgs": {
+                              "type": "boolean"
+                            },
+                            "description": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "metadata": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "additionalProperties": {}
+                            },
+                            "events": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "status": {
+                              "$ref": "#/components/schemas/DestinationStatus"
+                            },
+                            "statusReason": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "enum": [
+                                "failing",
+                                "gone",
+                                null
+                              ]
+                            },
+                            "failingSince": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "format": "date-time"
+                            },
+                            "createdBy": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "createdAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "updatedAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            }
+                          },
+                          "required": [
+                            "url",
+                            "queue",
+                            "id",
+                            "orgId",
+                            "allOrgs",
+                            "description",
+                            "metadata",
+                            "events",
+                            "status",
+                            "statusReason",
+                            "failingSince",
+                            "createdBy",
+                            "createdAt",
+                            "updatedAt"
                           ]
-                        },
-                        "metadata": {
-                          "type": [
-                            "object",
-                            "null"
-                          ],
-                          "additionalProperties": {}
-                        },
-                        "events": {
-                          "type": "array",
-                          "items": {
-                            "type": "string"
-                          }
-                        },
-                        "status": {
-                          "$ref": "#/components/schemas/DestinationStatus"
-                        },
-                        "statusReason": {
-                          "type": [
-                            "string",
-                            "null"
-                          ],
-                          "enum": [
-                            "failing",
-                            "gone",
-                            null
-                          ]
-                        },
-                        "failingSince": {
-                          "type": [
-                            "string",
-                            "null"
-                          ],
-                          "format": "date-time"
-                        },
-                        "createdBy": {
-                          "type": [
-                            "string",
-                            "null"
-                          ]
-                        },
-                        "createdAt": {
-                          "type": "string",
-                          "format": "date-time"
-                        },
-                        "updatedAt": {
-                          "type": "string",
-                          "format": "date-time"
                         }
-                      },
-                      "required": [
-                        "id",
-                        "orgId",
-                        "allOrgs",
-                        "url",
-                        "description",
-                        "metadata",
-                        "events",
-                        "status",
-                        "statusReason",
-                        "failingSince",
-                        "createdBy",
-                        "createdAt",
-                        "updatedAt"
                       ]
                     }
                   },
@@ -680,8 +932,8 @@
         "tags": [
           "Destinations"
         ],
-        "summary": "Changes a destination, or turns it on or off. `events` and `metadata` are replaced as a whole.",
-        "description": "Turning it on, or giving it a new address, sends what waits right away, with all its tries ahead of it.",
+        "summary": "Changes a destination, or turns it on or off. `events`, `metadata` and `queue` are replaced as a whole.",
+        "description": "Turning it on, or giving it a new address or queue, sends what waits right away, with all its tries ahead of it. An address can't become a queue, or the other way round.",
         "parameters": [
           {
             "name": "destinationId",
@@ -703,9 +955,24 @@
                 "additionalProperties": false,
                 "properties": {
                   "url": {
-                    "description": "A new address. What waits goes there, with all its tries ahead of it.",
+                    "description": "A new address. What waits goes there, with all its tries ahead of it. A queue has none.",
                     "type": "string",
                     "maxLength": 2048
+                  },
+                  "queue": {
+                    "description": "Replaces all of the queue, for a destination that is one. What waits goes there, with all its tries ahead of it. It stays the same when this is what was shown, without a token.",
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100
+                      }
+                    },
+                    "required": [
+                      "type"
+                    ],
+                    "additionalProperties": {}
                   },
                   "events": {
                     "description": "The events to send from now on. They replace all that it had.",
@@ -752,92 +1019,207 @@
                   "type": "object",
                   "properties": {
                     "destination": {
-                      "type": "object",
-                      "properties": {
-                        "id": {
-                          "type": "string"
-                        },
-                        "orgId": {
-                          "type": [
-                            "string",
-                            "null"
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "url": {
+                              "type": "string",
+                              "description": "Null for a queue."
+                            },
+                            "queue": {
+                              "type": "null",
+                              "description": "Null for an address."
+                            },
+                            "id": {
+                              "type": "string"
+                            },
+                            "orgId": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "allOrgs": {
+                              "type": "boolean"
+                            },
+                            "description": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "metadata": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "additionalProperties": {}
+                            },
+                            "events": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "status": {
+                              "$ref": "#/components/schemas/DestinationStatus"
+                            },
+                            "statusReason": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "enum": [
+                                "failing",
+                                "gone",
+                                null
+                              ]
+                            },
+                            "failingSince": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "format": "date-time"
+                            },
+                            "createdBy": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "createdAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "updatedAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            }
+                          },
+                          "required": [
+                            "url",
+                            "queue",
+                            "id",
+                            "orgId",
+                            "allOrgs",
+                            "description",
+                            "metadata",
+                            "events",
+                            "status",
+                            "statusReason",
+                            "failingSince",
+                            "createdBy",
+                            "createdAt",
+                            "updatedAt"
                           ]
                         },
-                        "allOrgs": {
-                          "type": "boolean"
-                        },
-                        "url": {
-                          "type": "string"
-                        },
-                        "description": {
-                          "type": [
-                            "string",
-                            "null"
+                        {
+                          "type": "object",
+                          "properties": {
+                            "url": {
+                              "type": "null"
+                            },
+                            "queue": {
+                              "type": "object",
+                              "properties": {
+                                "type": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "type"
+                              ],
+                              "additionalProperties": {
+                                "type": "string"
+                              },
+                              "description": "What was filled in, without the token."
+                            },
+                            "id": {
+                              "type": "string"
+                            },
+                            "orgId": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "allOrgs": {
+                              "type": "boolean"
+                            },
+                            "description": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "metadata": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "additionalProperties": {}
+                            },
+                            "events": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "status": {
+                              "$ref": "#/components/schemas/DestinationStatus"
+                            },
+                            "statusReason": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "enum": [
+                                "failing",
+                                "gone",
+                                null
+                              ]
+                            },
+                            "failingSince": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "format": "date-time"
+                            },
+                            "createdBy": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "createdAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "updatedAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            }
+                          },
+                          "required": [
+                            "url",
+                            "queue",
+                            "id",
+                            "orgId",
+                            "allOrgs",
+                            "description",
+                            "metadata",
+                            "events",
+                            "status",
+                            "statusReason",
+                            "failingSince",
+                            "createdBy",
+                            "createdAt",
+                            "updatedAt"
                           ]
-                        },
-                        "metadata": {
-                          "type": [
-                            "object",
-                            "null"
-                          ],
-                          "additionalProperties": {}
-                        },
-                        "events": {
-                          "type": "array",
-                          "items": {
-                            "type": "string"
-                          }
-                        },
-                        "status": {
-                          "$ref": "#/components/schemas/DestinationStatus"
-                        },
-                        "statusReason": {
-                          "type": [
-                            "string",
-                            "null"
-                          ],
-                          "enum": [
-                            "failing",
-                            "gone",
-                            null
-                          ]
-                        },
-                        "failingSince": {
-                          "type": [
-                            "string",
-                            "null"
-                          ],
-                          "format": "date-time"
-                        },
-                        "createdBy": {
-                          "type": [
-                            "string",
-                            "null"
-                          ]
-                        },
-                        "createdAt": {
-                          "type": "string",
-                          "format": "date-time"
-                        },
-                        "updatedAt": {
-                          "type": "string",
-                          "format": "date-time"
                         }
-                      },
-                      "required": [
-                        "id",
-                        "orgId",
-                        "allOrgs",
-                        "url",
-                        "description",
-                        "metadata",
-                        "events",
-                        "status",
-                        "statusReason",
-                        "failingSince",
-                        "createdBy",
-                        "createdAt",
-                        "updatedAt"
                       ]
                     }
                   },
@@ -887,7 +1269,7 @@
         "tags": [
           "Destinations"
         ],
-        "summary": "Removes a destination, with its secrets and its log. Nothing more is sent to it.",
+        "summary": "Removes a destination, with its secrets or its token, and its log. Nothing more is sent to it.",
         "parameters": [
           {
             "name": "destinationId",
@@ -1088,6 +1470,16 @@
           },
           "404": {
             "description": "`NOT_FOUND`: The destination doesn't exist, or the caller can't manage it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`CONFLICT`: The destination is a queue, which has no secrets.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1471,7 +1863,7 @@
             }
           },
           "409": {
-            "description": "`CONFLICT`: The destination's secret can't be read any more. `rotateSecret` with `keepPreviousHours: 0` helps.",
+            "description": "`CONFLICT`: The destination's secret or token can't be read any more, or the app no longer offers its kind of queue.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1732,7 +2124,7 @@
             }
           },
           "409": {
-            "description": "`CONFLICT`: The destination's secret can't be read any more. `rotateSecret` with `keepPreviousHours: 0` helps.",
+            "description": "`CONFLICT`: The destination's secret or token can't be read any more, or the app no longer offers its kind of queue.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3507,6 +3899,7 @@
             "enum": [
               "BLOCKED_ADDRESS",
               "TIMEOUT",
+              "TOO_LARGE",
               "UNREACHABLE",
               null
             ],
@@ -3774,6 +4167,7 @@
             "enum": [
               "BLOCKED_ADDRESS",
               "TIMEOUT",
+              "TOO_LARGE",
               "UNREACHABLE",
               null
             ],
@@ -4012,100 +4406,222 @@
         ]
       },
       "WebhookDestination": {
-        "description": "Where events go, and which ones.",
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "orgId": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "The organization whose events it gets, or null outside any and for one that hears from all of them."
-          },
-          "allOrgs": {
-            "type": "boolean",
-            "description": "Whether it hears from every organization. Only the app's own server code makes one."
-          },
-          "url": {
-            "type": "string"
-          },
-          "description": {
-            "type": [
-              "string",
-              "null"
+        "description": "Where events go, and which ones. In an app without `queues`, that's always an address.",
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "url": {
+                "type": "string",
+                "description": "Null for a queue."
+              },
+              "queue": {
+                "type": "null",
+                "description": "Null for an address."
+              },
+              "id": {
+                "type": "string"
+              },
+              "orgId": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The organization whose events it gets, or null outside any and for one that hears from all of them."
+              },
+              "allOrgs": {
+                "type": "boolean",
+                "description": "Whether it hears from every organization. Only the app's own server code makes one."
+              },
+              "description": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "metadata": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "additionalProperties": {},
+                "description": "The app's own data, with the type of its schema. Null without one."
+              },
+              "events": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "The events it chose, by name, or only `*` for all of them."
+              },
+              "status": {
+                "$ref": "#/components/schemas/DestinationStatus"
+              },
+              "statusReason": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "enum": [
+                  "failing",
+                  "gone",
+                  null
+                ],
+                "description": "Why webhooks paused or disabled it, or null when a person did."
+              },
+              "failingSince": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time",
+                "description": "Since when it has accepted nothing, or null while it does."
+              },
+              "createdBy": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Who added it, or null when nobody in particular did."
+              },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "updatedAt": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            "required": [
+              "url",
+              "queue",
+              "id",
+              "orgId",
+              "allOrgs",
+              "description",
+              "metadata",
+              "events",
+              "status",
+              "statusReason",
+              "failingSince",
+              "createdBy",
+              "createdAt",
+              "updatedAt"
             ]
           },
-          "metadata": {
-            "type": [
-              "object",
-              "null"
-            ],
-            "additionalProperties": {},
-            "description": "The app's own data, with the type of its schema. Null without one."
-          },
-          "events": {
-            "type": "array",
-            "items": {
-              "type": "string"
+          {
+            "type": "object",
+            "properties": {
+              "url": {
+                "type": "null"
+              },
+              "queue": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "type"
+                ],
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "description": "What was filled in, without the token."
+              },
+              "id": {
+                "type": "string"
+              },
+              "orgId": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The organization whose events it gets, or null outside any and for one that hears from all of them."
+              },
+              "allOrgs": {
+                "type": "boolean",
+                "description": "Whether it hears from every organization. Only the app's own server code makes one."
+              },
+              "description": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "metadata": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "additionalProperties": {},
+                "description": "The app's own data, with the type of its schema. Null without one."
+              },
+              "events": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "The events it chose, by name, or only `*` for all of them."
+              },
+              "status": {
+                "$ref": "#/components/schemas/DestinationStatus"
+              },
+              "statusReason": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "enum": [
+                  "failing",
+                  "gone",
+                  null
+                ],
+                "description": "Why webhooks paused or disabled it, or null when a person did."
+              },
+              "failingSince": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time",
+                "description": "Since when it has accepted nothing, or null while it does."
+              },
+              "createdBy": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Who added it, or null when nobody in particular did."
+              },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "updatedAt": {
+                "type": "string",
+                "format": "date-time"
+              }
             },
-            "description": "The events it chose, by name, or only `*` for all of them."
-          },
-          "status": {
-            "$ref": "#/components/schemas/DestinationStatus"
-          },
-          "statusReason": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "enum": [
-              "failing",
-              "gone",
-              null
-            ],
-            "description": "Why webhooks paused or disabled it, or null when a person did."
-          },
-          "failingSince": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date-time",
-            "description": "Since when it has accepted nothing, or null while it does."
-          },
-          "createdBy": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Who added it, or null when nobody in particular did."
-          },
-          "createdAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "updatedAt": {
-            "type": "string",
-            "format": "date-time"
+            "required": [
+              "url",
+              "queue",
+              "id",
+              "orgId",
+              "allOrgs",
+              "description",
+              "metadata",
+              "events",
+              "status",
+              "statusReason",
+              "failingSince",
+              "createdBy",
+              "createdAt",
+              "updatedAt"
+            ]
           }
-        },
-        "required": [
-          "id",
-          "orgId",
-          "allOrgs",
-          "url",
-          "description",
-          "metadata",
-          "events",
-          "status",
-          "statusReason",
-          "failingSince",
-          "createdBy",
-          "createdAt",
-          "updatedAt"
         ]
       },
       "WebhookEvent": {

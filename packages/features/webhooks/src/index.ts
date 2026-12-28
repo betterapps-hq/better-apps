@@ -34,6 +34,7 @@ export type {
   UpdateDestinationInput,
   UpdateReceivedEventInput,
   WebhooksCalls,
+  WebhookTargetInput,
   WhoseInput
 } from "./calls.js"
 export { defaultRetryDelays } from "./config.js"
@@ -42,6 +43,7 @@ export { WebhooksError, type Refusal, type WebhooksErrorCode } from "./errors.js
 export { webhooksEvents, type WebhooksEventData, type WebhooksEvents } from "./events.js"
 export { webhooks, type WebhooksFeature } from "./feature.js"
 export type { OutgoingEvent, SendResult, SendWebhook, WebhooksOptions } from "./options.js"
+export type { QueueAdapter, QueueAdapters, QueueIn, QueueInputIn, WebhookQueue } from "./queueAdapter.js"
 export type {
   AttemptError,
   DeliveryStatus,
@@ -63,6 +65,7 @@ export type {
   WebhookDeliveryWithPayload,
   WebhookDestination,
   WebhookSecret,
-  WebhookSource
+  WebhookSource,
+  WebhookTarget
 } from "./records.js"
 export { webhooksSchema } from "./schema.js"

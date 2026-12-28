@@ -3,7 +3,7 @@
 import type { DatabaseAdapter, WriteOperation } from "better-apps"
 import { deliveryModel, destinationModel, type DeliveryRow, type DestinationRow } from "./schema.js"
 import { minuteMs } from "./times.js"
-import { hasTime, is, isEmptyOrAfter, isIn, isNot } from "./where.js"
+import { hasTime, is, isAfter, isEmptyOrAfter, isIn, isNot } from "./where.js"
 
 /** How long a destination accepts nothing before new events wait instead of getting a try of their own. */
 const downAfterMs = 5 * minuteMs
@@ -30,6 +30,21 @@ export const wake = (destinationIds: readonly string[], time: Date): WriteOperat
   type: "updateMany",
   model: destinationModel,
   where: [isIn("id", destinationIds), isNot("status", "paused"), isEmptyOrAfter("nextSendTime", time)],
+  update: { nextSendTime: time }
+})
+
+/**
+ * Plans the next call to a queue, unless one is planned before that. It changes a row when nobody else is about to make
+ * one, so whoever planned this does. While the queue refuses calls, what's planned stays, however late that is.
+ */
+export const planCall = (destinationId: string, time: Date): WriteOperation => ({
+  type: "updateMany",
+  model: destinationModel,
+  where: [
+    is("id", destinationId),
+    isNot("status", "paused"),
+    { anyOf: [[is("nextSendTime", null)], [is("failingSince", null), isAfter("nextSendTime", time)]] }
+  ],
   update: { nextSendTime: time }
 })
 

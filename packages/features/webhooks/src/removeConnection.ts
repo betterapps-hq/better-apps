@@ -5,8 +5,8 @@ import { readConnection } from "./connections.js"
 import type { Context } from "./context.js"
 import { deletePart } from "./deletePart.js"
 import type { Parsed } from "./inputs.js"
+import type { Run } from "./run.js"
 import { connectionModel, secretModel } from "./schema.js"
-import type { Run } from "./turn.js"
 import { hasTime, is, isIn } from "./where.js"
 
 /** Takes connections away at once, with their secrets. Runs delete their logs, a part at a time. */

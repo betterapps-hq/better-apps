@@ -15,7 +15,7 @@ import {
 import { afterEach, beforeEach, vi } from "vite-plus/test"
 import type { MaybeSchema } from "../src/data.js"
 import type { SourceDefinitions } from "../src/defineSource.js"
-import { webhooks, webhooksEvents, type WebhooksOptions } from "../src/index.js"
+import { webhooks, webhooksEvents, type QueueAdapters, type WebhooksOptions } from "../src/index.js"
 import type {
   AttemptRow,
   ConnectionRow,
@@ -108,9 +108,10 @@ function watched(database: DatabaseAdapterFactory, onQuery: NonNullable<Extra["o
 export function setup<
   Schema extends MaybeSchema = undefined,
   Sent = never,
-  Sources extends SourceDefinitions = Record<never, never>
+  Sources extends SourceDefinitions = Record<never, never>,
+  Queues extends QueueAdapters = readonly []
 >(
-  options: Partial<WebhooksOptions<Schema, Sent, Sources>> = {},
+  options: Partial<WebhooksOptions<Schema, Sent, Sources, Queues>> = {},
   { features = [], subjects = {}, beside, onQuery = () => undefined }: Extra = {}
 ) {
   const receivers = createReceivers()
@@ -128,7 +129,7 @@ export function setup<
     return reader
   }
   const identity = testIdentity(users)
-  const feature = webhooks<Schema, Sent, Sources>({
+  const feature = webhooks<Schema, Sent, Sources, Queues>({
     encryptionKey,
     send: receivers.send,
     canManageSources: ({ actor }) => actor.roles.includes("staff"),
@@ -232,7 +233,7 @@ export function setup<
   }
 }
 
-export type TestApp = ReturnType<typeof setup<undefined, never, Record<never, never>>>
+export type TestApp = ReturnType<typeof setup<undefined, never, Record<never, never>, readonly []>>
 
 export const receiver = "https://hooks.example.com/acme"
 

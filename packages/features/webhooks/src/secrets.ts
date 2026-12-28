@@ -50,6 +50,9 @@ export async function rotateSecret(
 ): Promise<{ secret: NewWebhookSecret }> {
   const { db, emit } = context
   const destinationRow = await requireDestination(config, context, destinationId)
+  if (destinationRow.queue) {
+    throw new WebhooksError("CONFLICT", "A queue has no secret, since only its owner lets anyone write to it.")
+  }
   await checkSecretCount(db, "destinationId", destinationId, keepPreviousHours)
   const destination = await readDestination(db, destinationRow)
   const { row, shown } = await makeSecret(config, destinationId)

@@ -25,7 +25,8 @@ import type {
   WebhookConnectionSecret,
   WebhookDelivery,
   WebhookDestination,
-  WebhookSecret
+  WebhookSecret,
+  WebhookTarget
 } from "./records.js"
 import type { WebhookEvent } from "./verify.js"
 
@@ -55,13 +56,19 @@ type MetadataIn<App> =
     ? Metadata
     : never
 
+type QueueOf<App> =
+  ApiOf<App> extends { get: (...args: never[]) => Promise<{ destination: { queue: infer Queue } }> }
+    ? Exclude<Queue, null>
+    : never
+
 /** A destination in a browser, where each date is ISO text. */
-export type ShownDestination<App = BetterApp> = Omit<Serialized<WebhookDestination>, "metadata" | "events"> & {
-  /** The app's own data, with the type of its schema. Null without one. */
-  metadata: MetadataIn<App>
-  /** The events it chose, by name, or only `*` for all of them. */
-  events: ChosenEvent<App>[]
-}
+export type ShownDestination<App = BetterApp> = WebhookTarget<QueueOf<App>> &
+  Omit<Serialized<WebhookDestination<null, never>>, "url" | "queue" | "metadata" | "events"> & {
+    /** The app's own data, with the type of its schema. Null without one. */
+    metadata: MetadataIn<App>
+    /** The events it chose, by name, or only `*` for all of them. */
+    events: ChosenEvent<App>[]
+  }
 
 /** A delivery in a browser. */
 export type ShownDelivery<App = BetterApp> = Omit<Serialized<WebhookDelivery>, "event"> & {
@@ -142,7 +149,11 @@ type Outputs<App> = {
   getConnectionSecret: { secret: Serialized<WebhookConnectionSecret> }
   listConnectionEvents: Page & { receivedEvents: ShownReceivedEvent<App>[] }
   getReceivedEvent: { receivedEvent: ShownReceivedEventWithPayload<App> }
-  create: { destination: ShownDestination<App>; secret: Serialized<NewWebhookSecret> }
+  create: {
+    destination: ShownDestination<App>
+    /** Null for a queue, which isn't sent a signature. An app without `queues` always gets one. */
+    secret: Serialized<NewWebhookSecret> | ([QueueOf<App>] extends [never] ? never : null)
+  }
   update: { destination: ShownDestination<App> }
   remove: undefined
   rotateSecret: { secret: Serialized<NewWebhookSecret> }
@@ -161,10 +172,13 @@ type Outputs<App> = {
   updateReceivedEvent: { receivedEvent: ShownReceivedEvent<App> }
 }
 
+/** An input without some of its fields. One that can have several forms keeps each of them. */
+type Without<Input, Name extends string> = Input extends unknown ? Omit<Input, Name> : never
+
 /** The calls whose input has the names of the app's events in it. */
 type NarrowedInputs<App> = {
   getEventType: { type: EventName<App> }
-  create: Omit<SentInput<App, "create">, "events" | "orgId" | "allOrgs"> & {
+  create: Without<SentInput<App, "create">, "events" | "orgId" | "allOrgs"> & {
     /** The events to send, by name, or `["*"]` for all of them. */
     events: readonly ChosenEvent<App>[]
   }

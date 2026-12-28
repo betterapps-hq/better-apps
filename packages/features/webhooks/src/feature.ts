@@ -21,6 +21,7 @@ import { runJob } from "./job.js"
 import { getDestination, listDestinations } from "./listDestinations.js"
 import { getAttempt, getDelivery, listAttempts, listDeliveries } from "./log.js"
 import type { WebhooksOptions } from "./options.js"
+import type { QueueAdapters } from "./queueAdapter.js"
 import { receiveFromConnection, receiveFromSource } from "./receiveRequest.js"
 import { removeConnection } from "./removeConnection.js"
 import { removeDestination } from "./removeDestination.js"
@@ -53,10 +54,13 @@ type KnownSources<Sources extends SourceDefinitions> = {
   readonly [Name in keyof Sources]: Pick<Sources[Name], "type" | "hasConnections" | "sent">
 }
 
-function createFeature<Schema extends MaybeSchema, Sent, Sources extends SourceDefinitions>(
-  options: WebhooksOptions<Schema, Sent, Sources>
-) {
-  type Calls = WebhooksCalls<Schema, Sources>
+function createFeature<
+  Schema extends MaybeSchema,
+  Sent,
+  Sources extends SourceDefinitions,
+  Queues extends QueueAdapters
+>(options: WebhooksOptions<Schema, Sent, Sources, Queues>) {
+  type Calls = WebhooksCalls<Schema, Sources, Queues>
   // What the calls work with isn't typed by the app, and what it gives them is checked by its own schema.
   const config = resolveConfig(options as unknown as WebhooksOptions)
   const sources = [...config.sources.values()]
@@ -64,7 +68,10 @@ function createFeature<Schema extends MaybeSchema, Sent, Sources extends SourceD
     forward ? (events ?? []).map((type) => toForwardedType(name, type)) : []
   )
   // The type leaves out what's handed on, since a handler in `on` never gets those: that's what `handle` is for.
-  const events: WebhooksEvents<Schema> = { ...forwardedEvents(forwarded), ...webhooksEvents<Schema>() }
+  const events: WebhooksEvents<Schema, Queues> = {
+    ...forwardedEvents(forwarded),
+    ...webhooksEvents<Schema, Queues>()
+  }
   const { defineAction } = setupFeature({ events })
 
   type Run<Name extends keyof Calls, Parsed> = (
@@ -183,7 +190,11 @@ function createFeature<Schema extends MaybeSchema, Sent, Sources extends SourceD
        */
       list: action("list", inputs.list, listDestinations),
       /**
-       * Adds a destination, which gets events from then on. The answer has its first secret, which is never shown again.
+       * Adds a destination, which gets events from then on: an address, or a queue of one of the kinds that the app
+       * offers.
+       *
+       * The answer has an address's first secret, which is never shown again. A queue has none, and its token is in no
+       * answer.
        * @throws UNAUTHENTICATED The caller isn't signed in.
        * @throws FORBIDDEN They can't manage their organization's webhooks.
        * @throws LIMIT_EXCEEDED The organization has as many destinations as it can have.
@@ -196,15 +207,16 @@ function createFeature<Schema extends MaybeSchema, Sent, Sources extends SourceD
        */
       get: action("get", inputs.destination, getDestination),
       /**
-       * Changes a destination, or turns it on or off. `events` and `metadata` are replaced as a whole.
+       * Changes a destination, or turns it on or off. `events`, `metadata` and `queue` are replaced as a whole.
        *
-       * Turning it on, or giving it a new address, sends what waits right away, with all its tries ahead of it.
+       * Turning it on, or giving it a new address or queue, sends what waits right away, with all its tries ahead of it.
+       * An address can't become a queue, or the other way round.
        * @throws UNAUTHENTICATED The caller isn't signed in.
        * @throws NOT_FOUND It doesn't exist, or the caller can't manage it.
        */
       update: action("update", inputs.update, updateDestination),
       /**
-       * Removes a destination, with its secrets and its log. Nothing more is sent to it.
+       * Removes a destination, with its secrets or its token, and its log. Nothing more is sent to it.
        * @throws UNAUTHENTICATED The caller isn't signed in.
        * @throws NOT_FOUND It doesn't exist, or the caller can't manage it.
        */
@@ -221,6 +233,7 @@ function createFeature<Schema extends MaybeSchema, Sent, Sources extends SourceD
        * @throws UNAUTHENTICATED The caller isn't signed in.
        * @throws NOT_FOUND The destination doesn't exist, or the caller can't manage it.
        * @throws LIMIT_EXCEEDED The destination has five secrets that count, and `keepPreviousHours` isn't 0.
+       * @throws CONFLICT The destination is a queue, which has no secrets.
        */
       rotateSecret: action("rotateSecret", inputs.rotateSecret, rotateSecret),
       /**
@@ -249,7 +262,7 @@ function createFeature<Schema extends MaybeSchema, Sent, Sources extends SourceD
        * `attempt.status` says how it went.
        * @throws UNAUTHENTICATED The caller isn't signed in.
        * @throws NOT_FOUND The destination doesn't exist, or the caller can't manage it.
-       * @throws CONFLICT The destination's secret can't be read any more. `rotateSecret` with `keepPreviousHours: 0` helps.
+       * @throws CONFLICT The destination's secret or token can't be read any more, or the app no longer offers its kind of queue.
        */
       sendTest: action("sendTest", inputs.sendTest, sendTest),
       /**
@@ -271,7 +284,7 @@ function createFeature<Schema extends MaybeSchema, Sent, Sources extends SourceD
        * refused it too, and `attempt.status` says how it went.
        * @throws UNAUTHENTICATED The caller isn't signed in.
        * @throws NOT_FOUND The delivery doesn't exist, or the caller can't manage its destination.
-       * @throws CONFLICT The destination's secret can't be read any more. `rotateSecret` with `keepPreviousHours: 0` helps.
+       * @throws CONFLICT The destination's secret or token can't be read any more, or the app no longer offers its kind of queue.
        */
       resend: action("resend", inputs.delivery, resend),
       /**
@@ -395,12 +408,14 @@ function createFeature<Schema extends MaybeSchema, Sent, Sources extends SourceD
 export type WebhooksFeature<
   Schema extends MaybeSchema = MaybeSchema,
   Sent = unknown,
-  Sources extends SourceDefinitions = SourceDefinitions
-> = ReturnType<typeof createFeature<Schema, Sent, Sources>>
+  Sources extends SourceDefinitions = SourceDefinitions,
+  Queues extends QueueAdapters = QueueAdapters
+> = ReturnType<typeof createFeature<Schema, Sent, Sources, Queues>>
 
 /**
  * Sends the app's events to addresses that its customers choose, signed as Standard Webhooks describes. It tries again
- * when a receiver is down, and keeps a log of what was sent.
+ * when a receiver is down, and keeps a log of what was sent. With `queues`, customers can choose a queue of their own
+ * instead of an address.
  *
  * It also takes in what the app's own services send, such as Stripe, and what customers connect, such as their shop. It
  * checks who sent it, saves it, and runs the app's code until that works.
@@ -408,10 +423,11 @@ export type WebhooksFeature<
 export function webhooks<
   Schema extends MaybeSchema = undefined,
   Sent = never,
-  Sources extends SourceDefinitions = Record<never, never>
+  Sources extends SourceDefinitions = Record<never, never>,
+  Queues extends QueueAdapters = readonly []
 >(
-  options: WebhooksOptions<Schema, Sent, Sources>
+  options: WebhooksOptions<Schema, Sent, Sources, Queues>
   // Without this, an app that gives no schema gets a guess from where the call stands.
-): WebhooksFeature<NoInfer<Schema>, NoInfer<Sent>, NoInfer<Sources>> {
-  return createFeature<Schema, Sent, Sources>(options)
+): WebhooksFeature<NoInfer<Schema>, NoInfer<Sent>, NoInfer<Sources>, NoInfer<Queues>> {
+  return createFeature<Schema, Sent, Sources, Queues>(options)
 }

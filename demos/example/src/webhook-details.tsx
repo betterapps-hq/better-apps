@@ -19,6 +19,7 @@ import {
   done,
   LoadError,
   Loading,
+  nameOf,
   SecretDialog,
   SecretList,
   webhooksHeadingId,
@@ -68,25 +69,28 @@ export function WebhookDetails({ webhookId, filter }: WebhookDetailsProps) {
       <SendTest webhookId={webhookId} />
       <WebhookDeliveries webhookId={webhookId} filter={filter} />
       <ChangeWebhook webhook={destination} />
-      <Secrets webhookId={webhookId} />
+      {!destination.queue && <Secrets webhookId={webhookId} />}
     </div>
   )
 }
 
 /** What someone should know about a webhook that isn't simply on. */
-function explain({ status, statusReason, failingSince }: Webhook): string | null {
+function explain({ queue, status, statusReason, failingSince }: Webhook): string | null {
+  const receiver = queue ? "queue" : "system"
   switch (status) {
     case "enabled":
       return (
         failingSince &&
-        `Your system hasn’t accepted anything since ${formatTime(new Date(failingSince))}. We’ll keep trying, and pause this webhook after 3 days.`
+        `Your ${receiver} hasn’t accepted anything since ${formatTime(new Date(failingSince))}. We’ll keep trying, and pause this webhook after 3 days.`
       )
     case "paused":
       return statusReason === "failing"
-        ? "We paused it because your system didn’t accept anything for 3 days. New events wait until you turn it on."
+        ? `We paused it because your ${receiver} didn’t accept anything for 3 days. New events wait until you turn it on.`
         : "New events wait until you turn it on."
     case "disabled":
-      return "We turned it off because your system says this address is gone. Events aren’t kept while it’s off."
+      return queue
+        ? "We turned it off because Cloudflare says this queue is gone. Events aren’t kept while it’s off."
+        : "We turned it off because your system says this address is gone. Events aren’t kept while it’s off."
   }
 }
 
@@ -109,7 +113,7 @@ function Overview({ webhook, onRemoved }: OverviewProps) {
   async function removeWebhook() {
     const isSure = await modals.confirm({
       title: "Remove this webhook?",
-      description: `We’ll stop sending events to ${webhook.url} and delete its deliveries. You can’t undo this.`,
+      description: `We’ll stop sending events to ${webhook.queue ? "this queue, forget its API token" : webhook.url} and delete its deliveries. You can’t undo this.`,
       confirmLabel: "Remove webhook"
     })
     if (isSure && (await remove())) {
@@ -121,7 +125,7 @@ function Overview({ webhook, onRemoved }: OverviewProps) {
     <Card>
       <CardHeader>
         <CardTitle>
-          <h2 className="webhook-address">{webhook.url}</h2>
+          <h2 className="webhook-address">{nameOf(webhook)}</h2>
         </CardTitle>
       </CardHeader>
       <CardContent className="stack">
@@ -205,11 +209,19 @@ function SendTest({ webhookId }: { webhookId: string }) {
   )
 }
 
+type Queue = NonNullable<Webhook["queue"]>
+
+const isSameQueue = (one: Queue, other: Queue | null): boolean =>
+  one.accountId === other?.accountId && one.queueId === other.queueId
+
 function ChangeWebhook({ webhook }: { webhook: Webhook }) {
   const { update, writeError } = useWebhookDestination(webhook.id)
 
-  async function save(input: WebhookInput) {
-    const isSaved = (await update(input satisfies DestinationChanges<App>)) !== null
+  async function save({ queue, ...input }: WebhookInput) {
+    // Without a token, a queue that's still the same keeps the one it has.
+    const isSame = queue?.apiToken === "" && isSameQueue(queue, webhook.queue)
+    const changes: DestinationChanges<App> = queue && !isSame ? { ...input, queue } : input
+    const isSaved = (await update(changes)) !== null
     if (isSaved) {
       done("Changes saved")
     }
@@ -220,7 +232,7 @@ function ChangeWebhook({ webhook }: { webhook: Webhook }) {
     <Card>
       <CardHeader>
         <CardTitle>
-          <h2>Address and events</h2>
+          <h2>{webhook.queue ? "Queue and events" : "Address and events"}</h2>
         </CardTitle>
       </CardHeader>
       <CardContent>

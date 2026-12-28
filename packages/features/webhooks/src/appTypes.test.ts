@@ -5,11 +5,13 @@ import { createBetterApps, defineEvent } from "better-apps"
 import { createBetterAppsClient, type JsonValue } from "better-apps/client"
 import { describe, expect, expectTypeOf, it } from "vite-plus/test"
 import { z } from "zod"
+import { testQueue } from "../test/queues.js"
 import { webhooksHttp } from "./http.js"
 import {
   webhooks,
   type ConnectableSourceName,
   type EventTypeExample,
+  type NewWebhookSecret,
   type WebhookDestination,
   type WebhookEventOf,
   type WebhookEventType,
@@ -46,6 +48,22 @@ const typed = createBetterApps({
         return destination.metadata?.formID === undefined
       },
       transform: async ({ event }) => ({ kind: event.type, sentAt: new Date() })
+    })
+  ]
+})
+
+const queued = createBetterApps({
+  ...base,
+  database: testDatabase(),
+  features: [
+    webhooks({
+      encryptionKey,
+      queues: [testQueue()],
+      canReceive: ({ destination }) => {
+        expectTypeOf(destination.queue).toEqualTypeOf<{ type: "testQueue"; name: string } | null>()
+        // @ts-expect-error A token is never shown.
+        return destination.queue?.token === undefined
+      }
     })
   ]
 })
@@ -161,6 +179,71 @@ describe("the types of an app", () => {
     ]
     expect(wrong).toHaveLength(7)
     expectTypeOf<Awaited<ReturnType<typeof plain.api.webhooks.get>>["destination"]["metadata"]>().toEqualTypeOf<null>()
+  })
+
+  it("know the kinds of queue that the app offers", () => {
+    type Api = typeof queued.api.webhooks
+    type Created = Awaited<ReturnType<Api["create"]>>
+    type Queue = { type: "testQueue"; name: string }
+    expectTypeOf<Created["destination"]["url"]>().toEqualTypeOf<string | null>()
+    expectTypeOf<Created["destination"]["queue"]>().toEqualTypeOf<Queue | null>()
+    expectTypeOf<Created["secret"]>().toEqualTypeOf<NewWebhookSecret | null>()
+    // One of the two is always there.
+    const whereTo = ({ destination }: Created): string => destination.url ?? destination.queue.name
+    expectTypeOf(whereTo).returns.toEqualTypeOf<string>()
+
+    const queue = { type: "testQueue", name: "orders", token: "" } as const
+    const right = [
+      async () => queued.api.webhooks.create({ queue, events: [] }),
+      async () => queued.api.webhooks.create({ url: "", events: [] }),
+      async () => queued.api.webhooks.update({ destinationId: "", queue }),
+      // What was shown can be sent back.
+      async ({ destination }: Created) =>
+        queued.api.webhooks.update({ destinationId: "", queue: destination.queue ?? undefined })
+    ]
+    const wrong = [
+      // @ts-expect-error It's one or the other.
+      async () => queued.api.webhooks.create({ url: "", queue, events: [] }),
+      // @ts-expect-error It needs one of them.
+      async () => queued.api.webhooks.create({ events: [] }),
+      // @ts-expect-error The app doesn't offer this kind.
+      async () => queued.api.webhooks.create({ queue: { type: "other", name: "", token: "" }, events: [] }),
+      // @ts-expect-error It needs its token.
+      async () => queued.api.webhooks.create({ queue: { type: "testQueue", name: "" }, events: [] }),
+      // @ts-expect-error A token is never shown.
+      ({ destination }: Created) => destination.queue?.token
+    ]
+    expect([right.length, wrong.length]).toEqual([4, 5])
+    // An app without queues always has an address and a secret.
+    type Plain = Awaited<ReturnType<typeof plain.api.webhooks.create>>
+    expectTypeOf<Plain["destination"]["url"]>().toEqualTypeOf<string>()
+    expectTypeOf<Plain["destination"]["queue"]>().toEqualTypeOf<null>()
+    expectTypeOf<Plain["secret"]>().toEqualTypeOf<NewWebhookSecret>()
+
+    const hooks = createWebhookHooks<typeof queued>()
+    const usePage = () => {
+      const { create, update, destinations } = hooks.useWebhookDestinations()
+      expectTypeOf(destinations[0]!.queue).toEqualTypeOf<Queue | null>()
+      return [
+        async () => (await create({ queue, events: ["*"] }))?.secret?.value,
+        async () => update({ id: "" }, { queue }),
+        // @ts-expect-error It's one or the other.
+        async () => create({ url: "", queue, events: ["*"] }),
+        // @ts-expect-error It needs its token.
+        async () => create({ queue: { type: "testQueue", name: "" }, events: ["*"] })
+      ]
+    }
+    const plainHooks = createWebhookHooks<typeof plain>()
+    const usePlain = () => {
+      const { create, destinations } = plainHooks.useWebhookDestinations()
+      expectTypeOf(destinations[0]!.url).toEqualTypeOf<string>()
+      return [
+        async () => (await create({ url: "", events: ["*"] }))?.secret.value,
+        // @ts-expect-error There are no queues.
+        async () => create({ queue, events: ["*"] })
+      ]
+    }
+    expect([usePage, usePlain]).toHaveLength(2)
   })
 
   it("are in the hooks too", () => {

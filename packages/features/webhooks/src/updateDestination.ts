@@ -3,32 +3,61 @@ import type { Config } from "./config.js"
 import type { Context } from "./context.js"
 import { checkUrl } from "./createDestination.js"
 import { readDestination, toDestination, toSubscriptionWrite } from "./destinations.js"
+import { refuseInput } from "./errors.js"
 import { checkEvents } from "./eventTypes.js"
 import type { Parsed } from "./inputs.js"
 import { isSameJson } from "./json.js"
 import { checkMetadata } from "./metadata.js"
+import { paceOf, readQueue } from "./queue.js"
 import type { WebhookDestination } from "./records.js"
-import { deliveryModel, destinationModel, subscriptionModel, type DestinationRow } from "./schema.js"
+import { deliveryModel, destinationModel, subscriptionModel, type DestinationRow, type PlaceRow } from "./schema.js"
+import { after } from "./times.js"
 import { is, isAfter } from "./where.js"
 
-type Changes = Partial<Pick<DestinationRow, "url" | "description" | "metadata" | "status">> & { events?: string[] }
+type Changes = Partial<Pick<DestinationRow, "description" | "metadata" | "status">> & {
+  /** Another address, or the queue with what was filled in now. */
+  place?: { url: string } | Extract<PlaceRow, { url: null }>
+  events?: string[]
+}
+
+/** Where a destination's events go from now on, or `undefined` when that stays the same. */
+async function findPlace(
+  config: Config,
+  { db }: Context,
+  before: WebhookDestination,
+  { url, queue }: Parsed<"update">
+): Promise<Changes["place"]> {
+  if (url !== undefined) {
+    if (before.queue) {
+      return refuseInput("This destination is a queue, so it has no address. Add a new one for an address.", ["url"])
+    }
+    await checkUrl(config, db, url)
+  }
+  if (!queue) {
+    return url === undefined || url === before.url ? undefined : { url }
+  }
+  if (!before.queue) {
+    return refuseInput("This destination is an address, so it has no queue. Add a new one for a queue.", ["queue"])
+  }
+  // What was shown can be sent back, without a token. A token that's filled in counts as new, also when it's the same.
+  return isSameJson(queue, before.queue) ? undefined : readQueue(config, before.id, queue)
+}
 
 /** What's different from what a destination already has. */
 async function findChanges(
   config: Config,
   context: Context,
   before: WebhookDestination,
-  { url, events, description, metadata, status }: Parsed<"update">
+  input: Parsed<"update">
 ): Promise<Changes> {
-  if (url !== undefined) {
-    await checkUrl(config, context.db, url)
-  }
+  const { events, description, metadata, status } = input
+  const place = await findPlace(config, context, before, input)
   if (events) {
     checkEvents(config, context, events, before.events)
   }
   const kept = metadata === undefined ? before.metadata : await checkMetadata(config.metadata, metadata)
   return {
-    ...(url !== undefined && url !== before.url && { url }),
+    ...(place && { place }),
     ...(events && !isSameJson(events, before.events) && { events }),
     ...(description !== undefined && description !== before.description && { description }),
     ...(!isSameJson(kept, before.metadata) && { metadata: kept }),
@@ -36,12 +65,17 @@ async function findChanges(
   }
 }
 
-/** What a new status or address means for what waits. */
-function toSchedule(row: DestinationRow, { url, status }: Changes): { startsAfresh: boolean; fields: object } {
+/** What a new status, address or queue means for what waits. */
+function toSchedule(
+  config: Config,
+  row: DestinationRow,
+  { place, status }: Changes
+): { startsAfresh: boolean; fields: object } {
   const now = new Date()
   const isOn = (status ?? row.status) === "enabled"
-  if (isOn && (status !== undefined || url !== undefined)) {
-    return { startsAfresh: true, fields: { failingSince: null, warnedAt: null, nextSendTime: now } }
+  if (isOn && (status !== undefined || place)) {
+    const nextSendTime = after(now, paceOf(config, row))
+    return { startsAfresh: true, fields: { failingSince: null, warnedAt: null, nextSendTime } }
   }
   switch (status) {
     case "disabled":
@@ -63,20 +97,22 @@ export async function updateDestination(
   const row = await requireDestination(config, context, input.destinationId)
   const before = await readDestination(db, row)
   const changes = await findChanges(config, context, before, input)
-  const changed = Object.keys(changes)
+  const placeName = row.queue ? "queue" : "url"
+  const changed = Object.keys(changes).map((name) => (name === "place" ? placeName : name))
   if (changed.length === 0) {
     return { destination: before }
   }
-  const { events = before.events, ...fields } = changes
-  const schedule = toSchedule(row, changes)
+  const { events = before.events, place, ...fields } = changes
+  const schedule = toSchedule(config, row, changes)
   const update = {
     ...fields,
+    ...place,
     // A person did this, so it's no longer something that webhooks did.
     ...(changes.status !== undefined && { statusReason: null }),
     ...schedule.fields,
     updatedAt: now
   }
-  const destination = toDestination({ ...row, ...update }, events)
+  const destination = toDestination({ ...row, ...update } as DestinationRow, events)
   emit("destination.updated", { destination, changed })
   const isUpdated = await db.batchWith({
     queries: [],
@@ -94,7 +130,12 @@ export async function updateDestination(
             {
               type: "updateMany",
               model: deliveryModel,
-              where: [is("destinationId", row.id), is("status", "pending"), isAfter("attemptCount", 0)],
+              where: [
+                is("destinationId", row.id),
+                is("status", "pending"),
+                // One that waits because its queue got too many calls has no tries behind it.
+                { anyOf: [[isAfter("attemptCount", 0)], [isAfter("nextAttemptTime", new Date())]] }
+              ],
               update: { attemptCount: 0, nextAttemptTime: new Date() }
             } as const
           ]

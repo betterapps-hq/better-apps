@@ -1,5 +1,6 @@
 // What the calls and webhooks' own events give back.
 import type { Refusal } from "./errors.js"
+import type { WebhookQueue } from "./queueAdapter.js"
 import type { WebhookEvent } from "./verify.js"
 
 /** Whether a destination gets its events: `paused` keeps them waiting, and `disabled` leaves them out. */
@@ -11,17 +12,35 @@ export type StatusReason = "failing" | "gone"
 /** How far a delivery is: it waits for a try, it was accepted, or there are no tries left. */
 export type DeliveryStatus = "pending" | "delivered" | "failed"
 
-/** Why a receiver didn't answer. */
-export type AttemptError = "TIMEOUT" | "UNREACHABLE" | "BLOCKED_ADDRESS"
+/** Why a receiver didn't answer. `TOO_LARGE` says that the event doesn't fit in its queue, so it was never sent. */
+export type AttemptError = "TIMEOUT" | "UNREACHABLE" | "BLOCKED_ADDRESS" | "TOO_LARGE"
 
-/** Where events go, and which ones. */
-export type WebhookDestination<Metadata = Record<string, unknown> | null> = {
+/** Where events go: to an address, or to a queue in an app that offers some. */
+export type WebhookTarget<Queue> =
+  | {
+      /** Null for a queue. */
+      url: string
+      /** Null for an address. */
+      queue: null
+    }
+  | ([Queue] extends [never]
+      ? never
+      : {
+          url: null
+          /** What was filled in, without the token. */
+          queue: Queue
+        })
+
+/** Where events go, and which ones. In an app without `queues`, that's always an address. */
+export type WebhookDestination<
+  Metadata = Record<string, unknown> | null,
+  Queue = WebhookQueue
+> = WebhookTarget<Queue> & {
   id: string
   /** The organization whose events it gets, or null outside any and for one that hears from all of them. */
   orgId: string | null
   /** Whether it hears from every organization. Only the app's own server code makes one. */
   allOrgs: boolean
-  url: string
   description: string | null
   /** The app's own data, with the type of its schema. Null without one. */
   metadata: Metadata
