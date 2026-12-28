@@ -78,7 +78,7 @@ async function openOwn(): Promise<string> {
     {
       formId,
       versionId: versionId!,
-      responseId: crypto.randomUUID(),
+      secret: crypto.randomUUID(),
       values: {
         q_thing: ["A toaster"],
         q_kind: ["o_kitchen"],

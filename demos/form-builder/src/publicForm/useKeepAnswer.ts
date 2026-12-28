@@ -9,7 +9,7 @@ import type { AnswerForm } from "./useAnswerForm"
 
 interface KeepAnswerOptions {
   formId: string
-  responseId: string
+  secret: string
   questions: readonly Question[]
   form: AnswerForm
   files: KnownFiles
@@ -18,7 +18,7 @@ interface KeepAnswerOptions {
 }
 
 /** Keeps an answer in the browser while someone fills it in. Gives back whether it's kept now. */
-export function useKeepAnswer({ formId, responseId, questions, form, files, wasKept }: KeepAnswerOptions): boolean {
+export function useKeepAnswer({ formId, secret, questions, form, files, wasKept }: KeepAnswerOptions): boolean {
   const values = useStore(form.store, (state) => state.values)
   const [isKept, setKept] = useState(wasKept)
 
@@ -32,7 +32,7 @@ export function useKeepAnswer({ formId, responseId, questions, form, files, wasK
       }
       const used = new Set(Object.values(given).flat())
       const usedFiles = Object.fromEntries(Object.entries(files).filter(([id]) => used.has(id)))
-      setKept(keepAnswer(formId, { responseId, values: given, files: usedFiles }))
+      setKept(keepAnswer(formId, { secret, values: given, files: usedFiles }))
     },
     { delay: 300, flushOnUnmount: false }
   )

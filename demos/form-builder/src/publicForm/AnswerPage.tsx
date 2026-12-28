@@ -41,7 +41,7 @@ export function AnswerPage({ form, via }: AnswerPageProps) {
     <ClosedPage form={form} />
   ) : (
     <AnswerSheet
-      key={kept?.responseId}
+      key={kept?.secret}
       form={form}
       via={via}
       kept={kept ?? null}

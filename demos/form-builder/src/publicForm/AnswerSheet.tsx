@@ -27,7 +27,7 @@ interface AnswerSheetProps {
 export function AnswerSheet({ form: shown, via, kept, onSent, onClosed }: AnswerSheetProps) {
   const { id: formId, versionId, content, coverUrl, brand } = shown
   const questions = readyQuestions(content)
-  const [responseId] = useState(() => kept?.responseId ?? crypto.randomUUID())
+  const [secret] = useState(() => kept?.secret ?? crypto.randomUUID())
   const [files, setFiles] = useState<KnownFiles>(kept?.files ?? {})
   const [trap, setTrap] = useState("")
   const addFile = (file: ShownFile) => setFiles((before) => ({ ...before, [file.id]: file }))
@@ -36,7 +36,7 @@ export function AnswerSheet({ form: shown, via, kept, onSent, onClosed }: Answer
     questions,
     answers: kept?.values,
     send: async (values) => {
-      const result = await sendResponse({ data: { formId, versionId, responseId, values, via, trap } })
+      const result = await sendResponse({ data: { formId, versionId, secret, values, via, trap } })
       if (result.state === "sent") {
         forgetAnswer(formId)
         onSent({ number: result.number, changeUrl: result.changeUrl, values, files })
@@ -50,7 +50,7 @@ export function AnswerSheet({ form: shown, via, kept, onSent, onClosed }: Answer
     }
   })
   const { form, hold, isWaiting, problems } = sheet
-  const isKept = useKeepAnswer({ formId, responseId, questions, form, files, wasKept: Boolean(kept) })
+  const isKept = useKeepAnswer({ formId, secret, questions, form, files, wasKept: Boolean(kept) })
 
   return (
     <FormPage

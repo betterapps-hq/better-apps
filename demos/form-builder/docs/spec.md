@@ -87,7 +87,8 @@ plain list with the phone's version beside it, or the computer's.
 - Files upload in the meantime. Pressing "Send" before they're in is fine: the answer goes as soon as they are.
 - Without a connection, the answer waits on the page and is sent once there is one. The same goes for a site that's too
   busy.
-- **An answer counts once.** The browser names it before it's sent, so sending it again gives the same one back.
+- **An answer counts once.** The browser makes a secret for it before it's sent, so sending it again gives the same one
+  back. Someone who only knows an answer's address can't get its private link that way.
 - An answer is checked against the questions its sender saw, also when the form changed since.
 - A question is checked when someone leaves it, and stops being wrong as soon as it's fixed.
 - Up to 60 answers in 10 minutes come in from one network. Only a hash of its address is kept, for about an hour. After

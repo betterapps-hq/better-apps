@@ -6,20 +6,38 @@ import { sampleForm } from "../../test/samples"
 import { getRequest } from "../../test/standIns/startServer"
 import { startWithSamples } from "../../test/startWithSamples"
 import type { AnswerValues } from "../answers/answerValues"
-import { newQuestion } from "../questions/question"
+import { newQuestion, type Question } from "../questions/question"
 import { app } from "./app.server"
 import { addDraft } from "./files.server"
 import { responseType } from "./recordTypes"
-import { changeAnswer, sendAnswer } from "./responses.server"
+import { changeAnswer, responseIdFor, sendAnswer, type SendResult } from "./responses.server"
 
 startWithSamples()
 
 const filled = { q_thing: ["A toaster"], q_name: ["Sam Okafor"], q_email: ["sam@example.com"] }
 
 /** Sends an answer to “What’s broken?”, as whoever has the browser. */
-async function send(values: AnswerValues, responseId: string = crypto.randomUUID()) {
+async function send(values: AnswerValues, secret: string = crypto.randomUUID()) {
   const { id: formId, versionId } = await sampleForm("whats-broken")
-  return sendAnswer({ formId, versionId: versionId!, responseId, values, via: null }, getRequest())
+  return sendAnswer({ formId, versionId: versionId!, secret, values, via: null }, getRequest())
+}
+
+/** The secret of an answer that “What’s broken?” gets, and the id that comes from it. */
+async function newAnswer() {
+  const secret = crypto.randomUUID()
+  return { secret, responseId: await responseIdFor((await sampleForm("whats-broken")).id, secret) }
+}
+
+/** Has “What’s broken?” ask these too. */
+async function ask(...more: Question[]) {
+  const { versionId, draft } = await sampleForm("whats-broken")
+  const content = { ...draft, questions: [...draft.questions, ...more] }
+  await db.update(formVersion).set({ content }).where(eq(formVersion.id, versionId!))
+}
+
+/** Follows the private link that came with an answer, which gives this browser access. */
+async function openLink(result: SendResult) {
+  await answer(new URL(result.state === "sent" ? result.changeUrl! : "/").pathname)
 }
 
 const photoQuestion = async () =>
@@ -41,12 +59,20 @@ async function visit() {
 
 it("saves an answer once, however often it’s sent", async () => {
   const { id: formId } = await sampleForm("whats-broken")
-  const responseId = crypto.randomUUID()
-  const first = await send(filled, responseId)
+  const { secret, responseId } = await newAnswer()
+  const first = await send(filled, secret)
   expect(first).toMatchObject({ state: "sent", number: 39 })
-  expect(await send(filled, responseId)).toEqual(first)
+  expect(await send(filled, secret)).toEqual(first)
   expect(await db.$count(formResponse, eq(formResponse.formId, formId))).toBe(39)
   expect(await db.$count(formAnswer, eq(formAnswer.responseId, responseId))).toBe(3)
+})
+
+it("gives nobody a private link for knowing where an answer is", async () => {
+  const { secret, responseId } = await newAnswer()
+  const first = await send(filled, secret)
+  const other = await send(filled, responseId)
+  expect(other).toMatchObject({ state: "sent", number: 40 })
+  expect(other).not.toMatchObject({ changeUrl: (first as { changeUrl: string }).changeUrl })
 })
 
 it("checks what the page should have", async () => {
@@ -90,35 +116,33 @@ function stopBeforeFiles() {
 
 it("refuses more files than an answer can have, before it saves anything", async () => {
   const { id: questionId } = await photoQuestion()
-  const { versionId, draft } = await sampleForm("whats-broken")
   const more = newQuestion({ kind: "file", title: "The parts" })
-  const content = { ...draft, questions: [...draft.questions, more] }
-  await db.update(formVersion).set({ content }).where(eq(formVersion.id, versionId!))
+  await ask(more)
   const someone = await visit()
   const [first, second] = [[], []] as [string[], string[]]
   for (let index = 0; index < 6; index += 1) {
     first.push(await upload(someone))
     second.push(await upload(someone))
   }
-  const responseId = crypto.randomUUID()
-  expect(await send({ ...filled, [questionId]: first, [more.id]: second }, responseId)).toEqual({
+  const { secret, responseId } = await newAnswer()
+  expect(await send({ ...filled, [questionId]: first, [more.id]: second }, secret)).toEqual({
     state: "wrong",
     problems: { [more.id]: "An answer can have up to 10 files in all. Remove 2 here." }
   })
   expect(await db.$count(formResponse, eq(formResponse.id, responseId))).toBe(0)
   const fewer = { ...filled, [questionId]: first, [more.id]: second.slice(2) }
-  expect(await send(fewer, responseId)).toMatchObject({ state: "sent" })
+  expect(await send(fewer, secret)).toMatchObject({ state: "sent" })
   expect(await filesOn(responseId)).toBe(10)
 })
 
 it("puts the files on an answer that was saved without them, once it’s sent again", async () => {
   const { id: questionId } = await photoQuestion()
   const values = { ...filled, [questionId]: [await upload(await visit())] }
-  const responseId = crypto.randomUUID()
+  const { secret, responseId } = await newAnswer()
   stopBeforeFiles()
-  await expect(send(values, responseId)).rejects.toThrow("The server stopped.")
+  await expect(send(values, secret)).rejects.toThrow("The server stopped.")
   expect(await filesOn(responseId)).toBe(0)
-  expect(await send(values, responseId)).toMatchObject({ state: "sent" })
+  expect(await send(values, secret)).toMatchObject({ state: "sent" })
   expect(await filesOn(responseId)).toBe(1)
 })
 
@@ -126,9 +150,9 @@ it("puts the files on a changed answer that was saved without them, once it’s 
   const { id: questionId } = await photoQuestion()
   const someone = await visit()
   const [before, after] = [await upload(someone), await upload(someone)]
-  const responseId = crypto.randomUUID()
-  const result = await send({ ...filled, [questionId]: [before] }, responseId)
-  await answer(new URL((result as { changeUrl: string }).changeUrl).pathname)
+  const { secret, responseId } = await newAnswer()
+  const result = await send({ ...filled, [questionId]: [before] }, secret)
+  await openLink(result)
   const change = () => changeAnswer(responseId, { ...filled, [questionId]: [after] }, getRequest())
   stopBeforeFiles()
   await expect(change()).rejects.toThrow("The server stopped.")
@@ -136,6 +160,16 @@ it("puts the files on a changed answer that was saved without them, once it’s 
   expect(await change()).toEqual({ state: "changed" })
   const [kept] = await db.select().from(attachment).where(eq(attachment.subjectId, responseId))
   expect(kept?.fileId).toBe(after)
+})
+
+it("saves a change to more questions than D1 takes values in a statement", async () => {
+  const stars = Array.from({ length: 100 }, (_, index) => newQuestion({ kind: "rating", title: `Part ${index}` }))
+  await ask(...stars)
+  const { secret, responseId } = await newAnswer()
+  await openLink(await send(filled, secret))
+  const values = { ...filled, ...Object.fromEntries(stars.map(({ id }) => [id, ["5"]])) }
+  expect(await changeAnswer(responseId, values, getRequest())).toEqual({ state: "changed" })
+  expect(await db.$count(formAnswer, eq(formAnswer.responseId, responseId))).toBe(103)
 })
 
 it("gives no private link when answers can’t be changed", async () => {

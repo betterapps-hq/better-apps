@@ -1,10 +1,11 @@
 import { brand, form, member, organization } from "@schema"
-import { asc, count, db, eq, inArray } from "void/db"
+import { asc, count, db, eq } from "void/db"
 import { env } from "void/env"
 import { app, linkHosts } from "./app.server"
 import { auth } from "./auth.server"
 import { readBrand, type Brand } from "./brand.server"
 import { deleteForm, Refused } from "./forms.server"
+import { isAmong } from "./isAmong"
 import { linkAddress } from "./linkAddress"
 import type { Member } from "./member.server"
 import { brandType } from "./recordTypes"
@@ -35,7 +36,7 @@ export async function listOrganizations(userId: string): Promise<OrganizationCho
     db
       .select({ id: member.organizationId, people: count() })
       .from(member)
-      .where(inArray(member.organizationId, ids))
+      .where(isAmong(member.organizationId, ids))
       .groupBy(member.organizationId)
   ])
   return brands.map(({ orgId, name, color, logoUrl }) => ({

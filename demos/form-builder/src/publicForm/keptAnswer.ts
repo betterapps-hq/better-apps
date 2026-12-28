@@ -1,8 +1,8 @@
 import { z } from "zod"
 
 const keptAnswer = z.object({
-  /** The same id again, so an answer that did arrive isn't sent twice. */
-  responseId: z.uuid(),
+  /** The same one again, so an answer that did arrive isn't saved twice. */
+  secret: z.uuid(),
   values: z.record(z.string(), z.array(z.string())),
   files: z.record(
     z.string(),

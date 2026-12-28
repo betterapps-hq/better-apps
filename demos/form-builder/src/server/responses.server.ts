@@ -15,6 +15,7 @@ import type { Question } from "../questions/question"
 import { app, identity } from "./app.server"
 import { filesOf, type ShownFile } from "./files.server"
 import { ownForm, Refused } from "./forms.server"
+import { isAmong } from "./isAmong"
 import { linkNames } from "./links.server"
 import type { Member } from "./member.server"
 import { responseType } from "./recordTypes"
@@ -101,7 +102,7 @@ async function attachMissing(responseId: string, questions: readonly Question[],
     db
       .select({ fileId: formAnswer.value })
       .from(formAnswer)
-      .where(and(eq(formAnswer.responseId, responseId), inArray(formAnswer.questionId, fileQuestions))),
+      .where(and(eq(formAnswer.responseId, responseId), isAmong(formAnswer.questionId, fileQuestions))),
     filesOf(responseType, [responseId]),
     identity.getActor(request)
   ])
@@ -151,11 +152,20 @@ function toRows(
 export interface SentAnswer {
   formId: string
   versionId: string
-  /** Made by the page, so sending twice saves it once. */
-  responseId: string
+  /** Made by the page and known to nobody else, so sending twice saves it once. */
+  secret: string
   values: AnswerValues
   /** The code of the short link they came by. */
   via: string | null
+}
+
+/**
+ * The id of the answer that a page sends with its secret. An answer's address has its id, and sending an answer again
+ * gives its private link, so an id alone must not be enough for that.
+ */
+export async function responseIdFor(formId: string, secret: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${formId}/${secret}`))
+  return Array.from(new Uint8Array(digest, 0, 16), (byte) => byte.toString(16).padStart(2, "0")).join("")
 }
 
 export type SendResult =
@@ -174,7 +184,8 @@ async function changeLink(responseId: string): Promise<string | null> {
 }
 
 export async function sendAnswer(answer: SentAnswer, request: Request): Promise<SendResult> {
-  const { formId, versionId, responseId: id, values, via } = answer
+  const { formId, versionId, secret, values, via } = answer
+  const id = await responseIdFor(formId, secret)
   const [found] = await db
     .select({ form, content: formVersion.content })
     .from(form)
@@ -562,7 +573,7 @@ export async function changeAnswer(responseId: string, values: AnswerValues, req
           .update(formResponse)
           .set({ changedAt })
           .where(and(eq(formResponse.id, responseId), exists(isOpen))),
-        db.delete(formAnswer).where(and(eq(formAnswer.responseId, responseId), inArray(formAnswer.questionId, ids))),
+        db.delete(formAnswer).where(and(eq(formAnswer.responseId, responseId), isAmong(formAnswer.questionId, ids))),
         ...toRows({ id: responseId, formId }, changed, values, files).map((row) => db.insert(formAnswer).values(row)),
         ...ids.map((questionId) =>
           db.insert(formAnswerChange).values({

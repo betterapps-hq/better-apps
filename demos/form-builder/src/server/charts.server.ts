@@ -1,8 +1,9 @@
 import { formAnswer, formResponse } from "@schema"
-import { and, count, db, desc, eq, gte, inArray } from "void/db"
+import { and, count, db, desc, eq, gte } from "void/db"
 import type { Question } from "../questions/question"
 import { filesOf, type ShownFile } from "./files.server"
 import { ownForm } from "./forms.server"
+import { isAmong } from "./isAmong"
 import { linkNames } from "./links.server"
 import type { Member } from "./member.server"
 import { responseType } from "./recordTypes"
@@ -42,7 +43,7 @@ export async function readCharts(member: Member, formId: string, since: Date): P
   await ownForm(member, formId)
   const asked = await readEveryQuestion(formId)
   const questions = asked.filter(({ kind }) => countedKinds.has(kind))
-  const isPhotoAnswer = and(eq(formAnswer.formId, formId), inArray(formAnswer.questionId, idsOf(asked.filter(isPhoto))))
+  const isPhotoAnswer = and(eq(formAnswer.formId, formId), isAmong(formAnswer.questionId, idsOf(asked.filter(isPhoto))))
   const [arrivals, counted, sources, names, newest, allPhotos] = await Promise.all([
     db
       .select({ createdAt: formResponse.createdAt })
@@ -51,7 +52,7 @@ export async function readCharts(member: Member, formId: string, since: Date): P
     db
       .select({ questionId: formAnswer.questionId, value: formAnswer.value, answers: count() })
       .from(formAnswer)
-      .where(and(eq(formAnswer.formId, formId), inArray(formAnswer.questionId, idsOf(questions))))
+      .where(and(eq(formAnswer.formId, formId), isAmong(formAnswer.questionId, idsOf(questions))))
       .groupBy(formAnswer.questionId, formAnswer.value),
     db
       .select({ via: formResponse.via, answers: count() })

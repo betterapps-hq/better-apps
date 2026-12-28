@@ -7,7 +7,7 @@ import { changeAnswer, readOwnAnswer, sendAnswer } from "../server/responses.ser
 
 const site = z.string().max(300)
 const slug = z.string().max(100)
-const responseId = z.uuid()
+const responseId = z.string().max(100)
 const values = z.record(z.string().max(40), z.array(z.string().max(6000)).max(60))
 
 export const getSite = createServerFn({ method: "GET" })
@@ -27,7 +27,7 @@ export const sendResponse = createServerFn({ method: "POST" })
     z.object({
       formId: z.string().max(100),
       versionId: z.string().max(100),
-      responseId,
+      secret: z.uuid(),
       values,
       via: z.string().max(100).nullable(),
       /** A field that people don't see. Only a program that fills in everything fills it in. */
@@ -43,7 +43,7 @@ export const sendResponse = createServerFn({ method: "POST" })
 
 /** Someone's own answer, for whoever opened its private link. */
 export const getOwnAnswer = createServerFn({ method: "GET" })
-  .validator(z.object({ responseId: z.string().max(100) }))
+  .validator(z.object({ responseId }))
   .handler(({ data }) => readOwnAnswer(data.responseId, getRequest()))
 
 export const changeResponse = createServerFn({ method: "POST" })
