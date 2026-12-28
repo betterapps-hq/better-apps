@@ -130,6 +130,34 @@ describe("the scheduled job", () => {
     expect(await next.deliveryRows()).toMatchObject([{ status: "delivered", attemptCount: 2 }])
   })
 
+  it.each(["findMany", "updateMany"])(
+    "stops giving up on what waits when somebody turns the destination on just before its %s",
+    async (step) => {
+      let isGivingUp = false
+      const t = setup(
+        {},
+        {
+          onQuery: async (method, [query]) => {
+            if (isGivingUp && method === step && (query as { model: string }).model === "webhookDelivery") {
+              isGivingUp = false
+              await t.api.update({ destinationId: destination.id, status: "enabled" }, t.as("alex"))
+              await t.app.emit("invoice.paid", { invoice: { id: "new", orgId: "acme", paidAt: new Date() } })
+            }
+          }
+        }
+      )
+      const { destination } = await add(t)
+      await t.app.emit("invoice.paid", { invoice: { id: "old", orgId: "acme", paidAt: new Date() } })
+      await t.api.update({ destinationId: destination.id, status: "disabled" }, t.as("alex"))
+      isGivingUp = true
+      await t.run()
+      expect(isGivingUp).toBe(false)
+      await t.run()
+      expect(t.receivers.requests).toHaveLength(2)
+      expect(await t.deliveryRows()).toMatchObject([{ status: "delivered" }, { status: "delivered" }])
+    }
+  )
+
   it("gives up on an event that makes the server stop each time", async () => {
     const options = { retryDelays: [60, 60] }
     const t = setup(options)

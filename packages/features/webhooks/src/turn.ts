@@ -1,4 +1,5 @@
 // One destination's turn in a run of the scheduled job: what waits for it is sent, given up on or deleted.
+import type { Where } from "better-apps"
 import { takeAndTry, type Outcome } from "./attempt.js"
 import type { Config } from "./config.js"
 import type { Tools } from "./context.js"
@@ -83,10 +84,12 @@ async function allOf<Value>(work: readonly Promise<Value>[]): Promise<Value[]> {
 
 /** Gives up on what waits for a destination that was turned off. Nobody is told, since they know that it's off. */
 async function giveUp({ tools: { db }, canStart }: Run, { id }: DestinationRow): Promise<Next> {
+  // Somebody can turn it on again meanwhile, and what happens from then on has to be sent.
+  const isStillOff: Where = { field: "destinationId", matches: [is("id", id), is("status", "disabled")] }
   while (canStart()) {
     const waiting = await db.findMany<{ id: string }>({
       model: deliveryModel,
-      where: [is("destinationId", id), hasTime("nextAttemptTime")],
+      where: [is("destinationId", id), hasTime("nextAttemptTime"), isStillOff],
       limit: endedAtOnce,
       select: ["id"]
     })
@@ -94,7 +97,7 @@ async function giveUp({ tools: { db }, canStart }: Run, { id }: DestinationRow):
       const ids = waiting.map((delivery) => delivery.id)
       await db.updateMany({
         model: deliveryModel,
-        where: [isIn("id", ids), is("status", "pending")],
+        where: [isIn("id", ids), is("status", "pending"), isStillOff],
         update: { status: "failed", nextAttemptTime: null }
       })
     }
