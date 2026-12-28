@@ -1,8 +1,17 @@
 # Change Log - better-apps
 
-<!-- This log was last generated on Mon, 28 Dec 2026 04:32:08 GMT and should not be manually modified. -->
+<!-- This log was last generated on Mon, 28 Dec 2026 10:32:58 GMT and should not be manually modified. -->
 
 <!-- Start content -->
+
+## 0.19.0
+
+Mon, 28 Dec 2026 10:32:58 GMT
+
+### Minor changes
+
+- A feature's own first write can decide in `batchWith`: with no `queries` it saves nothing when that changes no row,
+  and what the feature emitted goes with it (ajcraswell@gmail.com)
 
 ## 0.18.0
 
