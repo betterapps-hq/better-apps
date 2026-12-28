@@ -7,11 +7,11 @@ queue instead.
 
 It also takes in what other systems send: it checks who sent it, saves it, and runs the app's code until that works.
 
-**Status (2026-12-27):** approved, and nothing of it is built yet, in core either. Five reviewers and a judge went
-through the sending half, and somebody new read it after that. Three others went through receiving, for security, for
-the tables and for how it is to use. The one for security then tried to break the fixes, and broke some. What they found
-is fixed here. The app's own data on a destination, its own events, and the addresses and types of what comes in were
-added after that. They have tests, and no review of their own.
+**Status (2026-12-27):** approved. [What it needs in core](#what-core-needs) is built, and nothing else of it yet. Five
+reviewers and a judge went through the sending half, and somebody new read it after that. Three others went through
+receiving, for security, for the tables and for how it is to use. The one for security then tried to break the fixes,
+and broke some. What they found is fixed here. The app's own data on a destination, its own events, and the addresses
+and types of what comes in were added after that. They have tests, and no review of their own.
 
 | Page                      | Has                                                                   |
 | ------------------------- | --------------------------------------------------------------------- |
@@ -204,8 +204,6 @@ own timers and clean-up stay inside, and nobody can choose them.
 | Short links | `link.created`, `link.updated`, `link.removed`, `link.milestone`, `link.expired`, `link.notFound`, and `link.clicked` when the app [offers it](options.md#isoffered)                       |
 | The app     | [Its own](#an-apps-own-events)                                                                                                                                                             |
 
-- **Four of these don't exist yet**: `run.unblocked`, `run.moved`, `step.overridden` and
-  `domain.certificate.renewalFailed`. [Events](events.md) has them, and what else the features' events need.
 - **A destination names its events, or takes all of them with `["*"]`.** All means also those of a feature that's added
   later, and never one that `isOffered` leaves out.
 - **`link.clicked` can't be chosen by default.** Otherwise anybody could open a link a million times and make the app
@@ -658,7 +656,8 @@ An app that comes near D1's limit keeps a shorter log with `retentionDays`.
 
 ## What core needs
 
-Seven changes, each for any feature and not only for this one:
+Seven changes, each for any feature and not only for this one. They're built, and core's own
+[documentation](../../../core/better-apps/README.md#hearing-every-event) says how to use them:
 
 1. **An event says which organization it's about**, whether it's restricted, and which fields stay inside. That goes for
    the events of features and for the app's own. An event that doesn't say stays inside the app. An empty text counts as
@@ -717,9 +716,9 @@ Seven changes, each for any feature and not only for this one:
    the other handlers. When that work fails, core gives the error to `onError`. Without that, it would stop a Node
    server.
 
-5. **Every handler of an event runs, also after one that fails.** Today the first that throws keeps the event from the
-   ones after it. An app whose own handler fails to send an email would then send no webhooks either. The event is still
-   kept and handed over again, so a handler skips the ids it has handled, as core's documentation already asks.
+5. **Every handler of an event runs, also after one that fails.** Otherwise the first that throws would keep the event
+   from the ones after it, and an app whose own handler fails to send an email would send no webhooks either. The event
+   is still kept and handed over again, so a handler skips the ids it has handled, as core's documentation already asks.
 
 6. **An event can have an `example`**, of the type of its data. `context.eventTypes` has it, without the fields that
    stay inside. The features give one to each event that can leave. An app's own events can do without, and then there's
@@ -735,12 +734,10 @@ Seven changes, each for any feature and not only for this one:
    ```
 
 7. **A route and a call can share an address when each has its own method.** Then a sender posts to the list where a
-   page reads what came in. Today the app doesn't start with such a pair. Two with the same method are still refused,
-   and a 405 names the methods of both.
+   page reads what came in. Two with the same method are refused, and a 405 names the methods of both.
 
-Then each feature adds `getOrgId` to its [events](#which-events), and `isRestricted` where the table says so. Domains
-renames `primary.changed` to `domain.primary.changed`, since another system can't tell what "primary" means.
-[Events](events.md) has what else changes in the features.
+Then each feature adds `getOrgId` to its [events](#which-events), and `isRestricted` where the table says so, with an
+[example](events.md#an-example-of-each) of each.
 
 **A queue isn't used to do the sending.** Core's own table and a job every minute are enough for that, and they work on
 every platform.
@@ -874,8 +871,8 @@ for the developer docs: one sentence for each, and the [errors](api.md#errors) i
 
 1. **Core, and who each event belongs to.** The seven changes above, with one or two lines for each event of the
    [features](#which-events). Nothing changes for apps.
-2. **The features' events.** What's [wrong, missing or unclear](events.md) in them today, and an example of each. Each
-   feature can be a change of its own, and they don't have to wait for webhooks.
+2. **The features' events.** What was wrong or missing in them is fixed. Left is an
+   [example of each](events.md#an-example-of-each).
 3. **Destinations that get events.** The tables, the calls for destinations and secrets, sending from Node and Workers
    with every check of an address, `verifyWebhook`, retries, pausing, removing and cleaning up.
 4. **The log.** Reading deliveries and attempts, "Send a test" and "Send again".

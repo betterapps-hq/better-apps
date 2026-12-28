@@ -106,6 +106,24 @@ describe("a feature's scheduled work", () => {
     expect(startedAt).toEqual(["2026-01-01T00:00:00.000Z", "2026-01-01T00:00:20.000Z"])
   })
 
+  it("starts nothing new when handling the events of a part takes past `until`", async () => {
+    vi.useFakeTimers({ now: new Date("2026-01-01T00:00:00Z") })
+    const scheduled = vi.fn<(part: number) => void>()
+    const { app } = setup([
+      own.defineFeature({
+        id: "retries",
+        on: { retries: { "retry.done": () => void vi.setSystemTime(Date.now() + 40_000) } },
+        scheduled: ({ emit }) => {
+          scheduled(scheduled.mock.calls.length + 1)
+          emit("retry.done", { part: 1 })
+          return { hasMore: scheduled.mock.calls.length < 3 }
+        }
+      })
+    ])
+    await app.deliverEvents()
+    expect(scheduled.mock.calls).toEqual([[1]])
+  })
+
   it("runs next to that of other features, so one that waits or fails doesn't hold them up", async () => {
     let release: () => void = () => undefined
     const held = new Promise<void>((resolve) => (release = resolve))

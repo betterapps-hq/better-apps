@@ -237,8 +237,10 @@ export function createOutbox(options: {
           waitUntil: reportingWaitUntil(waitUntil, reportError)
         })
         await scope.flush()
+        // A feature can handle the event twice, in `on` and in `onAny`, so its later events are counted across both.
+        const before = later.filter((held) => held.feature === feature.id).length
         for (const [index, held] of scope.held.entries()) {
-          later.push({ ...held, id: await continuationId(id, feature.id, index) })
+          later.push({ ...held, id: await continuationId(id, feature.id, before + index) })
         }
       } catch (error) {
         fail(error)
