@@ -142,6 +142,40 @@ describe("useWebhookDestinations", () => {
   })
 })
 
+describe("isPending in a list", () => {
+  it("is true while one is added, changed or removed, and says which one", async () => {
+    const t = setup()
+    await add(t)
+    await add(t)
+    const { show, hold } = page(t)
+    const view = await show(() => hooks.useWebhookDestinations())
+    const { result } = view
+    const [one, other] = result.current.destinations
+    const during = async (route: string, change: () => Promise<unknown>) => {
+      const release = hold(route)
+      let answer: Promise<unknown> = Promise.resolve()
+      act(() => void (answer = change()))
+      const { isPending } = result.current
+      const pending = [isPending(), isPending(one!.id), isPending(other!.id)]
+      release()
+      await act(async () => answer)
+      await settled(view)
+      expect(result.current.isPending()).toBe(false)
+      return pending
+    }
+    const create = async () => result.current.create({ url: receiver, events: ["*"] })
+    expect(await during("POST /destinations", create)).toEqual([true, false, false])
+    expect(result.current.destinations).toHaveLength(3)
+    const pause = async () => result.current.update(one!, { status: "paused" })
+    expect(await during("PATCH /destinations/:id", pause)).toEqual([true, true, false])
+    expect(await during("DELETE /destinations/:id", async () => result.current.remove(one!))).toEqual([
+      true,
+      true,
+      false
+    ])
+  })
+})
+
 describe("useWebhookDestination", () => {
   it("replaces its secrets, and removes an earlier one", async () => {
     const t = setup()
