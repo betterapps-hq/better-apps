@@ -14,6 +14,7 @@ import { readyQuestions, type FormContent } from "../forms/formContent"
 import { everyQuestion } from "../questions/everyQuestion"
 import type { Question } from "../questions/question"
 import { app, identity } from "./app.server"
+import { digestOf } from "./digest"
 import { filesOf, takeOff, type ShownFile } from "./files.server"
 import { ownForm, Refused } from "./forms.server"
 import { isAmong } from "./isAmong"
@@ -170,8 +171,7 @@ export interface SentAnswer {
  * gives its private link, so an id alone must not be enough for that.
  */
 export async function responseIdFor(formId: string, secret: string): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${formId}/${secret}`))
-  return Array.from(new Uint8Array(digest, 0, 16), (byte) => byte.toString(16).padStart(2, "0")).join("")
+  return (await digestOf(`${formId}/${secret}`)).slice(0, 32)
 }
 
 export type SendResult =

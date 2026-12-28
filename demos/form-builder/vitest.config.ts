@@ -15,8 +15,8 @@ export default defineConfig({
   test: {
     fsModuleCachePath: "node_modules/.vitest-cache",
     // No test here checks speed, so the limit only ends one that hangs. The default 5 seconds can run out on a busy
-    // computer.
-    testTimeout: 30_000,
+    // computer, and a whole page takes much longer on GitHub's.
+    testTimeout: 60_000,
     hookTimeout: 60_000,
     env: { VITE_FORMS_URL: appOrigin },
     // Tests leave styles out, so the page's stylesheet has no address, and React says so each time.

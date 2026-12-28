@@ -6,6 +6,7 @@ import { letPagesDraw } from "../../test/drawing"
 import { click, openPage, pickFrom, press, isShown, type, valueOf, wordsIn } from "../../test/page"
 import { sampleForm } from "../../test/samples"
 import { startWithSamples } from "../../test/startWithSamples"
+import { closeForm } from "../server/forms.server"
 
 startWithSamples()
 
@@ -121,6 +122,14 @@ it("closes a form with its own words, and opens it again", async () => {
   await click(screen.getByRole("switch", { name: "Not taking answers" }))
   expect(await isShown("The form is open again")).toBe(true)
   expect((await formNow(id)).status).toBe("open")
+})
+
+it("shows by itself that a teammate closed the form", async () => {
+  const { id } = await share("volunteer")
+  const { orgId } = await formNow(id)
+  await closeForm({ userId: "nadia", orgId, roles: ["admin"] }, id, "We have everyone we need.")
+  expect(await screen.findByText(/People see “We have everyone we need.”$/, {}, { timeout: 12_000 })).toBeTruthy()
+  expect(screen.getByRole("switch", { name: "Not taking answers" })).toBeTruthy()
 })
 
 it("changes a form’s address and the domain", async () => {

@@ -164,12 +164,17 @@ it("makes a question of each line that’s pasted", async () => {
   expect((await draftOf(id)).questions.slice(-3).map(({ kind }) => kind)).toEqual(["number", "date", "longText"])
 })
 
-it("takes as many questions as a form can have", async () => {
+/** Opens the editor of a form with so many questions. */
+async function editLong(length: number) {
   await askOnly(
     "volunteer",
-    numbered(98, "Part").map((title) => newQuestion({ title }))
+    numbered(length, "Part").map((title) => newQuestion({ title }))
   )
-  const id = await edit("volunteer")
+  return edit("volunteer")
+}
+
+it("takes as many questions as a form can have", async () => {
+  const id = await editLong(98)
   screen.getByRole("button", { name: "Add a question" }).focus()
   await user.paste(`${"Long".repeat(60)}\nYour shift\nYour email\nYour birthday`)
   expect(await isShown("Added 2 of 4 questions. A form can have up to 100.")).toBe(true)
@@ -178,15 +183,18 @@ it("takes as many questions as a form can have", async () => {
   const { questions } = await saved(id)
   expect(questions).toHaveLength(100)
   expect(questions.slice(-2).map(({ title }) => title)).toEqual(["Long".repeat(50), "Your shift"])
+})
 
-  await press(/^Your shift/)
+it("never brings a question back that makes it too many", async () => {
+  const id = await editLong(100)
+  await press(/^Part 100/)
   expect((await screen.findByRole<HTMLButtonElement>("button", { name: "Duplicate" })).disabled).toBe(true)
   await press("Delete")
   await press("Add a question")
   await user.type(screen.getByLabelText("Question"), "Your car{Enter}")
   await press("Undo")
   expect(await isShown("This form has 100 questions, the most it can have.")).toBe(true)
-  await waitFor(async () => expect(titles(await draftOf(id)).slice(-2)).toEqual(["Long".repeat(50), "Your car"]))
+  await waitFor(async () => expect(titles(await draftOf(id)).slice(-2)).toEqual(["Part 99", "Your car"]))
   expect((await draftOf(id)).questions).toHaveLength(100)
 })
 

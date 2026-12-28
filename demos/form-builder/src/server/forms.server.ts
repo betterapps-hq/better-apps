@@ -208,11 +208,8 @@ export async function duplicateForm(member: Member, formId: string): Promise<str
   const cover = (await filesOf(formType, [formId])).get(formId)?.find((file) => file.id === draft.coverFileId)
   if (cover) {
     const coverFileId = await copyFile(member, cover, formType, id)
-    const { draft: copy } = await ownForm(member, id)
-    await db
-      .update(form)
-      .set({ draft: { ...copy, coverFileId } })
-      .where(eq(form.id, id))
+    const copy = await ownForm(member, id)
+    await saveDraft(member, id, { ...copy.draft, coverFileId }, copy.updatedAt)
   }
   return id
 }

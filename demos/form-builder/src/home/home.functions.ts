@@ -8,10 +8,8 @@ import { latestAnswers } from "../server/responses.server"
 export const getHome = createServerFn({ method: "GET" })
   .middleware([memberMiddleware])
   .handler(async ({ context: { member } }) => {
-    const [pulse, forms, latest] = await Promise.all([
-      readPulse(member),
-      listForms(member.orgId),
-      latestAnswers(member.orgId, 8)
-    ])
+    // First, so a change that comes while the rest is read isn't missed.
+    const pulse = await readPulse(member)
+    const [forms, latest] = await Promise.all([listForms(member.orgId), latestAnswers(member.orgId, 8)])
     return { pulse, forms, latest }
   })
