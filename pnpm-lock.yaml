@@ -306,8 +306,8 @@ importers:
         specifier: 3.0.0
         version: 3.0.0(@buildkitgg/shadcn@demos+booking+node_modules+.buildkit+shadcn)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@buildkitgg/shadcn-tanstack-form':
-        specifier: 0.2.0
-        version: 0.2.0(@buildkitgg/shadcn@demos+booking+node_modules+.buildkit+shadcn)(@tanstack/react-form@1.33.6(@tanstack/react-start@1.170.1(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(typescript@7.1.2)(yaml@2.9.1))(esbuild@0.28.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(rolldown@1.5.1)(rollup@4.64.10)(supports-color@10.2.2))(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: 0.2.1
+        version: 0.2.1(@buildkitgg/shadcn@demos+booking+node_modules+.buildkit+shadcn)(@tanstack/react-form@1.33.6(@tanstack/react-start@1.170.1(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(typescript@7.1.2)(yaml@2.9.1))(esbuild@0.28.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(rolldown@1.5.1)(rollup@4.64.10)(supports-color@10.2.2))(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@buildkitgg/shadcn-theme':
         specifier: 0.3.0
         version: 0.3.0(react@19.3.1)
@@ -372,15 +372,15 @@ importers:
       '@buildkitgg/shadcn-sync':
         specifier: 0.2.0
         version: 0.2.0(@date-fns/tz@1.5.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(redux@5.0.1)(supports-color@10.2.2)
+      '@buildkitgg/storybook-config':
+        specifier: 0.3.1
+        version: 0.3.1(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(@vitest/browser-playwright@5.1.2)(@vitest/browser@5.1.2)(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(typescript@7.1.2)(yaml@2.9.1))(prettier@3.10.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@7.1.2)(vitest@5.1.2)
       '@repo/typescript-config':
         specifier: workspace:*
         version: link:../../internal/typescript-config
       '@sqlite.org/sqlite-wasm':
         specifier: 3.55.0-build1
         version: 3.55.0-build1
-      '@storybook/addon-a11y':
-        specifier: 11.1.0
-        version: 11.1.0(storybook@11.1.0(@types/react@19.3.4)(prettier@3.10.3)(react@19.3.1))
       '@storybook/addon-vitest':
         specifier: 11.1.0
         version: 11.1.0(@vitest/browser-playwright@5.1.2)(@vitest/browser@5.1.2)(react@19.3.1)(storybook@11.1.0(@types/react@19.3.4)(prettier@3.10.3)(react@19.3.1))(vitest@5.1.2)
@@ -490,8 +490,8 @@ importers:
         specifier: 3.0.0
         version: 3.0.0(@buildkitgg/shadcn@demos+collab-editor+node_modules+.buildkit+shadcn)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@buildkitgg/shadcn-tanstack-form':
-        specifier: 0.2.0
-        version: 0.2.0(@buildkitgg/shadcn@demos+collab-editor+node_modules+.buildkit+shadcn)(@tanstack/react-form@1.33.6(@tanstack/react-start@1.170.1(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(typescript@7.1.2)(yaml@2.9.1))(esbuild@0.28.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(rolldown@1.5.1)(rollup@4.64.10)(supports-color@10.2.2))(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: 0.2.1
+        version: 0.2.1(@buildkitgg/shadcn@demos+collab-editor+node_modules+.buildkit+shadcn)(@tanstack/react-form@1.33.6(@tanstack/react-start@1.170.1(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(typescript@7.1.2)(yaml@2.9.1))(esbuild@0.28.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(rolldown@1.5.1)(rollup@4.64.10)(supports-color@10.2.2))(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@buildkitgg/shadcn-theme':
         specifier: 0.3.0
         version: 0.3.0(react@19.3.1)
@@ -574,15 +574,15 @@ importers:
       '@buildkitgg/shadcn-sync':
         specifier: 0.2.0
         version: 0.2.0(@date-fns/tz@1.5.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(redux@5.0.1)(supports-color@10.2.2)
+      '@buildkitgg/storybook-config':
+        specifier: 0.3.1
+        version: 0.3.1(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(@vitest/browser-playwright@5.1.2)(@vitest/browser@5.1.2)(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(typescript@7.1.2)(yaml@2.9.1))(prettier@3.10.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@7.1.2)(vitest@5.1.2)
       '@repo/typescript-config':
         specifier: workspace:*
         version: link:../../internal/typescript-config
       '@sqlite.org/sqlite-wasm':
         specifier: 3.55.0-build1
         version: 3.55.0-build1
-      '@storybook/addon-a11y':
-        specifier: 11.1.0
-        version: 11.1.0(storybook@11.1.0(@types/react@19.3.4)(prettier@3.10.3)(react@19.3.1))
       '@storybook/addon-vitest':
         specifier: 11.1.0
         version: 11.1.0(@vitest/browser-playwright@5.1.2)(@vitest/browser@5.1.2)(react@19.3.1)(storybook@11.1.0(@types/react@19.3.4)(prettier@3.10.3)(react@19.3.1))(vitest@5.1.2)
@@ -692,8 +692,8 @@ importers:
         specifier: 3.0.0
         version: 3.0.0(@buildkitgg/shadcn@demos+example+node_modules+.buildkit+shadcn)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@buildkitgg/shadcn-tanstack-form':
-        specifier: 0.2.0
-        version: 0.2.0(@buildkitgg/shadcn@demos+example+node_modules+.buildkit+shadcn)(@tanstack/react-form@1.33.6(@tanstack/react-start@1.170.1(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(typescript@7.1.2)(yaml@2.9.1))(esbuild@0.28.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(rolldown@1.5.1)(rollup@4.64.10)(supports-color@10.2.2))(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: 0.2.1
+        version: 0.2.1(@buildkitgg/shadcn@demos+example+node_modules+.buildkit+shadcn)(@tanstack/react-form@1.33.6(@tanstack/react-start@1.170.1(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(typescript@7.1.2)(yaml@2.9.1))(esbuild@0.28.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(rolldown@1.5.1)(rollup@4.64.10)(supports-color@10.2.2))(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@buildkitgg/shadcn-theme':
         specifier: 0.3.0
         version: 0.3.0(react@19.3.1)
@@ -758,15 +758,15 @@ importers:
       '@buildkitgg/shadcn-sync':
         specifier: 0.2.0
         version: 0.2.0(@date-fns/tz@1.5.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(redux@5.0.1)(supports-color@10.2.2)
+      '@buildkitgg/storybook-config':
+        specifier: 0.3.1
+        version: 0.3.1(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(@vitest/browser-playwright@5.1.2)(@vitest/browser@5.1.2)(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(typescript@7.1.2)(yaml@2.9.1))(prettier@3.10.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@7.1.2)(vitest@5.1.2)
       '@repo/typescript-config':
         specifier: workspace:*
         version: link:../../internal/typescript-config
       '@sqlite.org/sqlite-wasm':
         specifier: 3.55.0-build1
         version: 3.55.0-build1
-      '@storybook/addon-a11y':
-        specifier: 11.1.0
-        version: 11.1.0(storybook@11.1.0(@types/react@19.3.4)(prettier@3.10.3)(react@19.3.1))
       '@storybook/addon-vitest':
         specifier: 11.1.0
         version: 11.1.0(@vitest/browser-playwright@5.1.2)(@vitest/browser@5.1.2)(react@19.3.1)(storybook@11.1.0(@types/react@19.3.4)(prettier@3.10.3)(react@19.3.1))(vitest@5.1.2)
@@ -2408,8 +2408,8 @@ packages:
       react: 19.3.1
       react-dom: 19.3.1
 
-  '@buildkitgg/shadcn-tanstack-form@0.2.0':
-    resolution: {integrity: sha512-mMDBNHTVj4p0w0oELLo/ip/nkMPZwiK6p9aoo6bPmmOxjrdtU9mcWEVohPwDsm/8yJINSOMJ1KZRtS35ZJ7Wcw==}
+  '@buildkitgg/shadcn-tanstack-form@0.2.1':
+    resolution: {integrity: sha512-bNyiS+Yx94phTkyRP44y+k3x1gbUZta4Ul5P/D+PSnlp6jWXp1xpBvqZhFzNUktHPlZpJfxvzlyGqLjoQ2VUvg==}
     peerDependencies:
       '@buildkitgg/shadcn': '*'
       '@tanstack/react-form': ^1.18.0
@@ -2420,6 +2420,12 @@ packages:
     resolution: {integrity: sha512-4kG6lbhcytmeSsTipbn0axw3sRDn1WEWzPQlK3fL0XXxnRb4sIgx2uiEubzq0JnNsFK1hl3m34p3buTAYAug/Q==}
     peerDependencies:
       react: 19.3.1
+
+  '@buildkitgg/storybook-config@0.3.1':
+    resolution: {integrity: sha512-j0mqpkgYzN6xL5F/xCIyjFBc7TWlHmbQGRYKVLBKo4Ihx8wu8eAnV+kdHrnU+Z7kalhJ88OGAjtCAv6MHmjh3Q==}
+    peerDependencies:
+      react: 19.3.1
+      typescript: ^5.9.0 || ^6.0.0 || ^7.1.0
 
   '@buildkitgg/tanstack-router@0.1.1':
     resolution: {integrity: sha512-dgulphRyMiGcnLejdIyAxnfDJ0+D3pYMDw5OTTVUd397hQuj39HLonnZ9gtaqQJvHMa7tEz9I35pXdRH710Q4g==}
@@ -10148,7 +10154,7 @@ snapshots:
       - redux
       - supports-color
 
-  '@buildkitgg/shadcn-tanstack-form@0.2.0(@buildkitgg/shadcn@demos+booking+node_modules+.buildkit+shadcn)(@tanstack/react-form@1.33.6(@tanstack/react-start@1.170.1(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(typescript@7.1.2)(yaml@2.9.1))(esbuild@0.28.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(rolldown@1.5.1)(rollup@4.64.10)(supports-color@10.2.2))(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@buildkitgg/shadcn-tanstack-form@0.2.1(@buildkitgg/shadcn@demos+booking+node_modules+.buildkit+shadcn)(@tanstack/react-form@1.33.6(@tanstack/react-start@1.170.1(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(typescript@7.1.2)(yaml@2.9.1))(esbuild@0.28.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(rolldown@1.5.1)(rollup@4.64.10)(supports-color@10.2.2))(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
       '@buildkitgg/shadcn': link:demos/booking/node_modules/.buildkit/shadcn
       '@buildkitgg/shadcn-form-controls': 0.2.0(@buildkitgg/shadcn@demos+booking+node_modules+.buildkit+shadcn)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -10156,7 +10162,7 @@ snapshots:
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
 
-  '@buildkitgg/shadcn-tanstack-form@0.2.0(@buildkitgg/shadcn@demos+collab-editor+node_modules+.buildkit+shadcn)(@tanstack/react-form@1.33.6(@tanstack/react-start@1.170.1(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(typescript@7.1.2)(yaml@2.9.1))(esbuild@0.28.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(rolldown@1.5.1)(rollup@4.64.10)(supports-color@10.2.2))(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@buildkitgg/shadcn-tanstack-form@0.2.1(@buildkitgg/shadcn@demos+collab-editor+node_modules+.buildkit+shadcn)(@tanstack/react-form@1.33.6(@tanstack/react-start@1.170.1(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(typescript@7.1.2)(yaml@2.9.1))(esbuild@0.28.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(rolldown@1.5.1)(rollup@4.64.10)(supports-color@10.2.2))(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
       '@buildkitgg/shadcn': link:demos/collab-editor/node_modules/.buildkit/shadcn
       '@buildkitgg/shadcn-form-controls': 0.2.0(@buildkitgg/shadcn@demos+collab-editor+node_modules+.buildkit+shadcn)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -10164,7 +10170,7 @@ snapshots:
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
 
-  '@buildkitgg/shadcn-tanstack-form@0.2.0(@buildkitgg/shadcn@demos+example+node_modules+.buildkit+shadcn)(@tanstack/react-form@1.33.6(@tanstack/react-start@1.170.1(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(typescript@7.1.2)(yaml@2.9.1))(esbuild@0.28.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(rolldown@1.5.1)(rollup@4.64.10)(supports-color@10.2.2))(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@buildkitgg/shadcn-tanstack-form@0.2.1(@buildkitgg/shadcn@demos+example+node_modules+.buildkit+shadcn)(@tanstack/react-form@1.33.6(@tanstack/react-start@1.170.1(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(typescript@7.1.2)(yaml@2.9.1))(esbuild@0.28.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(rolldown@1.5.1)(rollup@4.64.10)(supports-color@10.2.2))(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
       '@buildkitgg/shadcn': link:demos/example/node_modules/.buildkit/shadcn
       '@buildkitgg/shadcn-form-controls': 0.2.0(@buildkitgg/shadcn@demos+example+node_modules+.buildkit+shadcn)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -10177,6 +10183,28 @@ snapshots:
       '@buildkitgg/react-theme': 0.3.0(react@19.3.1)
       '@buildkitgg/theme-core': 0.2.0
       react: 19.3.1
+
+  '@buildkitgg/storybook-config@0.3.1(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(@vitest/browser-playwright@5.1.2)(@vitest/browser@5.1.2)(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(typescript@7.1.2)(yaml@2.9.1))(prettier@3.10.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@7.1.2)(vitest@5.1.2)':
+    dependencies:
+      '@storybook/addon-a11y': 11.1.0(storybook@11.1.0(@types/react@19.3.4)(prettier@3.10.3)(react@19.3.1))
+      '@storybook/addon-vitest': 11.1.0(@vitest/browser-playwright@5.1.2)(@vitest/browser@5.1.2)(react@19.3.1)(storybook@11.1.0(@types/react@19.3.4)(prettier@3.10.3)(react@19.3.1))(vitest@5.1.2)
+      '@storybook/react': 11.1.0(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(storybook@11.1.0(@types/react@19.3.4)(prettier@3.10.3)(react@19.3.1))(typescript@7.1.2)
+      '@storybook/react-vite': 11.1.0(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(typescript@7.1.2)(yaml@2.9.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(storybook@11.1.0(@types/react@19.3.4)(prettier@3.10.3)(react@19.3.1))(typescript@7.1.2)
+      react: 19.3.1
+      storybook: 11.1.0(@types/react@19.3.4)(prettier@3.10.3)(react@19.3.1)
+      typescript: 7.1.2
+    transitivePeerDependencies:
+      - '@joshwooding/vite-plugin-react-docgen-typescript'
+      - '@types/react'
+      - '@types/react-dom'
+      - '@vitest/browser'
+      - '@vitest/browser-playwright'
+      - prettier
+      - react-docgen
+      - react-docgen-typescript
+      - react-dom
+      - vite
+      - vitest
 
   '@buildkitgg/tanstack-router@0.1.1(@tanstack/react-router@1.171.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)':
     dependencies:
