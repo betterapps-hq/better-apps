@@ -1,9 +1,12 @@
 ---
-import { footerColumns } from "../../data/navigation.ts"
+import { links } from "../../data/links.ts"
+import { developerTools, featureLinks, footerColumns } from "../../data/navigation.ts"
 import Logo from "./Logo.astro"
 import MotionToggle from "./MotionToggle.astro"
 import PuzzleRow from "./PuzzleRow.astro"
 import SoonPill from "./SoonPill.astro"
+
+const featureRows = Math.ceil(featureLinks.length / 2)
 ---
 
 <footer class="on-ink on-color">
@@ -16,10 +19,20 @@ import SoonPill from "./SoonPill.astro"
       <p class="license">
         © {new Date().getFullYear()} Better Apps
         <br />
-        Free and open source under the MIT license
+        Free and open source under the <a href={links.license}>MIT license</a>
       </p>
       <MotionToggle />
     </div>
+    <nav class="features" aria-label="Features">
+      <h2>Features</h2>
+      <ul style={`--rows: ${featureRows}`}>
+        {featureLinks.map(({ label, href }) => (
+          <li>
+            <a href={href}>{label}</a>
+          </li>
+        ))}
+      </ul>
+    </nav>
     {footerColumns.map(({ title, links }) => (
       <nav aria-label={title}>
         <h2>{title}</h2>
@@ -33,6 +46,20 @@ import SoonPill from "./SoonPill.astro"
         </ul>
       </nav>
     ))}
+    <nav class="tools" aria-label="Developer tools">
+      <h2>Developer tools</h2>
+      <ul>
+        {developerTools.map(({ name, summary, href }) => (
+          <li>
+            <a href={href} target="_blank" rel="noopener">
+              <span class="name">{name}</span>
+              <span class="about-tool">{summary}</span>
+              <span class="visually-hidden">(opens in a new tab)</span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </nav>
   </div>
   <div class="pieces">
     <PuzzleRow
@@ -63,8 +90,9 @@ import SoonPill from "./SoonPill.astro"
 
   .columns {
     display: grid;
-    grid-template-columns: 2.6fr 1fr 1fr 1fr 1.35fr;
-    gap: 48px;
+    grid-template-columns: minmax(0, 330px) repeat(4, auto);
+    justify-content: space-between;
+    gap: 48px clamp(32px, 3.3vw, 48px);
     padding-block: 70px 80px;
   }
 
@@ -84,6 +112,16 @@ import SoonPill from "./SoonPill.astro"
   .summary {
     font-size: 1.0625rem;
     line-height: 1.55;
+  }
+
+  .license a {
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+
+  .license a:hover {
+    color: var(--white);
   }
 
   h2 {
@@ -114,6 +152,31 @@ import SoonPill from "./SoonPill.astro"
     text-underline-offset: 5px;
   }
 
+  .features ul {
+    grid-template-rows: repeat(var(--rows), auto);
+    grid-auto-flow: column;
+    column-gap: 44px;
+  }
+
+  .tools a {
+    display: grid;
+    gap: 2px;
+  }
+
+  .tools a:hover {
+    text-decoration: none;
+  }
+
+  .tools a:hover .name {
+    text-decoration: underline;
+    text-underline-offset: 5px;
+  }
+
+  .about-tool {
+    color: var(--faint);
+    font-size: 0.9375rem;
+  }
+
   .pieces :global(svg.row) {
     width: max(100%, 1453px);
     height: auto;
@@ -121,7 +184,7 @@ import SoonPill from "./SoonPill.astro"
     margin-bottom: -8px;
   }
 
-  @media (width < 1080px) {
+  @media (width < 1240px) {
     .columns {
       grid-template-columns: repeat(4, auto);
     }
@@ -132,9 +195,26 @@ import SoonPill from "./SoonPill.astro"
     }
   }
 
+  @media (width < 900px) {
+    .columns {
+      grid-template-columns: repeat(3, auto);
+    }
+
+    .tools {
+      grid-column: 1 / -1;
+    }
+
+    .tools ul {
+      grid-auto-flow: column;
+      justify-content: start;
+      column-gap: 48px;
+    }
+  }
+
   @media (width < 720px) {
     .columns {
       grid-template-columns: 1fr 1fr;
+      justify-content: normal;
       gap: 36px 24px;
       padding-block: 44px 48px;
     }
@@ -164,8 +244,22 @@ import SoonPill from "./SoonPill.astro"
       color: var(--on-ink);
     }
 
-    ul {
+    .features {
+      grid-column: 1 / -1;
+    }
+
+    ul,
+    .features ul {
       gap: 0;
+    }
+
+    .features ul {
+      grid-template-columns: 1fr 1fr;
+      column-gap: 24px;
+    }
+
+    .tools ul {
+      grid-auto-flow: row;
     }
 
     li a {
