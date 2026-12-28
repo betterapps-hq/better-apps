@@ -1,6 +1,6 @@
 // The files on an invoice and in its comments: adding, watching them upload, ordering and deleting them.
 import { fireEvent, screen, waitFor, within } from "@testing-library/react"
-import { describe, expect, it, vi } from "vite-plus/test"
+import { describe, expect, it, onTestFinished, vi } from "vite-plus/test"
 import { clearTroubles, hold, lose, replace } from "../test/network"
 import { click, dialog, itemsIn, keys, openPage, pick, pickFiles, press, write } from "../test/page"
 import { visitorOf } from "../test/steps"
@@ -32,6 +32,30 @@ const heard = async (message: string) => {
   await waitFor(() => expect(statuses.map(({ textContent }) => textContent).join("")).toContain(message))
 }
 
+/**
+ * Holds back what the page says about uploads until it's let go. The page waits 150 ms for what else happens, to say it
+ * all together, and files can finish further apart than that on a slow computer.
+ */
+function holdWords() {
+  const start = globalThis.setTimeout
+  let say: (() => void) | undefined
+  const timers = vi.spyOn(globalThis, "setTimeout").mockImplementation((run, delay, ...values) => {
+    if (delay !== 150) {
+      return start(run, delay, ...values)
+    }
+    say = run
+    return start(() => undefined)
+  })
+  onTestFinished(() =>  timers.mockRestore())
+  return {
+    letGo() {
+      timers.mockRestore()
+      expect(say).toBeDefined()
+      say?.()
+    }
+  }
+}
+
 /** Whether a button opens the browser's window to pick files in. */
 async function opensPicker(button: HTMLElement) {
   const open = vi.spyOn(HTMLInputElement.prototype, "click").mockReturnValue()
@@ -58,6 +82,7 @@ describe("adding files to an invoice", () => {
       "Add files or drop them here PDFs, images, text files and CSV files, up to 10 MB each. No more than 10 files."
     )
     expect(await opensPicker(await addButton())).toBe(true)
+    const words = holdWords()
     await pickFiles(
       await panel(),
       pdf("quote.pdf"),
@@ -73,7 +98,9 @@ describe("adding files to an invoice", () => {
       "quote.pdf, opens in a new tabPDF, 18 bytes"
     ])
     expect(await saved("inv-1013")).toEqual(names())
-    // What happens at once is said together, so no file goes unheard.
+    // What happens at once is said together, so no file goes unheard. Each has finished once its upload's row is gone.
+    await waitFor(() => expect(screen.queryByRole("list", { name: "Uploads" })).toBeNull())
+    words.letGo()
     for (const name of names()) {
       await heard(`${name} uploaded.`)
     }
