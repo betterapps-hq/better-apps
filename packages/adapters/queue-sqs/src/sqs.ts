@@ -101,9 +101,6 @@ function readAnswer(text: string, count: number): SendResult[] {
   )
 }
 
-/** Amazon takes every character except two, which JSON can also write as their codes. */
-const toMessageBody = (json: string): string => json.replaceAll("\ufffe", "\\ufffe").replaceAll("\uffff", "\\uffff")
-
 /**
  * Lets an app's customers choose a queue of theirs at Amazon. Each makes a role in their own account that can only send to
  * that queue, so they give the app no key. The app itself doesn't have to run there, but needs an AWS account.
@@ -172,7 +169,7 @@ export function amazonSqs({
       const headers = { "content-type": "application/x-amz-json-1.0", "x-amz-target": "AmazonSQS.SendMessageBatch" }
       const body = JSON.stringify({
         QueueUrl: queueUrl,
-        Entries: messages.map((message, index) => ({ Id: String(index), MessageBody: toMessageBody(message.body) }))
+        Entries: messages.map(({ body: MessageBody }, index) => ({ Id: String(index), MessageBody }))
       })
       const request = { service: "sqs", region: queue.region, headers, body } as const
       const { statusCode, text } = await callAmazon(session, request, { fetch, signal })

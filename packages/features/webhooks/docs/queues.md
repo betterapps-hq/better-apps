@@ -240,8 +240,9 @@ export type QueueAdapter<
    */
   check?(queue: QueueTarget<Settings>): Promise<void>
   /**
-   * Puts messages in the queue, and returns what came back for each, in the same order. It throws a `QueueSetupError`
-   * when the app itself can't send.
+   * Puts messages in the queue, and returns what came back for each, in the same order. Each `body` is JSON, without
+   * the characters U+FFFE and U+FFFF, which not every service takes. It throws a `QueueSetupError` when the app itself
+   * can't send.
    */
   send(messages: readonly { id: string; body: string }[], to: QueueTarget<Settings>): Promise<readonly SendResult[]>
 }
