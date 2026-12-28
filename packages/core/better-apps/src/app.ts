@@ -422,7 +422,7 @@ export function createBetterApps<
     const events = outbox.track(own, scope, { db: target, waitUntil })
     events.emit(type, data, { author, later, availableAt })
     if (batch) {
-      if (!(await events.saveWith(batch))) {
+      if (!(await events.db.batchWith({ queries: batch, operations: [] }))) {
         return false
       }
     } else {

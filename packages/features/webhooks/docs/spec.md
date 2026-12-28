@@ -7,12 +7,13 @@ queue instead.
 
 It also takes in what other systems send: it checks who sent it, saves it, and runs the app's code until that works.
 
-**Status (2026-12-27):** approved. [What it needs in core](#what-core-needs) is built, and the features say which of
-their events can leave the app. Nothing else of it is built yet. Five reviewers and a judge went through the sending
-half, and somebody new read it after that. Three others went through receiving, for security, for the tables and for how
-it is to use. The one for security then tried to break the fixes, and broke some. What they found is fixed here. The
-app's own data on a destination, its own events, and the addresses and types of what comes in were added after that.
-They have tests, and no review of their own.
+**Status (2026-12-27):** approved. Destinations with an address get events, which is parts 1 to 3 of the
+[build order](#build-order), and the [README](../README.md) has what works today. The rest isn't built yet: the log's
+calls, tests, the browser, what comes in and queues. Five reviewers and a judge went through the sending half, and
+somebody new read it after that. Three others went through receiving, for security, for the tables and for how it is to
+use. The one for security then tried to break the fixes, and broke some. What they found is fixed here. The app's own
+data on a destination, its own events, and the addresses and types of what comes in were added after that. They have
+tests, and no review of their own.
 
 | Page                      | Has                                                                   |
 | ------------------------- | --------------------------------------------------------------------- |
@@ -352,7 +353,8 @@ anywhere.
 
 **One event is tried 8 times over 3 days**: right away, and then after 30 seconds, 5 minutes, 1 hour, 3 hours, 8 hours,
 24 hours and 36 hours. Each wait is up to a tenth longer, picked at random, so a receiver that comes back doesn't get
-everything in the same second. A receiver that sends `Retry-After` gets at least that long, up to a day.
+everything in the same second. A receiver that sends `Retry-After` gets at least that long, up to a day, as long as the
+event is kept for its other tries.
 
 What happens then depends on what else the destination accepts:
 
@@ -623,8 +625,8 @@ would otherwise make the next one.
 
 - **An event nobody chose** costs one small query with the change, and nothing is saved.
 - **Many destinations for one event.** The event is saved once, with one small row for each destination.
-- **Many events in one call**, such as an import of 500 bookings. One call to the app has at most 6 first tries open on
-  Workers and 50 elsewhere. The scheduled job sends the rest.
+- **Many events at once**, such as an import of 500 bookings. One process has at most 6 first tries open on Workers and
+  50 elsewhere, and at most half of those for one destination. The scheduled job sends the rest.
 - **Many events for one destination.** While it answers, each event gets its own first try as it happens, so they don't
   wait for each other. When many wait, such as after a pause, the job sends 3 at a time for up to 5 seconds, then turns
   to the next destination, and comes back.
@@ -646,7 +648,7 @@ would otherwise make the next one.
 | Workers            | 6 connections that wait for an answer                | 6 requests at a time. Elsewhere it's 50, and `maxConcurrentSends` changes both                                       |
 | Workers            | About 30 seconds of work after a page has its answer | A first try takes 15 at most. One that's cut off is made again by the job                                            |
 | Workers, free plan | 50 requests to other servers in one call             | When the platform refuses one more, sending stops there, and nothing counts as a failed try                          |
-| D1                 | One thing at a time, 100 values in a statement       | No write is long. Webhooks takes 8 statements for an event with 1 destination, and 26 with 10                        |
+| D1                 | One thing at a time, 100 values in a statement       | No write is long. An event with 1 destination takes 14 statements, and one with 10 takes 41, core's own included     |
 | D1                 | 10 GB                                                | 1 million events of 1 KB take 2.2 to 3.4 GB. So 100,000 a day, kept for 30 days, nearly fill it                      |
 | PostgreSQL, MySQL  | Changes to the same row wait for each other          | A busy address's row is written to about twice a minute and a busy queue's a few times a second, not for every event |
 | D1                 | 2 MB in a row                                        | A webhook that comes in is 1 MB at most, unless `maxBodySize` says otherwise                                         |
@@ -882,7 +884,7 @@ for the developer docs: one sentence for each, and the [errors](api.md#errors) i
 2. **The features' events.** What was wrong or missing in them is fixed, and each that can leave has an
    [example](#sending-a-test). This is built.
 3. **Destinations that get events.** The tables, the calls for destinations and secrets, sending from Node and Workers
-   with every check of an address, `verifyWebhook`, retries, pausing, removing and cleaning up.
+   with every check of an address, `verifyWebhook`, retries, pausing, removing and cleaning up. This is built.
 4. **The log.** Reading deliveries and attempts, "Send a test" and "Send again".
 5. **The browser.** The client, the hooks, and a settings page in the example app.
 6. **Receiving for the app's own services.** Sources, their log, "Handle again" and handing events on, with the hooks.

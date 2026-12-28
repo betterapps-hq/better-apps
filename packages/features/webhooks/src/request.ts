@@ -1,0 +1,84 @@
+import { longestAnswer, readText } from "./answer.js"
+import type { Config } from "./config.js"
+import type { SendResult } from "./options.js"
+import type { AttemptError } from "./records.js"
+import type { DestinationRow, EventRow, SecretRow } from "./schema.js"
+import { SendError } from "./sendError.js"
+import { sign } from "./signature.js"
+import { secondMs } from "./times.js"
+import { findUrlProblem } from "./url.js"
+
+/** What one request came to. `UNREADABLE` and `NOT_SENT` say that it was never made. */
+export type Answer =
+  | (SendResult & { error: null })
+  | { statusCode: null; body: null; retryAfter: null; error: AttemptError | "NOT_SENT" | "UNREADABLE" }
+
+const noAnswer = (error: AttemptError | "NOT_SENT" | "UNREADABLE"): Answer => ({
+  statusCode: null,
+  body: null,
+  retryAfter: null,
+  error
+})
+
+export const isAccepted = ({ statusCode }: { statusCode: number | null }): boolean =>
+  statusCode !== null && statusCode >= 200 && statusCode < 300
+
+/** The body of an event's requests. Core has already left out what never leaves the app. */
+const toBody = ({ id, type, timestamp, orgId, author, data }: EventRow): string =>
+  JSON.stringify({ id, type, timestamp, orgId, author, isTest: false, data })
+
+/** The secrets themselves, or `null` when one of them can't be read. */
+async function openSecrets({ keyring }: Config, secrets: readonly SecretRow[]): Promise<string[] | null> {
+  try {
+    return await Promise.all(
+      secrets.map(async ({ destinationId, encryptedSecret }) => keyring.decrypt(destinationId, encryptedSecret))
+    )
+  } catch {
+    return null
+  }
+}
+
+/** Sends an event to a destination once, signed with each of its secrets that count. */
+export async function sendRequest(
+  config: Config,
+  { url }: Pick<DestinationRow, "url">,
+  event: EventRow,
+  secrets: readonly SecretRow[]
+): Promise<Answer> {
+  const opened = await openSecrets(config, secrets)
+  if (!opened || opened.length === 0) {
+    return noAnswer("UNREADABLE")
+  }
+  // It was checked when it was entered, maybe by an earlier version of the app or with other options.
+  if (findUrlProblem(url, config)) {
+    return noAnswer("BLOCKED_ADDRESS")
+  }
+  const body = toBody(event)
+  const timestamp = String(Math.floor(Date.now() / secondMs))
+  try {
+    const {
+      statusCode,
+      body: answer,
+      retryAfter
+    } = await config.send({
+      url,
+      headers: {
+        "Content-Type": "application/json",
+        "User-Agent": "BetterApps-Webhooks",
+        "Webhook-Id": event.id,
+        "Webhook-Timestamp": timestamp,
+        "Webhook-Signature": await sign(opened, { id: event.id, timestamp, body })
+      },
+      body,
+      timeoutMs: config.timeoutMs
+    })
+    // The app's own `send` may give all of it.
+    const start = readText(new TextEncoder().encode(answer.slice(0, longestAnswer)))
+    return { statusCode, body: start, retryAfter, error: null }
+  } catch (error) {
+    if (error instanceof SendError) {
+      return noAnswer(error.code)
+    }
+    throw error
+  }
+}

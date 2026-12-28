@@ -72,8 +72,8 @@ const adapter = createDatabaseAdapter({
   Durable Objects only have synchronous transactions, so batches of more than one write fail on them, before anything is
   saved.
 - `batchWith` runs the app's own Drizzle inserts, updates and deletes and then other writes, the same way. When the
-  first changes no row, nothing is saved. A `batch()` can't stop halfway, so there a check after the first write makes
-  it fail. `withTransaction` takes the `tx` of your own `db.transaction`.
+  first of them all changes no row, nothing is saved. A `batch()` can't stop halfway, so there a check after the first
+  write makes it fail. `withTransaction` takes the `tx` of your own `db.transaction`.
 - When PostgreSQL or MySQL ends a write because it and another waited for each other, nothing of it was saved, so it
   runs again after a short wait, up to ten times. A write in a transaction of your own doesn't, since your whole
   transaction is over then. Run that again yourself.

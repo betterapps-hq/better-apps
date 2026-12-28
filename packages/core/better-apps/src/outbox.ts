@@ -97,9 +97,8 @@ export function createOutbox(options: {
   }
 
   /**
-   * Collects one action's or subscriber's events. Its `db` adds them to the next `batch`, so they commit with the
-   * change; `flush` writes any left over, and `saveWith` writes them with the app's own queries. `written` lists the
-   * ids that reached the outbox.
+   * Collects one action's or subscriber's events. Its `db` adds them to the next `batch` or `batchWith`, so they commit
+   * with the change, and `flush` writes any left over. `written` lists the ids that reached the outbox.
    */
   function track(
     feature: BetterAppsFeature,
@@ -165,8 +164,17 @@ export function createOutbox(options: {
       written.push(...ids)
       return results.slice(0, operations.length)
     }
+    const batchWith: DatabaseAdapter["batchWith"] = async ({ queries, operations }) => {
+      const { events, ids } = await take()
+      const isSaved = await db.batchWith({ queries, operations: [...operations, ...events] })
+      if (isSaved) {
+        written.push(...ids)
+      }
+      return isSaved
+    }
+    const own = new Map<string | symbol, unknown>(Object.entries({ batch, batchWith }))
     const scoped = new Proxy(db, {
-      get: (target, key, receiver) => (key === "batch" ? batch : Reflect.get(target, key, receiver))
+      get: (target, key, receiver) => own.get(key) ?? Reflect.get(target, key, receiver)
     })
     const flush = async () => {
       const { events, ids } = await take()
@@ -175,15 +183,7 @@ export function createOutbox(options: {
         written.push(...ids)
       }
     }
-    const saveWith = async (queries: readonly unknown[]) => {
-      const { events, ids } = await take()
-      const isSaved = await db.batchWith({ queries, operations: events })
-      if (isSaved) {
-        written.push(...ids)
-      }
-      return isSaved
-    }
-    return { db: scoped, emit, flush, saveWith, written, held }
+    return { db: scoped, emit, flush, written, held }
   }
 
   /** Writes event rows, many with one createMany, so a bulk job's page of them takes a few statements. */

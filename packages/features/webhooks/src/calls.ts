@@ -1,0 +1,108 @@
+// What each call takes and answers, typed by the app's own schema.
+import type { MaybeSchema, MetadataFilter, MetadataInput, MetadataOf } from "./data.js"
+import type {
+  DestinationStatus,
+  EventTypeExample,
+  NewWebhookSecret,
+  OfferedEventType,
+  WebhookDestination,
+  WebhookSecret
+} from "./records.js"
+
+/** Whose destinations a call is about. Only the app's own server code can say so. */
+export type WhoseInput = {
+  /**
+   * Only for server code, for an organization that nobody is acting in, such as when a job sets it up. It's `null` in an
+   * app without organizations.
+   */
+  orgId?: string | null | undefined
+  /** Only for server code: the destinations that hear from every organization. */
+  allOrgs?: boolean | undefined
+}
+
+/** Which destinations to list. */
+export type ListDestinationsInput<Filter = Readonly<Record<string, unknown>>> = WhoseInput & {
+  /** Only those with one of these statuses. */
+  status?: readonly DestinationStatus[] | undefined
+  /** Only those with these values in the app's own data. A list finds any of its values. */
+  metadata?: Filter | undefined
+  /** Whether the oldest come first, which is `asc` and the default, or the newest. */
+  direction?: "asc" | "desc" | undefined
+  /** Where the page before this one ended. */
+  cursor?: string | undefined
+  /** How many to return, up to 100. It's 50 unless it says otherwise. */
+  limit?: number | undefined
+}
+
+/** A destination to add. */
+export type CreateDestinationInput<Metadata = { metadata?: Record<string, unknown> | undefined }> = WhoseInput & {
+  /** Where events go: an address that starts with `https://` and that anyone on the internet can reach. */
+  url: string
+  /** The events to send, by their names from `listEventTypes`, or `["*"]` for all of them. */
+  events: readonly string[]
+  description?: string | undefined
+} & Metadata
+
+/** The destination a call is about. */
+export type DestinationRef = { destinationId: string }
+
+/** What to change about a destination. What's left out stays as it is. */
+export type UpdateDestinationInput<Metadata = Record<string, unknown>> = DestinationRef & {
+  /** A new address. What waits goes there, with all its tries ahead of it. */
+  url?: string | undefined
+  /** The events to send from now on. They replace all that it had. */
+  events?: readonly string[] | undefined
+  /** `null` removes it. */
+  description?: string | null | undefined
+  /** The app's own data. It replaces all that was there. */
+  metadata?: Metadata | undefined
+  /**
+   * `paused` keeps events waiting, `disabled` leaves them out and gives up on what waits, and `enabled` sends them, and
+   * what waits right away.
+   */
+  status?: DestinationStatus | undefined
+}
+
+/** Which destination gets a new secret. */
+export type RotateSecretInput = DestinationRef & {
+  /** The longest that any earlier secret still counts, from 0 to 168 hours. It's 24 unless it says otherwise. */
+  keepPreviousHours?: number | undefined
+}
+
+/** One secret of a destination. */
+export type SecretRef = DestinationRef & { secretId: string }
+
+/** A page of destinations. */
+export type DestinationPage<Metadata = Record<string, unknown> | null> = {
+  destinations: WebhookDestination<Metadata>[]
+  /** Where the next page starts, or null on the last one. */
+  cursor: string | null
+}
+
+/** Whether a removal is done. While it isn't, the app calls again for the next part. */
+export type RemovalStep = { done: boolean }
+
+type Call<Input, Output> = { input: Input; output: Output }
+type Destination<Schema extends MaybeSchema> = WebhookDestination<MetadataOf<Schema>>
+type MetadataChange<Schema extends MaybeSchema> =
+  MetadataInput<Schema> extends { metadata?: infer Metadata } ? Exclude<Metadata, undefined> : never
+
+/** What each call takes and gives back, for an app whose metadata has some schema. */
+export type WebhooksCalls<Schema extends MaybeSchema = MaybeSchema> = {
+  listEventTypes: Call<Record<never, never> | undefined, { eventTypes: OfferedEventType[] }>
+  getEventType: Call<{ type: string }, { eventType: EventTypeExample }>
+  list: Call<ListDestinationsInput<MetadataFilter<Schema>> | undefined, DestinationPage<MetadataOf<Schema>>>
+  create: Call<
+    CreateDestinationInput<MetadataInput<Schema>>,
+    { destination: Destination<Schema>; secret: NewWebhookSecret }
+  >
+  get: Call<DestinationRef, { destination: Destination<Schema> }>
+  update: Call<UpdateDestinationInput<MetadataChange<Schema>>, { destination: Destination<Schema> }>
+  remove: Call<DestinationRef, void>
+  listSecrets: Call<DestinationRef, { secrets: WebhookSecret[] }>
+  rotateSecret: Call<RotateSecretInput, { secret: NewWebhookSecret }>
+  getSecret: Call<SecretRef, { secret: WebhookSecret }>
+  removeSecret: Call<SecretRef, void>
+  removeOrganization: Call<{ orgId: string }, RemovalStep>
+  removeUser: Call<{ userId: string }, RemovalStep>
+}

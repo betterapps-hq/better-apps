@@ -36,6 +36,9 @@
     "packages/features/scheduling": {
       "entry": ["src/index.ts", "src/client.ts", "src/react.ts", "src/http.ts", "test/prepare.ts"]
     },
+    "packages/features/webhooks": {
+      "entry": ["src/index.ts", "src/http.ts", "src/verify.ts", "test/prepare.ts", "test/worker.ts"]
+    },
     "packages/features/presence": {
       "entry": ["src/index.ts", "src/client.ts", "src/react.ts", "src/room.ts"]
     },

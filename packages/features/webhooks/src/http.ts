@@ -1,0 +1,21 @@
+// The addresses of webhooks' calls. The server and the browser share this list, so nothing from the server is in it.
+import type { FeatureHttp } from "better-apps"
+
+/** Where each call is, such as `GET /destinations/:destinationId`. An app passes it to its client. */
+export const webhooksHttp = {
+  listEventTypes: { method: "GET", path: "/event-types" },
+  getEventType: { method: "GET", path: "/event-types/:type" },
+  list: { method: "GET", path: "/destinations", query: { status: "list", metadata: "json", limit: "number" } },
+  create: { method: "POST", path: "/destinations", created: "/destinations/:destination.id" },
+  get: { method: "GET", path: "/destinations/:destinationId" },
+  update: { method: "PATCH", path: "/destinations/:destinationId" },
+  remove: { method: "DELETE", path: "/destinations/:destinationId" },
+  listSecrets: { method: "GET", path: "/destinations/:destinationId/secrets" },
+  rotateSecret: {
+    method: "POST",
+    path: "/destinations/:destinationId/secrets",
+    created: "/destinations/:secret.destinationId/secrets/:secret.id"
+  },
+  getSecret: { method: "GET", path: "/destinations/:destinationId/secrets/:secretId" },
+  removeSecret: { method: "DELETE", path: "/destinations/:destinationId/secrets/:secretId" }
+} as const satisfies FeatureHttp

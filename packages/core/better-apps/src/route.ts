@@ -14,7 +14,10 @@ export interface RouteContext<Events = NoEvents> {
   url: URL
   /** The path's parameters, such as `code` for `/s/:code`, decoded. */
   params: Readonly<Record<string, string>>
-  /** The app's database. A `batch` also writes the events the route has emitted so far, so they commit together. */
+  /**
+   * The app's database. A `batch` or `batchWith` also writes the events the route has emitted so far, so they commit
+   * together.
+   */
   db: DatabaseAdapter
   identity: Identity
   /** Who can see the app's subjects. Pass the request to its checks for the person making it, so shares count. */

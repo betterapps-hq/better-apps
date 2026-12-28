@@ -106,7 +106,7 @@ export interface AdapterDriver {
   }): Promise<Row | null>
   deleteMany(input: { table: string; where: ColumnWhere[] }): Promise<number>
   batch(writes: ColumnWrite[]): Promise<WriteResult[]>
-  /** Runs the app's own queries, then writes, or nothing at all when the first query changes no row. */
+  /** Runs the app's own queries, then writes, or nothing at all when the first of them all changes no row. */
   batchWith(input: { queries: readonly unknown[]; writes: ColumnWrite[] }): Promise<boolean>
   /** The driver inside a transaction of the app's own. */
   withTransaction(tx: object): AdapterDriver
