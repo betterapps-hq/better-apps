@@ -2,7 +2,7 @@ import { comments } from "@better-apps/comments"
 import { commentsHttp } from "@better-apps/comments/http"
 import { testDatabase, testIdentity } from "@better-apps/testing"
 import { createBetterApps, defineEvent } from "better-apps"
-import { createBetterAppsClient } from "better-apps/client"
+import { createBetterAppsClient, type JsonValue } from "better-apps/client"
 import { describe, expect, expectTypeOf, it } from "vite-plus/test"
 import { z } from "zod"
 import { webhooksHttp } from "./http.js"
@@ -12,9 +12,11 @@ import {
   type WebhookDestination,
   type WebhookEventOf,
   type WebhookEventType,
+  type WebhooksEvents,
   type WebhooksFeature
 } from "./index.js"
 import { createWebhookHooks } from "./react.js"
+import { github, shopify, stripe } from "./sources.js"
 import { verifyWebhook } from "./verify.js"
 
 const encryptionKey = "a key that's long enough to start with"
@@ -46,6 +48,40 @@ const typed = createBetterApps({
     })
   ]
 })
+
+/** What a sender's own library says that it sends. */
+type StripeEvent =
+  | { id: string; type: "invoice.paid"; data: { object: { customer: string } } }
+  | { id: string; type: "ping" }
+const withSources = webhooks({
+  encryptionKey,
+  sources: {
+    code: github({
+      secret: "s",
+      handle: ({ event }) => {
+        expectTypeOf(event.payload).toEqualTypeOf<unknown>()
+        expectTypeOf(event.orgId).toEqualTypeOf<string | null>()
+      }
+    }),
+    shops: shopify({
+      secret: "s",
+      events: ["orders/create", "app/uninstalled"],
+      forward: true,
+      getOrgId: () => null
+    }),
+    billing: stripe<StripeEvent>({
+      secret: ["new", "old"],
+      events: ["invoice.paid"],
+      forward: true,
+      getOrgId: ({ event }) => (event.payload.type === "invoice.paid" ? event.payload.data.object.customer : null)
+    }),
+    plans: stripe<StripeEvent>({
+      secret: "s",
+      handle: ({ event }) => void expectTypeOf(event.payload).toEqualTypeOf<StripeEvent>()
+    })
+  }
+})
+const sourced = createBetterApps({ ...base, database: testDatabase(), features: [withSources] })
 
 describe("the types of an app", () => {
   it("know each event a receiver can get, with dates as text", () => {
@@ -192,6 +228,73 @@ describe("the types of an app", () => {
     expect([usePage, useForms, useAny]).toHaveLength(3)
   })
 
+  it("know the names of its sources", () => {
+    type Api = typeof sourced.api.webhooks
+    type Name = "code" | "shops" | "billing" | "plans"
+    expectTypeOf<Parameters<Api["listSourceEvents"]>[0]["source"]>().toEqualTypeOf<Name>()
+    expectTypeOf<Parameters<Api["receive"]>[0]["source"]>().toEqualTypeOf<Name>()
+    expectTypeOf<Awaited<ReturnType<Api["listSources"]>>["sources"][number]["name"]>().toEqualTypeOf<Name>()
+    const hooks = createWebhookHooks<typeof sourced>()
+    const usePage = () => {
+      const { sources } = hooks.useWebhookSources()
+      const { receivedEvents, handleAgain } = hooks.useReceivedEvents({ source: "code", status: ["failed"] })
+      const { receivedEvent } = hooks.useReceivedEvent("")
+      expectTypeOf(sources[0]!.name).toEqualTypeOf<Name>()
+      expectTypeOf(receivedEvents[0]!.source).toEqualTypeOf<Name>()
+      expectTypeOf(receivedEvents[0]!.createdAt).toEqualTypeOf<string>()
+      expectTypeOf(receivedEvent!.payload).toEqualTypeOf<JsonValue>()
+      return [
+        async () => handleAgain(receivedEvents[0]!),
+        // @ts-expect-error There's no such source.
+        () => hooks.useReceivedEvents({ source: "stripe" }),
+        // @ts-expect-error A list is of one source.
+        () => hooks.useReceivedEvents({}),
+        // @ts-expect-error There's no such status.
+        () => hooks.useReceivedEvents({ source: "code", status: ["delivered"] }),
+        // @ts-expect-error A list doesn't have what was sent.
+        () => receivedEvents[0]!.payload,
+        // @ts-expect-error There's no such source.
+        async () => sourced.api.webhooks.getSource({ source: "stripe" }),
+        // @ts-expect-error This app has no sources.
+        async () => plain.api.webhooks.getSource({ source: "stripe" })
+      ]
+    }
+    // Code that doesn't know the app takes any name.
+    const useAny = () => createWebhookHooks().useReceivedEvents({ source: "anything" })
+    expect([usePage, useAny]).toHaveLength(2)
+  })
+
+  it("know what its sources hand on, and nothing of what they don't", () => {
+    type Chosen = Exclude<WebhookEventType<typeof sourced>, "invoice.paid" | "*">
+    expectTypeOf<Exclude<Chosen, `billing.${string}`>>().toEqualTypeOf<
+      "shops.orders.create" | "shops.app.uninstalled"
+    >()
+    expectTypeOf<Extract<Chosen, `code.${string}`>>().toBeNever()
+    type Billed = Extract<WebhookEventOf<typeof sourced>, { type: `billing.${string}` }>
+    expectTypeOf<Billed["data"]>().toEqualTypeOf<StripeEvent>()
+    type Ordered = Extract<WebhookEventOf<typeof sourced>, { type: "shops.orders.create" }>
+    expectTypeOf<Ordered["data"]>().toEqualTypeOf<JsonValue>()
+    // They aren't the feature's own events, so nothing in the app waits for one that never comes.
+    expectTypeOf<keyof typeof withSources.events>().toEqualTypeOf<keyof WebhooksEvents>()
+  })
+
+  it("refuse a source that can't work", () => {
+    const handle = () => undefined
+    const wrong = [
+      // @ts-expect-error Anybody could sign for it.
+      () => stripe({ handle }),
+      // @ts-expect-error It may not be there, and nobody would notice.
+      () => stripe({ secret: process.env.STRIPE_SECRET, handle }),
+      // @ts-expect-error That's no secret at all.
+      () => stripe<StripeEvent>({ secret: [], handle }),
+      // @ts-expect-error There's no such option.
+      () => stripe({ secret: "s", handler: handle }),
+      // @ts-expect-error It takes nothing.
+      () => github({ secret: "s", events: [], handle })
+    ]
+    expect(wrong).toHaveLength(5)
+  })
+
   it("fit a client, which has none of the calls that are for the server", () => {
     const client = createBetterAppsClient<typeof typed>({ http: { comments: commentsHttp, webhooks: webhooksHttp } })
     type Listed = Awaited<ReturnType<typeof client.webhooks.list>>["destinations"][number]
@@ -205,6 +308,7 @@ describe("the types of an app", () => {
     expectTypeOf<Logged["event"]["timestamp"]>().toEqualTypeOf<string>()
     expectTypeOf<Logged["payload"]["isTest"]>().toEqualTypeOf<boolean>()
     expectTypeOf(client.webhooks).not.toHaveProperty("removeOrganization")
+    expectTypeOf(client.webhooks).not.toHaveProperty("receive")
     // @ts-expect-error A client needs the addresses of webhooks.
     const wrong = () => createBetterAppsClient<typeof typed>({ http: { comments: commentsHttp } })
     expect(wrong).toBeTypeOf("function")
@@ -214,9 +318,10 @@ describe("the types of an app", () => {
     type Api = WebhooksFeature
     const features = [
       webhooks({ encryptionKey }) as WebhooksFeature,
-      webhooks({ encryptionKey, transform: () => 1 }) as WebhooksFeature
+      webhooks({ encryptionKey, transform: () => 1 }) as WebhooksFeature,
+      webhooks({ encryptionKey, sources: { code: github({ secret: "s", handle: () => 1 }) } }) as WebhooksFeature
     ]
-    expect(features).toHaveLength(2)
+    expect(features).toHaveLength(3)
     expectTypeOf<Api["id"]>().toEqualTypeOf<"webhooks">()
     expectTypeOf<WebhookDestination["metadata"]>().toEqualTypeOf<Record<string, unknown> | null>()
     expectTypeOf<EventTypeExample["example"]>().toEqualTypeOf<unknown>()

@@ -90,6 +90,30 @@ export const webhooksHttp: {
         readonly method: "GET";
         readonly path: "/deliveries/:deliveryId/attempts/:attemptId";
     };
+    readonly listSources: {
+        readonly method: "GET";
+        readonly path: "/sources";
+    };
+    readonly getSource: {
+        readonly method: "GET";
+        readonly path: "/sources/:source";
+    };
+    readonly listSourceEvents: {
+        readonly method: "GET";
+        readonly path: "/sources/:source/received-events";
+        readonly query: {
+            readonly status: "list";
+            readonly limit: "number";
+        };
+    };
+    readonly getReceivedEvent: {
+        readonly method: "GET";
+        readonly path: "/received-events/:receivedEventId";
+    };
+    readonly updateReceivedEvent: {
+        readonly method: "PATCH";
+        readonly path: "/received-events/:receivedEventId";
+    };
 };
 
 // (No @packageDocumentation comment for this package)

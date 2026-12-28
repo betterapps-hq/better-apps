@@ -3,8 +3,8 @@
 React hooks with no UI, for the pages where an organization manages its destinations and its connections, and where the
 app's own people see what came in.
 
-The hooks for what comes in, from `useWebhookSources` to `useReceivedEvent`, are planned with [receiving](receiving.md).
-The others work today.
+`useWebhookConnections`, `useWebhookConnection` and everything else about connections and queues is planned, in the
+[build order](spec.md#build-order). The others work today.
 
 ## Setting them up
 
@@ -443,5 +443,5 @@ A receiver without the app's code gets `data` as `unknown`, and checks it with a
 ## What was tested
 
 The examples on this page, the ones on the [other pages](spec.md) and these mistakes were compiled against the real
-comments and domains features and an app's own `invoice.paid`, with the prototype's types. The hooks themselves weren't
-run: they're types until they're built.
+comments and domains features and an app's own `invoice.paid`, with the prototype's types. The hooks that are built have
+tests of their own.

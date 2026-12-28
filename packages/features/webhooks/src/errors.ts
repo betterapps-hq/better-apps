@@ -1,5 +1,8 @@
 import { BetterAppsError, type InputIssue } from "better-apps"
 
+/** Why something that was sent to a source isn't taken in. */
+export type SourceErrorCode = "MISSING_HEADERS" | "WRONG_SIGNATURE" | "TOO_OLD" | "INVALID_BODY"
+
 /** The codes webhooks answers with. */
 export type WebhooksErrorCode =
   | "UNAUTHENTICATED"
@@ -8,6 +11,16 @@ export type WebhooksErrorCode =
   | "INVALID_INPUT"
   | "CONFLICT"
   | "LIMIT_EXCEEDED"
+  | "PAYLOAD_TOO_LARGE"
+  | SourceErrorCode
+
+/** The statuses of webhooks' own codes. Core knows those of the others, and `INVALID_BODY` is a 400. */
+const statuses: Partial<Record<WebhooksErrorCode, number>> = {
+  MISSING_HEADERS: 401,
+  WRONG_SIGNATURE: 401,
+  TOO_OLD: 401,
+  PAYLOAD_TOO_LARGE: 413
+}
 
 /** An error webhooks returns on purpose. */
 export class WebhooksError extends BetterAppsError {
@@ -18,8 +31,36 @@ export class WebhooksError extends BetterAppsError {
     message: string = code,
     options: { issues?: readonly InputIssue[] | undefined } = {}
   ) {
-    super(code, message, options)
+    super(code, message, { ...options, status: statuses[code] })
     this.name = "WebhooksError"
+  }
+}
+
+const refusals: Record<SourceErrorCode, string> = {
+  MISSING_HEADERS: "This request has no signature.",
+  WRONG_SIGNATURE: "The signature doesn't match the secret.",
+  TOO_OLD: "This request was signed more than 5 minutes ago.",
+  INVALID_BODY: "The body must be a JSON object with an id and a type."
+}
+
+/** What a kind of source throws for a request that it doesn't take. The sender gets the code and a sentence that says why. */
+export class SourceError extends WebhooksError {
+  declare readonly code: SourceErrorCode
+
+  constructor(code: SourceErrorCode) {
+    super(code, refusals[code])
+    this.name = "SourceError"
+  }
+}
+
+/**
+ * What `handle` throws for an event that will never work, such as one about something the app doesn't know. It isn't
+ * tried again, and the log shows the message.
+ */
+export class NonRetryableError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = "NonRetryableError"
   }
 }
 

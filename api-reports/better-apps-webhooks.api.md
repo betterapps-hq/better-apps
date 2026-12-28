@@ -20,6 +20,7 @@ import { InputIssue } from 'better-apps';
 import { OrgEvent } from 'better-apps';
 import type { OrgEventDefinition } from 'better-apps';
 import { ReceivedEventData } from 'better-apps';
+import { RouteDefinition } from 'better-apps';
 import { ScheduledContext } from 'better-apps';
 import type { Serialized } from 'better-apps/client';
 import { StandardSchemaV1 } from 'better-apps';
@@ -108,6 +109,13 @@ export type ListDestinationsInput<Filter = Readonly<Record<string, unknown>>> = 
 };
 
 // @public
+export type ListSourceEventsInput<Name extends string = string> = SourceRef<Name> & PageInput & {
+    status?: readonly ReceivedEventStatus[] | undefined;
+    from?: Date | string | undefined;
+    to?: Date | string | undefined;
+};
+
+// @public
 export type MaybeSchema = DataSchema | undefined;
 
 // Warning: (ae-forgotten-export) The symbol "OneOrMore" needs to be exported by the entry point index.d.ts
@@ -157,6 +165,49 @@ export type PageInput = {
 };
 
 // @public
+export type ReceivedEvent<Source extends string = string> = {
+    id: string;
+    source: Source;
+    orgId: string | null;
+    externalId: string;
+    type: string;
+    headers: Record<string, string>;
+    status: ReceivedEventStatus;
+    attemptCount: number;
+    nextAttemptTime: Date | null;
+    error: string | null;
+    createdAt: Date;
+    handledAt: Date | null;
+};
+
+// @public
+export type ReceivedEventPage<Name extends string = string> = {
+    receivedEvents: ReceivedEvent<Name>[];
+    cursor: string | null;
+};
+
+// @public
+export type ReceivedEventRef = {
+    receivedEventId: string;
+};
+
+// @public
+export type ReceivedEventStatus = "pending" | "handled" | "failed";
+
+// @public
+export type ReceivedEventWithPayload<Payload = unknown, Source extends string = string> = ReceivedEvent<Source> & {
+    payload: Payload;
+};
+
+// @public
+export type ReceiveInput<Name extends string = string> = SourceRef<Name> & {
+    id: string;
+    type: string;
+    payload: unknown;
+    headers?: Readonly<Record<string, string>> | undefined;
+};
+
+// @public
 export type RemovalStep = {
     done: boolean;
 };
@@ -191,6 +242,16 @@ export type SendWebhook = (request: {
     timeoutMs: number;
 }) => Promise<SendResult>;
 
+// Warning: (ae-forgotten-export) The symbol "SourceDefinitions" needs to be exported by the entry point index.d.ts
+//
+// @public
+export type SourceNameIn<Sources extends SourceDefinitions> = keyof Sources & string;
+
+// @public
+export type SourceRef<Name extends string = string> = {
+    source: Name;
+};
+
 // @public
 export type StatusReason = "failing" | "gone";
 
@@ -201,6 +262,11 @@ export type UpdateDestinationInput<Metadata = Record<string, unknown>> = Destina
     description?: string | null | undefined;
     metadata?: Metadata | undefined;
     status?: DestinationStatus | undefined;
+};
+
+// @public
+export type UpdateReceivedEventInput = ReceivedEventRef & {
+    status: "pending";
 };
 
 // @public
@@ -262,10 +328,10 @@ export type WebhookEventOf<App> = OfferedEventOf<App> | WebhookEvent<"webhook.te
 export type WebhookEventType<App> = OfferedEventOf<App>["type"] | "*";
 
 // @public
-export function webhooks<Schema extends MaybeSchema = undefined, Sent = never>(options: WebhooksOptions<Schema, Sent>): WebhooksFeature<NoInfer<Schema>, NoInfer<Sent>>;
+export function webhooks<Schema extends MaybeSchema = undefined, Sent = never, Sources extends SourceDefinitions = Record<never, never>>(options: WebhooksOptions<Schema, Sent, Sources>): WebhooksFeature<NoInfer<Schema>, NoInfer<Sent>, NoInfer<Sources>>;
 
 // @public
-export type WebhooksCalls<Schema extends MaybeSchema = MaybeSchema> = {
+export type WebhooksCalls<Schema extends MaybeSchema = MaybeSchema, Sources extends SourceDefinitions = SourceDefinitions> = {
     listEventTypes: Call<Record<never, never> | undefined, {
         eventTypes: OfferedEventType[];
     }>;
@@ -312,6 +378,23 @@ export type WebhooksCalls<Schema extends MaybeSchema = MaybeSchema> = {
     getAttempt: Call<AttemptRef, {
         attempt: WebhookAttempt;
     }>;
+    listSources: Call<Record<never, never> | undefined, {
+        sources: WebhookSource<SourceNameIn<Sources>>[];
+    }>;
+    getSource: Call<SourceRef<SourceNameIn<Sources>>, {
+        source: WebhookSource<SourceNameIn<Sources>>;
+    }>;
+    listSourceEvents: Call<ListSourceEventsInput<SourceNameIn<Sources>>, ReceivedEventPage<SourceNameIn<Sources>>>;
+    getReceivedEvent: Call<ReceivedEventRef, {
+        receivedEvent: ReceivedEventWithPayload<unknown, SourceNameIn<Sources>>;
+    }>;
+    updateReceivedEvent: Call<UpdateReceivedEventInput, {
+        receivedEvent: ReceivedEvent<SourceNameIn<Sources>>;
+    }>;
+    receive: Call<ReceiveInput<SourceNameIn<Sources>>, {
+        receivedEvent: ReceivedEvent<SourceNameIn<Sources>> | null;
+        isRepeat: boolean;
+    }>;
     removeOrganization: Call<{
         orgId: string;
     }, RemovalStep>;
@@ -337,8 +420,10 @@ export class WebhooksError extends BetterAppsError {
     readonly code: WebhooksErrorCode;
 }
 
+// Warning: (ae-forgotten-export) The symbol "SourceErrorCode" needs to be exported by the entry point index.d.ts
+//
 // @public
-export type WebhooksErrorCode = "UNAUTHENTICATED" | "FORBIDDEN" | "NOT_FOUND" | "INVALID_INPUT" | "CONFLICT" | "LIMIT_EXCEEDED";
+export type WebhooksErrorCode = "UNAUTHENTICATED" | "FORBIDDEN" | "NOT_FOUND" | "INVALID_INPUT" | "CONFLICT" | "LIMIT_EXCEEDED" | "PAYLOAD_TOO_LARGE" | SourceErrorCode;
 
 // @public
 export type WebhooksEventData<Schema extends MaybeSchema = MaybeSchema> = ReceivedEventData<WebhooksEvents<Schema>>;
@@ -362,6 +447,9 @@ export type WebhooksEvents<Schema extends MaybeSchema = MaybeSchema> = {
     "delivery.failed": EventDefinition<AboutDestination<Schema> & {
         delivery: WebhookDelivery;
     }>;
+    "receivedEvent.failed": EventDefinition<{
+        receivedEvent: ReceivedEvent;
+    }>;
 };
 
 // @public
@@ -370,10 +458,10 @@ export const webhooksEvents: <Schema extends MaybeSchema = MaybeSchema>() => Web
 // Warning: (ae-forgotten-export) The symbol "createFeature" needs to be exported by the entry point index.d.ts
 //
 // @public
-export type WebhooksFeature<Schema extends MaybeSchema = MaybeSchema, Sent = unknown> = ReturnType<typeof createFeature<Schema, Sent>>;
+export type WebhooksFeature<Schema extends MaybeSchema = MaybeSchema, Sent = unknown, Sources extends SourceDefinitions = SourceDefinitions> = ReturnType<typeof createFeature<Schema, Sent, Sources>>;
 
 // @public
-export type WebhooksOptions<Schema extends MaybeSchema = MaybeSchema, Sent = unknown> = {
+export type WebhooksOptions<Schema extends MaybeSchema = MaybeSchema, Sent = unknown, Sources extends SourceDefinitions = SourceDefinitions> = {
     encryptionKey: string | readonly [string, ...string[]];
     canManage?: ((args: {
         actor: Actor;
@@ -391,6 +479,11 @@ export type WebhooksOptions<Schema extends MaybeSchema = MaybeSchema, Sent = unk
     transform?: ((args: {
         event: OutgoingEvent;
     }) => Sent) | undefined;
+    sources?: Sources | undefined;
+    canManageSources?: ((args: {
+        actor: Actor;
+    }) => boolean | Promise<boolean>) | undefined;
+    path?: string | undefined;
     retryDelays?: readonly number[] | undefined;
     pauseAfterDays?: number | false | undefined;
     timeoutSeconds?: number | undefined;
@@ -399,6 +492,14 @@ export type WebhooksOptions<Schema extends MaybeSchema = MaybeSchema, Sent = unk
     maxConcurrentSends?: number | undefined;
     allowLocalAddresses?: boolean | undefined;
     send?: SendWebhook | undefined;
+};
+
+// @public
+export type WebhookSource<Name extends string = string> = {
+    name: Name;
+    type: string;
+    events: string[];
+    path: string;
 };
 
 // @public
@@ -412,9 +513,9 @@ export type WhoseInput = {
 
 // Warnings were encountered during analysis:
 //
-// dist/calls.d.ts:124:5 - (ae-forgotten-export) The symbol "Call" needs to be exported by the entry point index.d.ts
-// dist/calls.d.ts:134:9 - (ae-forgotten-export) The symbol "Destination" needs to be exported by the entry point index.d.ts
-// dist/calls.d.ts:140:5 - (ae-forgotten-export) The symbol "MetadataChange" needs to be exported by the entry point index.d.ts
+// dist/calls.d.ts:166:5 - (ae-forgotten-export) The symbol "Call" needs to be exported by the entry point index.d.ts
+// dist/calls.d.ts:176:9 - (ae-forgotten-export) The symbol "Destination" needs to be exported by the entry point index.d.ts
+// dist/calls.d.ts:182:5 - (ae-forgotten-export) The symbol "MetadataChange" needs to be exported by the entry point index.d.ts
 // dist/events.d.ts:10:5 - (ae-forgotten-export) The symbol "AboutDestination" needs to be exported by the entry point index.d.ts
 // dist/records.d.ts:100:5 - (ae-forgotten-export) The symbol "WebhookEvent" needs to be exported by the entry point index.d.ts
 

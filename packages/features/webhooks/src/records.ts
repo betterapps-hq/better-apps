@@ -109,3 +109,48 @@ export type WebhookDeliveryWithPayload = WebhookDelivery & {
   /** The body of its requests. */
   payload: WebhookEvent
 }
+
+/** How far something that came in is: it waits for the app's code, that worked, or it's given up on. */
+export type ReceivedEventStatus = "pending" | "handled" | "failed"
+
+/** Something that sends webhooks to the app. */
+export type WebhookSource<Name extends string = string> = {
+  /** Its name in the app's code, such as `stripe`. */
+  name: Name
+  /** What kind it is, such as `stripe` or `standardWebhooks`. */
+  type: string
+  /** What the app takes from it, by the sender's own names, or only `*` for everything. */
+  events: string[]
+  /** Where it sends to. A page puts the app's own origin in front. */
+  path: string
+}
+
+/** Something that came in from a source. */
+export type ReceivedEvent<Source extends string = string> = {
+  /** The same each time the sender repeats it. */
+  id: string
+  /** The name of its source in the app's code. */
+  source: Source
+  /** The organization it's about, once the app has said so, or null for one outside any. */
+  orgId: string | null
+  /** The sender's own id for it. */
+  externalId: string
+  /** The sender's own name for what happened. */
+  type: string
+  /** The few headers that its kind of source keeps. */
+  headers: Record<string, string>
+  status: ReceivedEventStatus
+  /** How many times the app's code was started for it, since it came in or since somebody had it handled again. */
+  attemptCount: number
+  /** When it's handled again, or null once it's over. */
+  nextAttemptTime: Date | null
+  /** What went wrong the last time, or null. */
+  error: string | null
+  createdAt: Date
+  handledAt: Date | null
+}
+
+/** Something that came in, with what was sent. */
+export type ReceivedEventWithPayload<Payload = unknown, Source extends string = string> = ReceivedEvent<Source> & {
+  payload: Payload
+}

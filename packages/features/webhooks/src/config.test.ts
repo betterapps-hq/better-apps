@@ -2,6 +2,7 @@ import { describe, expect, it } from "vite-plus/test"
 import { z } from "zod"
 import { encryptionKey } from "../test/app.js"
 import { webhooks, type WebhooksOptions } from "./index.js"
+import { stripe, type SourceOptions } from "./sources.js"
 
 const start = (options: Partial<WebhooksOptions>) => webhooks({ encryptionKey, ...options })
 
@@ -44,9 +45,61 @@ describe("an app that starts with webhooks", () => {
     start({ retentionDays: 4 })
   })
 
-  it("doesn't show its key to other code", () => {
-    const feature = webhooks({ encryptionKey, metadata: z.object({}) })
-    expect(Object.keys(feature.options)).toEqual(["metadata", "transform"])
+  it("doesn't show its key or a source's secret to other code", () => {
+    const secret = "whsec_only_the_server_knows"
+    const feature = webhooks({
+      encryptionKey,
+      metadata: z.object({}),
+      sources: { stripe: stripe({ secret, handle: () => undefined }) }
+    })
+    expect(feature.options).toMatchObject({ sources: { stripe: { type: "stripe" } } })
+    expect(Object.keys(feature.options)).toEqual(["metadata", "transform", "sources"])
     expect(JSON.stringify(feature)).not.toContain(encryptionKey)
+    expect(JSON.stringify(feature)).not.toContain(secret)
+  })
+})
+
+describe("an app that starts with sources", () => {
+  const handle = () => undefined
+  const withSource = (options: Partial<SourceOptions>, name = "billing") =>
+    start({ sources: { [name]: stripe({ secret: "whsec_1", ...options }) } })
+  const forwarded = { forward: true, events: ["invoice.paid"], getOrgId: () => null } as const
+
+  it.each([
+    ["does nothing with what it gets", {}, "needs `handle` or `forward`"],
+    ["takes nothing", { handle, events: [] as never }, "has an empty list of `events`"],
+    ["hands on everything", { ...forwarded, events: undefined }, "needs `events`"],
+    ["hands on to nobody knows whom", { ...forwarded, getOrgId: undefined }, "needs `getOrgId`"],
+    ["takes nothing that has a size", { handle, maxBodySize: 0 }, "has a `maxBodySize`"]
+  ] satisfies [string, Partial<SourceOptions>, string][])("can't have one that %s", (_, options, message) => {
+    expect(() => withSource(options)).toThrow(`The webhooks source "billing" ${message}`)
+  })
+
+  it("can't have one whose name doesn't fit in an address", () => {
+    for (const name of ["", "my-shop", "my shop", "2checkout", "a/b", "größe"]) {
+      expect(() => withSource({ handle }, name)).toThrow("needs a name of letters and digits")
+    }
+    withSource({ handle }, "shop2")
+  })
+
+  it("can't hand on something that looks like webhooks' own", () => {
+    for (const name of ["webhook", "destination", "delivery", "secret", "receivedEvent"]) {
+      expect(() => withSource(forwarded, name)).toThrow("needs another name to have `forward`")
+      withSource({ handle }, name)
+    }
+  })
+
+  it("keeps what comes in for longer than its tries take", () => {
+    const sources = { billing: stripe({ secret: "whsec_1", handle }) }
+    const short = { retentionDays: 3, retryDelays: [30], pauseAfterDays: 1 }
+    expect(() => start({ ...short, sources })).toThrow("`retentionDays` is at least 4 with `sources`")
+    start({ ...short, retentionDays: 4, sources })
+    start(short)
+  })
+
+  it("can't have a path that isn't one", () => {
+    for (const path of ["", "/", "/api//webhooks", "/api/:id", "https://app.test/api"]) {
+      expect(() => start({ path })).toThrow("The webhooks option `path`")
+    }
   })
 })

@@ -19,6 +19,7 @@ import type { InferSchemaInput } from 'better-apps';
 import type { InferSchemaOutput } from 'better-apps';
 import { OrgEvent } from 'better-apps';
 import type { OrgEventDefinition } from 'better-apps';
+import { RouteDefinition } from 'better-apps';
 import { ScheduledContext } from 'better-apps';
 import { Serialized } from 'better-apps/client';
 import { StandardSchemaV1 } from 'better-apps';
@@ -78,6 +79,17 @@ export type WebhookHooks<App = BetterApp> = {
     useWebhookEventType<Type extends EventName<App>>(type: Type | null): ReadResult & {
         eventType: ShownEventType<App, Type> | null;
     };
+    useWebhookSources(): ReadResult & {
+        sources: OutputOf<App, "listSources">["sources"];
+    };
+    useReceivedEvents(filter: InputOf<App, "listSourceEvents"> | null): PagedResult & WriteResult & {
+        receivedEvents: ShownReceivedEvent<App>[];
+        handleAgain(receivedEvent: Listed): Promise<ShownReceivedEvent<App> | null>;
+    };
+    useReceivedEvent(receivedEventId: string | null): ReadResult & WriteResult & {
+        receivedEvent: ShownReceivedEventWithPayload<App> | null;
+        handleAgain(): Promise<ShownReceivedEvent<App> | null>;
+    };
 };
 
 // @public
@@ -99,6 +111,8 @@ export type WriteResult = {
 // dist/react.d.ts:74:9 - (ae-forgotten-export) The symbol "WebhookAttempt" needs to be exported by the entry point react.d.ts
 // dist/react.d.ts:83:5 - (ae-forgotten-export) The symbol "EventName" needs to be exported by the entry point react.d.ts
 // dist/react.d.ts:84:9 - (ae-forgotten-export) The symbol "ShownEventType" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:92:9 - (ae-forgotten-export) The symbol "ShownReceivedEvent" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:98:9 - (ae-forgotten-export) The symbol "ShownReceivedEventWithPayload" needs to be exported by the entry point react.d.ts
 
 // (No @packageDocumentation comment for this package)
 

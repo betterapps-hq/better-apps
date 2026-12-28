@@ -1,9 +1,12 @@
-// The feature's part of the scheduled job: later tries, giving up, deleting, and storing secrets again.
+// The feature's part of the scheduled job: later tries, giving up, deleting, storing secrets again, and handling what
+// came in.
 import type { ScheduledContext, Where } from "better-apps"
-import { cleanUp } from "./cleanUp.js"
+import { cleanUp, cleanUpReceived } from "./cleanUp.js"
 import type { Config } from "./config.js"
+import { each } from "./each.js"
 import type { WebhooksEvents } from "./events.js"
 import { createGate, createGateWithin, type Gate } from "./gate.js"
+import { handleReceivedDue } from "./receivedJob.js"
 import { destinationModel, type DestinationRow } from "./schema.js"
 import { storeSecretsAgain } from "./storeSecretsAgain.js"
 import { takeTurn, type Run } from "./turn.js"
@@ -11,18 +14,6 @@ import { hasTime, is, isUntil } from "./where.js"
 
 /** How many destinations a run reads at a time. */
 const pageSize = 50
-
-/** Runs jobs with at most `width` at once. */
-async function each<Item>(items: readonly Item[], width: number, job: (item: Item) => Promise<void>): Promise<void> {
-  const queue = [...items]
-  await Promise.all(
-    Array.from({ length: Math.min(width, queue.length) }, async () => {
-      for (let item = queue.shift(); item !== undefined; item = queue.shift()) {
-        await job(item)
-      }
-    })
-  )
-}
 
 /** Gives a turn to each destination whose time has come, the one that waits longest first, until none is left. */
 async function takeTurns(run: Run, which: Where, { width, gate }: { width: number; gate: Gate }): Promise<void> {
@@ -59,12 +50,12 @@ async function takeTurns(run: Run, which: Where, { width, gate }: { width: numbe
 
 export async function runJob(
   config: Config,
-  { db, emit, reportError, until }: ScheduledContext<WebhooksEvents>
+  { db, emit, reportError, waitUntil, until }: ScheduledContext<WebhooksEvents>
 ): Promise<void> {
   let isStopped = false
   const run: Run = {
     config,
-    tools: { db, emit, reportError },
+    tools: { db, emit, reportError, waitUntil },
     canStart: () => !isStopped && new Date() < until,
     stop: () => {
       isStopped = true
@@ -80,6 +71,8 @@ export async function runJob(
     // Those that are failing take at most half of the places, so the others always have room.
     safely(takeTurns(run, hasTime("failingSince"), { width: half, gate: createGateWithin(gate, half) })),
     safely(storeSecretsAgain(run)),
-    safely(cleanUp(run))
+    safely(cleanUp(run)),
+    safely(handleReceivedDue(run)),
+    safely(cleanUpReceived(run))
   ])
 }
