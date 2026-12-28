@@ -49,7 +49,14 @@ export {
   type EventHandler,
   type EventHandlers,
   type NoEvents,
-  type ReceivedEventData
+  type OnAny,
+  type OrgEvent,
+  type OrgEventDefinition,
+  type OrgEventOptions,
+  type OrgEventType,
+  type ReceivedEventData,
+  type ScheduledContext,
+  type ScheduledWork
 } from "./events.js"
 export { defineFeature, type BetterAppsFeature } from "./feature.js"
 export { setupFeature, type FeatureSetup } from "./setup.js"
