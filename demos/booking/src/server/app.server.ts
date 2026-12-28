@@ -10,6 +10,7 @@ import { db } from "void/db"
 import { env } from "void/env"
 import { storage } from "void/storage"
 import { auth, localSecret } from "./auth.server"
+import { createEventHandlers } from "./eventHandlers"
 import { createFeatures } from "./features"
 import { publishRecords } from "./localDns"
 import { freeSlug, records } from "./records.server"
@@ -29,26 +30,33 @@ const localDomains =
 /** Whether domains are only pretend, so the sample studio can have some. */
 export const hasLocalDomains = localDomains !== null
 
+const hostnames =
+  localDomains ?? cloudflareHostnames({ apiToken: apiToken!, zoneId: zoneId!, zone: zone!, target: target! })
+
 const { features, linkHosts } = createFeatures({
   url: appUrl,
   zone: env.BOOKING_SUBDOMAIN_ZONE ?? (localDomains ? appUrl.hostname : null),
-  hostnames:
-    localDomains ?? cloudflareHostnames({ apiToken: apiToken!, zoneId: zoneId!, zone: zone!, target: target! }),
-  readDomains,
+  hostnames,
   storage: r2Storage({ bucket: storage }),
   secret: env.ATTACHMENTS_SECRET ?? localSecret("attachments"),
   records,
   readApi: async () => app.api,
+  freeSlug
+})
+
+const on = createEventHandlers({
+  sendEmail: sendGuestEmail,
   readRooms: async (roomIds) => (await app.api.locations.findRooms({ roomIds })).rooms,
-  freeSlug,
-  sendEmail: sendGuestEmail
+  hostnames,
+  readDomains
 })
 
 /** The app's features on its D1 database. */
 export const app = createBetterApps({
   database: drizzleAdapter(db, { provider: "sqlite" }),
   identity,
-  features
+  features,
+  on
 })
 
 // Links and booking pages open on organizations' domains, which the domains feature knows.
