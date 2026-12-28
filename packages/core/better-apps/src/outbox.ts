@@ -1,9 +1,12 @@
 import { appId } from "./app-events.js"
 import type { DatabaseAdapter, Row, WriteOperation, WriteResult } from "./database.js"
-import { eventModel, type BetterAppsEvent, type EmitOptions, type EventHandler } from "./events.js"
+import { eventModel, type BetterAppsEvent, type EmitOptions } from "./events.js"
 import type { BetterAppsFeature } from "./feature.js"
 import type { Actor, Author, Identity } from "./identity.js"
 import type { Subjects } from "./subjects.js"
+import { createSubscribers } from "./subscribers.js"
+import { takeTurns } from "./turns.js"
+import { reportingWaitUntil, type WaitUntil } from "./wait-until.js"
 
 /** How a delivery run went. */
 export interface DeliveryReport {
@@ -17,7 +20,15 @@ export interface DeliveryReport {
 export interface DeliverOptions {
   /** The most events to deliver. The default is 100. */
   limit?: number | undefined
-  /** Keeps reports of failed subscribers running after the run returns, such as a scheduled Worker's `waitUntil`. */
+  /**
+   * Whether the features do their own scheduled work too, such as retries. They do by default. Pass `false` right after
+   * a transaction, when only its events have to go out, so nobody's page waits for that work.
+   */
+  scheduled?: boolean | undefined
+  /**
+   * Keeps what handlers hand it, and reports of failures, running after the run returns, such as a scheduled Worker's
+   * `waitUntil`.
+   */
   waitUntil?: ((promise: Promise<unknown>) => void) | undefined
 }
 
@@ -39,8 +50,6 @@ export interface EventScope {
   silent: boolean
 }
 
-type WaitUntil = (promise: Promise<unknown>) => void
-
 // A delivery holds an event this long, so a crashed run's events become available again.
 const leaseMs = 5 * 60_000
 const maxBackoffMs = 60 * 60_000
@@ -48,15 +57,11 @@ const maxBackoffMs = 60 * 60_000
 // emitting can't run forever. The rest wait for `deliverEvents`.
 const maxDeliveriesPerRun = 1000
 
-/**
- * After how many milliseconds a run lets other work in. A database in the same process, such as SQLite in Node, answers
- * at once, so a long run would otherwise keep every request to the server waiting until it's done.
- */
-const longestTurn = 10
-
 function backoffMs(attempts: number): number {
   return Math.min(30_000 * 2 ** Math.max(attempts - 1, 0), maxBackoffMs)
 }
+
+const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
 function toEvent(row: Row): BetterAppsEvent {
   return {
@@ -80,21 +85,16 @@ export function createOutbox(options: {
   onError: (error: unknown, context: ErrorContext, waitUntil?: WaitUntil) => void
 }) {
   const { db, identity, subjects, onError } = options
-  const subscribers = new Map<string, Map<string, { feature: BetterAppsFeature; handle: EventHandler }[]>>()
-  for (const feature of options.features) {
-    for (const [emitter, handlers] of Object.entries(feature.on ?? {})) {
-      const byType = subscribers.get(emitter) ?? new Map()
-      subscribers.set(emitter, byType)
-      // A handler can be left out with `undefined`, such as when a setting turns it off.
-      for (const [type, handle] of Object.entries(handlers ?? {})) {
-        if (handle) {
-          byType.set(type, [...(byType.get(type) ?? []), { feature, handle }])
-        }
-      }
-    }
+  const subscribers = createSubscribers({ features: options.features, subjects })
+
+  /** Leaves out the events that turn out to have nobody who wants them. It's asked right before they're written. */
+  async function keepWanted(rows: Row[], from: { db: DatabaseAdapter; waitUntil?: WaitUntil | undefined }) {
+    const unwanted = await subscribers.findUnwanted(rows.map(toEvent), {
+      db: from.db,
+      reportError: (error, feature) => onError(error, { feature }, from.waitUntil)
+    })
+    return rows.filter((row) => !unwanted.has(String(row.id)))
   }
-  const subscribersOf = (feature: string, type: string) => subscribers.get(feature)?.get(type) ?? []
-  const isHeard = (feature: string, type: string) => subscribersOf(feature, type).length > 0
 
   /**
    * Collects one action's or subscriber's events. Its `db` adds them to the next `batch`, so they commit with the
@@ -104,7 +104,11 @@ export function createOutbox(options: {
   function track(
     feature: BetterAppsFeature,
     scope: EventScope,
-    { holdLater = false, db = options.db }: { holdLater?: boolean; db?: DatabaseAdapter } = {}
+    {
+      holdLater = false,
+      db = options.db,
+      waitUntil
+    }: { holdLater?: boolean; db?: DatabaseAdapter; waitUntil?: WaitUntil | undefined } = {}
   ) {
     const pending: Row[] = []
     const written: string[] = []
@@ -113,8 +117,8 @@ export function createOutbox(options: {
     // With `holdLater`, a subscriber's later events wait to be written with its event's removal, so a delivery that
     // fails or crashes before then never leaves them behind to run twice.
     const held: Row[] = []
-    const take = () => {
-      const rows = pending.splice(0)
+    const take = async () => {
+      const rows = await keepWanted(pending.splice(0), { db, waitUntil })
       return { events: eventWrites(rows), ids: rows.map((row) => String(row.id)).filter((id) => !later.has(id)) }
     }
     const emit = (type: string, data: unknown, options?: EmitOptions) => {
@@ -129,7 +133,7 @@ export function createOutbox(options: {
       if (due !== undefined && !(due instanceof Date && Number.isFinite(due.getTime()))) {
         throw new TypeError(`The "${type}" event's \`availableAt\` must be a valid Date.`)
       }
-      if (!isHeard(feature.id, type)) {
+      if (!subscribers.isHeard({ feature: feature.id, type })) {
         return
       }
       const row: Row = {
@@ -156,7 +160,7 @@ export function createOutbox(options: {
       pending.push(row)
     }
     const batch = async (operations: readonly WriteOperation[]) => {
-      const { events, ids } = take()
+      const { events, ids } = await take()
       const results = await db.batch([...operations, ...events])
       written.push(...ids)
       return results.slice(0, operations.length)
@@ -165,14 +169,14 @@ export function createOutbox(options: {
       get: (target, key, receiver) => (key === "batch" ? batch : Reflect.get(target, key, receiver))
     })
     const flush = async () => {
-      const { events, ids } = take()
+      const { events, ids } = await take()
       if (events.length > 0) {
         await db.batch(events)
         written.push(...ids)
       }
     }
     const saveWith = async (queries: readonly unknown[]) => {
-      const { events, ids } = take()
+      const { events, ids } = await take()
       const isSaved = await db.batchWith({ queries, operations: events })
       if (isSaved) {
         written.push(...ids)
@@ -190,7 +194,10 @@ export function createOutbox(options: {
     return rows.map((data) => ({ type: "create", model: eventModel, data }))
   }
 
-  // Claims an event, runs its subscribers, and removes it once they all succeed. Returns the events they emitted.
+  /**
+   * Claims an event, runs its subscribers, and removes it once they all succeed. One that fails doesn't keep the event
+   * from the others, and they all get it again when it's retried. Returns the events they emitted.
+   */
   async function deliverOne(id: string, report: DeliveryReport, waitUntil?: WaitUntil): Promise<string[]> {
     const now = new Date()
     const row = await db.incrementOne({
@@ -209,37 +216,55 @@ export function createOutbox(options: {
     const event = toEvent(row)
     const emitted: string[] = []
     const later: Row[] = []
-    try {
-      for (const { feature, handle } of subscribersOf(event.feature, event.type)) {
-        const scope = track(
-          feature,
-          { actor: event.actor, author: event.author, now: new Date(), silent: event.silent },
-          { holdLater: true }
-        )
-        try {
-          await handle(event, { db: scope.db, identity, subjects, emit: scope.emit })
-          await scope.flush()
-          for (const [index, held] of scope.held.entries()) {
-            later.push({ ...held, id: await continuationId(id, feature.id, index) })
-          }
-        } finally {
-          emitted.push(...scope.written)
-        }
-      }
-      if (!(await finish(id, later))) {
-        // Another run claimed the event after this one's lease ran out, and delivered it first.
-        return emitted
-      }
-      report.delivered += 1
-    } catch (error) {
-      report.failed += 1
-      onError(error, { feature: event.feature, event }, waitUntil)
-      const retryAt = new Date(Date.now() + backoffMs(Number(row.attempts)))
-      const lastError = (error instanceof Error ? error.message : String(error)).slice(0, 1000)
-      await db
-        .update({ model: eventModel, where: [{ field: "id", value: id }], update: { availableAt: retryAt, lastError } })
-        .catch((updateError: unknown) => onError(updateError, { feature: event.feature, event }, waitUntil))
+    const failures: unknown[] = []
+    const reportError = (error: unknown) => onError(error, { feature: event.feature, event }, waitUntil)
+    const fail = (error: unknown) => {
+      failures.push(error)
+      reportError(error)
     }
+    for (const { feature, handle } of subscribers.handlersOf(event)) {
+      const scope = track(
+        feature,
+        { actor: event.actor, author: event.author, now: new Date(), silent: event.silent },
+        { holdLater: true, waitUntil }
+      )
+      try {
+        await handle(event, {
+          db: scope.db,
+          identity,
+          subjects,
+          emit: scope.emit,
+          waitUntil: reportingWaitUntil(waitUntil, reportError)
+        })
+        await scope.flush()
+        // A feature can handle the event twice, in `on` and in `onAny`, so its later events are counted across both.
+        const before = later.filter((held) => held.feature === feature.id).length
+        for (const [index, held] of scope.held.entries()) {
+          later.push({ ...held, id: await continuationId(id, feature.id, before + index) })
+        }
+      } catch (error) {
+        fail(error)
+      } finally {
+        emitted.push(...scope.written)
+      }
+    }
+    if (failures.length === 0) {
+      try {
+        // Another run can have claimed the event after this one's lease ran out, and delivered it first.
+        if (await finish(id, await keepWanted(later, { db, waitUntil }))) {
+          report.delivered += 1
+        }
+        return emitted
+      } catch (error) {
+        fail(error)
+      }
+    }
+    report.failed += 1
+    const retryAt = new Date(Date.now() + backoffMs(Number(row.attempts)))
+    const lastError = failures.map(messageOf).join("\n").slice(0, 1000)
+    await db
+      .update({ model: eventModel, where: [{ field: "id", value: id }], update: { availableAt: retryAt, lastError } })
+      .catch(reportError)
     return emitted
   }
 
@@ -283,12 +308,9 @@ export function createOutbox(options: {
   async function deliver(ids: readonly string[], waitUntil?: WaitUntil): Promise<DeliveryReport> {
     const report: DeliveryReport = { delivered: 0, failed: 0 }
     const queue = [...ids]
-    let turnStarted = performance.now()
+    const letOthersIn = takeTurns()
     for (let count = 0; queue.length > 0 && count < maxDeliveriesPerRun; count += 1) {
-      if (performance.now() - turnStarted > longestTurn) {
-        await new Promise((resolve) => setTimeout(resolve, 0))
-        turnStarted = performance.now()
-      }
+      await letOthersIn()
       const id = queue.shift() as string
       try {
         queue.push(...(await deliverOne(id, report, waitUntil)))
@@ -303,7 +325,7 @@ export function createOutbox(options: {
 
   /** Delivers events that are due: new ones a crash left behind, and failed ones whose backoff has passed. */
   async function deliverPending({ limit = 100, waitUntil }: DeliverOptions = {}): Promise<DeliveryReport> {
-    if (subscribers.size === 0) {
+    if (!subscribers.isListening) {
       return { delivered: 0, failed: 0 }
     }
     const due = await db.findMany<{ id: string }>({
@@ -322,7 +344,7 @@ export function createOutbox(options: {
     )
   }
 
-  return { isHeard, track, deliver, deliverPending }
+  return { isHeard: subscribers.isHeard, eventTypes: subscribers.eventTypes, track, deliver, deliverPending }
 }
 
 /**

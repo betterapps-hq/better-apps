@@ -23,6 +23,35 @@ export interface BetterAppsEvent<Data = unknown> {
 export interface EventDefinition<Data = unknown> {
   /** Carries the data type only; it's never set. */
   readonly "~data"?: Data | undefined
+  // The options of `defineEvent`, which types them by the event's data. Here they take `never`, so events with any data
+  // fit in one list, and `EventData` reads the type from `~data` alone.
+  readonly getOrgId?: ((data: never) => string | null) | undefined
+  readonly isRestricted?: ((data: never, context: { subjects: Subjects }) => boolean | Promise<boolean>) | undefined
+  readonly omit?: readonly string[] | undefined
+  readonly example?: unknown
+}
+
+/** An event that says which organization it's about, so a feature with `onAny` hears it. */
+export interface OrgEventDefinition<Data = unknown> extends EventDefinition<Data> {
+  readonly getOrgId: (data: never) => string | null
+}
+
+/** Whose an event is, and what of it the features that hear every event get. */
+export interface OrgEventOptions<Data> {
+  /**
+   * The organization the event is about, or `null` for one outside any, which empty text counts as too. It's asked about
+   * the data as it's sent, and again as it was kept, when dates are text.
+   */
+  getOrgId: (data: Data | Serialized<Data>) => string | null
+  /**
+   * Whether only some people in the organization may see what it's about. It's asked when the event is delivered, and one
+   * that throws is asked again later. The default is that everyone may.
+   */
+  isRestricted?: ((data: Serialized<Data>, context: { subjects: Subjects }) => boolean | Promise<boolean>) | undefined
+  /** Fields of the data that `onAny` never gets, such as the old text of a deleted comment. Handlers in `on` do. */
+  omit?: readonly (keyof Data & string)[] | undefined
+  /** Data the event could have, made up, such as for trying out what receives it. */
+  example?: Data | undefined
 }
 
 /** The data an event is declared with, as it's sent. */
@@ -36,9 +65,43 @@ export type ReceivedEventData<Events> = {
   [Type in keyof Events]: Serialized<EventData<Events[Type]>>
 }
 
-/** Declares an event with the type of its data. */
-export function defineEvent<Data = unknown>(): EventDefinition<Data> {
-  return {}
+/** Declares an event with the type of its data, and that it says which organization it's about. */
+export function defineEvent<Data = unknown>(options: OrgEventOptions<Data>): OrgEventDefinition<Data>
+/** Declares an event with the type of its data. Without options, only handlers in `on` hear it. */
+export function defineEvent<Data = unknown>(): EventDefinition<Data>
+export function defineEvent(options: EventDefinition = {}): EventDefinition {
+  return options
+}
+
+/** An event that says which organization it's about, without the fields its declaration leaves out with `omit`. */
+export interface OrgEvent<Data = unknown> extends BetterAppsEvent<Data> {
+  /** The organization it's about, or `null` for one outside any. */
+  orgId: string | null
+}
+
+/** A type of event that says which organization it's about, as `context.eventTypes` lists them. */
+export interface OrgEventType {
+  /** The id of the feature that declares it, or `app` for one of the app's own. */
+  feature: string
+  type: string
+  /** Its example, without the fields its declaration leaves out with `omit`. Missing when it has none. */
+  example?: unknown
+}
+
+/** How a feature hears every event that says which organization it's about: each feature's, and the app's own. */
+export interface OnAny<Events = NoEvents> {
+  /**
+   * Which of the events to save, in the same order. It's asked once for each write, before it, and only about events that
+   * no handler in `on` hears, since those are saved anyway. An event that no feature wants isn't saved. Dates in `data`
+   * aren't text yet. When it throws, the events are saved. `db` reads inside the app's own transaction when the event is
+   * sent in one, so don't use another. A query that fails there undoes the transaction on PostgreSQL.
+   */
+  wants(events: readonly OrgEvent[], context: { db: DatabaseAdapter }): Promise<readonly boolean[]>
+  /**
+   * Handles one event. It also gets events this feature didn't want, when a handler in `on` or another feature did.
+   * Throwing leaves the event in the outbox to be retried.
+   */
+  handle(event: OrgEvent & { isRestricted: boolean }, context: EventContext<Events>): void | Promise<void>
 }
 
 /** The events of a feature that isn't declared with `setupFeature`: none, so its `emit` takes nothing. */
@@ -51,9 +114,32 @@ export interface EventContext<Events = NoEvents> {
   identity: Identity
   /** Who can see the app's subjects, such as for checking who an event may reach. */
   subjects: Subjects
-  /** Emits one of the subscriber's own events, delivered after this one, with its actor, author and `silent`. */
+  /**
+   * Emits one of the subscriber's own events, delivered after the one it handles, with its actor, author and `silent`.
+   * Those of `scheduled` have no actor, and no author unless `options` names one.
+   */
   emit<const Type extends keyof Events & string>(type: Type, data: EventData<Events[Type]>, options?: EmitOptions): void
+  /**
+   * Keeps work running after the handler is done, such as a request to a slow server, so it doesn't hold up the others.
+   * A failure goes to the app's `onError`, and the event isn't tried again for it. `undefined` when the platform, or
+   * the server code that delivers the event, gave no `waitUntil`, so wait for the work then.
+   */
+  waitUntil: ((promise: Promise<unknown>) => void) | undefined
 }
+
+/** What a feature's `scheduled` receives. */
+export interface ScheduledContext<Events = NoEvents> extends EventContext<Events> {
+  /** When to start nothing new. What's left is for the next run. */
+  until: Date
+  /** Reports an error the work recovered from, such as one of many items that failed, to the app's `onError`. */
+  reportError(error: unknown): void
+}
+
+/** A feature's own work in each `app.deliverEvents()`. `hasMore` says whether there's more to do now. */
+export type ScheduledWork<Events = NoEvents> = {
+  // A method, so a feature's own events fit where those of any feature do.
+  run(context: ScheduledContext<Events>): void | { hasMore: boolean } | Promise<void | { hasMore: boolean }>
+}["run"]
 
 /** How an emitted event is delivered. */
 export interface EmitOptions {
