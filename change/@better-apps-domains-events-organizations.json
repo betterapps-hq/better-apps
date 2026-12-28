@@ -1,0 +1,7 @@
+{
+  "type": "minor",
+  "comment": "Every event about a domain says which organization it's about, so a feature with `onAny` hears it, and has an example",
+  "packageName": "@better-apps/domains",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}
