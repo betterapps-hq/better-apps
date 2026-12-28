@@ -41,15 +41,18 @@ export function defineEvent<Data = unknown>(): EventDefinition<Data> {
   return {}
 }
 
-/** What an event subscriber receives besides the event. */
-export interface EventContext {
+/** The events of a feature that isn't declared with `setupFeature`: none, so its `emit` takes nothing. */
+export type NoEvents = Readonly<Record<never, never>>
+
+/** What an event subscriber receives besides the event. `Events` are the ones it can emit: its feature's, or the app's. */
+export interface EventContext<Events = NoEvents> {
   /** The app's database. A `batch` also writes the events the subscriber has emitted so far. */
   db: DatabaseAdapter
   identity: Identity
   /** Who can see the app's subjects, such as for checking who an event may reach. */
   subjects: Subjects
-  /** Emits one of the subscribing feature's own events, delivered after this one. */
-  emit(type: string, data: unknown, options?: EmitOptions): void
+  /** Emits one of the subscriber's own events, delivered after this one, with its actor, author and `silent`. */
+  emit<const Type extends keyof Events & string>(type: Type, data: EventData<Events[Type]>, options?: EmitOptions): void
 }
 
 /** How an emitted event is delivered. */
@@ -75,17 +78,18 @@ export interface EmitOptions {
 }
 
 /** Handles another feature's event. Throwing leaves the event in the outbox to be retried. */
-export type EventHandler<Data = unknown> = {
+export type EventHandler<Data = unknown, Events = NoEvents> = {
   // A method, so a subscriber may type the event's data more narrowly than `unknown`.
-  handle(event: BetterAppsEvent<Data>, context: EventContext): void | Promise<void>
+  handle(event: BetterAppsEvent<Data>, context: EventContext<Events>): void | Promise<void>
 }["handle"]
 
 /**
  * Handlers for some of one feature's events, each with its event's data typed. It takes the type that the feature
- * exports for its events' data, such as `{ … } satisfies EventHandlers<DomainsEventData>`.
+ * exports for its events' data, such as `{ … } satisfies EventHandlers<DomainsEventData>`. Handlers that emit also give
+ * the type of their own feature's events, as in `EventHandlers<DomainsEventData, typeof events>`.
  */
-export type EventHandlers<EventData> = {
-  readonly [Type in keyof EventData]?: EventHandler<EventData[Type]> | undefined
+export type EventHandlers<Data, Events = NoEvents> = {
+  readonly [Type in keyof Data]?: EventHandler<Data[Type], Events> | undefined
 }
 
 /** The model of the core's outbox table, which holds events until every subscriber has handled them. */

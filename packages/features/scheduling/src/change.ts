@@ -1,6 +1,6 @@
 import type { Where, WriteOperation } from "better-apps"
-import { toJson } from "./config.js"
 import type { Engine } from "./engine.js"
+import type { SentData, SentMessages } from "./events.js"
 import type { LoadedEvent, LoadedSeries } from "./load.js"
 import { pagesOf } from "./pagesOf.js"
 import type { Range } from "./ranges.js"
@@ -25,9 +25,9 @@ import {
 } from "./schema.js"
 
 type AnyRow = { id: string }
-type NewMessage = {
-  type: string
-  data: unknown
+type NewMessage<Type extends keyof SentData = keyof SentData> = {
+  type: Type
+  data: SentData[Type]
   availableAt?: Date | undefined
   isNobodys: boolean
 }
@@ -433,11 +433,11 @@ const largestMessage = 900_000
 const sizeOf = (value: unknown) => new TextEncoder().encode(JSON.stringify(value)).length
 
 /** A message with very many people or events, in parts that aren't too large. Each is about the same thing. */
-function inParts(data: unknown): unknown[] {
-  if (sizeOf(data) <= largestMessage) {
+function inParts<Data>(data: Data): Data[] {
+  if (typeof data !== "object" || data === null || sizeOf(data) <= largestMessage) {
     return [data]
   }
-  const lists = Object.entries(data as object).filter(([, list]) => Array.isArray(list) && list.length > 1)
+  const lists = Object.entries(data).filter(([, list]) => Array.isArray(list) && list.length > 1)
   const [longest] = lists
     .map(([name, list]) => ({ name, list: list as unknown[], size: sizeOf(list) }))
     .sort((a, b) => b.size - a.size)
@@ -445,7 +445,7 @@ function inParts(data: unknown): unknown[] {
     return [data]
   }
   const { name, list } = longest
-  const room = largestMessage - sizeOf({ ...(data as object), [name]: [] })
+  const room = largestMessage - sizeOf({ ...data, [name]: [] })
   const parts: unknown[][] = []
   let left = 0
   for (const one of list) {
@@ -457,19 +457,36 @@ function inParts(data: unknown): unknown[] {
     parts.at(-1)?.push(one)
     left -= size
   }
-  return parts.map((part) => ({ ...(data as object), [name]: part }))
+  return parts.map((part) => ({ ...data, [name]: part }))
 }
 
+type SendOptions = { availableAt?: Date | undefined; isInternal?: boolean }
+
 /** Adds a message for the app, or an internal one for scheduling itself. */
-export function send(
+export function send<const Type extends keyof SentMessages>(
   draft: Draft,
-  type: string,
-  data: unknown,
-  { availableAt, isInternal = false }: { availableAt?: Date | undefined; isInternal?: boolean } = {}
+  type: Type,
+  data: SentMessages[Type],
+  options?: SendOptions
+): void {
+  sendJson(draft, type, asDelivered<Type>(data), options)
+}
+
+/** A message's data as every subscriber gets it, whether it's delivered now or read back later. */
+function asDelivered<Type extends keyof SentMessages>(data: SentMessages[Type]): SentData[Type] {
+  const text = JSON.stringify(data)
+  return JSON.parse(text)
+}
+
+/** Adds a message whose data is JSON already, such as one that was kept with a change. */
+export function sendJson<const Type extends keyof SentData>(
+  draft: Draft,
+  type: Type,
+  data: SentData[Type],
+  { availableAt, isInternal = false }: SendOptions = {}
 ): void {
   const isNobodys = isInternal || draft.isNobodys
-  // As every subscriber gets it, whether it's delivered now or read back later.
-  for (const part of inParts(toJson(data))) {
+  for (const part of inParts(data)) {
     draft.messages.push({ type, data: part, availableAt, isNobodys })
   }
 }

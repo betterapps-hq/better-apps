@@ -1,4 +1,5 @@
 import type { StandardSchemaV1 } from "better-apps"
+import type { Serialized } from "better-apps/client"
 import type { z } from "zod"
 import { refuseInput, SchedulingError } from "./errors.js"
 import { createInputs, type Inputs } from "./inputs.js"
@@ -108,7 +109,7 @@ const isJson = (value: unknown): boolean =>
       Object.values(value).every((item) => item === undefined || isJson(item)))
 
 /** The same as it will be when it's read back: dates are text, and what's `undefined` is gone. */
-export function toJson(value: unknown): unknown {
+export function toJson<Value>(value: Value): Serialized<Value> {
   const text = JSON.stringify(value)
   return JSON.parse(text)
 }

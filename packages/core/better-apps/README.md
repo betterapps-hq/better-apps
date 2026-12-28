@@ -10,13 +10,16 @@ Auth to use it.
 
 ```ts
 import { drizzleAdapter } from "@better-apps/database-drizzle"
-import { createBetterApps, defineAction, defineEvent, defineFeature, localIdentity } from "better-apps"
+import { createBetterApps, defineEvent, localIdentity, setupFeature } from "better-apps"
 import { z } from "zod"
+
+const { defineAction, defineFeature } = setupFeature({
+  events: { "note.added": defineEvent<{ noteId: string }>() }
+})
 
 const notes = defineFeature({
   id: "notes",
   schema: { note: { fields: { text: { type: "string" }, authorId: { type: "string", required: false } } } },
-  events: { "note.added": defineEvent<{ noteId: string }>() },
   http: { add: { method: "POST", path: "/" } },
   actions: {
     add: defineAction({
@@ -71,14 +74,16 @@ Run `better-apps generate` from `@better-apps/cli` to write the schema file that
   ArkType schema, checks the input. `serverOnly` actions are only reachable through `app.api`.
 - `http` gives each action that browsers can call its method and path, such as `GET /events/:eventId`. See
   [RESTful calls](#restful-calls).
-- `events` declares the events it emits, with `defineEvent`. `on` handles other features' events, keyed by the emitting
-  feature's id and the event type, so features never import each other.
+- `on` handles other features' events, keyed by the emitting feature's id and the event type, so features never import
+  each other.
 - `subjects` declares subject types for the feature's own records, so other features can attach to them, and
   `usesSubjects` lists the subject types it needs.
 - `routes` are public pages and endpoints outside the actions' addresses, such as a short link's redirect. See
   [Routes](#routes).
 - `grants` says what's shared through a request, such as with a link its sender opened. See
   [Access grants](#access-grants).
+
+A feature that emits events starts with `setupFeature` instead. See [Emitting](#emitting).
 
 An action's handler receives its checked `input`, the `db` adapter, the `actor`, the `author`, the `identity` adapter,
 `subjects`, `now`, `silent`, `source` (`http` or `api`), the `request`, `trusted`, `emit` and `reportError`.
@@ -407,6 +412,35 @@ await client.events.cancel({ eventId: "e1" })
 
 ## Events
 
+### Emitting
+
+A feature lists the events it emits once, in `setupFeature`, each with the type of its data. Declare its actions, routes
+and the feature itself with what that returns:
+
+```ts
+import { defineEvent, setupFeature, type ActionContext } from "better-apps"
+
+export const noteEvents = {
+  "note.added": defineEvent<{ noteId: string; addedAt: Date }>()
+}
+const { defineAction, defineRoute, defineFeature } = setupFeature({ events: noteEvents })
+
+function tellAdded({ emit, now }: ActionContext<unknown, typeof noteEvents>, noteId: string) {
+  emit("note.added", { noteId, addedAt: now })
+}
+```
+
+- `emit` takes only these events, in actions, routes and event handlers alike. The editor suggests their names, and then
+  the fields of that event's data. A wrong name doesn't compile, and neither does a field that's missing, misspelled or
+  of another type.
+- `emit` returns nothing. The event is saved together with the feature's change, and its handlers run after that.
+- A helper that emits takes `ActionContext<unknown, typeof noteEvents>`, as above, or `RouteContext` or `EventContext`
+  with `typeof noteEvents`.
+- `defineAction`, `defineRoute` and `defineFeature` from `better-apps` itself are for features that emit nothing, so
+  their `emit` takes no events.
+
+### Listening
+
 A feature listens to other features' events with `on`. `EventHandlers` types what each event carries, from the type that
 its feature exports for that:
 
@@ -425,10 +459,13 @@ const domainEmails = defineFeature({
 ```
 
 A feature exports that type as `ReceivedEventData<typeof domainEvents>`, from the events it declares with `defineEvent`.
-Events are kept as JSON, so this type and `app.$Infer.Events` both give a `Date` as text.
+Events are kept as JSON, so this type and `app.$Infer.Events` both give a `Date` as text. Handlers that emit their own
+feature's events name those too, as in `EventHandlers<DomainsEventData, typeof noteEvents>`.
 
 An app's own code needs no feature for this. It declares its events in `createBetterApps`, sends one with `app.emit`,
 together with its own database writes, and listens with `on`. See [the app's own events](docs/app-events.md).
+
+### Delivery
 
 - `emit` adds an event to the action's next `db.batch`, so it's written to the core's outbox in the same transaction as
   the change, or in the same `batch()` on D1. Events emitted outside a batch are written after the handler returns. If

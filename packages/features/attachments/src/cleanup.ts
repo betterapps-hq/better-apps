@@ -3,6 +3,7 @@
 import type { EventHandlers, SubjectRef, WriteOperation } from "better-apps"
 import { chunks, orgsOf, userOwner, type Context } from "./access.js"
 import { settingsOf, type Config } from "./config.js"
+import type { attachmentEvents } from "./events.js"
 import { eventFile } from "./present.js"
 import {
   deleteFiles,
@@ -597,7 +598,7 @@ type CommentsData = {
  * Cleans up after comments when files can be on its threads or comments: a deleted comment or thread loses its files,
  * and a thread that moves takes them along.
  */
-export function commentHandlers(config: Config): EventHandlers<CommentsData> | null {
+export function commentHandlers(config: Config): EventHandlers<CommentsData, typeof attachmentEvents> | null {
   const withFiles = (type: string) => Object.hasOwn(config.subjects, type)
   if (!withFiles(commentTypes.thread) && !withFiles(commentTypes.comment)) {
     return null

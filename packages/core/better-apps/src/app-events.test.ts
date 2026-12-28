@@ -2,10 +2,10 @@ import { afterEach, describe, expect, expectTypeOf, it, vi } from "vite-plus/tes
 import { memoryDatabase, memoryWrite } from "../test/memory-database.js"
 import {
   createBetterApps,
-  defineAction,
   defineEvent,
   defineFeature,
   eventModel,
+  setupFeature,
   type Actor,
   type BetterApp,
   type BetterAppsEvent,
@@ -19,11 +19,11 @@ import {
 const alex: Actor = { userId: "alex", orgId: "acme", roles: ["admin"] }
 const signedIn = new Request("https://app.example.com/invoices", { headers: { "x-user": "alex" } })
 
-const notes = defineFeature({
+const noted = setupFeature({ events: { "note.added": defineEvent<{ noteId: string; addedAt: Date }>() } })
+const notes = noted.defineFeature({
   id: "notes",
-  events: { "note.added": defineEvent<{ noteId: string; addedAt: Date }>() },
   actions: {
-    add: defineAction({
+    add: noted.defineAction({
       serverOnly: true,
       handler: ({ emit }) => emit("note.added", { noteId: "n1", addedAt: new Date(0) })
     })
