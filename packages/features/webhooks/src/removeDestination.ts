@@ -14,14 +14,14 @@ export const deletedAtOnce = 500
 export function toRemovalWrites(destinationIds: readonly string[]): WriteOperation[] {
   const now = new Date()
   return [
-    { type: "deleteMany", model: subscriptionModel, where: [isIn("destinationId", destinationIds)] },
-    { type: "deleteMany", model: secretModel, where: [isIn("destinationId", destinationIds)] },
     {
       type: "updateMany",
       model: destinationModel,
-      where: [isIn("id", destinationIds)],
+      where: [isIn("id", destinationIds), is("removedAt", null)],
       update: { status: "disabled", removedAt: now, nextSendTime: now }
-    }
+    },
+    { type: "deleteMany", model: subscriptionModel, where: [isIn("destinationId", destinationIds)] },
+    { type: "deleteMany", model: secretModel, where: [isIn("destinationId", destinationIds)] }
   ]
 }
 
@@ -60,6 +60,8 @@ export async function removeDestination(
   const row = await requireDestination(config, context, destinationId)
   const destination = await readDestination(db, row)
   emit("destination.removed", { destination })
-  await db.batch(toRemovalWrites([row.id]))
-  await deletePart(db, row.id)
+  // Of two people who remove it at the same moment, one does, and the app hears it once.
+  if (await db.batchWith({ queries: [], operations: toRemovalWrites([row.id]) })) {
+    await deletePart(db, row.id)
+  }
 }

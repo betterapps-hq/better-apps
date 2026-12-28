@@ -300,6 +300,39 @@ describe("remove", () => {
   })
 })
 
+describe("two people who remove the same thing at the same moment", () => {
+  it.each(["destination", "secret"] as const)(
+    "both see that the %s is gone, and the app hears it once",
+    async (what) => {
+      let other: (() => Promise<unknown>) | undefined
+      const t = setup(
+        {},
+        {
+          // The other one is done right before the first is saved.
+          onQuery: async (method) => {
+            const first = method === "batchWith" ? other : undefined
+            if (first) {
+              other = undefined
+              await first()
+            }
+          }
+        }
+      )
+      const { destination, secret } = await add(t)
+      const destinationId = destination.id
+      await t.api.rotateSecret({ destinationId }, t.as("alex"))
+      const remove = async () =>
+        what === "secret"
+          ? t.api.removeSecret({ destinationId, secretId: secret.id }, t.as("alex"))
+          : t.api.remove({ destinationId }, t.as("alex"))
+      other = remove
+      await remove()
+      expect(other).toBeUndefined()
+      expect(t.events(`${what}.removed`)).toHaveLength(1)
+    }
+  )
+})
+
 describe("who can manage destinations", () => {
   const everyCall = (t: TestApp, destinationId: string, secretId: string) =>
     [

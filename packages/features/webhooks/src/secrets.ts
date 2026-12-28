@@ -119,7 +119,11 @@ export async function removeSecret(config: Config, context: Context, input: Pars
   }
   const destination = await readDestination(context.db, destinationRow)
   context.emit("secret.removed", { destination, secretId: secret.id })
-  await context.db.batch([
-    { type: "deleteMany", model: secretModel, where: [is("id", secret.id), is("destinationId", destinationRow.id)] }
-  ])
+  // Of two people who remove it at the same moment, one does, and the app hears it once.
+  await context.db.batchWith({
+    queries: [],
+    operations: [
+      { type: "deleteMany", model: secretModel, where: [is("id", secret.id), is("destinationId", destinationRow.id)] }
+    ]
+  })
 }

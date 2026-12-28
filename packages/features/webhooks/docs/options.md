@@ -242,9 +242,8 @@ The two are about different things: how often one event is tried, and when a des
 
 The log has to be kept for as long as both take. The app doesn't start with a `retentionDays` that's shorter than
 `pauseAfterDays`, or than all of `retryDelays` together, each a tenth longer. A receiver that asks for more time with
-`Retry-After` can still take longer than a log that's kept this short, and its event is then deleted while it waits.
-With `sources` it's at least 4, since a sender can repeat an event for 3 days, and one that's no longer in the log looks
-new.
+`Retry-After` gets less of it when its event would be deleted before the last try. With `sources` it's at least 4, since
+a sender can repeat an event for 3 days, and one that's no longer in the log looks new.
 
 `retryDelays` is about what's sent. What comes in has [times of its own](receiving.md#what-happens-to-a-request).
 
