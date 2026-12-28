@@ -6,7 +6,7 @@ updates:
       interval: weekly
     open-pull-requests-limit: 10
     ignore:
-      # Packages run on Node.js 24, so their types stay on its major version. Move both together.
+      # Packages support Node.js 24 and later, so their types stay on 24. Raise both together.
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
     groups:
