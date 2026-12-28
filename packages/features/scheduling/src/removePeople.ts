@@ -35,8 +35,11 @@ import {
 } from "./schema.js"
 import { endMember } from "./wholeSeries.js"
 
+type Account = { userId: string; email: null; orgId: string | null }
+type Address = { userId: null; email: string; orgId: string | null }
+
 /** Whose data goes: an account's, or an address's, in one organization or in all of them. */
-export type Removal = { userId: string | null; email: string | null; orgId: string | null }
+export type Removal = Account | Address
 
 export type RemovalStep = {
   /** Whether that was the last part. Call it again until it is. */
@@ -253,7 +256,7 @@ async function emptyRows(engine: Engine, who: Removal): Promise<boolean> {
 /**
  * An address that someone with an account typed for a booking. Only that goes, since the booking isn't the address's.
  */
-async function clearTypedAddress({ db, now }: Engine, { email, orgId }: Removal): Promise<boolean> {
+async function clearTypedAddress({ db, now }: Engine, { email, orgId }: Address): Promise<boolean> {
   const bookings = await db.findMany<BookingRow>({
     model: bookingModel,
     where: [
@@ -275,7 +278,7 @@ async function clearTypedAddress({ db, now }: Engine, { email, orgId }: Removal)
 }
 
 /** Takes them off event types and series, and deletes their hours when they're gone altogether. */
-async function takeOff({ db }: Engine, { userId, orgId }: Removal & { userId: string }): Promise<void> {
+async function takeOff({ db }: Engine, { userId, orgId }: Account): Promise<void> {
   const theirs = (field: string): Where[] => [
     { field: "userId", value: userId },
     ...(orgId === null ? [] : [{ field, matches: [{ field: "orgId", value: orgId }] }])
@@ -310,7 +313,7 @@ async function removePart(engine: Engine, who: Removal): Promise<RemovalStep> {
     engine.emit("person.removed", { id: who.email, orgId: who.orgId })
     return { done: true }
   }
-  await takeOff(engine, { ...who, userId: who.userId })
+  await takeOff(engine, who)
   // What's left is scheduling's own log, which nobody can read.
   engine.emit("removal.continue", { userId: who.userId, orgId: who.orgId }, { author: null })
   return { done: true }

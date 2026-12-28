@@ -1077,7 +1077,739 @@ export function workflows<const Options extends WorkflowsOptions>(options: Optio
             };
         };
     };
-    readonly events: {
+    readonly subjects: Record<string, SubjectDefinition>;
+    readonly grants: SubjectGrants;
+    readonly usesSubjects: string[];
+    readonly options: Options;
+    readonly routes: {
+        respondByCode: RouteDefinition<Readonly<Record<never, never>>>;
+        check: RouteDefinition<Readonly<Record<never, never>>>;
+    };
+    readonly on: {
+        readonly workflows: {
+            "run.check": (event: BetterAppsEvent<    {
+            runId: string;
+            stepId: string;
+            isLast: boolean;
+            }>, context: EventContext<    {
+            "run.started": EventDefinition<    {
+            run: EventRun;
+            starter: EventPerson | null;
+            renews: string | null;
+            }>;
+            "run.updated": EventDefinition<    {
+            run: EventRun;
+            changed: ("version" | "title" | "data")[];
+            title: string | null;
+            data: Record<string, unknown> | null;
+            wentBack: boolean;
+            }>;
+            "run.approved": EventDefinition<RunEndedData>;
+            "run.rejected": EventDefinition<RunEndedData>;
+            "run.cancelled": EventDefinition<RunEndedData>;
+            "run.lapsing": EventDefinition<ValidityEventData>;
+            "run.lapsed": EventDefinition<ValidityEventData>;
+            "run.extended": EventDefinition<ValidityEventData>;
+            "run.blocked": EventDefinition<    {
+            run: EventRun;
+            step: EventStep | null;
+            blockedBy: BlockedBy;
+            }>;
+            "step.opened": EventDefinition<WaitingEventData>;
+            "step.dueSoon": EventDefinition<WaitingEventData>;
+            "step.overdue": EventDefinition<WaitingEventData>;
+            "step.ended": EventDefinition<    {
+            run: EventRun;
+            step: EventStep;
+            to: string | null;
+            votes: VoteTotals[];
+            }>;
+            "response.recorded": EventDefinition<ResponseEventData>;
+            "response.retracted": EventDefinition<ResponseEventData>;
+            "assignment.added": EventDefinition<AssignmentEventData>;
+            "assignment.removed": EventDefinition<AssignmentEventData>;
+            "assignment.reminded": EventDefinition<WaitingEventData>;
+            "run.removed": EventDefinition<    {
+            run: EventRun;
+            }>;
+            "flow.created": EventDefinition<    {
+            flow: EventFlow;
+            }>;
+            "flow.updated": EventDefinition<    {
+            flow: EventFlow;
+            }>;
+            "flow.removed": EventDefinition<    {
+            flow: EventFlow;
+            }>;
+            "subject.removed": EventDefinition<    {
+            subjectType: string;
+            subjectId: string;
+            }>;
+            "user.removed": EventDefinition<    {
+            userId: string;
+            orgId?: string | null;
+            }>;
+            "person.removed": EventDefinition<    {
+            id: string;
+            orgId?: string | null;
+            }>;
+            "organization.removed": EventDefinition<    {
+            orgId: string;
+            }>;
+            "run.check": EventDefinition<    {
+            runId: string;
+            stepId: string;
+            isLast: boolean;
+            }>;
+            "step.due": EventDefinition<    {
+            runId: string;
+            stepId: string;
+            dueAt: string;
+            reminder: number;
+            }>;
+            "run.lapse": EventDefinition<    {
+            runId: string;
+            validUntil: string;
+            isReminder: boolean;
+            }>;
+            "person.forget": EventDefinition<ForgetData>;
+            "comments.follow": EventDefinition<FollowData>;
+            }>) => Promise<void>;
+            "step.due": (event: BetterAppsEvent<    {
+            runId: string;
+            stepId: string;
+            dueAt: string;
+            reminder: number;
+            }>, context: EventContext<    {
+            "run.started": EventDefinition<    {
+            run: EventRun;
+            starter: EventPerson | null;
+            renews: string | null;
+            }>;
+            "run.updated": EventDefinition<    {
+            run: EventRun;
+            changed: ("version" | "title" | "data")[];
+            title: string | null;
+            data: Record<string, unknown> | null;
+            wentBack: boolean;
+            }>;
+            "run.approved": EventDefinition<RunEndedData>;
+            "run.rejected": EventDefinition<RunEndedData>;
+            "run.cancelled": EventDefinition<RunEndedData>;
+            "run.lapsing": EventDefinition<ValidityEventData>;
+            "run.lapsed": EventDefinition<ValidityEventData>;
+            "run.extended": EventDefinition<ValidityEventData>;
+            "run.blocked": EventDefinition<    {
+            run: EventRun;
+            step: EventStep | null;
+            blockedBy: BlockedBy;
+            }>;
+            "step.opened": EventDefinition<WaitingEventData>;
+            "step.dueSoon": EventDefinition<WaitingEventData>;
+            "step.overdue": EventDefinition<WaitingEventData>;
+            "step.ended": EventDefinition<    {
+            run: EventRun;
+            step: EventStep;
+            to: string | null;
+            votes: VoteTotals[];
+            }>;
+            "response.recorded": EventDefinition<ResponseEventData>;
+            "response.retracted": EventDefinition<ResponseEventData>;
+            "assignment.added": EventDefinition<AssignmentEventData>;
+            "assignment.removed": EventDefinition<AssignmentEventData>;
+            "assignment.reminded": EventDefinition<WaitingEventData>;
+            "run.removed": EventDefinition<    {
+            run: EventRun;
+            }>;
+            "flow.created": EventDefinition<    {
+            flow: EventFlow;
+            }>;
+            "flow.updated": EventDefinition<    {
+            flow: EventFlow;
+            }>;
+            "flow.removed": EventDefinition<    {
+            flow: EventFlow;
+            }>;
+            "subject.removed": EventDefinition<    {
+            subjectType: string;
+            subjectId: string;
+            }>;
+            "user.removed": EventDefinition<    {
+            userId: string;
+            orgId?: string | null;
+            }>;
+            "person.removed": EventDefinition<    {
+            id: string;
+            orgId?: string | null;
+            }>;
+            "organization.removed": EventDefinition<    {
+            orgId: string;
+            }>;
+            "run.check": EventDefinition<    {
+            runId: string;
+            stepId: string;
+            isLast: boolean;
+            }>;
+            "step.due": EventDefinition<    {
+            runId: string;
+            stepId: string;
+            dueAt: string;
+            reminder: number;
+            }>;
+            "run.lapse": EventDefinition<    {
+            runId: string;
+            validUntil: string;
+            isReminder: boolean;
+            }>;
+            "person.forget": EventDefinition<ForgetData>;
+            "comments.follow": EventDefinition<FollowData>;
+            }>) => Promise<void>;
+            "run.lapse": (event: BetterAppsEvent<    {
+            runId: string;
+            validUntil: string;
+            isReminder: boolean;
+            }>, context: EventContext<    {
+            "run.started": EventDefinition<    {
+            run: EventRun;
+            starter: EventPerson | null;
+            renews: string | null;
+            }>;
+            "run.updated": EventDefinition<    {
+            run: EventRun;
+            changed: ("version" | "title" | "data")[];
+            title: string | null;
+            data: Record<string, unknown> | null;
+            wentBack: boolean;
+            }>;
+            "run.approved": EventDefinition<RunEndedData>;
+            "run.rejected": EventDefinition<RunEndedData>;
+            "run.cancelled": EventDefinition<RunEndedData>;
+            "run.lapsing": EventDefinition<ValidityEventData>;
+            "run.lapsed": EventDefinition<ValidityEventData>;
+            "run.extended": EventDefinition<ValidityEventData>;
+            "run.blocked": EventDefinition<    {
+            run: EventRun;
+            step: EventStep | null;
+            blockedBy: BlockedBy;
+            }>;
+            "step.opened": EventDefinition<WaitingEventData>;
+            "step.dueSoon": EventDefinition<WaitingEventData>;
+            "step.overdue": EventDefinition<WaitingEventData>;
+            "step.ended": EventDefinition<    {
+            run: EventRun;
+            step: EventStep;
+            to: string | null;
+            votes: VoteTotals[];
+            }>;
+            "response.recorded": EventDefinition<ResponseEventData>;
+            "response.retracted": EventDefinition<ResponseEventData>;
+            "assignment.added": EventDefinition<AssignmentEventData>;
+            "assignment.removed": EventDefinition<AssignmentEventData>;
+            "assignment.reminded": EventDefinition<WaitingEventData>;
+            "run.removed": EventDefinition<    {
+            run: EventRun;
+            }>;
+            "flow.created": EventDefinition<    {
+            flow: EventFlow;
+            }>;
+            "flow.updated": EventDefinition<    {
+            flow: EventFlow;
+            }>;
+            "flow.removed": EventDefinition<    {
+            flow: EventFlow;
+            }>;
+            "subject.removed": EventDefinition<    {
+            subjectType: string;
+            subjectId: string;
+            }>;
+            "user.removed": EventDefinition<    {
+            userId: string;
+            orgId?: string | null;
+            }>;
+            "person.removed": EventDefinition<    {
+            id: string;
+            orgId?: string | null;
+            }>;
+            "organization.removed": EventDefinition<    {
+            orgId: string;
+            }>;
+            "run.check": EventDefinition<    {
+            runId: string;
+            stepId: string;
+            isLast: boolean;
+            }>;
+            "step.due": EventDefinition<    {
+            runId: string;
+            stepId: string;
+            dueAt: string;
+            reminder: number;
+            }>;
+            "run.lapse": EventDefinition<    {
+            runId: string;
+            validUntil: string;
+            isReminder: boolean;
+            }>;
+            "person.forget": EventDefinition<ForgetData>;
+            "comments.follow": EventDefinition<FollowData>;
+            }>) => Promise<void>;
+            "person.forget": (event: BetterAppsEvent<ForgetData>, context: EventContext<    {
+            "run.started": EventDefinition<    {
+            run: EventRun;
+            starter: EventPerson | null;
+            renews: string | null;
+            }>;
+            "run.updated": EventDefinition<    {
+            run: EventRun;
+            changed: ("version" | "title" | "data")[];
+            title: string | null;
+            data: Record<string, unknown> | null;
+            wentBack: boolean;
+            }>;
+            "run.approved": EventDefinition<RunEndedData>;
+            "run.rejected": EventDefinition<RunEndedData>;
+            "run.cancelled": EventDefinition<RunEndedData>;
+            "run.lapsing": EventDefinition<ValidityEventData>;
+            "run.lapsed": EventDefinition<ValidityEventData>;
+            "run.extended": EventDefinition<ValidityEventData>;
+            "run.blocked": EventDefinition<    {
+            run: EventRun;
+            step: EventStep | null;
+            blockedBy: BlockedBy;
+            }>;
+            "step.opened": EventDefinition<WaitingEventData>;
+            "step.dueSoon": EventDefinition<WaitingEventData>;
+            "step.overdue": EventDefinition<WaitingEventData>;
+            "step.ended": EventDefinition<    {
+            run: EventRun;
+            step: EventStep;
+            to: string | null;
+            votes: VoteTotals[];
+            }>;
+            "response.recorded": EventDefinition<ResponseEventData>;
+            "response.retracted": EventDefinition<ResponseEventData>;
+            "assignment.added": EventDefinition<AssignmentEventData>;
+            "assignment.removed": EventDefinition<AssignmentEventData>;
+            "assignment.reminded": EventDefinition<WaitingEventData>;
+            "run.removed": EventDefinition<    {
+            run: EventRun;
+            }>;
+            "flow.created": EventDefinition<    {
+            flow: EventFlow;
+            }>;
+            "flow.updated": EventDefinition<    {
+            flow: EventFlow;
+            }>;
+            "flow.removed": EventDefinition<    {
+            flow: EventFlow;
+            }>;
+            "subject.removed": EventDefinition<    {
+            subjectType: string;
+            subjectId: string;
+            }>;
+            "user.removed": EventDefinition<    {
+            userId: string;
+            orgId?: string | null;
+            }>;
+            "person.removed": EventDefinition<    {
+            id: string;
+            orgId?: string | null;
+            }>;
+            "organization.removed": EventDefinition<    {
+            orgId: string;
+            }>;
+            "run.check": EventDefinition<    {
+            runId: string;
+            stepId: string;
+            isLast: boolean;
+            }>;
+            "step.due": EventDefinition<    {
+            runId: string;
+            stepId: string;
+            dueAt: string;
+            reminder: number;
+            }>;
+            "run.lapse": EventDefinition<    {
+            runId: string;
+            validUntil: string;
+            isReminder: boolean;
+            }>;
+            "person.forget": EventDefinition<ForgetData>;
+            "comments.follow": EventDefinition<FollowData>;
+            }>) => Promise<void>;
+            "comments.follow": (event: BetterAppsEvent<FollowData>, context: EventContext<    {
+            "run.started": EventDefinition<    {
+            run: EventRun;
+            starter: EventPerson | null;
+            renews: string | null;
+            }>;
+            "run.updated": EventDefinition<    {
+            run: EventRun;
+            changed: ("version" | "title" | "data")[];
+            title: string | null;
+            data: Record<string, unknown> | null;
+            wentBack: boolean;
+            }>;
+            "run.approved": EventDefinition<RunEndedData>;
+            "run.rejected": EventDefinition<RunEndedData>;
+            "run.cancelled": EventDefinition<RunEndedData>;
+            "run.lapsing": EventDefinition<ValidityEventData>;
+            "run.lapsed": EventDefinition<ValidityEventData>;
+            "run.extended": EventDefinition<ValidityEventData>;
+            "run.blocked": EventDefinition<    {
+            run: EventRun;
+            step: EventStep | null;
+            blockedBy: BlockedBy;
+            }>;
+            "step.opened": EventDefinition<WaitingEventData>;
+            "step.dueSoon": EventDefinition<WaitingEventData>;
+            "step.overdue": EventDefinition<WaitingEventData>;
+            "step.ended": EventDefinition<    {
+            run: EventRun;
+            step: EventStep;
+            to: string | null;
+            votes: VoteTotals[];
+            }>;
+            "response.recorded": EventDefinition<ResponseEventData>;
+            "response.retracted": EventDefinition<ResponseEventData>;
+            "assignment.added": EventDefinition<AssignmentEventData>;
+            "assignment.removed": EventDefinition<AssignmentEventData>;
+            "assignment.reminded": EventDefinition<WaitingEventData>;
+            "run.removed": EventDefinition<    {
+            run: EventRun;
+            }>;
+            "flow.created": EventDefinition<    {
+            flow: EventFlow;
+            }>;
+            "flow.updated": EventDefinition<    {
+            flow: EventFlow;
+            }>;
+            "flow.removed": EventDefinition<    {
+            flow: EventFlow;
+            }>;
+            "subject.removed": EventDefinition<    {
+            subjectType: string;
+            subjectId: string;
+            }>;
+            "user.removed": EventDefinition<    {
+            userId: string;
+            orgId?: string | null;
+            }>;
+            "person.removed": EventDefinition<    {
+            id: string;
+            orgId?: string | null;
+            }>;
+            "organization.removed": EventDefinition<    {
+            orgId: string;
+            }>;
+            "run.check": EventDefinition<    {
+            runId: string;
+            stepId: string;
+            isLast: boolean;
+            }>;
+            "step.due": EventDefinition<    {
+            runId: string;
+            stepId: string;
+            dueAt: string;
+            reminder: number;
+            }>;
+            "run.lapse": EventDefinition<    {
+            runId: string;
+            validUntil: string;
+            isReminder: boolean;
+            }>;
+            "person.forget": EventDefinition<ForgetData>;
+            "comments.follow": EventDefinition<FollowData>;
+            }>) => Promise<void>;
+        };
+        readonly comments?: EventHandlers<{
+            "comment.deleted": {
+                comment: {
+                    id: string;
+                };
+            };
+            "thread.deleted": {
+                thread: {
+                    id: string;
+                };
+                commentIds?: string[];
+            };
+            "thread.moved": {
+                thread: {
+                    id: string;
+                };
+                commentIds?: string[];
+            };
+        }, {
+            "run.started": EventDefinition<    {
+            run: EventRun;
+            starter: EventPerson | null;
+            renews: string | null;
+            }>;
+            "run.updated": EventDefinition<    {
+            run: EventRun;
+            changed: ("version" | "title" | "data")[];
+            title: string | null;
+            data: Record<string, unknown> | null;
+            wentBack: boolean;
+            }>;
+            "run.approved": EventDefinition<RunEndedData>;
+            "run.rejected": EventDefinition<RunEndedData>;
+            "run.cancelled": EventDefinition<RunEndedData>;
+            "run.lapsing": EventDefinition<ValidityEventData>;
+            "run.lapsed": EventDefinition<ValidityEventData>;
+            "run.extended": EventDefinition<ValidityEventData>;
+            "run.blocked": EventDefinition<    {
+            run: EventRun;
+            step: EventStep | null;
+            blockedBy: BlockedBy;
+            }>;
+            "step.opened": EventDefinition<WaitingEventData>;
+            "step.dueSoon": EventDefinition<WaitingEventData>;
+            "step.overdue": EventDefinition<WaitingEventData>;
+            "step.ended": EventDefinition<    {
+            run: EventRun;
+            step: EventStep;
+            to: string | null;
+            votes: VoteTotals[];
+            }>;
+            "response.recorded": EventDefinition<ResponseEventData>;
+            "response.retracted": EventDefinition<ResponseEventData>;
+            "assignment.added": EventDefinition<AssignmentEventData>;
+            "assignment.removed": EventDefinition<AssignmentEventData>;
+            "assignment.reminded": EventDefinition<WaitingEventData>;
+            "run.removed": EventDefinition<    {
+            run: EventRun;
+            }>;
+            "flow.created": EventDefinition<    {
+            flow: EventFlow;
+            }>;
+            "flow.updated": EventDefinition<    {
+            flow: EventFlow;
+            }>;
+            "flow.removed": EventDefinition<    {
+            flow: EventFlow;
+            }>;
+            "subject.removed": EventDefinition<    {
+            subjectType: string;
+            subjectId: string;
+            }>;
+            "user.removed": EventDefinition<    {
+            userId: string;
+            orgId?: string | null;
+            }>;
+            "person.removed": EventDefinition<    {
+            id: string;
+            orgId?: string | null;
+            }>;
+            "organization.removed": EventDefinition<    {
+            orgId: string;
+            }>;
+            "run.check": EventDefinition<    {
+            runId: string;
+            stepId: string;
+            isLast: boolean;
+            }>;
+            "step.due": EventDefinition<    {
+            runId: string;
+            stepId: string;
+            dueAt: string;
+            reminder: number;
+            }>;
+            "run.lapse": EventDefinition<    {
+            runId: string;
+            validUntil: string;
+            isReminder: boolean;
+            }>;
+            "person.forget": EventDefinition<ForgetData>;
+            "comments.follow": EventDefinition<FollowData>;
+        }> | undefined;
+    };
+    readonly actions: {
+        list: ActionDefinition<StandardSchemaV1<ListInput<SubjectTypeOf<Options>, RunFlowKeyOf<Options>>, ListInput>, RunPage, Readonly<Record<never, never>>> & {
+            serverOnly?: false | undefined;
+        };
+        listCheckRuns: ActionDefinition<StandardSchemaV1<ListCheckRunsInput<CheckKeyOf<Options>>, ListCheckRunsInput>, RunPage, Readonly<Record<never, never>>> & {
+            serverOnly?: false | undefined;
+        };
+        start: ActionDefinition<StandardSchemaV1<StartInputOf<Options>, StartInput>, RunAndViewer, Readonly<Record<never, never>>> & {
+            serverOnly?: false | undefined;
+        };
+        startMany: ActionDefinition<StandardSchemaV1<{
+        runs: readonly StartInputOf<Options>[];
+        }, {
+        runs: readonly StartInput[];
+        }>, {
+        batch: string;
+        results: OneOfMany<RunAndViewer>[];
+        }, Readonly<Record<never, never>>> & {
+            serverOnly?: false | undefined;
+        };
+        get: ActionDefinition<StandardSchemaV1<RunInput, RunInput>, RunAndViewer, Readonly<Record<never, never>>> & {
+            serverOnly?: false | undefined;
+        };
+        getLatest: ActionDefinition<StandardSchemaV1<RecordInput<SubjectTypeOf<Options>> & {
+        flow: RunFlowKeyOf<Options>;
+        }, RecordInput & {
+        flow: string;
+        }>, RunAndViewer<WorkflowRun | null>, Readonly<Record<never, never>>> & {
+            serverOnly?: false | undefined;
+        };
+        status: ActionDefinition<StandardSchemaV1<RecordInput<SubjectTypeOf<Options>> & {
+        flow: RunFlowKeyOf<Options>;
+        } & {
+        version?: string | undefined;
+        }, StatusInput>, RunStatus, Readonly<Record<never, never>>> & {
+            serverOnly?: false | undefined;
+        };
+        statusMany: ActionDefinition<StandardSchemaV1<{
+        records: readonly (RecordInput<SubjectTypeOf<Options>> & {
+        flow: RunFlowKeyOf<Options>;
+        } & {
+        version?: string | undefined;
+        })[];
+        }, {
+        records: readonly StatusInput[];
+        }>, {
+        statuses: (RunStatus | null)[];
+        }, Readonly<Record<never, never>>> & {
+            serverOnly?: false | undefined;
+        };
+        preview: ActionDefinition<StandardSchemaV1<PreviewInputOf<Options>, PreviewInput>, FlowPreview, Readonly<Record<never, never>>> & {
+            serverOnly?: false | undefined;
+        };
+        history: ActionDefinition<StandardSchemaV1<RunInput & PageInput, RunInput & PageInput>, HistoryPage, Readonly<Record<never, never>>> & {
+            serverOnly?: false | undefined;
+        };
+        renew: ActionDefinition<StandardSchemaV1<RunInput, RunInput>, RunAndViewer, Readonly<Record<never, never>>> & {
+            serverOnly?: false | undefined;
+        };
+        cancel: ActionDefinition<StandardSchemaV1<CancelInput, CancelInput>, RunAndViewer, Readonly<Record<never, never>>> & {
+            serverOnly?: false | undefined;
+        };
+        extend: ActionDefinition<StandardSchemaV1<ExtendInput, ExtendInput<Date>>, RunAndViewer, Readonly<Record<never, never>>> & {
+            serverOnly?: false | undefined;
+        };
+        respond: ActionDefinition<StandardSchemaV1<RespondInput & Shown, RespondInput & {
+        author?: ShownAuthor | undefined;
+        }>, RunAndViewer, Readonly<Record<never, never>>> & {
+            serverOnly?: false | undefined;
+        };
+        retract: ActionDefinition<StandardSchemaV1<StepInput & Shown, StepInput & {
+        author?: ShownAuthor | undefined;
+        }>, RunAndViewer, Readonly<Record<never, never>>> & {
+            serverOnly?: false | undefined;
+        };
+        approveMany: ActionDefinition<StandardSchemaV1<{
+        stepIds: readonly string[];
+        note?: string | undefined;
+        } & Shown, {
+        stepIds: readonly string[];
+        note?: string | undefined;
+        author?: ShownAuthor | undefined;
+        }>, {
+        results: ({
+        stepId: string;
+        } & OneOfMany<RunAndViewer>)[];
+        }, Readonly<Record<never, never>>> & {
+            serverOnly?: false | undefined;
+        };
+        reassign: ActionDefinition<StandardSchemaV1<ReassignInput, ReassignInput>, RunAndViewer, Readonly<Record<never, never>>> & {
+            serverOnly?: false | undefined;
+        };
+        override: ActionDefinition<StandardSchemaV1<OverrideInputOf<Options>, OverrideInput>, RunAndViewer, Readonly<Record<never, never>>> & {
+            serverOnly?: false | undefined;
+        };
+        remind: ActionDefinition<StandardSchemaV1<StepInput, StepInput>, RunAndViewer, Readonly<Record<never, never>>> & {
+            serverOnly?: false | undefined;
+        };
+        inbox: ActionDefinition<StandardSchemaV1<(PageInput & InboxOrg) | undefined, (PageInput & InboxOrg) | undefined>, InboxPage, Readonly<Record<never, never>>> & {
+            serverOnly?: false | undefined;
+        };
+        inboxCount: ActionDefinition<StandardSchemaV1<InboxOrg | undefined, InboxOrg | undefined>, {
+        count: number;
+        }, Readonly<Record<never, never>>> & {
+            serverOnly?: false | undefined;
+        };
+        organizationHistory: ActionDefinition<StandardSchemaV1<OrganizationHistoryInput | undefined, OrganizationHistoryInput<Date> | undefined>, OrganizationHistoryPage, Readonly<Record<never, never>>> & {
+            serverOnly?: false | undefined;
+        };
+        listFlows: ActionDefinition<StandardSchemaV1<FlowOrg | undefined, FlowOrg | undefined>, {
+        flows: OrganizationFlowSummary[];
+        }, Readonly<Record<never, never>>> & {
+            serverOnly?: false | undefined;
+        };
+        createFlow: ActionDefinition<StandardSchemaV1<CreateFlowInputOf<Options>, CreateFlowInput>, FlowAnswer, Readonly<Record<never, never>>> & {
+            serverOnly?: false | undefined;
+        };
+        getFlow: ActionDefinition<StandardSchemaV1<FlowRef, FlowRef>, FlowAnswer, Readonly<Record<never, never>>> & {
+            serverOnly?: false | undefined;
+        };
+        updateFlow: ActionDefinition<StandardSchemaV1<UpdateFlowInputOf<Options>, UpdateFlowInput>, FlowAnswer, Readonly<Record<never, never>>> & {
+            serverOnly?: false | undefined;
+        };
+        removeFlow: ActionDefinition<StandardSchemaV1<RemoveFlowInput, RemoveFlowInput>, void, Readonly<Record<never, never>>> & {
+            serverOnly?: false | undefined;
+        };
+        requireApproval: ActionDefinition<StandardSchemaV1<RecordInput<SubjectTypeOf<Options>> & {
+        flow: RunFlowKeyOf<Options>;
+        } & {
+        version?: string | undefined;
+        }, StatusInput>, WorkflowRun, Readonly<Record<never, never>>> & {
+            serverOnly?: true | undefined;
+        };
+        changed: ActionDefinition<StandardSchemaV1<ChangedInputOf<Options>, ChangedInput>, {
+        runs: WorkflowRun[];
+        }, Readonly<Record<never, never>>> & {
+            serverOnly?: true | undefined;
+        };
+        respondForCheck: ActionDefinition<StandardSchemaV1<RespondForCheckInputOf<Options>, RespondForCheckInput>, WorkflowRun | null, Readonly<Record<never, never>>> & {
+            serverOnly?: true | undefined;
+        };
+        retractForCheck: ActionDefinition<StandardSchemaV1<StepCheckInput<CheckKeyOf<Options>>, StepCheckInput>, RunAndViewer, Readonly<Record<never, never>>> & {
+            serverOnly?: true | undefined;
+        };
+        respondUrl: ActionDefinition<StandardSchemaV1<StepCheckInput<CheckKeyOf<Options>>, StepCheckInput>, string, Readonly<Record<never, never>>> & {
+            serverOnly?: true | undefined;
+        };
+        moveSpot: ActionDefinition<StandardSchemaV1<MoveSpotInputOf<Options>, MoveSpotInput>, WorkflowRun, Readonly<Record<never, never>>> & {
+            serverOnly?: true | undefined;
+        };
+        removeSubject: ActionDefinition<StandardSchemaV1<{
+        subjectType: SubjectTypeOf<Options>;
+        subjectId: string;
+        }, {
+        subjectType: string;
+        subjectId: string;
+        }>, RemovalStep, Readonly<Record<never, never>>> & {
+            serverOnly?: true | undefined;
+        };
+        moveSubject: ActionDefinition<StandardSchemaV1<{
+        subjectType: SubjectTypeOf<Options>;
+        subjectId: string;
+        toOrgId: string | null;
+        }, {
+        subjectType: string;
+        subjectId: string;
+        toOrgId: string | null;
+        }>, RemovalStep, Readonly<Record<never, never>>> & {
+            serverOnly?: true | undefined;
+        };
+        removeUser: ActionDefinition<StandardSchemaV1<RemoveUserInput, RemoveUserInput>, RemovalStep, Readonly<Record<never, never>>> & {
+            serverOnly?: true | undefined;
+        };
+        removePerson: ActionDefinition<StandardSchemaV1<RemovePersonInput, RemovePersonInput>, RemovalStep, Readonly<Record<never, never>>> & {
+            serverOnly?: true | undefined;
+        };
+        removeOrganization: ActionDefinition<StandardSchemaV1<{
+        orgId: string;
+        }, {
+        orgId: string;
+        }>, RemovalStep, Readonly<Record<never, never>>> & {
+            serverOnly?: true | undefined;
+        };
+    };
+} & {
+    events: {
         "run.started": EventDefinition<    {
         run: EventRun;
         starter: EventPerson | null;
@@ -1160,239 +1892,6 @@ export function workflows<const Options extends WorkflowsOptions>(options: Optio
         }>;
         "person.forget": EventDefinition<ForgetData>;
         "comments.follow": EventDefinition<FollowData>;
-    };
-    readonly subjects: Record<string, SubjectDefinition>;
-    readonly grants: SubjectGrants;
-    readonly usesSubjects: string[];
-    readonly options: Options;
-    readonly routes: {
-        respondByCode: RouteDefinition;
-        check: RouteDefinition;
-    };
-    readonly on: {
-        readonly workflows: {
-            "run.check": (event: BetterAppsEvent<    {
-            runId: string;
-            stepId: string;
-            isLast: boolean;
-            }>, context: EventContext) => Promise<void>;
-            "step.due": (event: BetterAppsEvent<    {
-            runId: string;
-            stepId: string;
-            dueAt: string;
-            reminder: number;
-            }>, context: EventContext) => Promise<void>;
-            "run.lapse": (event: BetterAppsEvent<    {
-            runId: string;
-            validUntil: string;
-            isReminder: boolean;
-            }>, context: EventContext) => Promise<void>;
-            "person.forget": (event: BetterAppsEvent<ForgetData>, context: EventContext) => Promise<void>;
-            "comments.follow": (event: BetterAppsEvent<FollowData>, context: EventContext) => Promise<void>;
-        };
-        readonly comments?: EventHandlers<{
-            "comment.deleted": {
-                comment: {
-                    id: string;
-                };
-            };
-            "thread.deleted": {
-                thread: {
-                    id: string;
-                };
-                commentIds?: string[];
-            };
-            "thread.moved": {
-                thread: {
-                    id: string;
-                };
-                commentIds?: string[];
-            };
-        }> | undefined;
-    };
-    readonly actions: {
-        list: ActionDefinition<StandardSchemaV1<ListInput<SubjectTypeOf<Options>, RunFlowKeyOf<Options>>, ListInput>, RunPage> & {
-            serverOnly?: false | undefined;
-        };
-        listCheckRuns: ActionDefinition<StandardSchemaV1<ListCheckRunsInput<CheckKeyOf<Options>>, ListCheckRunsInput>, RunPage> & {
-            serverOnly?: false | undefined;
-        };
-        start: ActionDefinition<StandardSchemaV1<StartInputOf<Options>, StartInput>, RunAndViewer> & {
-            serverOnly?: false | undefined;
-        };
-        startMany: ActionDefinition<StandardSchemaV1<{
-        runs: readonly StartInputOf<Options>[];
-        }, {
-        runs: readonly StartInput[];
-        }>, {
-        batch: string;
-        results: OneOfMany<RunAndViewer>[];
-        }> & {
-            serverOnly?: false | undefined;
-        };
-        get: ActionDefinition<StandardSchemaV1<RunInput, RunInput>, RunAndViewer> & {
-            serverOnly?: false | undefined;
-        };
-        getLatest: ActionDefinition<StandardSchemaV1<RecordInput<SubjectTypeOf<Options>> & {
-        flow: RunFlowKeyOf<Options>;
-        }, RecordInput & {
-        flow: string;
-        }>, RunAndViewer<WorkflowRun | null>> & {
-            serverOnly?: false | undefined;
-        };
-        status: ActionDefinition<StandardSchemaV1<RecordInput<SubjectTypeOf<Options>> & {
-        flow: RunFlowKeyOf<Options>;
-        } & {
-        version?: string | undefined;
-        }, StatusInput>, RunStatus> & {
-            serverOnly?: false | undefined;
-        };
-        statusMany: ActionDefinition<StandardSchemaV1<{
-        records: readonly (RecordInput<SubjectTypeOf<Options>> & {
-        flow: RunFlowKeyOf<Options>;
-        } & {
-        version?: string | undefined;
-        })[];
-        }, {
-        records: readonly StatusInput[];
-        }>, {
-        statuses: (RunStatus | null)[];
-        }> & {
-            serverOnly?: false | undefined;
-        };
-        preview: ActionDefinition<StandardSchemaV1<PreviewInputOf<Options>, PreviewInput>, FlowPreview> & {
-            serverOnly?: false | undefined;
-        };
-        history: ActionDefinition<StandardSchemaV1<RunInput & PageInput, RunInput & PageInput>, HistoryPage> & {
-            serverOnly?: false | undefined;
-        };
-        renew: ActionDefinition<StandardSchemaV1<RunInput, RunInput>, RunAndViewer> & {
-            serverOnly?: false | undefined;
-        };
-        cancel: ActionDefinition<StandardSchemaV1<CancelInput, CancelInput>, RunAndViewer> & {
-            serverOnly?: false | undefined;
-        };
-        extend: ActionDefinition<StandardSchemaV1<ExtendInput, ExtendInput<Date>>, RunAndViewer> & {
-            serverOnly?: false | undefined;
-        };
-        respond: ActionDefinition<StandardSchemaV1<RespondInput & Shown, RespondInput & {
-        author?: ShownAuthor | undefined;
-        }>, RunAndViewer> & {
-            serverOnly?: false | undefined;
-        };
-        retract: ActionDefinition<StandardSchemaV1<StepInput & Shown, StepInput & {
-        author?: ShownAuthor | undefined;
-        }>, RunAndViewer> & {
-            serverOnly?: false | undefined;
-        };
-        approveMany: ActionDefinition<StandardSchemaV1<{
-        stepIds: readonly string[];
-        note?: string | undefined;
-        } & Shown, {
-        stepIds: readonly string[];
-        note?: string | undefined;
-        author?: ShownAuthor | undefined;
-        }>, {
-        results: ({
-        stepId: string;
-        } & OneOfMany<RunAndViewer>)[];
-        }> & {
-            serverOnly?: false | undefined;
-        };
-        reassign: ActionDefinition<StandardSchemaV1<ReassignInput, ReassignInput>, RunAndViewer> & {
-            serverOnly?: false | undefined;
-        };
-        override: ActionDefinition<StandardSchemaV1<OverrideInputOf<Options>, OverrideInput>, RunAndViewer> & {
-            serverOnly?: false | undefined;
-        };
-        remind: ActionDefinition<StandardSchemaV1<StepInput, StepInput>, RunAndViewer> & {
-            serverOnly?: false | undefined;
-        };
-        inbox: ActionDefinition<StandardSchemaV1<(PageInput & InboxOrg) | undefined, (PageInput & InboxOrg) | undefined>, InboxPage> & {
-            serverOnly?: false | undefined;
-        };
-        inboxCount: ActionDefinition<StandardSchemaV1<InboxOrg | undefined, InboxOrg | undefined>, {
-        count: number;
-        }> & {
-            serverOnly?: false | undefined;
-        };
-        organizationHistory: ActionDefinition<StandardSchemaV1<OrganizationHistoryInput | undefined, OrganizationHistoryInput<Date> | undefined>, OrganizationHistoryPage> & {
-            serverOnly?: false | undefined;
-        };
-        listFlows: ActionDefinition<StandardSchemaV1<FlowOrg | undefined, FlowOrg | undefined>, {
-        flows: OrganizationFlowSummary[];
-        }> & {
-            serverOnly?: false | undefined;
-        };
-        createFlow: ActionDefinition<StandardSchemaV1<CreateFlowInputOf<Options>, CreateFlowInput>, FlowAnswer> & {
-            serverOnly?: false | undefined;
-        };
-        getFlow: ActionDefinition<StandardSchemaV1<FlowRef, FlowRef>, FlowAnswer> & {
-            serverOnly?: false | undefined;
-        };
-        updateFlow: ActionDefinition<StandardSchemaV1<UpdateFlowInputOf<Options>, UpdateFlowInput>, FlowAnswer> & {
-            serverOnly?: false | undefined;
-        };
-        removeFlow: ActionDefinition<StandardSchemaV1<RemoveFlowInput, RemoveFlowInput>, void> & {
-            serverOnly?: false | undefined;
-        };
-        requireApproval: ActionDefinition<StandardSchemaV1<RecordInput<SubjectTypeOf<Options>> & {
-        flow: RunFlowKeyOf<Options>;
-        } & {
-        version?: string | undefined;
-        }, StatusInput>, WorkflowRun> & {
-            serverOnly?: true | undefined;
-        };
-        changed: ActionDefinition<StandardSchemaV1<ChangedInputOf<Options>, ChangedInput>, {
-        runs: WorkflowRun[];
-        }> & {
-            serverOnly?: true | undefined;
-        };
-        respondForCheck: ActionDefinition<StandardSchemaV1<RespondForCheckInputOf<Options>, RespondForCheckInput>, WorkflowRun | null> & {
-            serverOnly?: true | undefined;
-        };
-        retractForCheck: ActionDefinition<StandardSchemaV1<StepCheckInput<CheckKeyOf<Options>>, StepCheckInput>, RunAndViewer> & {
-            serverOnly?: true | undefined;
-        };
-        respondUrl: ActionDefinition<StandardSchemaV1<StepCheckInput<CheckKeyOf<Options>>, StepCheckInput>, string> & {
-            serverOnly?: true | undefined;
-        };
-        moveSpot: ActionDefinition<StandardSchemaV1<MoveSpotInputOf<Options>, MoveSpotInput>, WorkflowRun> & {
-            serverOnly?: true | undefined;
-        };
-        removeSubject: ActionDefinition<StandardSchemaV1<{
-        subjectType: SubjectTypeOf<Options>;
-        subjectId: string;
-        }, {
-        subjectType: string;
-        subjectId: string;
-        }>, RemovalStep> & {
-            serverOnly?: true | undefined;
-        };
-        moveSubject: ActionDefinition<StandardSchemaV1<{
-        subjectType: SubjectTypeOf<Options>;
-        subjectId: string;
-        toOrgId: string | null;
-        }, {
-        subjectType: string;
-        subjectId: string;
-        toOrgId: string | null;
-        }>, RemovalStep> & {
-            serverOnly?: true | undefined;
-        };
-        removeUser: ActionDefinition<StandardSchemaV1<RemoveUserInput, RemoveUserInput>, RemovalStep> & {
-            serverOnly?: true | undefined;
-        };
-        removePerson: ActionDefinition<StandardSchemaV1<RemovePersonInput, RemovePersonInput>, RemovalStep> & {
-            serverOnly?: true | undefined;
-        };
-        removeOrganization: ActionDefinition<StandardSchemaV1<{
-        orgId: string;
-        }, {
-        orgId: string;
-        }>, RemovalStep> & {
-            serverOnly?: true | undefined;
-        };
     };
 };
 
@@ -1625,7 +2124,7 @@ export const workflowSubjectTypes: {
 
 // Warnings were encountered during analysis:
 //
-// dist/feature.d.ts:547:9 - (ae-forgotten-export) The symbol "Shown" needs to be exported by the entry point index.d.ts
+// dist/feature.d.ts:961:9 - (ae-forgotten-export) The symbol "Shown" needs to be exported by the entry point index.d.ts
 // dist/options.d.ts:82:5 - (ae-forgotten-export) The symbol "Check" needs to be exported by the entry point index.d.ts
 // dist/options.d.ts:219:5 - (ae-forgotten-export) The symbol "Hook" needs to be exported by the entry point index.d.ts
 // dist/options.d.ts:480:5 - (ae-forgotten-export) The symbol "OrgSubjectTypeOf" needs to be exported by the entry point index.d.ts

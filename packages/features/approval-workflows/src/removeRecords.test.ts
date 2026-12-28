@@ -1,5 +1,5 @@
 import { createTestApp } from "@better-apps/testing"
-import { defineAction, defineEvent, defineFeature, eventModel, type SubjectDefinition } from "better-apps"
+import { defineEvent, eventModel, setupFeature, type SubjectDefinition } from "better-apps"
 import { describe, expect, it, vi } from "vite-plus/test"
 import { day, hour, limitQueries, refusal, setup, stepOf, stopTheClock, users } from "../test/app.js"
 import { workflows, type Flow } from "./index.js"
@@ -225,15 +225,20 @@ describe("with comments", () => {
       canView: ({ actor }) => actor.orgId === orgs.get("t-1"),
       getOrgId: () => orgs.get("t-1") || null
     }
-    const comments = defineFeature({
+    const fakeEvents = {
+      "comment.deleted": defineEvent(),
+      "thread.deleted": defineEvent(),
+      "thread.moved": defineEvent()
+    }
+    const own = setupFeature({ events: fakeEvents })
+    const comments = own.defineFeature({
       id: "comments",
       subjects: { "comments.thread": inOrg, "comments.comment": inOrg },
-      events: { "comment.deleted": defineEvent(), "thread.deleted": defineEvent(), "thread.moved": defineEvent() },
       actions: {
-        emit: defineAction({
+        emit: own.defineAction({
           serverOnly: true,
           handler: async ({ input, emit }) => {
-            const { type, data } = input as { type: string; data: unknown }
+            const { type, data } = input as { type: keyof typeof fakeEvents; data: unknown }
             emit(type, data)
           }
         })

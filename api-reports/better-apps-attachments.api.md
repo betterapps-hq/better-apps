@@ -201,7 +201,221 @@ export function attachments<const Options extends AttachmentsOptions>(options: O
         };
     };
     readonly schema: FeatureSchema;
-    readonly events: {
+    readonly subjects: {
+        readonly "attachments.file": SubjectDefinition;
+    };
+    readonly usesSubjects: string[];
+    readonly on: {
+        comments: EventHandlers<{
+            "comment.deleted": {
+                comment: {
+                    id: string;
+                };
+            };
+            "thread.deleted": {
+                thread: {
+                    id: string;
+                    orgId: string;
+                };
+                commentIds?: string[];
+            };
+            "thread.moved": {
+                thread: {
+                    id: string;
+                    orgId: string;
+                };
+                commentIds?: string[];
+            };
+        }, {
+            "file.uploaded": EventDefinition<    {
+            file: EventFile;
+            }>;
+            "file.deleted": EventDefinition<    {
+            file: EventFile;
+            reason: FileDeletedReason;
+            }>;
+            "attachment.added": EventDefinition<AttachmentEventData>;
+            "attachment.removed": EventDefinition<AttachmentRemovedData>;
+            "attachments.reordered": EventDefinition<RecordData & {
+            orgId: string;
+            fileIds: string[];
+            }>;
+            "subject.changed": EventDefinition<RecordData>;
+            "subject.moved": EventDefinition<RecordData & {
+            toOrgId: string;
+            }>;
+            "subject.removed": EventDefinition<RecordData>;
+            "user.removed": EventDefinition<    {
+            userId: string;
+            }>;
+            "user.moved": EventDefinition<    {
+            userId: string;
+            toUserId: string;
+            }>;
+            "cleanup.continued": EventDefinition<    {
+            records: {
+            subjectType: string;
+            subjectIds: string[];
+            }[];
+            move?: {
+            toOrgId: string;
+            subject: {
+            subjectType: string;
+            subjectId: string;
+            };
+            } | undefined;
+            }>;
+        }>;
+        attachments: {
+            "cleanup.continued": (input: BetterAppsEvent<{
+                records: {
+                    subjectType: string;
+                    subjectIds: string[];
+                }[];
+                move?: {
+                    toOrgId: string;
+                    subject: {
+                        subjectType: string;
+                        subjectId: string;
+                    };
+                } | undefined;
+            }>, context: EventContext<    {
+            "file.uploaded": EventDefinition<    {
+            file: EventFile;
+            }>;
+            "file.deleted": EventDefinition<    {
+            file: EventFile;
+            reason: FileDeletedReason;
+            }>;
+            "attachment.added": EventDefinition<AttachmentEventData>;
+            "attachment.removed": EventDefinition<AttachmentRemovedData>;
+            "attachments.reordered": EventDefinition<RecordData & {
+            orgId: string;
+            fileIds: string[];
+            }>;
+            "subject.changed": EventDefinition<RecordData>;
+            "subject.moved": EventDefinition<RecordData & {
+            toOrgId: string;
+            }>;
+            "subject.removed": EventDefinition<RecordData>;
+            "user.removed": EventDefinition<    {
+            userId: string;
+            }>;
+            "user.moved": EventDefinition<    {
+            userId: string;
+            toUserId: string;
+            }>;
+            "cleanup.continued": EventDefinition<    {
+            records: {
+            subjectType: string;
+            subjectIds: string[];
+            }[];
+            move?: {
+            toOrgId: string;
+            subject: {
+            subjectType: string;
+            subjectId: string;
+            };
+            } | undefined;
+            }>;
+            }>) => Promise<void>;
+        };
+    } | undefined;
+    readonly routes: {
+        upload: RouteDefinition<Readonly<Record<never, never>>>;
+        download: RouteDefinition<Readonly<Record<never, never>>>;
+    };
+    readonly options: Options;
+    readonly actions: {
+        listFiles: ActionDefinition<StandardSchemaV1<ListFilesInput<keyof NonNullable<Options["subjects"]> & string>, ListFilesInput<keyof NonNullable<Options["subjects"]> & string>>, ListFilesResult, Readonly<Record<never, never>>> & {
+            serverOnly?: false | undefined;
+        };
+        listOwnFiles: ActionDefinition<StandardSchemaV1<ListOwnFilesInput, ListOwnFilesInput>, ListOwnFilesResult, Readonly<Record<never, never>>> & {
+            serverOnly?: false | undefined;
+        };
+        createUpload: ActionDefinition<StandardSchemaV1<CreateUploadInput<keyof NonNullable<Options["subjects"]> & string>, CreateUploadInput<keyof NonNullable<Options["subjects"]> & string>>, CreateUploadResult, Readonly<Record<never, never>>> & {
+            serverOnly?: false | undefined;
+        };
+        completeUpload: ActionDefinition<StandardSchemaV1<FileInput, FileInput>, CompleteUploadResult, Readonly<Record<never, never>>> & {
+            serverOnly?: false | undefined;
+        };
+        getFile: ActionDefinition<StandardSchemaV1<FileInput, FileInput>, GetFileResult, Readonly<Record<never, never>>> & {
+            serverOnly?: false | undefined;
+        };
+        deleteFile: ActionDefinition<StandardSchemaV1<FileInput, FileInput>, void, Readonly<Record<never, never>>> & {
+            serverOnly?: false | undefined;
+        };
+        attach: ActionDefinition<StandardSchemaV1<AttachInput<keyof NonNullable<Options["subjects"]> & string>, AttachInput<keyof NonNullable<Options["subjects"]> & string>>, AttachResult, Readonly<Record<never, never>>> & {
+            serverOnly?: false | undefined;
+        };
+        detach: ActionDefinition<StandardSchemaV1<DetachInput<keyof NonNullable<Options["subjects"]> & string>, DetachInput<keyof NonNullable<Options["subjects"]> & string>>, void, Readonly<Record<never, never>>> & {
+            serverOnly?: false | undefined;
+        };
+        reorder: ActionDefinition<StandardSchemaV1<ReorderInput<keyof NonNullable<Options["subjects"]> & string>, ReorderInput<keyof NonNullable<Options["subjects"]> & string>>, void, Readonly<Record<never, never>>> & {
+            serverOnly?: false | undefined;
+        };
+        getSettings: ActionDefinition<StandardSchemaV1<SettingsInput<keyof NonNullable<Options["subjects"]> & string>, SettingsInput<keyof NonNullable<Options["subjects"]> & string>>, AttachmentSettings, Readonly<Record<never, never>>> & {
+            serverOnly?: false | undefined;
+        };
+        sweep: ActionDefinition<StandardSchemaV1<void, void>, SweepResult, Readonly<Record<never, never>>> & {
+            serverOnly?: true | undefined;
+        };
+        removeSubject: ActionDefinition<StandardSchemaV1<AttachmentSubject<keyof NonNullable<Options["subjects"]> & string>, AttachmentSubject<keyof NonNullable<Options["subjects"]> & string>>, {
+        removed: number;
+        } & BulkStep, Readonly<Record<never, never>>> & {
+            serverOnly?: true | undefined;
+        };
+        moveSubject: ActionDefinition<StandardSchemaV1<AttachmentSubject<keyof NonNullable<Options["subjects"]> & string> & {
+        toOrgId: string | null;
+        }, AttachmentSubject<keyof NonNullable<Options["subjects"]> & string> & {
+        toOrgId: string | null;
+        }>, {
+        moved: number;
+        } & BulkStep, Readonly<Record<never, never>>> & {
+            serverOnly?: true | undefined;
+        };
+        removeUser: ActionDefinition<StandardSchemaV1<{
+        userId: string;
+        }, {
+        userId: string;
+        }>, {
+        removed: number;
+        } & BulkStep, Readonly<Record<never, never>>> & {
+            serverOnly?: true | undefined;
+        };
+        moveUser: ActionDefinition<StandardSchemaV1<{
+        userId: string;
+        toUserId: string;
+        }, {
+        userId: string;
+        toUserId: string;
+        }>, {
+        files: number;
+        attachments: number;
+        }, Readonly<Record<never, never>>> & {
+            serverOnly?: true | undefined;
+        };
+        toClientEvent: ActionDefinition<StandardSchemaV1<{
+        event: BetterAppsEvent;
+        viewer: Actor | null;
+        }, {
+        event: BetterAppsEvent;
+        viewer: Actor | null;
+        }>, ClientAttachmentEvent | null, Readonly<Record<never, never>>> & {
+            serverOnly?: true | undefined;
+        };
+        toClientEvents: ActionDefinition<StandardSchemaV1<{
+        event: BetterAppsEvent;
+        viewers: readonly (Actor | null)[];
+        }, {
+        event: BetterAppsEvent;
+        viewers: readonly (Actor | null)[];
+        }>, (ClientAttachmentEvent | null)[], Readonly<Record<never, never>>> & {
+            serverOnly?: true | undefined;
+        };
+    };
+} & {
+    events: {
         "file.uploaded": EventDefinition<    {
         file: EventFile;
         }>;
@@ -240,141 +454,6 @@ export function attachments<const Options extends AttachmentsOptions>(options: O
         };
         } | undefined;
         }>;
-    };
-    readonly subjects: {
-        readonly "attachments.file": SubjectDefinition;
-    };
-    readonly usesSubjects: string[];
-    readonly on: {
-        comments: EventHandlers<{
-            "comment.deleted": {
-                comment: {
-                    id: string;
-                };
-            };
-            "thread.deleted": {
-                thread: {
-                    id: string;
-                    orgId: string;
-                };
-                commentIds?: string[];
-            };
-            "thread.moved": {
-                thread: {
-                    id: string;
-                    orgId: string;
-                };
-                commentIds?: string[];
-            };
-        }>;
-        attachments: {
-            "cleanup.continued": (input: BetterAppsEvent<{
-                records: {
-                    subjectType: string;
-                    subjectIds: string[];
-                }[];
-                move?: {
-                    toOrgId: string;
-                    subject: {
-                        subjectType: string;
-                        subjectId: string;
-                    };
-                } | undefined;
-            }>, context: EventContext) => Promise<void>;
-        };
-    } | undefined;
-    readonly routes: {
-        upload: RouteDefinition;
-        download: RouteDefinition;
-    };
-    readonly options: Options;
-    readonly actions: {
-        listFiles: ActionDefinition<StandardSchemaV1<ListFilesInput<keyof NonNullable<Options["subjects"]> & string>, ListFilesInput<keyof NonNullable<Options["subjects"]> & string>>, ListFilesResult> & {
-            serverOnly?: false | undefined;
-        };
-        listOwnFiles: ActionDefinition<StandardSchemaV1<ListOwnFilesInput, ListOwnFilesInput>, ListOwnFilesResult> & {
-            serverOnly?: false | undefined;
-        };
-        createUpload: ActionDefinition<StandardSchemaV1<CreateUploadInput<keyof NonNullable<Options["subjects"]> & string>, CreateUploadInput<keyof NonNullable<Options["subjects"]> & string>>, CreateUploadResult> & {
-            serverOnly?: false | undefined;
-        };
-        completeUpload: ActionDefinition<StandardSchemaV1<FileInput, FileInput>, CompleteUploadResult> & {
-            serverOnly?: false | undefined;
-        };
-        getFile: ActionDefinition<StandardSchemaV1<FileInput, FileInput>, GetFileResult> & {
-            serverOnly?: false | undefined;
-        };
-        deleteFile: ActionDefinition<StandardSchemaV1<FileInput, FileInput>, void> & {
-            serverOnly?: false | undefined;
-        };
-        attach: ActionDefinition<StandardSchemaV1<AttachInput<keyof NonNullable<Options["subjects"]> & string>, AttachInput<keyof NonNullable<Options["subjects"]> & string>>, AttachResult> & {
-            serverOnly?: false | undefined;
-        };
-        detach: ActionDefinition<StandardSchemaV1<DetachInput<keyof NonNullable<Options["subjects"]> & string>, DetachInput<keyof NonNullable<Options["subjects"]> & string>>, void> & {
-            serverOnly?: false | undefined;
-        };
-        reorder: ActionDefinition<StandardSchemaV1<ReorderInput<keyof NonNullable<Options["subjects"]> & string>, ReorderInput<keyof NonNullable<Options["subjects"]> & string>>, void> & {
-            serverOnly?: false | undefined;
-        };
-        getSettings: ActionDefinition<StandardSchemaV1<SettingsInput<keyof NonNullable<Options["subjects"]> & string>, SettingsInput<keyof NonNullable<Options["subjects"]> & string>>, AttachmentSettings> & {
-            serverOnly?: false | undefined;
-        };
-        sweep: ActionDefinition<StandardSchemaV1<void, void>, SweepResult> & {
-            serverOnly?: true | undefined;
-        };
-        removeSubject: ActionDefinition<StandardSchemaV1<AttachmentSubject<keyof NonNullable<Options["subjects"]> & string>, AttachmentSubject<keyof NonNullable<Options["subjects"]> & string>>, {
-        removed: number;
-        } & BulkStep> & {
-            serverOnly?: true | undefined;
-        };
-        moveSubject: ActionDefinition<StandardSchemaV1<AttachmentSubject<keyof NonNullable<Options["subjects"]> & string> & {
-        toOrgId: string | null;
-        }, AttachmentSubject<keyof NonNullable<Options["subjects"]> & string> & {
-        toOrgId: string | null;
-        }>, {
-        moved: number;
-        } & BulkStep> & {
-            serverOnly?: true | undefined;
-        };
-        removeUser: ActionDefinition<StandardSchemaV1<{
-        userId: string;
-        }, {
-        userId: string;
-        }>, {
-        removed: number;
-        } & BulkStep> & {
-            serverOnly?: true | undefined;
-        };
-        moveUser: ActionDefinition<StandardSchemaV1<{
-        userId: string;
-        toUserId: string;
-        }, {
-        userId: string;
-        toUserId: string;
-        }>, {
-        files: number;
-        attachments: number;
-        }> & {
-            serverOnly?: true | undefined;
-        };
-        toClientEvent: ActionDefinition<StandardSchemaV1<{
-        event: BetterAppsEvent;
-        viewer: Actor | null;
-        }, {
-        event: BetterAppsEvent;
-        viewer: Actor | null;
-        }>, ClientAttachmentEvent | null> & {
-            serverOnly?: true | undefined;
-        };
-        toClientEvents: ActionDefinition<StandardSchemaV1<{
-        event: BetterAppsEvent;
-        viewers: readonly (Actor | null)[];
-        }, {
-        event: BetterAppsEvent;
-        viewers: readonly (Actor | null)[];
-        }>, (ClientAttachmentEvent | null)[]> & {
-            serverOnly?: true | undefined;
-        };
     };
 };
 

@@ -1,6 +1,5 @@
 import {
-  defineAction,
-  defineFeature,
+  setupFeature,
   type ActionContext,
   type Actor,
   type DatabaseAdapter,
@@ -25,6 +24,8 @@ import type { AddDomainInput, DomainInput, DomainsOptions, ListDomainsInput, Set
 import type { HostnameProvider } from "./provider.js"
 import { publicOrg, summary, toDomain, type Domain } from "./rows.js"
 import { domainModel, domainsSchema, type DomainKind, type DomainRow, type DomainStatus } from "./schema.js"
+
+const { defineAction, defineFeature } = setupFeature({ events: domainEvents })
 
 export { limits } from "./config.js"
 export type { Domain } from "./rows.js"
@@ -57,7 +58,7 @@ export interface HostnameMatch {
 }
 
 /** What the actions receive. A `trusted` call names the organization in the input and skips `canManage`. */
-type Context = ActionContext<unknown>
+type Context = ActionContext<unknown, typeof domainEvents>
 
 /** The organization a call acts on, and the actor, or `null` for trusted server code. */
 function orgOf(context: Context, input: { orgId?: string | null | undefined }): { orgId: string; actor: Actor | null } {
@@ -477,12 +478,11 @@ export function domains<const Options extends DomainsOptions>(options: Options) 
   return defineFeature({
     id: "domains",
     schema: domainsSchema,
-    events: domainEvents,
     // Scheduled checks are domains' own events, delivered by later `app.deliverEvents()` runs.
     on: {
       domains: {
         "check.scheduled": ({ data }, context) => scheduledCheck(config, context, data)
-      } satisfies EventHandlers<DomainsEventData>
+      } satisfies EventHandlers<DomainsEventData, typeof domainEvents>
     },
     options,
     http: domainsHttp,

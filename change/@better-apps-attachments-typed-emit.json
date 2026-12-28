@@ -1,0 +1,7 @@
+{
+  "type": "patch",
+  "comment": "Checks the data of every event that it sends against the type that handlers get",
+  "packageName": "@better-apps/attachments",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}

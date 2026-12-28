@@ -5,11 +5,11 @@
 ```ts
 
 // @public
-export interface ActionContext<Input> {
+export interface ActionContext<Input, Events = NoEvents> {
     actor: Actor | null;
     author: Author | null;
     db: DatabaseAdapter;
-    emit(type: string, data: unknown, options?: EmitOptions): void;
+    emit<const Type extends keyof Events & string>(type: Type, data: EventData<Events[Type]>, options?: EmitOptions): void;
     // (undocumented)
     identity: Identity;
     input: Input;
@@ -23,9 +23,9 @@ export interface ActionContext<Input> {
 }
 
 // @public
-export interface ActionDefinition<Schema extends StandardSchemaV1 | undefined = StandardSchemaV1 | undefined, Output = unknown> {
+export interface ActionDefinition<Schema extends StandardSchemaV1 | undefined = StandardSchemaV1 | undefined, Output = unknown, Events = NoEvents> {
     // (undocumented)
-    handler(context: ActionContext<ActionInput<Schema>>): Output | Promise<Output>;
+    handler(context: ActionContext<ActionInput<Schema>, Events>): Output | Promise<Output>;
     input?: Schema;
     serverOnly?: boolean | undefined;
 }
@@ -96,31 +96,23 @@ export type AppEmitOptions = Omit<ApiCallOptions, "author" | "request" | "waitUn
     waitUntil?: undefined;
 });
 
-// Warning: (ae-forgotten-export) The symbol "Serialized" needs to be exported by the entry point index.d.ts
-//
 // @public
 export type AppEvent<Events extends AppEvents> = {
-    [Type in keyof Events & string]: BetterAppsEvent<Serialized<EventData<Events[Type]>>> & {
+    [Type in keyof Events & string]: BetterAppsEvent<ReceivedEventData<Events>[Type]> & {
         feature: "app";
         type: Type;
     };
 }[keyof Events & string];
 
-// @public
-export interface AppEventContext<Events extends AppEvents = AppEvents> extends Omit<EventContext, "emit"> {
-    emit<const Type extends keyof Events & string>(type: Type, data: EventData<Events[Type]>, options?: EmitOptions): void;
-}
-
-// Warning: (ae-forgotten-export) The symbol "HandlersOf" needs to be exported by the entry point index.d.ts
 // Warning: (ae-forgotten-export) The symbol "EventsOf" needs to be exported by the entry point index.d.ts
 //
 // @public
 export type AppEventHandlers<Features extends readonly BetterAppsFeature[], Events extends AppEvents> = {
-    readonly [Id in Features[number]["id"]]?: HandlersOf<EventsOf<Extract<Features[number], {
+    readonly [Id in Features[number]["id"]]?: EventHandlers<ReceivedEventData<EventsOf<Extract<Features[number], {
         id: Id;
-    }>>, Events> | undefined;
+    }>>>, Events> | undefined;
 } & {
-    readonly app?: HandlersOf<Events, Events> | undefined;
+    readonly app?: EventHandlers<ReceivedEventData<Events>, Events> | undefined;
 };
 
 // @public
@@ -201,15 +193,15 @@ export interface BetterAppsEvent<Data = unknown> {
 export type BetterAppsEvents<Features extends readonly BetterAppsFeature[]> = FeatureEvent<Features[number]>;
 
 // @public
-export interface BetterAppsFeature {
-    actions?: Readonly<Record<string, ActionDefinition>> | undefined;
+export interface BetterAppsFeature<Events = NoEvents> {
+    actions?: Readonly<Record<string, ActionDefinition<StandardSchemaV1 | undefined, unknown, Events>>> | undefined;
     events?: Readonly<Record<string, EventDefinition>> | undefined;
     grants?: SubjectGrants | undefined;
     http?: FeatureHttp | undefined;
     id: string;
-    on?: Readonly<Record<string, Readonly<Record<string, EventHandler | undefined>> | undefined>> | undefined;
+    on?: Readonly<Record<string, Readonly<Record<string, EventHandler<unknown, Events> | undefined>> | undefined>> | undefined;
     options?: unknown;
-    routes?: Readonly<Record<string, RouteDefinition>> | undefined;
+    routes?: Readonly<Record<string, RouteDefinition<Events>>> | undefined;
     schema?: FeatureSchema | undefined;
     subjects?: Readonly<Record<string, SubjectDefinition>> | undefined;
     usesSubjects?: readonly string[] | undefined;
@@ -389,9 +381,9 @@ export interface ErrorContext {
 }
 
 // @public
-export interface EventContext {
+export interface EventContext<Events = NoEvents> {
     db: DatabaseAdapter;
-    emit(type: string, data: unknown, options?: EmitOptions): void;
+    emit<const Type extends keyof Events & string>(type: Type, data: EventData<Events[Type]>, options?: EmitOptions): void;
     // (undocumented)
     identity: Identity;
     subjects: Subjects;
@@ -406,13 +398,13 @@ export interface EventDefinition<Data = unknown> {
 }
 
 // @public
-export type EventHandler<Data = unknown> = {
-    handle(event: BetterAppsEvent<Data>, context: EventContext): void | Promise<void>;
+export type EventHandler<Data = unknown, Events = NoEvents> = {
+    handle(event: BetterAppsEvent<Data>, context: EventContext<Events>): void | Promise<void>;
 }["handle"];
 
 // @public
-export type EventHandlers<EventData> = {
-    readonly [Type in keyof EventData]?: EventHandler<EventData[Type]> | undefined;
+export type EventHandlers<Data, Events = NoEvents> = {
+    readonly [Type in keyof Data]?: EventHandler<Data[Type], Events> | undefined;
 };
 
 // @public
@@ -451,6 +443,23 @@ export type FeatureSchema = {
 
 // @public
 export const featureSegment: (id: string) => string;
+
+// Warning: (ae-forgotten-export) The symbol "DeclaredEvents" needs to be exported by the entry point index.d.ts
+//
+// @public
+export interface FeatureSetup<Events extends DeclaredEvents> {
+    defineAction<Schema extends StandardSchemaV1 | undefined = undefined, Output = unknown, const ServerOnly extends boolean = false>(action: ActionDefinition<Schema, Output, Events> & {
+        serverOnly?: ServerOnly | undefined;
+    }): ActionDefinition<Schema, Output> & {
+        serverOnly?: ServerOnly | undefined;
+    };
+    defineFeature<const Feature extends Omit<BetterAppsFeature<Events>, "events"> & {
+        events?: never;
+    }>(feature: Feature): Feature & {
+        events: Events;
+    };
+    defineRoute(route: RouteDefinition<Events>): RouteDefinition;
+}
 
 // @public
 export interface FieldAttribute {
@@ -618,8 +627,13 @@ export interface LocalUser {
 export function lookupProfiles(identity: Identity, userIds: Iterable<string>): Promise<Record<string, UserProfile>>;
 
 // @public
+export type NoEvents = Readonly<Record<never, never>>;
+
+// @public
 export type QueryKind = "boolean" | "number" | "list" | "nullable" | "json";
 
+// Warning: (ae-forgotten-export) The symbol "Serialized" needs to be exported by the entry point index.d.ts
+//
 // @public
 export type ReceivedEventData<Events> = {
     [Type in keyof Events]: Serialized<EventData<Events[Type]>>;
@@ -664,9 +678,9 @@ export interface RouteBody {
 }
 
 // @public
-export interface RouteContext {
+export interface RouteContext<Events = NoEvents> {
     db: DatabaseAdapter;
-    emit(type: string, data: unknown, options?: EmitOptions): void;
+    emit<const Type extends keyof Events & string>(type: Type, data: EventData<Events[Type]>, options?: EmitOptions): void;
     getActor(): Promise<Actor | null>;
     // (undocumented)
     identity: Identity;
@@ -681,11 +695,11 @@ export interface RouteContext {
 }
 
 // @public
-export interface RouteDefinition {
+export interface RouteDefinition<Events = NoEvents> {
     // (undocumented)
     docs?: RouteDocs | undefined;
     // (undocumented)
-    handler(context: RouteContext): Response | Promise<Response>;
+    handler(context: RouteContext<Events>): Response | Promise<Response>;
     // (undocumented)
     method: RouteMethod;
     path: string;
@@ -717,6 +731,11 @@ export type RouteMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
 // @public
 export type Row = Record<string, unknown>;
+
+// @public
+export function setupFeature<const Events extends DeclaredEvents>(input: {
+    events: Events;
+}): FeatureSetup<Events>;
 
 // @public
 export interface Share {

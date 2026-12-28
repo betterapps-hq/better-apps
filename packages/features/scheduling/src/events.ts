@@ -26,7 +26,7 @@ type Before = { previousStatus: BookingStatus | null }
 type BeforeMove = { previousEventId: string; previousStartTime: Date; previousEndTime: Date }
 
 /** What each of scheduling's messages carries, as records with everything in them. */
-type Messages<TypeData extends MaybeSchema, Data extends MaybeSchema, Fields extends MaybeSchema> = {
+export type Messages<TypeData extends MaybeSchema, Data extends MaybeSchema, Fields extends MaybeSchema> = {
   /** A host has to confirm it. Sent again each time whoever booked moves it. */
   "booking.requested": About<Data, Fields>
   /** `fromWaitlist` says whether a place came free for someone who was waiting. */
@@ -81,7 +81,7 @@ type Messages<TypeData extends MaybeSchema, Data extends MaybeSchema, Fields ext
   /** More dates of it are on the calendar. */
   "series.extended": AboutSeries<Data, Fields> & {
     /** What some of them go without, since it was taken or closed then. */
-    missingResources: { eventId: string; resourceId: string }[]
+    missingResources: readonly { eventId: string; resourceId: string }[]
   }
   /** Dates of it changed together, or when it ends did. One date that changes is an `event.updated`. */
   "series.updated": Omit<AboutSeries<Data, Fields>, "eventIds"> & {
@@ -125,9 +125,9 @@ type Messages<TypeData extends MaybeSchema, Data extends MaybeSchema, Fields ext
   "person.removed": { id: string; orgId: string | null }
   "organization.removed": { orgId: string }
   /** One of scheduling's own timers. An app doesn't listen for it. */
-  "event.due": { eventId: string; dueAt: string }
+  "event.due": { eventId: string; dueAt: Date }
   /** The same for a series, for when its next dates have to be on the calendar. */
-  "series.due": { seriesId: string; dueAt: string }
+  "series.due": { seriesId: string; dueAt: Date }
   /** Scheduling's own, for when a request's time is up. */
   "request.expire": { bookingId: string }
   /** The same for a place from the waitlist that's held for someone. */
@@ -234,3 +234,13 @@ export function schedulingEvents<
     Fields
   >
 }
+
+/** The messages as scheduling's own code sends them. It keeps the app's data without knowing its type. */
+export type SentMessages = Messages<MaybeSchema, MaybeSchema, MaybeSchema>
+
+/** The same as JSON. */
+// oxlint-disable-next-line typescript/no-empty-interface -- A type would forget which data goes with a message's name.
+export interface SentData extends SchedulingEventData {}
+
+export const sentEvents = schedulingEvents<MaybeSchema, MaybeSchema, MaybeSchema>()
+export type SentEvents = typeof sentEvents

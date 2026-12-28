@@ -1,6 +1,6 @@
 // Checking a custom domain and saving what the check found: proving the organization owns the hostname and taking
 // it, asking the provider where it stands, and scheduling the next check.
-import type { ActionContext, EventContext, Where } from "better-apps"
+import type { ActionContext, EventContext, EventData, Where } from "better-apps"
 import {
   checkWindowMs,
   contestedError,
@@ -24,15 +24,19 @@ import {
 import type { Config } from "./config.js"
 import { isRecordFound } from "./dns.js"
 import { DomainsError } from "./errors.js"
+import type { domainEvents } from "./events.js"
 import type { DomainsEventData } from "./events.js"
 import type { CertificateStatus, HostnameProvider } from "./provider.js"
 import { publicOrg, summary } from "./rows.js"
 import { domainModel, type CheckedRecord, type DomainRow, type DomainStatus } from "./schema.js"
 
 /** What writes domains and emits their events: an action's context, or a subscriber's. */
-export type Writer = Pick<ActionContext<unknown>, "db" | "emit">
+export type Writer = Pick<ActionContext<unknown, typeof domainEvents>, "db" | "emit">
 
-type Announcement = readonly [type: string, data: unknown]
+/** One of the domains events with its data. */
+type Announcement = {
+  [Type in keyof typeof domainEvents]: readonly [type: Type, data: EventData<(typeof domainEvents)[Type]>]
+}[keyof typeof domainEvents]
 
 /**
  * Emits the events of a write that committed, and writes them at once, so a later batch that fails can't drop them.
@@ -463,7 +467,7 @@ export async function runCheck(
  */
 export async function scheduledCheck(
   config: Config,
-  context: EventContext,
+  context: EventContext<typeof domainEvents>,
   data: DomainsEventData["check.scheduled"]
 ): Promise<void> {
   const now = new Date()

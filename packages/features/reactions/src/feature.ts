@@ -1,6 +1,5 @@
 import {
-  defineAction,
-  defineFeature,
+  setupFeature,
   lookupProfiles,
   type Actor,
   type BetterAppsEvent,
@@ -47,6 +46,8 @@ import type {
   UserReactionTarget
 } from "./options.js"
 import { moveModel, reactionModel, reactionsSchema, removalModel, type Reaction, type ReactionMove } from "./schema.js"
+
+const { defineAction, defineFeature } = setupFeature({ events: reactionEvents })
 
 /** One emoji's reactions on a record. */
 export interface ReactionSummary {
@@ -1269,7 +1270,7 @@ type CommentsData = {
  * reactions, and a thread that moves to another organization takes them along. Each runs a few pages per delivery and
  * continues in later runs, so a thread of any size fits in a request.
  */
-function commentHandlers(config: Config): EventHandlers<CommentsData> | null {
+function commentHandlers(config: Config): EventHandlers<CommentsData, typeof reactionEvents> | null {
   const withReactions = (type: string) => Object.hasOwn(config, type)
   if (!withReactions(commentTypes.thread) && !withReactions(commentTypes.comment)) {
     return null
@@ -1327,7 +1328,7 @@ export function reactions<const Options extends ReactionsOptions>(options: Optio
     defineAction<StandardSchemaV1<Input, Input>, Output, ServerOnly>({
       input: (schema ?? unchecked<Input>()) as StandardSchemaV1<Input, Input>,
       serverOnly,
-      handler: async (context) => run(config, context as Context)
+      handler: async (context) => run(config, context)
     })
   const serverAction = <Input, Output>(
     schema: StandardSchemaV1 | null,
@@ -1338,7 +1339,6 @@ export function reactions<const Options extends ReactionsOptions>(options: Optio
   return defineFeature({
     id: "reactions",
     schema: reactionsSchema,
-    events: reactionEvents,
     usesSubjects: Object.keys(options.subjects),
     // Subscribing makes the app keep an outbox table, so reactions only subscribe when comments' records have them.
     // Cleanups after comments continue in later delivery runs through reactions' own event.
@@ -1347,7 +1347,7 @@ export function reactions<const Options extends ReactionsOptions>(options: Optio
           comments,
           reactions: {
             "cleanup.continued": ({ data }, context) => cleanUp(config, context, data)
-          } satisfies EventHandlers<ReactionsEventData>
+          } satisfies EventHandlers<ReactionsEventData, typeof reactionEvents>
         }
       : undefined,
     options,

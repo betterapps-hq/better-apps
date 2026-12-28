@@ -1,11 +1,11 @@
 import type { DatabaseAdapter } from "./database.js"
-import type { EmitOptions } from "./events.js"
+import type { EmitOptions, EventData, NoEvents } from "./events.js"
 import type { Actor, Author, Identity } from "./identity.js"
 import type { InferSchemaInput, InferSchemaOutput, StandardSchemaV1 } from "./standard-schema.js"
 import type { Subjects } from "./subjects.js"
 
 /** What an action handler receives. */
-export interface ActionContext<Input> {
+export interface ActionContext<Input, Events = NoEvents> {
   /** The input, after the action's schema has checked it. */
   input: Input
   /** The app's database. A `batch` also writes the events the action has emitted so far, so they commit together. */
@@ -36,11 +36,11 @@ export interface ActionContext<Input> {
    */
   trusted: boolean
   /**
-   * Emits one of the feature's events. It's written to the outbox with the action's next `db.batch`, or after the
+   * Emits one of the events the feature gives `setupFeature`. It's written to the outbox with the action's next `db.batch`, or after the
    * handler returns, and delivered to subscribers once written, or by the next `app.deliverEvents()` with `later`.
    * Events nobody subscribes to are dropped.
    */
-  emit(type: string, data: unknown, options?: EmitOptions): void
+  emit<const Type extends keyof Events & string>(type: Type, data: EventData<Events[Type]>, options?: EmitOptions): void
   /**
    * Reports an error the action recovered from, such as one of many items that failed, to the app's `onError`, named as
    * the action's. An error the handler throws is reported or thrown to its caller already. It never throws, and it
@@ -52,13 +52,14 @@ export interface ActionContext<Input> {
 /** A server function a feature exposes, with an optional Standard Schema for its input. */
 export interface ActionDefinition<
   Schema extends StandardSchemaV1 | undefined = StandardSchemaV1 | undefined,
-  Output = unknown
+  Output = unknown,
+  Events = NoEvents
 > {
   /** Checks the input before the handler runs. Without one, the handler receives the input unchecked. */
   input?: Schema
   /** Only server code can call it, through `app.api`; `app.handler` answers as if it didn't exist. */
   serverOnly?: boolean | undefined
-  handler(context: ActionContext<ActionInput<Schema>>): Output | Promise<Output>
+  handler(context: ActionContext<ActionInput<Schema>, Events>): Output | Promise<Output>
 }
 
 /** What a handler receives as input for a schema: the schema's output, or `unknown` without a schema. */
@@ -78,7 +79,10 @@ export type CallOutput<Action> = Action extends { handler: (...args: never[]) =>
   ? Awaited<Output>
   : never
 
-/** Declares an action and keeps its input and output types for `app.api` and the client. */
+/**
+ * Declares an action and keeps its input and output types for `app.api` and the client. One that emits events is
+ * declared with `setupFeature` instead.
+ */
 export function defineAction<
   Schema extends StandardSchemaV1 | undefined = undefined,
   Output = unknown,
