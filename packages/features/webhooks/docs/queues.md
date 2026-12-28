@@ -212,5 +212,8 @@ The prototype sent to a made-up queue with Cloudflare's limits, and a clock that
 | The customer had used up their calls for 5 minutes | 4, and 2 refused | 3.6 minutes, and 6 at most. None was lost |
 
 The feature's own tests use a made-up queue too, and those of
-[`@better-apps/queue-cloudflare`](../../../adapters/queue-cloudflare/README.md) imitate Cloudflare's API. Nothing has
-been sent to a real Cloudflare queue yet.
+[`@better-apps/queue-cloudflare`](../../../adapters/queue-cloudflare/README.md) imitate Cloudflare's API.
+
+On 2026-12-28 the example app, on a computer, sent a test and an `invoice.paid` to a real Cloudflare queue, one after
+the other. Both were in the queue as JSON. Many events at once, and what happens when a real queue is deleted, are still
+to be tried.

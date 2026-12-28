@@ -8,11 +8,12 @@ queue instead.
 It also takes in what other systems send: it checks who sent it, saves it, and runs the app's code until that works.
 
 **Status (2026-12-28):** approved, and every part of the [build order](#build-order) is built. The
-[README](../README.md) has how to use it. Nothing has been sent from Cloudflare's network or to a real Cloudflare queue
-yet. Five reviewers and a judge went through the sending half, and somebody new read it after that. Three others went
-through receiving, for security, for the tables and for how it is to use. The one for security then tried to break the
-fixes, and broke some. What they found is fixed here. The app's own data on a destination, its own events, and the
-addresses and types of what comes in were added after that. They have tests, and no review of their own.
+[README](../README.md) has how to use it. It has sent to a [real Cloudflare queue](queues.md#what-was-tested) from a
+computer, and nothing from Cloudflare's network yet. Five reviewers and a judge went through the sending half, and
+somebody new read it after that. Three others went through receiving, for security, for the tables and for how it is to
+use. The one for security then tried to break the fixes, and broke some. What they found is fixed here. The app's own
+data on a destination, its own events, and the addresses and types of what comes in were added after that. They have
+tests, and no review of their own.
 
 | Page                      | Has                                                                   |
 | ------------------------- | --------------------------------------------------------------------- |
@@ -964,4 +965,5 @@ A prototype ran in a copy of the repository and was thrown away.
   [these mistakes](hooks.md#mistakes-the-compiler-catches) don't.
 
 **The prototype didn't test** PostgreSQL and MySQL, which need Docker, or pausing a queue. The feature's own tests do.
-Sending from Cloudflare's network and to a real Cloudflare queue are still to be tried.
+Afterwards the example app sent to a [real Cloudflare queue](queues.md#what-was-tested). Sending from Cloudflare's
+network is still to be tried.
