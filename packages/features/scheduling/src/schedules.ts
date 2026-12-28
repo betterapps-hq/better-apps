@@ -206,5 +206,5 @@ export async function deleteSchedule(config: Config, context: Context, asked: Pa
   if (deleted === 0) {
     throw new SchedulingError("CONFLICT", "This is the default schedule. Make another one the default first.")
   }
-  engine.emit("schedule.removed", { scheduleId: row.id, userId: row.userId })
+  engine.emit("schedule.removed", { scheduleId: row.id, userId: row.userId, orgId: row.orgId })
 }
