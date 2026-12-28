@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vite-plus/test"
 import {
+  formatAgo,
   formatDate,
   formatDay,
+  formatMoment,
   formatMoney,
   formatMonth,
   formatSize,
@@ -49,6 +51,27 @@ describe("dates and times", () => {
 
     expect(formatTime(lateAtNight)).toBe("Jul 6, 2026, 11:30 PM UTC")
     expect(formatDay(lateAtNight)).toBe("Jul 6")
+  })
+
+  it("leaves out today", () => {
+    const now = new Date("2026-12-28T12:00:00Z")
+
+    expect(formatMoment(new Date("2026-12-28T09:12:00Z"), now)).toBe("9:12 AM UTC")
+    expect(formatMoment(new Date("2026-12-26T09:12:00Z"), now)).toBe("Dec 26 at 9:12 AM UTC")
+  })
+
+  it.each([
+    // A server's clock can be a little ahead of a browser's.
+    ["2026-12-28T12:00:05Z", "just now"],
+    ["2026-12-28T11:59:01Z", "just now"],
+    ["2026-12-28T11:59:00Z", "1 minute ago"],
+    ["2026-12-28T11:00:01Z", "59 minutes ago"],
+    ["2026-12-28T11:00:00Z", "1 hour ago"],
+    ["2026-12-27T12:00:01Z", "23 hours ago"],
+    ["2026-12-27T12:00:00Z", "yesterday"],
+    ["2026-12-26T23:59:00Z", "Dec 26, 2026"]
+  ])("shows %s as %s, at noon on December 28", (time, shown) => {
+    expect(formatAgo(new Date(time), new Date("2026-12-28T12:00:00Z"))).toBe(shown)
   })
 })
 

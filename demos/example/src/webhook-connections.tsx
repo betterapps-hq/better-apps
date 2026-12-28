@@ -1,24 +1,12 @@
 // The systems that an organization connects, so they can say what happens there: its own Stripe account.
 import type { ShownConnection } from "@better-apps/webhooks/client"
-import {
-  Button,
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-  Empty,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle
-} from "@buildkitgg/shadcn"
+import { Button, Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@buildkitgg/shadcn"
 import { Link, useNavigate } from "@tanstack/react-router"
-import { BanknoteIcon, PlusIcon } from "lucide-react"
+import { PlusIcon } from "lucide-react"
 import type { App } from "./app-types"
 import { formatTime } from "./format"
 import { useWebhookConnections } from "./webhook-hooks"
-import { LoadError, Loading, WorkButton } from "./webhook-parts"
+import { focusHeading, LoadError, Loading, WorkButton } from "./webhook-parts"
 
 type Connection = ShownConnection<App>
 
@@ -60,7 +48,7 @@ export function WebhookConnections() {
         to: "/settings/webhooks/connections/$connectionId",
         params: { connectionId: made.connection.id }
       })
-      document.getElementById(connectionHeadingId)?.focus()
+      focusHeading(connectionHeadingId)
     }
   }
 
@@ -72,46 +60,38 @@ export function WebhookConnections() {
   }
   return (
     <Card>
-      <CardHeader>
+      <CardHeader className="webhook-connect">
         <CardTitle>
           <h2>Payments from Stripe</h2>
         </CardTitle>
         <CardDescription>We mark an invoice as paid when its payment comes in at your Stripe account.</CardDescription>
-      </CardHeader>
-      <CardContent className="stack">
-        {connections.length === 0 ? (
-          <Empty>
-            <EmptyHeader>
-              <EmptyMedia variant="icon">
-                <BanknoteIcon />
-              </EmptyMedia>
-              <EmptyTitle>
-                <h3>Stripe isn’t connected</h3>
-              </EmptyTitle>
-              <EmptyDescription>Connect it, and you don’t have to record those payments yourself.</EmptyDescription>
-            </EmptyHeader>
-          </Empty>
-        ) : (
-          <ul className="domains">
-            {connections.map((connection) => (
-              <li key={connection.id}>
-                <ConnectionItem connection={connection} />
-              </li>
-            ))}
-          </ul>
-        )}
-        {writeError && <p role="alert">{writeError.message}</p>}
-        <div className="domain-actions">
+        <CardAction>
           <WorkButton isBusy={isPending()} busy="Connecting" icon={<PlusIcon />} onClick={() => void connect()}>
             {connections.length === 0 ? "Connect Stripe" : "Connect another account"}
           </WorkButton>
-          {hasMore && (
-            <Button variant="ghost" size="sm" onClick={() => void loadMore()}>
-              Show more
-            </Button>
+        </CardAction>
+      </CardHeader>
+      {(connections.length > 0 || writeError) && (
+        <CardContent className="stack">
+          {writeError && <p role="alert">{writeError.message}</p>}
+          {connections.length > 0 && (
+            <ul className="domains">
+              {connections.map((connection) => (
+                <li key={connection.id}>
+                  <ConnectionItem connection={connection} />
+                </li>
+              ))}
+            </ul>
           )}
-        </div>
-      </CardContent>
+          {hasMore && (
+            <div>
+              <Button variant="outline" onClick={() => void loadMore()}>
+                Show more
+              </Button>
+            </div>
+          )}
+        </CardContent>
+      )}
     </Card>
   )
 }

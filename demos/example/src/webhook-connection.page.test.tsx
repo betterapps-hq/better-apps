@@ -21,7 +21,6 @@ const field = async () => screen.findByLabelText<HTMLInputElement>(/^(?:New s|S)
 describe("the owner's Stripe account", () => {
   it("is connected in two steps, and marks an invoice as paid", async () => {
     await openPage(settings, "ada")
-    expect(await screen.findByRole("heading", { name: "Stripe isn’t connected" })).toBeDefined()
     await press("Connect Stripe")
     expect(await screen.findByRole("heading", { name: "Finish connecting Stripe" })).toBeDefined()
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Stripe" })))
@@ -84,7 +83,7 @@ describe("the owner's Stripe account", () => {
     expect(await screen.findByRole("alert")).toBeDefined()
     reading.mend()
     await press("Try again")
-    expect(await screen.findByRole("heading", { name: "Stripe isn’t connected" })).toBeDefined()
+    expect(await screen.findByRole("button", { name: "Connect Stripe" })).toBeDefined()
   })
 })
 
@@ -137,7 +136,7 @@ describe("the page of a connection", () => {
     await openPage(pageOf(connection), "ada")
     await press("Disconnect")
     await click((await dialog("Disconnect Stripe?")).getByRole("button", { name: "Disconnect Stripe" }))
-    expect(await screen.findByRole("heading", { name: "Stripe isn’t connected" })).toBeDefined()
+    expect(await screen.findByRole("button", { name: "Connect Stripe" })).toBeDefined()
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Webhooks" })))
     expect(await pay(connection.path)).toBe(404)
   })

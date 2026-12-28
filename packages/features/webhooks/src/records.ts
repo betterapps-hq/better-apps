@@ -109,7 +109,7 @@ export type WebhookAttempt = {
 }
 
 /** How the last try of a delivery went. */
-export type LastAttempt = Pick<WebhookAttempt, "startTime" | "durationMs" | "statusCode" | "error">
+export type LastAttempt = Pick<WebhookAttempt, "status" | "startTime" | "durationMs" | "statusCode" | "error">
 
 /** One event on its way to one destination. */
 export type WebhookDelivery = {

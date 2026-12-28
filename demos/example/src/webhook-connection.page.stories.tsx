@@ -63,6 +63,6 @@ export const HasTheWrongSecret: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Disconnect" }))
     const question = within(await screen.findByRole("dialog", { name: "Disconnect Stripe?" }))
     await userEvent.click(question.getByRole("button", { name: "Disconnect Stripe" }))
-    expect(await canvas.findByRole("heading", { name: "Stripe isn’t connected" })).toBeVisible()
+    expect(await canvas.findByRole("button", { name: "Connect Stripe" })).toBeVisible()
   }
 }

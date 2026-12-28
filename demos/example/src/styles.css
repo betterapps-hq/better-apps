@@ -2935,19 +2935,533 @@ code {
   border-radius: 2px;
 }
 
-/* Webhooks */
+/*
+ * Webhooks. Their list has columns once there's room, and each row opens the webhook from anywhere on it. The page of
+ * one has its deliveries, with the rest beside them.
+ */
 
-.webhook-address,
-.webhook-chosen,
-.webhook-secret {
+.webhook-sections {
+  container: webhook-sections / inline-size;
+  display: grid;
+  gap: 1.5rem;
+}
+
+.webhook-sections > * {
+  min-width: 0;
+}
+
+@media (min-width: 48rem) {
+  .webhook-sections [data-slot="card"] {
+    --card-spacing: 1.25rem;
+  }
+}
+
+.webhook-list,
+.webhook-log {
+  container: webhooks / inline-size;
+  gap: 0;
+  padding-block: 0;
+}
+
+.webhook-columns {
+  display: none;
+}
+
+.webhook-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.25rem 1rem;
+  padding: 0.875rem 1rem;
+  font-size: 0.875rem;
+}
+
+.webhook-row + .webhook-row {
+  border-top: 1px solid var(--border);
+}
+
+.webhook-row:hover {
+  background: color-mix(in oklab, var(--foreground) 3%, transparent);
+}
+
+.webhook-row > a {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+/* The whole row opens the webhook, while the link stays the one thing keyboards reach. */
+.webhook-row > a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.webhook-row > a:focus-visible {
+  outline: none;
+}
+
+.webhook-row > a:focus-visible::after {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+  border-radius: var(--radius);
+}
+
+.webhook-row > :is(.webhook-place, .webhook-last) {
+  grid-column: 1 / -1;
+}
+
+.webhook-row > .status {
+  grid-area: 1 / 2;
+}
+
+.webhook-row > :is(.webhook-place, .webhook-last),
+.webhook-title > .webhook-place {
+  font-size: 0.8125rem;
+  color: var(--muted-foreground);
+}
+
+.webhook-wants {
+  display: none;
+}
+
+.webhook-place {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.webhook-place > span {
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+.webhook-place > svg {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+}
+
+.webhook-place > .service-logo {
+  width: 1.125rem;
+}
+
+.ago {
+  display: inline-block;
+}
+
+.ago::first-letter {
+  text-transform: uppercase;
+}
+
+/* In a row on phones it follows what it's about. */
+.webhook-last .ago::first-letter {
+  text-transform: none;
+}
+
+@container webhooks (min-width: 44rem) {
+  .webhook-columns,
+  .webhook-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(8rem, 15%) minmax(8rem, 20%) 6rem;
+    column-gap: 1.25rem;
+    padding-inline: 1.25rem;
+  }
+
+  .webhook-columns {
+    padding-block: 0.625rem;
+    border-bottom: 1px solid var(--border);
+    background: var(--muted);
+    font-size: 0.8125rem;
+    font-weight: 500;
+    color: var(--muted-foreground);
+  }
+
+  .webhook-row > :is(a, .webhook-place) {
+    grid-column: 1;
+  }
+
+  /* Without a name there's one line, in the middle of the row. */
+  .webhook-row > a:not(:has(+ .webhook-place)) {
+    grid-row: 1 / 3;
+  }
+
+  .webhook-row > .webhook-wants {
+    display: block;
+    grid-area: 1 / 2 / 3;
+  }
+
+  .webhook-row > .webhook-last {
+    grid-area: 1 / 3 / 3;
+    font-size: 0.875rem;
+  }
+
+  .webhook-row > .status {
+    grid-area: 1 / 4 / 3;
+  }
+
+  .webhook-label {
+    position: absolute;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .webhook-last .ago::first-letter {
+    text-transform: uppercase;
+  }
+}
+
+.webhook-connect {
+  align-items: center;
+}
+
+.webhook-connect [data-slot="card-action"] {
+  align-self: center;
+}
+
+.webhook-form {
+  display: grid;
+  gap: 2rem;
+}
+
+.webhook-fields {
+  display: grid;
+  gap: 1.75rem;
+}
+
+.webhook-fields > legend {
+  margin-bottom: 1.25rem;
+}
+
+.webhook-buttons,
+.webhook-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.choice-card:has([data-checked]) {
+  border-color: var(--foreground);
+  box-shadow: inset 0 0 0 1px var(--foreground);
+}
+
+.choice-card > [data-slot="field"] {
+  padding: 0.75rem;
+}
+
+.webhook-title {
+  display: grid;
+  gap: 0.375rem;
+  min-width: 0;
+}
+
+.webhook-title > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1rem;
+}
+
+.webhook-title h1 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.webhook-problem {
+  flex-basis: 100%;
+}
+
+.webhook-notice {
+  align-items: center;
+  gap: 0.125rem 0.75rem;
+  padding: 0.75rem 1rem;
+}
+
+.webhook-notice > svg {
+  align-self: center;
+}
+
+.webhook-notice > [data-slot="alert-description"] {
+  text-wrap: pretty;
+}
+
+.webhook-notice-problem {
+  border-color: var(--status-changes);
+  background: color-mix(in oklab, var(--status-changes) 10%, var(--card));
+}
+
+.webhook-notice-problem > svg {
+  color: var(--status-changes);
+}
+
+.webhook-notice [data-slot="alert-action"] {
+  position: static;
+  grid-column: 2;
+  margin-top: 0.5rem;
+}
+
+.webhook-notice:has([data-slot="alert-action"]) {
+  padding-inline-end: 1rem;
+}
+
+@container webhook-sections (min-width: 40rem) {
+  .webhook-notice:has([data-slot="alert-action"]) {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+
+  .webhook-notice [data-slot="alert-action"] {
+    grid-area: 1 / 3 / span 2;
+    margin-top: 0;
+  }
+}
+
+.webhook-page {
+  display: grid;
+  align-items: start;
+  gap: 1.5rem;
+}
+
+.webhook-page > *,
+.webhook-side > * {
+  min-width: 0;
+}
+
+/* In one column the test comes first, since the deliveries can be many. */
+.webhook-side {
+  display: contents;
+}
+
+.webhook-side > :first-child {
+  order: -1;
+}
+
+@container webhook-sections (min-width: 56rem) {
+  .webhook-page {
+    grid-template-columns: minmax(0, 1fr) 21.25rem;
+  }
+
+  .webhook-side {
+    display: grid;
+    gap: 1.5rem;
+  }
+
+  .webhook-side > :first-child {
+    order: 0;
+  }
+}
+
+.webhook-facts {
+  display: grid;
+  gap: 0.875rem;
+}
+
+.webhook-facts dt {
+  font-size: 0.8125rem;
+  color: var(--muted-foreground);
+}
+
+.webhook-facts dd {
+  overflow-wrap: anywhere;
+}
+
+.webhook-log > [data-slot="card-header"] {
+  padding-block: 1rem;
+}
+
+.webhook-log > [data-slot="card-content"] {
+  padding-block: 1rem;
+}
+
+.webhook-log > ul > li + li {
+  border-top: 1px solid var(--border);
+}
+
+/* Which deliveries show, as one control. */
+.segments {
+  display: flex;
+  padding: 0.1875rem;
+  border-radius: var(--radius);
+  background: var(--muted);
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+
+.segments a {
+  padding: 0.25rem 0.625rem;
+  border-radius: calc(var(--radius) - 2px);
+  color: var(--muted-foreground);
+}
+
+.segments a:hover,
+.segments a[aria-current] {
+  color: var(--foreground);
+}
+
+.segments a[aria-current] {
+  background: var(--background);
+  box-shadow: var(--edge);
+}
+
+.segments a:focus-visible {
+  outline: 2px solid var(--ring);
+}
+
+@container webhooks (max-width: 31.99rem) {
+  .webhook-log > [data-slot="card-header"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .webhook-log [data-slot="card-action"] {
+    grid-area: auto;
+    justify-self: stretch;
+    margin-top: 0.5rem;
+  }
+
+  .segments a {
+    flex: 1;
+    text-align: center;
+  }
+}
+
+.webhook-delivery {
+  display: grid;
+  grid-template:
+    "what what" auto
+    "progress progress" auto
+    "status ago" auto / minmax(0, 1fr) auto;
+  gap: 0.125rem 1rem;
+  width: 100%;
+  padding: 0.75rem 1rem;
+  font-size: 0.875rem;
+  text-align: start;
+}
+
+.webhook-delivery:hover {
+  background: color-mix(in oklab, var(--foreground) 3%, transparent);
+}
+
+.webhook-delivery:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+  border-radius: var(--radius);
+}
+
+.webhook-delivery .status {
+  grid-area: status;
+}
+
+.webhook-delivery .delivery-what {
+  grid-area: what;
+}
+
+.delivery-progress {
+  grid-area: progress;
+}
+
+.webhook-delivery .ago {
+  grid-area: ago;
+}
+
+.webhook-delivery :is(.delivery-progress, .ago) {
+  font-size: 0.8125rem;
+  color: var(--muted-foreground);
+}
+
+.webhook-delivery > svg {
+  display: none;
+  grid-area: open;
+}
+
+.webhook-sent {
+  padding: 0.25rem 1rem 1rem;
+}
+
+.webhook-sent pre {
+  max-height: 20rem;
+  overflow: auto;
+  background: var(--muted);
+}
+
+/* The block is gray already. */
+.webhook-sent pre code {
+  padding: 0;
+  background: none;
+}
+
+@container webhooks (min-width: 36rem) {
+  .webhook-delivery {
+    grid-template:
+      "status what ago open" auto
+      "status progress ago open" auto / 6rem minmax(0, 1fr) auto 1rem;
+    align-items: center;
+    padding-inline: 1.25rem;
+  }
+
+  .webhook-delivery > svg {
+    display: block;
+  }
+
+  .webhook-sent {
+    padding-inline: 8.25rem 1.25rem;
+  }
+}
+
+@media (max-width: 47.99rem) {
+  .wide-on-phones {
+    width: 100%;
+    height: 2.75rem;
+  }
+
+  .webhook-actions,
+  .webhook-actions > * {
+    flex: 1;
+  }
+
+  .webhook-actions {
+    flex-basis: 100%;
+  }
+
+  .webhook-buttons {
+    display: grid;
+  }
+
+  :is(.webhook-actions, .webhook-buttons, .webhook-test, .webhook-connect) [data-slot="button"],
+  :is(.webhook-actions, .webhook-buttons) > a {
+    width: 100%;
+    height: 2.75rem;
+  }
+
+  .webhook-notice [data-slot="alert-action"] > a {
+    height: 2.75rem;
+    padding-inline: 1rem;
+  }
+
+  .webhook-connect {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .webhook-connect [data-slot="card-action"] {
+    grid-area: auto;
+    justify-self: stretch;
+    margin-top: 0.5rem;
+  }
+
+  .segments a {
+    padding-block: 0.5rem;
+  }
 }
 
 .webhook-chosen,
 .webhook-note,
 .webhook-result {
   font-size: 0.875rem;
+}
+
+.webhook-secret {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .webhook-events {
@@ -3016,14 +3530,9 @@ code {
 }
 
 .webhook-test {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 0.75rem;
-}
-
-.webhook-test [data-slot="field"] {
-  flex: 1 1 14rem;
+  display: grid;
+  justify-items: start;
+  gap: 1rem;
 }
 
 .webhook-result:empty {
@@ -3074,19 +3583,19 @@ code {
   margin-top: 0.25rem;
 }
 
-.delivery-head svg {
+:is(.delivery-head, .webhook-delivery) > svg {
   width: 1rem;
   height: 1rem;
   color: var(--muted-foreground);
   transition: transform 150ms ease;
 }
 
-.delivery-head[data-panel-open] svg {
+:is(.delivery-head, .webhook-delivery)[data-panel-open] svg {
   transform: rotate(180deg);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .delivery-head svg {
+  :is(.delivery-head, .webhook-delivery) > svg {
     transition: none;
   }
 }

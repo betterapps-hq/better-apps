@@ -17,7 +17,7 @@ import { approvalOf, type Approvers } from "./approval"
 import type { ApprovalPlan } from "./approvals.functions"
 import { StatusLabel, statusLabels } from "./components"
 import type { Invoice, InvoiceStatus } from "./db/schema"
-import { formatDate, formatMoney, plural } from "./format"
+import { dayOf, formatDate, formatMoney, plural } from "./format"
 import {
   allOf,
   anyOf,
@@ -211,8 +211,6 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
     </div>
   )
 }
-
-const dayOf = (time: Date) => time.toISOString().slice(0, 10)
 
 const Day = ({ on }: { on: string }) => <time dateTime={on}>{formatDate(on)}</time>
 

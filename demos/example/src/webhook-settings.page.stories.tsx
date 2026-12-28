@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite"
 import { expect, screen, waitFor, within } from "storybook/test"
 import { api } from "../.storybook/network"
 import { page, type PageArgs } from "../.storybook/page"
-import { addWebhook, sendTestTo } from "../.storybook/samples"
+import { addRefusedQueue, addWebhook, sendTestTo } from "../.storybook/samples"
 import { call } from "../test/visitor"
 
 const shop = "https://shop.example.com/webhooks"
@@ -17,9 +17,9 @@ export default meta
 type Story = StoryObj<PageArgs>
 
 async function someWebhooks() {
-  await addWebhook(shop)
+  await sendTestTo(await addWebhook(shop), "invoice.paid")
   const id = await addWebhook("https://books.example.com/better-invoices", ["invoice.paid", "invoice.unpaid"])
-  await call("ada", `PATCH /webhooks/destinations/${id}`, { status: "paused" })
+  await call("ada", `PATCH /webhooks/destinations/${id}`, { description: "Accounting", status: "paused" })
 }
 
 export const NoWebhooks: Story = {}
@@ -34,7 +34,9 @@ export const DidNotLoad: Story = {
 
 export const AddsOneForSomeEvents: Story = {
   play: async ({ canvas, userEvent }) => {
-    const field = await canvas.findByRole("textbox", { name: /^Address/ })
+    await userEvent.click(await canvas.findByRole("link", { name: "Add webhook" }))
+    await userEvent.type(await canvas.findByRole("textbox", { name: "Name" }), "Shop")
+    const field = canvas.getByRole("textbox", { name: /^Address/ })
     await userEvent.type(field, "ftp://shop.example.com{Enter}")
     await waitFor(() => expect(field).toHaveAttribute("aria-invalid", "true"))
     await waitFor(() => expect(field).toHaveFocus())
@@ -49,20 +51,19 @@ export const AddsOneForSomeEvents: Story = {
     expect(secret.getByText(/^whsec_/)).toBeVisible()
     await userEvent.click(secret.getByRole("button", { name: "Done" }))
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
-    const added = within(await canvas.findByRole("article", { name: shop }))
-    expect(added.getByText("invoice.paid")).toBeVisible()
+    await waitFor(() => expect(canvas.getByRole("heading", { name: "Shop" })).toHaveFocus())
+    expect(canvas.getByText("An invoice is paid")).toBeVisible()
   }
 }
 
 export const AddsACloudflareQueue: Story = {
+  args: { at: "/settings/webhooks/new" },
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole("radio", { name: "A Cloudflare queue" }))
+    await userEvent.click(await canvas.findByRole("radio", { name: "A queue" }))
     await userEvent.type(canvas.getByRole("textbox", { name: /^Account ID/ }), "0123456789abcdef0123456789abcdef")
     await userEvent.type(canvas.getByRole("textbox", { name: /^Queue ID/ }), "fedcba9876543210fedcba9876543210")
     await userEvent.type(canvas.getByLabelText(/^API token/), "a-token-for-this-story-only{Enter}")
-    const added = await canvas.findByRole("article", { name: "Cloudflare queue fedcba9876543210fedcba9876543210" })
-    await userEvent.click(within(added).getByRole("link"))
-
+    expect(await canvas.findByRole("heading", { name: "Cloudflare Queues, queue ID ends in 3210" })).toBeVisible()
     await userEvent.click(await canvas.findByRole("button", { name: "Send test" }))
     expect(await canvas.findByText(/^Answered 200 in \d+ ms$/, { selector: "output" })).toBeVisible()
     expect(canvas.queryByRole("heading", { name: "Secret" })).toBeNull()
@@ -76,8 +77,8 @@ export const ShowsWhatWasSent: Story = {
     }
   },
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole("link", { name: shop }))
-    const delivery = await canvas.findByRole("button", { name: /^An invoice is paid/ })
+    await userEvent.click(await canvas.findByRole("link", { name: "shop.example.com/webhooks" }))
+    const delivery = await canvas.findByRole("button", { name: /^Delivered An invoice is paid/ })
     delivery.focus()
     await userEvent.keyboard("{Enter}")
     expect(await canvas.findByText(/"type": "invoice.paid"/)).toBeVisible()
@@ -89,9 +90,19 @@ export const ShowsWhatWasSent: Story = {
 export const SendsATestThatFails: Story = {
   args: { before: async () => addWebhook("https://down.example.com/webhooks") },
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole("link", { name: "https://down.example.com/webhooks" }))
+    await userEvent.click(await canvas.findByRole("link", { name: "down.example.com/webhooks" }))
     await userEvent.click(await canvas.findByRole("button", { name: "Send test" }))
     expect(await canvas.findByText(/^Answered 503 in \d+ ms$/, { selector: "output" })).toBeVisible()
-    expect(await canvas.findByRole("button", { name: /^A test Failed/ })).toBeVisible()
+    expect(await canvas.findByRole("button", { name: /^Failed A test/ })).toBeVisible()
+  }
+}
+
+export const NeedsANewToken: Story = {
+  args: { before: async () => addRefusedQueue("Warehouse") },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("link", { name: "Warehouse" }))
+    expect(await canvas.findByText("Cloudflare no longer accepts the API token")).toBeVisible()
+    await userEvent.click(canvas.getByRole("link", { name: "Enter a new one" }))
+    await waitFor(() => expect(canvas.getByLabelText(/^New API token/)).toHaveFocus())
   }
 }

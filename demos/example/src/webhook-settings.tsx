@@ -1,31 +1,56 @@
-// An organization's webhooks: add one, see how each is doing, and connect a system that sends some itself.
+// An organization's webhooks: what each is for, how it's doing, and the systems that send some themselves.
 import type { ShownDestination } from "@better-apps/webhooks/client"
 import {
   Button,
+  buttonVariants,
   Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
   Empty,
+  EmptyContent,
   EmptyDescription,
   EmptyHeader,
   EmptyMedia,
   EmptyTitle
 } from "@buildkitgg/shadcn"
 import { Link } from "@tanstack/react-router"
-import { WebhookIcon } from "lucide-react"
-import { useState } from "react"
+import { PlusIcon, WebhookIcon } from "lucide-react"
 import type { App } from "./app-types"
+import { formatMoment } from "./format"
 import { WebhookConnections } from "./webhook-connections"
-import { WebhookForm, type WebhookInput } from "./webhook-form"
-import { useWebhookDestinations } from "./webhook-hooks"
-import { done, LoadError, Loading, nameOf, OnlyOwners, SecretDialog, WebhookStatus } from "./webhook-parts"
+import { describeEvent } from "./webhook-events"
+import { useWebhookDeliveries, useWebhookDestinations } from "./webhook-hooks"
+import { Ago, LoadError, Loading, OnlyOwners, WebhookPlace, webhooksHeadingId, WebhookStatus } from "./webhook-parts"
 
-/** The page's content for a signed-in person: the form to add a webhook, and the ones there are. */
+type Webhook = ShownDestination<App>
+
+/** The page for a signed-in person: the webhooks there are, and the button that adds one. */
 export function WebhookSettings() {
-  const webhooks = useWebhookDestinations()
-  const { destinations, canManage, state, error, refresh, hasMore, loadMore } = webhooks
-  const [secret, setSecret] = useState<string | null>(null)
+  const { destinations, canManage } = useWebhookDestinations()
+  return (
+    <>
+      <div className="page-head">
+        <div>
+          {/* Focus lands here after a removal, since the removed webhook's page is gone. */}
+          <h1 id={webhooksHeadingId} tabIndex={-1}>
+            Webhooks
+          </h1>
+          <p>Tell your own systems what happens to your invoices, as it happens.</p>
+        </div>
+        {canManage && destinations.length > 0 && <AddWebhookLink />}
+      </div>
+      <Webhooks />
+    </>
+  )
+}
+
+const AddWebhookLink = () => (
+  <Link to="/settings/webhooks/new" className={buttonVariants({ className: "wide-on-phones" })}>
+    <PlusIcon />
+    Add webhook
+  </Link>
+)
+
+function Webhooks() {
+  const { destinations, canManage, state, error, refresh, hasMore, loadMore } = useWebhookDestinations()
   if (state === "loading") {
     return <Loading what="webhooks" />
   }
@@ -35,85 +60,100 @@ export function WebhookSettings() {
   if (state === "error" && destinations.length === 0) {
     return <LoadError error={error} onRetry={() => void refresh()} />
   }
-
-  async function add(input: WebhookInput) {
-    const made = await webhooks.create(input)
-    if (made?.secret) {
-      setSecret(made.secret.value)
-    } else if (made) {
-      done("Webhook added")
-    }
-    return made !== null
-  }
-
   return (
-    <div className="stack">
-      <Card>
-        <CardHeader>
-          <CardTitle>
-            <h2>Add a webhook</h2>
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <WebhookForm save={add} error={webhooks.writeError} submit="Add webhook" busy="Adding webhook" />
-        </CardContent>
-      </Card>
-      <Card>
-        <CardHeader>
-          <CardTitle>
-            <h2>Your webhooks</h2>
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="stack">
-          {destinations.length === 0 ? (
-            <Empty>
-              <EmptyHeader>
-                <EmptyMedia variant="icon">
-                  <WebhookIcon />
-                </EmptyMedia>
-                <EmptyTitle>
-                  <h3>No webhooks yet</h3>
-                </EmptyTitle>
-                <EmptyDescription>Add a system that should know about your invoices.</EmptyDescription>
-              </EmptyHeader>
-            </Empty>
-          ) : (
-            <ul className="domains">
-              {destinations.map((webhook) => (
-                <li key={webhook.id}>
-                  <WebhookItem webhook={webhook} />
-                </li>
-              ))}
-            </ul>
-          )}
-          {hasMore && (
-            <div>
-              <Button variant="outline" onClick={() => void loadMore()}>
-                Show more
-              </Button>
-            </div>
-          )}
-        </CardContent>
-      </Card>
+    <div className="webhook-sections">
+      {destinations.length === 0 ? (
+        <NoWebhooks />
+      ) : (
+        <Card className="webhook-list">
+          <div className="webhook-columns" aria-hidden="true">
+            <span>Name</span>
+            <span>Events</span>
+            <span>Last delivery</span>
+            <span>Status</span>
+          </div>
+          <ul aria-labelledby={webhooksHeadingId}>
+            {destinations.map((webhook) => (
+              <WebhookRow key={webhook.id} webhook={webhook} />
+            ))}
+          </ul>
+        </Card>
+      )}
+      {hasMore && (
+        <div>
+          <Button variant="outline" onClick={() => void loadMore()}>
+            Show more
+          </Button>
+        </div>
+      )}
       <WebhookConnections />
-      <SecretDialog secret={secret} onClose={() => setSecret(null)} />
     </div>
   )
 }
 
-function WebhookItem({ webhook }: { webhook: ShownDestination<App> }) {
-  const headingId = `webhook-${webhook.id}`
+const NoWebhooks = () => (
+  <Card>
+    <Empty>
+      <EmptyHeader>
+        <EmptyMedia variant="icon">
+          <WebhookIcon />
+        </EmptyMedia>
+        <EmptyTitle>
+          <h2>No webhooks yet</h2>
+        </EmptyTitle>
+        <EmptyDescription>
+          Add a system that should know about your invoices. A web address is all you need, or a queue at Cloudflare.
+        </EmptyDescription>
+      </EmptyHeader>
+      <EmptyContent>
+        <AddWebhookLink />
+      </EmptyContent>
+    </Empty>
+  </Card>
+)
+
+/** The events a webhook gets, in a few words. */
+function describeEvents({ events }: Webhook): string {
+  const [first] = events
+  if (!first || events.includes("*")) {
+    return "All events"
+  }
+  return events.length === 1 ? describeEvent(first) : `${events.length} events`
+}
+
+/** One webhook, which opens from anywhere on its row. */
+function WebhookRow({ webhook }: { webhook: Webhook }) {
   return (
-    <article className="domain" aria-labelledby={headingId}>
-      <div className="domain-head">
-        <h3 id={headingId} className="webhook-address">
-          <Link to="/settings/webhooks/$destinationId" params={{ destinationId: webhook.id }} className="text-link">
-            {nameOf(webhook)}
-          </Link>
-        </h3>
-        <WebhookStatus webhook={webhook} />
-      </div>
-      <p className="muted webhook-chosen">{webhook.events.includes("*") ? "All events" : webhook.events.join(", ")}</p>
-    </article>
+    <li className="webhook-row">
+      <Link to="/settings/webhooks/$destinationId" params={{ destinationId: webhook.id }}>
+        {webhook.description || <WebhookPlace webhook={webhook} />}
+      </Link>
+      {webhook.description && <WebhookPlace webhook={webhook} />}
+      <span className="webhook-wants">
+        <span className="visually-hidden">Events: </span>
+        {describeEvents(webhook)}
+      </span>
+      <span className="webhook-last">
+        <span className="webhook-label">Last delivery: </span>
+        <LastDelivery webhook={webhook} />
+      </span>
+      <WebhookStatus webhook={webhook} />
+    </li>
   )
+}
+
+/** When the newest event that arrived happened, as in the webhook's own list, or since when nothing arrives. */
+function LastDelivery({ webhook }: { webhook: Webhook }) {
+  const { failingSince } = webhook
+  const { deliveries, state } = useWebhookDeliveries(
+    failingSince ? null : { destinationId: webhook.id, status: ["delivered"], limit: 1 }
+  )
+  if (failingSince) {
+    return <span className="ago">none since {formatMoment(new Date(failingSince))}</span>
+  }
+  const [last] = deliveries
+  if (last) {
+    return <Ago time={last.event.timestamp} />
+  }
+  return state === "ready" ? <span className="ago">none yet</span> : null
 }

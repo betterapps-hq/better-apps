@@ -47,7 +47,7 @@ export type EventName<App = BetterApp> = [OwnName<App>] extends [never] ? string
 // Warning: (ae-forgotten-export) The symbol "NarrowedInputs" needs to be exported by the entry point client.d.ts
 //
 // @public
-export type InputOf<App, Name extends CallName> = Name extends keyof NarrowedInputs<App> ? NarrowedInputs<App>[Name] : Omit<SentInput<App, Name>, "cursor" | "limit" | "orgId" | "allOrgs">;
+export type InputOf<App, Name extends CallName> = Name extends keyof NarrowedInputs<App> ? NarrowedInputs<App>[Name] : Omit<SentInput<App, Name>, "cursor" | "orgId" | "allOrgs">;
 
 // Warning: (ae-forgotten-export) The symbol "Outputs" needs to be exported by the entry point client.d.ts
 //

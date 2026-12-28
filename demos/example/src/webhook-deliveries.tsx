@@ -4,28 +4,30 @@ import type { ShownDelivery } from "@better-apps/webhooks/client"
 import {
   Button,
   Card,
+  CardAction,
   CardContent,
   CardDescription,
   CardHeader,
   CardTitle,
   CodeBlock,
-  CodeBlockActions,
   CodeBlockContent,
-  CodeBlockCopyButton,
-  CodeBlockHeader,
-  CodeBlockTitle,
   Collapsible,
   CollapsibleContent,
-  CollapsibleTrigger
+  CollapsibleTrigger,
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyTitle
 } from "@buildkitgg/shadcn"
 import { Link } from "@tanstack/react-router"
-import { ChevronDownIcon, SendIcon } from "lucide-react"
+import { ChevronDownIcon, CopyIcon, SendIcon } from "lucide-react"
 import { useState } from "react"
 import type { App } from "./app-types"
-import { formatTime } from "./format"
+import { copy } from "./copy"
+import { formatMoment, formatTime } from "./format"
 import { describeEvent } from "./webhook-events"
 import { useWebhookDeliveries, useWebhookDelivery } from "./webhook-hooks"
-import { describeAttempt, LoadError, Loading, WorkButton } from "./webhook-parts"
+import { Ago, describeAttempt, LoadError, Loading, WorkButton } from "./webhook-parts"
 
 /** Which deliveries show: one status, or all of them. */
 export type DeliveryFilter = DeliveryStatus | undefined
@@ -33,10 +35,10 @@ export type DeliveryFilter = DeliveryStatus | undefined
 const statusLabels: Record<DeliveryStatus, string> = { pending: "Waiting", failed: "Failed", delivered: "Delivered" }
 
 const filters: { status: DeliveryFilter; label: string; empty: string }[] = [
-  { status: undefined, label: "All", empty: "Nothing sent yet. Send a test, or change an invoice." },
-  { status: "pending", label: statusLabels.pending, empty: "Nothing is waiting." },
-  { status: "failed", label: statusLabels.failed, empty: "Nothing failed." },
-  { status: "delivered", label: statusLabels.delivered, empty: "Nothing delivered yet." }
+  { status: undefined, label: "All", empty: "Nothing sent yet" },
+  { status: "pending", label: statusLabels.pending, empty: "Nothing is waiting" },
+  { status: "failed", label: statusLabels.failed, empty: "Nothing failed" },
+  { status: "delivered", label: statusLabels.delivered, empty: "Nothing delivered yet" }
 ]
 
 export const isDeliveryStatus = (status: unknown): status is DeliveryStatus =>
@@ -53,74 +55,103 @@ export function WebhookDeliveries({ webhookId, filter }: WebhookDeliveriesProps)
     ...(filter ? { status: [filter] } : {})
   })
   return (
-    <Card>
-      <CardHeader>
+    <Card className="webhook-log">
+      <CardHeader className="border-b">
         <CardTitle>
           <h2>Deliveries</h2>
         </CardTitle>
         <CardDescription>We keep them for 30 days.</CardDescription>
-      </CardHeader>
-      <CardContent className="stack">
-        <nav className="list-views" aria-label="Deliveries">
-          {filters.map(({ status, label }) => (
-            <Link
-              key={label}
-              to="/settings/webhooks/$destinationId"
-              params={{ destinationId: webhookId }}
-              search={{ status }}
-              replace
-              resetScroll={false}
-              activeOptions={{ exact: true }}
-              aria-current={status === filter ? "page" : undefined}
-            >
-              {label}
-            </Link>
-          ))}
-        </nav>
-        {state === "loading" && <Loading what="deliveries" />}
-        {state === "error" && deliveries.length === 0 && <LoadError error={error} onRetry={() => void refresh()} />}
-        {state === "ready" && deliveries.length === 0 && (
-          <p className="muted">{filters.find(({ status }) => status === filter)?.empty}</p>
-        )}
-        {deliveries.length > 0 && (
-          <ul className="deliveries">
-            {deliveries.map((delivery) => (
-              <li key={delivery.id}>
-                <DeliveryItem delivery={delivery} />
-              </li>
+        <CardAction>
+          <nav className="segments" aria-label="Deliveries">
+            {filters.map(({ status, label }) => (
+              <Link
+                key={label}
+                to="/settings/webhooks/$destinationId"
+                params={{ destinationId: webhookId }}
+                search={{ status }}
+                replace
+                resetScroll={false}
+                activeOptions={{ exact: true }}
+                aria-current={status === filter ? "page" : undefined}
+              >
+                {label}
+              </Link>
             ))}
-          </ul>
-        )}
-        {hasMore && (
-          <div>
-            <Button variant="outline" onClick={() => void loadMore()}>
-              Show more
-            </Button>
-          </div>
-        )}
-      </CardContent>
+          </nav>
+        </CardAction>
+      </CardHeader>
+      {state === "loading" && (
+        <CardContent>
+          <Loading what="deliveries" />
+        </CardContent>
+      )}
+      {state === "error" && deliveries.length === 0 && (
+        <CardContent>
+          <LoadError error={error} onRetry={() => void refresh()} />
+        </CardContent>
+      )}
+      {state === "ready" && deliveries.length === 0 && <NoDeliveries filter={filter} />}
+      {deliveries.length > 0 && (
+        <ul>
+          {deliveries.map((delivery) => (
+            <li key={delivery.id}>
+              <DeliveryItem delivery={delivery} />
+            </li>
+          ))}
+        </ul>
+      )}
+      {hasMore && (
+        <CardContent>
+          <Button variant="outline" onClick={() => void loadMore()}>
+            Show more
+          </Button>
+        </CardContent>
+      )}
     </Card>
   )
+}
+
+function NoDeliveries({ filter }: { filter: DeliveryFilter }) {
+  return (
+    <Empty>
+      <EmptyHeader>
+        <EmptyTitle>
+          <h3>{filters.find(({ status }) => status === filter)?.empty}</h3>
+        </EmptyTitle>
+        {!filter && <EmptyDescription>Send a test to see if your system gets it.</EmptyDescription>}
+      </EmptyHeader>
+    </Empty>
+  )
+}
+
+/** How far a delivery is: how its last try went, and when the next one is. */
+function describeProgress({ status, lastAttempt, nextAttemptTime }: ShownDelivery<App>): string {
+  if (!lastAttempt) {
+    return "Not tried yet"
+  }
+  if (lastAttempt.status === "delivered") {
+    return `Accepted in ${lastAttempt.durationMs} ms`
+  }
+  const tried = describeAttempt(lastAttempt)
+  if (status === "delivered") {
+    return `Sent again. ${tried}`
+  }
+  return nextAttemptTime ? `${tried}. Next try: ${formatMoment(new Date(nextAttemptTime))}` : tried
 }
 
 /** One delivery. Opening it loads what was sent, and every try. */
 function DeliveryItem({ delivery }: { delivery: ShownDelivery<App> }) {
   const [isOpen, setIsOpen] = useState(false)
-  const { event, status, lastAttempt, nextAttemptTime } = delivery
+  const { event, status } = delivery
   return (
     <Collapsible open={isOpen} onOpenChange={setIsOpen}>
-      <CollapsibleTrigger className="delivery-head">
-        <span className="delivery-what">{describeEvent(event.type)}</span>
+      <CollapsibleTrigger className="webhook-delivery">
         <span className={`status delivery-${status}`}>{statusLabels[status]}</span>
-        <span className="muted delivery-when">{formatTime(new Date(event.timestamp))}</span>
+        <span className="delivery-what">{describeEvent(event.type)}</span>
+        <span className="delivery-progress">{describeProgress(delivery)}</span>
+        <Ago time={event.timestamp} />
         <ChevronDownIcon aria-hidden="true" />
       </CollapsibleTrigger>
-      {status === "pending" && (lastAttempt ?? nextAttemptTime) && (
-        <p className="muted delivery-next">
-          {lastAttempt && `${describeAttempt(lastAttempt)}. `}
-          {nextAttemptTime && `Next try ${formatTime(new Date(nextAttemptTime))}.`}
-        </p>
-      )}
       <CollapsibleContent>
         <DeliveryDetails deliveryId={delivery.id} />
       </CollapsibleContent>
@@ -139,15 +170,11 @@ function DeliveryDetails({ deliveryId }: { deliveryId: string }) {
   }
   const body = JSON.stringify(delivery.payload, null, 2)
   return (
-    <div className="stack delivery-details">
+    <div className="stack webhook-sent">
       <CodeBlock size="sm">
-        <CodeBlockHeader>
-          <CodeBlockTitle>What we sent</CodeBlockTitle>
-          <CodeBlockActions>
-            <CodeBlockCopyButton value={body} aria-label="Copy what we sent" />
-          </CodeBlockActions>
-        </CodeBlockHeader>
-        <CodeBlockContent tabIndex={0}>{body}</CodeBlockContent>
+        <CodeBlockContent tabIndex={0} aria-label="What we sent">
+          {body}
+        </CodeBlockContent>
       </CodeBlock>
       {attempts.length > 0 && (
         <ul className="delivery-attempts" aria-label="Tries, the latest first">
@@ -164,8 +191,12 @@ function DeliveryDetails({ deliveryId }: { deliveryId: string }) {
         <WorkButton isBusy={isPending()} busy="Sending" icon={<SendIcon />} onClick={() => void resend()}>
           Send again
         </WorkButton>
+        <Button variant="ghost" onClick={() => void copy(body, "Event")}>
+          <CopyIcon />
+          Copy
+        </Button>
         {hasMore && (
-          <Button variant="ghost" size="sm" onClick={() => void loadMore()}>
+          <Button variant="ghost" onClick={() => void loadMore()}>
             Show earlier tries
           </Button>
         )}

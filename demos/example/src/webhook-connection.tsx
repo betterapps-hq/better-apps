@@ -16,7 +16,16 @@ import { SubmitButton } from "./submit-button"
 import { modals } from "./ui"
 import { ConnectionStatus, isRefused } from "./webhook-connections"
 import { useLiveWebhooks, useWebhookConnection } from "./webhook-hooks"
-import { done, LoadError, Loading, problemWith, SecretList, webhooksHeadingId, WorkButton } from "./webhook-parts"
+import {
+  done,
+  focusHeading,
+  LoadError,
+  Loading,
+  problemWith,
+  SecretList,
+  webhooksHeadingId,
+  WorkButton
+} from "./webhook-parts"
 import { WebhookReceived } from "./webhook-received"
 
 type Connection = ShownConnection<App>
@@ -32,7 +41,7 @@ export function WebhookConnectionDetails({ connectionId }: { connectionId: strin
     setIsRemoved(true)
     done("Stripe disconnected")
     await navigate({ to: "/settings/webhooks" })
-    document.getElementById(webhooksHeadingId)?.focus()
+    focusHeading(webhooksHeadingId)
   }
 
   // Whoever removed it doesn't need to hear that it isn't there anymore.

@@ -201,8 +201,11 @@ type WebhookDelivery = {
   status: "pending" | "delivered" | "failed"
   /** Null when nothing is planned: it's over, the destination is off, or it waits for the destination to answer. */
   nextAttemptTime: Date | null
-  /** How the last try went, or null before the first. */
-  lastAttempt: Pick<WebhookAttempt, "startTime" | "durationMs" | "statusCode" | "error"> | null
+  /**
+   * How the last try went, or null before the first. Its own status is "failed" for a delivery that arrived, was sent
+   * again, and was refused then.
+   */
+  lastAttempt: Pick<WebhookAttempt, "status" | "startTime" | "durationMs" | "statusCode" | "error"> | null
   createdAt: Date
 }
 
