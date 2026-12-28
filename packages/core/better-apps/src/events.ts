@@ -93,8 +93,8 @@ export interface OnAny<Events = NoEvents> {
   /**
    * Which of the events to save, in the same order. It's asked once for each write, before it, and only about events that
    * no handler in `on` hears, since those are saved anyway. An event that no feature wants isn't saved. Dates in `data`
-   * aren't text yet. `db` reads inside the app's own transaction when the event is sent in one, so don't use another. When
-   * it throws, the events are saved.
+   * aren't text yet. When it throws, the events are saved. `db` reads inside the app's own transaction when the event is
+   * sent in one, so don't use another. A query that fails there undoes the transaction on PostgreSQL.
    */
   wants(events: readonly OrgEvent[], context: { db: DatabaseAdapter }): Promise<readonly boolean[]>
   /**

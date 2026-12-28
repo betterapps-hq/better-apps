@@ -535,6 +535,8 @@ const activity = defineFeature({
   are saved.
 - `wants` reads through the `db` it's given. That's the app's own transaction when an event is
   [sent in one](docs/app-events.md#in-a-transaction-of-the-apps-own), so another connection could wait for it forever.
+  On PostgreSQL a query that fails there undoes the whole transaction, so `wants` keeps to queries that no event's data
+  can make fail.
 - `handle` gets each event with its `orgId` and `isRestricted`, and without the fields in `omit`. It also gets events
   this feature didn't want, when somebody else listens to them, so it checks again what matters.
 - With such a feature in the app, two events that say which organization they're about can't have the same name.
