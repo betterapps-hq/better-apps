@@ -71,7 +71,8 @@ export const loadInvoiceActivity = createServerFn({ method: "GET" })
       ...events.map(({ id, type, userId, createdAt }) => ({
         id,
         type,
-        person: { userId, name: (userId && users.get(userId)) ?? null },
+        // Nobody did what a connected system says, such as a payment at Stripe.
+        person: userId === null ? null : { userId, name: users.get(userId) ?? null },
         at: createdAt
       })),
       ...runs.flatMap(activityOfRun),

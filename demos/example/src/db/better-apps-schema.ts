@@ -428,14 +428,18 @@ export const webhookSecret = sqliteTable(
   "webhook_secret",
   {
     id: text("id").primaryKey(),
-    destinationId: text("destination_id")
-      .notNull()
-      .references(() => webhookDestination.id, { onDelete: "cascade" }),
+    destinationId: text("destination_id").references(() => webhookDestination.id, { onDelete: "cascade" }),
+    connectionId: text("connection_id").references(() => webhookConnection.id, {
+      onDelete: "cascade"
+    }),
     encryptedSecret: text("encrypted_secret").notNull(),
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
     expiresAt: integer("expires_at", { mode: "timestamp_ms" })
   },
-  (table) => [index("webhookSecret_destinationId_idx").on(table.destinationId)]
+  (table) => [
+    index("webhookSecret_destinationId_idx").on(table.destinationId),
+    index("webhookSecret_connectionId_idx").on(table.connectionId)
+  ]
 )
 
 export const webhookEvent = sqliteTable(
@@ -493,11 +497,36 @@ export const webhookAttempt = sqliteTable(
   (table) => [index("webhookAttempt_deliveryId_startTime_idx").on(table.deliveryId, table.startTime)]
 )
 
+export const webhookConnection = sqliteTable(
+  "webhook_connection",
+  {
+    id: text("id").primaryKey(),
+    source: text("source").notNull(),
+    orgId: text("org_id"),
+    description: text("description"),
+    lastReceivedAt: integer("last_received_at", { mode: "timestamp_ms" }),
+    lastRefusedAt: integer("last_refused_at", { mode: "timestamp_ms" }),
+    lastRefusal: text("last_refusal"),
+    limitedUntil: integer("limited_until", { mode: "timestamp_ms" }),
+    createdBy: text("created_by"),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+    removedAt: integer("removed_at", { mode: "timestamp_ms" })
+  },
+  (table) => [
+    index("webhookConnection_orgId_createdAt_idx").on(table.orgId, table.createdAt),
+    index("webhookConnection_removedAt_idx").on(table.removedAt)
+  ]
+)
+
 export const webhookReceivedEvent = sqliteTable(
   "webhook_received_event",
   {
     id: text("id").primaryKey(),
     source: text("source").notNull(),
+    connectionId: text("connection_id").references(() => webhookConnection.id, {
+      onDelete: "cascade"
+    }),
     externalId: text("external_id").notNull(),
     type: text("type").notNull(),
     orgId: text("org_id"),
@@ -511,9 +540,15 @@ export const webhookReceivedEvent = sqliteTable(
     handledAt: integer("handled_at", { mode: "timestamp_ms" })
   },
   (table) => [
-    index("webhookReceivedEvent_source_nextAttemptTime_idx").on(table.source, table.nextAttemptTime),
+    index("webhookReceivedEvent_source_nextAttemptTime_orgId_idx").on(table.source, table.nextAttemptTime, table.orgId),
     index("webhookReceivedEvent_source_createdAt_idx").on(table.source, table.createdAt),
     index("webhookReceivedEvent_source_status_createdAt_idx").on(table.source, table.status, table.createdAt),
+    index("webhookReceivedEvent_connectionId_createdAt_idx").on(table.connectionId, table.createdAt),
+    index("webhookReceivedEvent_connectionId_status_createdAt_idx").on(
+      table.connectionId,
+      table.status,
+      table.createdAt
+    ),
     index("webhookReceivedEvent_createdAt_idx").on(table.createdAt),
     index("webhookReceivedEvent_orgId_idx").on(table.orgId)
   ]
@@ -698,6 +733,10 @@ export const webhookSecretRelations = relations(webhookSecret, ({ one }) => ({
   webhookDestination: one(webhookDestination, {
     fields: [webhookSecret.destinationId],
     references: [webhookDestination.id]
+  }),
+  webhookConnection: one(webhookConnection, {
+    fields: [webhookSecret.connectionId],
+    references: [webhookConnection.id]
   })
 }))
 
@@ -721,6 +760,18 @@ export const webhookAttemptRelations = relations(webhookAttempt, ({ one }) => ({
   webhookDelivery: one(webhookDelivery, {
     fields: [webhookAttempt.deliveryId],
     references: [webhookDelivery.id]
+  })
+}))
+
+export const webhookConnectionRelations = relations(webhookConnection, ({ many }) => ({
+  webhookSecrets: many(webhookSecret),
+  webhookReceivedEvents: many(webhookReceivedEvent)
+}))
+
+export const webhookReceivedEventRelations = relations(webhookReceivedEvent, ({ one }) => ({
+  webhookConnection: one(webhookConnection, {
+    fields: [webhookReceivedEvent.connectionId],
+    references: [webhookConnection.id]
   })
 }))
 

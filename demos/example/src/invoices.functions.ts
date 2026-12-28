@@ -1,24 +1,15 @@
 import { notFound } from "@tanstack/react-router"
 import { createServerFn } from "@tanstack/react-start"
 import { getRequest } from "@tanstack/react-start/server"
-import { and, asc, desc, eq, sql } from "drizzle-orm"
+import { asc, desc, eq } from "drizzle-orm"
 import { z } from "zod"
-import { appEventOf, toEventInvoice } from "./app-events"
 import { approvalOf, type Approvers } from "./approval"
 import { app } from "./better-apps.server"
 import { organization } from "./db/auth-schema"
 import { db } from "./db/database.server"
-import {
-  invoice,
-  invoiceEvent,
-  invoiceLine,
-  invoiceStatuses,
-  type Invoice,
-  type InvoiceEventType,
-  type InvoiceStatus
-} from "./db/schema"
-import { keepWorking } from "./event-delivery.server"
+import { invoice, invoiceLine, invoiceStatuses, type Invoice } from "./db/schema"
 import { identity } from "./identity.server"
+import { changeStatus } from "./invoice-status.server"
 import { isInOrganization } from "./invoices.server"
 import { findApprovers } from "./organizations.server"
 
@@ -95,24 +86,8 @@ export const getInvoice = createServerFn({ method: "GET" })
     }
   })
 
-/** What moving an invoice from one status to another means, for its timeline. */
-function eventTypeOf(from: InvoiceStatus, to: InvoiceStatus) {
-  switch (to) {
-    case "draft":
-      return "movedToDrafts"
-    case "sent":
-      return from === "paid" ? "paymentRemoved" : "sent"
-    case "overdue":
-      return "markedOverdue"
-    case "paid":
-      return "paid"
-  }
-}
-
 /**
- * Moves an invoice to another status for someone in its organization, adds it to the invoice's timeline, and tells the
- * organization's webhooks. A draft only leaves drafts once it's approved. Paying records today's date, and anything else
- * clears it.
+ * Moves an invoice to another status for someone in its organization. A draft only leaves drafts once it's approved.
  */
 export const setInvoiceStatus = createServerFn({ method: "POST" })
   .validator(z.object({ id: z.string(), status: z.enum(invoiceStatuses) }))
@@ -135,37 +110,7 @@ export const setInvoiceStatus = createServerFn({ method: "POST" })
     if (current.status === "draft") {
       await app.api.workflows.requireApproval(approvalOf(data.id))
     }
-    const now = new Date()
-    const paidOn = data.status === "paid" ? now.toISOString().slice(0, 10) : null
-    // Only from the status just checked, so one that went back to drafts meanwhile still needs its approval.
-    const unchanged = and(eq(invoice.id, data.id), eq(invoice.status, current.status))
-    const eventType = eventTypeOf(current.status, data.status)
-    const changed = toEventInvoice({ ...current, status: data.status, paidOn })
-    // All of it or nothing, and the timeline goes first, while the status it depends on is still there.
-    const isUpdated = await app.emit(
-      appEventOf[eventType],
-      { invoice: changed },
-      {
-        batch: [
-          db.insert(invoiceEvent).select(
-            db
-              .select({
-                id: sql<string>`${crypto.randomUUID()}`.as("id"),
-                invoiceId: invoice.id,
-                type: sql<InvoiceEventType>`${eventType}`.as("type"),
-                userId: sql<string>`${actor.userId}`.as("user_id"),
-                createdAt: sql<Date>`${now.getTime()}`.as("created_at")
-              })
-              .from(invoice)
-              .where(unchanged)
-          ),
-          db.update(invoice).set({ status: data.status, paidOn }).where(unchanged)
-        ],
-        actor,
-        waitUntil: keepWorking
-      }
-    )
-    if (!isUpdated) {
+    if (!(await changeStatus({ invoice: current, status: data.status, actor }))) {
       throw new Error("Someone else just changed this invoice. Reload the page and try again.")
     }
   })

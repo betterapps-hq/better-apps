@@ -4,12 +4,12 @@ import { Checkbox, FieldError, FieldLegend, FieldSet } from "@buildkitgg/shadcn"
 import { FormField } from "@buildkitgg/shadcn-form-controls"
 import { Form, InputField, RadioGroupField } from "@buildkitgg/shadcn-tanstack-form"
 import { useForm, useStore } from "@tanstack/react-form"
-import { BetterAppsClientError } from "better-apps/client"
 import { useEffect, useId, useRef } from "react"
 import { z } from "zod"
 import type { App } from "./app-types"
 import { SubmitButton } from "./submit-button"
 import { isWebhookEvent, webhookEvents } from "./webhook-events"
+import { problemWith } from "./webhook-parts"
 
 type EventType = keyof typeof webhookEvents
 
@@ -33,10 +33,6 @@ interface WebhookFormProps {
   busy: string
 }
 
-/** Whether the server refused the address, so the reason goes beside it. */
-const isAboutUrl = (error: Error | null) =>
-  error instanceof BetterAppsClientError && error.issues?.[0]?.path?.[0] === "url"
-
 export function WebhookForm({ webhook, save, error, submit, busy }: WebhookFormProps) {
   const fields = useRef<HTMLDivElement>(null)
   const eventsHint = useId()
@@ -53,13 +49,14 @@ export function WebhookForm({ webhook, save, error, submit, busy }: WebhookFormP
       }
     }
   })
+  const problem = problemWith(error, "url")
   // The reason stays beside the address until someone changes it.
   useEffect(() => {
-    if (error && isAboutUrl(error)) {
-      form.setFieldMeta("url", (meta) => ({ ...meta, errorMap: { ...meta.errorMap, onSubmit: error.message } }))
+    if (problem) {
+      form.setFieldMeta("url", (meta) => ({ ...meta, errorMap: { ...meta.errorMap, onSubmit: problem } }))
       fields.current?.querySelector("input")?.focus()
     }
-  }, [error, form])
+  }, [error, problem, form])
   const scope = useStore(form.store, ({ values }) => values.scope)
 
   return (
@@ -93,9 +90,9 @@ export function WebhookForm({ webhook, save, error, submit, busy }: WebhookFormP
           >
             {(field) => {
               const { value, meta } = field.state
-              const [problem] = meta.errors
+              const [missing] = meta.errors
               return (
-                <FieldSet aria-describedby={problem ? eventsHint : undefined}>
+                <FieldSet aria-describedby={missing ? eventsHint : undefined}>
                   <FieldLegend variant="label">Send when</FieldLegend>
                   <div className="webhook-events">
                     {eventTypes.map((type) => (
@@ -120,13 +117,13 @@ export function WebhookForm({ webhook, save, error, submit, busy }: WebhookFormP
                       </FormField>
                     ))}
                   </div>
-                  {problem && <FieldError id={eventsHint}>{problem.message}</FieldError>}
+                  {missing && <FieldError id={eventsHint}>{missing.message}</FieldError>}
                 </FieldSet>
               )
             }}
           </form.Field>
         )}
-        {error && !isAboutUrl(error) && <p role="alert">{error.message}</p>}
+        {error && !problem && <p role="alert">{error.message}</p>}
       </div>
       <div>
         <SubmitButton form={form} busy={busy}>

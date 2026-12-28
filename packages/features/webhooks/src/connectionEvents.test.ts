@@ -141,6 +141,24 @@ describe("why a connection refused something", () => {
     expect(t.errors).toEqual([])
   })
 
+  it("is over as soon as something comes in that's right", async () => {
+    const t = withShops()
+    const connection = await connect(t)
+    const send = async (secret: string) => {
+      travel(1000)
+      await t.postTo(connection.path, fromShopify({ secret, id: `order_${Date.now()}` }))
+      await t.settle()
+      const { lastReceivedAt, lastRefusedAt } = await read(t, connection)
+      return [lastReceivedAt, lastRefusedAt].map((time) => time && time.getTime() - start.getTime())
+    }
+    expect(await send(shopifySecret)).toEqual([1000, null])
+    expect(await send("shpss_other")).toEqual([1000, 2000])
+    expect(await send(shopifySecret)).toEqual([3000, 2000])
+    // From here on, both wait for their minute again.
+    expect(await send(shopifySecret)).toEqual([3000, 2000])
+    expect(await send("shpss_other")).toEqual([3000, 2000])
+  })
+
   it("is written once when many are refused at the same moment", async () => {
     let writes = 0
     const t = withShops(

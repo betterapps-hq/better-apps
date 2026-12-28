@@ -5,6 +5,7 @@ import { domainHosts, domains, localHostnames, type DnsRecord } from "@better-ap
 import { reactions } from "@better-apps/reactions"
 import { shortLinks } from "@better-apps/short-links"
 import { webhooks } from "@better-apps/webhooks"
+import { stripe } from "@better-apps/webhooks/sources"
 import { BetterAppsError, defineAction, defineFeature, type SubjectArgs, type SubjectDefinition } from "better-apps"
 import { z } from "zod"
 // With their extensions, because generating the schema loads this file in Node without a bundler.
@@ -308,13 +309,25 @@ const organizationDomains = domains({
 
 /**
  * An organization's webhooks: what happens to its invoices goes to its own systems. Its owner says where, and which events.
- * On your own computer they can go to `http://localhost` too.
+ * On your own computer they can go to `http://localhost` too. Its owner can also connect its Stripe account, so a payment
+ * that comes in there marks the invoice as paid.
  */
 const organizationWebhooks = webhooks({
   // A fixed key keeps secrets readable across restarts on your machine. Set WEBHOOKS_KEY anywhere else.
   encryptionKey: process.env.WEBHOOKS_KEY ?? "better-apps-example-webhooks-key-for-local-use-only",
   canManage: ({ actor }) => isOwner(actor),
   isOffered: ({ type }) => isWebhookEvent(type),
+  sources: {
+    stripe: stripe({
+      connections: true,
+      events: ["payment_intent.succeeded"],
+      handle: async ({ event }) => {
+        // It saves through the app, which its features are part of.
+        const { recordPayment } = await import("./stripe-payments.server.ts")
+        await recordPayment(event)
+      }
+    })
+  },
   allowLocalAddresses: /(^|\.)localhost$/.test(appUrl.hostname),
   send: sendWebhook
 })

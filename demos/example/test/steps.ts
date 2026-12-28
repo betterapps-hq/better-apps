@@ -21,6 +21,12 @@ export async function waitingOn(invoiceId: string): Promise<string[]> {
   )
 }
 
+/** Connects the studio's Stripe account as Ada, and gives back its connection. */
+export async function connectStripe(secret?: string): Promise<{ id: string; path: string }> {
+  const { body } = await call("ada", "POST /webhooks/connections", { source: "stripe", secret })
+  return body.connection
+}
+
 /** Asks for approval of an invoice. */
 export const askForApproval = async (who: Someone, invoiceId: string) =>
   call(who, "POST /workflows/runs", approvalOf(invoiceId))

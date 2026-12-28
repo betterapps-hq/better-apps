@@ -1,4 +1,4 @@
-// An organization's webhooks: add one, and see how each is doing.
+// An organization's webhooks: add one, see how each is doing, and connect a system that sends some itself.
 import type { ShownDestination } from "@better-apps/webhooks/client"
 import {
   Button,
@@ -17,6 +17,7 @@ import { Link } from "@tanstack/react-router"
 import { WebhookIcon } from "lucide-react"
 import { useState } from "react"
 import type { App } from "./app-types"
+import { WebhookConnections } from "./webhook-connections"
 import { WebhookForm, type WebhookInput } from "./webhook-form"
 import { useWebhookDestinations } from "./webhook-hooks"
 import { LoadError, Loading, OnlyOwners, SecretDialog, WebhookStatus } from "./webhook-parts"
@@ -92,6 +93,7 @@ export function WebhookSettings() {
           )}
         </CardContent>
       </Card>
+      <WebhookConnections />
       <SecretDialog secret={secret} onClose={() => setSecret(null)} />
     </div>
   )

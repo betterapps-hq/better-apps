@@ -2981,6 +2981,40 @@ code {
   gap: 0.5rem;
 }
 
+.webhook-steps {
+  display: grid;
+  gap: 1.25rem;
+  padding-inline-start: 1.25rem;
+  list-style: decimal;
+  font-size: 0.875rem;
+}
+
+.webhook-steps > li::marker {
+  color: var(--muted-foreground);
+}
+
+.webhook-steps p code {
+  overflow-wrap: anywhere;
+  font-size: 0.8125rem;
+}
+
+.webhook-copy {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+  padding: 0.25rem 0.25rem 0.25rem 0.75rem;
+  border-radius: calc(var(--radius) - 2px);
+  background: var(--muted);
+}
+
+.webhook-copy code {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 0.8125rem;
+}
+
 .webhook-test {
   display: flex;
   flex-wrap: wrap;
@@ -3034,6 +3068,10 @@ code {
 .delivery-next,
 .delivery-attempts {
   font-size: 0.8125rem;
+}
+
+.delivery-next {
+  margin-top: 0.25rem;
 }
 
 .delivery-head svg {

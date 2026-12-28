@@ -288,7 +288,7 @@ export function ShopConnection({ connectionId }: { connectionId: string }) {
 }
 ```
 
-Both times are up to a minute behind.
+Both times are up to a minute behind, except that what comes in after a refusal counts right away.
 
 **A sender such as GitHub asks for a secret**, so webhooks makes one, and `create` returns it this one time. A page that
 offers both kinds looks at `secretFrom`:

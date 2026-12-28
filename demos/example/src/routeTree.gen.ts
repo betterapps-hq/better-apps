@@ -21,6 +21,7 @@ import { Route as ApiAppsSplatRouteImport } from "./routes/api/apps/$"
 import { Route as ApiAuthSplatRouteImport } from "./routes/api/auth/$"
 import { Route as SettingsWebhooksIndexRouteImport } from "./routes/settings/webhooks/index"
 import { Route as SettingsWebhooksDestinationIdRouteImport } from "./routes/settings/webhooks/$destinationId"
+import { Route as SettingsWebhooksConnectionsConnectionIdRouteImport } from "./routes/settings/webhooks/connections/$connectionId"
 
 const IndexRoute = IndexRouteImport.update({
   id: "/",
@@ -83,6 +84,12 @@ const SettingsWebhooksDestinationIdRoute =
     path: "/settings/webhooks/$destinationId",
     getParentRoute: () => rootRouteImport,
   } as any)
+const SettingsWebhooksConnectionsConnectionIdRoute =
+  SettingsWebhooksConnectionsConnectionIdRouteImport.update({
+    id: "/settings/webhooks/connections/$connectionId",
+    path: "/settings/webhooks/connections/$connectionId",
+    getParentRoute: () => rootRouteImport,
+  } as any)
 
 export interface FileRoutesByFullPath {
   "/": typeof IndexRoute
@@ -97,6 +104,7 @@ export interface FileRoutesByFullPath {
   "/api/auth/$": typeof ApiAuthSplatRoute
   "/settings/webhooks/$destinationId": typeof SettingsWebhooksDestinationIdRoute
   "/settings/webhooks/": typeof SettingsWebhooksIndexRoute
+  "/settings/webhooks/connections/$connectionId": typeof SettingsWebhooksConnectionsConnectionIdRoute
 }
 export interface FileRoutesByTo {
   "/": typeof IndexRoute
@@ -111,6 +119,7 @@ export interface FileRoutesByTo {
   "/api/auth/$": typeof ApiAuthSplatRoute
   "/settings/webhooks/$destinationId": typeof SettingsWebhooksDestinationIdRoute
   "/settings/webhooks": typeof SettingsWebhooksIndexRoute
+  "/settings/webhooks/connections/$connectionId": typeof SettingsWebhooksConnectionsConnectionIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -126,6 +135,7 @@ export interface FileRoutesById {
   "/api/auth/$": typeof ApiAuthSplatRoute
   "/settings/webhooks/$destinationId": typeof SettingsWebhooksDestinationIdRoute
   "/settings/webhooks/": typeof SettingsWebhooksIndexRoute
+  "/settings/webhooks/connections/$connectionId": typeof SettingsWebhooksConnectionsConnectionIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -142,6 +152,7 @@ export interface FileRouteTypes {
     | "/api/auth/$"
     | "/settings/webhooks/$destinationId"
     | "/settings/webhooks/"
+    | "/settings/webhooks/connections/$connectionId"
   fileRoutesByTo: FileRoutesByTo
   to:
     | "/"
@@ -156,6 +167,7 @@ export interface FileRouteTypes {
     | "/api/auth/$"
     | "/settings/webhooks/$destinationId"
     | "/settings/webhooks"
+    | "/settings/webhooks/connections/$connectionId"
   id:
     | "__root__"
     | "/"
@@ -170,6 +182,7 @@ export interface FileRouteTypes {
     | "/api/auth/$"
     | "/settings/webhooks/$destinationId"
     | "/settings/webhooks/"
+    | "/settings/webhooks/connections/$connectionId"
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -185,6 +198,7 @@ export interface RootRouteChildren {
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   SettingsWebhooksDestinationIdRoute: typeof SettingsWebhooksDestinationIdRoute
   SettingsWebhooksIndexRoute: typeof SettingsWebhooksIndexRoute
+  SettingsWebhooksConnectionsConnectionIdRoute: typeof SettingsWebhooksConnectionsConnectionIdRoute
 }
 
 declare module "@tanstack/react-router" {
@@ -273,6 +287,13 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof SettingsWebhooksDestinationIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    "/settings/webhooks/connections/$connectionId": {
+      id: "/settings/webhooks/connections/$connectionId"
+      path: "/settings/webhooks/connections/$connectionId"
+      fullPath: "/settings/webhooks/connections/$connectionId"
+      preLoaderRoute: typeof SettingsWebhooksConnectionsConnectionIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -289,6 +310,8 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   SettingsWebhooksDestinationIdRoute: SettingsWebhooksDestinationIdRoute,
   SettingsWebhooksIndexRoute: SettingsWebhooksIndexRoute,
+  SettingsWebhooksConnectionsConnectionIdRoute:
+    SettingsWebhooksConnectionsConnectionIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

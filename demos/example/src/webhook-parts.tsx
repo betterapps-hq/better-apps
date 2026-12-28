@@ -11,13 +11,15 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  Spinner
+  Spinner,
+  toast
 } from "@buildkitgg/shadcn"
 import { BetterAppsClientError } from "better-apps/client"
-import { CopyIcon } from "lucide-react"
+import { CopyIcon, Trash2Icon } from "lucide-react"
 import type { ReactNode } from "react"
 import type { App } from "./app-types"
 import { copy } from "./copy"
+import { formatTime } from "./format"
 
 type Webhook = ShownDestination<App>
 
@@ -39,6 +41,15 @@ function standingOf({ status, statusReason, failingSince }: Webhook) {
 export function WebhookStatus({ webhook }: { webhook: Webhook }) {
   const { label, tone } = standingOf(webhook)
   return <span className={`status webhook-${tone}`}>{label}</span>
+}
+
+/** Says that something worked, for a few seconds. */
+export const done = (title: string): void => void toast.add({ title, timeout: 4000 })
+
+/** What the server says is wrong with a field, so the reason goes beside it. */
+export function problemWith(error: Error | null, field: string): string | null {
+  const [issue] = (error instanceof BetterAppsClientError && error.issues) || []
+  return issue?.path?.[0] === field ? issue.message : null
 }
 
 type LastAttempt = NonNullable<ShownDelivery["lastAttempt"]>
@@ -109,6 +120,40 @@ export function WorkButton({ onClick, isBusy, busy, icon, variant = "outline", c
       {isBusy ? <Spinner /> : icon}
       {isBusy ? busy : children}
     </Button>
+  )
+}
+
+interface SecretListProps {
+  /** The newest first. Only an earlier one has a time when it ends. */
+  secrets: { id: string; createdAt: string; expiresAt: string | null }[]
+  isPending(id: string): boolean
+  onRemove(earlier: { id: string }): void
+}
+
+/** The secrets that count now. An earlier one can end sooner. */
+export function SecretList({ secrets, isPending, onRemove }: SecretListProps) {
+  return (
+    <ul className="webhook-secrets">
+      {secrets.map(({ id, createdAt, expiresAt }) => (
+        <li key={id}>
+          <span>
+            Secret created {formatTime(new Date(createdAt))}
+            {expiresAt && <span className="muted">, works until {formatTime(new Date(expiresAt))}</span>}
+          </span>
+          {expiresAt && (
+            <WorkButton
+              variant="ghost"
+              isBusy={isPending(id)}
+              busy="Removing"
+              icon={<Trash2Icon />}
+              onClick={() => onRemove({ id })}
+            >
+              Remove earlier secret
+            </WorkButton>
+          )}
+        </li>
+      ))}
+    </ul>
   )
 }
 

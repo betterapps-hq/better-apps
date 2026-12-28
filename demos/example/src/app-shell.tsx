@@ -243,11 +243,12 @@ function AppSidebar({ viewer, organization }: Omit<OrganizationFrameProps, "chil
   )
 }
 
-/** The way back to the list from an invoice or a webhook. Every page says what it is in its own heading. */
+/** The way back to the list from an invoice, a webhook or a connected system. Every page says what it is in its own heading. */
 function BackLink() {
   const invoice = useMatch({ from: "/invoices/$invoiceId", shouldThrow: false })
   const webhook = useMatch({ from: "/settings/webhooks/$destinationId", shouldThrow: false })
-  if (!invoice && !webhook) {
+  const connection = useMatch({ from: "/settings/webhooks/connections/$connectionId", shouldThrow: false })
+  if (!invoice && !webhook && !connection) {
     return null
   }
   return (

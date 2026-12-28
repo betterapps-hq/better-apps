@@ -1,47 +1,32 @@
 // One webhook: how it's doing, a test, what was sent, its address and events, and its secrets.
-import { useBetterApps } from "@better-apps/react"
-import { createWebhooksClient, type ShownDestination } from "@better-apps/webhooks/client"
+import type { ShownDestination } from "@better-apps/webhooks/client"
 import type { DestinationChanges } from "@better-apps/webhooks/react"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle, toast } from "@buildkitgg/shadcn"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@buildkitgg/shadcn"
 import { ControlledSelect, FormField } from "@buildkitgg/shadcn-form-controls"
 import { useNavigate } from "@tanstack/react-router"
-import { BetterAppsClientError, type BetterAppsClient } from "better-apps/client"
+import { BetterAppsClientError } from "better-apps/client"
 import { PauseIcon, PlayIcon, RefreshCwIcon, SendIcon, Trash2Icon } from "lucide-react"
-import { useEffect, useRef, useState } from "react"
+import { useRef, useState } from "react"
 import type { App } from "./app-types"
 import { formatTime } from "./format"
 import { modals } from "./ui"
 import { WebhookDeliveries, type DeliveryFilter } from "./webhook-deliveries"
 import { describeEvent } from "./webhook-events"
 import { WebhookForm, type WebhookInput } from "./webhook-form"
-import { useWebhookDestination, useWebhookEventTypes } from "./webhook-hooks"
+import { useLiveWebhooks, useWebhookDestination, useWebhookEventTypes } from "./webhook-hooks"
 import {
   describeAttempt,
+  done,
   LoadError,
   Loading,
   SecretDialog,
+  SecretList,
   webhooksHeadingId,
   WebhookStatus,
   WorkButton
 } from "./webhook-parts"
 
 type Webhook = ShownDestination<App>
-
-const done = (title: string) => void toast.add({ title, timeout: 4000 })
-
-/** Loads what's on the page again every 10 seconds while someone looks at it, so deliveries show up by themselves. */
-function useLiveWebhooks() {
-  const client = useBetterApps<BetterAppsClient<App>>()
-  useEffect(() => {
-    const webhooks = createWebhooksClient(client)
-    const timer = setInterval(() => {
-      if (document.visibilityState === "visible") {
-        webhooks.refresh()
-      }
-    }, 10_000)
-    return () => clearInterval(timer)
-  }, [client])
-}
 
 interface WebhookDetailsProps {
   webhookId: string
@@ -284,27 +269,7 @@ function Secrets({ webhookId }: { webhookId: string }) {
         <CardDescription>Your system uses it to check that a request is from us.</CardDescription>
       </CardHeader>
       <CardContent className="stack">
-        <ul className="webhook-secrets">
-          {secrets.map(({ id, createdAt, expiresAt }) => (
-            <li key={id}>
-              <span>
-                Created {formatTime(new Date(createdAt))}
-                {expiresAt && <span className="muted">, works until {formatTime(new Date(expiresAt))}</span>}
-              </span>
-              {expiresAt && (
-                <WorkButton
-                  variant="ghost"
-                  isBusy={isPending(id)}
-                  busy="Removing"
-                  icon={<Trash2Icon />}
-                  onClick={() => void removeEarlier({ id })}
-                >
-                  Remove earlier secret
-                </WorkButton>
-              )}
-            </li>
-          ))}
-        </ul>
+        <SecretList secrets={secrets} isPending={isPending} onRemove={(earlier) => void removeEarlier(earlier)} />
         {writeError && <p role="alert">{writeError.message}</p>}
         <div>
           <WorkButton isBusy={isPending()} busy="Working" icon={<RefreshCwIcon />} onClick={() => void makeNew()}>

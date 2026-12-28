@@ -14,7 +14,14 @@ const limitedMs = 10 * minuteMs
 /** The part of the limit after which one process looks at the hour, however soon that is. */
 const lookAfter = 1 / 10
 
-/** Writes when something last came in or was refused, once a minute at most. Returns whether it did. */
+/** Whether the last thing a connection sent was refused, as far as its row knows. */
+const wasRefused = ({ lastRefusedAt, lastReceivedAt }: ConnectionRow) =>
+  lastRefusedAt !== null && (lastReceivedAt === null || lastRefusedAt > lastReceivedAt)
+
+/**
+ * Writes when something last came in or was refused, once a minute at most. Only what comes in after a refusal doesn't
+ * wait, so nobody is told that a connection fails when it works. Returns whether it wrote.
+ */
 async function note(
   db: DatabaseAdapter,
   connection: ConnectionRow,
@@ -23,7 +30,8 @@ async function note(
 ): Promise<boolean> {
   const now = new Date()
   const last = connection[field]
-  if (last && now < after(last, minuteMs)) {
+  const isNews = field === "lastReceivedAt" && wasRefused(connection)
+  if (last && now < after(last, minuteMs) && !isNews) {
     return false
   }
   const changed = await db.updateMany({
