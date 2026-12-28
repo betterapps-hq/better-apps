@@ -1,7 +1,7 @@
 import { eventModel } from "./schema.js"
 import { after } from "./times.js"
 import type { Run } from "./turn.js"
-import { isIn } from "./where.js"
+import { isBefore, isIn } from "./where.js"
 
 const deletedAtOnce = 100
 const partsPerRun = 20
@@ -11,7 +11,7 @@ export async function cleanUp({ config: { retentionMs }, tools: { db }, canStart
   for (let part = 0; part < partsPerRun && canStart(); part += 1) {
     const old = await db.findMany<{ id: string }>({
       model: eventModel,
-      where: [{ field: "createdAt", operator: "lt", value: after(new Date(), -retentionMs) }],
+      where: [isBefore("createdAt", after(new Date(), -retentionMs))],
       sortBy: { field: "createdAt", direction: "asc" },
       limit: deletedAtOnce,
       select: ["id"]

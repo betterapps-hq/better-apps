@@ -1,7 +1,7 @@
 import type { Config } from "./config.js"
 import type { Context } from "./context.js"
 import { refuseInput, WebhooksError } from "./errors.js"
-import { destinationModel, type DestinationRow } from "./schema.js"
+import { deliveryModel, destinationModel, type DeliveryRow, type DestinationRow } from "./schema.js"
 import { is } from "./where.js"
 
 type Caller = Pick<Context, "actor" | "trusted">
@@ -66,11 +66,34 @@ export async function requireDestination(
   if (!context.trusted) {
     requireActor(context)
   }
-  const row = await context.db.findOne<DestinationRow>({ model: destinationModel, where: [is("id", destinationId)] })
-  if (!row || row.removedAt || !(await canManage(config, context, row))) {
+  const row = await findManaged(config, context, destinationId)
+  if (!row) {
     throw notFound()
   }
   return row
+}
+
+/** Reads a delivery to a destination that the caller can manage, with that destination. */
+export async function requireDelivery(
+  config: Config,
+  context: Context,
+  deliveryId: string
+): Promise<{ delivery: DeliveryRow; destination: DestinationRow }> {
+  if (!context.trusted) {
+    requireActor(context)
+  }
+  const delivery = await context.db.findOne<DeliveryRow>({ model: deliveryModel, where: [is("id", deliveryId)] })
+  const destination = delivery && (await findManaged(config, context, delivery.destinationId))
+  if (!destination) {
+    throw notFound("delivery")
+  }
+  return { delivery, destination }
+}
+
+/** A destination, unless it was removed or the caller can't manage it. */
+async function findManaged(config: Config, context: Context, id: string): Promise<DestinationRow | null> {
+  const row = await context.db.findOne<DestinationRow>({ model: destinationModel, where: [is("id", id)] })
+  return row && !row.removedAt && (await canManage(config, context, row)) ? row : null
 }
 
 async function canManage(config: Config, { actor, trusted }: Caller, { orgId, allOrgs }: Owner): Promise<boolean> {

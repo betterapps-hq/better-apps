@@ -3,7 +3,7 @@ import { readOwner, requireDestination } from "./access.js"
 import type { DestinationPage } from "./calls.js"
 import type { Config } from "./config.js"
 import type { Context } from "./context.js"
-import { decodeCursor, toPage } from "./cursor.js"
+import { toPage, toPageQuery } from "./cursor.js"
 import { readDestination, toDestinations } from "./destinations.js"
 import { refuseInput } from "./errors.js"
 import { pageSize, type Parsed } from "./inputs.js"
@@ -34,14 +34,9 @@ export async function listDestinations(
       ...(status ? [isIn("status", status)] : []),
       ...toConditions(config, metadata)
     ],
-    sortBy: [
-      { field: "createdAt", direction },
-      { field: "id", direction }
-    ],
-    limit: limit + 1,
-    ...(cursor !== undefined && { after: decodeCursor(cursor) })
+    ...toPageQuery("createdAt", { direction, cursor, limit })
   })
-  const { page, cursor: next } = toPage(rows, limit)
+  const { page, cursor: next } = toPage("createdAt", rows, limit)
   return { destinations: await toDestinations(context.db, page), cursor: next }
 }
 

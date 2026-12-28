@@ -57,6 +57,39 @@ export const webhooksHttp: {
         readonly method: "DELETE";
         readonly path: "/destinations/:destinationId/secrets/:secretId";
     };
+    readonly listDeliveries: {
+        readonly method: "GET";
+        readonly path: "/destinations/:destinationId/deliveries";
+        readonly query: {
+            readonly status: "list";
+            readonly limit: "number";
+        };
+    };
+    readonly sendTest: {
+        readonly method: "POST";
+        readonly path: "/destinations/:destinationId/deliveries";
+        readonly created: "/deliveries/:delivery.id";
+    };
+    readonly getDelivery: {
+        readonly method: "GET";
+        readonly path: "/deliveries/:deliveryId";
+    };
+    readonly listAttempts: {
+        readonly method: "GET";
+        readonly path: "/deliveries/:deliveryId/attempts";
+        readonly query: {
+            readonly limit: "number";
+        };
+    };
+    readonly resend: {
+        readonly method: "POST";
+        readonly path: "/deliveries/:deliveryId/attempts";
+        readonly created: "/deliveries/:attempt.deliveryId/attempts/:attempt.id";
+    };
+    readonly getAttempt: {
+        readonly method: "GET";
+        readonly path: "/deliveries/:deliveryId/attempts/:attemptId";
+    };
 };
 
 // (No @packageDocumentation comment for this package)

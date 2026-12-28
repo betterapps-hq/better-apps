@@ -48,6 +48,8 @@ export type EventRow = {
   orgId: string | null
   author: Author | null
   data: unknown
+  /** Whether somebody tried a destination out with it, so its data is made up. */
+  isTest: boolean
   /** When it happened. */
   timestamp: Date
   /** When it was saved here, or when core last handed it over again. */
@@ -69,6 +71,8 @@ export type DeliveryRow = {
 export type AttemptRow = {
   id: string
   deliveryId: string
+  /** Whether somebody asked for it, so it says nothing about the tries that webhooks makes. */
+  isManual: boolean
   startTime: Date
   durationMs: number
   statusCode: number | null
@@ -121,6 +125,7 @@ export const webhooksSchema: FeatureSchema = {
       orgId: { type: "string", required: false, sortable: true },
       author: { type: "json", required: false },
       data: { type: "json", required: false },
+      isTest: { type: "boolean", defaultValue: false },
       timestamp: { type: "date" },
       createdAt: { type: "date" }
     },
@@ -145,6 +150,7 @@ export const webhooksSchema: FeatureSchema = {
   [attemptModel]: {
     fields: {
       deliveryId: { type: "string", references: { model: deliveryModel, field: "id", onDelete: "cascade" } },
+      isManual: { type: "boolean", defaultValue: false },
       startTime: { type: "date" },
       durationMs: { type: "number" },
       statusCode: { type: "number", required: false },

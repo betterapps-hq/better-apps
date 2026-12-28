@@ -12,11 +12,13 @@ import { webhooksHttp } from "./http.js"
 import { inputs } from "./inputs.js"
 import { runJob } from "./job.js"
 import { getDestination, listDestinations } from "./listDestinations.js"
+import { getAttempt, getDelivery, listAttempts, listDeliveries } from "./log.js"
 import type { WebhooksOptions } from "./options.js"
 import { removeDestination } from "./removeDestination.js"
 import { removeOrganization, removeUser } from "./removeOwner.js"
 import { webhooksSchema } from "./schema.js"
 import { getSecret, listSecrets, removeSecret, rotateSecret } from "./secrets.js"
+import { resend, sendTest } from "./sendNow.js"
 import { updateDestination } from "./updateDestination.js"
 import { wantEvents } from "./wantEvents.js"
 
@@ -154,6 +156,50 @@ function createFeature<Schema extends MaybeSchema, Sent>(options: WebhooksOption
        * @throws CONFLICT It's the newest secret. `rotateSecret` replaces that one.
        */
       removeSecret: action("removeSecret", inputs.secret, removeSecret),
+      /**
+       * Lists what was sent to a destination and what still waits, the newest first unless it asks otherwise.
+       * @throws UNAUTHENTICATED The caller isn't signed in.
+       * @throws NOT_FOUND The destination doesn't exist, or the caller can't manage it.
+       */
+      listDeliveries: action("listDeliveries", inputs.listDeliveries, listDeliveries),
+      /**
+       * Sends a made-up event to a destination once, and waits for the answer.
+       *
+       * It works whatever the destination's status is. The answer is a 201 when the receiver refused it too, and
+       * `attempt.status` says how it went.
+       * @throws UNAUTHENTICATED The caller isn't signed in.
+       * @throws NOT_FOUND The destination doesn't exist, or the caller can't manage it.
+       * @throws CONFLICT The destination's secret can't be read any more. `rotateSecret` with `keepPreviousHours: 0` helps.
+       */
+      sendTest: action("sendTest", inputs.sendTest, sendTest),
+      /**
+       * Reads a delivery, with the body that's sent.
+       * @throws UNAUTHENTICATED The caller isn't signed in.
+       * @throws NOT_FOUND It doesn't exist, or the caller can't manage its destination.
+       */
+      getDelivery: action("getDelivery", inputs.delivery, getDelivery),
+      /**
+       * Lists the attempts of a delivery, the newest first unless it asks otherwise.
+       * @throws UNAUTHENTICATED The caller isn't signed in.
+       * @throws NOT_FOUND The delivery doesn't exist, or the caller can't manage its destination.
+       */
+      listAttempts: action("listAttempts", inputs.listAttempts, listAttempts),
+      /**
+       * Sends a delivery once more now, and waits for the answer. It doesn't use up one of its tries.
+       *
+       * It works whatever the status of the delivery or its destination is. The answer is a 201 when the receiver
+       * refused it too, and `attempt.status` says how it went.
+       * @throws UNAUTHENTICATED The caller isn't signed in.
+       * @throws NOT_FOUND The delivery doesn't exist, or the caller can't manage its destination.
+       * @throws CONFLICT The destination's secret can't be read any more. `rotateSecret` with `keepPreviousHours: 0` helps.
+       */
+      resend: action("resend", inputs.delivery, resend),
+      /**
+       * Reads one attempt, with the start of what came back.
+       * @throws UNAUTHENTICATED The caller isn't signed in.
+       * @throws NOT_FOUND The attempt or its delivery doesn't exist, or the caller can't manage its destination.
+       */
+      getAttempt: action("getAttempt", inputs.attempt, getAttempt),
       removeOrganization: serverAction("removeOrganization", inputs.organization, removeOrganization),
       removeUser: serverAction("removeUser", inputs.user, removeUser)
     }

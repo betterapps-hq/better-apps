@@ -1,4 +1,5 @@
 // What the calls and webhooks' own events give back.
+import type { WebhookEvent } from "./verify.js"
 
 /** Whether a destination gets its events: `paused` keeps them waiting, and `disabled` leaves them out. */
 export type DestinationStatus = "enabled" | "paused" | "disabled"
@@ -69,15 +70,26 @@ export type EventTypeExample = {
   example: unknown
 }
 
-/** How one try of a delivery went. */
-export type LastAttempt = {
+/** One try of a delivery. */
+export type WebhookAttempt = {
+  id: string
+  deliveryId: string
+  /** Whether the receiver accepted it. */
+  status: "delivered" | "failed"
+  /** Whether somebody asked for it, with a test or by sending it again. */
+  isManual: boolean
   startTime: Date
   durationMs: number
   /** What the receiver answered, or null when it didn't. */
   statusCode: number | null
   /** Why there was no answer, or null when there was. */
   error: AttemptError | null
+  /** The first 1 KB of what came back, or null when that was nothing. */
+  responseBody: string | null
 }
+
+/** How the last try of a delivery went. */
+export type LastAttempt = Pick<WebhookAttempt, "startTime" | "durationMs" | "statusCode" | "error">
 
 /** One event on its way to one destination. */
 export type WebhookDelivery = {
@@ -90,4 +102,10 @@ export type WebhookDelivery = {
   /** How the last try went, or null before the first. */
   lastAttempt: LastAttempt | null
   createdAt: Date
+}
+
+/** A delivery with what's sent. */
+export type WebhookDeliveryWithPayload = WebhookDelivery & {
+  /** The body of its requests. */
+  payload: WebhookEvent
 }

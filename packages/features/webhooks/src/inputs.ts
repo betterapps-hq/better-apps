@@ -20,6 +20,12 @@ const events = z
   .refine((names) => names.length === 1 || !names.includes("*"), 'Use "*" on its own. It stands for all events.')
   .transform((names) => [...new Set(names)].sort())
 const status = z.enum(["enabled", "paused", "disabled"])
+const eventType = z.string().min(1).max(200)
+/** A moment: a date, or ISO 8601 text with its offset over HTTP. */
+const date = z.union(
+  [z.date(), z.iso.datetime({ offset: true }).transform((text) => new Date(text))],
+  'Send a date and time with its offset, such as "2026-12-28T09:00:00Z".'
+)
 // Its types come from the app's own schema, which leaves no room for a comment, so the spec's text is here.
 const metadata = z.unknown().optional().describe("The app's own data, as its schema takes it.")
 const scalar = z.union([z.string().max(1000), z.number(), z.boolean()])
@@ -38,19 +44,22 @@ const whose = {
   orgId: id.nullish().meta({ serverOnly: true }),
   allOrgs: z.boolean().optional().meta({ serverOnly: true })
 }
+const page = {
+  direction: z.enum(["asc", "desc"]).optional(),
+  cursor: z.string().max(500).optional(),
+  limit: z.int().min(1).max(largestPage).optional()
+}
 const changes = ["url", "events", "description", "metadata", "status"] as const
 
 /** The checks for what each call takes. */
 export const inputs = {
   nothing: z.strictObject({}).optional(),
-  eventType: z.strictObject({ type: z.string().min(1).max(200) }),
+  eventType: z.strictObject({ type: eventType }),
   list: z
     .strictObject({
       status: z.array(status).optional(),
       metadata: metadataFilter.optional(),
-      direction: z.enum(["asc", "desc"]).optional(),
-      cursor: z.string().max(500).optional(),
-      limit: z.int().min(1).max(largestPage).optional(),
+      ...page,
       ...whose
     })
     .optional(),
@@ -71,6 +80,17 @@ export const inputs = {
     keepPreviousHours: z.number().min(0).max(longestKept).optional()
   }),
   secret: z.strictObject({ destinationId: id, secretId: id }),
+  listDeliveries: z.strictObject({
+    destinationId: id,
+    status: z.array(z.enum(["pending", "delivered", "failed"])).optional(),
+    from: date.optional(),
+    to: date.optional(),
+    ...page
+  }),
+  sendTest: z.strictObject({ destinationId: id, type: eventType.optional() }),
+  delivery: z.strictObject({ deliveryId: id }),
+  listAttempts: z.strictObject({ deliveryId: id, ...page }),
+  attempt: z.strictObject({ deliveryId: id, attemptId: id }),
   organization: z.strictObject({ orgId: id }),
   user: z.strictObject({ userId: id })
 }

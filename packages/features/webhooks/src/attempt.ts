@@ -2,8 +2,9 @@
 import type { WriteOperation } from "better-apps"
 import type { Config } from "./config.js"
 import type { Tools } from "./context.js"
+import { toDelivery } from "./delivery.js"
 import { readDestination } from "./destinations.js"
-import type { LastAttempt, WebhookDelivery } from "./records.js"
+import type { WebhookDelivery } from "./records.js"
 import { isAccepted, sendRequest, type Answer } from "./request.js"
 import { isDown, spacingMs, wake } from "./schedule.js"
 import {
@@ -91,7 +92,11 @@ async function giveUp(
     limit: 1
   })
   const about = await readDestination(db, destination)
-  emit("delivery.failed", { destination: about, delivery: toFailed(delivery, event, last) }, { author: null })
+  emit(
+    "delivery.failed",
+    { destination: about, delivery: toFailed({ delivery, destination, event }, last) },
+    { author: null }
+  )
   await db.batchWith({
     queries: [],
     operations: [
@@ -105,17 +110,43 @@ async function giveUp(
   })
 }
 
-/** Tries a delivery that's taken, and saves how it went. */
-export async function tryDelivery(config: Config, tools: Tools, taken: Taken): Promise<Outcome> {
-  const { delivery, destination, event, secrets } = taken
+/** Makes a delivery's request, and says how that went. Nothing is saved yet. */
+export async function makeAttempt(
+  config: Config,
+  { delivery, destination, event, secrets }: Omit<Taken, "delivery"> & { delivery: Pick<DeliveryRow, "id"> },
+  { isManual }: { isManual: boolean }
+): Promise<{ attempt: AttemptRow; answer: Answer } | "unsent" | "unreadable"> {
   const startTime = new Date()
   const answer = await sendRequest(config, destination, event, secrets)
   const { statusCode, error, body } = answer
   if (error === "NOT_SENT") {
-    await giveBack(tools, delivery)
     return "unsent"
   }
   if (error === "UNREADABLE") {
+    return "unreadable"
+  }
+  const attempt: AttemptRow = {
+    id: crypto.randomUUID(),
+    deliveryId: delivery.id,
+    isManual,
+    startTime,
+    durationMs: Date.now() - startTime.getTime(),
+    statusCode,
+    error,
+    responseBody: body || null
+  }
+  return { attempt, answer }
+}
+
+/** Tries a delivery that's taken, and saves how it went. */
+export async function tryDelivery(config: Config, tools: Tools, taken: Taken): Promise<Outcome> {
+  const { delivery, destination } = taken
+  const made = await makeAttempt(config, taken, { isManual: false })
+  if (made === "unsent") {
+    await giveBack(tools, delivery)
+    return "unsent"
+  }
+  if (made === "unreadable") {
     await giveBack(tools, delivery)
     if (await isRemoved(tools, destination)) {
       return "missed"
@@ -127,15 +158,7 @@ export async function tryDelivery(config: Config, tools: Tools, taken: Taken): P
     )
     return "unreadable"
   }
-  const attempt: AttemptRow = {
-    id: crypto.randomUUID(),
-    deliveryId: delivery.id,
-    startTime,
-    durationMs: Date.now() - startTime.getTime(),
-    statusCode,
-    error,
-    responseBody: body || null
-  }
+  const { attempt, answer } = made
   const isSaved = isAccepted(answer)
     ? await saveSuccess(config, tools, taken, attempt)
     : await saveRefusal(config, tools, taken, attempt, answer)
@@ -201,21 +224,25 @@ async function save(
 /** The destination, as long as it still has the address that this try went to. */
 const atSameAddress = ({ id, url }: DestinationRow) => [is("id", id), is("url", url)]
 
-async function saveSuccess(
-  { holdMs }: Config,
+const saveSuccess = async (
+  config: Config,
   tools: Tools,
   { delivery, destination }: Taken,
   attempt: AttemptRow
-): Promise<boolean> {
+): Promise<boolean> => save(tools, attempt, [toDelivered(delivery), ...toBack(config, destination)])
+
+/** Says that a delivery arrived, also when another run took it over meanwhile. */
+export const toDelivered = ({ id }: Pick<DeliveryRow, "id">): WriteOperation => ({
+  type: "updateMany",
+  model: deliveryModel,
+  where: [is("id", id)],
+  update: { status: "delivered", nextAttemptTime: null }
+})
+
+/** Says that a destination accepted something. */
+export function toBack({ holdMs }: Pick<Config, "holdMs">, destination: DestinationRow): WriteOperation[] {
   const now = new Date()
-  return save(tools, attempt, [
-    // It arrived, also when another run took it over meanwhile.
-    {
-      type: "updateMany",
-      model: deliveryModel,
-      where: [is("id", delivery.id)],
-      update: { status: "delivered", nextAttemptTime: null }
-    },
+  return [
     // Another event can have been refused since this try began, so what the destination was then doesn't say it all.
     {
       type: "updateMany",
@@ -235,7 +262,7 @@ async function saveSuccess(
           wake([destination.id], now)
         ]
       : [])
-  ])
+  ]
 }
 
 /** How long until the next try, or `null` when there are none left. */
@@ -264,8 +291,8 @@ async function isAnotherRefused({ db }: Tools, { id, destinationId }: DeliveryRo
       is("destinationId", destinationId),
       hasTime("nextAttemptTime"),
       isNot("id", id),
-      // One that's only being tried for the first time has none yet.
-      { from: attemptModel, field: "deliveryId", isMany: true, matches: [hasTime("startTime")] }
+      // One that's only being tried for the first time has none yet, and one that somebody asked for doesn't count.
+      { from: attemptModel, field: "deliveryId", isMany: true, matches: [is("isManual", false)] }
     ],
     limit: 1,
     select: ["id"]
@@ -347,7 +374,11 @@ async function saveRefusal(
   const next = after(now, waitMs ?? 0)
   if (isOutOfTries) {
     const about = await readDestination(db, { ...failing, ...(isChanged && change.field) })
-    emit("delivery.failed", { destination: about, delivery: toFailed(delivery, event, attempt) }, { author: null })
+    emit(
+      "delivery.failed",
+      { destination: about, delivery: toFailed({ delivery, destination, event }, attempt) },
+      { author: null }
+    )
   }
   const isSaved = await save(
     tools,
@@ -379,30 +410,12 @@ async function saveRefusal(
     }
   )
   if (!isSaved) {
-    // It starts afresh, such as at a new address, or another run has it. So this try is only for the log.
+    // It arrived when somebody sent it again, or it starts afresh, such as at a new address. So this try is only for the log.
     await save(tools, attempt, [])
   }
   return isSaved
 }
 
-const toFailed = (
-  { id, destinationId, createdAt }: DeliveryRow,
-  { id: eventId, type, timestamp }: EventRow,
-  attempt: AttemptRow | null
-): WebhookDelivery => {
-  const lastAttempt: LastAttempt | null = attempt && {
-    startTime: attempt.startTime,
-    durationMs: attempt.durationMs,
-    statusCode: attempt.statusCode,
-    error: attempt.error
-  }
-  return {
-    id,
-    destinationId,
-    event: { id: eventId, type, timestamp },
-    status: "failed",
-    nextAttemptTime: null,
-    lastAttempt,
-    createdAt
-  }
-}
+/** A delivery that ran out of tries, for the app to hear of. */
+const toFailed = ({ delivery, destination, event }: Omit<Taken, "secrets">, last: AttemptRow | null): WebhookDelivery =>
+  toDelivery({ ...delivery, status: "failed", nextAttemptTime: null }, { event, last, destination })

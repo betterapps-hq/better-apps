@@ -1,0 +1,110 @@
+// Sends one delivery because somebody asked, and waits for the answer: a test, and sending something again. When it's
+// refused, only the log shows it, since it says nothing about the tries that webhooks makes.
+import { notFound, requireDelivery, requireDestination } from "./access.js"
+import { makeAttempt, toBack, toDelivered } from "./attempt.js"
+import type { Config } from "./config.js"
+import type { Context } from "./context.js"
+import { toAttempt, toDelivery } from "./delivery.js"
+import { WebhooksError } from "./errors.js"
+import { makeExample } from "./eventTypes.js"
+import type { Parsed } from "./inputs.js"
+import { toDeliveries } from "./log.js"
+import type { WebhookAttempt, WebhookDelivery } from "./records.js"
+import { isAccepted } from "./request.js"
+import {
+  attemptModel,
+  deliveryModel,
+  eventModel,
+  type AttemptRow,
+  type DeliveryRow,
+  type DestinationRow,
+  type EventRow
+} from "./schema.js"
+import { readSecrets } from "./secrets.js"
+import { is } from "./where.js"
+
+/** What a test sends when nobody chose an event. Its data is empty, which is enough to see whether an address works. */
+const testType = "webhook.test"
+
+type Sent = { delivery: WebhookDelivery; attempt: WebhookAttempt }
+
+/** Makes the request, or says why it can't be made. */
+async function request(
+  config: Config,
+  context: Context,
+  about: { delivery: Pick<DeliveryRow, "id">; destination: DestinationRow; event: EventRow }
+): Promise<AttemptRow> {
+  const secrets = await readSecrets(context.db, [about.destination.id])
+  const made = await makeAttempt(config, { ...about, secrets }, { isManual: true })
+  if (made === "unsent") {
+    throw new Error("This platform allows no more requests in one call, so webhooks couldn't send anything.")
+  }
+  if (made === "unreadable") {
+    // A destination that was just removed has no secrets either.
+    await requireDestination(config, context, about.destination.id)
+    throw new WebhooksError(
+      "CONFLICT",
+      "This destination's secret can't be read, so nothing can be sent. Make a new secret, and don't keep the old one."
+    )
+  }
+  return made.attempt
+}
+
+export async function sendTest(
+  config: Config,
+  context: Context,
+  { destinationId, type = testType }: Parsed<"sendTest">
+): Promise<Sent> {
+  const { db, actor, author, now } = context
+  const destination = await requireDestination(config, context, destinationId)
+  const id = crypto.randomUUID()
+  const orgId = destination.allOrgs ? (actor?.orgId ?? null) : destination.orgId
+  const data = type === testType ? {} : await makeExample(config, context, { type, id, orgId })
+  const event: EventRow = { id, type, orgId, author, data, isTest: true, timestamp: now, createdAt: now }
+  const planned = { id: crypto.randomUUID(), eventId: id, destinationId, attemptCount: 0, createdAt: now }
+
+  const attempt = await request(config, context, { delivery: planned, destination, event })
+  const isBack = isAccepted(attempt)
+  const delivery: DeliveryRow = { ...planned, status: isBack ? "delivered" : "failed", nextAttemptTime: null }
+  try {
+    // It's saved once it's over, so a server that stops halfway leaves no test that seems to wait forever.
+    await db.batch([
+      { type: "create", model: eventModel, data: event },
+      { type: "create", model: deliveryModel, data: delivery },
+      { type: "create", model: attemptModel, data: attempt },
+      ...(isBack ? toBack(config, destination) : [])
+    ])
+  } catch (error) {
+    await requireDestination(config, context, destinationId)
+    throw error
+  }
+  // Somebody can have removed the destination while its receiver answered. Then this goes with the rest of its log.
+  await requireDestination(config, context, destinationId)
+  return { delivery: toDelivery(delivery, { event, last: attempt, destination }), attempt: toAttempt(attempt) }
+}
+
+export async function resend(config: Config, context: Context, { deliveryId }: Parsed<"delivery">): Promise<Sent> {
+  const { db } = context
+  const { delivery, destination } = await requireDelivery(config, context, deliveryId)
+  const event = await db.findOne<EventRow>({ model: eventModel, where: [is("id", delivery.eventId)] })
+  if (!event) {
+    throw notFound("delivery")
+  }
+  const attempt = await request(config, context, { delivery, destination, event })
+  try {
+    await db.batch([
+      { type: "create", model: attemptModel, data: attempt },
+      ...(isAccepted(attempt) ? [toDelivered(delivery), ...toBack(config, destination)] : [])
+    ])
+  } catch (error) {
+    await requireDelivery(config, context, deliveryId)
+    throw error
+  }
+  // A run can have tried it too meanwhile, so it's read again.
+  const current = await requireDelivery(config, context, deliveryId)
+  const [saved] = await toDeliveries(db, [current.delivery], current.destination)
+  if (!saved) {
+    throw notFound("delivery")
+  }
+  return { delivery: saved, attempt: toAttempt(attempt) }
+}
