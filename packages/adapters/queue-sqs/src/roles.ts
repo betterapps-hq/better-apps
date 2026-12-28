@@ -107,11 +107,14 @@ export function createRoles(credentials: AmazonCredentials | (() => Promise<Amaz
     },
     /** Asks for new ones next time, as when Amazon no longer takes those that were kept. */
     forget: (use: Pick<Use, "orgId" | "roleArn">) => void sessions.delete(keyOf(use)),
-    /** Tries a role now, as this organization and as one that doesn't exist. */
+    /**
+     * Tries a role now, as this organization and as one that doesn't exist. The other's ID starts the same, so a policy
+     * with `org:*` or `org:acme*` lets it in, as it would an organization that does exist.
+     */
     tryOut: async (use: Use): Promise<{ own: Assumed; other: Assumed }> => {
       const [own, other] = await Promise.all([
         assume(toExternalId(use.orgId), use),
-        assume(`other:${crypto.randomUUID()}`, use)
+        assume(toExternalId(`${use.orgId ?? ""}${crypto.randomUUID()}`), use)
       ])
       return { own, other }
     }

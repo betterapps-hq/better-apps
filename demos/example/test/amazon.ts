@@ -17,7 +17,9 @@ const refusal = "<ErrorResponse><Error><Code>AccessDenied</Code></Error></ErrorR
 function assumeRole(body: string): { statusCode: number; body: string } {
   const asked = new URLSearchParams(body)
   const role = asked.get("RoleArn")
-  const isLetIn = role === openRole || (role !== closedRole && asked.get("ExternalId")?.startsWith("org:"))
+  // The organization that the app makes up to try a role has an ID that ends in a UUID.
+  const isMadeUp = /[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/.test(asked.get("ExternalId") ?? "")
+  const isLetIn = role === openRole || (role !== closedRole && !isMadeUp)
   return isLetIn ? { statusCode: 200, body: session } : { statusCode: 403, body: refusal }
 }
 

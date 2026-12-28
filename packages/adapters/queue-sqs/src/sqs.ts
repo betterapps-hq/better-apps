@@ -149,7 +149,7 @@ export function amazonSqs({
       }
       if (own.session && other.session) {
         refuse(
-          "This role also works without the external ID, so others could use it too. Add the external ID to the role's trust policy, then try again.",
+          "This role also works without the external ID, so others could use it too. Have the role's trust policy require exactly that ID, then try again.",
           "roleArn"
         )
       }

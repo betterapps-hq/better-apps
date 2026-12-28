@@ -107,8 +107,8 @@ At Amazon, the role can put messages in **one** queue, and nothing else. It can'
 - **The role asks for an external ID**, which the app makes for each organization. An ARN isn't a secret, so another
   customer could enter Globex's queue and role as their own. The app then says that customer's external ID, and Amazon
   refuses.
-- **So a role that also works without it is refused.** Before saving, the app tries the role with a made-up external ID
-  too.
+- **So a role that also works without it is refused.** Before saving, the app tries the role with the external ID of a
+  made-up organization too. A role that asks for `org:*` lets that one in, so it's refused as well.
 - **It's the same for all of an organization's queues**, and it isn't a secret. Every answer about the queue has
   `{ type, queueUrl, roleArn }`.
 - **Another queue needs a role of its own**, or a second line in the policy of this one.
