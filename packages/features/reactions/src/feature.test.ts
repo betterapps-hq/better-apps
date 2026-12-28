@@ -1,9 +1,9 @@
 import type { DatabaseSync, SQLInputValue } from "node:sqlite"
 import { createTestApp } from "@better-apps/testing"
 import {
-  defineAction,
   defineEvent,
   defineFeature,
+  setupFeature,
   type BetterAppsEvent,
   type EventHandler,
   type SubjectDefinition
@@ -793,22 +793,23 @@ describe("with comments", () => {
         return orgId
       }
     })
-    const fake = defineFeature({
+    const fakeEvents = {
+      "comment.deleted": defineEvent(),
+      "thread.deleted": defineEvent(),
+      "thread.moved": defineEvent()
+    }
+    const own = setupFeature({ events: fakeEvents })
+    const fake = own.defineFeature({
       id: "comments",
       subjects: {
         "comments.thread": subject((id) => threads.get(id)),
         "comments.comment": subject((id) => threadOf(id)?.[1])
       },
-      events: {
-        "comment.deleted": defineEvent(),
-        "thread.deleted": defineEvent(),
-        "thread.moved": defineEvent()
-      },
       actions: {
-        emit: defineAction({
+        emit: own.defineAction({
           serverOnly: true,
           handler: async ({ input, emit }) => {
-            const { type, data } = input as { type: string; data: unknown }
+            const { type, data } = input as { type: keyof typeof fakeEvents; data: unknown }
             emit(type, data)
           }
         })

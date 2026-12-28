@@ -224,35 +224,34 @@ export type DomainRow = {
 export function domains<const Options extends DomainsOptions>(options: Options): {
     readonly id: "domains";
     readonly schema: FeatureSchema;
-    readonly events: {
-        "domain.added": EventDefinition<    {
-        domain: DomainSummary;
-        }>;
-        "domain.verified": EventDefinition<    {
-        domain: DomainSummary;
-        }>;
-        "domain.status.changed": EventDefinition<    {
-        domain: DomainSummary;
-        from: DomainStatus;
-        }>;
-        "domain.removed": EventDefinition<    {
-        domain: DomainSummary;
-        }>;
-        "primary.changed": EventDefinition<    {
-        orgId: string | null;
-        domain: DomainSummary | null;
-        }>;
-        "check.scheduled": EventDefinition<    {
-        domainId: string;
-        token: string;
-        }>;
-    };
     readonly on: {
         readonly domains: {
             "check.scheduled": (input: BetterAppsEvent<    {
             domainId: string;
             token: string;
-            }>, context: EventContext) => Promise<void>;
+            }>, context: EventContext<    {
+            "domain.added": EventDefinition<    {
+            domain: DomainSummary;
+            }>;
+            "domain.verified": EventDefinition<    {
+            domain: DomainSummary;
+            }>;
+            "domain.status.changed": EventDefinition<    {
+            domain: DomainSummary;
+            from: DomainStatus;
+            }>;
+            "domain.removed": EventDefinition<    {
+            domain: DomainSummary;
+            }>;
+            "primary.changed": EventDefinition<    {
+            orgId: string | null;
+            domain: DomainSummary | null;
+            }>;
+            "check.scheduled": EventDefinition<    {
+            domainId: string;
+            token: string;
+            }>;
+            }>) => Promise<void>;
         };
     };
     readonly options: Options;
@@ -284,30 +283,30 @@ export function domains<const Options extends DomainsOptions>(options: Options):
         };
     };
     readonly actions: {
-        list: ActionDefinition<z.ZodType<ListDomainsInput | undefined, ListDomainsInput | undefined, z.core.$ZodTypeInternals<ListDomainsInput | undefined, ListDomainsInput | undefined>>, DomainList> & {
+        list: ActionDefinition<z.ZodType<ListDomainsInput | undefined, ListDomainsInput | undefined, z.core.$ZodTypeInternals<ListDomainsInput | undefined, ListDomainsInput | undefined>>, DomainList, Readonly<Record<never, never>>> & {
             serverOnly?: boolean | undefined;
         };
         add: ActionDefinition<z.ZodType<AddDomainInput, AddDomainInput, z.core.$ZodTypeInternals<AddDomainInput, AddDomainInput>>, {
         domain: Domain;
-        }> & {
+        }, Readonly<Record<never, never>>> & {
             serverOnly?: boolean | undefined;
         };
         get: ActionDefinition<z.ZodType<DomainInput, DomainInput, z.core.$ZodTypeInternals<DomainInput, DomainInput>>, {
         domain: Domain;
-        }> & {
+        }, Readonly<Record<never, never>>> & {
             serverOnly?: boolean | undefined;
         };
         setPrimary: ActionDefinition<z.ZodType<SetPrimaryInput, SetPrimaryInput, z.core.$ZodTypeInternals<SetPrimaryInput, SetPrimaryInput>>, {
         domain: Domain;
-        }> & {
+        }, Readonly<Record<never, never>>> & {
             serverOnly?: boolean | undefined;
         };
-        remove: ActionDefinition<z.ZodType<DomainInput, DomainInput, z.core.$ZodTypeInternals<DomainInput, DomainInput>>, void> & {
+        remove: ActionDefinition<z.ZodType<DomainInput, DomainInput, z.core.$ZodTypeInternals<DomainInput, DomainInput>>, void, Readonly<Record<never, never>>> & {
             serverOnly?: boolean | undefined;
         };
         check: ActionDefinition<z.ZodType<DomainInput, DomainInput, z.core.$ZodTypeInternals<DomainInput, DomainInput>>, {
         domain: Domain;
-        }> & {
+        }, Readonly<Record<never, never>>> & {
             serverOnly?: boolean | undefined;
         };
         lookup: ActionDefinition<z.ZodType<{
@@ -318,7 +317,7 @@ export function domains<const Options extends DomainsOptions>(options: Options):
         hostname: string;
         }, {
         hostname: string;
-        }>>, HostnameMatch | null> & {
+        }>>, HostnameMatch | null, Readonly<Record<never, never>>> & {
             serverOnly?: true | undefined;
         };
         getPrimary: ActionDefinition<z.ZodType<{
@@ -329,7 +328,7 @@ export function domains<const Options extends DomainsOptions>(options: Options):
         orgId: string | null;
         }, {
         orgId: string | null;
-        }>>, Domain | null> & {
+        }>>, Domain | null, Readonly<Record<never, never>>> & {
             serverOnly?: true | undefined;
         };
         removeAll: ActionDefinition<z.ZodType<{
@@ -342,9 +341,33 @@ export function domains<const Options extends DomainsOptions>(options: Options):
         orgId: string | null;
         }>>, {
         removed: number;
-        }> & {
+        }, Readonly<Record<never, never>>> & {
             serverOnly?: true | undefined;
         };
+    };
+} & {
+    events: {
+        "domain.added": EventDefinition<    {
+        domain: DomainSummary;
+        }>;
+        "domain.verified": EventDefinition<    {
+        domain: DomainSummary;
+        }>;
+        "domain.status.changed": EventDefinition<    {
+        domain: DomainSummary;
+        from: DomainStatus;
+        }>;
+        "domain.removed": EventDefinition<    {
+        domain: DomainSummary;
+        }>;
+        "primary.changed": EventDefinition<    {
+        orgId: string | null;
+        domain: DomainSummary | null;
+        }>;
+        "check.scheduled": EventDefinition<    {
+        domainId: string;
+        token: string;
+        }>;
     };
 };
 

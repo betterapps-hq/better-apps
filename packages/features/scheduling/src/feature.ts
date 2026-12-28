@@ -1,4 +1,4 @@
-import { defineAction, defineFeature, type EventHandlers, type StandardSchemaV1 } from "better-apps"
+import { defineFeature, setupFeature, type EventHandlers, type StandardSchemaV1 } from "better-apps"
 import { addSeriesAttendees } from "./addAttendees.js"
 import { answerRequest } from "./answerRequest.js"
 import { answerBookingEvent, answerInvitation } from "./answers.js"
@@ -14,7 +14,7 @@ import { createEvent } from "./createEvent.js"
 import type { MaybeSchema } from "./data.js"
 import { continueWaitlist, expireOffer, expireRequest, runTimer } from "./due.js"
 import { engineFor, type Context } from "./engine.js"
-import { schedulingEvents, type SchedulingEventData } from "./events.js"
+import { schedulingEvents, sentEvents, type SchedulingEventData, type SentEvents } from "./events.js"
 import { createEventType, getEventType, listEventTypes, updateEventType } from "./eventTypes.js"
 import { getAvailability } from "./getAvailability.js"
 import { getBooking, getBookingKeys } from "./getBooking.js"
@@ -35,6 +35,8 @@ import { getSeries } from "./seriesAccess.js"
 import { continueChange } from "./seriesPeople.js"
 import { schedulingSubjects } from "./subjects.js"
 import { updateSeries } from "./updateSeries.js"
+
+const { defineAction } = setupFeature({ events: sentEvents })
 
 function createFeature<TypeData extends MaybeSchema, Data extends MaybeSchema, Fields extends MaybeSchema>(
   options: SchedulingOptions<TypeData, Data, Fields>
@@ -102,7 +104,7 @@ function createFeature<TypeData extends MaybeSchema, Data extends MaybeSchema, F
         "removal.continue": async (event, context) => {
           await continueRemoval(engineFor(config, event, context), event.data)
         }
-      } satisfies EventHandlers<SchedulingEventData>
+      } satisfies EventHandlers<SchedulingEventData, SentEvents>
     },
     actions: {
       /**

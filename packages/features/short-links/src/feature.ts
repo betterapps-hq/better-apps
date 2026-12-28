@@ -1,7 +1,5 @@
 import {
-  defineAction,
-  defineFeature,
-  defineRoute,
+  setupFeature,
   guestCookie,
   type ActionContext,
   type Actor,
@@ -46,6 +44,8 @@ import type {
 import { decodeCursor, encodeCursor, readPage } from "./pages.js"
 import { clickModel, linkModel, shortLinksSchema, type ClickRow, type LinkRow } from "./schema.js"
 import { allowsLink, awaitsSignIn, grantsFor } from "./shares.js"
+
+const { defineAction, defineRoute, defineFeature } = setupFeature({ events: shortLinkEvents })
 
 /** A page of links, in the order `list` was asked for: newest first, or most opened first with `sort: "clicks"`. */
 export interface LinkPage {
@@ -115,7 +115,7 @@ export const limits = {
 } as const
 
 /** What the actions receive. A `trusted` call manages any link, and the ones it makes are the server's own. */
-type Context = ActionContext<unknown>
+type Context = ActionContext<unknown, typeof shortLinkEvents>
 
 const refusedSchemes = new Set(["javascript:", "data:", "vbscript:", "file:"])
 
@@ -511,7 +511,7 @@ function scheduleExpiry(context: Context, row: Pick<LinkRow, "id" | "expiresAt" 
  */
 async function expire(
   config: Config,
-  context: EventContext,
+  context: EventContext<typeof shortLinkEvents>,
   data: ShortLinksEventData["expiry.scheduled"]
 ): Promise<void> {
   const byId: Where = { field: "id", value: data.linkId }
@@ -1063,7 +1063,7 @@ async function read(db: RouteContext["db"], code: string, scope: string): Promis
  * in gives a visitor an id as a guest, which tells them apart in what they write later. The click, and the events about
  * it, are written after the response, and only for `GET`.
  */
-async function open(config: Config, opener: Opener, context: RouteContext): Promise<Response> {
+async function open(config: Config, opener: Opener, context: RouteContext<typeof shortLinkEvents>): Promise<Response> {
   const { request, params, db, now, emit } = context
   const wanted = params.code ?? ""
   const counted = request.method === "GET"
@@ -1145,7 +1145,12 @@ async function open(config: Config, opener: Opener, context: RouteContext): Prom
  * count passed. Each count comes back from one click's increment alone, so each milestone is emitted once, however
  * many clicks land at the same moment.
  */
-async function countClick(config: Config, context: RouteContext, row: LinkRow, click: ClickRecord): Promise<void> {
+async function countClick(
+  config: Config,
+  context: RouteContext<typeof shortLinkEvents>,
+  row: LinkRow,
+  click: ClickRecord
+): Promise<void> {
   // The counter's increment comes first, so its result, the new count, is the batch's first.
   const { clickedAt, host, country, referrer, outcome } = click
   // Only opens that count reach here, never one that sent the visitor on to another host.
@@ -1430,12 +1435,11 @@ export function shortLinks<const Options extends ShortLinksOptions>(options: Opt
     defineAction<StandardSchemaV1<Input, Input>, Output, ServerOnly>({
       input: schema as StandardSchemaV1<Input, Input>,
       serverOnly,
-      handler: async (context) => run(config, context as Context)
+      handler: async (context) => run(config, context)
     })
   return defineFeature({
     id: "shortLinks",
     schema: shortLinksSchema,
-    events: shortLinkEvents,
     usesSubjects: Object.keys(config.subjects),
     options,
     http: shortLinksHttp,
@@ -1474,7 +1478,7 @@ export function shortLinks<const Options extends ShortLinksOptions>(options: Opt
     on: {
       shortLinks: {
         "expiry.scheduled": ({ data }, context) => expire(config, context, data)
-      } satisfies EventHandlers<ShortLinksEventData>
+      } satisfies EventHandlers<ShortLinksEventData, typeof shortLinkEvents>
     },
     grants: grantsFor(config),
     actions: {

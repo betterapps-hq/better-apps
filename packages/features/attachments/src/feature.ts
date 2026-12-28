@@ -1,7 +1,6 @@
 import {
-  defineAction,
-  defineFeature,
   defineRoute,
+  setupFeature,
   type Actor,
   type BetterAppsEvent,
   type EventHandlers,
@@ -56,6 +55,8 @@ import { filesById, type BulkStep } from "./removals.js"
 import { download, upload } from "./routes.js"
 import { attachmentsSchema } from "./schema.js"
 import { completeUpload, createUpload, type CompleteUploadResult, type CreateUploadResult } from "./uploads.js"
+
+const { defineAction, defineFeature } = setupFeature({ events: attachmentEvents })
 
 /**
  * A change to a record's files a viewer's browser may see, from `toClientEvent`. Files change rarely, so every change
@@ -225,7 +226,7 @@ export function attachments<const Options extends AttachmentsOptions>(options: O
     defineAction<StandardSchemaV1<Input, Input>, Output, ServerOnly>({
       input: (schema ?? unchecked<Input>()) as StandardSchemaV1<Input, Input>,
       serverOnly,
-      handler: async (context) => run(config, context as Context)
+      handler: async (context) => run(config, context)
     })
   const serverAction = <Input, Output>(
     schema: StandardSchemaV1 | null,
@@ -239,7 +240,6 @@ export function attachments<const Options extends AttachmentsOptions>(options: O
     id: "attachments",
     http: attachmentsHttp,
     schema: attachmentsSchema,
-    events: attachmentEvents,
     subjects: { [fileSubjectType]: fileSubject() },
     usesSubjects: Object.keys(config.subjects),
     // Subscribing makes the app keep an outbox table, so attachments only subscribe when comments' records have files.
@@ -248,7 +248,7 @@ export function attachments<const Options extends AttachmentsOptions>(options: O
           comments,
           attachments: {
             "cleanup.continued": ({ data }, context) => cleanUp(config, context, data)
-          } satisfies EventHandlers<AttachmentsEventData>
+          } satisfies EventHandlers<AttachmentsEventData, typeof attachmentEvents>
         }
       : undefined,
     // Declared here, since a type loses its doc comments on its way through another file.

@@ -1,5 +1,5 @@
 import { createTestApp } from "@better-apps/testing"
-import { defineAction, defineEvent, defineFeature } from "better-apps"
+import { defineEvent, setupFeature } from "better-apps"
 import { describe, expect, it } from "vite-plus/test"
 import { defineMentionSource, mentionModel, mentions, type Mention, type MentionHandlers } from "./index.js"
 
@@ -8,6 +8,11 @@ type NotesEventData = {
   "note.moved": { noteId: string }
   "board.moved": { boardId: string }
 }
+
+/** Any of the notes' events, as a test sends it. */
+type NotesEvent = {
+  [Type in keyof NotesEventData]: { type: Type; data: NotesEventData[Type] }
+}[keyof NotesEventData]
 
 const noteMentions = defineMentionSource({
   feature: "notes",
@@ -28,13 +33,15 @@ const noteMentions = defineMentionSource({
 function setup() {
   const orgs = new Map<string, string | null>()
   let onLookup: (() => Promise<unknown>) | undefined
-  const notes = defineFeature({
-    id: "notes",
+  const { defineAction, defineFeature } = setupFeature({
     events: {
       "note.written": defineEvent<NotesEventData["note.written"]>(),
       "note.moved": defineEvent<NotesEventData["note.moved"]>(),
       "board.moved": defineEvent<NotesEventData["board.moved"]>()
-    },
+    }
+  })
+  const notes = defineFeature({
+    id: "notes",
     subjects: {
       note: {
         getOrgId: async ({ subjectId }) => {
@@ -51,7 +58,7 @@ function setup() {
       emit: defineAction({
         serverOnly: true,
         handler: ({ input, emit }) => {
-          const { type, data } = input as { type: string; data: unknown }
+          const { type, data } = input as NotesEvent
           emit(type, data)
         }
       })

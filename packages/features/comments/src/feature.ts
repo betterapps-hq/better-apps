@@ -1,12 +1,5 @@
 import type { AnchorKind } from "@better-apps/anchors"
-import {
-  defineAction,
-  defineFeature,
-  type Actor,
-  type BetterAppsEvent,
-  type UserProfile,
-  type StandardSchemaV1
-} from "better-apps"
+import { setupFeature, type Actor, type BetterAppsEvent, type UserProfile, type StandardSchemaV1 } from "better-apps"
 import { commentEvents } from "./events.js"
 import { textFormat, type BodyFormat } from "./formats.js"
 import { commentsHttp } from "./http.js"
@@ -64,6 +57,8 @@ import {
   updateAnchor,
   updateThread
 } from "./writes.js"
+
+const { defineAction, defineFeature } = setupFeature({ events: commentEvents })
 
 /** What `createThread` and `reply` return. */
 export interface WriteResult<Thread = ShownThread, Message = ShownComment> {
@@ -154,7 +149,7 @@ export function comments<const Options extends CommentsOptions>(options: Options
     defineAction<StandardSchemaV1<Input, Input>, Output, ServerOnly>({
       input: (schema ?? unchecked<Input>()) as StandardSchemaV1<Input, Input>,
       serverOnly,
-      handler: async (context) => (await run(config, context as Context)) as Output
+      handler: async (context) => (await run(config, context)) as Output
     })
   const serverAction = <Input, Output>(
     schema: StandardSchemaV1 | null,
@@ -164,7 +159,6 @@ export function comments<const Options extends CommentsOptions>(options: Options
   return defineFeature({
     id: "comments",
     schema: commentsSchema(options.additionalFields),
-    events: commentEvents,
     subjects: commentSubjects(config),
     grants: commentGrants(config),
     usesSubjects: Object.keys(options.subjects),

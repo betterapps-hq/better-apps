@@ -1,10 +1,10 @@
 import {
   BetterAppsError,
-  defineAction,
   defineEvent,
   defineFeature,
   eventModel,
   getFeatureTables,
+  setupFeature,
   type BetterAppsEvent,
   type Row,
   type StandardSchemaV1
@@ -14,7 +14,8 @@ import { sqliteTable, text } from "drizzle-orm/sqlite-core"
 import { describe, expect, it } from "vite-plus/test"
 import { createStatements, createTestApp, testDatabase, testIdentity, testUserHeader } from "./index.js"
 
-const tasks = defineFeature({
+const taskFeature = setupFeature({ events: { "task.created": defineEvent<{ taskId: string; title: string }>() } })
+const tasks = taskFeature.defineFeature({
   id: "tasks",
   schema: {
     project: { fields: { name: { type: "string", unique: true } } },
@@ -33,10 +34,9 @@ const tasks = defineFeature({
       indexes: [{ fields: ["projectId", "status"], name: "task_by_status", unique: false }]
     }
   },
-  events: { "task.created": defineEvent<{ taskId: string; title: string }>() },
   http: { create: { method: "POST", path: "/" } },
   actions: {
-    create: defineAction({
+    create: taskFeature.defineAction({
       input: {
         "~standard": {
           version: 1,

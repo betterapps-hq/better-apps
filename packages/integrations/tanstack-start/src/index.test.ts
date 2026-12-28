@@ -1,7 +1,7 @@
 import { createTestApp, type TestIdentity } from "@better-apps/testing"
 import { createServerEntry } from "@tanstack/react-start/server"
 import { runWithStartContext, type StartStorageContext } from "@tanstack/start-storage-context"
-import { defineAction, defineEvent, defineFeature, type BetterAppsEvent } from "better-apps"
+import { defineAction, defineEvent, defineFeature, setupFeature, type BetterAppsEvent } from "better-apps"
 import { describe, expect, it, vi } from "vite-plus/test"
 import { z } from "zod"
 import { createStartBindings, type StartRequestContext, type WaitUntil } from "./index.js"
@@ -13,13 +13,13 @@ declare module "@tanstack/react-start" {
   }
 }
 
-const tasks = defineFeature({
+const taskFeature = setupFeature({ events: { "task.added": defineEvent<{ taskId: string }>() } })
+const tasks = taskFeature.defineFeature({
   id: "tasks",
   schema: { task: { fields: { title: { type: "string" }, ownerId: { type: "string", required: false } } } },
-  events: { "task.added": defineEvent<{ taskId: string }>() },
   http: { add: { method: "POST", path: "/" }, whoami: { method: "GET", path: "/caller" } },
   actions: {
-    add: defineAction({
+    add: taskFeature.defineAction({
       input: z.object({ title: z.string().min(1) }),
       handler: async ({ input, db, actor, emit }) => {
         const id = crypto.randomUUID()

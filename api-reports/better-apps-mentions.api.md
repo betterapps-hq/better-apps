@@ -109,14 +109,14 @@ export function mentions(options: MentionsOptions): {
     readonly usesSubjects: readonly string[];
     readonly options: MentionsOptions;
     readonly actions: {
-        listMentions: ActionDefinition<z.ZodType<ListMentionsInput | undefined, ListMentionsInput | undefined, z.core.$ZodTypeInternals<ListMentionsInput | undefined, ListMentionsInput | undefined>>, MentionPage> & {
+        listMentions: ActionDefinition<z.ZodType<ListMentionsInput | undefined, ListMentionsInput | undefined, z.core.$ZodTypeInternals<ListMentionsInput | undefined, ListMentionsInput | undefined>>, MentionPage, Readonly<Record<never, never>>> & {
             serverOnly?: boolean | undefined;
         };
         removeUser: ActionDefinition<z.ZodObject<{
         userId: z.ZodString;
         }, z.core.$strip>, {
         userId: string;
-        }> & {
+        }, Readonly<Record<never, never>>> & {
             serverOnly?: true | undefined;
         };
     };

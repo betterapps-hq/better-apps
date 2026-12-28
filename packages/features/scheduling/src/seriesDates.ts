@@ -2,6 +2,7 @@
 import type { StandardSchemaV1 } from "better-apps"
 import { isStaff } from "./access.js"
 import { byStaff, changeEvent, logEvent, send, type Draft } from "./change.js"
+import { toJson } from "./config.js"
 import { requireActor, type Engine } from "./engine.js"
 import { forbid, notFound } from "./errors.js"
 import { loadHosts, type HostedEvent, type LoadedSeries } from "./load.js"
@@ -166,15 +167,16 @@ export async function tellCancelled(
     isOver: boolean
   }
 ): Promise<void> {
-  const { series, eventIds } = aboutSeries(loaded, dates, directory)
+  const { eventIds, ...about } = aboutSeries(loaded, dates, directory)
   const endedBy = toEndedBy(directory, null, draft.by.changedBy, draft.by.userId)
-  const messages = [{ type: "series.cancelled", eventIds, data: { series, eventIds, reason, endedBy } }]
   const reach: Reach = {
     ...newReach(draft, loaded.series, reason),
     isCancelled: true,
     isOver,
     waiting: waiting.map(({ event }) => event.id),
-    messages
+    messages: [
+      { type: "series.cancelled", eventIds, data: toJson({ ...about, people: [], eventIds, reason, endedBy }) }
+    ]
   }
   await reachPeople(draft, reach, loaded, dates)
 }
@@ -192,9 +194,12 @@ export async function tellExtended(
   }
   const about = { ...aboutSeries(loaded, dates, directory), missingResources }
   if (loaded.series.bookedAsWhole) {
-    const { people: _, ...data } = about
-    const messages = [{ type: "series.extended", eventIds: data.eventIds, data }]
-    const reach = { ...newReach(draft, loaded.series, null), added: data.eventIds, messages }
+    const { eventIds } = about
+    const reach: Reach = {
+      ...newReach(draft, loaded.series, null),
+      added: eventIds,
+      messages: [{ type: "series.extended", eventIds, data: toJson(about) }]
+    }
     await reachPeople(draft, reach, loaded, dates)
   } else {
     send(draft, "series.extended", about)

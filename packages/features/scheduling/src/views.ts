@@ -97,6 +97,18 @@ export function toEventType(
 
 /** Who or what ended something, with their name. An attendee's is the one on their booking, when there's only one. */
 export function toEndedBy(
+  directory: Directory,
+  booking: BookingRow | null,
+  changedBy: ChangedBy,
+  userId: string | null
+): EndedBy
+export function toEndedBy(
+  directory: Directory,
+  booking: BookingRow | null,
+  changedBy: ChangedBy | null,
+  userId: string | null
+): EndedBy | null
+export function toEndedBy(
   { users }: Directory,
   booking: BookingRow | null,
   changedBy: ChangedBy | null,

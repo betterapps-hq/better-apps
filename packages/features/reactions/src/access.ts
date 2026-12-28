@@ -1,12 +1,13 @@
 import type { ActionContext, Actor, SubjectRef, Subjects } from "better-apps"
 import { ReactionsError } from "./errors.js"
+import type { reactionEvents } from "./events.js"
 import type { ReactionRules } from "./options.js"
 
 /**
  * What the actions receive. A `trusted` call's reads and removals skip access checks, but it can't react, since a
  * reaction is always someone's.
  */
-export type Context = ActionContext<unknown>
+export type Context = ActionContext<unknown, typeof reactionEvents>
 
 /** The organization that owns a subject, or `""` when the app has none. */
 export async function orgOf(subjects: Subjects, ref: SubjectRef, actor: Actor | null): Promise<string> {

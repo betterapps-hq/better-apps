@@ -33,9 +33,9 @@ describe("shareOf", () => {
   it("counts the inserts that events take, once they're written with a batch or before", async () => {
     const { engine, left, emit } = share()
     for (let count = 0; count < 10; count += 1) {
-      engine.emit("run.started", {}, { author: null })
+      engine.emit("user.removed", { userId: "lea" }, { author: null })
     }
-    expect(emit).toHaveBeenLastCalledWith("run.started", {}, { author: null })
+    expect(emit).toHaveBeenLastCalledWith("user.removed", { userId: "lea" }, { author: null })
     expect(left()).toBe(44)
     await engine.db.batch([{ type: "deleteMany", model: "run", where: [] }])
     expect(left()).toBe(43)

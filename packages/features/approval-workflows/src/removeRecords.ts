@@ -1,6 +1,7 @@
 import type { EventHandlers, SubjectRef, Where } from "better-apps"
 import { cancelDraft } from "./cancelRun.js"
 import { rulesFor, type Config } from "./config.js"
+import type { workflowsEvents } from "./events.js"
 import type { FollowData } from "./events.js"
 import { engineFor, engineOf, findIn, type Context, type Engine } from "./loadRun.js"
 import { runQueries, shareOf, type Share } from "./queries.js"
@@ -200,7 +201,7 @@ export async function follow(given: Engine, { records, moved }: FollowData): Pro
 }
 
 /** Keeps up with comments when its threads or comments can have runs: they go with one that's deleted, and move with one. */
-export function commentHandlers(config: Config): EventHandlers<CommentsData> | null {
+export function commentHandlers(config: Config): EventHandlers<CommentsData, typeof workflowsEvents> | null {
   const { subjects } = config.options
   const canHaveRuns = (type: string) => Object.hasOwn(subjects, type)
   if (!Object.values(commentTypes).some(canHaveRuns)) {

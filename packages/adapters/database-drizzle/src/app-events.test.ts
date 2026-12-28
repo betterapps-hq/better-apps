@@ -14,6 +14,7 @@ describe.each(databases)("app.emit on $name", ({ connect, dispose, unavailable }
   let db: SqliteRemoteDatabase
   let tables: typeof sqliteSchema
   let received: string[]
+  let publishedAt: unknown
   let app: ReturnType<typeof createApp>
 
   // The app's posts are the `comment` table and their history is the `reaction` table. No feature declares them here.
@@ -26,8 +27,18 @@ describe.each(databases)("app.emit on $name", ({ connect, dispose, unavailable }
       }),
       identity: localIdentity({ id: "alex", name: "Alex" }),
       features: [],
-      events: { "post.published": defineEvent<{ postId: string }>(), "post.read": defineEvent<{ postId: string }>() },
-      on: { app: { "post.published": ({ data }) => void received.push(data.postId) } }
+      events: {
+        "post.published": defineEvent<{ postId: string; at?: Date }>(),
+        "post.read": defineEvent<{ postId: string }>()
+      },
+      on: {
+        app: {
+          "post.published": ({ data }) => {
+            received.push(data.postId)
+            publishedAt = data.at
+          }
+        }
+      }
     })
   }
 
@@ -89,6 +100,12 @@ describe.each(databases)("app.emit on $name", ({ connect, dispose, unavailable }
     expect(await historyOf("p1")).toBe(1)
     expect(received).toEqual(["p1"])
     expect(await waiting()).toBe(0)
+  })
+
+  it("gives a handler an event's date as text, as its type says", async () => {
+    const at = new Date("2027-01-02T03:04:05.678Z")
+    await app.emit("post.published", { postId: "p1", at })
+    expect(publishedAt).toBe(at.toISOString())
   })
 
   it("saves nothing and throws the database's error when a write fails, whichever it is", async () => {
