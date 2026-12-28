@@ -355,28 +355,37 @@ describe("sendTest", () => {
     expect((await t.api.resend({ deliveryId }, t.as("alex"))).attempt.status).toBe("delivered")
   })
 
-  it.each(["sendTest", "resend"] as const)(
-    "isn't there any more when somebody removes the destination meanwhile: %s",
-    async (call) => {
-      const t = setup()
-      const { destination } = await add(t)
-      await t.pay()
-      const { id: deliveryId } = await newest(t, destination.id)
-      const answer = createLatch()
-      t.receivers.set(receiver, async () => answer.opened.then(() => 200))
-      const sending = codeOf(
-        call === "sendTest"
-          ? t.api.sendTest({ destinationId: destination.id }, t.as("alex"))
-          : t.api.resend({ deliveryId }, t.as("alex"))
-      )
-      await vi.waitFor(() => expect(t.receivers.requests).toHaveLength(2), { timeout: 20_000 })
-      await t.api.remove({ destinationId: destination.id }, t.as("alex"))
-      answer.open()
-      expect(await sending).toBe("NOT_FOUND")
-      expect(await t.deliveryRows()).toEqual([])
-      expect(t.errors).toEqual([])
+  it.each([
+    ["destination", "sendTest"],
+    ["destination", "resend"],
+    ["organization", "sendTest"],
+    ["organization", "resend"]
+  ] as const)("isn't there any more when somebody removes the %s meanwhile: %s", async (what, call) => {
+    const t = setup()
+    const { destination } = await add(t)
+    await t.pay()
+    const { id: deliveryId } = await newest(t, destination.id)
+    const answer = createLatch()
+    t.receivers.set(receiver, async () => answer.opened.then(() => 200))
+    const sending = codeOf(
+      call === "sendTest"
+        ? t.api.sendTest({ destinationId: destination.id }, t.as("alex"))
+        : t.api.resend({ deliveryId }, t.as("alex"))
+    )
+    await vi.waitFor(() => expect(t.receivers.requests).toHaveLength(2), { timeout: 20_000 })
+    const removeOrganization = async () => t.api.removeOrganization({ orgId: "acme" })
+    // The first part of an organization leaves the destination's row and its log for the next ones.
+    await (what === "destination"
+      ? t.api.remove({ destinationId: destination.id }, t.as("alex"))
+      : removeOrganization())
+    answer.open()
+    expect(await sending).toBe("NOT_FOUND")
+    while (what === "organization" && !(await removeOrganization()).done) {
+      // It goes a part at a time.
     }
-  )
+    expect(await t.deliveryRows()).toEqual([])
+    expect(t.errors).toEqual([])
+  })
 })
 
 describe("a destination that's removed just before it's sent to", () => {

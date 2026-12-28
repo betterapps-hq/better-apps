@@ -75,10 +75,11 @@ export async function sendTest(
       ...(isBack ? toBack(config, destination) : [])
     ])
   } catch (error) {
-    // Somebody can have removed the destination while its receiver answered.
     await requireDestination(config, context, destinationId)
     throw error
   }
+  // Somebody can have removed the destination while its receiver answered. Then this goes with the rest of its log.
+  await requireDestination(config, context, destinationId)
   return { delivery: toDelivery(delivery, { event, last: attempt, destination }), attempt: toAttempt(attempt) }
 }
 
