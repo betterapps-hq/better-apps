@@ -232,22 +232,25 @@ export async function sendAnswer(answer: SentAnswer, request: Request): Promise<
     return { state: "busy" }
   }
   const orgId = found.form.orgId
+  // From the form while it's open, so one that closed since it was read takes nothing.
+  const response = db
+    .select({
+      id: sql<string>`${id}`.as("id"),
+      formId: form.id,
+      versionId: sql<string>`${versionId}`.as("version_id"),
+      number: sql<number>`${form.lastNumber} + 1`.as("number"),
+      via: sql<string | null>`${via}`.as("via"),
+      createdAt: sql<Date>`${Date.now()}`.as("created_at"),
+      changedAt: sql<Date | null>`null`.as("changed_at")
+    })
+    .from(form)
+    .where(and(eq(form.id, formId), eq(form.status, "open")))
   await app.emit(
     "response.created",
     { orgId, formId, responseId: id },
     {
       batch: [
-        db
-          .insert(formResponse)
-          .values({
-            id,
-            formId,
-            versionId,
-            number: sql`(select ${form.lastNumber} + 1 from ${form} where ${form.id} = ${formId})`,
-            via,
-            createdAt: new Date()
-          })
-          .onConflictDoNothing({ target: formResponse.id }),
+        db.insert(formResponse).select(response).onConflictDoNothing({ target: formResponse.id }),
         db
           .update(form)
           .set({ lastNumber: sql`${form.lastNumber} + 1` })
@@ -258,9 +261,12 @@ export async function sendAnswer(answer: SentAnswer, request: Request): Promise<
       waitUntil
     }
   )
-  await attachDrafts(id, actor, files)
   const [saved] = await db.select({ number: formResponse.number }).from(formResponse).where(eq(formResponse.id, id))
-  return sent(saved?.number ?? 0)
+  if (!saved) {
+    return { state: "closed" }
+  }
+  await attachDrafts(id, actor, files)
+  return sent(saved.number)
 }
 
 /** One change to an answer: what it was, and until when. */

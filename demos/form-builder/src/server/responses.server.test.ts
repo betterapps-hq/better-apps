@@ -227,3 +227,21 @@ it("takes nothing once the form is closed", async () => {
   await db.update(form).set({ status: "closed" }).where(eq(form.id, id))
   expect(await send(filled)).toEqual({ state: "closed" })
 })
+
+it("takes nothing once the form is closed while an answer is being checked", async () => {
+  const { id: questionId } = await photoQuestion()
+  const photo = await upload(await visit())
+  const { id, lastNumber } = await sampleForm("whats-broken")
+  const look = app.api.attachments.getFile
+  vi.spyOn(app.api.attachments, "getFile").mockImplementationOnce(async (...args) => {
+    await db.update(form).set({ status: "closed" }).where(eq(form.id, id))
+    return look(...args)
+  })
+  const secret = crypto.randomUUID()
+  expect(await send({ ...filled, [questionId]: [photo] }, secret)).toEqual({ state: "closed" })
+  const responseId = await responseIdFor(id, secret)
+  expect(await db.$count(formResponse, eq(formResponse.id, responseId))).toBe(0)
+  expect(await db.$count(formAnswer, eq(formAnswer.responseId, responseId))).toBe(0)
+  expect(await filesOn(responseId)).toBe(0)
+  expect(await sampleForm("whats-broken")).toMatchObject({ lastNumber })
+})
