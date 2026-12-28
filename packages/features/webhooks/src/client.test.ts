@@ -1,6 +1,6 @@
 // The store by itself, and what it shows while answers are on their way.
-import { describe, expect, it } from "vite-plus/test"
-import { add, receiver, setup, stopTheClock } from "../test/app.js"
+import { describe, expect, it, vi } from "vite-plus/test"
+import { add, minutes, receiver, setup, stopTheClock } from "../test/app.js"
 import { browser } from "../test/browser.js"
 import { createWebhooksClient, readKey } from "./client.js"
 
@@ -12,6 +12,7 @@ describe("a change", () => {
   it("shows right away, before what's on screen has loaded again", async () => {
     const t = setup()
     const { destination } = await add(t)
+    vi.advanceTimersByTime(minutes(1))
     const other = await add(t)
     const { webhooks, hold } = browser(t)
     const one = { destinationId: destination.id }

@@ -7,12 +7,13 @@ queue instead.
 
 It also takes in what other systems send: it checks who sent it, saves it, and runs the app's code until that works.
 
-**Status (2026-12-27):** approved. Destinations with an address get events and have a log, which is parts 1 to 4 of the
-[build order](#build-order), and the [README](../README.md) has what works today. The rest isn't built yet: the browser,
-what comes in and queues. Five reviewers and a judge went through the sending half, and somebody new read it after that.
-Three others went through receiving, for security, for the tables and for how it is to use. The one for security then
-tried to break the fixes, and broke some. What they found is fixed here. The app's own data on a destination, its own
-events, and the addresses and types of what comes in were added after that. They have tests, and no review of their own.
+**Status (2026-12-28):** approved. Destinations with an address get events and have a log, a client and hooks, which is
+parts 1 to 5 of the [build order](#build-order), and the [README](../README.md) has what works today. The rest isn't
+built yet: what comes in and queues. Five reviewers and a judge went through the sending half, and somebody new read it
+after that. Three others went through receiving, for security, for the tables and for how it is to use. The one for
+security then tried to break the fixes, and broke some. What they found is fixed here. The app's own data on a
+destination, its own events, and the addresses and types of what comes in were added after that. They have tests, and no
+review of their own.
 
 | Page                      | Has                                                                   |
 | ------------------------- | --------------------------------------------------------------------- |
@@ -886,7 +887,7 @@ for the developer docs: one sentence for each, and the [errors](api.md#errors) i
 3. **Destinations that get events.** The tables, the calls for destinations and secrets, sending from Node and Workers
    with every check of an address, `verifyWebhook`, retries, pausing, removing and cleaning up. This is built.
 4. **The log.** Reading deliveries and attempts, "Send a test" and "Send again". This is built.
-5. **The browser.** The client, the hooks, and a settings page in the example app.
+5. **The browser.** The client, the hooks, and a settings page in the example app. This is built.
 6. **Receiving for the app's own services.** Sources, their log, "Handle again" and handing events on, with the hooks.
 7. **Customers' connections.** Their table, secrets, calls and hooks, and a part of the settings page.
 8. **Queues.** The columns a queue needs, the calls and the hooks for it, and `@better-apps/queue-cloudflare`.

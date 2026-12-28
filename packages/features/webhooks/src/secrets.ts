@@ -67,7 +67,7 @@ export async function rotateSecret(
   if (keepPreviousHours > 0 && (await readSecrets(db, [destinationId])).length >= mostSecrets) {
     throw new WebhooksError(
       "LIMIT_EXCEEDED",
-      `A destination can have ${mostSecrets} secrets at a time. Remove an earlier one, or set \`keepPreviousHours\` to 0.`
+      `There can be ${mostSecrets} secrets at a time. Remove an earlier one first.`
     )
   }
   const destination = await readDestination(db, destinationRow)
@@ -114,7 +114,7 @@ export async function removeSecret(config: Config, context: Context, input: Pars
   if (isNewest) {
     throw new WebhooksError(
       "CONFLICT",
-      "This is the newest secret, so nothing would be signed without it. Use `rotateSecret` to replace it."
+      "This is the newest secret, so nothing would be signed without it. Make a new one first."
     )
   }
   const destination = await readDestination(context.db, destinationRow)
