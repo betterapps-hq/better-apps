@@ -17,6 +17,8 @@ import {
   type ShownDeliveryWithPayload,
   type ShownDestination,
   type ShownEventType,
+  type ShownReceivedEvent,
+  type ShownReceivedEventWithPayload,
   type WebhooksClient,
   type WriteName
 } from "./client.js"
@@ -110,6 +112,22 @@ export type WebhookHooks<App = BetterApp> = {
   useWebhookEventType<Type extends EventName<App>>(
     type: Type | null
   ): ReadResult & { eventType: ShownEventType<App, Type> | null }
+  /** What the app gets webhooks from, for whoever can manage that. It's empty for anyone else who manages webhooks. */
+  useWebhookSources(): ReadResult & { sources: OutputOf<App, "listSources">["sources"] }
+  /** What came in from a source, the newest first. */
+  useReceivedEvents(filter: InputOf<App, "listSourceEvents"> | null): PagedResult &
+    WriteResult & {
+      receivedEvents: ShownReceivedEvent<App>[]
+      /** Has the app handle one again now, and waits for how it goes. Its `error` says why it failed again. */
+      handleAgain(receivedEvent: Listed): Promise<ShownReceivedEvent<App> | null>
+    }
+  /** Something that came in, with what was sent. */
+  useReceivedEvent(receivedEventId: string | null): ReadResult &
+    WriteResult & {
+      receivedEvent: ShownReceivedEventWithPayload<App> | null
+      /** Has the app handle it again now, and waits for how it goes. Its `error` says why it failed again. */
+      handleAgain(): Promise<ShownReceivedEvent<App> | null>
+    }
 }
 
 const useWebhooksClient = (): WebhooksClient => createWebhooksClient(useBetterApps())
@@ -286,10 +304,10 @@ function useWebhookDelivery(deliveryId: string | null) {
   }
 }
 
-const everyEventType = {}
+const everything = {}
 
 function useWebhookEventTypes() {
-  const { data, result } = useRead("listEventTypes", everyEventType)
+  const { data, result } = useRead("listEventTypes", everything)
   return { eventTypes: data?.eventTypes ?? none, ...result }
 }
 
@@ -298,13 +316,54 @@ function useWebhookEventType(type: string | null) {
   return { eventType: data?.eventType ?? null, ...result }
 }
 
+function useWebhookSources() {
+  const { data, result } = useRead("listSources", everything)
+  return { sources: data?.sources ?? none, ...result }
+}
+
+function useReceivedEvents(filter: InputOf<BetterApp, "listSourceEvents"> | null) {
+  const { webhooks, about, data, result } = usePages("listSourceEvents", filter)
+  const receivedEvents = data?.receivedEvents ?? none
+  const { write, writes } = useWrites(
+    webhooks,
+    about,
+    useMemo(() => receivedEvents.map(({ id }) => id), [receivedEvents])
+  )
+  const handleAgain = useCallback(
+    async ({ id }: Listed) =>
+      (await write("updateReceivedEvent", { receivedEventId: id, status: "pending" }))?.receivedEvent ?? null,
+    [write]
+  )
+  return { receivedEvents, ...result, handleAgain, ...writes }
+}
+
+function useReceivedEvent(receivedEventId: string | null) {
+  const { webhooks, about, data, result } = useRead(
+    "getReceivedEvent",
+    receivedEventId === null ? null : { receivedEventId }
+  )
+  const { write, writes } = useWrites(
+    webhooks,
+    about,
+    useMemo(() => (receivedEventId === null ? none : [receivedEventId]), [receivedEventId])
+  )
+  const handleAgain = useCallback(
+    async () => (await write("updateReceivedEvent", { receivedEventId, status: "pending" }))?.receivedEvent ?? null,
+    [write, receivedEventId]
+  )
+  return { receivedEvent: data?.receivedEvent ?? null, ...result, handleAgain, ...writes }
+}
+
 const hooks: WebhookHooks = {
   useWebhookDestinations,
   useWebhookDestination,
   useWebhookDeliveries,
   useWebhookDelivery,
   useWebhookEventTypes,
-  useWebhookEventType: useWebhookEventType as WebhookHooks["useWebhookEventType"]
+  useWebhookEventType: useWebhookEventType as WebhookHooks["useWebhookEventType"],
+  useWebhookSources,
+  useReceivedEvents,
+  useReceivedEvent
 }
 
 /**

@@ -1,6 +1,6 @@
 // What a receiver checks a webhook with. It needs nothing but the Web Crypto of a browser, a Worker or Node.
 import type { Author } from "better-apps"
-import { isSigned } from "./signature.js"
+import { hasSigned, readSecret } from "./signature.js"
 
 /** An event as a receiver gets it. */
 export type WebhookEvent<Type extends string = string, Data = unknown> = {
@@ -54,8 +54,13 @@ export async function verifyWebhook<Event extends WebhookEvent = WebhookEvent>(
   if (!id || !timestamp || !signature) {
     throw new WebhookVerificationError("MISSING_HEADERS", "The request doesn't have the headers of a webhook.")
   }
+  // Texts that aren't secrets don't count, so one that's wrong doesn't get in the way of another.
+  const keys = [secret].flat().flatMap((text) => readSecret(text) ?? [])
+  if (keys.length === 0) {
+    throw new Error("None of these is a webhook secret. One starts with whsec_.")
+  }
   const body = new Uint8Array(await request.arrayBuffer())
-  if (!(await isSigned(typeof secret === "string" ? [secret] : secret, { id, timestamp, body }, signature))) {
+  if (!(await hasSigned(keys, { id, timestamp, body }, signature))) {
     throw new WebhookVerificationError("WRONG_SIGNATURE", "The webhook wasn't signed with this secret.")
   }
   // A text that isn't a number is never within it.

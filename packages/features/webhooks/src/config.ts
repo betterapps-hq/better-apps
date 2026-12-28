@@ -1,8 +1,12 @@
 import type { Actor } from "better-apps"
 import { createKeyring, type Keyring } from "./encryption.js"
+import { createFirstTries, type FirstTries } from "./firstTries.js"
 import type { OutgoingEvent, SendWebhook, WebhooksOptions } from "./options.js"
 import { findPlatform, type Platform } from "./platform.js"
+import { holdMs as handlingHoldMs } from "./received.js"
 import type { WebhookDestination } from "./records.js"
+import { resolveSources, type Source } from "./resolveSources.js"
+import type { DeliveryRow } from "./schema.js"
 import { createCustomSend } from "./sendFromApp.js"
 import { createNodeSend } from "./sendFromNode.js"
 import { createWorkersSend } from "./sendFromWorkers.js"
@@ -14,7 +18,12 @@ export const defaultRetryDelays: readonly number[] = [30, 300, 3600, 10_800, 28_
 /** How long a server that took a delivery has for all but the request itself, before another can take it over. */
 const spareMs = 45 * secondMs
 
-/** The options, checked once and with what an app left out. */
+/** How many things that came in are handled right away at the same time in one process. */
+const handledAtOnce = 50
+/** The fewest days to keep what came in. It's handled for 3 days, and one that never was has to be found after that. */
+const fewestDaysWithSources = 4
+
+/** The options, checked once and with what an app left out, and what all calls in this process share. */
 export type Config = {
   keyring: Keyring
   canManage: (args: { actor: Actor; orgId: string | null }) => boolean | Promise<boolean>
@@ -35,6 +44,16 @@ export type Config = {
   maxConcurrentSends: number
   allowLocal: boolean
   send: SendWebhook
+  /** Which deliveries get their first try right away. */
+  firstTries: FirstTries<DeliveryRow>
+
+  /** The app's own sources, by name. */
+  sources: ReadonlyMap<string, Source>
+  canManageSources: (args: { actor: Actor }) => boolean | Promise<boolean>
+  /** The feature's path under the app's origin, where its sources send to. */
+  path: string
+  /** Which of what comes in is handled right away. */
+  firstHandling: FirstTries<{ id: string; source: string }>
 }
 
 function wholeNumber(value: number | undefined, fallback: number, name: string, max = Number.MAX_SAFE_INTEGER): number {
@@ -80,6 +99,14 @@ function chooseSend(send: SendWebhook | undefined, platform: Platform | null, al
   }
 }
 
+function readPath(path: string): string {
+  const trimmed = `/${path.replace(/^\/+|\/+$/g, "")}`
+  if (!/^(?:\/[\w\-.~!$&'()*+,;=@]+)+$/.test(trimmed)) {
+    throw new Error(`The webhooks option \`path\` is a path such as "/api/apps/webhooks", and not "${path}".`)
+  }
+  return trimmed
+}
+
 export function resolveConfig(options: WebhooksOptions): Config {
   const allowLocal = options.allowLocalAddresses ?? false
   const platform = findPlatform()
@@ -92,6 +119,18 @@ export function resolveConfig(options: WebhooksOptions): Config {
       "The webhooks option `retentionDays` has to be longer than all of `retryDelays` together, each a tenth longer, and can't be shorter than `pauseAfterDays`. Otherwise events are deleted while they still wait."
     )
   }
+  const sources = resolveSources(options.sources)
+  if (sources.size > 0 && retentionMs < fewestDaysWithSources * dayMs) {
+    throw new Error(
+      `The webhooks option \`retentionDays\` is at least ${fewestDaysWithSources} with \`sources\`, since what comes in is tried for 3 days.`
+    )
+  }
+  const holdMs = timeoutMs + spareMs
+  const maxConcurrentSends = wholeNumber(
+    options.maxConcurrentSends,
+    platform === "workers" ? 6 : 50,
+    "maxConcurrentSends"
+  )
   return {
     keyring: createKeyring(options.encryptionKey),
     canManage: options.canManage ?? (({ actor }) => actor.roles.includes("owner") || actor.roles.includes("admin")),
@@ -103,11 +142,26 @@ export function resolveConfig(options: WebhooksOptions): Config {
     retryDelaysMs,
     pauseAfterMs,
     timeoutMs,
-    holdMs: timeoutMs + spareMs,
+    holdMs,
     retentionMs,
     maxPerOrg: wholeNumber(options.maxPerOrg, 10, "maxPerOrg"),
-    maxConcurrentSends: wholeNumber(options.maxConcurrentSends, platform === "workers" ? 6 : 50, "maxConcurrentSends"),
+    maxConcurrentSends,
     allowLocal,
-    send: chooseSend(options.send, platform, allowLocal)
+    send: chooseSend(options.send, platform, allowLocal),
+    firstTries: createFirstTries({
+      size: maxConcurrentSends,
+      mostOfOne: Math.ceil(maxConcurrentSends / 2),
+      holdMs,
+      ownerOf: ({ destinationId }) => destinationId
+    }),
+    sources,
+    canManageSources: options.canManageSources ?? (() => false),
+    path: readPath(options.path ?? "/api/apps/webhooks"),
+    firstHandling: createFirstTries({
+      size: handledAtOnce,
+      mostOfOne: handledAtOnce,
+      holdMs: handlingHoldMs,
+      ownerOf: ({ source }) => source
+    })
   }
 }

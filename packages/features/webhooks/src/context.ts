@@ -9,3 +9,6 @@ export type Tools = Pick<EventContext<WebhooksEvents>, "db" | "emit"> & {
   /** Hands an error to the app's `onError`, and goes on. */
   reportError: (error: unknown) => void
 }
+
+/** What running the app's code for something that came in works with, in a request, a call and the scheduled job. */
+export type HandlingTools = Tools & Pick<EventContext<WebhooksEvents>, "waitUntil">

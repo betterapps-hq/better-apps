@@ -2,7 +2,7 @@
 import type { Where } from "better-apps"
 import { takeAndTry, type Outcome } from "./attempt.js"
 import type { Config } from "./config.js"
-import type { Tools } from "./context.js"
+import type { HandlingTools, Tools } from "./context.js"
 import type { Gate } from "./gate.js"
 import { deletePart } from "./removeDestination.js"
 import { findNextTime, isDown, spacingMs, wake } from "./schedule.js"
@@ -13,7 +13,7 @@ import { hasTime, is, isIn, isUntil } from "./where.js"
 /** A run of the scheduled job. */
 export type Run = {
   config: Config
-  tools: Tools
+  tools: HandlingTools
   /** Whether there's time to start something new, and the platform allows more requests. */
   canStart: () => boolean
   /** Has the run send nothing more, once the platform allows no more requests. */

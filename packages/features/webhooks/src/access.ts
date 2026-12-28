@@ -6,7 +6,7 @@ import { is } from "./where.js"
 
 type Caller = Pick<Context, "actor" | "trusted">
 
-function requireActor({ actor }: Caller) {
+export function requireActor({ actor }: Caller) {
   if (!actor) {
     throw new WebhooksError("UNAUTHENTICATED", "Sign in to manage webhooks.")
   }

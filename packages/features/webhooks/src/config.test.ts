@@ -2,6 +2,7 @@ import { describe, expect, it } from "vite-plus/test"
 import { z } from "zod"
 import { encryptionKey } from "../test/app.js"
 import { webhooks, type WebhooksOptions } from "./index.js"
+import { stripe } from "./sources.js"
 
 const start = (options: Partial<WebhooksOptions>) => webhooks({ encryptionKey, ...options })
 
@@ -44,9 +45,16 @@ describe("an app that starts with webhooks", () => {
     start({ retentionDays: 4 })
   })
 
-  it("doesn't show its key to other code", () => {
-    const feature = webhooks({ encryptionKey, metadata: z.object({}) })
-    expect(Object.keys(feature.options)).toEqual(["metadata", "transform"])
+  it("doesn't show its key or a source's secret to other code", () => {
+    const secret = "whsec_only_the_server_knows"
+    const feature = webhooks({
+      encryptionKey,
+      metadata: z.object({}),
+      sources: { stripe: stripe({ secret, handle: () => undefined }) }
+    })
+    expect(feature.options).toMatchObject({ sources: { stripe: { type: "stripe" } } })
+    expect(Object.keys(feature.options)).toEqual(["metadata", "transform", "sources"])
     expect(JSON.stringify(feature)).not.toContain(encryptionKey)
+    expect(JSON.stringify(feature)).not.toContain(secret)
   })
 })
