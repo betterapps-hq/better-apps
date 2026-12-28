@@ -169,6 +169,13 @@
       "when": 1798407014012,
       "tag": "0023_organizations",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "6",
+      "when": 1798443859810,
+      "tag": "0024_webhooks",
+      "breakpoints": true
     }
   ]
 }

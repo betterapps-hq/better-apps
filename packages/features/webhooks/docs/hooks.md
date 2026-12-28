@@ -3,6 +3,9 @@
 React hooks with no UI, for the pages where an organization manages its destinations and its connections, and where the
 app's own people see what came in.
 
+The hooks for what comes in, from `useWebhookSources` to `useReceivedEvent`, are planned with [receiving](receiving.md).
+The others work today.
+
 ## Setting them up
 
 The app's client has to know the paths of the [API](api.md), as with every feature that has one. TypeScript asks for

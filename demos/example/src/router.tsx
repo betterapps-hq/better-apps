@@ -7,6 +7,8 @@ import { domainsHttp } from "@better-apps/domains/http"
 import { BetterAppsProvider } from "@better-apps/react"
 import { reactionsHttp } from "@better-apps/reactions/http"
 import { shortLinksHttp } from "@better-apps/short-links/http"
+import { createWebhooksClient } from "@better-apps/webhooks/client"
+import { webhooksHttp } from "@better-apps/webhooks/http"
 import { createRouter } from "@tanstack/react-router"
 import { createBetterAppsClient } from "better-apps/client"
 import type { App } from "./app-types"
@@ -25,6 +27,7 @@ export function getRouter() {
       notes: notesHttp,
       reactions: reactionsHttp,
       shortLinks: shortLinksHttp,
+      webhooks: webhooksHttp,
       workflows: workflowsHttp
     }
   })
@@ -49,6 +52,7 @@ export function getRouter() {
   // The rest of the page was loaded for the person who left, so it loads again too.
   comments.onReset(() => {
     workflows.reset()
+    createWebhooksClient(client).reset()
     void router.invalidate()
   })
   return router

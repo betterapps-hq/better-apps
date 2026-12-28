@@ -4,6 +4,7 @@ import { comments, commentSubjectTypes } from "@better-apps/comments"
 import { domainHosts, domains, localHostnames, type DnsRecord } from "@better-apps/domains"
 import { reactions } from "@better-apps/reactions"
 import { shortLinks } from "@better-apps/short-links"
+import { webhooks } from "@better-apps/webhooks"
 import { BetterAppsError, defineAction, defineFeature, type SubjectArgs, type SubjectDefinition } from "better-apps"
 import { z } from "zod"
 // With their extensions, because generating the schema loads this file in Node without a bundler.
@@ -14,6 +15,8 @@ import { folderStorage } from "./folder-storage.server.ts"
 import { linkAddress } from "./link-address.ts"
 import { notesHttp } from "./notes-http.ts"
 import { accountantRole, isOwner, ownerRole } from "./roles.ts"
+import { isWebhookEvent } from "./webhook-events.ts"
+import { sendWebhook } from "./webhook-request.server.ts"
 
 /** A note as the notes page shows it. */
 export interface Note {
@@ -303,6 +306,19 @@ const organizationDomains = domains({
   canManage: ({ actor }) => isOwner(actor)
 })
 
+/**
+ * An organization's webhooks: what happens to its invoices goes to its own systems. Its owner says where, and which events.
+ * On your own computer they can go to `http://localhost` too.
+ */
+const organizationWebhooks = webhooks({
+  // A fixed key keeps secrets readable across restarts on your machine. Set WEBHOOKS_KEY anywhere else.
+  encryptionKey: process.env.WEBHOOKS_KEY ?? "better-apps-example-webhooks-key-for-local-use-only",
+  canManage: ({ actor }) => isOwner(actor),
+  isOffered: ({ type }) => isWebhookEvent(type),
+  allowLocalAddresses: /(^|\.)localhost$/.test(appUrl.hostname),
+  send: sendWebhook
+})
+
 /** The features the app enables. `better-apps.config.ts` reads them to generate their tables. */
 export const features = [
   notes,
@@ -311,5 +327,6 @@ export const features = [
   invoiceApprovals,
   invoiceLinks,
   organizationDomains,
+  organizationWebhooks,
   invoiceFiles
 ] as const

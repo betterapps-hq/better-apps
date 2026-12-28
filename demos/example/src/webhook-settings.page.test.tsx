@@ -1,0 +1,300 @@
+// An organization's webhooks: Ada adds one and sees what it gets, and nobody else sees them.
+import { screen, waitFor, within } from "@testing-library/react"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
+import { lose } from "../test/network"
+import { click, dialog, itemsIn, load, openPage, press, textOf, type } from "../test/page"
+import { startReceiver, type Receiver } from "../test/receiver"
+import { as, call } from "../test/visitor"
+import { app, db } from "../test/workspace"
+import { webhookDestination } from "./db/better-apps-schema"
+import type { InvoiceStatus } from "./db/schema"
+import { setInvoiceStatus } from "./invoices.functions"
+import { webhookEvents } from "./webhook-events"
+
+let receiver: Receiver
+beforeEach(async () => {
+  receiver = await startReceiver()
+})
+afterEach(async () => receiver.close())
+
+/** Adds a webhook the way the form does, and gives back its page and its secret. */
+async function addWebhook(input: { url?: string; events?: string[] } = {}) {
+  const { status, body } = await call("ada", "POST /webhooks/destinations", {
+    url: receiver.url,
+    events: ["*"],
+    ...input
+  })
+  expect(status).toBe(201)
+  return {
+    id: body.destination.id as string,
+    page: `/settings/webhooks/${body.destination.id}`,
+    secret: body.secret.value as string
+  }
+}
+
+const move = async (id: string, status: InvoiceStatus) =>
+  as("ada", async () => setInvoiceStatus({ data: { id, status } }))
+const deliver = async () => app.deliverEvents()
+const received = async (count: number) => waitFor(() => expect(receiver.requests).toHaveLength(count))
+/** The names of the events that the receiver got. */
+const typesOf = async (secret: string) => (await receiver.read(secret)).map((event) => event.type)
+/** The card under a heading. */
+const card = async (heading: string) => {
+  const title = await screen.findByRole("heading", { name: heading })
+  return within(title.closest<HTMLElement>('[data-slot="card"]')!)
+}
+const deliveries = async () => (await card("Deliveries")).findAllByRole("button", { expanded: false })
+
+describe("the owner's webhooks", () => {
+  it("get what happens to invoices, signed with the secret that's shown once", async () => {
+    await openPage("/settings/webhooks", "ada")
+    expect(await screen.findByRole("heading", { name: "No webhooks yet" })).toBeDefined()
+    await type("Address", receiver.url)
+    await press("Add webhook")
+
+    const shown = await dialog("Save this secret")
+    const secret = textOf(shown.getByText(/^whsec_/))
+    await click(shown.getByRole("button", { name: "Copy secret" }))
+    expect(await navigator.clipboard.readText()).toBe(secret)
+    await click(shown.getByRole("button", { name: "Done" }))
+    await waitFor(() => expect(screen.queryByText(secret)).toBeNull())
+    const added = within(await screen.findByRole("article", { name: receiver.url }))
+    expect(added.getByText("On")).toBeDefined()
+    expect(added.getByText("All events")).toBeDefined()
+    expect(screen.getByRole<HTMLInputElement>("textbox", { name: /^Address/ }).value).toBe("")
+
+    await move("inv-1009", "paid")
+    await received(1)
+    expect(await receiver.read(secret)).toMatchObject([
+      {
+        type: "invoice.paid",
+        isTest: false,
+        author: { type: "user" },
+        data: { invoice: { id: "inv-1009", number: "INV-1009", status: "paid", paidOn: "2026-11-06" } }
+      }
+    ])
+    await load("/settings/webhooks")
+    await screen.findByRole("article", { name: receiver.url })
+    expect(document.body.textContent).not.toContain("whsec_")
+  })
+
+  it("can have only some events", async () => {
+    await openPage("/settings/webhooks", "ada")
+    await type("Address", receiver.url)
+    await click(await screen.findByRole("radio", { name: "Only the ones you choose" }))
+    await press("Add webhook")
+    expect(await screen.findByText("Choose at least one event.")).toBeDefined()
+
+    await click(screen.getByRole("checkbox", { name: "An invoice is marked as overdue" }))
+    await click(screen.getByRole("checkbox", { name: "Someone starts a conversation" }))
+    await click(screen.getByRole("checkbox", { name: "Someone starts a conversation" }))
+    await press("Add webhook")
+    const secret = textOf((await dialog("Save this secret")).getByText(/^whsec_/))
+    expect(await screen.findByText("invoice.overdue", { selector: ".webhook-chosen" })).toBeDefined()
+
+    await move("inv-1009", "paid")
+    await move("inv-1009", "sent")
+    await move("inv-1009", "overdue")
+    await received(1)
+    await deliver()
+    expect(await typesOf(secret)).toEqual(["invoice.overdue"])
+  })
+
+  it("need an address that works, and say what's wrong beside it", async () => {
+    await openPage("/settings/webhooks", "ada")
+    await press("Add webhook")
+    expect(await screen.findByText("Enter an address.")).toBeDefined()
+    await type("Address", "ftp://example.com/webhooks")
+    await press("Add webhook")
+    const field = await screen.findByRole("textbox", { name: /^Address/ })
+    await waitFor(() => expect(field.getAttribute("aria-invalid")).toBe("true"))
+    expect(screen.getByText(/^Use an address that starts with https/)).toBeDefined()
+    await waitFor(() => expect(document.activeElement).toBe(field))
+    await type("Address", receiver.url)
+    await waitFor(() => expect(field.getAttribute("aria-invalid")).toBeNull())
+    expect((await call("ada", "GET /webhooks/destinations")).body.destinations).toEqual([])
+  })
+
+  it("say when one couldn't be added", async () => {
+    await openPage("/settings/webhooks", "ada")
+    await type("Address", receiver.url)
+    const connection = lose("POST", /\/destinations$/)
+    await press("Add webhook")
+    expect(await screen.findByRole("alert")).toBeDefined()
+    expect(screen.getByRole<HTMLInputElement>("textbox", { name: /^Address/ }).value).toBe(receiver.url)
+    connection.mend()
+    await press("Add webhook")
+    await dialog("Save this secret")
+    expect(screen.queryByRole("alert")).toBeNull()
+  })
+
+  it("can load again after they couldn't", async () => {
+    const connection = lose("GET", /\/destinations/)
+    await openPage("/settings/webhooks", "ada")
+    expect(await screen.findByRole("alert")).toBeDefined()
+    connection.mend()
+    await press("Try again")
+    expect(await screen.findByRole("heading", { name: "No webhooks yet" })).toBeDefined()
+  })
+})
+
+describe("a webhook's page", () => {
+  it("sends a test, and shows what was sent with every try", async () => {
+    const { page, secret } = await addWebhook()
+    await openPage(page, "ada")
+    expect(await screen.findByRole("heading", { name: receiver.url })).toBeDefined()
+    expect(await screen.findByText("Nothing sent yet. Send a test, or change an invoice.")).toBeDefined()
+    await press("Send test")
+    expect(await screen.findByText(/^Answered 200 in \d+ ms$/, { selector: "output" })).toBeDefined()
+    expect(await receiver.read(secret)).toMatchObject([{ type: "webhook.test", isTest: true }])
+
+    const [row] = await deliveries()
+    expect(textOf(row!)).toMatch(/^A testDelivered/)
+    await click(row!)
+    expect(await screen.findByText(/"isTest": true/)).toBeDefined()
+    const tries = await screen.findByRole("list", { name: "Tries, the latest first" })
+    expect(itemsIn(tries)).toEqual([expect.stringMatching(/^Answered 200 in \d+ ms.+ok$/)])
+
+    receiver.answerWith(500)
+    vi.setSystemTime(Date.now() + 1000)
+    await press("Send again")
+    await received(2)
+    await waitFor(() =>
+      expect(itemsIn(screen.getByRole("list", { name: "Tries, the latest first" }))[0]).toMatch(/^Answered 500/)
+    )
+  })
+
+  it("sends a test with the example of an event", async () => {
+    const { page, secret } = await addWebhook()
+    await openPage(page, "ada")
+    await click(await screen.findByRole("combobox", { name: "Event" }))
+    await click(await screen.findByRole("option", { name: "An invoice is paid" }))
+    await press("Send test")
+    await received(1)
+    expect(await receiver.read(secret)).toMatchObject([
+      { type: "invoice.paid", isTest: true, data: { invoice: { number: "INV-1001" } } }
+    ])
+  })
+
+  it("says what its system doesn't accept, and when it's tried again", async () => {
+    const { page } = await addWebhook()
+    receiver.answerWith(503)
+    await move("inv-1009", "paid")
+    await received(1)
+    await openPage(page, "ada")
+    expect(await screen.findByText(/^Your system hasn’t accepted anything since/)).toBeDefined()
+    expect(screen.getByText("Failing")).toBeDefined()
+    expect(await screen.findByText(/^Answered 503 in \d+ ms\. Next try .+\.$/)).toBeDefined()
+
+    await click(screen.getByRole("link", { name: "Delivered" }))
+    expect(await screen.findByText("Nothing delivered yet.")).toBeDefined()
+    expect(window.location.search).toBe("?status=delivered")
+    await click(screen.getByRole("link", { name: "Waiting" }))
+    expect(await deliveries()).toHaveLength(1)
+  })
+
+  it("can be paused, turned on again, and removed", async () => {
+    const { page, secret } = await addWebhook()
+    await openPage(page, "ada")
+    await press("Pause")
+    expect(await screen.findByText("New events wait until you turn it on.")).toBeDefined()
+    await move("inv-1009", "paid")
+    await deliver()
+    expect(receiver.requests).toEqual([])
+
+    await press("Turn on")
+    await screen.findByRole("button", { name: "Pause" })
+    await deliver()
+    await received(1)
+    expect(await typesOf(secret)).toEqual(["invoice.paid"])
+
+    await press("Remove")
+    await click((await dialog("Remove this webhook?")).getByRole("button", { name: "Remove webhook" }))
+    expect(await screen.findByRole("heading", { name: "No webhooks yet" })).toBeDefined()
+    expect(window.location.pathname).toBe("/settings/webhooks")
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Webhooks" })))
+  })
+
+  it("changes its address and events", async () => {
+    const { page } = await addWebhook({ url: "https://old.example.com/", events: ["invoice.sent"] })
+    await openPage(page, "ada")
+    const sent = await screen.findByRole("checkbox", { name: "An invoice is marked as sent" })
+    expect(sent.getAttribute("aria-checked")).toBe("true")
+    await type("Address", receiver.url)
+    await click(await screen.findByRole("radio", { name: "All events, including ones we add later" }))
+    await press("Save changes")
+    expect(await screen.findByRole("heading", { name: receiver.url })).toBeDefined()
+    expect((await call("ada", "GET /webhooks/destinations")).body.destinations).toMatchObject([
+      { url: receiver.url, events: ["*"] }
+    ])
+  })
+
+  it("makes a new secret, and the earlier one works until it's removed", async () => {
+    const { page, secret } = await addWebhook()
+    await openPage(page, "ada")
+    await press("Create a new secret")
+    await click((await dialog("Create a new secret?")).getByRole("button", { name: "Create new secret" }))
+    const shown = await dialog("Save this secret")
+    const latest = textOf(shown.getByText(/^whsec_/))
+    await click(shown.getByRole("button", { name: "Done" }))
+    await press("Send test")
+    await received(1)
+    expect(await typesOf(secret)).toEqual(await typesOf(latest))
+
+    await press("Remove earlier secret")
+    await click((await dialog("Remove the earlier secret?")).getByRole("button", { name: "Remove secret" }))
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Remove earlier secret" })).toBeNull())
+    await waitFor(() => expect(document.activeElement?.textContent).toBe("Secret"))
+    receiver.requests.length = 0
+    await press("Send test")
+    await received(1)
+    await expect(receiver.read(secret)).rejects.toThrow("wasn't signed with this secret")
+    expect(await typesOf(latest)).toEqual(["webhook.test"])
+  })
+
+  it.each([
+    { status: "paused", statusReason: "failing", text: /^We paused it because your system didn’t accept anything/ },
+    { status: "disabled", statusReason: "gone", text: /^We turned it off because your system says/ }
+  ] as const)("says why it's $status when nobody did that", async ({ text, ...change }) => {
+    const { page } = await addWebhook()
+    await db.update(webhookDestination).set(change)
+    await openPage(page, "ada")
+    expect(await screen.findByText(text)).toBeDefined()
+    await press("Turn on")
+    await screen.findByRole("button", { name: "Pause" })
+    expect(screen.queryByText(text)).toBeNull()
+  })
+
+  it("isn't there for an address that nobody has", async () => {
+    await openPage("/settings/webhooks/7f1f2a52-0000-4000-8000-000000000000", "ada")
+    expect(await screen.findByText(/^We can’t find this webhook\./)).toBeDefined()
+    await click(screen.getByRole("link", { name: "All webhooks" }))
+    expect(await screen.findByRole("heading", { name: "Webhooks" })).toBeDefined()
+  })
+})
+
+describe("everyone else", () => {
+  it("sees that only the owner can manage them", async () => {
+    const { page } = await addWebhook()
+    for (const [address, said] of [
+      ["/settings/webhooks", "Only your organization’s owner can manage webhooks."],
+      [page, "We can’t find this webhook. It was removed, or only your organization’s owner can see it."]
+    ] as const) {
+      await openPage(address, "alan")
+      expect(await screen.findByText(said)).toBeDefined()
+      expect(document.body.textContent).not.toContain(receiver.url)
+      expect(screen.queryByRole("button", { name: /webhook|test/i })).toBeNull()
+    }
+  })
+
+  it("signs in first, and comes back", async () => {
+    await openPage("/settings/webhooks", null)
+    expect(window.location.search).toBe("?redirect=%2Fsettings%2Fwebhooks")
+  })
+})
+
+it("offers events that exist", async () => {
+  const { body } = await call("ada", "GET /webhooks/event-types")
+  const offered = (body.eventTypes as { type: string }[]).map((eventType) => eventType.type)
+  expect(offered.toSorted()).toEqual(Object.keys(webhookEvents).toSorted())
+})

@@ -43,7 +43,8 @@ import {
   MonitorIcon,
   MoonIcon,
   NotebookPenIcon,
-  SunIcon
+  SunIcon,
+  WebhookIcon
 } from "lucide-react"
 import { useEffect, type ReactNode } from "react"
 import type { App } from "./app-types"
@@ -220,6 +221,16 @@ function AppSidebar({ viewer, organization }: Omit<OrganizationFrameProps, "chil
                   <span>Domains</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
+              <SidebarMenuItem>
+                <SidebarMenuButton
+                  isActive={pathname.startsWith("/settings/webhooks")}
+                  render={<Link to="/settings/webhooks" />}
+                  tooltip="Webhooks"
+                >
+                  <WebhookIcon />
+                  <span>Webhooks</span>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
@@ -232,15 +243,19 @@ function AppSidebar({ viewer, organization }: Omit<OrganizationFrameProps, "chil
   )
 }
 
-/** The way back to the list from an invoice. Every page says what it is in its own heading. */
+/** The way back to the list from an invoice or a webhook. Every page says what it is in its own heading. */
 function BackLink() {
   const invoice = useMatch({ from: "/invoices/$invoiceId", shouldThrow: false })
-  return invoice ? (
-    <Link to="/invoices" className="back-link">
+  const webhook = useMatch({ from: "/settings/webhooks/$destinationId", shouldThrow: false })
+  if (!invoice && !webhook) {
+    return null
+  }
+  return (
+    <Link to={invoice ? "/invoices" : "/settings/webhooks"} className="back-link">
       <ArrowLeftIcon aria-hidden="true" />
-      All invoices
+      {invoice ? "All invoices" : "All webhooks"}
     </Link>
-  ) : null
+  )
 }
 
 const themeChoices: { value: Theme; label: string; icon: ReactNode }[] = [

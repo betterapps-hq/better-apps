@@ -14,6 +14,7 @@ export default defineConfig({
       { find: "drizzle-orm/sqlite-proxy/migrator", replacement: standIn("migrator") },
       { find: "./folder-storage.server.ts", replacement: standIn("folderStorage") },
       { find: "./event-delivery.server", replacement: standIn("eventDelivery") },
+      { find: "./webhook-request.server.ts", replacement: standIn("webhookRequest") },
       // What TanStack Start's build step puts between a page and its server.
       { find: "@tanstack/react-start/server", replacement: standIn("startServer") },
       { find: "@tanstack/react-start", replacement: standIn("start") }
@@ -25,7 +26,8 @@ export default defineConfig({
     "process.env.FILES_FOLDER": JSON.stringify(""),
     "process.env.BETTER_AUTH_URL": JSON.stringify("https://better-invoices.localhost"),
     // Nobody else can reach a story's server, so this keeps nothing secret.
-    "process.env.BETTER_AUTH_SECRET": JSON.stringify("the secret of a server that only lives in a story")
+    "process.env.BETTER_AUTH_SECRET": JSON.stringify("the secret of a server that only lives in a story"),
+    "process.env.WEBHOOKS_KEY": JSON.stringify("the key of a server that only lives in a story")
   },
   // It finds its own `.wasm` file beside it.
   optimizeDeps: { exclude: ["@sqlite.org/sqlite-wasm"] },

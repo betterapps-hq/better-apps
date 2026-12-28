@@ -1,0 +1,151 @@
+// The store by itself, and what it shows while answers are on their way.
+import { describe, expect, it, vi } from "vite-plus/test"
+import { add, minutes, receiver, setup, stopTheClock } from "../test/app.js"
+import { browser } from "../test/browser.js"
+import { createWebhooksClient, readKey } from "./client.js"
+
+stopTheClock()
+
+const list = "GET /destinations"
+
+describe("a change", () => {
+  it("shows right away, before what's on screen has loaded again", async () => {
+    const t = setup()
+    const { destination } = await add(t)
+    vi.advanceTimersByTime(minutes(1))
+    const other = await add(t)
+    const { webhooks, hold } = browser(t)
+    const one = { destinationId: destination.id }
+    webhooks.show("list", {})
+    webhooks.show("get", one)
+    await Promise.all([webhooks.load("list", {}), webhooks.load("get", one)])
+    const release = [hold(list), hold("GET /destinations/:id")]
+    const statuses = () => webhooks.find("list", {})?.data?.destinations.map(({ status }) => status)
+
+    await webhooks.write("update", { ...one, status: "paused" })
+    expect(webhooks.find("list", {})).toMatchObject({ state: "ready", isLoading: true })
+    expect(statuses()).toEqual(["paused", "enabled"])
+    expect(webhooks.find("get", one)?.data?.destination.status).toBe("paused")
+
+    await webhooks.write("remove", { destinationId: other.destination.id })
+    expect(statuses()).toEqual(["paused"])
+    release.forEach((letGo) => letGo())
+  })
+
+  it("leaves out an answer that's from before it", async () => {
+    const t = setup()
+    const { destination } = await add(t)
+    const { webhooks, hold } = browser(t)
+    webhooks.show("list", {})
+    await webhooks.load("list", {})
+    const releaseOld = hold(list)
+    const old = webhooks.load("list", {})
+    await expect.poll(() => webhooks.find("list", {})?.isLoading).toBe(true)
+    // The old answer is ready and hasn't arrived. The next one is faster.
+    await new Promise((resolve) => setImmediate(resolve))
+    const releaseNew = hold(list)
+    await webhooks.write("update", { destinationId: destination.id, status: "paused" })
+    releaseNew()
+    await expect.poll(() => webhooks.find("list", {})?.isLoading).toBe(false)
+    releaseOld()
+    await old
+    expect(webhooks.find("list", {})?.data?.destinations).toMatchObject([{ status: "paused" }])
+  })
+
+  it("keeps what a delivery sent on screen, which its own answer leaves out", async () => {
+    const t = setup()
+    const { destination } = await add(t)
+    t.receivers.set(receiver, 500)
+    await t.pay()
+    const { webhooks, hold } = browser(t)
+    const { deliveries } = await t.api.listDeliveries({ destinationId: destination.id }, t.as("alex"))
+    const one = { deliveryId: deliveries[0]!.id }
+    webhooks.show("getDelivery", one)
+    await webhooks.load("getDelivery", one)
+    t.receivers.set(receiver, 200)
+    const release = hold("GET /deliveries/:id")
+    await webhooks.write("resend", one)
+    expect(webhooks.find("getDelivery", one)?.data?.delivery).toMatchObject({
+      status: "delivered",
+      payload: { type: "invoice.paid" }
+    })
+    release()
+  })
+
+  it("has what's on screen load again when it was refused, since that's often why", async () => {
+    const t = setup()
+    const { destination } = await add(t)
+    const { webhooks } = browser(t)
+    webhooks.show("list", {})
+    await webhooks.load("list", {})
+    // Somebody else removes it, and this page doesn't know.
+    await t.api.remove({ destinationId: destination.id }, t.as("alex"))
+    await expect(webhooks.write("update", { destinationId: destination.id, status: "paused" })).rejects.toMatchObject({
+      code: "NOT_FOUND"
+    })
+    await expect.poll(() => webhooks.find("list", {})?.data?.destinations).toEqual([])
+    expect(webhooks.store.getSnapshot().pending).toEqual([])
+  })
+})
+
+describe("a read", () => {
+  it("is asked for once while it's on screen, and again when it's back later", async () => {
+    const t = setup()
+    const { webhooks, asked } = browser(t)
+    const hide = webhooks.show("list", {})
+    const hideOther = webhooks.show("list", {})
+    await expect.poll(() => webhooks.find("list", {})?.state).toBe("ready")
+    hide()
+    await Promise.resolve()
+    expect(webhooks.find("list", {})?.isStale).toBe(false)
+    hideOther()
+    await Promise.resolve()
+    expect(webhooks.find("list", {})?.isStale).toBe(true)
+    expect(asked()).toEqual([list])
+    webhooks.show("list", {})
+    // What was there shows until the answer comes.
+    expect(webhooks.find("list", {})).toMatchObject({ state: "ready", isLoading: true })
+    await expect.poll(() => webhooks.find("list", {})?.isLoading).toBe(false)
+    expect(asked()).toEqual([list])
+  })
+
+  it("still loads when a change comes in between", async () => {
+    const t = setup()
+    const { webhooks, hold } = browser(t)
+    const release = hold(list)
+    const loaded = webhooks.load("list", {})
+    await webhooks.write("create", { url: receiver, events: ["*"] })
+    release()
+    await loaded
+    expect(webhooks.find("list", {})?.data?.destinations).toHaveLength(1)
+  })
+
+  it("loads again for a page that asks every few seconds, without starting over when the server is slow", async () => {
+    const t = setup()
+    const { webhooks, hold, asked } = browser(t)
+    webhooks.show("list", {})
+    await webhooks.load("list", {})
+    await add(t)
+    asked()
+    const release = hold(list)
+    webhooks.refresh()
+    webhooks.refresh()
+    release()
+    await expect.poll(() => webhooks.find("list", {})?.data?.destinations).toHaveLength(1)
+    expect(asked()).toEqual([list])
+  })
+
+  it("is the same one whatever the order of its filters", () => {
+    expect(readKey("list", { status: ["paused"], direction: "asc" })).toBe(
+      readKey("list", { direction: "asc", metadata: undefined, status: ["paused"] })
+    )
+    expect(readKey("list", { status: ["paused"] })).not.toBe(readKey("list", { status: ["enabled"] }))
+  })
+})
+
+it("has one store for each client", () => {
+  const t = setup()
+  const { client, webhooks } = browser(t)
+  expect(createWebhooksClient(client)).toBe(webhooks)
+  expect(browser(t).webhooks).not.toBe(webhooks)
+})

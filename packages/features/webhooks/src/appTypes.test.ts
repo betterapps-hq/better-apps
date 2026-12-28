@@ -14,6 +14,7 @@ import {
   type WebhookEventType,
   type WebhooksFeature
 } from "./index.js"
+import { createWebhookHooks } from "./react.js"
 import { verifyWebhook } from "./verify.js"
 
 const encryptionKey = "a key that's long enough to start with"
@@ -116,6 +117,79 @@ describe("the types of an app", () => {
     ]
     expect(wrong).toHaveLength(7)
     expectTypeOf<Awaited<ReturnType<typeof plain.api.webhooks.get>>["destination"]["metadata"]>().toEqualTypeOf<null>()
+  })
+
+  it("are in the hooks too", () => {
+    const hooks = createWebhookHooks<typeof plain>()
+    // These are only compiled.
+    const usePage = () => {
+      const { create, update, destinations } = hooks.useWebhookDestinations({ status: ["paused"] })
+      const { sendTest } = hooks.useWebhookDestination("")
+      const { deliveries } = hooks.useWebhookDeliveries({ destinationId: "", from: new Date() })
+      const { delivery } = hooks.useWebhookDelivery("")
+      const { eventType } = hooks.useWebhookEventType("invoice.paid")
+      const { eventTypes } = hooks.useWebhookEventTypes()
+      expectTypeOf(destinations[0]!.events).toEqualTypeOf<WebhookEventType<typeof plain>[]>()
+      expectTypeOf(destinations[0]!.metadata).toEqualTypeOf<null>()
+      expectTypeOf(destinations[0]!.createdAt).toEqualTypeOf<string>()
+      expectTypeOf(eventTypes[0]!.type).toEqualTypeOf<Exclude<WebhookEventType<typeof plain>, "*">>()
+      expectTypeOf(eventType!.type).toEqualTypeOf<"invoice.paid">()
+      expectTypeOf(eventType!.example!.invoice.paidAt).toEqualTypeOf<string>()
+      if (delivery?.payload.type === "comment.created") {
+        expectTypeOf(delivery.payload.data.comment.id).toEqualTypeOf<string>()
+      }
+      return [
+        async () => create({ url: "", events: ["comment.created", "invoice.paid"] }),
+        async () => create({ url: "", events: eventTypes.map(({ type }) => type) }),
+        async () => update({ id: "" }, { events: ["*"] }),
+        async () => sendTest({ type: "invoice.paid" }),
+        () => deliveries[0]!.event.type === "webhook.test",
+        // @ts-expect-error There's no such event.
+        async () => create({ url: "", events: ["comment.create"] }),
+        // @ts-expect-error It stays inside the app.
+        async () => create({ url: "", events: ["report.made"] }),
+        // @ts-expect-error A test is sent when somebody asks for it.
+        async () => update({ id: "" }, { events: ["webhook.test"] }),
+        // @ts-expect-error It needs some events.
+        async () => create({ url: "" }),
+        // @ts-expect-error This app keeps nothing of its own with a destination.
+        async () => create({ url: "", events: ["*"], metadata: { formId: "" } }),
+        // @ts-expect-error Only server code can say whose it is.
+        async () => create({ url: "", events: ["*"], orgId: "acme" }),
+        // @ts-expect-error There's no such status.
+        async () => update({ id: "" }, { status: "sent" }),
+        // @ts-expect-error There's no such event.
+        async () => sendTest({ type: "invoice.lost" }),
+        // @ts-expect-error There's no such event.
+        () => deliveries[0]!.event.type === "invoice.lost",
+        // @ts-expect-error There's no such status.
+        () => hooks.useWebhookDeliveries({ destinationId: "", status: ["sent"] }),
+        // @ts-expect-error A list is of one destination.
+        () => hooks.useWebhookDeliveries({}),
+        // @ts-expect-error There's no such event.
+        () => hooks.useWebhookEventType("comment.create")
+      ]
+    }
+    const formHooks = createWebhookHooks<typeof typed>()
+    const useForms = () => {
+      const { create, destinations } = formHooks.useWebhookDestinations({ metadata: { formId: "" } })
+      const { delivery } = formHooks.useWebhookDelivery("")
+      expectTypeOf(destinations[0]!.metadata!.version).toEqualTypeOf<number>()
+      expectTypeOf(delivery!.payload.data).toEqualTypeOf<Record<string, never> | { kind: string; sentAt: string }>()
+      return [
+        async () => create({ url: "", events: ["*"], metadata: { formId: "" } }),
+        // @ts-expect-error The schema needs a form.
+        async () => create({ url: "", events: ["*"] }),
+        // @ts-expect-error The schema has no such name.
+        () => formHooks.useWebhookDestinations({ metadata: { formID: "" } })
+      ]
+    }
+    // Code that doesn't know the app takes any name.
+    const useAny = () => {
+      const { create } = createWebhookHooks().useWebhookDestinations()
+      return async () => create({ url: "", events: ["anything"], metadata: { any: 1 } })
+    }
+    expect([usePage, useForms, useAny]).toHaveLength(3)
   })
 
   it("fit a client, which has none of the calls that are for the server", () => {

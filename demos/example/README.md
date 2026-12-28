@@ -143,8 +143,16 @@ for worktrees.
   next check proves the organization owns the domain and the one after finds it ready. The provider and its DNS forget
   everything when the server restarts, so the server puts the domains' records back on start, and the next check
   registers them again. The UI is in `src/domain-settings.tsx`, on `useDomains` from `@better-apps/domains/react`.
+- **Webhooks** from [`@better-apps/webhooks`](../../packages/features/webhooks/README.md), at `/settings/webhooks`, tell
+  an organization's own systems what happens to its invoices. Its owner adds an address, picks the events and gets a
+  secret to check requests with. A webhook's page has what was sent and what came back, sends a test, sends something
+  again, pauses the webhook and creates a new secret. `src/app-events.ts` has the app's own events, such as
+  `invoice.paid`, and `src/invoices.functions.ts` saves each with the change it's about. `src/webhook-events.ts` says
+  which events can be picked. The UI is in `src/webhook-settings.tsx` and `src/webhook-details.tsx`, on
+  `useWebhookDestinations` and `useWebhookDestination` from `@better-apps/webhooks/react`.
+  [Try a webhook](#try-a-webhook) has a receiver for your own machine.
 - Node has no cron trigger, so `src/event-delivery.server.ts` calls `app.deliverEvents()` every minute, which runs
-  domains' scheduled checks.
+  domains' scheduled checks and tries webhooks again that didn't arrive.
 - Pages render on the server with their comments and approvals. Loaders call server functions in
   `src/comments.functions.ts` and `src/approvals.functions.ts`, which load a store through the bound `client()` and
   return its snapshot, and the router in `src/router.tsx` carries the stores to the browser, so the first paint has the
@@ -163,6 +171,19 @@ for worktrees.
   browser. When that happens in another tab, comments notice on their next read and empty themselves, and
   `src/router.tsx` then empties the approvals and loads the rest of the page again.
 - `src/start.ts` only lets same-origin requests call server functions.
+
+## Try a webhook
+
+Add `http://localhost:4100` at `/settings/webhooks` as Ada, and copy the secret. Then start the receiver with it, in
+`demos/example`:
+
+```sh
+node receiver.ts whsec_…
+```
+
+Press **Send a test** on the webhook's page, or mark an invoice as paid. The receiver prints each event once it has
+checked who it's from. Stop it to see what happens when a system is down. The app only sends to `http` and to your own
+machine while its own address ends in `localhost`.
 
 ## Interface
 
