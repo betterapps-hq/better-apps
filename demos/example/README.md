@@ -145,7 +145,8 @@ for worktrees.
   registers them again. The UI is in `src/domain-settings.tsx`, on `useDomains` from `@better-apps/domains/react`.
 - **Webhooks** from [`@better-apps/webhooks`](../../packages/features/webhooks/README.md), at `/settings/webhooks`, tell
   an organization's own systems what happens to its invoices. Its owner adds an address, picks the events and gets a
-  secret to check requests with. Instead of an address it can be a queue of theirs at Cloudflare, through
+  secret to check requests with. Instead of an address it can be a queue of theirs at Azure, through
+  [`@better-apps/queue-service-bus`](../../packages/adapters/queue-service-bus/README.md), at Cloudflare, through
   [`@better-apps/queue-cloudflare`](../../packages/adapters/queue-cloudflare/README.md), or
   [at Amazon](#offer-queues-at-amazon). A webhook's page has what was sent and what came back, sends a test, sends
   something again, pauses the webhook and creates a new secret. When nothing arrives, it says so, and why when a queue's
@@ -199,7 +200,7 @@ machine while its own address ends in `localhost`.
 The page offers queues at Amazon through [`@better-apps/queue-sqs`](../../packages/adapters/queue-sqs/README.md) once
 the app has an AWS account of its own. Set these before `pnpm dev`:
 
-- **`AWS_ACCOUNT_ID`** has the account's 12 digits. Without it there's only Cloudflare to choose.
+- **`AWS_ACCOUNT_ID`** has the account's 12 digits. Without it there are only Azure and Cloudflare to choose.
 - **`AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`** are a key of that account that can use other accounts' roles.
   `AWS_SESSION_TOKEN` goes with one that ends by itself.
 - **`AWS_ROLE_TEMPLATE_URL`** is where a copy of the package's `role-template.json` is in S3. Without it, the page has

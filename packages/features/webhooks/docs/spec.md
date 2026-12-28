@@ -92,9 +92,9 @@ Acme never sees an event of another organization.
 ### A customer uses a queue
 
 Globex gets thousands of bookings on the day its courses open, and its system can't take them that fast. Its admin adds
-a [queue of their own](queues.md) at Amazon or Cloudflare instead of an address, and lets the app write to it. The
-bookings wait in that queue, and Globex reads them when it's ready. Everything else is the same: the events they choose,
-the log, and what happens when something breaks.
+a [queue of their own](queues.md) at Amazon, Azure or Cloudflare instead of an address, and lets the app write to it.
+The bookings wait in that queue, and Globex reads them when it's ready. Everything else is the same: the events they
+choose, the log, and what happens when something breaks.
 
 ### The app tells its own systems
 
@@ -478,11 +478,12 @@ A destination can be a queue of the customer's instead of an address. The app sa
 
 ```ts
 import { cloudflareQueues } from "@better-apps/queue-cloudflare"
+import { azureServiceBus } from "@better-apps/queue-service-bus"
 import { amazonSqs } from "@better-apps/queue-sqs"
 
 webhooks({
   encryptionKey: env.WEBHOOKS_KEY,
-  queues: [amazonSqs({ accountId, credentials, templateUrl }), cloudflareQueues()]
+  queues: [amazonSqs({ accountId, credentials, templateUrl }), azureServiceBus(), cloudflareQueues()]
 })
 ```
 
@@ -492,7 +493,8 @@ webhooks({
   code does with it is theirs to watch.
 - **At Amazon the customer makes a role** that can only send to that queue, so they give the app no key. The app tries
   it before saving, and refuses one that others could use too.
-- **At Cloudflare the customer gives the app a token**, which is stored encrypted and never shown again.
+- **At Azure the customer gives the app a connection string** that can only send to that queue, and at Cloudflare a
+  token. Both are stored encrypted and never shown again.
 
 [Queues](queues.md) has what a customer fills in, what that lets the app do, and the way without a token.
 
@@ -544,7 +546,7 @@ could reach what only the server can, such as the cloud's metadata address, and 
 - **Redirects are never followed.** Only the first 1 KB of an answer is read, or 64 KB from a queue's service, and the
   time limit covers all of it.
 - **A queue has a fixed host**, such as `api.cloudflare.com` or `sqs.eu-west-1.amazonaws.com`. Of Amazon's queue URL,
-  only the region ends up in the host.
+  only the region ends up in the host, and of Azure's connection string only the namespace's name.
 
 ### What an event gives away
 
@@ -766,7 +768,7 @@ every platform.
 | What                   | Here                                              | [Svix][svix]                                | [Hookdeck Outpost][outpost]                                        | [Shopify][shopify]                          | [Stripe][stripe]                     |
 | ---------------------- | ------------------------------------------------- | ------------------------------------------- | ------------------------------------------------------------------ | ------------------------------------------- | ------------------------------------ |
 | Where events go        | `destination`                                     | `endpoint`                                  | `destination`                                                      | `subscription` with one `uri`               | `event destination`                  |
-| Queues                 | Amazon SQS, Cloudflare Queues                     | SQS, SNS, RabbitMQ and more, not Cloudflare | Cloudflare Queues, SQS, Azure Service Bus, Pub/Sub, Kafka and more | Google Pub/Sub, Amazon EventBridge          | Amazon EventBridge, Azure Event Grid |
+| Queues                 | Amazon SQS, Azure Service Bus, Cloudflare Queues  | SQS, SNS, RabbitMQ and more, not Cloudflare | Cloudflare Queues, SQS, Azure Service Bus, Pub/Sub, Kafka and more | Google Pub/Sub, Amazon EventBridge          | Amazon EventBridge, Azure Event Grid |
 | Tries                  | 8 over 3 days                                     | 8 over 28 hours                             | Set by whoever runs it                                             | 8 over 4 hours                              | Up to 3 days                         |
 | A receiver that's down | Warned after an hour, paused after 3 days         | Disabled after 5 days of several failures   | Disabled after a number of failures, if whoever runs it likes      | The subscription is deleted                 | Retries end after 3 days             |
 | Off, and on again      | `paused` keeps events, `disabled` leaves them out | Send again from a time on                   | Send again by hand                                                 | Subscribe again, and ask for what's missing | Send again by hand                   |
@@ -901,10 +903,9 @@ for the developer docs: one sentence for each, and the [errors](api.md#errors) i
    This is built.
 7. **Customers' connections.** Their table, secrets, calls and hooks, and a part of the settings page. This is built.
 8. **Queues.** The columns a queue needs, the calls and the hooks for it,
-   [`@better-apps/queue-cloudflare`](../../../adapters/queue-cloudflare/README.md), and
-   [`@better-apps/queue-sqs`](../../../adapters/queue-sqs/README.md). This is built.
-
-[Azure Service Bus](queues.md#azure-service-bus) comes next, as a package of its own.
+   [`@better-apps/queue-cloudflare`](../../../adapters/queue-cloudflare/README.md),
+   [`@better-apps/queue-sqs`](../../../adapters/queue-sqs/README.md), and
+   [`@better-apps/queue-service-bus`](../../../adapters/queue-service-bus/README.md). This is built.
 
 Receiving needs only parts 1 and 3, so it can also come before the browser part.
 

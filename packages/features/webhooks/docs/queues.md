@@ -13,20 +13,22 @@ The app says which kinds its customers can choose. Without any, there are only a
 
 ```ts
 import { cloudflareQueues } from "@better-apps/queue-cloudflare"
+import { azureServiceBus } from "@better-apps/queue-service-bus"
 import { amazonSqs } from "@better-apps/queue-sqs"
 
 webhooks({
   encryptionKey: env.WEBHOOKS_KEY,
-  queues: [amazonSqs({ accountId, credentials, templateUrl }), cloudflareQueues()]
+  queues: [amazonSqs({ accountId, credentials, templateUrl }), azureServiceBus(), cloudflareQueues()]
 })
 ```
 
-| Kind              | Package                                                                         | What the app needs                                                    | What a customer gives |
-| ----------------- | ------------------------------------------------------------------------------- | --------------------------------------------------------------------- | --------------------- |
-| Amazon SQS        | [`@better-apps/queue-sqs`](../../../adapters/queue-sqs/README.md)               | [An AWS account](../../../adapters/queue-sqs/README.md#setting-it-up) | A role for one queue  |
-| Cloudflare Queues | [`@better-apps/queue-cloudflare`](../../../adapters/queue-cloudflare/README.md) | Nothing                                                               | An API token          |
+| Kind              | Package                                                                           | What the app needs                                                    | What a customer gives             |
+| ----------------- | --------------------------------------------------------------------------------- | --------------------------------------------------------------------- | --------------------------------- |
+| Amazon SQS        | [`@better-apps/queue-sqs`](../../../adapters/queue-sqs/README.md)                 | [An AWS account](../../../adapters/queue-sqs/README.md#setting-it-up) | A role for one queue              |
+| Azure Service Bus | [`@better-apps/queue-service-bus`](../../../adapters/queue-service-bus/README.md) | Nothing                                                               | A connection string for one queue |
+| Cloudflare Queues | [`@better-apps/queue-cloudflare`](../../../adapters/queue-cloudflare/README.md)   | Nothing                                                               | An API token                      |
 
-The app doesn't have to run at either.
+The app doesn't have to run at any of them.
 
 **A page asks which of them the app offers** with [`useWebhookQueueTypes`](hooks.md#the-hooks). That also has what an
 organization needs to know to let the app in, such as the app's AWS account.
@@ -58,6 +60,32 @@ const made = await client.webhooks.create({
 
 A queue that's encrypted with a key of their own needs one thing more. The role also has to be allowed
 `kms:GenerateDataKey` and `kms:Decrypt` on that key. Amazon's own encryption needs nothing.
+
+### At Azure
+
+An admin at Globex wants bookings in an Azure Service Bus queue:
+
+1. At Azure they make a queue, such as `bookings`, in a namespace of theirs.
+2. On the queue's page they open "Shared access policies" and add one. They give it a name, such as `better-booking`,
+   and select only "Send".
+3. They open the policy and copy its "Primary connection string".
+4. In the app's settings they add a webhook, choose a queue at Azure, paste it, and pick the events.
+5. They press "Send test", and see the message in their queue.
+
+In code, step 4 is:
+
+```ts
+const made = await client.webhooks.create({
+  queue: { type: "azureServiceBus", connectionString },
+  events: ["booking.confirmed", "booking.cancelled"]
+})
+```
+
+A connection string has the namespace, the policy, its key, and the queue:
+
+```text
+Endpoint=sb://globex.servicebus.windows.net/;SharedAccessKeyName=better-booking;SharedAccessKey=…;EntityPath=bookings
+```
 
 ### At Cloudflare
 
@@ -95,8 +123,9 @@ const made = await client.webhooks.create({
 
 - **The message is the same JSON** that [an address gets](spec.md#whats-sent), without a signature.
 - **It can arrive more than once**, so their code keeps the ids it has handled. Order isn't promised either.
-- **The queue has to be emptied in time.** Amazon keeps a message for 4 days, or up to 14 when the queue says so.
-  Cloudflare keeps it up to 14 days, and 24 hours on its free plan.
+- **The queue has to be emptied in time.** Amazon keeps a message for 4 days, or up to 14 when the queue says so. At
+  Azure the queue says how long. Cloudflare keeps it up to 14 days, and 24 hours on its free plan.
+- **At Azure the message ID is the event's ID**, so a queue with duplicate detection drops one that arrives twice.
 
 ## What the role can do
 
@@ -114,6 +143,25 @@ At Amazon, the role can put messages in **one** queue, and nothing else. It can'
 - **Another queue needs a role of its own**, or a second line in the policy of this one.
 - **When it stops working**, such as after somebody deleted it, the log shows a 403. Events wait and are tried again
   like any other, and after an hour the app gets [`destination.failing`](spec.md#telling-the-owner).
+
+## What the connection string can do
+
+At Azure, a policy on a queue is for that queue only. With only "Send" selected, it can put messages in it, and nothing
+else.
+
+- **One of the whole namespace is refused**, since it opens every queue in it. Every namespace comes with one,
+  `RootManageSharedAccessKey`, and it can also delete them. A connection string that ends in `EntityPath` is from a
+  policy on a queue.
+- **The app can't see what else a policy can do.** When somebody also selected "Listen", the app could read the queue.
+  So the settings page says to select only "Send".
+- **The key is stored encrypted**, like [the secrets](spec.md#secrets), and tied to its destination. A request to Azure
+  doesn't have it, only a token that it signed, which works for this queue and ends after 30 minutes.
+- **It's never shown again.** Every answer has only `{ type, namespace, queueName, policyName }`.
+- **Replacing it** takes no downtime, since a policy has two keys: enter the secondary connection string in the app,
+  then regenerate the primary key at Azure. In the app that's a `PATCH` of the whole `queue`.
+- **When it stops working**, such as after somebody regenerated the key, Azure answers 401. Events wait and are tried
+  again like any other, the log shows the answer, and after an hour the app gets
+  [`destination.failing`](spec.md#telling-the-owner). A 403 says something else: the queue is full.
 
 ## What the token can do
 
@@ -160,19 +208,20 @@ It works for any other queue too.
 
 ## How webhooks sends to a queue
 
-|                              | Amazon SQS | Cloudflare Queues |
-| ---------------------------- | ---------- | ----------------- |
-| Calls to a queue in a second | 10         | 1                 |
-| Events in a call             | 10         | 100               |
-| The largest event            | 1 MiB      | 127.9 KB          |
-| A call that partly fails     | Can happen | All or none       |
+|                              | Amazon SQS | Azure Service Bus | Cloudflare Queues |
+| ---------------------------- | ---------- | ----------------- | ----------------- |
+| Calls to a queue in a second | 10         | 5                 | 1                 |
+| Events in a call             | 10         | 50                | 100               |
+| The largest event            | 1 MiB      | 200 KB            | 127.9 KB          |
+| A call that partly fails     | Can happen | All or none       | All or none       |
 
 - **Events go together, and calls keep their distance.** Cloudflare lets a customer make 1,200 calls in 5 minutes, for
   everything they do there, and blocks all of them for 5 minutes after that. One call for each event would use that up
   at 4 events a second. Amazon has no such limit, and 10 calls a second keep one busy customer from taking all of the
-  app's time. A test, or an event that somebody sends again, doesn't wait for its turn.
-- **So an event is in a Cloudflare queue about a second after it happened**, and in one at Amazon after a tenth of that.
-  A first try waits that long, and takes along what happens in it.
+  app's time. Azure gives a Standard namespace 1,000 credits a second for everything in it, and a small event takes one,
+  so these limits take a quarter at most. A test, or an event that somebody sends again, doesn't wait for its turn.
+- **So an event is in a Cloudflare queue about a second after it happened**, in one at Azure after a fifth of that, and
+  in one at Amazon after a tenth. A first try waits that long, and takes along what happens in it.
 - **"Too many" doesn't use up a try.** When a queue's service answers 429, the whole destination waits for as long as it
   says, new events too, and then goes on. That's never less than the time between two calls. It isn't an event's fault,
   and the log shows it as an attempt.
@@ -266,7 +315,8 @@ export type QueueTarget<Settings extends Record<string, string> = Record<string,
 
 - **`parse` lets nobody choose the host.** Cloudflare's two ids are 32 characters from `0` to `9` and `a` to `f`, and
   the host is always `api.cloudflare.com`. Amazon's queue URL has to be one of Amazon's, and only its region ends up in
-  the host. So nobody can point a queue at something else.
+  the host. Of Azure's connection string that's only the namespace's name, before `.servicebus.windows.net`. So nobody
+  can point a queue at something else.
 - **`Settings` is what a page can show of a queue**, such as `{ accountId: string; queueId: string }`. The hooks have it
   as the type of a destination's `queue`.
 - **`Setup` is what a page can show of the app**, such as `{ accountId: string; externalId: string }`. It's for everyone
@@ -274,11 +324,6 @@ export type QueueTarget<Settings extends Record<string, string> = Record<string,
 - **`credentials` can be `null`**, for a cloud that gives access without a key, as Amazon does.
 - **It's in `@better-apps/webhooks` and not in core**, as attachments has the type for storage and domains the one for
   hostnames. Core needs nothing for it.
-
-## Azure Service Bus
-
-This comes next, as a package of its own that fills in the same type. The customer gives a connection string that can
-only send to one queue. It's stored encrypted, like Cloudflare's token.
 
 ## What was tested
 
@@ -292,12 +337,13 @@ The prototype sent to a made-up queue with Cloudflare's limits, and a clock that
 | The customer had used up their calls for 5 minutes | 4, and 2 refused | 3.6 minutes, and 6 at most. None was lost |
 
 The feature's own tests use a made-up queue too. Those of
-[`@better-apps/queue-cloudflare`](../../../adapters/queue-cloudflare/README.md) imitate Cloudflare's API, and those of
-[`@better-apps/queue-sqs`](../../../adapters/queue-sqs/README.md) Amazon's, with its signatures.
+[`@better-apps/queue-cloudflare`](../../../adapters/queue-cloudflare/README.md) imitate Cloudflare's API, those of
+[`@better-apps/queue-sqs`](../../../adapters/queue-sqs/README.md) Amazon's, with its signatures, and those of
+[`@better-apps/queue-service-bus`](../../../adapters/queue-service-bus/README.md) Azure's, with its tokens.
 
 On 2026-12-28 the example app, on a computer, sent a test and an `invoice.paid` to a real Cloudflare queue, one after
 the other. Both were in the queue as JSON. Many events at once, and what happens when a real queue is deleted, are still
 to be tried.
 
-No real queue at Amazon got an event yet. On the same day, Amazon answered a request of the package with the example key
-from its own documentation, and only refused that key.
+No real queue at Amazon or Azure got an event yet. On the same day, Amazon answered a request of its package with the
+example key from its own documentation, and only refused that key.
