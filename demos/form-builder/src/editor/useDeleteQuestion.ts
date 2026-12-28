@@ -1,4 +1,5 @@
 import { toast } from "@buildkitgg/shadcn"
+import { mostQuestions } from "../forms/formContent"
 import { focusSoon } from "../lib/focusSoon"
 import type { Question } from "../questions/question"
 import { addId, rowId } from "./ids"
@@ -20,7 +21,12 @@ export function useDeleteQuestion() {
         children: "Undo",
         onClick: () => {
           toast.close(toastId)
-          change((before) => ({ ...before, questions: before.questions.toSpliced(at, 0, question) }))
+          // Another one may have taken its place, and the form says when it's full.
+          change((before) =>
+            before.questions.length < mostQuestions
+              ? { ...before, questions: before.questions.toSpliced(at, 0, question) }
+              : before
+          )
           focusSoon(rowId(question.id))
         }
       }

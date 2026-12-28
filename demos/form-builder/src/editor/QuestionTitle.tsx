@@ -1,7 +1,7 @@
 import { Input } from "@buildkitgg/shadcn"
 import { useEffect, useRef } from "react"
 import { guessKind } from "../questions/guessKind"
-import type { Question } from "../questions/question"
+import { longestTitle, type Question } from "../questions/question"
 import { titleId } from "./ids"
 import { useFormDraft } from "./useFormDraft"
 import type { OpenParts } from "./useOpenPart"
@@ -43,7 +43,7 @@ export function QuestionTitle({ question, parts }: QuestionTitleProps) {
         aria-invalid={isMissing || undefined}
         aria-describedby={isMissing ? `${id}-missing` : undefined}
         placeholder="What do you want to ask?"
-        maxLength={200}
+        maxLength={longestTitle}
         value={title}
         onChange={({ target }) => write(target.value)}
         onPaste={(event) => {

@@ -73,6 +73,7 @@ plain list with the phone's version beside it, or the computer's.
 - Questions move by dragging, or with the arrow keys from their handle.
 - A pasted list becomes a question for each line, with its kind guessed from its words. In a question's options, it
   becomes options.
+- A form can have 100 questions, and a question 50 options. The editor says so when a pasted list doesn't fit.
 - Changes save as someone types. When two people change the same form, the second is told, and nothing is overwritten.
 - **People keep seeing the published form** until someone presses "Publish changes". Changes can also be dropped, which
   goes back to what people see.

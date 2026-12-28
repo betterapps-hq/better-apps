@@ -1,20 +1,22 @@
+import { toast } from "@buildkitgg/shadcn"
 import { PlusIcon } from "lucide-react"
 import { focusSoon } from "../lib/focusSoon"
 import { readList } from "../questions/guessKind"
-import { newOption, type Question, type QuestionOption } from "../questions/question"
+import { longestOption, mostOptions, newOption, type Question, type QuestionOption } from "../questions/question"
 import { OptionItem } from "./OptionItem"
 import { SortableList } from "./SortableList"
 import { useQuestions } from "./useQuestions"
 
-/** The most options a question can have. */
-const most = 50
-
 /** The answers people can pick from. */
 export function OptionList({ question: { id: questionId, kind, options } }: { question: Question }) {
   const { edit } = useQuestions()
-  const setOptions = (changed: QuestionOption[]) => edit(questionId, { options: changed.slice(0, most) })
+  const setOptions = (changed: QuestionOption[]) => edit(questionId, { options: changed })
+  const isFull = options.length >= mostOptions
 
   function add(at = options.length) {
+    if (isFull) {
+      return
+    }
     const option = newOption()
     setOptions(options.toSpliced(at, 0, option))
     focusSoon(option.id)
@@ -34,16 +36,22 @@ export function OptionList({ question: { id: questionId, kind, options } }: { qu
     }
   }
 
-  /** Puts a pasted list in, one option for each line. Gives back whether it was one. */
+  /** Puts a pasted list in, one option for each line, as far as they fit. Gives back whether it was one. */
   function paste(option: QuestionOption, text: string): boolean {
-    const labels = readList(text).map((label) => label.slice(0, 100))
+    const labels = readList(text)
     if (labels.length < 2) {
       return false
     }
     const isEmpty = !option.label.trim()
-    const added = labels.map((label) => newOption(label))
+    const room = mostOptions - options.length + (isEmpty ? 1 : 0)
+    const added = labels.slice(0, room).map((label) => newOption(label.slice(0, longestOption)))
     setOptions(options.toSpliced(options.indexOf(option) + (isEmpty ? 0 : 1), isEmpty ? 1 : 0, ...added))
-    focusSoon(added.at(-1)!.id)
+    focusSoon(added.at(-1)?.id ?? option.id)
+    if (added.length < labels.length) {
+      toast.add({
+        title: `Added ${added.length} of ${labels.length} options. A question can have up to ${mostOptions}.`
+      })
+    }
     return true
   }
 
@@ -67,7 +75,7 @@ export function OptionList({ question: { id: questionId, kind, options } }: { qu
           />
         ))}
       </SortableList>
-      {options.length < most && (
+      {!isFull && (
         <div className="option-add">
           <button type="button" id={`${questionId}-add`} className="add-option" onClick={() => add()}>
             <PlusIcon className="icon" />

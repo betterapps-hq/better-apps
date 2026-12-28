@@ -1,6 +1,6 @@
 import { Button, Input } from "@buildkitgg/shadcn"
 import { useSortable } from "@dnd-kit/react/sortable"
-import type { QuestionOption } from "../questions/question"
+import { longestOption, type QuestionOption } from "../questions/question"
 import { GripButton } from "./GripButton"
 import { OptionIconMenu } from "./OptionIconMenu"
 
@@ -31,7 +31,7 @@ export function OptionItem({ option, at, of, hasIcon, onChange, onMove, onNext, 
       <Input
         id={id}
         aria-label={`Option ${at + 1}`}
-        maxLength={100}
+        maxLength={longestOption}
         value={label}
         onChange={({ target }) => onChange({ label: target.value })}
         onPaste={(event) => {

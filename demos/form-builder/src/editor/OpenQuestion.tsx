@@ -21,7 +21,7 @@ interface OpenQuestionProps {
 
 /** A question while someone changes it. A new one shows every kind it can be. */
 export function OpenQuestion({ question, at, parts }: OpenQuestionProps) {
-  const { questions, moveTo, duplicate } = useQuestions()
+  const { questions, isFull, moveTo, duplicate } = useQuestions()
   const deleteQuestion = useDeleteQuestion()
   const isNew = Boolean(parts.open?.isNew)
   return (
@@ -64,6 +64,7 @@ export function OpenQuestion({ question, at, parts }: OpenQuestionProps) {
                 <Button
                   variant="ghost"
                   className="button-quiet button-sm"
+                  disabled={isFull}
                   onClick={() => {
                     const id = duplicate(question)
                     parts.openPart(id)

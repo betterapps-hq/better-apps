@@ -532,6 +532,10 @@
   border-color: transparent;
 }
 
+.add-full {
+  padding: 1.25rem 0;
+}
+
 .add-button {
   display: flex;
   align-items: center;

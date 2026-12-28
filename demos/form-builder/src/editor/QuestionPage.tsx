@@ -21,7 +21,7 @@ interface QuestionPageProps {
 
 /** One question with everything about it, on a phone. */
 export function QuestionPage({ question, parts }: QuestionPageProps) {
-  const { questions, moveTo, duplicate } = useQuestions()
+  const { questions, isFull, moveTo, duplicate } = useQuestions()
   const deleteQuestion = useDeleteQuestion()
   const kindId = useId()
   const at = questions.indexOf(question)
@@ -38,7 +38,7 @@ export function QuestionPage({ question, parts }: QuestionPageProps) {
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="is-sheet-on-phone">
             <p className="menu-title">{question.title || "This question"}</p>
-            <DropdownMenuItem onClick={() => parts.openPart(duplicate(question))}>
+            <DropdownMenuItem disabled={isFull} onClick={() => parts.openPart(duplicate(question))}>
               <CopyIcon />
               Duplicate
             </DropdownMenuItem>

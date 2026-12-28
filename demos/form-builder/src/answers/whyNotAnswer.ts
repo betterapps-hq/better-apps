@@ -2,6 +2,7 @@ import { format, parseISO } from "date-fns"
 import { z } from "zod"
 import type { Question } from "../questions/question"
 import { answerFiles } from "../server/recordTypes"
+import { agreed } from "./answerValues"
 
 const email = z.email()
 const day = z.iso.date()
@@ -78,6 +79,11 @@ export function whyNotAnswer(question: Question, values: readonly string[]): str
   if (values.every((each) => !each.trim())) {
     return question.isRequired ? empty[question.kind] : undefined
   }
+  // The page never sends these. A program could, to be counted more than once.
+  const isRepeated = new Set(values).size < values.length
+  if (question.kind !== "severalChoices" && question.kind !== "file" && values.length > 1) {
+    return "Give one answer."
+  }
   const isOption = (id: string) => question.options.some((option) => option.id === id)
   switch (question.kind) {
     case "shortText":
@@ -96,19 +102,22 @@ export function whyNotAnswer(question: Question, values: readonly string[]): str
     }
     case "oneChoice":
     case "dropdown": {
-      return values.length === 1 && isOption(value) ? undefined : "Pick one of these."
+      return isOption(value) ? undefined : "Pick one of these."
     }
     case "severalChoices": {
-      return new Set(values).size === values.length && values.every(isOption) ? undefined : "Pick from these."
+      return !isRepeated && values.every(isOption) ? undefined : "Pick from these."
     }
     case "rating": {
       return /^[1-5]$/.test(value) ? undefined : "Pick from 1 to 5."
     }
     case "file": {
+      if (isRepeated) {
+        return "Add each file once."
+      }
       return values.length > mostFiles ? `Add up to ${mostFiles} files.` : undefined
     }
     case "agreement": {
-      return undefined
+      return value === agreed ? undefined : empty.agreement
     }
   }
 }

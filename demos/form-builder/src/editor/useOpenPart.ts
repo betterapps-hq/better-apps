@@ -1,7 +1,9 @@
+import { toast } from "@buildkitgg/shadcn"
 import { useState } from "react"
+import { mostQuestions } from "../forms/formContent"
 import { focusSoon } from "../lib/focusSoon"
 import { readList } from "../questions/guessKind"
-import type { Question } from "../questions/question"
+import { longestTitle, type Question } from "../questions/question"
 import { rowId, thanksId } from "./ids"
 import { useFormDraft } from "./useFormDraft"
 import { askedAs, useQuestions } from "./useQuestions"
@@ -51,22 +53,34 @@ export function useOpenPart() {
     }
   }
 
+  /** How many more questions fit. */
+  const room = mostQuestions - leave(questions).length
+
   function addQuestion(): void {
+    if (room === 0) {
+      close()
+      return
+    }
     const added = askedAs("")
     setQuestions((before) => [...leave(before), added])
     setOpen({ id: added.id, isNew: true })
   }
 
-  /** Adds each line of a pasted list as a question. Gives back whether it was a list. */
+  /** Adds each line of a pasted list as a question, as far as they fit. Gives back whether it was a list. */
   function addList(text: string): boolean {
     const titles = readList(text)
     if (titles.length < 2) {
       return false
     }
-    const added = titles.map(askedAs)
+    const added = titles.slice(0, room).map((title) => askedAs(title.slice(0, longestTitle)))
     setQuestions((before) => [...leave(before), ...added])
     setOpen(null)
     focusSoon(rowId(added[0]!.id))
+    if (added.length < titles.length) {
+      toast.add({
+        title: `Added ${added.length} of ${titles.length} questions. A form can have up to ${mostQuestions}.`
+      })
+    }
     return true
   }
 

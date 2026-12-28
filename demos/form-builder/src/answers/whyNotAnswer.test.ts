@@ -5,6 +5,8 @@ import { whyNotAnswer } from "./whyNotAnswer"
 const small = newOption("Small")
 const large = newOption("Large")
 
+const fileIds = (length: number) => Array.from({ length }, (_, index) => `file-${index}`)
+
 it("takes no answer, unless the question has to be answered", () => {
   for (const kind of questionKinds) {
     expect(whyNotAnswer(newQuestion({ kind }), ["  "])).toBeUndefined()
@@ -30,15 +32,19 @@ it.each<[Partial<Question>, string[], string | undefined]>([
   [{ kind: "date", firstDay: "2027-01-10" }, ["2027-01-09"], "Pick January 10 or later."],
   [{ kind: "date", lastDay: "2027-01-31" }, ["2027-02-01"], "Pick January 31 or earlier."],
   [{ kind: "oneChoice", options: [small, large] }, [small.id], undefined],
-  [{ kind: "oneChoice", options: [small, large] }, [small.id, large.id], "Pick one of these."],
+  [{ kind: "oneChoice", options: [small, large] }, [small.id, large.id], "Give one answer."],
   [{ kind: "dropdown", options: [small] }, [large.id], "Pick one of these."],
   [{ kind: "severalChoices", options: [small, large] }, [large.id, small.id], undefined],
   [{ kind: "severalChoices", options: [small, large] }, [small.id, small.id], "Pick from these."],
   [{ kind: "rating" }, ["5"], undefined],
   [{ kind: "rating" }, ["6"], "Pick from 1 to 5."],
-  [{ kind: "file" }, Array.from({ length: 10 }, String), undefined],
-  [{ kind: "file" }, Array.from({ length: 11 }, String), "Add up to 10 files."],
-  [{ kind: "agreement" }, ["yes"], undefined]
+  [{ kind: "rating" }, ["5", "5"], "Give one answer."],
+  [{ kind: "shortText" }, ["Sam", "Sam"], "Give one answer."],
+  [{ kind: "file" }, fileIds(10), undefined],
+  [{ kind: "file" }, fileIds(11), "Add up to 10 files."],
+  [{ kind: "file" }, ["a", "a"], "Add each file once."],
+  [{ kind: "agreement" }, ["yes"], undefined],
+  [{ kind: "agreement" }, ["no"], "Tick this to go on."]
 ])("checks an answer to %o", (question, values, problem) => {
   expect(whyNotAnswer(newQuestion(question), values)).toBe(problem)
 })

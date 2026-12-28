@@ -1,9 +1,19 @@
 import { PlusIcon } from "lucide-react"
+import { mostQuestions } from "../forms/formContent"
 import { addId } from "./ids"
 import type { OpenParts } from "./useOpenPart"
+import { useQuestions } from "./useQuestions"
 
 /** Adds a question at the end, or one for each line of a pasted list. */
 export function AddRow({ parts: { open, addQuestion, addList } }: { parts: OpenParts }) {
+  const { isFull } = useQuestions()
+  if (isFull) {
+    return (
+      <div className="add-row">
+        <p className="muted small add-full">This form has {mostQuestions} questions, the most it can have.</p>
+      </div>
+    )
+  }
   return (
     <div className="add-row">
       <button

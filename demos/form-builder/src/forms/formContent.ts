@@ -3,11 +3,14 @@ import { asksName, newQuestion, questionSchema, type Question } from "../questio
 
 export const hexColor = z.string().regex(/^#[0-9a-f]{6}$/i)
 
+/** The most questions a form can have. */
+export const mostQuestions = 100
+
 /** Everything people see on a form. The draft and each published form have their own. */
 export const formContentSchema = z.object({
   name: z.string().max(100),
   description: z.string().max(500),
-  questions: z.array(questionSchema).max(100),
+  questions: z.array(questionSchema).max(mostQuestions),
   /** The file of its cover photo. */
   coverFileId: z.string().max(100).nullable(),
   /** A color of its own, or `null` for the organization's. */

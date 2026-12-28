@@ -19,6 +19,7 @@ import {
 } from "../../test/page"
 import { sampleForm } from "../../test/samples"
 import { startWithSamples } from "../../test/startWithSamples"
+import { newOption, newQuestion, type Question } from "../questions/question"
 
 startWithSamples()
 
@@ -35,6 +36,17 @@ async function edit(slug: Parameters<typeof sampleForm>[0] | "new", isPhone = fa
   await openPage(`/forms/${id}/questions`, "Alex", { isPhone })
   return id
 }
+
+/** Has a form ask only these. */
+async function askOnly(slug: Parameters<typeof sampleForm>[0], questions: Question[]) {
+  const { id, draft } = await sampleForm(slug)
+  await db
+    .update(form)
+    .set({ draft: { ...draft, questions } })
+    .where(eq(form.id, id))
+}
+
+const numbered = (length: number, word: string) => Array.from({ length }, (_, index) => `${word} ${index + 1}`)
 
 async function draftOf(id: string) {
   const [found] = await db.select().from(form).where(eq(form.id, id))
@@ -150,6 +162,46 @@ it("makes a question of each line that’s pasted", async () => {
   await user.paste("1. How many people come?\n2. Your birthday\n3. Tell us about yourself")
   await waitFor(async () => expect((await draftOf(id)).questions).toHaveLength(before + 3))
   expect((await draftOf(id)).questions.slice(-3).map(({ kind }) => kind)).toEqual(["number", "date", "longText"])
+})
+
+it("takes as many questions as a form can have", async () => {
+  await askOnly(
+    "volunteer",
+    numbered(98, "Part").map((title) => newQuestion({ title }))
+  )
+  const id = await edit("volunteer")
+  screen.getByRole("button", { name: "Add a question" }).focus()
+  await user.paste(`${"Long".repeat(60)}\nYour shift\nYour email\nYour birthday`)
+  expect(await isShown("Added 2 of 4 questions. A form can have up to 100.")).toBe(true)
+  expect(await isShown("This form has 100 questions, the most it can have.")).toBe(true)
+  expect(screen.queryByRole("button", { name: "Add a question" })).toBeNull()
+  const { questions } = await saved(id)
+  expect(questions).toHaveLength(100)
+  expect(questions.slice(-2).map(({ title }) => title)).toEqual(["Long".repeat(50), "Your shift"])
+
+  await press(/^Your shift/)
+  expect((await screen.findByRole<HTMLButtonElement>("button", { name: "Duplicate" })).disabled).toBe(true)
+  await press("Delete")
+  await press("Add a question")
+  await user.type(screen.getByLabelText("Question"), "Your car{Enter}")
+  await press("Undo")
+  expect(await isShown("This form has 100 questions, the most it can have.")).toBe(true)
+  await waitFor(async () => expect(titles(await draftOf(id)).slice(-2)).toEqual(["Long".repeat(50), "Your car"]))
+  expect((await draftOf(id)).questions).toHaveLength(100)
+})
+
+it("never drops an option to make place for another", async () => {
+  const options = numbered(48, "Tool").map((label) => newOption(label))
+  await askOnly("volunteer", [newQuestion({ kind: "dropdown", title: "Which tool?", options })])
+  const id = await edit("volunteer")
+  await press(/^Which tool\?/)
+  await click(await screen.findByLabelText("Option 1"))
+  await user.paste("Saw\nHammer\nDrill")
+  expect(await isShown("Added 2 of 3 options. A question can have up to 50.")).toBe(true)
+  await user.type(screen.getByLabelText("Option 2"), "{Enter}")
+  const [question] = (await saved(id)).questions
+  const labels = question!.options.map(({ label }) => label)
+  expect(labels).toEqual(["Tool 1", "Saw", "Hammer", ...numbered(48, "Tool").slice(1)])
 })
 
 it("lists what’s different before it’s published", async () => {

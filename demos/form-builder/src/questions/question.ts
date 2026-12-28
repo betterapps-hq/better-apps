@@ -17,9 +17,16 @@ export const questionKinds = [
 
 export type QuestionKind = (typeof questionKinds)[number]
 
+/** The most letters a question and an option can have. */
+export const longestTitle = 200
+export const longestOption = 100
+
+/** The most options a question can have. */
+export const mostOptions = 50
+
 const optionSchema = z.object({
   id: z.string().regex(/^o_[a-z0-9]{1,20}$/),
-  label: z.string().max(100),
+  label: z.string().max(longestOption),
   /** The name of a small picture beside it, from `optionIcons`. */
   icon: z.string().max(30).nullable()
 })
@@ -36,13 +43,13 @@ const day = z.iso.date().nullable()
 export const questionSchema = z.object({
   id: z.string().regex(/^q_[a-z0-9]{1,20}$/),
   kind: z.enum(questionKinds),
-  title: z.string().max(200),
+  title: z.string().max(longestTitle),
   /** More about what to answer, under the question. */
   help: z.string().max(300),
   /** What an empty box shows, such as "A toaster, a coat, a radio". */
   example: z.string().max(100),
   isRequired: z.boolean(),
-  options: z.array(optionSchema).max(50),
+  options: z.array(optionSchema).max(mostOptions),
   lowest: z.number().nullable(),
   highest: z.number().nullable(),
   /** The first and last day people can pick, such as `2027-01-16`. */

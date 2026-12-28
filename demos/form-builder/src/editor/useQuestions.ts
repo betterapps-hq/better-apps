@@ -1,3 +1,4 @@
+import { mostQuestions } from "../forms/formContent"
 import { copyQuestion } from "../questions/copyQuestion"
 import { guessKind } from "../questions/guessKind"
 import { newQuestion, withKind, type Question, type QuestionKind } from "../questions/question"
@@ -37,5 +38,5 @@ export function useQuestions() {
     })
   }
 
-  return { questions, setQuestions, edit, setKind, duplicate, moveTo }
+  return { questions, isFull: questions.length >= mostQuestions, setQuestions, edit, setKind, duplicate, moveTo }
 }
