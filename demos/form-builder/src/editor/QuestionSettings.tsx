@@ -66,7 +66,7 @@ export function QuestionSettings({ question }: { question: Question }) {
       )}
       {kind === "file" && (
         <p className="muted small setting-note">
-          Up to {mostFiles} files, {fileSize(answerFiles.maxSize)} each.
+          Up to {mostFiles} files in an answer, {fileSize(answerFiles.maxSize)} each.
         </p>
       )}
       {hasOptions(kind) && <OptionList question={question} />}

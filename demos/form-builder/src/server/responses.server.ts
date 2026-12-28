@@ -6,7 +6,7 @@ import { waitUntil } from "void"
 import { and, db, desc, eq, exists, gt, inArray, like, sql } from "void/db"
 import type { Answers, AnswerValues } from "../answers/answerValues"
 import { describeAnswer, type AnswerSummary } from "../answers/describeAnswer"
-import { whyNotAnswer } from "../answers/whyNotAnswer"
+import { mostFiles, whyNotAnswer } from "../answers/whyNotAnswer"
 import { answerWords, joinWords } from "../answers/words"
 import { takesFile, wrongType } from "../files/fileTypes"
 import { readyQuestions, type FormContent } from "../forms/formContent"
@@ -22,11 +22,22 @@ import { maySend } from "./sendingLimit.server"
 
 const isFile = ({ kind }: Question) => kind === "file"
 
+/** The files given for all questions together, in their order. */
+const filesIn = (questions: readonly Question[], values: AnswerValues) =>
+  questions.filter(isFile).flatMap(({ id }) => values[id] ?? [])
+
 /** What's wrong with an answer, by question. Empty when nothing is. */
 export function findProblems(content: FormContent, values: AnswerValues): Record<string, string> {
+  const questions = readyQuestions(content)
   return Object.fromEntries(
-    readyQuestions(content).flatMap((question) => {
-      const problem = whyNotAnswer(question, values[question.id] ?? [])
+    questions.flatMap((question, index) => {
+      const given = values[question.id] ?? []
+      const extra = isFile(question) ? filesIn(questions.slice(0, index + 1), values).length - mostFiles : 0
+      const problem =
+        whyNotAnswer(question, given) ??
+        (extra > 0 && given.length > 0
+          ? `An answer can have up to ${mostFiles} files in all. Remove ${Math.min(extra, given.length)} here.`
+          : undefined)
       return problem ? [[question.id, problem] as const] : []
     })
   )
@@ -47,7 +58,11 @@ async function findFile(fileId: string, request: Request) {
 }
 
 /** The files someone uploaded for an answer they haven't sent, by id. Anyone else's aren't in it. */
-async function readDrafts(userId: string | undefined, fileIds: readonly string[], request: Request) {
+async function readDrafts(
+  userId: string | undefined,
+  fileIds: readonly string[],
+  request: Request
+): Promise<Map<string, FileDetails>> {
   const drafts = new Map<string, FileDetails>()
   if (userId) {
     for (const fileId of fileIds) {
@@ -58,6 +73,41 @@ async function readDrafts(userId: string | undefined, fileIds: readonly string[]
     }
   }
   return drafts
+}
+
+/** Puts the files that someone uploaded on an answer of theirs. */
+async function attachDrafts(responseId: string, actor: Actor | null, drafts: ReadonlyMap<string, FileDetails>) {
+  if (drafts.size > 0 && actor) {
+    await app.api.attachments.attach(
+      { subjectType: responseType, subjectId: responseId, fileIds: [...drafts.keys()] },
+      { author: { type: "user", userId: actor.userId } }
+    )
+  }
+}
+
+async function detachAll(responseId: string, fileIds: readonly string[]) {
+  for (const fileId of fileIds) {
+    await app.api.attachments.detach({ subjectType: responseType, subjectId: responseId, fileId })
+  }
+}
+
+/** Attaches the files of a saved answer that didn't make it onto it, such as when the server stopped in between. */
+async function attachMissing(responseId: string, questions: readonly Question[], request: Request) {
+  const fileQuestions = questions.filter(isFile).map(({ id }) => id)
+  if (fileQuestions.length === 0) {
+    return
+  }
+  const [saved, attached, actor] = await Promise.all([
+    db
+      .select({ fileId: formAnswer.value })
+      .from(formAnswer)
+      .where(and(eq(formAnswer.responseId, responseId), inArray(formAnswer.questionId, fileQuestions))),
+    filesOf(responseType, [responseId]),
+    identity.getActor(request)
+  ])
+  const there = new Set((attached.get(responseId) ?? []).map(({ id }) => id))
+  const missing = saved.map(({ fileId }) => fileId).filter((fileId) => !there.has(fileId))
+  await attachDrafts(responseId, actor, await readDrafts(actor?.userId, missing, request))
 }
 
 /** What's wrong with the files given for some questions, by question. */
@@ -134,6 +184,7 @@ export async function sendAnswer(answer: SentAnswer, request: Request): Promise<
     throw new Refused("This form isn’t there anymore.")
   }
   const { content } = found
+  const questions = readyQuestions(content)
   const isAllowed = content.thanks.allowsChanges
   const sent = async (number: number): Promise<SendResult> => ({
     state: "sent",
@@ -143,15 +194,14 @@ export async function sendAnswer(answer: SentAnswer, request: Request): Promise<
   const [before] = await db.select().from(formResponse).where(eq(formResponse.id, id))
   if (before) {
     // The page sent it again because it never heard back.
+    await attachMissing(id, questions, request)
     return sent(before.number)
   }
   if (found.form.status !== "open") {
     return { state: "closed" }
   }
-  const questions = readyQuestions(content)
   const actor = await identity.getActor(request)
-  const fileIds = questions.filter(isFile).flatMap((question) => values[question.id] ?? [])
-  const files = await readDrafts(actor?.userId, fileIds, request)
+  const files = await readDrafts(actor?.userId, filesIn(questions, values), request)
   const problems = { ...findProblems(content, values), ...findFileProblems(questions, values, files) }
   if (Object.keys(problems).length > 0) {
     return { state: "wrong", problems }
@@ -186,12 +236,7 @@ export async function sendAnswer(answer: SentAnswer, request: Request): Promise<
       waitUntil
     }
   )
-  if (fileIds.length > 0 && actor) {
-    await app.api.attachments.attach(
-      { subjectType: responseType, subjectId: id, fileIds },
-      { author: { type: "user", userId: actor.userId } }
-    )
-  }
+  await attachDrafts(id, actor, files)
   const [saved] = await db.select({ number: formResponse.number }).from(formResponse).where(eq(formResponse.id, id))
   return sent(saved?.number ?? 0)
 }
@@ -484,15 +529,20 @@ export async function changeAnswer(responseId: string, values: AnswerValues, req
   const questions = readyQuestions(own.content)
   const given = (id: string) => (own.answers[id] ?? []).map(({ value }) => value)
   const changed = questions.filter(({ id }) => !sameValues(given(id), values[id] ?? []))
-  const filed = changed.filter(isFile)
-  const added = filed.flatMap(({ id }) => (values[id] ?? []).filter((fileId) => !own.files[fileId]))
+  const kept = filesIn(questions, values)
   const actor = await identity.getActor(request)
-  const files = new Map([...Object.entries(own.files), ...(await readDrafts(actor?.userId, added, request))])
-  const problems = { ...findProblems(own.content, values), ...findFileProblems(filed, values, files) }
+  const added = kept.filter((fileId) => !own.files[fileId])
+  const drafts = await readDrafts(actor?.userId, added, request)
+  const files = new Map([...Object.entries(own.files), ...drafts])
+  const problems = { ...findProblems(own.content, values), ...findFileProblems(changed, values, files) }
   if (Object.keys(problems).length > 0) {
     return { state: "wrong", problems }
   }
+  const removed = Object.keys(own.files).filter((fileId) => !kept.includes(fileId))
   if (changed.length === 0) {
+    // The page may be sending a change again that was saved without its files.
+    await detachAll(responseId, removed)
+    await attachDrafts(responseId, actor, drafts)
     return { state: "changed" }
   }
   const { formId } = own
@@ -531,16 +581,7 @@ export async function changeAnswer(responseId: string, values: AnswerValues, req
   if (!isSaved) {
     return { state: "closed" }
   }
-  const kept = new Set(filed.flatMap(({ id }) => values[id] ?? []))
-  const removed = filed.flatMap(({ id }) => given(id)).filter((fileId) => !kept.has(fileId))
-  for (const fileId of removed) {
-    await app.api.attachments.detach({ subjectType: responseType, subjectId: responseId, fileId })
-  }
-  if (added.length > 0 && actor) {
-    await app.api.attachments.attach(
-      { subjectType: responseType, subjectId: responseId, fileIds: added },
-      { author: { type: "user", userId: actor.userId } }
-    )
-  }
+  await detachAll(responseId, removed)
+  await attachDrafts(responseId, actor, drafts)
   return { state: "changed" }
 }

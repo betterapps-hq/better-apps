@@ -1,14 +1,16 @@
 import { attachment, form, formAnswer, formResponse, formVersion } from "@schema"
-import { expect, it } from "vite-plus/test"
+import { expect, it, vi } from "vite-plus/test"
 import { db, eq } from "void/db"
 import { answer } from "../../test/answer"
 import { sampleForm } from "../../test/samples"
 import { getRequest } from "../../test/standIns/startServer"
 import { startWithSamples } from "../../test/startWithSamples"
 import type { AnswerValues } from "../answers/answerValues"
+import { newQuestion } from "../questions/question"
+import { app } from "./app.server"
 import { addDraft } from "./files.server"
 import { responseType } from "./recordTypes"
-import { sendAnswer } from "./responses.server"
+import { changeAnswer, sendAnswer } from "./responses.server"
 
 startWithSamples()
 
@@ -76,6 +78,64 @@ it("only takes files that whoever sends them uploaded, of the right kind", async
   expect(await send({ ...filled, [questionId]: [mine] })).toMatchObject({ state: "sent" })
   const [kept] = await db.select().from(attachment).where(eq(attachment.fileId, mine))
   expect(kept?.subjectType).toBe(responseType)
+})
+
+/** How many files are on an answer. */
+const filesOn = async (responseId: string) => db.$count(attachment, eq(attachment.subjectId, responseId))
+
+/** Lets the server stop once, right after an answer is saved and before its files are on it. */
+function stopBeforeFiles() {
+  vi.spyOn(app.api.attachments, "attach").mockRejectedValueOnce(new Error("The server stopped."))
+}
+
+it("refuses more files than an answer can have, before it saves anything", async () => {
+  const { id: questionId } = await photoQuestion()
+  const { versionId, draft } = await sampleForm("whats-broken")
+  const more = newQuestion({ kind: "file", title: "The parts" })
+  const content = { ...draft, questions: [...draft.questions, more] }
+  await db.update(formVersion).set({ content }).where(eq(formVersion.id, versionId!))
+  const someone = await visit()
+  const [first, second] = [[], []] as [string[], string[]]
+  for (let index = 0; index < 6; index += 1) {
+    first.push(await upload(someone))
+    second.push(await upload(someone))
+  }
+  const responseId = crypto.randomUUID()
+  expect(await send({ ...filled, [questionId]: first, [more.id]: second }, responseId)).toEqual({
+    state: "wrong",
+    problems: { [more.id]: "An answer can have up to 10 files in all. Remove 2 here." }
+  })
+  expect(await db.$count(formResponse, eq(formResponse.id, responseId))).toBe(0)
+  const fewer = { ...filled, [questionId]: first, [more.id]: second.slice(2) }
+  expect(await send(fewer, responseId)).toMatchObject({ state: "sent" })
+  expect(await filesOn(responseId)).toBe(10)
+})
+
+it("puts the files on an answer that was saved without them, once it’s sent again", async () => {
+  const { id: questionId } = await photoQuestion()
+  const values = { ...filled, [questionId]: [await upload(await visit())] }
+  const responseId = crypto.randomUUID()
+  stopBeforeFiles()
+  await expect(send(values, responseId)).rejects.toThrow("The server stopped.")
+  expect(await filesOn(responseId)).toBe(0)
+  expect(await send(values, responseId)).toMatchObject({ state: "sent" })
+  expect(await filesOn(responseId)).toBe(1)
+})
+
+it("puts the files on a changed answer that was saved without them, once it’s sent again", async () => {
+  const { id: questionId } = await photoQuestion()
+  const someone = await visit()
+  const [before, after] = [await upload(someone), await upload(someone)]
+  const responseId = crypto.randomUUID()
+  const result = await send({ ...filled, [questionId]: [before] }, responseId)
+  await answer(new URL((result as { changeUrl: string }).changeUrl).pathname)
+  const change = () => changeAnswer(responseId, { ...filled, [questionId]: [after] }, getRequest())
+  stopBeforeFiles()
+  await expect(change()).rejects.toThrow("The server stopped.")
+  expect(await filesOn(responseId)).toBe(0)
+  expect(await change()).toEqual({ state: "changed" })
+  const [kept] = await db.select().from(attachment).where(eq(attachment.subjectId, responseId))
+  expect(kept?.fileId).toBe(after)
 })
 
 it("gives no private link when answers can’t be changed", async () => {

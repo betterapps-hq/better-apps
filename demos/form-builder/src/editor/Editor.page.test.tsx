@@ -104,7 +104,7 @@ it("has the settings of each kind of question", async () => {
   await press("Hearts")
   await pickOption("Kind of question", "File")
   await press("Documents")
-  expect(await isShown(/^Up to 10 files, 10 MB each/)).toBe(true)
+  expect(await isShown(/^Up to 10 files in an answer, 10 MB each/)).toBe(true)
   expect((await saved(id)).questions[0]).toMatchObject({ kind: "file", accepts: "documents", shape: "hearts" })
   await pickOption("Kind of question", "Several choices")
   await screen.findByLabelText("Option 1")

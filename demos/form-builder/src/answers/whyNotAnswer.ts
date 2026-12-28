@@ -1,6 +1,7 @@
 import { format, parseISO } from "date-fns"
 import { z } from "zod"
 import type { Question } from "../questions/question"
+import { answerFiles } from "../server/recordTypes"
 
 const email = z.email()
 const day = z.iso.date()
@@ -8,8 +9,8 @@ const day = z.iso.date()
 /** The most letters an answer can have. */
 export const longest = { shortText: 200, longText: 5000 }
 
-/** The most files on one question. */
-export const mostFiles = 10
+/** The most files in one answer, for all its questions together. */
+export const mostFiles = answerFiles.maxFiles
 
 const asDay = (value: string) => format(parseISO(value), "MMMM d")
 
