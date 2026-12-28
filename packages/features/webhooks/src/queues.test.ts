@@ -538,6 +538,39 @@ describe("a queue that gets too many calls", () => {
     ])
   })
 
+  const tooMany = (retryAfter: number | null) => ({ statusCode: 429, body: "", retryAfter })
+  const broken = { statusCode: 500, body: "", retryAfter: null }
+
+  it.each([
+    ["another is refused", [tooMany(300), broken]],
+    ["another was refused", [broken, tooMany(300)]],
+    ["another can come back sooner", [tooMany(300), tooMany(5)]],
+    ["another doesn't say how long", [tooMany(300), tooMany(null)]],
+    ["others are refused and accepted", [{ ...broken, statusCode: 200 }, tooMany(300), broken]]
+  ])("is left alone for the longest that one message was told, also when %s", async (_, answers) => {
+    const times: number[] = []
+    const t = open({
+      queues: [
+        testQueue({
+          send: async (messages) => {
+            times.push(Date.now())
+            return messages.map((_message, index) =>
+              times.length === 1 ? answers[index]! : { ...broken, statusCode: 200 }
+            )
+          }
+        })
+      ]
+    })
+    await addQueue(t)
+    await payMany(t, answers.length)
+    expect(await t.destinationRows()).toMatchObject([
+      { failingSince: expect.any(Date), nextSendTime: new Date(times[0]! + 300_000) }
+    ])
+    await t.runFor(minutes(10))
+    expect(times[1]! - times[0]!).toBeGreaterThanOrEqual(300_000)
+    expect((await t.deliveryRows()).filter(({ status }) => status !== "delivered")).toEqual([])
+  })
+
   it("gets no other call within a second when it says to come back at once", async () => {
     const t = open()
     await addQueue(t)

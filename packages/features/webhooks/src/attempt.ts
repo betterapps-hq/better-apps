@@ -320,6 +320,15 @@ export function toBack(
   ]
 }
 
+/**
+ * How long a queue wants no calls at all, or `null` when it didn't say that it gets too many. A customer's own code can
+ * make too many too, which is no event's fault. So the whole queue waits then.
+ */
+export const findHoldMs = ({ statusCode, retryAfter }: Pick<Answer, "statusCode" | "retryAfter">): number | null =>
+  statusCode === 429
+    ? Math.min((Number.isFinite(retryAfter) ? retryAfter! : usuallyAskedOfQueue) * secondMs, longestAskedMs)
+    : null
+
 /** How long until the next try, or `null` when there are none left. */
 function findWaitMs(
   { retryDelaysMs, retentionMs }: Config,
@@ -413,7 +422,7 @@ export async function saveRefusal(
   tools: Tools,
   destination: DestinationRow,
   tries: readonly [Try, ...Try[]],
-  { statusCode, retryAfter }: Pick<Answer, "statusCode" | "retryAfter">
+  answer: Pick<Answer, "statusCode" | "retryAfter">
 ): Promise<boolean> {
   const { db, emit } = tools
   const [{ delivery, attempt }] = tries
@@ -421,11 +430,9 @@ export async function saveRefusal(
   const now = new Date()
   const failing = { ...destination, failingSince: destination.failingSince ?? now }
   const failingMs = now.getTime() - failing.failingSince.getTime()
-  // A customer's own code can make too many calls too, which is no event's fault. So the whole queue waits instead.
-  const isTooMany = destination.queue !== null && statusCode === 429
-  const waitMs = isTooMany
-    ? Math.min((Number.isFinite(retryAfter) ? retryAfter! : usuallyAskedOfQueue) * secondMs, longestAskedMs)
-    : findWaitMs(config, delivery, oldestOf(tries), retryAfter)
+  const askedOfQueue = destination.queue && findHoldMs(answer)
+  const isTooMany = askedOfQueue !== null
+  const waitMs = askedOfQueue ?? findWaitMs(config, delivery, oldestOf(tries), answer.retryAfter)
   const isLong = failingMs >= config.pauseAfterMs
   const hasAnother = (isLong || waitMs === null) && (tries.length > 1 || (await isAnotherRefused(tools, delivery)))
   const pauses = isLong && hasAnother

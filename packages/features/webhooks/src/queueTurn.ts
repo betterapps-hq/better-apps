@@ -2,6 +2,7 @@
 // a limit for all the calls they make.
 import type { WriteOperation } from "better-apps"
 import {
+  findHoldMs,
   giveUp,
   isOverTried,
   save,
@@ -152,6 +153,9 @@ async function refuseLarge(tools: Tools, destination: DestinationRow, taken: rea
   }
 }
 
+/** How long an answer keeps the whole queue waiting. One that's only about its own event comes before all others. */
+const holdOf = (answer: Answer) => findHoldMs(answer) ?? -1
+
 /** Saves what a call came to, for all the events that were in it. */
 async function saveAnswers(
   { config, tools }: Run,
@@ -167,9 +171,11 @@ async function saveAnswers(
     // The app hears of each one that has no tries left, so those are saved one by one.
     JSON.stringify([attemptCount, statusCode, retryAfter, error])
   )
-  for (const [first, ...others] of alike.values()) {
+  // The longest that the whole queue has to wait is saved last, so nothing that's saved for the others shortens it.
+  const byHold = [...alike.values()].sort(([one], [other]) => holdOf(one!.answer) - holdOf(other!.answer))
+  for (const [first, ...others] of byHold) {
     const isLast = first!.delivery.attemptCount > config.retryDelaysMs.length
-    if (isLast && first!.answer.statusCode !== 429) {
+    if (isLast && findHoldMs(first!.answer) === null) {
       for (const one of [first!, ...others]) {
         await saveRefusal(config, tools, destination, [one], one.answer)
       }
@@ -177,7 +183,7 @@ async function saveAnswers(
       await saveRefusal(config, tools, destination, [first!, ...others], first!.answer)
     }
   }
-  if (refused.some(({ answer }) => answer.statusCode === 429)) {
+  if (refused.some(({ answer }) => findHoldMs(answer) !== null)) {
     return "held"
   }
   return accepted.length > 0 ? "accepted" : "refused"
