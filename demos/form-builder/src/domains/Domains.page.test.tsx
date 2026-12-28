@@ -134,5 +134,5 @@ it("says what an organization’s only domain is for", async () => {
   await waitFor(() => expect(rows()[0]).toContain("Your form uses it."))
   await db.delete(form)
   await openAgain("/domains")
-  expect(rows()[0]).toContain("Your forms will use it.")
+  await waitFor(() => expect(rows()[0]).toContain("Your forms will use it."))
 })

@@ -16,7 +16,8 @@ import {
   refuse,
   isShown,
   type,
-  user
+  user,
+  valueOf
 } from "../../test/page"
 import { sampleForm } from "../../test/samples"
 import { startWithSamples } from "../../test/startWithSamples"
@@ -235,6 +236,26 @@ it("goes back to what people see", async () => {
   await press("Publish 2 changes")
   await press("Drop both changes")
   await waitFor(async () => expect(await draftOf(id)).toEqual(published?.content))
+})
+
+it("shows a number’s limits as they are after the changes to them are dropped", async () => {
+  const { id, versionId, draft } = await sampleForm("volunteer")
+  const questions = [newQuestion({ kind: "number", title: "How many?", isRequired: true, lowest: 1 })]
+  await askOnly("volunteer", questions)
+  await db
+    .update(formVersion)
+    .set({ content: { ...draft, questions } })
+    .where(eq(formVersion.id, versionId!))
+  await edit("volunteer")
+  await press(/^How many\?/)
+  await waitFor(() => expect(valueOf("Lowest")).toBe("1"))
+  await type("Lowest", "-2.5")
+  await type("Highest", "8")
+  expect((await saved(id)).questions[0]).toMatchObject({ lowest: -2.5, highest: 8 })
+  await press(/^Publish \d* ?changes?$/)
+  await press(/^Drop /)
+  await waitFor(() => expect(valueOf("Lowest")).toBe("1"))
+  expect(valueOf("Highest")).toBe("")
 })
 
 it("changes the thank-you page", async () => {
