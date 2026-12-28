@@ -1,6 +1,6 @@
-import { Calendar } from "@buildkitgg/shadcn"
 import { parseISO } from "date-fns"
 import { useState } from "react"
+import { Calendar } from "../components/Calendar"
 import { isoDate } from "../lib/dates"
 
 interface MonthCalendarProps {

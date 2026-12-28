@@ -1,0 +1,786 @@
+/* What people answered: a list, a table or charts, with the open answer beside it. */
+
+.answers-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 1.25rem;
+}
+
+.answers-title {
+  font-size: 1.75rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.answers-heading .pill {
+  background: var(--pen-soft);
+  color: var(--pen);
+}
+
+.answers-tools {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-left: auto;
+}
+
+.answer-search {
+  flex: 0 1 13.75rem;
+  width: 13.75rem;
+  min-width: 0;
+  height: 2.625rem;
+}
+
+.answer-search [data-slot="input-group-addon"][data-align="inline-start"] {
+  padding-right: 0;
+}
+
+/* The search has a button of its own to empty it. */
+.answer-search input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.group\/button.answer-search-button {
+  display: none;
+}
+
+.view-switch[data-slot="toggle-group"] {
+  background: color-mix(in srgb, var(--line) 85%, var(--ground));
+}
+
+.answer-list {
+  container: answer-list / inline-size;
+  overflow: hidden;
+  padding-top: 0.25rem;
+}
+
+.answer-day {
+  padding: 0.875rem 1.25rem 0.625rem;
+  color: var(--muted-ink);
+  font-size: 0.9375rem;
+  font-weight: 650;
+}
+
+.answer-list li + li {
+  border-top: 1px solid var(--line);
+}
+
+.answer-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  min-height: 5rem;
+  padding: 0.625rem 1.25rem;
+}
+
+.answer-row:hover {
+  background: var(--soft);
+}
+
+.answer-row.is-open {
+  background: var(--pen-soft);
+  box-shadow: inset 3px 0 0 var(--pen);
+}
+
+.answer-row:focus-visible {
+  outline-offset: -3px;
+}
+
+.answer-row .muted {
+  font-size: 0.9375rem;
+}
+
+.answer-picture {
+  flex: none;
+  width: 3.5rem;
+  height: 3.5rem;
+  border-radius: 0.5rem;
+  object-fit: cover;
+}
+
+.answer-picture.is-icon {
+  display: grid;
+  place-items: center;
+  background: var(--soft);
+  color: var(--muted-ink);
+  font-size: 1.0625rem;
+  font-weight: 700;
+}
+
+.is-open .answer-picture.is-icon {
+  background: var(--sheet);
+}
+
+.answer-picture.is-icon svg {
+  width: 1.375rem;
+  height: 1.375rem;
+}
+
+.answer-row-words {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 0.125rem;
+  min-width: 0;
+}
+
+.answer-row-title {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  font-size: 1.0625rem;
+  font-weight: 700;
+}
+
+.answer-row-title .pill {
+  height: 1.5rem;
+  font-size: 0.8125rem;
+}
+
+.answer-row .marks svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+.answer-row-sent {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.125rem;
+  width: 8.25rem;
+  min-width: 0;
+}
+
+.answer-row-sent > * {
+  max-width: 100%;
+}
+
+.answer-row-sent strong {
+  font-size: 0.9375rem;
+  font-weight: 650;
+}
+
+.group\/button.more-answers {
+  display: flex;
+  margin: 1.25rem auto 0;
+}
+
+.no-more-answers {
+  margin-top: 1.25rem;
+  text-align: center;
+}
+
+/* A button on the blue side. */
+.group\/button.button-on-stage {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--on-stage) 16%, transparent);
+  color: var(--on-stage);
+}
+
+.group\/button.button-on-stage:hover {
+  background: color-mix(in srgb, var(--on-stage) 26%, transparent);
+}
+
+.group\/button.button-on-stage[data-disabled] {
+  background: color-mix(in srgb, var(--on-stage) 8%, transparent);
+  opacity: 1;
+  color: color-mix(in srgb, var(--on-stage) 50%, transparent);
+}
+
+.answer-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+}
+
+.answer-sender {
+  font-size: 1.25rem;
+  font-weight: 750;
+  line-height: 1.25;
+}
+
+.answer-sender:focus {
+  outline: none;
+}
+
+.answer-from {
+  font-size: 0.9375rem;
+}
+
+.group\/button:is(.answer-back, .answer-more) {
+  display: none;
+}
+
+/* The open answer stays in sight while the list scrolls, and scrolls by itself when it's long. */
+.answer-stage {
+  padding: 0;
+}
+
+.answer-stage-in {
+  position: sticky;
+  top: 4.25rem;
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 4.25rem);
+}
+
+.answer-stage .answer-bar {
+  flex: none;
+  padding: 2.5rem 3rem 1.5rem;
+}
+
+.answer-ticket {
+  min-height: 0;
+  padding: 0.25rem 3rem 3rem;
+  overflow-y: auto;
+  scrollbar-color: color-mix(in srgb, var(--on-stage) 40%, transparent) transparent;
+  scrollbar-width: thin;
+}
+
+.answer-ticket:focus-visible {
+  outline-offset: -3px;
+}
+
+/* Before anyone answered. */
+.no-answers {
+  display: grid;
+  align-content: center;
+}
+
+.first-ticket {
+  display: grid;
+  align-content: center;
+}
+
+.first-ticket .ticket-body {
+  gap: 1.75rem;
+  padding: 1.75rem 1.5rem 2.5rem;
+}
+
+.empty-line {
+  padding-bottom: 0.875rem;
+  border-bottom: 1.5px solid var(--edge);
+  color: var(--muted-ink);
+  font-weight: 600;
+}
+
+.first-ticket-note {
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+
+.answer-table {
+  overflow: hidden;
+}
+
+.answer-table [data-slot="table"] {
+  font-size: 0.9375rem;
+}
+
+.answer-table [data-slot="table-row"] {
+  position: relative;
+  border-color: var(--line);
+}
+
+.answer-table [data-slot="table-body"] [data-slot="table-row"]:hover {
+  background: var(--soft);
+}
+
+.answer-table :is([data-slot="table-head"], [data-slot="table-cell"]) {
+  height: 3.0625rem;
+  max-width: 17rem;
+  padding: 0.25rem 0.75rem;
+}
+
+.answer-table :is(th, td):first-child {
+  width: 4.25rem;
+  padding-left: 1.125rem;
+}
+
+.answer-table :is(th, td):last-child {
+  padding-right: 1.25rem;
+}
+
+.answer-table [data-slot="table-head"] {
+  color: var(--muted-ink);
+  font-size: 0.875rem;
+  font-weight: 650;
+}
+
+.answer-table [data-slot="table-head"].is-short {
+  max-width: 7.5rem;
+}
+
+.answer-table [data-slot="table-head"] .one-line {
+  display: block;
+}
+
+.answer-table .is-sorted {
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.answer-table .is-sorted .icon {
+  display: inline;
+  width: 0.875rem;
+  height: 0.875rem;
+  vertical-align: -0.125rem;
+}
+
+.answer-table .answer-picture {
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 0.375rem;
+}
+
+.answer-table .answer-picture.is-icon {
+  font-size: 0.8125rem;
+}
+
+.answer-table .answer-picture.is-icon svg {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+/* The whole row opens its answer. */
+.answer-table-link::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+}
+
+.answer-table-link:focus-visible {
+  outline: none;
+}
+
+.answer-table-link:focus-visible::after {
+  outline: 2px solid var(--ring);
+  outline-offset: -3px;
+}
+
+.answer-cell {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.answer-table td:nth-child(2) .in-pen {
+  font-weight: 700;
+}
+
+.answer-cell .pill {
+  height: 1.375rem;
+  padding: 0 0.5rem;
+  font-size: 0.8125rem;
+}
+
+.answer-cell .marks svg {
+  width: 0.9375rem;
+  height: 0.9375rem;
+}
+
+.columns-menu {
+  width: 18rem;
+}
+
+/* Charts. */
+.charts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr));
+  gap: 1.125rem;
+}
+
+.chart-card {
+  display: flex;
+  flex-direction: column;
+  gap: 1.125rem;
+  padding: 1.25rem 1.375rem 1.5rem;
+}
+
+.chart-card.is-wide {
+  grid-column: 1 / -1;
+}
+
+.chart-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.chart-heading h2 {
+  font-size: 1.0625rem;
+  font-weight: 700;
+}
+
+.chart-average {
+  flex: none;
+  color: var(--muted-ink);
+  font-size: 0.875rem;
+}
+
+.chart-average strong {
+  margin-right: 0.25rem;
+  color: var(--ink);
+  font-size: 1.375rem;
+  font-weight: 800;
+}
+
+.chart-agreed {
+  color: var(--muted-ink);
+}
+
+.chart-agreed strong {
+  margin-right: 0.125rem;
+  color: var(--ink);
+  font-size: 2.375rem;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.chart-part {
+  height: 0.75rem;
+  border-radius: 0.25rem;
+  background: linear-gradient(var(--pen) 0 0) 0 / calc(var(--share) * 100%) no-repeat var(--line);
+}
+
+.day-bars {
+  --bar: var(--pen);
+  --height: 7rem;
+  display: flex;
+  gap: 0.25rem;
+}
+
+.day-bars li {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 0;
+  height: calc(var(--height) + 3.25rem);
+}
+
+.day-amount {
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.day-bar {
+  width: min(100%, 1.75rem);
+  height: calc(var(--share) * var(--height));
+  min-height: 2px;
+  margin-top: 0.25rem;
+  border-radius: 0.25rem 0.25rem 0 0;
+  background: var(--bar);
+}
+
+.day-bar.is-empty {
+  background: var(--line);
+}
+
+.day-label {
+  height: 1.25rem;
+  margin-top: 0.5rem;
+  color: var(--muted-ink);
+  font-size: 0.875rem;
+  white-space: nowrap;
+}
+
+.is-today .day-label {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.day-bars .is-quiet {
+  visibility: hidden;
+}
+
+/* Pointing at a day shows its own number and date, in place of the others' dates. */
+.day-bars:has(li:hover) .day-label {
+  visibility: hidden;
+}
+
+.day-bars li:hover :is(.day-label, .day-amount) {
+  visibility: visible;
+}
+
+.day-bars:has(li:hover) li:not(:hover) .day-bar {
+  opacity: 0.55;
+}
+
+.count-bars {
+  display: grid;
+  grid-template-columns: fit-content(45%) minmax(0, 1fr) auto;
+  gap: 0.875rem;
+}
+
+.count-bars li {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  min-height: 1.25rem;
+}
+
+.count-label {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  font-size: 0.9375rem;
+  font-weight: 550;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.count-label .icon {
+  color: var(--muted-ink);
+}
+
+.count-label .marks svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+.count-bar {
+  width: max(2px, calc(var(--share) * 100%));
+  height: 0.75rem;
+  border-radius: 0.25rem;
+  background: var(--pen);
+}
+
+.count-bar.is-empty {
+  background: var(--line);
+}
+
+.count-amount {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.photo-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+  margin-top: 1.25rem;
+}
+
+.photo-grid a {
+  display: block;
+  overflow: hidden;
+  border-radius: 0.5rem;
+}
+
+.photo-grid img {
+  width: 100%;
+  aspect-ratio: 1.04;
+  object-fit: cover;
+  transition: scale 0.2s;
+}
+
+.photo-grid a:hover img {
+  scale: 1.03;
+}
+
+.photo-note {
+  margin-top: 1rem;
+  font-size: 0.9375rem;
+}
+
+/* What someone wrote matters more in a narrow list. The rating is in the open answer. */
+@container answer-list (max-width: 36rem) {
+  .answer-row .marks {
+    display: none;
+  }
+}
+
+@media (max-width: 80rem) {
+  .answer-stage .answer-bar {
+    padding: 2.25rem 1.75rem 1.25rem;
+  }
+
+  .answer-ticket {
+    padding: 0.25rem 1.75rem 2rem;
+  }
+
+  .answers-tools {
+    max-width: 100%;
+    margin-left: 0;
+  }
+}
+
+/* With room for one side, an open answer takes the list's place. */
+@media (max-width: 63.99rem) {
+  .answers:not(.is-opened) .answer-stage,
+  .answers.is-opened > .side-work,
+  .app:has(.answers.is-opened) > .top-bar {
+    display: none;
+  }
+
+  .answers.is-opened {
+    grid-template-rows: 1fr;
+  }
+
+  .answer-row.is-open:not(:hover) {
+    background: none;
+  }
+
+  .answer-row.is-open {
+    box-shadow: none;
+  }
+
+  .answers-tools {
+    margin-left: auto;
+  }
+
+  .answer-stage-in {
+    position: static;
+    max-height: none;
+  }
+
+  .answer-stage .answer-bar {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    padding: 0.875rem 1rem;
+    background: var(--stage);
+  }
+
+  .answer-ticket {
+    padding: 0.25rem 1rem 2rem;
+    overflow: visible;
+  }
+
+  .group\/button:is(.answer-back, .answer-more) {
+    display: inline-flex;
+  }
+
+  .group\/button.answer-delete {
+    display: none;
+  }
+
+  .answer-stage .group\/button.button-on-stage {
+    width: 2.75rem;
+    height: 2.75rem;
+    background: transparent;
+  }
+
+  .answer-stage .answer-back {
+    margin-left: -0.625rem;
+  }
+}
+
+@media (max-width: 47.99rem) {
+  .app:has(.answers.is-opened) {
+    padding-bottom: 0;
+  }
+
+  .answers-heading {
+    gap: 0.625rem;
+    margin-bottom: 1rem;
+  }
+
+  .answers-tools {
+    display: contents;
+  }
+
+  .group\/button.answer-search-button {
+    display: inline-flex;
+    width: 2.75rem;
+    height: 2.75rem;
+    margin: 0 -0.5rem 0 auto;
+  }
+
+  .answer-search {
+    order: 1;
+    width: 100%;
+    height: 2.875rem;
+  }
+
+  .answer-search:not(.is-shown) {
+    display: none;
+  }
+
+  .view-switch[data-slot="toggle-group"] {
+    order: 2;
+    width: 100%;
+  }
+
+  .view-switch[data-slot="toggle-group"] [data-slot="toggle-group-item"] {
+    height: 2.625rem;
+  }
+
+  /* A table has no room here, unless someone came to one by its address. */
+  .view-switch .is-table:not([data-pressed]) {
+    display: none;
+  }
+
+  /* The list goes to the edges. */
+  .answer-list {
+    margin: 0 -1rem;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+  }
+
+  .answer-list section {
+    background: var(--sheet);
+  }
+
+  .answer-day {
+    padding: 0.875rem 1rem 0.5rem;
+  }
+
+  .answer-row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 0.1875rem 0.75rem;
+    padding: 0.75rem 1rem;
+  }
+
+  .answer-row .answer-picture {
+    grid-row: 1 / 3;
+    align-self: start;
+    width: 3.625rem;
+    height: 3.625rem;
+  }
+
+  .answer-row-sent {
+    grid-column: 2;
+    flex-direction: row;
+    align-items: baseline;
+    gap: 0.625rem;
+    width: auto;
+  }
+
+  .ticket-cover {
+    height: 10.5rem;
+  }
+
+  .answers-heading .group\/button.button-line {
+    order: 1;
+  }
+
+  /* Each bar has its words over it, so it's as long as it can be. */
+  .count-bars:not(:has(.marks)) {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.75rem;
+  }
+
+  .count-bars:not(:has(.marks)) li {
+    gap: 0.25rem;
+  }
+
+  .count-bars:not(:has(.marks)) .count-bar {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+
+  .day-label {
+    font-size: 0.8125rem;
+  }
+}

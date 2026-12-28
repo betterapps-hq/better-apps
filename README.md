@@ -26,6 +26,8 @@ Each app in [`demos`](demos) runs the features that fit it:
   Cloudflare Workers.
 - [Better Booking](demos/booking/README.md): one-on-one meetings and classes that guests book on an organization's own
   domain, with scheduling, short links and attachments, on Cloudflare Workers.
+- [Better Forms](demos/form-builder/README.md): forms that people answer without an account, on an organization's own
+  domain, with short links and attachments, on Cloudflare Workers.
 
 ## Website
 
@@ -34,7 +36,7 @@ made of static pages, built with [Astro](https://astro.build), on Cloudflare Wor
 
 ## Working in this repo
 
-Use Node 24+ and pnpm 12. Run `pnpm install`, then `pnpm dev` to start the example app. See
+Use Node 26 and pnpm 12. Run `pnpm install`, then `pnpm dev` to start the example app. See
 [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
 
 ## License

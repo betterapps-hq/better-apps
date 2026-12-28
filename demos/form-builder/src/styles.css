@@ -1,0 +1,157 @@
+/*
+ * Each generated component brings its own styles, and `shared.css` holds the shadcn theme tokens. Better Forms gives
+ * those tokens its own colors: white paper, blue ink, and the yellow and pink sheets of a carbon-copy pad.
+ */
+@import "@buildkitgg/shadcn/shared.css";
+@import "@fontsource-variable/atkinson-hyperlegible-next";
+@import "./styles/reset.css";
+@import "./styles/controls.css";
+@import "./styles/popups.css";
+@import "./styles/layout.css";
+@import "./styles/shell.css";
+@import "./styles/paper.css";
+@import "./styles/form-page.css";
+@import "./styles/start.css";
+@import "./styles/home.css";
+@import "./styles/editor.css";
+@import "./styles/share.css";
+@import "./styles/answers.css";
+@import "./styles/organization.css";
+
+/*
+ * Paper is light in both modes, so a form looks the same to its team as to whoever answers it. That's why the light
+ * colors are also `.paper`'s own.
+ */
+:root,
+.paper {
+  --ground: #f1f3f6;
+  --sheet: #ffffff;
+  --raised: #ffffff;
+  /* What people write in. */
+  --box: #ffffff;
+  --ink: #16181d;
+  --muted-ink: #5b606b;
+  --line: #dfe2e8;
+  --soft: #f1f3f6;
+  --edge: #7f8695;
+  --tab: #ffffff;
+
+  /* The pen: what people write with, and what they press. */
+  --pen: #2a4ed6;
+  --on-pen: #ffffff;
+  --pen-soft: #e8edff;
+
+  --good: #0b7647;
+  --good-soft: #d9f3e5;
+  --bad: #c2261c;
+  --bad-soft: #fde4e1;
+  --yellow-soft: #fff3b8;
+  --on-yellow: #4b3800;
+  --pink-soft: #ffe0ea;
+  --on-pink: #7a0e3b;
+}
+
+:root {
+  --stage: #2c51d2;
+  --on-stage: #ffffff;
+  --yellow: #ffe46b;
+  --yellow-ink: #4b3800;
+  --pink: #ffa9c6;
+  --pink-ink: #5e0a2d;
+  --shadow: #16181d1f;
+  --scrim: #16181d73;
+  --radius: 0.625rem;
+
+  /* The generated theme has no larger sizes and no shadows. */
+  --font-sans: "Atkinson Hyperlegible Next Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --lift: 0 1px 2px var(--shadow), 0 2px 8px var(--shadow);
+  --float: 0 8px 30px var(--shadow), 0 2px 8px var(--shadow);
+}
+
+.dark {
+  --ground: #101116;
+  --sheet: #1b1d24;
+  --raised: #242731;
+  --box: #1b1d24;
+  --ink: #f3f4f7;
+  --muted-ink: #a6abb8;
+  --line: #30343f;
+  --soft: #262933;
+  --edge: #7b8294;
+  --tab: #424959;
+  --pen: #9db1ff;
+  --on-pen: #0e1335;
+  --pen-soft: #25305e;
+  --good: #5fd69c;
+  --good-soft: #17392a;
+  --bad: #ff9a8f;
+  --bad-soft: #47201d;
+  --yellow-soft: #40360f;
+  --on-yellow: #ffe88f;
+  --pink-soft: #482033;
+  --on-pink: #ffc3d7;
+  --stage: #1d3590;
+  --yellow: #f2d24b;
+  --pink: #f28db1;
+  --shadow: #00000066;
+  --scrim: #000000a6;
+}
+
+/* A little darker than white, so it doesn't glare in a dark room. What people write in stays white. */
+.dark .paper {
+  --ground: #dfe2ea;
+  --sheet: #e9ebf1;
+  --soft: #dfe2ea;
+  --line: #cdd1db;
+  --muted-ink: #525762;
+  --edge: #747b8a;
+}
+
+/* A form's own color, which its buttons and links take a readable shade of. */
+html:not(.dark) .form-colors,
+.form-colors .paper {
+  --pen: var(--form-strong);
+  --on-pen: var(--form-on-strong);
+  --pen-soft: var(--form-soft);
+}
+
+/* What the generated components call these colors. They're set wherever the colors change. */
+:root,
+.paper,
+.form-colors {
+  --background: var(--ground);
+  --foreground: var(--ink);
+  --card: var(--sheet);
+  --card-foreground: var(--ink);
+  --popover: var(--raised);
+  --popover-foreground: var(--ink);
+  --primary: var(--pen);
+  --primary-foreground: var(--on-pen);
+  --secondary: var(--soft);
+  --secondary-foreground: var(--ink);
+  --muted: var(--soft);
+  --muted-foreground: var(--muted-ink);
+  --accent: var(--soft);
+  --accent-foreground: var(--ink);
+  --destructive: var(--bad);
+  --border: var(--line);
+  --input: var(--edge);
+  --ring: var(--pen);
+}
+
+.paper {
+  color: var(--ink);
+}
+
+html {
+  color-scheme: light;
+}
+
+html.dark {
+  color-scheme: dark;
+}
+
+body {
+  font-size: 1rem;
+  -webkit-font-smoothing: antialiased;
+}
