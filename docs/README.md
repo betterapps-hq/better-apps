@@ -31,3 +31,4 @@
 - [Demo addresses: HTTPS names for the demos, the website and each worktree](demo-addresses.md)
 - [Better Pages, a demo where people write pages together](../demos/collab-editor/README.md)
 - [Better Booking spec: meetings and classes, booking pages on organizations' domains, short links and files](../demos/booking/docs/spec.md)
+- [Better Forms spec: making a form, answering it, sharing it, brands and domains](../demos/form-builder/docs/spec.md)

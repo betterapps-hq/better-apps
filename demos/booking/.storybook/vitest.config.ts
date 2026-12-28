@@ -12,7 +12,8 @@ export default mergeConfig(
     plugins: [storybookTest({ configDir: ".storybook" })],
     test: {
       name: "stories",
-      testTimeout: 30_000,
+      // Filling the studio with samples can take half a minute where every demo's stories run at the same time.
+      testTimeout: 60_000,
       browser: {
         enabled: true,
         headless: true,

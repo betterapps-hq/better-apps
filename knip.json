@@ -113,6 +113,19 @@
         ".storybook/vitest.config.ts"
       ]
     },
+    "demos/form-builder": {
+      "entry": [
+        "void.config.ts",
+        "env.ts",
+        "better-apps.config.ts",
+        "crons/*.ts",
+        "db/schema.ts",
+        "test/standIns/*.ts",
+        ".storybook/vitest.config.ts",
+        ".storybook/{sqlite,zlib}.ts"
+      ],
+      "ignoreDependencies": ["@fontsource-variable/*", "happy-dom"]
+    },
     "apps/website": {
       "ignoreDependencies": ["@fontsource-variable/*"]
     }
