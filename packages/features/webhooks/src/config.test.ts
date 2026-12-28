@@ -32,9 +32,13 @@ describe("an app that starts with webhooks", () => {
   })
 
   it("can't delete events while they still wait", () => {
-    expect(() => start({ retentionDays: 2 })).toThrow("`retentionDays` can't be shorter")
-    expect(() => start({ retentionDays: 3, pauseAfterDays: 4 })).toThrow("`retentionDays` can't be shorter")
-    expect(() => start({ retentionDays: 1, pauseAfterDays: 1 })).toThrow("`retentionDays` can't be shorter")
+    const tooShort = "`retentionDays` has to be longer"
+    expect(() => start({ retentionDays: 2 })).toThrow(tooShort)
+    expect(() => start({ retentionDays: 3, pauseAfterDays: 4, retryDelays: [30] })).toThrow(tooShort)
+    expect(() => start({ retentionDays: 1, pauseAfterDays: 1 })).toThrow(tooShort)
+    // A wait can be up to a tenth longer than it says.
+    expect(() => start({ retentionDays: 1, pauseAfterDays: false, retryDelays: [86_400] })).toThrow(tooShort)
+    start({ retentionDays: 2, pauseAfterDays: false, retryDelays: [86_400] })
     start({ retentionDays: 1, pauseAfterDays: 1, retryDelays: [30] })
     start({ retentionDays: 1, pauseAfterDays: false, retryDelays: [] })
     start({ retentionDays: 4 })

@@ -6,7 +6,7 @@ import type { WebhookDestination } from "./records.js"
 import { createCustomSend } from "./sendFromApp.js"
 import { createNodeSend } from "./sendFromNode.js"
 import { createWorkersSend } from "./sendFromWorkers.js"
-import { dayMs, secondMs } from "./times.js"
+import { dayMs, longestJitter, secondMs } from "./times.js"
 
 /** Thirty seconds, 5 minutes, 1, 3, 8, 24 and 36 hours, so 8 tries over 3 days. */
 export const defaultRetryDelays: readonly number[] = [30, 300, 3600, 10_800, 28_800, 86_400, 129_600]
@@ -87,10 +87,10 @@ export function resolveConfig(options: WebhooksOptions): Config {
   const retryDelaysMs = readRetryDelays(options.retryDelays ?? defaultRetryDelays)
   const pauseAfterMs = readPauseAfter(options.pauseAfterDays ?? 3)
   const retentionMs = wholeNumber(options.retentionDays, 30, "retentionDays") * dayMs
-  const longestWaitMs = retryDelaysMs.reduce((sum, delay) => sum + delay, 0)
-  if (retentionMs < longestWaitMs || (pauseAfterMs !== Infinity && retentionMs < pauseAfterMs)) {
+  const longestWaitMs = retryDelaysMs.reduce((sum, delay) => sum + delay * (1 + longestJitter), 0)
+  if (retentionMs <= longestWaitMs || (pauseAfterMs !== Infinity && retentionMs < pauseAfterMs)) {
     throw new Error(
-      "The webhooks option `retentionDays` can't be shorter than all of `retryDelays` together, or than `pauseAfterDays`. Otherwise events are deleted while they still wait."
+      "The webhooks option `retentionDays` has to be longer than all of `retryDelays` together, each a tenth longer, and can't be shorter than `pauseAfterDays`. Otherwise events are deleted while they still wait."
     )
   }
   return {

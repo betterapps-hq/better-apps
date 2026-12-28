@@ -18,7 +18,7 @@ import {
   type SecretRow
 } from "./schema.js"
 import { readSecrets } from "./secrets.js"
-import { after, dayMs, hourMs, secondMs } from "./times.js"
+import { after, dayMs, hourMs, longestJitter, secondMs } from "./times.js"
 import { hasTime, is, isAfter, isNot, isUntil } from "./where.js"
 
 /** A delivery that somebody has taken to try, with all that a try needs. */
@@ -246,7 +246,7 @@ function findWaitMs({ retryDelaysMs }: Config, attemptCount: number, retryAfter:
   }
   // Up to a tenth longer, so a receiver that comes back doesn't get everything in the same second.
   const asked = retryAfter !== null && Number.isFinite(retryAfter) ? retryAfter * secondMs : 0
-  return Math.max(delay * (1 + Math.random() * 0.1), Math.min(asked, longestAskedMs))
+  return Math.max(delay * (1 + Math.random() * longestJitter), Math.min(asked, longestAskedMs))
 }
 
 /** Whether another event that still waits was refused too. One that's always refused doesn't mean the receiver is down. */
