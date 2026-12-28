@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vite-plus/test"
-import { setup, stopTheClock } from "../test/app.js"
+import { setup, stopTheClock, travel } from "../test/app.js"
 import {
   fromGithub,
   fromShopify,
@@ -170,6 +170,8 @@ describe("what the kinds of source check", () => {
       ...sent,
       headers: { ...sent.headers, "content-type": "application/x-www-form-urlencoded" }
     })
+    // Rows from the same moment come back in any order.
+    travel(1)
     const plain = fromGithub({ id: "2" })
     await t.post("github", {
       ...plain,

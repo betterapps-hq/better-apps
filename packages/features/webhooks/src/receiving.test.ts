@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vite-plus/test"
-import { days, hours, minutes, setup, stopTheClock, travel } from "../test/app.js"
+import { add, days, hours, minutes, setup, stopTheClock, travel } from "../test/app.js"
 import { createLatch } from "../test/receivers.js"
 import { fromGithub, fromStripe, githubSecret, stripeEvent, stripeSecret } from "../test/senders.js"
 import type { SourceOptions } from "./defineSource.js"
@@ -354,12 +354,13 @@ describe("what the app's code fails on", () => {
     ])
   })
 
-  it("isn't started any more when finding out whose it is took all the time", async () => {
+  it("isn't started or handed on any more when finding out whose it is took all the time", async () => {
     const time = holdTheTime()
     const latch = createLatch()
     const getOrgId = vi.fn<() => Promise<string>>(async () => latch.opened.then(() => "acme"))
     const handle = vi.fn<Handle>()
-    const t = billing(handle, { getOrgId })
+    const t = billing(handle, { getOrgId, forward: true, events: ["invoice.paid"] })
+    await add(t)
     await t.post("stripe", fromStripe())
     await vi.waitFor(() => expect(getOrgId).toHaveBeenCalled())
     time.end()
@@ -368,6 +369,7 @@ describe("what the app's code fails on", () => {
     // Nobody waits for work that's late, so this gives it the time to go on.
     await new Promise((resolve) => void setTimeout(resolve, 20))
     expect(handle).not.toHaveBeenCalled()
+    expect(await t.eventRows()).toEqual([])
     expect(await t.receivedRows()).toEqual([
       expect.objectContaining({ status: "pending", error: "This took more than 5 minutes." })
     ])
