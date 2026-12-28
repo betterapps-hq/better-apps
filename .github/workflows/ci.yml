@@ -48,25 +48,27 @@ jobs:
         run:
           pnpm exec vp run --filter "@better-apps/database-drizzle^..." build && pnpm --filter
           @better-apps/database-drizzle test:servers
-  # Scheduling relies on what a database does when people book at once, so all of its tests run on each kind.
-  scheduling-databases:
+  # These rely on what a database does when much happens at once, so all of their tests run on each kind.
+  feature-databases:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
+        feature: [scheduling, webhooks]
         database: [d1, postgres, mysql]
     steps:
       - uses: betterapps-hq/pipelines/github/actions/setup@main
-      - name: Test scheduling on ${{ matrix.database }}
+      - name: Test ${{ matrix.feature }} on ${{ matrix.database }}
         env:
+          FEATURE: ${{ matrix.feature }}
           DATABASE: ${{ matrix.database }}
         run:
-          pnpm exec vp run --filter "@better-apps/scheduling^..." build && pnpm --filter @better-apps/scheduling
+          pnpm exec vp run --filter "@better-apps/$FEATURE^..." build && pnpm --filter "@better-apps/$FEATURE"
           "test:$DATABASE"
   # Branch protection requires a check named databases.
   databases:
-    needs: [adapter-databases, scheduling-databases]
+    needs: [adapter-databases, feature-databases]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
