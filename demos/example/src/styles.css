@@ -2941,6 +2941,7 @@ code {
  */
 
 .webhook-sections {
+  container: webhook-sections / inline-size;
   display: grid;
   gap: 1.5rem;
 }
@@ -3205,7 +3206,7 @@ code {
   padding-inline-end: 1rem;
 }
 
-@media (min-width: 48rem) {
+@container webhook-sections (min-width: 40rem) {
   .webhook-notice:has([data-slot="alert-action"]) {
     grid-template-columns: auto minmax(0, 1fr) auto;
   }
@@ -3227,7 +3228,7 @@ code {
   min-width: 0;
 }
 
-/* On phones the test comes first, since the deliveries can be many. */
+/* In one column the test comes first, since the deliveries can be many. */
 .webhook-side {
   display: contents;
 }
@@ -3236,7 +3237,7 @@ code {
   order: -1;
 }
 
-@media (min-width: 64rem) {
+@container webhook-sections (min-width: 56rem) {
   .webhook-page {
     grid-template-columns: minmax(0, 1fr) 21.25rem;
   }
@@ -3305,6 +3306,23 @@ code {
 
 .segments a:focus-visible {
   outline: 2px solid var(--ring);
+}
+
+@container webhooks (max-width: 31.99rem) {
+  .webhook-log > [data-slot="card-header"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .webhook-log [data-slot="card-action"] {
+    grid-area: auto;
+    justify-self: stretch;
+    margin-top: 0.5rem;
+  }
+
+  .segments a {
+    flex: 1;
+    text-align: center;
+  }
 }
 
 .webhook-delivery {
@@ -3420,21 +3438,18 @@ code {
     padding-inline: 1rem;
   }
 
-  .webhook-connect,
-  .webhook-log > [data-slot="card-header"] {
+  .webhook-connect {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  :is(.webhook-connect, .webhook-log) [data-slot="card-action"] {
+  .webhook-connect [data-slot="card-action"] {
     grid-area: auto;
     justify-self: stretch;
     margin-top: 0.5rem;
   }
 
   .segments a {
-    flex: 1;
     padding-block: 0.5rem;
-    text-align: center;
   }
 }
 
