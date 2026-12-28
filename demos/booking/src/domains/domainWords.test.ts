@@ -55,6 +55,14 @@ describe("what a domain says about itself", () => {
 
   it.each<[string, string | null, string | null, string]>([
     ["never", null, null, "Not checked yet."],
+    [
+      "since the page’s clock last moved",
+      "2027-01-04T08:00:05Z",
+      "2027-01-04T08:05:00Z",
+      "Checked just now. Next check in 5 minutes."
+    ],
+    ["less than a minute ago", "2027-01-04T07:59:01Z", null, "Checked just now."],
+    ["a minute ago", "2027-01-04T07:59:00Z", null, "Checked 1 minute ago."],
     ["a while ago", "2027-01-04T07:58:00Z", "2027-01-04T08:05:00Z", "Checked 2 minutes ago. Next check in 5 minutes."],
     [
       "a while ago, and it’s due",
