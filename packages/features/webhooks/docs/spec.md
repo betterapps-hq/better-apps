@@ -893,8 +893,8 @@ for the developer docs: one sentence for each, and the [errors](api.md#errors) i
    This is built.
 7. **Customers' connections.** Their table, secrets, calls and hooks, and a part of the settings page.
 8. **Queues.** The columns a queue needs, the calls and the hooks for it, and `@better-apps/queue-cloudflare`.
-9. **[Amazon SQS and Azure Service Bus](queues.md#amazon-sqs-and-azure-service-bus)**, each a package of its own. They
-   follow the first version, before the launch.
+
+[Amazon SQS and Azure Service Bus](queues.md#amazon-sqs-and-azure-service-bus) come later, each as a package of its own.
 
 Receiving needs only parts 1 and 3, so it can also come before the browser part.
 
