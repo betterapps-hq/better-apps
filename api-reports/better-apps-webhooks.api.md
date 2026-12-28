@@ -26,6 +26,12 @@ import type { Serialized } from 'better-apps/client';
 import { StandardSchemaV1 } from 'better-apps';
 
 // @public
+export type AddConnectionSecretInput = ConnectionRef & {
+    secret?: string | undefined;
+    keepPreviousHours?: number | undefined;
+};
+
+// @public
 export type AttemptError = "TIMEOUT" | "UNREACHABLE" | "BLOCKED_ADDRESS";
 
 // @public
@@ -37,6 +43,46 @@ export type AttemptPage = {
 // @public
 export type AttemptRef = DeliveryRef & {
     attemptId: string;
+};
+
+// Warning: (ae-forgotten-export) The symbol "SourceDefinitions" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "NamesWhere" needs to be exported by the entry point index.d.ts
+//
+// @public
+export type ConnectableNameIn<Sources extends SourceDefinitions> = NamesWhere<Sources, true>;
+
+// Warning: (ae-forgotten-export) The symbol "OptionsOf" needs to be exported by the entry point index.d.ts
+//
+// @public
+export type ConnectableSourceName<App> = OptionsOf<App> extends {
+    sources: infer Sources;
+} ? {
+    [Name in keyof Sources & string]: Sources[Name] extends {
+        hasConnections: true;
+    } ? Name : never;
+}[keyof Sources & string] : never;
+
+// @public
+export type ConnectionPage<Name extends string = string> = {
+    connections: WebhookConnection<Name>[];
+    cursor: string | null;
+};
+
+// @public
+export type ConnectionRef = {
+    connectionId: string;
+};
+
+// @public
+export type ConnectionSecretRef = ConnectionRef & {
+    secretId: string;
+};
+
+// @public
+export type CreateConnectionInput<Name extends string = string> = Pick<WhoseInput, "orgId"> & {
+    source: Name;
+    description?: string | undefined;
+    secret?: string | undefined;
 };
 
 // @public
@@ -95,6 +141,14 @@ export type LastAttempt = Pick<WebhookAttempt, "startTime" | "durationMs" | "sta
 // @public
 export type ListAttemptsInput = DeliveryRef & PageInput;
 
+// Warning: (ae-forgotten-export) The symbol "ReceivedEventsInput" needs to be exported by the entry point index.d.ts
+//
+// @public
+export type ListConnectionEventsInput = ConnectionRef & ReceivedEventsInput;
+
+// @public
+export type ListConnectionsInput = Pick<WhoseInput, "orgId"> & PageInput;
+
 // @public
 export type ListDeliveriesInput = DestinationRef & PageInput & {
     status?: readonly DeliveryStatus[] | undefined;
@@ -109,11 +163,7 @@ export type ListDestinationsInput<Filter = Readonly<Record<string, unknown>>> = 
 };
 
 // @public
-export type ListSourceEventsInput<Name extends string = string> = SourceRef<Name> & PageInput & {
-    status?: readonly ReceivedEventStatus[] | undefined;
-    from?: Date | string | undefined;
-    to?: Date | string | undefined;
-};
+export type ListSourceEventsInput<Name extends string = string> = SourceRef<Name> & ReceivedEventsInput;
 
 // @public
 export type MaybeSchema = DataSchema | undefined;
@@ -141,6 +191,11 @@ export type MetadataInput<Schema extends MaybeSchema> = [Schema] extends [undefi
 export type MetadataOf<Schema extends MaybeSchema> = [Schema] extends [undefined] ? null : undefined extends Schema ? Record<string, unknown> | null : InferSchemaOutput<NonNullable<Schema>> | null;
 
 // @public
+export type NewWebhookConnectionSecret = WebhookConnectionSecret & {
+    value: string;
+};
+
+// @public
 export type NewWebhookSecret = WebhookSecret & {
     value: string;
 };
@@ -158,6 +213,9 @@ export type OutgoingEvent = BetterAppsEvent & {
 };
 
 // @public
+export type OwnNameIn<Sources extends SourceDefinitions> = NamesWhere<Sources, false>;
+
+// @public
 export type PageInput = {
     direction?: "asc" | "desc" | undefined;
     cursor?: string | undefined;
@@ -168,6 +226,7 @@ export type PageInput = {
 export type ReceivedEvent<Source extends string = string> = {
     id: string;
     source: Source;
+    connectionId: string | null;
     orgId: string | null;
     externalId: string;
     type: string;
@@ -200,12 +259,21 @@ export type ReceivedEventWithPayload<Payload = unknown, Source extends string = 
 };
 
 // @public
-export type ReceiveInput<Name extends string = string> = SourceRef<Name> & {
+export type ReceiveInput<Name extends string = string> = ((SourceRef<Name> & {
+    connectionId?: undefined;
+}) | (ConnectionRef & {
+    source?: undefined;
+})) & {
     id: string;
     type: string;
     payload: unknown;
     headers?: Readonly<Record<string, string>> | undefined;
 };
+
+// Warning: (ae-forgotten-export) The symbol "SourceErrorCode" needs to be exported by the entry point index.d.ts
+//
+// @public
+export type Refusal = SourceErrorCode | "NO_SECRET" | "RATE_LIMITED";
 
 // @public
 export type RemovalStep = {
@@ -216,6 +284,9 @@ export type RemovalStep = {
 export type RotateSecretInput = DestinationRef & {
     keepPreviousHours?: number | undefined;
 };
+
+// @public
+export type SecretFrom = "sender" | "app";
 
 // @public
 export type SecretRef = DestinationRef & {
@@ -242,8 +313,6 @@ export type SendWebhook = (request: {
     timeoutMs: number;
 }) => Promise<SendResult>;
 
-// Warning: (ae-forgotten-export) The symbol "SourceDefinitions" needs to be exported by the entry point index.d.ts
-//
 // @public
 export type SourceNameIn<Sources extends SourceDefinitions> = keyof Sources & string;
 
@@ -254,6 +323,11 @@ export type SourceRef<Name extends string = string> = {
 
 // @public
 export type StatusReason = "failing" | "gone";
+
+// @public
+export type UpdateConnectionInput = ConnectionRef & {
+    description: string | null;
+};
 
 // @public
 export type UpdateDestinationInput<Metadata = Record<string, unknown>> = DestinationRef & {
@@ -280,6 +354,30 @@ export type WebhookAttempt = {
     statusCode: number | null;
     error: AttemptError | null;
     responseBody: string | null;
+};
+
+// @public
+export type WebhookConnection<Source extends string = string> = {
+    id: string;
+    orgId: string | null;
+    source: Source;
+    path: string;
+    description: string | null;
+    hasSecret: boolean;
+    lastReceivedAt: Date | null;
+    lastRefusedAt: Date | null;
+    lastRefusal: Refusal | null;
+    createdBy: string | null;
+    createdAt: Date;
+    updatedAt: Date;
+};
+
+// @public
+export type WebhookConnectionSecret = {
+    id: string;
+    connectionId: string;
+    createdAt: Date;
+    expiresAt: Date | null;
 };
 
 // @public
@@ -379,19 +477,42 @@ export type WebhooksCalls<Schema extends MaybeSchema = MaybeSchema, Sources exte
         attempt: WebhookAttempt;
     }>;
     listSources: Call<Record<never, never> | undefined, {
-        sources: WebhookSource<SourceNameIn<Sources>>[];
+        sources: WebhookSource<OwnNameIn<Sources>, ConnectableNameIn<Sources>>[];
     }>;
     getSource: Call<SourceRef<SourceNameIn<Sources>>, {
-        source: WebhookSource<SourceNameIn<Sources>>;
+        source: WebhookSource<OwnNameIn<Sources>, ConnectableNameIn<Sources>>;
     }>;
     listSourceEvents: Call<ListSourceEventsInput<SourceNameIn<Sources>>, ReceivedEventPage<SourceNameIn<Sources>>>;
+    listConnections: Call<ListConnectionsInput | undefined, ConnectionPage<ConnectableNameIn<Sources>>>;
+    createConnection: Call<CreateConnectionInput<ConnectableNameIn<Sources>>, {
+        connection: WebhookConnection<ConnectableNameIn<Sources>>;
+        secret: NewWebhookConnectionSecret | null;
+    }>;
+    getConnection: Call<ConnectionRef, {
+        connection: WebhookConnection<ConnectableNameIn<Sources>>;
+    }>;
+    updateConnection: Call<UpdateConnectionInput, {
+        connection: WebhookConnection<ConnectableNameIn<Sources>>;
+    }>;
+    removeConnection: Call<ConnectionRef, void>;
+    listConnectionSecrets: Call<ConnectionRef, {
+        secrets: WebhookConnectionSecret[];
+    }>;
+    addConnectionSecret: Call<AddConnectionSecretInput, {
+        secret: NewWebhookConnectionSecret;
+    }>;
+    getConnectionSecret: Call<ConnectionSecretRef, {
+        secret: WebhookConnectionSecret;
+    }>;
+    removeConnectionSecret: Call<ConnectionSecretRef, void>;
+    listConnectionEvents: Call<ListConnectionEventsInput, ReceivedEventPage<ConnectableNameIn<Sources>>>;
     getReceivedEvent: Call<ReceivedEventRef, {
         receivedEvent: ReceivedEventWithPayload<unknown, SourceNameIn<Sources>>;
     }>;
     updateReceivedEvent: Call<UpdateReceivedEventInput, {
         receivedEvent: ReceivedEvent<SourceNameIn<Sources>>;
     }>;
-    receive: Call<ReceiveInput<SourceNameIn<Sources>>, {
+    receive: Call<ReceiveInput<OwnNameIn<Sources>>, {
         receivedEvent: ReceivedEvent<SourceNameIn<Sources>> | null;
         isRepeat: boolean;
     }>;
@@ -415,15 +536,14 @@ export type WebhookSecret = {
 export class WebhooksError extends BetterAppsError {
     constructor(code: WebhooksErrorCode, message?: string, options?: {
         issues?: readonly InputIssue[] | undefined;
+        retryAfter?: number | undefined;
     });
     // (undocumented)
     readonly code: WebhooksErrorCode;
 }
 
-// Warning: (ae-forgotten-export) The symbol "SourceErrorCode" needs to be exported by the entry point index.d.ts
-//
 // @public
-export type WebhooksErrorCode = "UNAUTHENTICATED" | "FORBIDDEN" | "NOT_FOUND" | "INVALID_INPUT" | "CONFLICT" | "LIMIT_EXCEEDED" | "PAYLOAD_TOO_LARGE" | SourceErrorCode;
+export type WebhooksErrorCode = "UNAUTHENTICATED" | "FORBIDDEN" | "NOT_FOUND" | "INVALID_INPUT" | "CONFLICT" | "LIMIT_EXCEEDED" | "PAYLOAD_TOO_LARGE" | Refusal;
 
 // @public
 export type WebhooksEventData<Schema extends MaybeSchema = MaybeSchema> = ReceivedEventData<WebhooksEvents<Schema>>;
@@ -446,6 +566,19 @@ export type WebhooksEvents<Schema extends MaybeSchema = MaybeSchema> = {
     }>;
     "delivery.failed": EventDefinition<AboutDestination<Schema> & {
         delivery: WebhookDelivery;
+    }>;
+    "connection.created": EventDefinition<{
+        connection: WebhookConnection;
+    }>;
+    "connection.updated": EventDefinition<{
+        connection: WebhookConnection;
+        changed: string[];
+    }>;
+    "connection.removed": EventDefinition<{
+        connection: WebhookConnection;
+    }>;
+    "connection.limited": EventDefinition<{
+        connection: WebhookConnection;
     }>;
     "receivedEvent.failed": EventDefinition<{
         receivedEvent: ReceivedEvent;
@@ -494,13 +627,18 @@ export type WebhooksOptions<Schema extends MaybeSchema = MaybeSchema, Sent = unk
     send?: SendWebhook | undefined;
 };
 
+// Warning: (ae-forgotten-export) The symbol "AboutSource" needs to be exported by the entry point index.d.ts
+//
 // @public
-export type WebhookSource<Name extends string = string> = {
-    name: Name;
-    type: string;
-    events: string[];
+export type WebhookSource<Own extends string = string, Connectable extends string = string> = (AboutSource & {
+    name: Own;
+    hasConnections: false;
     path: string;
-};
+}) | (AboutSource & {
+    name: Connectable;
+    hasConnections: true;
+    path: null;
+});
 
 // @public
 export const webhooksSchema: FeatureSchema;
@@ -513,11 +651,11 @@ export type WhoseInput = {
 
 // Warnings were encountered during analysis:
 //
-// dist/calls.d.ts:166:5 - (ae-forgotten-export) The symbol "Call" needs to be exported by the entry point index.d.ts
-// dist/calls.d.ts:176:9 - (ae-forgotten-export) The symbol "Destination" needs to be exported by the entry point index.d.ts
-// dist/calls.d.ts:182:5 - (ae-forgotten-export) The symbol "MetadataChange" needs to be exported by the entry point index.d.ts
+// dist/calls.d.ts:217:5 - (ae-forgotten-export) The symbol "Call" needs to be exported by the entry point index.d.ts
+// dist/calls.d.ts:227:9 - (ae-forgotten-export) The symbol "Destination" needs to be exported by the entry point index.d.ts
+// dist/calls.d.ts:233:5 - (ae-forgotten-export) The symbol "MetadataChange" needs to be exported by the entry point index.d.ts
 // dist/events.d.ts:10:5 - (ae-forgotten-export) The symbol "AboutDestination" needs to be exported by the entry point index.d.ts
-// dist/records.d.ts:100:5 - (ae-forgotten-export) The symbol "WebhookEvent" needs to be exported by the entry point index.d.ts
+// dist/records.d.ts:101:5 - (ae-forgotten-export) The symbol "WebhookEvent" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
 
