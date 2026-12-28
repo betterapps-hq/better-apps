@@ -1,0 +1,156 @@
+import type { Author, FeatureSchema } from "better-apps"
+import type { AttemptError, DeliveryStatus, DestinationStatus, StatusReason } from "./records.js"
+
+export const destinationModel = "webhookDestination"
+export const subscriptionModel = "webhookSubscription"
+export const secretModel = "webhookSecret"
+export const eventModel = "webhookEvent"
+export const deliveryModel = "webhookDelivery"
+export const attemptModel = "webhookAttempt"
+
+/** A destination as the table holds it. What it chose is in subscriptions. */
+export type DestinationRow = {
+  id: string
+  orgId: string | null
+  allOrgs: boolean
+  url: string
+  description: string | null
+  metadata: Record<string, unknown> | null
+  status: DestinationStatus
+  statusReason: StatusReason | null
+  failingSince: Date | null
+  /** When the app was told that it's failing. */
+  warnedAt: Date | null
+  /** When a run should look at it again, or `null` while nothing waits. */
+  nextSendTime: Date | null
+  createdBy: string | null
+  createdAt: Date
+  updatedAt: Date
+  /** When it was removed. It's hidden from then on, and the row goes once its log is deleted. */
+  removedAt: Date | null
+}
+
+export type SubscriptionRow = { id: string; destinationId: string; eventType: string }
+
+export type SecretRow = {
+  id: string
+  destinationId: string
+  encryptedSecret: string
+  createdAt: Date
+  /** `null` for the newest. */
+  expiresAt: Date | null
+}
+
+export type EventRow = {
+  /** The event's own id, so the same one is never saved twice. */
+  id: string
+  type: string
+  orgId: string | null
+  author: Author | null
+  data: unknown
+  /** When it happened. */
+  timestamp: Date
+  /** When it was saved here, or when core last handed it over again. */
+  createdAt: Date
+}
+
+export type DeliveryRow = {
+  id: string
+  eventId: string
+  destinationId: string
+  status: DeliveryStatus
+  /** Tries that were started, so a server that stops halfway doesn't try forever. */
+  attemptCount: number
+  /** When it's due, or until when somebody is trying it. `null` once it's over. */
+  nextAttemptTime: Date | null
+  createdAt: Date
+}
+
+export type AttemptRow = {
+  id: string
+  deliveryId: string
+  startTime: Date
+  durationMs: number
+  statusCode: number | null
+  error: AttemptError | null
+  responseBody: string | null
+}
+
+const destination = { model: destinationModel, field: "id", onDelete: "cascade" } as const
+
+/** What webhooks keeps. `docs/tables.md` says what each index is for. */
+export const webhooksSchema: FeatureSchema = {
+  [destinationModel]: {
+    fields: {
+      orgId: { type: "string", required: false, sortable: true },
+      allOrgs: { type: "boolean", defaultValue: false },
+      url: { type: "string" },
+      description: { type: "string", required: false },
+      metadata: { type: "json", required: false },
+      status: { type: "string" },
+      statusReason: { type: "string", required: false },
+      failingSince: { type: "date", required: false },
+      warnedAt: { type: "date", required: false },
+      nextSendTime: { type: "date", required: false },
+      createdBy: { type: "string", required: false },
+      createdAt: { type: "date" },
+      updatedAt: { type: "date" },
+      removedAt: { type: "date", required: false }
+    },
+    indexes: [{ fields: ["orgId", "createdAt"] }, { fields: ["nextSendTime"] }]
+  },
+  [subscriptionModel]: {
+    fields: {
+      destinationId: { type: "string", references: destination },
+      eventType: { type: "string", sortable: true }
+    },
+    indexes: [{ fields: ["destinationId", "eventType"], unique: true }]
+  },
+  [secretModel]: {
+    fields: {
+      destinationId: { type: "string", references: destination },
+      encryptedSecret: { type: "string" },
+      createdAt: { type: "date" },
+      expiresAt: { type: "date", required: false }
+    },
+    indexes: [{ fields: ["destinationId"] }]
+  },
+  [eventModel]: {
+    fields: {
+      type: { type: "string" },
+      orgId: { type: "string", required: false, sortable: true },
+      author: { type: "json", required: false },
+      data: { type: "json", required: false },
+      timestamp: { type: "date" },
+      createdAt: { type: "date" }
+    },
+    indexes: [{ fields: ["createdAt"] }, { fields: ["orgId"] }]
+  },
+  [deliveryModel]: {
+    fields: {
+      eventId: { type: "string", references: { model: eventModel, field: "id", onDelete: "cascade" } },
+      destinationId: { type: "string", references: destination },
+      status: { type: "string", sortable: true },
+      attemptCount: { type: "number", defaultValue: 0 },
+      nextAttemptTime: { type: "date", required: false },
+      createdAt: { type: "date" }
+    },
+    indexes: [
+      { fields: ["eventId", "destinationId"], unique: true },
+      { fields: ["destinationId", "nextAttemptTime"] },
+      { fields: ["destinationId", "createdAt"] },
+      { fields: ["destinationId", "status", "createdAt"] }
+    ]
+  },
+  [attemptModel]: {
+    fields: {
+      deliveryId: { type: "string", references: { model: deliveryModel, field: "id", onDelete: "cascade" } },
+      startTime: { type: "date" },
+      durationMs: { type: "number" },
+      statusCode: { type: "number", required: false },
+      error: { type: "string", required: false },
+      responseBody: { type: "string", required: false }
+    },
+    indexes: [{ fields: ["deliveryId", "startTime"] }]
+  }
+}
