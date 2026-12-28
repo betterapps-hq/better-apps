@@ -6,7 +6,7 @@ import { click, dialog, itemsIn, load, openPage, press, textOf, type } from "../
 import { startReceiver, type Receiver } from "../test/receiver"
 import { as, call } from "../test/visitor"
 import { app, db } from "../test/workspace"
-import { webhookDestination } from "./db/better-apps-schema"
+import { webhookAttempt, webhookDelivery, webhookDestination } from "./db/better-apps-schema"
 import type { InvoiceStatus } from "./db/schema"
 import { setInvoiceStatus } from "./invoices.functions"
 import { webhookEvents } from "./webhook-events"
@@ -38,7 +38,7 @@ const queue = {
   queueId: "fedcba9876543210fedcba9876543210",
   apiToken: "a-token-for-this-test-only"
 }
-const queueName = `Cloudflare queue ${queue.queueId}`
+const queueName = "Cloudflare Queues, queue ID ends in 3210"
 
 /** Adds a queue the way the form does, and gives back its page. */
 async function addQueue() {
@@ -59,11 +59,24 @@ const card = async (heading: string) => {
   return within(title.closest<HTMLElement>('[data-slot="card"]')!)
 }
 const deliveries = async () => (await card("Deliveries")).findAllByRole("button", { expanded: false })
+/** The receiver's address, as the pages show it. */
+const place = () => receiver.url.replace("http://", "")
+/** What a webhook's row in the list says. */
+const row = async (name: string) => textOf((await screen.findByRole("link", { name })).closest("li")!)
+/** What the page of a webhook says under a label. */
+const fact = async (label: string) => textOf((await screen.findByText(label, { selector: "dt" })).nextElementSibling!)
+/** Expects someone to be on the page of a webhook, with focus on its name. */
+const expectOnPageOf = async (name: string) => {
+  const heading = await screen.findByRole("heading", { name, level: 1 })
+  await waitFor(() => expect(document.activeElement).toBe(heading))
+}
 
 describe("the owner's webhooks", () => {
   it("get what happens to invoices, signed with the secret that's shown once", async () => {
     await openPage("/settings/webhooks", "ada")
     expect(await screen.findByRole("heading", { name: "No webhooks yet" })).toBeDefined()
+    await click(screen.getByRole("link", { name: "Add webhook" }))
+    await type("Name", "Accounting")
     await type("Address", receiver.url)
     await press("Add webhook")
 
@@ -73,10 +86,11 @@ describe("the owner's webhooks", () => {
     expect(await navigator.clipboard.readText()).toBe(secret)
     await click(shown.getByRole("button", { name: "Done" }))
     await waitFor(() => expect(screen.queryByText(secret)).toBeNull())
-    const added = within(await screen.findByRole("article", { name: receiver.url }))
-    expect(added.getByText("On")).toBeDefined()
-    expect(added.getByText("All events")).toBeDefined()
-    expect(screen.getByRole<HTMLInputElement>("textbox", { name: /^Address/ }).value).toBe("")
+    await expectOnPageOf("Accounting")
+    expect(screen.getByText("On")).toBeDefined()
+    expect(await fact("Address")).toBe(receiver.url)
+    expect(await fact("Events")).toBe("All events, including ones we add later")
+    expect(await fact("Added")).toBe("Nov 6, 2026")
 
     await move("inv-1009", "paid")
     await received(1)
@@ -89,12 +103,14 @@ describe("the owner's webhooks", () => {
       }
     ])
     await load("/settings/webhooks")
-    await screen.findByRole("article", { name: receiver.url })
+    await waitFor(async () =>
+      expect(await row("Accounting")).toBe(`Accounting${place()}Events: All eventsLast delivery: just nowOn`)
+    )
     expect(document.body.textContent).not.toContain("whsec_")
   })
 
   it("can have only some events", async () => {
-    await openPage("/settings/webhooks", "ada")
+    await openPage("/settings/webhooks/new", "ada")
     await type("Address", receiver.url)
     await click(await screen.findByRole("radio", { name: "Only the ones you choose" }))
     await press("Add webhook")
@@ -104,8 +120,12 @@ describe("the owner's webhooks", () => {
     await click(screen.getByRole("checkbox", { name: "Someone starts a conversation" }))
     await click(screen.getByRole("checkbox", { name: "Someone starts a conversation" }))
     await press("Add webhook")
-    const secret = textOf((await dialog("Save this secret")).getByText(/^whsec_/))
-    expect(await screen.findByText("invoice.overdue", { selector: ".webhook-chosen" })).toBeDefined()
+    const shown = await dialog("Save this secret")
+    const secret = textOf(shown.getByText(/^whsec_/))
+    await click(shown.getByRole("button", { name: "Done" }))
+    expect(await fact("Events")).toBe("An invoice is marked as overdue")
+    await click(screen.getByRole("link", { name: "All webhooks" }))
+    expect(await row(place())).toContain("Events: An invoice is marked as overdue")
 
     await move("inv-1009", "paid")
     await move("inv-1009", "sent")
@@ -116,7 +136,7 @@ describe("the owner's webhooks", () => {
   })
 
   it("need an address that works, and say what's wrong beside it", async () => {
-    await openPage("/settings/webhooks", "ada")
+    await openPage("/settings/webhooks/new", "ada")
     await press("Add webhook")
     expect(await screen.findByText("Enter an address.")).toBeDefined()
     await type("Address", "ftp://example.com/webhooks")
@@ -131,10 +151,10 @@ describe("the owner's webhooks", () => {
   })
 
   it("can go to a Cloudflare queue, whose token nobody sees again", async () => {
-    await openPage("/settings/webhooks", "ada")
-    await click(await screen.findByRole("radio", { name: "A Cloudflare queue" }))
+    await openPage("/settings/webhooks/new", "ada")
+    await click(await screen.findByRole("radio", { name: "A queue" }))
     expect(screen.queryByRole("textbox", { name: /^Address/ })).toBeNull()
-    expect(screen.getByText(/can read, change and delete every queue in your Cloudflare account/)).toBeDefined()
+    expect(screen.getByText(/it can read, change, and delete every queue in your account\.$/)).toBeDefined()
     await press("Add webhook")
     expect(await screen.findByText("Enter your Cloudflare account ID.")).toBeDefined()
     expect(screen.getByText("Enter the queue ID.")).toBeDefined()
@@ -151,12 +171,15 @@ describe("the owner's webhooks", () => {
     await type("Queue ID", queue.queueId)
     await press("Add webhook")
 
-    const added = within(await screen.findByRole("article", { name: queueName }))
-    expect(added.getByText("On")).toBeDefined()
+    await expectOnPageOf(queueName)
     expect(await screen.findByText("Webhook added")).toBeDefined()
     expect(screen.queryByText("Save this secret")).toBeNull()
-    expect(screen.getByRole<HTMLInputElement>("radio", { name: "An address" }).getAttribute("aria-checked")).toBe(
-      "true"
+    expect(screen.queryByRole("heading", { name: "Secret" })).toBeNull()
+    expect(await fact("Account ID")).toBe(queue.accountId)
+    expect(await fact("Queue ID")).toBe(queue.queueId)
+    await click(screen.getByRole("link", { name: "All webhooks" }))
+    await waitFor(async () =>
+      expect(await row(queueName)).toBe(`${queueName}Events: All eventsLast delivery: none yetOn`)
     )
     const { destinations } = (await call("ada", "GET /webhooks/destinations")).body
     expect(destinations).toMatchObject([{ url: null, queue: { accountId: queue.accountId, queueId: queue.queueId } }])
@@ -166,16 +189,17 @@ describe("the owner's webhooks", () => {
   it("can change a queue, with a new token when it's another one", async () => {
     const { id, page } = await addQueue()
     await openPage(page, "ada")
-    expect(await screen.findByRole("heading", { name: queueName })).toBeDefined()
-    expect(screen.queryByRole("heading", { name: "Secret" })).toBeNull()
+    await click(await screen.findByRole("link", { name: "Edit" }))
     await click(await screen.findByRole("radio", { name: "Only the ones you choose" }))
     await click(await screen.findByRole("checkbox", { name: "An invoice is paid" }))
     await press("Save changes")
+    await expectOnPageOf(queueName)
     expect(await screen.findByText("Changes saved")).toBeDefined()
     const read = async () => (await call("ada", `GET /webhooks/destinations/${id}`)).body.destination
     expect(await read()).toMatchObject({ events: ["invoice.paid"], queue: { queueId: queue.queueId } })
 
     const otherId = "f".repeat(32)
+    await click(await screen.findByRole("link", { name: "Edit" }))
     await type("Queue ID", otherId)
     await press("Save changes")
     const token = screen.getByLabelText(/^New API token/)
@@ -183,13 +207,12 @@ describe("the owner's webhooks", () => {
     expect(screen.getByText("Copy the whole API token from Cloudflare.")).toBeDefined()
     await type("New API token", queue.apiToken)
     await press("Save changes")
-    expect(await screen.findByRole("heading", { name: `Cloudflare queue ${otherId}` })).toBeDefined()
+    await expectOnPageOf("Cloudflare Queues, queue ID ends in ffff")
     expect(await read()).toMatchObject({ queue: { queueId: otherId } })
-    await waitFor(() => expect((token as HTMLInputElement).value).toBe(""))
   })
 
   it("say when one couldn't be added", async () => {
-    await openPage("/settings/webhooks", "ada")
+    await openPage("/settings/webhooks/new", "ada")
     await type("Address", receiver.url)
     const connection = lose("POST", /\/destinations$/)
     await press("Add webhook")
@@ -215,15 +238,15 @@ describe("a webhook's page", () => {
   it("sends a test, and shows what was sent with every try", async () => {
     const { page, secret } = await addWebhook()
     await openPage(page, "ada")
-    expect(await screen.findByRole("heading", { name: receiver.url })).toBeDefined()
-    expect(await screen.findByText("Nothing sent yet. Send a test, or change an invoice.")).toBeDefined()
+    expect(await screen.findByRole("heading", { name: place() })).toBeDefined()
+    expect(await screen.findByRole("heading", { name: "Nothing sent yet" })).toBeDefined()
     await press("Send test")
     expect(await screen.findByText(/^Answered 200 in \d+ ms$/, { selector: "output" })).toBeDefined()
     expect(await receiver.read(secret)).toMatchObject([{ type: "webhook.test", isTest: true }])
 
-    const [row] = await deliveries()
-    expect(textOf(row!)).toMatch(/^A testDelivered/)
-    await click(row!)
+    const [sent] = await deliveries()
+    expect(textOf(sent!)).toMatch(/^DeliveredA testAccepted in \d+ msjust now$/)
+    await click(sent!)
     expect(await screen.findByText(/"isTest": true/)).toBeDefined()
     const tries = await screen.findByRole("list", { name: "Tries, the latest first" })
     expect(itemsIn(tries)).toEqual([expect.stringMatching(/^Answered 200 in \d+ ms.+ok$/)])
@@ -255,15 +278,42 @@ describe("a webhook's page", () => {
     await move("inv-1009", "paid")
     await received(1)
     await openPage(page, "ada")
-    expect(await screen.findByText(/^Your system hasn’t accepted anything since/)).toBeDefined()
+    expect(await screen.findByText("Your system isn’t accepting events")).toBeDefined()
+    expect(screen.getByText(/^Nothing has arrived since \d+:\d\d [AP]M UTC\. We’ll keep trying/)).toBeDefined()
     expect(screen.getByText("Failing")).toBeDefined()
-    expect(await screen.findByText(/^Answered 503 in \d+ ms\. Next try .+\.$/)).toBeDefined()
+    expect(await screen.findByText(/^Answered 503 in \d+ ms\. Next try: \d+:\d\d [AP]M UTC$/)).toBeDefined()
 
     await click(screen.getByRole("link", { name: "Delivered" }))
-    expect(await screen.findByText("Nothing delivered yet.")).toBeDefined()
+    expect(await screen.findByRole("heading", { name: "Nothing delivered yet" })).toBeDefined()
     expect(window.location.search).toBe("?status=delivered")
     await click(screen.getByRole("link", { name: "Waiting" }))
     expect(await deliveries()).toHaveLength(1)
+    await click(screen.getByRole("link", { name: "All webhooks" }))
+    expect(await row(place())).toMatch(/Last delivery: none since \d+:\d\d [AP]M UTCFailing$/)
+  })
+
+  it("says when Cloudflare refuses the token of a queue, and leads to where a new one goes", async () => {
+    const { id, page } = await addQueue()
+    // It waits while the webhook is paused, so nothing here asks Cloudflare.
+    await call("ada", `PATCH /webhooks/destinations/${id}`, { status: "paused" })
+    await move("inv-1009", "paid")
+    await deliver()
+    const [waiting] = await db.select().from(webhookDelivery)
+    const startTime = new Date(Date.now() + 1000)
+    await db.insert(webhookAttempt).values({
+      id: crypto.randomUUID(),
+      deliveryId: waiting!.id,
+      startTime,
+      durationMs: 60,
+      statusCode: 401
+    })
+    await db.update(webhookDestination).set({ statusReason: "failing", failingSince: startTime })
+
+    await openPage(page, "ada")
+    expect(await screen.findByText("Cloudflare no longer accepts the API token")).toBeDefined()
+    await click(screen.getByRole("link", { name: "Enter a new one" }))
+    const token = await screen.findByLabelText(/^New API token/)
+    await waitFor(() => expect(document.activeElement).toBe(token))
   })
 
   it("can be paused, turned on again, and removed", async () => {
@@ -288,18 +338,33 @@ describe("a webhook's page", () => {
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Webhooks" })))
   })
 
-  it("changes its address and events", async () => {
+  it("changes its name, address and events", async () => {
     const { page } = await addWebhook({ url: "https://old.example.com/", events: ["invoice.sent"] })
     await openPage(page, "ada")
+    await click(await screen.findByRole("link", { name: "Edit" }))
+    await type("Name", "Accounting")
     const sent = await screen.findByRole("checkbox", { name: "An invoice is marked as sent" })
     expect(sent.getAttribute("aria-checked")).toBe("true")
     await type("Address", receiver.url)
     await click(await screen.findByRole("radio", { name: "All events, including ones we add later" }))
     await press("Save changes")
-    expect(await screen.findByRole("heading", { name: receiver.url })).toBeDefined()
-    expect((await call("ada", "GET /webhooks/destinations")).body.destinations).toMatchObject([
-      { url: receiver.url, events: ["*"] }
-    ])
+    await expectOnPageOf("Accounting")
+    const read = async () => (await call("ada", "GET /webhooks/destinations")).body.destinations
+    expect(await read()).toMatchObject([{ description: "Accounting", url: receiver.url, events: ["*"] }])
+
+    // Without a name, it's called after its address again.
+    await click(await screen.findByRole("link", { name: "Edit" }))
+    await type("Name", "")
+    await press("Save changes")
+    await expectOnPageOf(place())
+  })
+
+  it("keeps everything when a change is cancelled", async () => {
+    const { page } = await addWebhook()
+    await openPage(`${page}/edit`, "ada")
+    await type("Name", "Accounting")
+    await click(screen.getByRole("link", { name: "Cancel" }))
+    expect(await screen.findByRole("heading", { name: place() })).toBeDefined()
   })
 
   it("makes a new secret, and the earlier one works until it's removed", async () => {
@@ -326,9 +391,14 @@ describe("a webhook's page", () => {
   })
 
   it.each([
-    { to: "system", status: "paused", statusReason: "failing", text: /^We paused it because your system didn’t/ },
+    {
+      to: "system",
+      status: "paused",
+      statusReason: "failing",
+      text: /^We paused this webhook because nothing arrived/
+    },
     { to: "system", status: "disabled", statusReason: "gone", text: /^We turned it off because your system says/ },
-    { to: "queue", status: "paused", statusReason: "failing", text: /^We paused it because your queue didn’t/ },
+    { to: "queue", status: "paused", statusReason: "failing", text: /^We paused this webhook because nothing arrived/ },
     { to: "queue", status: "disabled", statusReason: "gone", text: /^We turned it off because Cloudflare says/ }
   ] as const)("says why it's $status when nobody did that to a $to", async ({ to, text, ...change }) => {
     const { page } = to === "queue" ? await addQueue() : await addWebhook()
@@ -340,8 +410,8 @@ describe("a webhook's page", () => {
     expect(screen.queryByText(text)).toBeNull()
   })
 
-  it("isn't there for an address that nobody has", async () => {
-    await openPage("/settings/webhooks/7f1f2a52-0000-4000-8000-000000000000", "ada")
+  it.each(["", "/edit"])("isn't there for an address that nobody has%s", async (end) => {
+    await openPage(`/settings/webhooks/7f1f2a52-0000-4000-8000-000000000000${end}`, "ada")
     expect(await screen.findByText(/^We can’t find this webhook\./)).toBeDefined()
     await click(screen.getByRole("link", { name: "All webhooks" }))
     expect(await screen.findByRole("heading", { name: "Webhooks" })).toBeDefined()
@@ -353,12 +423,15 @@ describe("everyone else", () => {
     const { page } = await addWebhook()
     for (const [address, said] of [
       ["/settings/webhooks", "Only your organization’s owner can manage webhooks."],
-      [page, "We can’t find this webhook. It was removed, or only your organization’s owner can see it."]
+      ["/settings/webhooks/new", "Only your organization’s owner can manage webhooks."],
+      [page, "We can’t find this webhook. It was removed, or only your organization’s owner can see it."],
+      [`${page}/edit`, "We can’t find this webhook. It was removed, or only your organization’s owner can see it."]
     ] as const) {
       await openPage(address, "alan")
       expect(await screen.findByText(said)).toBeDefined()
-      expect(document.body.textContent).not.toContain(receiver.url)
+      expect(document.body.textContent).not.toContain(place())
       expect(screen.queryByRole("button", { name: /webhook|test/i })).toBeNull()
+      expect(screen.queryByRole("link", { name: "Add webhook" })).toBeNull()
     }
   })
 

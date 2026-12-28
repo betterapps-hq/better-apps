@@ -63,10 +63,10 @@ const made = await client.webhooks.create({
 Cloudflare has no token for one queue. This one can read, change and delete **every** queue in the customer's account.
 So the app's settings page tells them before they paste it:
 
-> This token can read, change and delete every queue in your Cloudflare account. Make one just for this, and give it
-> only the Queues Edit permission. We store it encrypted, and never show it again.
+> Create an API token with only the Queues Edit permission. Make one just for this: it can read, change, and delete
+> every queue in your account. We store it encrypted, and never show it again.
 
-And it offers the way without a token first, for whoever would rather not give one.
+And it offers the way without a token too, for whoever would rather not give one.
 
 - **It's stored encrypted**, like [the secrets](spec.md#secrets), and tied to its destination.
 - **It's never shown again.** Every answer has only `{ type, accountId, queueId }`. It isn't in the log, an event or an

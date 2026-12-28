@@ -35,6 +35,38 @@ export function formatTime(time: Date) {
 export const formatDay = (time: Date) =>
   time.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })
 
+/** The day a moment is on in UTC, as `YYYY-MM-DD`. */
+export const dayOf = (time: Date) => time.toISOString().slice(0, 10)
+
+/** Formats a moment as only its time while it's today, and with its day otherwise, such as "Dec 26 at 9:12 AM UTC". */
+export function formatMoment(time: Date, now = new Date()) {
+  const clock = time.toLocaleTimeString(locale, {
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone: "UTC",
+    timeZoneName: "short"
+  })
+  return dayOf(time) === dayOf(now) ? clock : `${formatDay(time)} at ${clock}`
+}
+
+const dayMs = 24 * 60 * 60_000
+const relative = new Intl.RelativeTimeFormat(locale, { numeric: "auto" })
+
+/** How long ago something was, such as "2 minutes ago" or "yesterday". What's older has its day, such as "Dec 19, 2026". */
+export function formatAgo(time: Date, now = new Date()) {
+  const minutes = Math.floor((Number(now) - Number(time)) / 60_000)
+  if (minutes < 1) {
+    return "just now"
+  }
+  if (minutes < 60) {
+    return relative.format(-minutes, "minute")
+  }
+  if (minutes < 24 * 60) {
+    return relative.format(-Math.floor(minutes / 60), "hour")
+  }
+  return dayOf(time) === dayOf(new Date(Number(now) - dayMs)) ? relative.format(-1, "day") : formatDate(dayOf(time))
+}
+
 /**
  * An address as people write it, such as `btap.app/s/k3Jd9xQa`, without the protocol and the parts that only your machine
  * needs. An organization's subdomain keeps its whole address.

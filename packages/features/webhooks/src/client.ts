@@ -192,10 +192,10 @@ type NarrowedInputs<App> = {
   }
 }
 
-/** What a call takes in a browser. The store asks for the pages of a list. */
+/** What a call takes in a browser. The store asks for the pages of a list, each with `limit` rows. */
 export type InputOf<App, Name extends CallName> = Name extends keyof NarrowedInputs<App>
   ? NarrowedInputs<App>[Name]
-  : Omit<SentInput<App, Name>, "cursor" | "limit" | "orgId" | "allOrgs">
+  : Omit<SentInput<App, Name>, "cursor" | "orgId" | "allOrgs">
 
 /** What a call answers in a browser. */
 export type OutputOf<App, Name extends CallName> = Outputs<App>[Name]
@@ -384,15 +384,15 @@ function createClientFor(api: Record<CallName, (input: unknown, options: CallOpt
   const send = async (name: CallName, input: Answer) => (await api[name](input, { signal: calls.signal })) as Answer
 
   /** Reads one page of a list after another, until it has as many as were there before, or only the next page. */
-  async function readPages(name: ReadName, rows: string, input: Answer, held: Answer | null, isMore: boolean) {
+  async function readPages(name: ReadName, rows: string, asked: Answer, held: Answer | null, isMore: boolean) {
+    const { limit: size = pageSize, ...input } = asked as Answer & { limit?: number }
     const before = (held?.[rows] ?? []) as Row[]
     const found: Row[] = isMore ? [...before] : []
-    const wanted = isMore ? before.length + 1 : Math.max(before.length, pageSize)
+    const wanted = isMore ? before.length + 1 : Math.max(before.length, size)
     let cursor = isMore ? held?.cursor : undefined
     do {
-      const left = wanted - found.length
-      const limit = left > pageSize ? { limit: Math.min(largestPage, left) } : {}
-      const page = await send(name, { ...input, ...limit, ...(cursor ? { cursor } : {}) })
+      const limit = Math.min(largestPage, Math.max(size, wanted - found.length))
+      const page = await send(name, { ...input, ...(limit !== pageSize && { limit }), ...(cursor ? { cursor } : {}) })
       const has = new Set(found.map(({ id }) => id))
       found.push(...(page[rows] as Row[]).filter(({ id }) => !has.has(id)))
       cursor = page.cursor

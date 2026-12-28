@@ -321,6 +321,23 @@ describe("the log", () => {
     expect(asked()).toHaveLength(2)
   })
 
+  it("has as many on a page as it's asked for", async () => {
+    const t = setup()
+    const { destination } = await add(t)
+    for (let sent = 0; sent < 3; sent += 1) {
+      await t.pay()
+    }
+    const { show, asked } = page(t)
+    const { result } = await show(() => hooks.useWebhookDeliveries({ destinationId: destination.id, limit: 1 }))
+    expect(result.current).toMatchObject({ deliveries: [{ status: "delivered" }], hasMore: true })
+    await act(async () => result.current.loadMore())
+    expect(result.current.deliveries).toHaveLength(2)
+    expect(asked()).toHaveLength(2)
+    await act(async () => result.current.refresh())
+    expect(result.current.deliveries).toHaveLength(2)
+    expect(asked()).toHaveLength(1)
+  })
+
   it("sends one again, and says which one is on its way", async () => {
     const t = setup({ retryDelays: [] })
     const { destination } = await add(t)

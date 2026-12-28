@@ -1,8 +1,11 @@
+import { setInvoiceStatus } from "../src/invoices.functions"
+import { app } from "../test/firstStart"
 // What people did before a story starts, on top of the app's own sample data.
 import { now } from "../test/now"
 import { payment } from "../test/stripe"
-import { browserOf, call } from "../test/visitor"
+import { as, browserOf, call } from "../test/visitor"
 import { setClock } from "./clock"
+import { closedAccountId } from "./standIns/webhookRequest"
 
 const minutesAgo = (minutes: number) => new Date(Number(now) - minutes * 60_000)
 
@@ -61,6 +64,24 @@ export const waitToCheck = () => setClock(new Date(Date.now() + 10 * 60_000))
 export async function addWebhook(url: string, events = ["*"]): Promise<string> {
   const { body } = await call("ada", "POST /webhooks/destinations", { url, events })
   return body.destination.id
+}
+
+/** Adds a queue at a Cloudflare account that stopped taking its token, and has an event for it. */
+export async function addRefusedQueue(description: string): Promise<void> {
+  await call("ada", "POST /webhooks/destinations", {
+    description,
+    events: ["*"],
+    queue: {
+      type: "cloudflareQueues",
+      accountId: closedAccountId,
+      queueId: "f".repeat(32),
+      apiToken: "a-token-that-stopped-working"
+    }
+  })
+  await as("ada", async () => setInvoiceStatus({ data: { id: "inv-1009", status: "paid" } }))
+  // A queue gets what happens in a second together.
+  setClock(new Date(Number(now) + 5000))
+  await app.deliverEvents()
 }
 
 /** Has a payment come in at the studio's Stripe account. */
