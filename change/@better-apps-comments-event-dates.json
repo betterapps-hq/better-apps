@@ -1,7 +1,0 @@
-{
-  "type": "patch",
-  "comment": "Types the dates in `CommentsEventData` as text, which is how handlers get them",
-  "packageName": "@better-apps/comments",
-  "email": "ajcraswell@gmail.com",
-  "dependentChangeType": "patch"
-}
