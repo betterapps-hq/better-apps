@@ -3,6 +3,7 @@ import { attachments } from "@better-apps/attachments"
 import { comments, commentSubjectTypes } from "@better-apps/comments"
 import { domainHosts, domains, localHostnames, type DnsRecord } from "@better-apps/domains"
 import { cloudflareQueues } from "@better-apps/queue-cloudflare"
+import { azureServiceBus } from "@better-apps/queue-service-bus"
 import { amazonSqs } from "@better-apps/queue-sqs"
 import { reactions } from "@better-apps/reactions"
 import { shortLinks } from "@better-apps/short-links"
@@ -348,7 +349,7 @@ const organizationWebhooks = webhooks({
       }
     })
   },
-  queues: [...amazonQueues, cloudflareQueues()],
+  queues: [...amazonQueues, azureServiceBus(), cloudflareQueues()],
   allowLocalAddresses: /(^|\.)localhost$/.test(appUrl.hostname),
   send: sendWebhook
 })

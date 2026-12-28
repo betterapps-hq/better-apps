@@ -28,6 +28,7 @@
     "@better-apps/identity-better-auth": "workspace:*",
     "@better-apps/mentions": "workspace:*",
     "@better-apps/queue-cloudflare": "workspace:*",
+    "@better-apps/queue-service-bus": "workspace:*",
     "@better-apps/queue-sqs": "workspace:*",
     "@better-apps/react": "workspace:*",
     "@better-apps/reactions": "workspace:*",

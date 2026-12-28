@@ -4,6 +4,7 @@ import { api } from "../.storybook/network"
 import { page, type PageArgs } from "../.storybook/page"
 import { addRefusedQueue, addWebhook, sendTestTo } from "../.storybook/samples"
 import { openRole } from "../test/amazon"
+import { connectionStringOf } from "../test/azure"
 import { call } from "../test/visitor"
 
 const shop = "https://shop.example.com/webhooks"
@@ -108,6 +109,23 @@ export const AddsAnAmazonQueueByHand: Story = {
     await userEvent.click(await canvas.findByRole("button", { name: "Copy Permission policy" }))
     expect(await screen.findByText("Permission policy copied")).toBeVisible()
     expect(await navigator.clipboard.readText()).toContain("arn:aws:sqs:eu-west-1:111122223333:paid-invoices")
+  }
+}
+
+export const AddsAnAzureQueue: Story = {
+  args: { at: "/settings/webhooks/new" },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("radio", { name: "A queue" }))
+    await userEvent.click(await canvas.findByRole("radio", { name: "Azure Service Bus" }))
+    const field = await canvas.findByLabelText(/^Connection string/)
+    await userEvent.type(field, "paid-invoices{Enter}")
+    expect(await canvas.findByText(/^Copy the whole primary connection string from Azure\./)).toBeVisible()
+    await waitFor(() => expect(field).toHaveFocus())
+    await userEvent.clear(field)
+    await userEvent.type(field, `${connectionStringOf("paid-invoices")}{Enter}`)
+    const heading = await canvas.findByRole("heading", { name: "Azure Service Bus, queue paid-invoices" })
+    await waitFor(() => expect(heading).toHaveFocus())
+    expect(canvas.getByText("better-invoices")).toBeVisible()
   }
 }
 

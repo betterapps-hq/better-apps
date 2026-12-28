@@ -21,6 +21,9 @@ const eventTypes = Object.keys(webhookEvents) as EventType[]
 /** The fields that say where events go. The server can find something wrong with each. */
 const placeFields = ["url", ...queueFieldNames] as const
 
+/** The field of each service that lets us send to a queue. */
+const accessFields = '[name="roleArn"], [name="connectionString"], [name="apiToken"]'
+
 /** What someone says about a webhook: its name, an address or a queue, and its events. */
 export type WebhookInput = { name: string; events: EventType[] | ["*"] } & (
   | { url: string; queue?: undefined }
@@ -51,6 +54,7 @@ function toValues(
     accountId: "",
     queueId: "",
     ...queue,
+    connectionString: "",
     apiToken: "",
     scope: !webhook || webhook.events.includes("*") ? "all" : "some",
     events: webhook?.events.filter(isWebhookEvent) ?? []
@@ -115,7 +119,7 @@ export function WebhookForm({
   }, [error, wrong, showProblem])
   useEffect(() => {
     if (isForAccess) {
-      fields.current?.querySelector<HTMLElement>('[name="apiToken"], [name="roleArn"]')?.focus()
+      fields.current?.querySelector<HTMLElement>(accessFields)?.focus()
     }
   }, [isForAccess])
   const values = useStore(form.store, (state) => state.values)
@@ -170,7 +174,7 @@ export function WebhookForm({
                 form={form}
                 values={values}
                 queueTypes={queueTypes}
-                isNew={!webhook}
+                queue={webhook?.queue ?? null}
                 onProblem={showProblem}
               />
             )}

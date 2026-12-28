@@ -1,8 +1,9 @@
-import type { CloudflareQueueInput } from "@better-apps/queue-cloudflare"
 // What the form for a webhook asks about a queue, for each service where it can be.
+import type { CloudflareQueueInput } from "@better-apps/queue-cloudflare"
+import type { AzureServiceBusInput } from "@better-apps/queue-service-bus"
 import type { AmazonSqsInput, AmazonSqsSetup } from "@better-apps/queue-sqs"
 import { describeRole } from "@better-apps/queue-sqs/client"
-import type { ShownQueueType } from "@better-apps/webhooks/client"
+import type { ShownDestination, ShownQueueType } from "@better-apps/webhooks/client"
 import {
   Button,
   buttonVariants,
@@ -21,33 +22,40 @@ import { z } from "zod"
 import type { App } from "./app-types"
 import { ChoiceCard } from "./choice-card"
 import { copy } from "./copy"
-import { queueServices, type QueueType } from "./queue-services"
+import { describeQueue, queueServices, type QueueType } from "./queue-services"
 
 /** The fields about a queue. Each service uses its own. */
 export interface QueueValues {
   queueType: QueueType
   queueUrl: string
   roleArn: string
+  connectionString: string
   accountId: string
   queueId: string
   apiToken: string
 }
 
 /** The fields that the server can find something wrong with. */
-export const queueFieldNames = ["queueUrl", "roleArn", "accountId", "queueId", "apiToken"] as const
+export const queueFieldNames = ["queueUrl", "roleArn", "connectionString", "accountId", "queueId", "apiToken"] as const
 
-export type QueueInput = AmazonSqsInput | CloudflareQueueInput
+export type QueueInput = AmazonSqsInput | AzureServiceBusInput | CloudflareQueueInput
 
 /** What was filled in for the service that someone chose. */
-export const toQueueInput = ({ queueType, ...values }: QueueValues): QueueInput =>
-  queueType === "amazonSqs"
-    ? { type: queueType, queueUrl: values.queueUrl.trim(), roleArn: values.roleArn.trim() }
-    : {
-        type: queueType,
+export function toQueueInput({ queueType: type, ...values }: QueueValues): QueueInput {
+  switch (type) {
+    case "amazonSqs":
+      return { type, queueUrl: values.queueUrl.trim(), roleArn: values.roleArn.trim() }
+    case "azureServiceBus":
+      return { type, connectionString: values.connectionString.trim() }
+    case "cloudflareQueues":
+      return {
+        type,
         accountId: values.accountId.trim(),
         queueId: values.queueId.trim(),
         apiToken: values.apiToken.trim()
       }
+  }
+}
 
 /** How to have events in a queue at Cloudflare without giving anyone a token. */
 const withoutToken =
@@ -61,23 +69,24 @@ interface QueueFieldsProps {
   values: QueueValues
   /** The services that the app offers. */
   queueTypes: readonly ShownQueueType<App>[]
-  /** Whether it's a new one, so its service can still be chosen. */
-  isNew: boolean
+  /** The webhook's queue, or null for a new one, whose service can still be chosen. */
+  queue: ShownDestination<App>["queue"]
   /** Shows what's wrong with a field, and goes there. */
   onProblem(field: (typeof queueFieldNames)[number], message: string): void
 }
 
-export function QueueFields({ form, values, queueTypes, isNew, onProblem }: QueueFieldsProps) {
-  const { queueType, queueUrl } = values
+export function QueueFields({ form, values, queueTypes, queue, onProblem }: QueueFieldsProps) {
+  const { queueType } = values
   const { name, logo } = queueServices[queueType]
+  const isNew = !queue
   const isChoice = isNew && queueTypes.length > 1
   const legend = !isChoice && (
     <FieldLegend variant="label" className="webhook-place">
       {logo}
-      {name}
+      {/* At Azure, no field says which queue it is. */}
+      {queue?.type === "azureServiceBus" ? describeQueue(queue).place : name}
     </FieldLegend>
   )
-  const setup = queueTypes.find((offered) => offered.type === "amazonSqs")
   return (
     <>
       {isChoice && (
@@ -87,18 +96,18 @@ export function QueueFields({ form, values, queueTypes, isNew, onProblem }: Queu
           ))}
         </RadioGroupField>
       )}
-      {queueType === "amazonSqs" ? (
+      {queueType === "amazonSqs" && (
         <AmazonFields
           form={form}
           legend={legend}
-          queueUrl={queueUrl}
-          setup={setup}
+          queueUrl={values.queueUrl}
+          setup={queueTypes.find((offered) => offered.type === "amazonSqs")}
           isNew={isNew}
           onNoQueue={() => onProblem("queueUrl", "Enter the URL of a standard queue first.")}
         />
-      ) : (
-        <CloudflareFields form={form} legend={legend} isNew={isNew} />
       )}
+      {queueType === "azureServiceBus" && <AzureFields form={form} legend={legend} isNew={isNew} />}
+      {queueType === "cloudflareQueues" && <CloudflareFields form={form} legend={legend} isNew={isNew} />}
     </>
   )
 }
@@ -249,6 +258,34 @@ const SetupValue = ({ label, what, value, children }: SetupValueProps) => (
       )}
     </dd>
   </div>
+)
+
+const AzureFields = ({ form, legend, isNew }: ServiceFieldsProps) => (
+  <>
+    {legend && <FieldSet>{legend}</FieldSet>}
+    <FieldSet>
+      <FieldLegend variant="label">Let us send to your queue</FieldLegend>
+      <ol className="webhook-steps queue-steps">
+        <li>At Azure, open your queue, then Shared access policies.</li>
+        <li>Add a policy, and select only Send.</li>
+        <li>Open the policy and copy its primary connection string.</li>
+      </ol>
+      <InputField
+        form={form}
+        name="connectionString"
+        label={isNew ? "Connection string" : "New connection string"}
+        type="password"
+        required={isNew}
+        autoComplete="off"
+        hint={
+          isNew
+            ? "It can only send to this one queue. We store it encrypted, and never show it again."
+            : "Leave this empty to keep the one you have. To use another queue, enter its connection string."
+        }
+        {...(isNew && { validators: filledIn("Enter the connection string.") })}
+      />
+    </FieldSet>
+  </>
 )
 
 const CloudflareFields = ({ form, legend, isNew }: ServiceFieldsProps) => (
