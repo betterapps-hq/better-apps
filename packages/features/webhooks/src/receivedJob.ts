@@ -1,7 +1,7 @@
 // The scheduled job's part in what came in: later tries, and what waits for a source that's gone.
 import type { DatabaseAdapter } from "better-apps"
 import { handleReceived } from "./handleReceived.js"
-import { customerOf, takeDue, withoutPayload } from "./received.js"
+import { customerOf, isStillConnected, takeDue, withoutPayload } from "./received.js"
 import type { ReceivedEvent } from "./records.js"
 import type { Source } from "./resolveSources.js"
 import { receivedEventModel } from "./schema.js"
@@ -19,23 +19,26 @@ function createPicker({ tools: { db }, canStart }: Run, source: Source) {
   const going = new Map<string, number>()
   const broken = new Set<string>()
   let due: ReceivedEvent[] = []
-  let loading: Promise<void> | undefined
+  let loading: Promise<string[]> | undefined
 
+  const isFull = (customer: string) => (going.get(customer) ?? 0) >= handledOfOneCustomer
   /** The app's own services aren't in `going`, so they can have all the places. */
-  const hasPlace = (seen: ReceivedEvent) => (going.get(customerOf(seen) ?? "") ?? 0) < handledOfOneCustomer
+  const hasPlace = (seen: ReceivedEvent) => !isFull(customerOf(seen) ?? "")
   const count = (seen: ReceivedEvent, change: number) => {
     const customer = customerOf(seen)
     if (customer !== null) {
       going.set(customer, (going.get(customer) ?? 0) + change)
     }
   }
+  /** Reads what's due, and returns the customers that it passed over. */
   const load = async () => {
-    const full = [...going].filter(([, places]) => places >= handledOfOneCustomer).map(([customer]) => customer)
+    const full = [...going.keys()].filter(isFull)
     due = await db.findMany<ReceivedEvent>({
       model: receivedEventModel,
       where: [
         is("source", source.name),
         isUntil("nextAttemptTime", new Date()),
+        isStillConnected,
         ...(broken.size > 0 ? [isNotIn("id", [...broken])] : []),
         // A customer is an organization, or a connection in an app without those.
         ...(full.length > 0
@@ -49,6 +52,7 @@ function createPicker({ tools: { db }, canStart }: Run, source: Source) {
       limit: pageSize,
       ...withoutPayload
     })
+    return full
   }
 
   return {
@@ -64,8 +68,9 @@ function createPicker({ tools: { db }, canStart }: Run, source: Source) {
         loading ??= load().finally(() => {
           loading = undefined
         })
-        await loading
-        if (due.length === 0) {
+        const passedOver = await loading
+        // A customer can have got a place back while this was read, and then nobody else looks for what it has waiting.
+        if (due.length === 0 && passedOver.every(isFull)) {
           return null
         }
       }

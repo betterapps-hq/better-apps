@@ -612,8 +612,8 @@ would otherwise make the next one.
 
 - **A destination** is gone from every page at once, with its secrets or token, and gets nothing more. Its log goes with
   it, a part at a time when it's long.
-- **A connection** is gone at once too, with its secrets. Its address answers 404 from then on, and its log goes a part
-  at a time.
+- **A connection** is gone at once too, with its secrets. Its address answers 404 from then on, and what still waits
+  isn't handled. Its log goes a part at a time.
 - **An organization**: the app calls `removeOrganization({ orgId })` until it says `done`. Its destinations, connections
   and their logs go, and so do its events in the logs of destinations for all organizations, and what the app's own
   sources got for it.
