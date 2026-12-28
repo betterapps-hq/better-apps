@@ -5,7 +5,8 @@ import type { Config } from "./config.js"
 import type { Tools } from "./context.js"
 import { toDelivery } from "./delivery.js"
 import { readDestination } from "./destinations.js"
-import { paceMs, sendToQueue } from "./queue.js"
+import { markOf } from "./encryption.js"
+import { paceOf, sendToQueue } from "./queue.js"
 import type { AttemptError, WebhookDelivery } from "./records.js"
 import { isAccepted, sendRequest, type Answer, type NotMade } from "./request.js"
 import { isDown, spacingMs, wake } from "./schedule.js"
@@ -22,7 +23,7 @@ import {
 } from "./schema.js"
 import { readSecrets } from "./storedSecrets.js"
 import { after, dayMs, hourMs, longestJitter, longestScheduleMs, secondMs } from "./times.js"
-import { hasTime, is, isAfter, isIn, isNot, isUntil } from "./where.js"
+import { contains, hasTime, is, isAfter, isIn, isNot, isUntil } from "./where.js"
 
 /** A delivery that somebody has taken to try, with all that a try needs. */
 export type Taken = {
@@ -245,11 +246,16 @@ export async function save(
   }
 }
 
-/** The destination, as long as it still has the address, or the queue and token, that this try went to. */
+/**
+ * The destination, as long as it still has the address, or the queue and token, that this try went to. The token can
+ * have been stored again with a new key meanwhile.
+ */
 const atSamePlace = ({ id, url, encryptedCredentials }: DestinationRow) => [
   is("id", id),
   is("url", url),
-  is("encryptedCredentials", encryptedCredentials)
+  encryptedCredentials === null
+    ? is("encryptedCredentials", null)
+    : contains("encryptedCredentials", markOf(encryptedCredentials))
 ]
 
 /** Saves that a destination accepted some deliveries. A queue's are only sent in its turn, which goes on with the rest. */
@@ -286,12 +292,11 @@ export const toDelivered = (deliveries: readonly Pick<DeliveryRow, "id">[]): Wri
  * at once, or when a queue can have its next call.
  */
 export function toBack(
-  { holdMs, queues }: Pick<Config, "holdMs" | "queues">,
+  config: Pick<Config, "holdMs" | "queues">,
   destination: DestinationRow,
   { hasTurn = false }: { hasTurn?: boolean } = {}
 ): WriteOperation[] {
   const now = new Date()
-  const adapter = destination.queue && queues.get(destination.queue.type)
   return [
     // Another event can have been refused since this try began, so what the destination was then doesn't say it all.
     {
@@ -306,10 +311,10 @@ export function toBack(
           {
             type: "updateMany",
             model: deliveryModel,
-            where: [is("destinationId", destination.id), isAfter("nextAttemptTime", after(now, holdMs))],
+            where: [is("destinationId", destination.id), isAfter("nextAttemptTime", after(now, config.holdMs))],
             update: { nextAttemptTime: now }
           } as const,
-          ...(hasTurn ? [] : [wake([destination.id], after(now, adapter ? paceMs(adapter) : 0))])
+          ...(hasTurn ? [] : [wake([destination.id], after(now, paceOf(config, destination)))])
         ]
       : [])
   ]
@@ -431,7 +436,8 @@ export async function saveRefusal(
   const isGone = isChanged && change.type === "destination.disabled"
   // What was refused keeps waiting too when webhooks pauses its destination, so it gets all its tries again after that.
   const isOutOfTries = waitMs === null && !pauses && !isGone
-  const next = after(now, waitMs ?? 0)
+  // A queue can say to come back at once, but no sooner than any other call.
+  const next = after(now, Math.max(waitMs ?? 0, paceOf(config, destination)))
   if (isOutOfTries) {
     const about = await readDestination(db, { ...failing, ...(isChanged && change.field) })
     for (const { attempt: last, ...one } of tries) {

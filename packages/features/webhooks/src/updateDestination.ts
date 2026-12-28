@@ -8,9 +8,10 @@ import { checkEvents } from "./eventTypes.js"
 import type { Parsed } from "./inputs.js"
 import { isSameJson } from "./json.js"
 import { checkMetadata } from "./metadata.js"
-import { readQueue } from "./queue.js"
+import { paceOf, readQueue } from "./queue.js"
 import type { WebhookDestination } from "./records.js"
 import { deliveryModel, destinationModel, subscriptionModel, type DestinationRow, type PlaceRow } from "./schema.js"
+import { after } from "./times.js"
 import { is, isAfter } from "./where.js"
 
 type Changes = Partial<Pick<DestinationRow, "description" | "metadata" | "status">> & {
@@ -65,11 +66,16 @@ async function findChanges(
 }
 
 /** What a new status, address or queue means for what waits. */
-function toSchedule(row: DestinationRow, { place, status }: Changes): { startsAfresh: boolean; fields: object } {
+function toSchedule(
+  config: Config,
+  row: DestinationRow,
+  { place, status }: Changes
+): { startsAfresh: boolean; fields: object } {
   const now = new Date()
   const isOn = (status ?? row.status) === "enabled"
   if (isOn && (status !== undefined || place)) {
-    return { startsAfresh: true, fields: { failingSince: null, warnedAt: null, nextSendTime: now } }
+    const nextSendTime = after(now, paceOf(config, row))
+    return { startsAfresh: true, fields: { failingSince: null, warnedAt: null, nextSendTime } }
   }
   switch (status) {
     case "disabled":
@@ -97,7 +103,7 @@ export async function updateDestination(
     return { destination: before }
   }
   const { events = before.events, place, ...fields } = changes
-  const schedule = toSchedule(row, changes)
+  const schedule = toSchedule(config, row, changes)
   const update = {
     ...fields,
     ...place,

@@ -105,11 +105,12 @@ It works for any other queue too, such as one at Amazon.
 
 - **One call a second for each destination, with up to 100 events.** Cloudflare lets a customer make 1,200 calls in 5
   minutes, for everything they do there, and blocks all of them for 5 minutes after that. One call for each event would
-  use that up at 4 events a second.
+  use that up at 4 events a second. A test, or an event that somebody sends again, doesn't wait for that second.
 - **So an event is in the queue about a second after it happened.** A first try waits that second, and takes along what
   happens in it.
 - **"Too many" doesn't use up a try.** When Cloudflare answers 429, the whole destination waits for as long as it says,
-  new events too, and then goes on. That isn't an event's fault. The log shows it as an attempt.
+  new events too, and then goes on. That's never less than the second between two calls. It isn't an event's fault, and
+  the log shows it as an attempt.
 - **Everything else is as for an address**: the 8 tries, the pause after 3 days, and the log. A call with 100 events
   gives each of them an attempt with the same answer.
 - **An event that's too big is `failed` right away**, with `TOO_LARGE`, and the app gets `delivery.failed`. For

@@ -9,7 +9,7 @@ import type { WebhooksEvents } from "./events.js"
 import { groupBy } from "./groupBy.js"
 import { toJson } from "./json.js"
 import type { OutgoingEvent } from "./options.js"
-import { paceMs, type QueueRow } from "./queue.js"
+import { paceOf, type QueueRow } from "./queue.js"
 import { isDown, planCall, spacingMs, wake } from "./schedule.js"
 import {
   deliveryModel,
@@ -69,28 +69,31 @@ const isSaved = async (db: DatabaseAdapter, id: string): Promise<boolean> =>
  * Core handed over an event that's saved already, since something went wrong after that. It isn't sent again. It counts
  * as new for as long as core repeats it, so it's still known the next time.
  */
-async function repeat(db: DatabaseAdapter, eventId: string): Promise<void> {
+async function repeat(config: Config, db: DatabaseAdapter, eventId: string): Promise<void> {
   const now = new Date()
   const waiting = await db.findMany<Pick<DeliveryRow, "destinationId">>({
     model: deliveryModel,
     where: [is("eventId", eventId), is("status", "pending")],
     select: ["destinationId"]
   })
-  const destinationIds = waiting.map(({ destinationId }) => destinationId)
-  await db.batch([
-    { type: "updateMany", model: eventModel, where: [is("id", eventId)], update: { createdAt: now } },
+  await db.updateMany({ model: eventModel, where: [is("id", eventId)], update: { createdAt: now } })
+  if (waiting.length > 0) {
+    const ids = waiting.map(({ destinationId }) => destinationId)
     // The process that saved it may have stopped before a run could know of it.
-    ...(destinationIds.length > 0 ? [wake(destinationIds, now)] : [])
-  ])
+    await plan(config, db, await db.findMany<DestinationRow>({ model: destinationModel, where: [isIn("id", ids)] }))
+  }
 }
 
-/** Has a run look at each destination in time, for what isn't tried now and in case this process stops. */
+/** Has a run look at each address in time, for what isn't tried now and in case this process stops. */
 async function wakeAll(
   { holdMs }: Config,
   db: DatabaseAdapter,
   destinations: readonly DestinationRow[],
   isFirst: (destination: DestinationRow) => boolean
 ): Promise<void> {
+  if (destinations.length === 0) {
+    return
+  }
   const now = new Date()
   const waitOf = (destination: DestinationRow) => {
     if (isFirst(destination)) {
@@ -116,7 +119,7 @@ type Planned = { destination: QueueRow; time: Date }
  * that this process has to make. A run makes the others, and any that this process doesn't get to.
  */
 async function planCalls(
-  { queues }: Config,
+  config: Config,
   db: DatabaseAdapter,
   destinations: readonly QueueRow[],
   canWait: boolean
@@ -125,16 +128,27 @@ async function planCalls(
     return []
   }
   const now = new Date()
-  const waitOf = (destination: QueueRow) => {
-    if (isDown(destination)) {
-      return spacingMs(destination)
-    }
-    const adapter = queues.get(destination.queue.type)
-    return canWait && adapter ? paceMs(adapter) : 0
-  }
+  // Somebody can have made a call just now, so the next one is always that much later.
+  const waitOf = (destination: QueueRow) => (isDown(destination) ? spacingMs(destination) : paceOf(config, destination))
   const planned = destinations.map((destination) => ({ destination, time: after(now, waitOf(destination)) }))
   const results = await db.batch(planned.map(({ destination, time }) => planCall(destination.id, time)))
   return planned.filter(({ destination }, index) => canWait && results[index] === 1 && !isDown(destination))
+}
+
+/**
+ * Sees to it that each destination gets what was just saved for it. Those that `isFirst` holds for get it right away, so
+ * a run only looks at them in case that fails. Returns the calls to queues that this process has to make, if it can wait.
+ */
+async function plan(
+  config: Config,
+  db: DatabaseAdapter,
+  destinations: readonly DestinationRow[],
+  { isFirst = () => false, canWait = false }: { isFirst?: (row: DestinationRow) => boolean; canWait?: boolean } = {}
+): Promise<Planned[]> {
+  const addresses = destinations.filter(({ queue }) => !queue)
+  await wakeAll(config, db, addresses, isFirst)
+  const queues = destinations.filter((destination): destination is QueueRow => destination.queue !== null)
+  return planCalls(config, db, queues, canWait)
 }
 
 /** The destinations as they are now, by id, without those that were turned off meanwhile. */
@@ -157,7 +171,7 @@ export async function handleEvent(
     return
   }
   if (await isSaved(db, event.id)) {
-    return repeat(db, event.id)
+    return repeat(config, db, event.id)
   }
   const receivers = await findReceivers(config, db, event)
   if (receivers.length === 0) {
@@ -209,18 +223,16 @@ export async function handleEvent(
     leaveAll()
     // Another process that handles the same event saved it first.
     if (await isSaved(db, event.id)) {
-      return repeat(db, event.id)
+      return repeat(config, db, event.id)
     }
     throw error
   }
   let planned: Planned[]
   try {
-    const addresses = receivers.filter(({ queue }) => !queue)
-    if (addresses.length > 0) {
-      await wakeAll(config, db, addresses, ({ id }) => firstIds.has(id))
-    }
-    const queues = receivers.filter((destination): destination is QueueRow => destination.queue !== null)
-    planned = await planCalls(config, db, queues, waitUntil !== undefined)
+    planned = await plan(config, db, receivers, {
+      isFirst: ({ id }) => firstIds.has(id),
+      canWait: waitUntil !== undefined
+    })
   } catch (error) {
     leaveAll()
     throw error

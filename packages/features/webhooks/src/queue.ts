@@ -15,6 +15,12 @@ export type QueueRow = Extract<DestinationRow, { url: null }>
 /** How long after a call to a queue the next one can be. */
 export const paceMs = ({ limits: { callsPerSecond } }: QueueAdapter): number => Math.ceil(secondMs / callsPerSecond)
 
+/** How long a destination is left alone after a call. An address needs no time between its requests. */
+export function paceOf({ queues }: Pick<Config, "queues">, { queue }: Pick<DestinationRow, "queue">): number {
+  const adapter = queue && queues.get(queue.type)
+  return adapter ? paceMs(adapter) : 0
+}
+
 /** Checks what somebody filled in for a queue, and encrypts its token for its destination. */
 export async function readQueue(
   { queues, keyring }: Config,

@@ -43,6 +43,18 @@ async function happen(t: App, id: string, type: "invoice.paid" | "invoice.sent" 
   await handled
 }
 
+/** Has something happen in an app without background work, so only a run sends it. */
+const emit = async (t: App, id: string) =>
+  t.app.emit("invoice.paid", { invoice: { id, orgId: "acme", paidAt: new Date() } })
+
+/** Hands over every event again, as core does when something went wrong after they were saved. */
+async function repeatAll(t: App) {
+  for (const { id, type, data, createdAt } of await t.eventRows()) {
+    const event = { id, type, data, createdAt, orgId: "acme", feature: "app", actor: null, author: null, silent: false }
+    await t.feature.onAny!.handle({ ...event, isRestricted: false }, { db: t.db } as never)
+  }
+}
+
 /** Has several things happen in the same second, and waits for what that sends. */
 async function payMany(t: App, count: number) {
   const letGo = holdSleep()
@@ -266,10 +278,8 @@ describe("sending to a queue", () => {
     const other = queueUrl("other")
     await addQueue(t)
     await addQueue(t, { name: "other" })
-    const emit = async (id: string) =>
-      t.app.emit("invoice.paid", { invoice: { id, orgId: "acme", paidAt: new Date() } })
     t.receivers.set(bookings, 503)
-    await emit("first")
+    await emit(t, "first")
     await t.run()
     // From now on a run takes the one that failed beside the other one, and only one can make a call at a time.
     const times: number[] = []
@@ -283,7 +293,7 @@ describe("sending to a queue", () => {
     })
     travel(minutes(1))
     for (let index = 0; index < 12; index += 1) {
-      await emit(`many_${index}`)
+      await emit(t, `many_${index}`)
     }
     await t.run()
     expect(times).toHaveLength(3)
@@ -327,6 +337,107 @@ describe("sending to a queue", () => {
     expect(t.receivers.requests).toEqual([])
     await t.run()
     expect(t.receivers.requests).toHaveLength(1)
+  })
+
+  it.each<[string, (t: App, destinationId: string) => Promise<unknown>]>([
+    ["a new event", async (t) => emit(t, "late")],
+    ["an event that core hands over again", async (t) => repeatAll(t)],
+    [
+      "a new token",
+      async (t, destinationId) =>
+        t.api.update({ destinationId, queue: { ...queue, token: "another token" } }, t.as("alex"))
+    ]
+  ])("gets one call a second with two runs at once, also after %s in between", async (_, change) => {
+    const t = open()
+    const beside = open({}, { beside: t })
+    const { id } = await addQueue(t)
+    const times: number[] = []
+    for (const app of [t, beside]) {
+      app.receivers.set(bookings, () => {
+        times.push(Date.now())
+        return 200
+      })
+    }
+    for (let index = 0; index < 6; index += 1) {
+      await emit(t, `many_${index}`)
+    }
+    travel(1000)
+    const letGo = holdSleep()
+    const run = t.run()
+    // The first run made a call, and waits before the next one.
+    while ((await t.attemptRows()).length < 5) {
+      await new Promise((resolve) => setTimeout(resolve, 1))
+    }
+    await change(t, id)
+    const other = beside.run()
+    // Long enough for the other run to make a call, if it did that without waiting.
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    letGo()
+    await Promise.all([run, other])
+    expect(times).toHaveLength(2)
+    expect(times[1]! - times[0]!).toBeGreaterThanOrEqual(1000)
+    expect((await t.deliveryRows()).filter(({ status }) => status !== "delivered")).toEqual([])
+  })
+
+  it("gets all that waits in one run, also when events come meanwhile in an app without background work", async () => {
+    const t = open()
+    await addQueue(t)
+    const times: number[] = []
+    t.receivers.set(bookings, async () => {
+      times.push(Date.now())
+      if (times.length < 3) {
+        await emit(t, `late_${times.length}`)
+      }
+      return 200
+    })
+    for (let index = 0; index < 12; index += 1) {
+      await emit(t, `many_${index}`)
+    }
+    await t.run()
+    expect(t.receivers.requests.map((request) => messagesOf(request).length)).toEqual([5, 5, 4])
+    times.slice(1).forEach((time, index) => expect(time - times[index]!).toBeGreaterThanOrEqual(1000))
+  })
+
+  it("waits a second too for an event that's saved just as a run is done with the queue", async () => {
+    let isLast = false
+    const isPlanned = createLatch()
+    const t: App = open(
+      {},
+      {
+        onQuery: async (method, args) => {
+          const query = JSON.stringify(args)
+          // The event is saved, and its call isn't planned until the run is over.
+          if (isLast && method === "batch" && query.includes('"failingSince"')) {
+            await isPlanned.opened
+          }
+          if (
+            !isLast &&
+            times.length > 0 &&
+            method === "updateMany" &&
+            query.includes('"update":{"nextSendTime":null}')
+          ) {
+            isLast = true
+            late = emit(t, "late")
+            while ((await t.deliveryRows()).length < 2) {
+              await new Promise((resolve) => setTimeout(resolve, 1))
+            }
+          }
+        }
+      }
+    )
+    const times: number[] = []
+    let late: Promise<unknown> | undefined
+    await addQueue(t)
+    t.receivers.set(bookings, () => {
+      times.push(Date.now())
+      return 200
+    })
+    await emit(t, "first")
+    await t.run()
+    isPlanned.open()
+    await late
+    expect(times).toHaveLength(2)
+    expect(times[1]! - times[0]!).toBeGreaterThanOrEqual(1000)
   })
 
   it("isn't done twice by two servers", async () => {
@@ -406,6 +517,37 @@ describe("a queue that gets too many calls", () => {
     expect(t.receivers.requests.slice(1).flatMap(messagesOf)).toHaveLength(3)
     expect((await t.deliveryRows()).map(({ status }) => status)).toEqual(Array(3).fill("delivered"))
     expect(await reads(t, id)).toMatchObject({ failingSince: null })
+  })
+
+  it("is left alone for as long as it says, also when its token is stored with a new key meanwhile", async () => {
+    const earlier = open()
+    await addQueue(earlier)
+    const [before] = await earlier.destinationRows()
+    const newKey = "another key, which is long enough as well"
+    const t = open({ encryptionKey: [newKey, encryptionKey] }, { beside: earlier })
+    t.receivers.set(bookings, async () => {
+      while ((await t.destinationRows())[0]?.encryptedCredentials === before!.encryptedCredentials) {
+        await new Promise((resolve) => setTimeout(resolve, 1))
+      }
+      return { statusCode: 429, retryAfter: 300 }
+    })
+    await emit(t, "one")
+    await t.run()
+    expect(await t.destinationRows()).toMatchObject([
+      { failingSince: expect.any(Date), nextSendTime: new Date(Date.now() + 300_000) }
+    ])
+  })
+
+  it("gets no other call within a second when it says to come back at once", async () => {
+    const t = open()
+    await addQueue(t)
+    t.receivers.set(bookings, () => ({ statusCode: 429, retryAfter: 0 }))
+    await t.pay()
+    await t.run()
+    expect(t.receivers.requests).toHaveLength(1)
+    travel(1000)
+    await t.run()
+    expect(t.receivers.requests).toHaveLength(2)
   })
 
   it("is left alone for a minute when it doesn't say how long", async () => {
@@ -541,10 +683,8 @@ describe("a queue that refuses a call", () => {
     await t.api.sendTest({ destinationId: id }, t.as("alex"))
     expect(await t.destinationRows()).toMatchObject([{ failingSince: null, nextSendTime: new Date(times[0]! + 1000) }])
     await t.run()
-    expect(sizes()).toEqual([1])
-    travel(1000)
-    await t.run()
     expect(sizes()).toEqual([1, 3])
+    expect(times[1]! - times[0]!).toBeGreaterThanOrEqual(1000)
   })
 
   it("has an event that comes during its next try wait a second too, in an app without background work", async () => {
@@ -574,6 +714,17 @@ describe("a queue that refuses a call", () => {
     await payMany(t, 2)
     expect(await reads(t, id)).toMatchObject({ status: "disabled", statusReason: "gone" })
     expect((await t.deliveryRows()).map(({ status }) => status)).toEqual(["failed", "failed"])
+  })
+
+  it("stays on when somebody enters another token while the earlier one is refused for good", async () => {
+    const t = open()
+    const { id } = await addQueue(t)
+    t.receivers.set(bookings, async () => {
+      await t.api.update({ destinationId: id, queue: { ...queue, token: "another token" } }, t.as("alex"))
+      return 410
+    })
+    await t.pay()
+    expect(await reads(t, id)).toMatchObject({ status: "enabled", failingSince: null })
   })
 
   it("keeps what each message got when they differ", async () => {

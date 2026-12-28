@@ -5,6 +5,7 @@ import type { Config } from "./config.js"
 import type { HandlingTools } from "./context.js"
 import { deletePart } from "./deletePart.js"
 import { createGate, type Gate } from "./gate.js"
+import { paceOf } from "./queue.js"
 import { sendCalls } from "./queueTurn.js"
 import { findEnabled, longestTurnMs, type Next, type Run } from "./run.js"
 import { findNextTime, isDown, spacingMs, wake } from "./schedule.js"
@@ -162,7 +163,7 @@ export async function takeTurn(run: Run, seen: DestinationRow, gate: Gate): Prom
   // Now that it says nothing waits, whatever was saved just before is seen here, and what's saved later sees this.
   const missed = await findNextTime(db, seen.id)
   if (missed) {
-    await db.batch([wake([seen.id], latestOf(missed, new Date()))])
+    await db.batch([wake([seen.id], latestOf(missed, after(new Date(), paceOf(config, seen))))])
   }
 }
 

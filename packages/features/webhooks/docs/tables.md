@@ -230,7 +230,9 @@ D1 has no transactions that hold a row, so each step is one write that says what
   them.
 - **The first try to a queue is shared.** The process whose event sets `nextSendTime` a second ahead sends a second
   later, and takes along what others saved meanwhile. They see that it's set, and leave theirs to it. While a queue
-  refuses calls, a new event doesn't bring `nextSendTime` forward, so the queue is left alone until then.
+  refuses calls, a new event doesn't bring `nextSendTime` forward, so the queue is left alone until then. In an app
+  without `waitUntil`, a run makes that call. It waits for one that's due within a second, so new events don't keep it
+  from what's left.
 - **A turn takes up to 5 seconds.** A destination with more to send goes to the back of the line, with the current time
   as its `nextSendTime`. Its old time would put it in front of the others again.
 - **Whoever saves or moves a delivery also sets `nextSendTime`**, when it's empty or later than that delivery. A run

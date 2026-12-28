@@ -22,13 +22,9 @@ async function storeAgain<Stored extends Row & { id: string }>(
     }
     const stored = row[field] as string
     // One that's damaged stays as it is, and doesn't stop the others.
-    const secret = await keyring.decrypt(ownerOf(row), stored).catch(() => null)
-    if (secret !== null) {
-      await db.updateMany({
-        model,
-        where: [is("id", row.id), is(field, stored)],
-        update: { [field]: await keyring.encrypt(ownerOf(row), secret) }
-      })
+    const again = await keyring.encryptAgain(ownerOf(row), stored).catch(() => null)
+    if (again !== null) {
+      await db.updateMany({ model, where: [is("id", row.id), is(field, stored)], update: { [field]: again } })
     }
   }
 }

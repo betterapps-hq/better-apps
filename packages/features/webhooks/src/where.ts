@@ -10,6 +10,7 @@ export const isUntil = (field: string, value: Date): Where => ({ field, operator
 export const isAfter = (field: string, value: Date | number | string): Where => ({ field, operator: "gt", value })
 export const isFrom = (field: string, value: Date): Where => ({ field, operator: "gte", value })
 export const isBefore = (field: string, value: Date): Where => ({ field, operator: "lt", value })
+export const contains = (field: string, value: string): Where => ({ field, operator: "contains", value })
 /** Rows that have a time at all. */
 export const hasTime = (field: string): Where => isAfter(field, new Date(0))
 /** Rows without a time, or with one after another. */
