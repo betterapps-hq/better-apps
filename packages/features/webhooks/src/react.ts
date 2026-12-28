@@ -274,11 +274,14 @@ function withCanManage<Result extends ReadResult>(data: object | null, result: R
     : { ...result, canManage: data && true }
 }
 
-const creating = ["create"]
-
 function useWebhookDestinations(filter: InputOf<BetterApp, "list"> | null = {}) {
   const { webhooks, about, data, result } = usePages("list", filter)
-  const { write, writes } = useWrites(webhooks, about, creating)
+  const destinations = data?.destinations ?? none
+  const { write, writes } = useWrites(
+    webhooks,
+    about,
+    useMemo(() => ["create", ...destinations.map(({ id }) => id)], [destinations])
+  )
   const changes = useMemo(
     () => ({
       create: async (input: InputOf<BetterApp, "create">) => write("create", input),
@@ -288,7 +291,7 @@ function useWebhookDestinations(filter: InputOf<BetterApp, "list"> | null = {}) 
     }),
     [write]
   )
-  return { destinations: data?.destinations ?? none, ...withCanManage(data, result), ...changes, ...writes }
+  return { destinations, ...withCanManage(data, result), ...changes, ...writes }
 }
 
 function useWebhookDestination(destinationId: string | null) {
@@ -371,11 +374,14 @@ function useWebhookSources() {
   return { sources: data?.sources ?? none, ...result }
 }
 
-const connecting = ["createConnection"]
-
 function useWebhookConnections(filter: InputOf<BetterApp, "listConnections"> | null = {}) {
   const { webhooks, about, data, result } = usePages("listConnections", filter)
-  const { write, writes } = useWrites(webhooks, about, connecting)
+  const connections = data?.connections ?? none
+  const { write, writes } = useWrites(
+    webhooks,
+    about,
+    useMemo(() => ["createConnection", ...connections.map(({ id }) => id)], [connections])
+  )
   const changes = useMemo(
     () => ({
       create: async (input: InputOf<BetterApp, "createConnection">) => write("createConnection", input),
@@ -385,7 +391,7 @@ function useWebhookConnections(filter: InputOf<BetterApp, "listConnections"> | n
     }),
     [write]
   )
-  return { connections: data?.connections ?? none, ...withCanManage(data, result), ...changes, ...writes }
+  return { connections, ...withCanManage(data, result), ...changes, ...writes }
 }
 
 function useWebhookConnection(connectionId: string | null) {
