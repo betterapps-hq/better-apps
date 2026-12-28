@@ -2,6 +2,7 @@ import { defineAnchor, elementAnchor } from "@better-apps/anchors"
 import { createTestApp } from "@better-apps/testing"
 import { eventModel, getFeatureTables } from "better-apps"
 import { describe, expect, expectTypeOf, it } from "vite-plus/test"
+import type { CommentsEventData } from "./events.js"
 import { comments, defineFormat, textFormat, type Comment, type ShownThread } from "./index.js"
 
 const invoice = { canComment: () => true }
@@ -89,5 +90,12 @@ describe("comments", () => {
     type Created = Awaited<ReturnType<Actions["createThread"]["handler"]>>
     expectTypeOf<Created["thread"]>().toEqualTypeOf<ShownThread<{ priority: "low" | "high" | null }>>()
     expectTypeOf<Created["comment"]["authorType"]>().toEqualTypeOf<Comment["authorType"]>()
+  })
+})
+
+describe("the types of the events' data", () => {
+  it("says that dates arrive as text", () => {
+    expectTypeOf<CommentsEventData["comment.created"]["comment"]["createdAt"]>().toEqualTypeOf<string>()
+    expectTypeOf<CommentsEventData["thread.resolved"]["thread"]["lastActivityAt"]>().toEqualTypeOf<string>()
   })
 })

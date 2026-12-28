@@ -12,6 +12,7 @@ import { EventContext } from 'better-apps';
 import { EventDefinition } from 'better-apps';
 import { EventHandlers } from 'better-apps';
 import { FeatureSchema } from 'better-apps';
+import { ReceivedEventData } from 'better-apps';
 import { StandardSchemaIssue } from 'better-apps';
 import { StandardSchemaV1 } from 'better-apps';
 import type { SubjectArgs } from 'better-apps';
@@ -255,12 +256,15 @@ export function reactions<const Options extends ReactionsOptions>(options: Optio
                     subjectType: string;
                     subjectIds: string[];
                 }[];
-                move?: (Omit<MoveFinishedData, "subjectType" | "subjectId"> & {
+                move?: {
+                    fromOrgId: string;
+                    toOrgId: string;
+                    moveEventId: string;
                     subject: {
                         subjectType: string;
                         subjectId: string;
                     };
-                }) | undefined;
+                } | undefined;
             }>, context: EventContext) => Promise<void>;
         };
     } | undefined;
@@ -411,11 +415,7 @@ export interface ReactionSettings {
 }
 
 // @public
-export type ReactionsEventData = {
-    [Type in keyof typeof reactionEvents]: (typeof reactionEvents)[Type] extends {
-        "~data"?: infer Data;
-    } ? NonNullable<Data> : never;
-};
+export type ReactionsEventData = ReceivedEventData<typeof reactionEvents>;
 
 // @public
 export type ReactionsFeature<Options extends ReactionsOptions = ReactionsOptions> = ReturnType<typeof reactions<Options>>;

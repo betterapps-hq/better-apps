@@ -1,4 +1,4 @@
-import { defineEvent } from "better-apps"
+import { defineEvent, type ReceivedEventData } from "better-apps"
 import type { Attachment, AttachmentFile } from "./schema.js"
 
 /** A file as events carry it, without the token hash. */
@@ -59,9 +59,5 @@ export const attachmentEvents = {
   }>()
 }
 
-/** The data of each attachments event, by type. */
-export type AttachmentsEventData = {
-  [Type in keyof typeof attachmentEvents]: (typeof attachmentEvents)[Type] extends { "~data"?: infer Data }
-    ? NonNullable<Data>
-    : never
-}
+/** The data of each attachments event as handlers get it, by type. Dates are ISO text. */
+export type AttachmentsEventData = ReceivedEventData<typeof attachmentEvents>

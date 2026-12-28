@@ -424,6 +424,9 @@ const domainEmails = defineFeature({
 })
 ```
 
+A feature exports that type as `ReceivedEventData<typeof domainEvents>`, from the events it declares with `defineEvent`.
+Events are kept as JSON, so this type and `app.$Infer.Events` both give a `Date` as text.
+
 An app's own code needs no feature for this. It declares its events in `createBetterApps`, sends one with `app.emit`,
 together with its own database writes, and listens with `on`. See [the app's own events](docs/app-events.md).
 

@@ -1,0 +1,7 @@
+{
+  "type": "patch",
+  "comment": "Types the dates in `ShortLinksEventData` as text, which is how handlers get them",
+  "packageName": "@better-apps/short-links",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}
