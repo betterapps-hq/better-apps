@@ -98,9 +98,10 @@ export const pick = async (label: string | RegExp, option: string | RegExp) => {
   await click(await screen.findByRole("option", { name: option }))
 }
 
-/** Fills in the field with this label, in place of what it had. */
+/** Fills in the field with this label, in place of what it had. The mark of a required field isn't part of its label. */
 export const fill = async (label: string | RegExp, value: string) => {
-  await user.clear(await screen.findByLabelText(label))
+  const isIt = (text: string) => text.replace(/ \*$/, "") === label
+  await user.clear(await screen.findByLabelText(label instanceof RegExp ? label : isIt))
   await typeLetters(value)
 }
 
