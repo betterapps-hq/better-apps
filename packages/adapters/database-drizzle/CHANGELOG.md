@@ -1,8 +1,19 @@
 # Change Log - @better-apps/database-drizzle
 
-<!-- This log was last generated on Sun, 27 Dec 2026 20:51:40 GMT and should not be manually modified. -->
+<!-- This log was last generated on Sun, 27 Dec 2026 23:44:49 GMT and should not be manually modified. -->
 
 <!-- Start content -->
+
+## 0.15.0
+
+Sun, 27 Dec 2026 23:44:49 GMT
+
+### Minor changes
+
+- Saves an app's own Drizzle writes together with its events, in `batchWith`, and events in a transaction of the app's
+  own, with `withTransaction`. A batch of several writes on a synchronous SQLite driver fails before it saves anything
+  (ajcraswell@gmail.com)
+- Bump better-apps to v0.15.0
 
 ## 0.14.0
 

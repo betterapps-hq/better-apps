@@ -92,6 +92,7 @@
 
 [data-slot="input"][aria-invalid="true"] {
   border-color: var(--destructive);
+  box-shadow: none;
 }
 
 [data-slot="field-label"] {

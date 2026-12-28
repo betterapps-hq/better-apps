@@ -145,7 +145,7 @@ describe("a visitor", () => {
     expect(screen.getByRole("link", { name: "Create an account" }).getAttribute("href")).toBe(
       `/sign-up?redirect=${back}`
     )
-    expect(screen.queryByLabelText("Your name")).toBeNull()
+    expect(screen.queryByRole("textbox", { name: "Your name" })).toBeNull()
     expect(screen.queryByRole("complementary", { name: "A page in this space" })).toBeNull()
   })
 })
@@ -154,7 +154,7 @@ describe("a guest who left the space", () => {
   it("comes back under their name", async () => {
     await day.ada.ask(() => removePerson({ data: { userId: day.dorothy.id } }))
     const { wentTo } = await visit(day.links.commenter, day.dorothy)
-    expect((screen.getByLabelText("Your name") as HTMLInputElement).value).toBe("Dorothy Vaughan")
+    expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Your name" }).value).toBe("Dorothy Vaughan")
 
     await press("Join as a guest")
 

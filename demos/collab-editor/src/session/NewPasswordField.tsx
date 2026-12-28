@@ -1,21 +1,27 @@
-import { TextField } from "../components/TextField"
+import { InputField, type FormWithValues } from "@buildkitgg/shadcn-tanstack-form"
+import { z } from "zod"
 
 interface NewPasswordFieldProps {
+  form: FormWithValues<{ password: string }>
   label: string
-  value: string
-  onChange(value: string): void
 }
 
-export function NewPasswordField(props: NewPasswordFieldProps) {
+const passwordRule = z.string().min(8, {
+  error: ({ input }) => (input ? "Use at least 8 characters." : "Choose a password.")
+})
+
+export function NewPasswordField({ form, label }: NewPasswordFieldProps) {
   return (
-    <TextField
+    <InputField
+      form={form}
+      name="password"
+      label={label}
       type="password"
       autoComplete="new-password"
-      minLength={8}
       maxLength={128}
       hint="At least 8 characters."
       required
-      {...props}
+      validators={{ onSubmit: passwordRule }}
     />
   )
 }

@@ -2,6 +2,21 @@
   "name": "@better-apps/react",
   "entries": [
     {
+      "date": "Sun, 27 Dec 2026 23:44:49 GMT",
+      "version": "0.15.0",
+      "tag": "@better-apps/react_v0.15.0",
+      "comments": {
+        "minor": [
+          {
+            "author": "beachball",
+            "package": "@better-apps/react",
+            "comment": "Bump better-apps to v0.15.0",
+            "commit": "not available"
+          }
+        ]
+      }
+    },
+    {
       "date": "Sun, 27 Dec 2026 20:51:40 GMT",
       "version": "0.14.0",
       "tag": "@better-apps/react_v0.14.0",

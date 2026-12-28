@@ -56,7 +56,7 @@ export const LinkDoesNotWork: Story = { args: { open: () => "/join" } }
 
 export const JoinsAsAGuest: Story = {
   play: async ({ canvas, userEvent }) => {
-    const name = await canvas.findByLabelText("Your name")
+    const name = await canvas.findByRole("textbox", { name: "Your name" })
     network.pullTheCable()
     await userEvent.type(name, "Mary Jackson{Enter}")
     expect(await canvas.findByRole("alert")).toBeVisible()
