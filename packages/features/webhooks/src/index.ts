@@ -10,12 +10,19 @@ export type {
   ListAttemptsInput,
   ListDeliveriesInput,
   ListDestinationsInput,
+  ListSourceEventsInput,
   PageInput,
+  ReceivedEventPage,
+  ReceivedEventRef,
+  ReceiveInput,
   RemovalStep,
   RotateSecretInput,
   SecretRef,
   SendTestInput,
+  SourceNameIn,
+  SourceRef,
   UpdateDestinationInput,
+  UpdateReceivedEventInput,
   WebhooksCalls,
   WhoseInput
 } from "./calls.js"
@@ -33,11 +40,15 @@ export type {
   LastAttempt,
   NewWebhookSecret,
   OfferedEventType,
+  ReceivedEvent,
+  ReceivedEventStatus,
+  ReceivedEventWithPayload,
   StatusReason,
   WebhookAttempt,
   WebhookDelivery,
   WebhookDeliveryWithPayload,
   WebhookDestination,
-  WebhookSecret
+  WebhookSecret,
+  WebhookSource
 } from "./records.js"
 export { webhooksSchema } from "./schema.js"

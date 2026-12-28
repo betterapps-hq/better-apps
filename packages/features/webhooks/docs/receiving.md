@@ -8,6 +8,9 @@ works. This page has how, for both ways:
 - **A connection** is a customer's own system, such as Acme's shop. An admin at Acme adds it on a settings page, and
   webhooks keeps its secret.
 
+**Sources work today.** Connections are [planned](spec.md#build-order), with the limits and the errors that are only
+about them.
+
 What the system at the other end has to do when the app _sends_ one is on [another page](receivers.md).
 
 ## The app's own services

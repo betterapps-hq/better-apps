@@ -17,10 +17,13 @@ import type {
   EventTypeExample,
   NewWebhookSecret,
   OfferedEventType,
+  ReceivedEvent,
+  ReceivedEventWithPayload,
   WebhookAttempt,
   WebhookDelivery,
   WebhookDestination,
-  WebhookSecret
+  WebhookSecret,
+  WebhookSource
 } from "./records.js"
 import type { WebhookEvent } from "./verify.js"
 
@@ -83,6 +86,20 @@ export type ShownEventType<App = BetterApp, Type extends EventName<App> = EventN
     | null
 }
 
+/** The names of the app's sources. It's any text for an app typed only as `BetterApp`. */
+export type SourceName<App = BetterApp> =
+  SentInput<App, "listSourceEvents"> extends { source: infer Name extends string } ? Name : never
+
+/** Something that came in from a source, in a browser. */
+export type ShownReceivedEvent<App = BetterApp> = Omit<Serialized<ReceivedEvent>, "source"> & {
+  /** The name of its source in the app's code. */
+  source: SourceName<App>
+}
+
+/** Something that came in, with what was sent. */
+export type ShownReceivedEventWithPayload<App = BetterApp> = ShownReceivedEvent<App> &
+  Pick<Serialized<ReceivedEventWithPayload>, "payload">
+
 /** Something that was just sent, and how that went. */
 export type Sent<App = BetterApp> = { delivery: ShownDelivery<App>; attempt: Serialized<WebhookAttempt> }
 
@@ -100,6 +117,10 @@ type Outputs<App> = {
   getAttempt: { attempt: Serialized<WebhookAttempt> }
   listEventTypes: { eventTypes: (Omit<OfferedEventType, "type"> & { type: EventName<App> })[] }
   getEventType: { eventType: ShownEventType<App> }
+  listSources: { sources: WebhookSource<SourceName<App>>[] }
+  getSource: { source: WebhookSource<SourceName<App>> }
+  listSourceEvents: Page & { receivedEvents: ShownReceivedEvent<App>[] }
+  getReceivedEvent: { receivedEvent: ShownReceivedEventWithPayload<App> }
   create: { destination: ShownDestination<App>; secret: Serialized<NewWebhookSecret> }
   update: { destination: ShownDestination<App> }
   remove: undefined
@@ -107,6 +128,7 @@ type Outputs<App> = {
   removeSecret: undefined
   sendTest: Sent<App>
   resend: Sent<App>
+  updateReceivedEvent: { receivedEvent: ShownReceivedEvent<App> }
 }
 
 /** The calls whose input has the names of the app's events in it. */
@@ -144,14 +166,18 @@ const reads = [
   "listAttempts",
   "getAttempt",
   "listEventTypes",
-  "getEventType"
+  "getEventType",
+  "listSources",
+  "getSource",
+  "listSourceEvents",
+  "getReceivedEvent"
 ] as const satisfies readonly CallName[]
 
 /** The calls that only read. The store has their answers. */
 export type ReadName = (typeof reads)[number]
 
 /** The lists that come a page at a time. */
-export type PagedName = "list" | "listDeliveries" | "listAttempts"
+export type PagedName = "list" | "listDeliveries" | "listAttempts" | "listSourceEvents"
 
 /** The calls that change something, or send something. */
 export type WriteName = Exclude<CallName, ReadName>
@@ -172,7 +198,7 @@ export type Read<Answer = unknown> = {
 export type WebhooksState = {
   /** By `readKey`. */
   reads: Readonly<Record<string, Read>>
-  /** What's being changed or sent now, as the ids of destinations, secrets and deliveries. */
+  /** What's being changed, sent or handled now, as the ids of destinations, secrets, deliveries and received events. */
   pending: readonly string[]
   /** Goes up with each `reset()`, when someone else signs in. */
   person: number
@@ -214,7 +240,8 @@ type Row = { id: string }
 const pagedRows: Partial<Record<ReadName, string>> = {
   list: "destinations",
   listDeliveries: "deliveries",
-  listAttempts: "attempts"
+  listAttempts: "attempts",
+  listSourceEvents: "receivedEvents"
 } satisfies Record<PagedName, string>
 
 /** What a read shows once a change has answered, until it's loaded again. */
@@ -222,7 +249,8 @@ function follow(data: Answer, changed: Answer): Answer {
   const next = { ...data }
   for (const [one, many] of [
     ["destination", "destinations"],
-    ["delivery", "deliveries"]
+    ["delivery", "deliveries"],
+    ["receivedEvent", "receivedEvents"]
   ] as const) {
     const record = changed[one] as Row | undefined
     if (!record) {
@@ -230,7 +258,7 @@ function follow(data: Answer, changed: Answer): Answer {
     }
     const shown = data[one] as Row | undefined
     if (shown?.id === record.id) {
-      // Only `getDelivery` has the payload, and that never changes.
+      // Only reading one by itself gives its payload, and that never changes.
       next[one] = { ...shown, ...record }
     }
     const rows = data[many] as Row[] | undefined
@@ -260,8 +288,8 @@ const isRefusal = (error: unknown) => error instanceof BetterAppsClientError && 
 const toError = (error: unknown) => (error instanceof Error ? error : new Error(String(error)))
 
 /** What a change is about, for `pending`. Something new has no id yet, so it goes by the name of its call. */
-function idsOf(name: WriteName, { destinationId, secretId, deliveryId }: Answer): string[] {
-  const ids = [destinationId, secretId, deliveryId].filter((id) => typeof id === "string")
+function idsOf(name: WriteName, { destinationId, secretId, deliveryId, receivedEventId }: Answer): string[] {
+  const ids = [destinationId, secretId, deliveryId, receivedEventId].filter((id) => typeof id === "string")
   return ids.length > 0 ? ids : [name]
 }
 

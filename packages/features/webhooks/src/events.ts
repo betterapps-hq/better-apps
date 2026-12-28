@@ -1,6 +1,6 @@
-import { defineEvent, type EventDefinition, type ReceivedEventData } from "better-apps"
+import { defineEvent, type EventDefinition, type OrgEventDefinition, type ReceivedEventData } from "better-apps"
 import type { MaybeSchema, MetadataOf } from "./data.js"
-import type { WebhookDelivery, WebhookDestination } from "./records.js"
+import type { ReceivedEvent, WebhookDelivery, WebhookDestination } from "./records.js"
 
 type AboutDestination<Schema extends MaybeSchema> = { destination: WebhookDestination<MetadataOf<Schema>> }
 
@@ -24,6 +24,8 @@ export type WebhooksEvents<Schema extends MaybeSchema = MaybeSchema> = {
   "secret.removed": EventDefinition<AboutDestination<Schema> & { secretId: string }>
   /** One event ran out of tries. */
   "delivery.failed": EventDefinition<AboutDestination<Schema> & { delivery: WebhookDelivery }>
+  /** The app's code didn't work for 3 days for something that came in, or refused it. It doesn't have the payload. */
+  "receivedEvent.failed": EventDefinition<{ receivedEvent: ReceivedEvent }>
 }
 
 /**
@@ -39,8 +41,16 @@ export const webhooksEvents = <Schema extends MaybeSchema = MaybeSchema>(): Webh
   "destination.disabled": defineEvent(),
   "secret.rotated": defineEvent(),
   "secret.removed": defineEvent(),
-  "delivery.failed": defineEvent()
+  "delivery.failed": defineEvent(),
+  "receivedEvent.failed": defineEvent()
 })
+
+/**
+ * The events that sources hand on, so a destination can choose them and no other feature can have one with the same
+ * name. Webhooks sends these itself and never emits them, so whose one is comes with it and not from here.
+ */
+export const forwardedEvents = (types: readonly string[]): Record<string, OrgEventDefinition> =>
+  Object.fromEntries(types.map((type) => [type, defineEvent({ getOrgId: () => null })]))
 
 /** What handlers in `on` get of webhooks' events, for `EventHandlers`. Dates are text in it. */
 export type WebhooksEventData<Schema extends MaybeSchema = MaybeSchema> = ReceivedEventData<WebhooksEvents<Schema>>

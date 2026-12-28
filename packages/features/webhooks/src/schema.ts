@@ -1,5 +1,11 @@
 import type { Author, FeatureSchema } from "better-apps"
-import type { AttemptError, DeliveryStatus, DestinationStatus, StatusReason } from "./records.js"
+import type {
+  AttemptError,
+  DeliveryStatus,
+  DestinationStatus,
+  ReceivedEventWithPayload,
+  StatusReason
+} from "./records.js"
 
 export const destinationModel = "webhookDestination"
 export const subscriptionModel = "webhookSubscription"
@@ -7,6 +13,7 @@ export const secretModel = "webhookSecret"
 export const eventModel = "webhookEvent"
 export const deliveryModel = "webhookDelivery"
 export const attemptModel = "webhookAttempt"
+export const receivedEventModel = "webhookReceivedEvent"
 
 /** A destination as the table holds it. What it chose is in subscriptions. */
 export type DestinationRow = {
@@ -79,6 +86,14 @@ export type AttemptRow = {
   error: AttemptError | null
   responseBody: string | null
 }
+
+/**
+ * Something that came in. Its `id` is made from its source and the sender's own id, so the same one is never saved twice.
+ *
+ * While it's `pending`, `nextAttemptTime` is when it's due, or until when somebody is handling it. `error` is empty while
+ * somebody is. So one that's due without an error, after a try, is from a server that stopped halfway.
+ */
+export type ReceivedRow = ReceivedEventWithPayload
 
 const destination = { model: destinationModel, field: "id", onDelete: "cascade" } as const
 
@@ -158,5 +173,28 @@ export const webhooksSchema: FeatureSchema = {
       responseBody: { type: "string", required: false }
     },
     indexes: [{ fields: ["deliveryId", "startTime"] }]
+  },
+  [receivedEventModel]: {
+    fields: {
+      source: { type: "string", sortable: true },
+      externalId: { type: "string" },
+      type: { type: "string" },
+      orgId: { type: "string", required: false, sortable: true },
+      payload: { type: "json", required: false },
+      headers: { type: "json" },
+      status: { type: "string", sortable: true },
+      attemptCount: { type: "number", defaultValue: 0 },
+      nextAttemptTime: { type: "date", required: false },
+      error: { type: "string", required: false },
+      createdAt: { type: "date" },
+      handledAt: { type: "date", required: false }
+    },
+    indexes: [
+      { fields: ["source", "nextAttemptTime"] },
+      { fields: ["source", "createdAt"] },
+      { fields: ["source", "status", "createdAt"] },
+      { fields: ["createdAt"] },
+      { fields: ["orgId"] }
+    ]
   }
 }

@@ -2,7 +2,7 @@
   "name": "@better-apps/webhooks",
   "version": "0.0.0",
   "private": true,
-  "description": "Sends an app's events to other systems as signed webhooks, with retries, pausing and rotating secrets.",
+  "description": "Sends an app's events to other systems as signed webhooks, and takes in those of others, with retries and a log.",
   "license": "MIT",
   "type": "module",
   "sideEffects": false,
@@ -25,6 +25,10 @@
     "./http": {
       "types": "./dist/http.d.ts",
       "import": "./dist/http.js"
+    },
+    "./sources": {
+      "types": "./dist/sources.d.ts",
+      "import": "./dist/sources.js"
     },
     "./verify": {
       "types": "./dist/verify.d.ts",

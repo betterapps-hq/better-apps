@@ -35,5 +35,15 @@ export const webhooksHttp = {
     path: "/deliveries/:deliveryId/attempts",
     created: "/deliveries/:attempt.deliveryId/attempts/:attempt.id"
   },
-  getAttempt: { method: "GET", path: "/deliveries/:deliveryId/attempts/:attemptId" }
+  getAttempt: { method: "GET", path: "/deliveries/:deliveryId/attempts/:attemptId" },
+  listSources: { method: "GET", path: "/sources" },
+  getSource: { method: "GET", path: "/sources/:source" },
+  // Its senders `POST` to the same address, which is a route of the feature.
+  listSourceEvents: {
+    method: "GET",
+    path: "/sources/:source/received-events",
+    query: { status: "list", limit: "number" }
+  },
+  getReceivedEvent: { method: "GET", path: "/received-events/:receivedEventId" },
+  updateReceivedEvent: { method: "PATCH", path: "/received-events/:receivedEventId" }
 } as const satisfies FeatureHttp

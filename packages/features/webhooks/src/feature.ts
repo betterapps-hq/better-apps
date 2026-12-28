@@ -1,12 +1,12 @@
-import { defineFeature, setupFeature, type StandardSchemaV1 } from "better-apps"
+import { defineFeature, defineRoute, setupFeature, type StandardSchemaV1 } from "better-apps"
 import type { WebhooksCalls } from "./calls.js"
 import { resolveConfig, type Config } from "./config.js"
 import type { Context } from "./context.js"
 import { createDestination } from "./createDestination.js"
 import type { MaybeSchema } from "./data.js"
-import { webhooksEvents } from "./events.js"
+import type { SourceDefinitions } from "./defineSource.js"
+import { forwardedEvents, webhooksEvents, type WebhooksEvents } from "./events.js"
 import { getEventType, listEventTypes } from "./eventTypes.js"
-import { createFirstTries } from "./firstTries.js"
 import { handleEvent } from "./handleEvent.js"
 import { webhooksHttp } from "./http.js"
 import { inputs } from "./inputs.js"
@@ -14,11 +14,21 @@ import { runJob } from "./job.js"
 import { getDestination, listDestinations } from "./listDestinations.js"
 import { getAttempt, getDelivery, listAttempts, listDeliveries } from "./log.js"
 import type { WebhooksOptions } from "./options.js"
+import { receiveRequest } from "./receiveRequest.js"
 import { removeDestination } from "./removeDestination.js"
 import { removeOrganization, removeUser } from "./removeOwner.js"
+import { toForwardedType } from "./resolveSources.js"
 import { webhooksSchema } from "./schema.js"
 import { getSecret, listSecrets, removeSecret, rotateSecret } from "./secrets.js"
 import { resend, sendTest } from "./sendNow.js"
+import {
+  getReceivedEvent,
+  getSource,
+  listSourceEvents,
+  listSources,
+  receive,
+  updateReceivedEvent
+} from "./sourceCalls.js"
 import { updateDestination } from "./updateDestination.js"
 import { wantEvents } from "./wantEvents.js"
 
@@ -29,13 +39,24 @@ type TransformOf<Sent> = [Sent] extends [never]
     ? (() => Sent) | undefined
     : () => Sent
 
-function createFeature<Schema extends MaybeSchema, Sent>(options: WebhooksOptions<Schema, Sent>) {
-  type Calls = WebhooksCalls<Schema>
+/** What other code can know of an app's sources: what kind each is, and by its type what it hands on. */
+type KnownSources<Sources extends SourceDefinitions> = {
+  readonly [Name in keyof Sources]: Pick<Sources[Name], "type" | "sent">
+}
+
+function createFeature<Schema extends MaybeSchema, Sent, Sources extends SourceDefinitions>(
+  options: WebhooksOptions<Schema, Sent, Sources>
+) {
+  type Calls = WebhooksCalls<Schema, Sources>
   // What the calls work with isn't typed by the app, and what it gives them is checked by its own schema.
   const config = resolveConfig(options as unknown as WebhooksOptions)
-  const events = webhooksEvents<Schema>()
+  const sources = [...config.sources.values()]
+  const forwarded = sources.flatMap(({ name, forward, events }) =>
+    forward ? (events ?? []).map((type) => toForwardedType(name, type)) : []
+  )
+  // The type leaves out what's handed on, since a handler in `on` never gets those: that's what `handle` is for.
+  const events: WebhooksEvents<Schema> = { ...forwardedEvents(forwarded), ...webhooksEvents<Schema>() }
   const { defineAction } = setupFeature({ events })
-  const firstTries = createFirstTries({ size: config.maxConcurrentSends, holdMs: config.holdMs })
 
   type Run<Name extends keyof Calls, Parsed> = (
     config: Config,
@@ -72,16 +93,42 @@ function createFeature<Schema extends MaybeSchema, Sent>(options: WebhooksOption
     schema: webhooksSchema,
     http: webhooksHttp,
     events,
-    // Only what gives the app its types, since other code can read this and the key is a secret.
-    options: { metadata: options.metadata, transform: options.transform } as unknown as {
-      metadata: Schema
-      transform: TransformOf<Sent>
-    },
+    // Only what gives the app its types, since other code can read this, and the key and what sources sign with are
+    // secrets.
+    options: {
+      metadata: options.metadata,
+      transform: options.transform,
+      sources: Object.fromEntries(sources.map(({ name, type }) => [name, { type }]))
+    } as unknown as { metadata: Schema; transform: TransformOf<Sent>; sources: KnownSources<Sources> },
     onAny: {
       wants: async (asked, context) => wantEvents(config, asked, context),
-      handle: async (event, context) => handleEvent(config, firstTries, event, context)
+      handle: async (event, context) => handleEvent(config, event, context)
     },
     scheduled: async (context) => runJob(config, context),
+    routes: {
+      /**
+       * Takes in what one of the app's own services sends, such as Stripe.
+       *
+       * The service signs it in its own way, so nobody has to be signed in. It's answered once it's saved, and the app
+       * handles it after that. The same one is only saved once.
+       * @throws MISSING_HEADERS It isn't signed.
+       * @throws WRONG_SIGNATURE It isn't signed with the source's secret.
+       * @throws TOO_OLD It was signed more than 5 minutes ago.
+       * @throws INVALID_BODY The body isn't a JSON object, or has no id or type that fits.
+       * @throws NOT_FOUND There's no such source.
+       * @throws PAYLOAD_TOO_LARGE The body is larger than the source takes.
+       */
+      receiveEvent: defineRoute({
+        path: `${config.path}/sources/:source/received-events`,
+        method: "POST",
+        docs: {
+          params: { source: { description: "The source's name in the app's code, such as `stripe`." } },
+          body: { type: "application/json", description: "What the service sends, byte for byte as it was signed." },
+          answers: { 200: { description: "It's saved, it was here before, or the app doesn't want its type." } }
+        },
+        handler: async (context) => receiveRequest(config, context)
+      })
+    },
     actions: {
       /**
        * Lists the events that a destination can choose, each with whether there's an example of it.
@@ -200,6 +247,42 @@ function createFeature<Schema extends MaybeSchema, Sent>(options: WebhooksOption
        * @throws NOT_FOUND The attempt or its delivery doesn't exist, or the caller can't manage its destination.
        */
       getAttempt: action("getAttempt", inputs.attempt, getAttempt),
+      /**
+       * Lists what the app gets webhooks from. For someone who manages only their own organization's webhooks it's empty.
+       * @throws UNAUTHENTICATED The caller isn't signed in.
+       * @throws FORBIDDEN They can manage neither the app's sources nor their organization's destinations.
+       */
+      listSources: action("listSources", inputs.nothing, listSources),
+      /**
+       * Reads one of the app's sources, with the address that its sender needs.
+       * @throws UNAUTHENTICATED The caller isn't signed in.
+       * @throws FORBIDDEN They can manage neither the app's sources nor their organization's destinations.
+       * @throws NOT_FOUND There's no such source, or they can't manage the app's sources.
+       */
+      getSource: action("getSource", inputs.source, getSource),
+      /**
+       * Lists what came in from a source, the newest first unless it asks otherwise.
+       * @throws UNAUTHENTICATED The caller isn't signed in.
+       * @throws FORBIDDEN They can't manage the app's sources.
+       * @throws NOT_FOUND There's no such source.
+       */
+      listSourceEvents: action("listSourceEvents", inputs.listSourceEvents, listSourceEvents),
+      /**
+       * Reads something that came in, with what was sent.
+       * @throws UNAUTHENTICATED The caller isn't signed in.
+       * @throws NOT_FOUND It doesn't exist, or the caller can't manage the app's sources.
+       */
+      getReceivedEvent: action("getReceivedEvent", inputs.receivedEvent, getReceivedEvent),
+      /**
+       * Handles something that came in once more now, and waits for how it goes.
+       *
+       * The answer is a 200 when the app's code fails again too, and `error` says why. It then has all its tries ahead of
+       * it. One that's being handled at that moment stays as it is.
+       * @throws UNAUTHENTICATED The caller isn't signed in.
+       * @throws NOT_FOUND It doesn't exist, the caller can't manage the app's sources, or its source is gone.
+       */
+      updateReceivedEvent: action("updateReceivedEvent", inputs.updateReceivedEvent, updateReceivedEvent),
+      receive: serverAction("receive", inputs.receive, receive),
       removeOrganization: serverAction("removeOrganization", inputs.organization, removeOrganization),
       removeUser: serverAction("removeUser", inputs.user, removeUser)
     }
@@ -207,17 +290,26 @@ function createFeature<Schema extends MaybeSchema, Sent>(options: WebhooksOption
 }
 
 /** The webhooks feature as `webhooks()` returns it. */
-export type WebhooksFeature<Schema extends MaybeSchema = MaybeSchema, Sent = unknown> = ReturnType<
-  typeof createFeature<Schema, Sent>
->
+export type WebhooksFeature<
+  Schema extends MaybeSchema = MaybeSchema,
+  Sent = unknown,
+  Sources extends SourceDefinitions = SourceDefinitions
+> = ReturnType<typeof createFeature<Schema, Sent, Sources>>
 
 /**
  * Sends the app's events to addresses that its customers choose, signed as Standard Webhooks describes. It tries again
  * when a receiver is down, and keeps a log of what was sent.
+ *
+ * It also takes in what the app's own services send, such as Stripe: it checks who sent it, saves it, and runs the app's
+ * code until that works.
  */
-export function webhooks<Schema extends MaybeSchema = undefined, Sent = never>(
-  options: WebhooksOptions<Schema, Sent>
+export function webhooks<
+  Schema extends MaybeSchema = undefined,
+  Sent = never,
+  Sources extends SourceDefinitions = Record<never, never>
+>(
+  options: WebhooksOptions<Schema, Sent, Sources>
   // Without this, an app that gives no schema gets a guess from where the call stands.
-): WebhooksFeature<NoInfer<Schema>, NoInfer<Sent>> {
-  return createFeature<Schema, Sent>(options)
+): WebhooksFeature<NoInfer<Schema>, NoInfer<Sent>, NoInfer<Sources>> {
+  return createFeature<Schema, Sent, Sources>(options)
 }

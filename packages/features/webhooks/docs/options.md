@@ -17,7 +17,8 @@ export const appWebhooks = webhooks({
 })
 ```
 
-[Receiving](receiving.md) has examples with `sources`.
+[Receiving](receiving.md) has examples with `sources`. `queues`, and `connections` and `maxPerHour` of a source, are
+[planned](spec.md#build-order).
 
 ## The type
 

@@ -5,7 +5,6 @@ import type { Config } from "./config.js"
 import type { Tools } from "./context.js"
 import { toDestinations } from "./destinations.js"
 import type { WebhooksEvents } from "./events.js"
-import type { FirstTries } from "./firstTries.js"
 import { groupBy } from "./groupBy.js"
 import { toJson } from "./json.js"
 import type { OutgoingEvent } from "./options.js"
@@ -118,10 +117,10 @@ async function readEnabled(db: DatabaseAdapter, ids: readonly string[]): Promise
 /** Handles one event. It also gets those that nobody chose, when another feature wanted them. */
 export async function handleEvent(
   config: Config,
-  firstTries: FirstTries,
   { isRestricted, ...event }: OrgEvent & { isRestricted: boolean },
-  { db, emit, waitUntil }: EventContext<WebhooksEvents>
+  { db, emit, waitUntil }: Pick<EventContext<WebhooksEvents>, "db" | "emit" | "waitUntil">
 ): Promise<void> {
+  const { firstTries } = config
   if (isRestricted || event.silent || !config.isOffered(event)) {
     return
   }

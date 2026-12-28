@@ -89,6 +89,26 @@ export const inputs = {
   delivery: z.strictObject({ deliveryId: id }),
   listAttempts: z.strictObject({ deliveryId: id, ...page }),
   attempt: z.strictObject({ deliveryId: id, attemptId: id }),
+  source: z.strictObject({ source: id }),
+  listSourceEvents: z.strictObject({
+    source: id,
+    status: z.array(z.enum(["pending", "handled", "failed"])).optional(),
+    from: date.optional(),
+    to: date.optional(),
+    ...page
+  }),
+  receivedEvent: z.strictObject({ receivedEventId: id }),
+  updateReceivedEvent: z.strictObject({
+    receivedEventId: id,
+    status: z.literal("pending", 'Send `status: "pending"`, which handles it again.')
+  }),
+  receive: z.strictObject({
+    source: id,
+    id,
+    type: id,
+    payload: z.unknown(),
+    headers: z.record(z.string(), z.string()).optional()
+  }),
   organization: z.strictObject({ orgId: id }),
   user: z.strictObject({ userId: id })
 }

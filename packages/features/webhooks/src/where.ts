@@ -6,7 +6,7 @@ export const is = (field: string, value: Value): Where => ({ field, value })
 export const isNot = (field: string, value: Value): Where => ({ field, operator: "ne", value })
 export const isIn = (field: string, value: readonly Value[]): Where => ({ field, operator: "in", value })
 export const isUntil = (field: string, value: Date): Where => ({ field, operator: "lte", value })
-export const isAfter = (field: string, value: Date | number): Where => ({ field, operator: "gt", value })
+export const isAfter = (field: string, value: Date | number | string): Where => ({ field, operator: "gt", value })
 export const isFrom = (field: string, value: Date): Where => ({ field, operator: "gte", value })
 export const isBefore = (field: string, value: Date): Where => ({ field, operator: "lt", value })
 /** Rows that have a time at all. */

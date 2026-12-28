@@ -1,16 +1,21 @@
 // What each call takes and answers, typed by the app's own schema.
 import type { MaybeSchema, MetadataFilter, MetadataInput, MetadataOf } from "./data.js"
+import type { SourceDefinitions } from "./defineSource.js"
 import type {
   DeliveryStatus,
   DestinationStatus,
   EventTypeExample,
   NewWebhookSecret,
   OfferedEventType,
+  ReceivedEvent,
+  ReceivedEventStatus,
+  ReceivedEventWithPayload,
   WebhookAttempt,
   WebhookDelivery,
   WebhookDeliveryWithPayload,
   WebhookDestination,
-  WebhookSecret
+  WebhookSecret,
+  WebhookSource
 } from "./records.js"
 
 /** Whose destinations a call is about. Only the app's own server code can say so. */
@@ -107,6 +112,48 @@ export type ListAttemptsInput = DeliveryRef & PageInput
 /** One attempt of a delivery. */
 export type AttemptRef = DeliveryRef & { attemptId: string }
 
+/** One of the app's sources, by its name in the code. */
+export type SourceRef<Name extends string = string> = { source: Name }
+
+/** Which of the things that came in from a source to list. The newest come first unless `direction` says otherwise. */
+export type ListSourceEventsInput<Name extends string = string> = SourceRef<Name> &
+  PageInput & {
+    /** Only those with one of these statuses. */
+    status?: readonly ReceivedEventStatus[] | undefined
+    /** Only those from this moment on. */
+    from?: Date | string | undefined
+    /** Only those before this moment. */
+    to?: Date | string | undefined
+  }
+
+/** The received event a call is about. */
+export type ReceivedEventRef = { receivedEventId: string }
+
+/** Something that came in, to handle again. */
+export type UpdateReceivedEventInput = ReceivedEventRef & {
+  /** It's handled right away, with all its tries ahead of it. */
+  status: "pending"
+}
+
+/** Something that a source would have sent. */
+export type ReceiveInput<Name extends string = string> = SourceRef<Name> & {
+  /** The sender's own id for it, so it isn't handled twice when the sender does send it. */
+  id: string
+  /** The sender's own name for what happened. */
+  type: string
+  /** What `handle` gets as the event's `payload`. */
+  payload: unknown
+  /** What its kind of source would have kept. */
+  headers?: Readonly<Record<string, string>> | undefined
+}
+
+/** A page of what came in from a source. */
+export type ReceivedEventPage<Name extends string = string> = {
+  receivedEvents: ReceivedEvent<Name>[]
+  /** Where the next page starts, or null on the last one. */
+  cursor: string | null
+}
+
 /** A page of destinations. */
 export type DestinationPage<Metadata = Record<string, unknown> | null> = {
   destinations: WebhookDestination<Metadata>[]
@@ -136,8 +183,14 @@ type Destination<Schema extends MaybeSchema> = WebhookDestination<MetadataOf<Sch
 type MetadataChange<Schema extends MaybeSchema> =
   MetadataInput<Schema> extends { metadata?: infer Metadata } ? Exclude<Metadata, undefined> : never
 
-/** What each call takes and gives back, for an app whose metadata has some schema. */
-export type WebhooksCalls<Schema extends MaybeSchema = MaybeSchema> = {
+/** The names of an app's sources. */
+export type SourceNameIn<Sources extends SourceDefinitions> = keyof Sources & string
+
+/** What each call takes and gives back, for an app whose metadata has some schema and that has some sources. */
+export type WebhooksCalls<
+  Schema extends MaybeSchema = MaybeSchema,
+  Sources extends SourceDefinitions = SourceDefinitions
+> = {
   listEventTypes: Call<Record<never, never> | undefined, { eventTypes: OfferedEventType[] }>
   getEventType: Call<{ type: string }, { eventType: EventTypeExample }>
   list: Call<ListDestinationsInput<MetadataFilter<Schema>> | undefined, DestinationPage<MetadataOf<Schema>>>
@@ -158,6 +211,20 @@ export type WebhooksCalls<Schema extends MaybeSchema = MaybeSchema> = {
   listAttempts: Call<ListAttemptsInput, AttemptPage>
   resend: Call<DeliveryRef, { delivery: WebhookDelivery; attempt: WebhookAttempt }>
   getAttempt: Call<AttemptRef, { attempt: WebhookAttempt }>
+  listSources: Call<Record<never, never> | undefined, { sources: WebhookSource<SourceNameIn<Sources>>[] }>
+  getSource: Call<SourceRef<SourceNameIn<Sources>>, { source: WebhookSource<SourceNameIn<Sources>> }>
+  listSourceEvents: Call<ListSourceEventsInput<SourceNameIn<Sources>>, ReceivedEventPage<SourceNameIn<Sources>>>
+  getReceivedEvent: Call<ReceivedEventRef, { receivedEvent: ReceivedEventWithPayload<unknown, SourceNameIn<Sources>> }>
+  updateReceivedEvent: Call<UpdateReceivedEventInput, { receivedEvent: ReceivedEvent<SourceNameIn<Sources>> }>
+  receive: Call<
+    ReceiveInput<SourceNameIn<Sources>>,
+    {
+      /** How it went, or null for a type that the source doesn't take. */
+      receivedEvent: ReceivedEvent<SourceNameIn<Sources>> | null
+      /** Whether it had come in before. */
+      isRepeat: boolean
+    }
+  >
   removeOrganization: Call<{ orgId: string }, RemovalStep>
   removeUser: Call<{ userId: string }, RemovalStep>
 }

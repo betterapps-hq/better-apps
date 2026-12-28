@@ -1,5 +1,6 @@
 import type { Actor, BetterAppsEvent } from "better-apps"
 import type { DataSchema, MaybeSchema, MetadataOf } from "./data.js"
+import type { SourceDefinitions } from "./defineSource.js"
 import type { WebhookDestination } from "./records.js"
 
 /** An event, as `canReceive` and `transform` get it: without the fields that never leave the app. */
@@ -17,7 +18,11 @@ export type SendWebhook = (request: {
 }) => Promise<SendResult>
 
 /** How webhooks is set up in an app. */
-export type WebhooksOptions<Schema extends MaybeSchema = MaybeSchema, Sent = unknown> = {
+export type WebhooksOptions<
+  Schema extends MaybeSchema = MaybeSchema,
+  Sent = unknown,
+  Sources extends SourceDefinitions = SourceDefinitions
+> = {
   /**
    * What secrets are encrypted with in the database: at least 32 characters that only the server knows. With a list, the
    * first encrypts, and all of them can read what they stored.
@@ -43,13 +48,20 @@ export type WebhooksOptions<Schema extends MaybeSchema = MaybeSchema, Sent = unk
   /** What's sent as an event's `data`. The event's own data, by default. */
   transform?: ((args: { event: OutgoingEvent }) => Sent) | undefined
 
+  /** What webhooks come in from, by a name that's part of each one's address, such as `{ stripe: stripe({ … }) }`. */
+  sources?: Sources | undefined
+  /** Who reads what came in and handles it again. Only the app's own server code, by default. */
+  canManageSources?: ((args: { actor: Actor }) => boolean | Promise<boolean>) | undefined
+  /** Where the feature is under the app's origin, for the addresses of its sources. `/api/apps/webhooks`, by default. */
+  path?: string | undefined
+
   /** The waits after each failed try, in seconds. Thirty seconds up to 36 hours, by default. */
   retryDelays?: readonly number[] | undefined
   /** How many days a destination can accept nothing before it's paused. 3 by default, and `false` for never. */
   pauseAfterDays?: number | false | undefined
   /** How long a receiver has to answer, in seconds, up to 300. 15, by default. */
   timeoutSeconds?: number | undefined
-  /** How long an event and its log are kept, in days. 30, by default. */
+  /** How long an event and its log are kept, in days. 30, by default, and at least 4 with `sources`. */
   retentionDays?: number | undefined
   /**
    * The most destinations an organization can add. 10, by default. An app where each form or project has webhooks of its
