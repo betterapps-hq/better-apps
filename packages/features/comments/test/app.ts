@@ -1,9 +1,17 @@
 import { elementAnchor } from "@better-apps/anchors"
 // A test app with comments on invoices, where each invoice belongs to an organization and may be locked, and on public
-// pages anyone can read. An `audit` feature records every comments event it's delivered, and a `shares` feature shares
-// the records a request's `x-shares` header lists, the way the links its browser opened do.
+// pages anyone can read. An `audit` feature records every comments event it's delivered, and what it hears of those that
+// say which organization they're about. A `shares` feature shares the records a request's `x-shares` header lists, the
+// way the links its browser opened do.
 import { createTestApp, type TestUser } from "@better-apps/testing"
-import { defineFeature, type BetterAppsEvent, type EventHandler, type Share, type SubjectDefinition } from "better-apps"
+import {
+  defineFeature,
+  type BetterAppsEvent,
+  type EventHandler,
+  type OrgEvent,
+  type Share,
+  type SubjectDefinition
+} from "better-apps"
 import { commentEvents, comments, CommentsError, type CommentsOptions } from "../src/index.js"
 
 export const users = [
@@ -15,9 +23,11 @@ export const users = [
 
 export type UserId = (typeof users)[number]["id"]
 
-export const invoices = new Map<string, { orgId: string; locked?: boolean }>([
+export const invoices = new Map<string, { orgId: string; locked?: boolean; confidential?: boolean }>([
   ["inv-1", { orgId: "acme" }],
   ["inv-2", { orgId: "acme" }],
+  // Only some people at Acme may know of it, so what happens to it isn't for everyone there.
+  ["inv-salaries", { orgId: "acme", confidential: true }],
   ["inv-locked", { orgId: "acme", locked: true }],
   ["inv-globex", { orgId: "globex" }]
 ])
@@ -28,7 +38,8 @@ const orgOfInvoice = (subjectId: string) => invoices.get(subjectId)?.orgId ?? nu
 export const subjects = {
   invoice: {
     getOrgId: ({ subjectId }) => orgOfInvoice(subjectId),
-    canView: ({ actor, subjectId }) => actor.orgId !== null && actor.orgId === orgOfInvoice(subjectId)
+    canView: ({ actor, subjectId }) => actor.orgId !== null && actor.orgId === orgOfInvoice(subjectId),
+    isRestricted: ({ subjectId }) => invoices.get(subjectId)?.confidential === true
   },
   page: {
     publicRead: true,
@@ -110,10 +121,15 @@ const shares = defineFeature({
 /** Creates the app. `extra` changes the comments options, such as to add hooks, and `appSubjects` the app's subjects. */
 export function setup(extra: Partial<CommentsOptions> = {}, appSubjects: Record<string, SubjectDefinition> = {}) {
   const delivered: BetterAppsEvent[] = []
+  const heard: (OrgEvent & { isRestricted: boolean })[] = []
   const record: EventHandler = (event) => void delivered.push(event)
   const audit = defineFeature({
     id: "audit",
-    on: { comments: Object.fromEntries(Object.keys(commentEvents).map((type) => [type, record])) }
+    on: { comments: Object.fromEntries(Object.keys(commentEvents).map((type) => [type, record])) },
+    onAny: {
+      wants: async (events) => events.map(() => true),
+      handle: (event) => void heard.push(event)
+    }
   })
   const feature = comments({ ...options, ...extra } as typeof options)
   const { app, database, identity } = createTestApp({
@@ -143,7 +159,7 @@ export function setup(extra: Partial<CommentsOptions> = {}, appSubjects: Record<
     )
   const events = (type?: string) => delivered.filter((event) => type === undefined || event.type === type)
   const clearEvents = () => void delivered.splice(0)
-  return { app, database, identity, api: app.api.comments, as, send, events, clearEvents }
+  return { app, feature, database, identity, api: app.api.comments, as, send, events, clearEvents, heard }
 }
 
 /** Expects a call to fail with a comments error code. */

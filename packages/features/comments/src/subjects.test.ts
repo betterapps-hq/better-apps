@@ -42,6 +42,26 @@ describe("comment subject types", () => {
     expect(await app.subjects.getOrgId(ref)).toBeNull()
   })
 
+  it("says that a thread and its comments are restricted for staff, on a restricted record and once they're gone", async () => {
+    const { app, api, as } = setup()
+    const start = async (subjectId: string, visibility?: "staff") =>
+      api.createThread({ subjectType: "invoice", subjectId, visibility, comment: { body: "Hi" } }, as("ada"))
+    const areRestricted = async ({ thread, comment }: Awaited<ReturnType<typeof start>>) => [
+      await app.subjects.isRestricted({ subjectType: commentSubjectTypes.thread, subjectId: thread.id }),
+      await app.subjects.isRestricted({ subjectType: commentSubjectTypes.comment, subjectId: comment.id })
+    ]
+    const open = await start("inv-1")
+    expect(await areRestricted(open)).toEqual([false, false])
+    expect(await areRestricted(await start("inv-1", "staff"))).toEqual([true, true])
+    expect(await areRestricted(await start("inv-salaries"))).toEqual([true, true])
+
+    await api.reply({ threadId: open.thread.id, body: "Second" }, as("ada"))
+    await api.deleteComment({ commentId: open.comment.id }, as("ada"))
+    expect(await areRestricted(open)).toEqual([false, true])
+    await api.deleteThread({ threadId: open.thread.id }, as("ada"))
+    expect(await areRestricted(open)).toEqual([true, true])
+  })
+
   it("makes threads public when their subject is, unless their visibility is restricted", async () => {
     const { app, api, as } = setup({
       subjects: {
