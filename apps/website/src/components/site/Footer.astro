@@ -21,6 +21,16 @@ const featureRows = Math.ceil(featureLinks.length / 2)
         <br />
         Free and open source under the <a href={links.license}>MIT license</a>
       </p>
+      <ul class="choices">
+        <li>
+          <a href={links.privacy}>Privacy policy</a>
+        </li>
+        <li class="cookies">
+          <button type="button" data-cookie-settings>
+            Cookie settings
+          </button>
+        </li>
+      </ul>
       <MotionToggle />
     </div>
     <nav class="features" aria-label="Features">
@@ -122,6 +132,30 @@ const featureRows = Math.ceil(featureLinks.length / 2)
 
   .license a:hover {
     color: var(--white);
+  }
+
+  .choices {
+    grid-auto-flow: column;
+    column-gap: 24px;
+    margin-block: -8px;
+  }
+
+  .choices :is(a, button) {
+    padding-block: 8px;
+    color: var(--on-ink);
+    font-size: 1rem;
+    text-decoration: underline;
+    text-underline-offset: 5px;
+  }
+
+  .choices :is(a, button):hover {
+    color: var(--white);
+  }
+
+  @media (scripting: none) {
+    .cookies {
+      display: none;
+    }
   }
 
   h2 {
@@ -233,6 +267,7 @@ const featureRows = Math.ceil(featureLinks.length / 2)
     }
 
     .about > .license,
+    .about > .choices,
     .about > :global(.motion-toggle) {
       order: 1;
       grid-column: 1 / -1;

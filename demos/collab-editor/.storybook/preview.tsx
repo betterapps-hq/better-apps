@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 import "./site"
-import type { Preview } from "@storybook/react-vite"
+import { definePreview } from "@buildkitgg/storybook-config/preview"
 import { useEffect } from "react"
 import { configure, expect, mocked, spyOn } from "storybook/test"
 import "../src/styles.css"
@@ -14,7 +14,7 @@ import { settled } from "./settled"
 // A busy computer can take longer than the second that a story waits for something.
 configure({ asyncUtilTimeout: 15_000 })
 
-export default {
+export default definePreview({
   parameters: {
     layout: "padded",
     a11y: {
@@ -66,4 +66,4 @@ export default {
       return <Story />
     }
   ]
-} satisfies Preview
+})

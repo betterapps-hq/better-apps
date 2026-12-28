@@ -1,6 +1,7 @@
 {
   "ignoreExportsUsedInFile": true,
   "ignore": ["**/src/vendor/**", ".agents/skills/**", ".claude/skills/**"],
+  "ignoreDependencies": ["@storybook/addon-a11y"],
   "workspaces": {
     ".": {
       "entry": ["beachball.config.js", "dev-domains.config.ts"]

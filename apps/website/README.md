@@ -24,6 +24,17 @@ Without a key the form says that the signup didn't go through.
 RESEND_API_KEY=re_...
 ```
 
+## Visits and cookies
+
+Google Analytics counts visits, in the "Better Apps" property. It needs cookies, so nothing from Google loads until a
+visitor accepts them in the banner. "Cookie settings" in the footer opens the banner again. Declining there stops the
+counting and deletes the cookies.
+
+`src/lib/analytics.ts` has the measurement ID and the address that counts, `betterapps.io`. Elsewhere, such as on your
+machine, the banner only opens from "Cookie settings", and nothing is sent.
+
+`src/pages/privacy.astro` says what the site collects. Change it, and its date, together with what it describes.
+
 ## Deploy it
 
 <https://betterapps.io> is a Cloudflare Worker. `cloudflare.config.ts` has its name, address and settings. Sign in with
