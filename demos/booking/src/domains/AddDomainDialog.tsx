@@ -10,7 +10,8 @@ import {
   RadioGroup,
   RadioGroupItem
 } from "@buildkitgg/shadcn"
-import { useId } from "react"
+import { useId, useRef } from "react"
+import { checkGiven } from "../forms/checks"
 import { useAppForm } from "../forms/useAppForm"
 import { useAction } from "../lib/useAction"
 
@@ -27,7 +28,9 @@ export function AddDomainDialog({ list, add, onClose }: AddDomainDialogProps) {
   const { writeError, run } = useAction()
   const { subdomainZone } = list
   const free = list.domains.find((domain) => domain.kind === "subdomain")
+  const address = useRef<HTMLInputElement>(null)
   const form = useAppForm({
+    onSubmitInvalid: () => address.current?.focus(),
     defaultValues: { kind: "custom" as Kind, hostname: "", label: "" },
     onSubmit: async ({ value: { kind, hostname, label } }) => {
       const isAdded = await run(
@@ -66,9 +69,15 @@ export function AddDomainDialog({ list, add, onClose }: AddDomainDialogProps) {
                     <div className="option domain-option">
                       <KindChoice kind="custom" title="A domain you own" about="Such as book.example.com" />
                       {kind === "custom" && (
-                        <form.AppField name="hostname">
+                        <form.AppField name="hostname" validators={{ onSubmit: checkGiven("Enter your domain.") }}>
                           {({ Address }) => (
-                            <Address label="Domain" placeholder="book.example.com" required error={error} />
+                            <Address
+                              ref={address}
+                              label="Domain"
+                              placeholder="book.example.com"
+                              required
+                              error={error}
+                            />
                           )}
                         </form.AppField>
                       )}
@@ -86,9 +95,13 @@ export function AddDomainDialog({ list, add, onClose }: AddDomainDialogProps) {
                           isDisabled={free !== undefined}
                         />
                         {kind === "subdomain" && (
-                          <form.AppField name="label">
+                          <form.AppField
+                            name="label"
+                            validators={{ onSubmit: checkGiven("Enter a name for the address.") }}
+                          >
                             {({ Address }) => (
                               <Address
+                                ref={address}
                                 label="Name"
                                 placeholder="hollis-street"
                                 after={`.${subdomainZone}`}

@@ -1,14 +1,6 @@
-import {
-  Field,
-  FieldDescription,
-  FieldError,
-  FieldLabel,
-  InputGroup,
-  InputGroupAddon,
-  InputGroupInput,
-  InputGroupText
-} from "@buildkitgg/shadcn"
-import { useId, type ComponentProps } from "react"
+import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from "@buildkitgg/shadcn"
+import { FormField } from "@buildkitgg/shadcn-form-controls"
+import type { ComponentProps } from "react"
 
 interface AddressFieldProps extends Omit<ComponentProps<typeof InputGroupInput>, "onChange" | "value" | "id"> {
   label: string
@@ -23,41 +15,42 @@ interface AddressFieldProps extends Omit<ComponentProps<typeof InputGroupInput>,
 }
 
 /** A part of an address on the web to fill in, next to the parts that are given. */
-export function AddressField({ label, value, onChange, before, after, hint, error, ...input }: AddressFieldProps) {
-  const id = useId()
+export function AddressField({
+  label,
+  value,
+  onChange,
+  before,
+  after,
+  hint,
+  error,
+  required = false,
+  ...input
+}: AddressFieldProps) {
   return (
-    <Field data-invalid={error ? true : undefined}>
-      <FieldLabel htmlFor={id}>{label}</FieldLabel>
-      <InputGroup>
-        {before && (
-          <InputGroupAddon>
-            <InputGroupText>{before}</InputGroupText>
-          </InputGroupAddon>
-        )}
-        <InputGroupInput
-          id={id}
-          autoComplete="off"
-          autoCapitalize="none"
-          spellCheck={false}
-          value={value}
-          onChange={(event) => onChange(event.target.value)}
-          aria-invalid={error ? true : undefined}
-          aria-describedby={error || hint ? `${id}-about` : undefined}
-          {...input}
-        />
-        {after && (
-          <InputGroupAddon align="inline-end">
-            <InputGroupText>{after}</InputGroupText>
-          </InputGroupAddon>
-        )}
-      </InputGroup>
-      {error ? (
-        <FieldError id={`${id}-about`} role="alert">
-          {error}
-        </FieldError>
-      ) : (
-        hint && <FieldDescription id={`${id}-about`}>{hint}</FieldDescription>
+    <FormField label={label} hint={hint} error={error} required={required}>
+      {(control) => (
+        <InputGroup>
+          {before && (
+            <InputGroupAddon>
+              <InputGroupText>{before}</InputGroupText>
+            </InputGroupAddon>
+          )}
+          <InputGroupInput
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            value={value}
+            onChange={(event) => onChange(event.target.value)}
+            {...input}
+            {...control}
+          />
+          {after && (
+            <InputGroupAddon align="inline-end">
+              <InputGroupText>{after}</InputGroupText>
+            </InputGroupAddon>
+          )}
+        </InputGroup>
       )}
-    </Field>
+    </FormField>
   )
 }

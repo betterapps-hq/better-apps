@@ -1,31 +1,29 @@
 import { Card, CardContent, CardDescription, CardHeader } from "@buildkitgg/shadcn"
-import { withFieldGroup } from "../forms/useAppForm"
+import { InputField, SwitchField } from "@buildkitgg/shadcn-tanstack-form"
+import { withForm } from "../forms/useAppForm"
 import { useNow } from "../lib/useNow"
 import { isPublicIn } from "../locations/roomChoice"
 import { RoomPicker } from "../locations/RoomPicker"
 import { useLocations } from "../locations/useLocations"
 import { useRoomUses } from "../locations/useRoomUses"
-
-/** Which of a form's values say where a lesson is. */
-export const whereFields = {
-  place: "place",
-  location: "location",
-  isLocationPublic: "isLocationPublic"
-} as const
+import { valuesOf } from "./eventTypeValues"
 
 /** Where a lesson is given: one of the rooms, or somewhere else. */
-export const LessonRoomCard = withFieldGroup({
-  defaultValues: { place: "", location: "", isLocationPublic: false },
+export const LessonRoomCard = withForm({
+  defaultValues: valuesOf(null, ""),
   props: { isDisabled: false },
-  render: function LessonRoomCard({ group, isDisabled }) {
+  render: function LessonRoomCard({ form, isDisabled }) {
     const { rooms } = useLocations()
     const usesOf = useRoomUses(useNow())
     const somewhere = (
-      <group.AppField name="location">
-        {({ Text }) => (
-          <Text label="Where" placeholder="A video call, or 18 Hollis Street" maxLength={200} disabled={isDisabled} />
-        )}
-      </group.AppField>
+      <InputField
+        form={form}
+        name="location"
+        label="Where"
+        placeholder="A video call, or 18 Hollis Street"
+        maxLength={200}
+        disabled={isDisabled}
+      />
     )
     return (
       <Card>
@@ -35,14 +33,14 @@ export const LessonRoomCard = withFieldGroup({
         </CardHeader>
         <CardContent className="stack gap-6">
           {rooms.length > 0 ? (
-            <group.Field name="place">
+            <form.Field name="place">
               {({ state: { value }, handleChange }) => (
                 <RoomPicker
                   label="Room"
                   value={value}
                   onChange={(next) => {
                     handleChange(next)
-                    group.setFieldValue("isLocationPublic", (isPublic) => isPublicIn(next, value, isPublic))
+                    form.setFieldValue("isLocationPublic", (isPublic) => isPublicIn(next, value, isPublic))
                   }}
                   rooms={rooms}
                   somewhereElse={somewhere}
@@ -51,19 +49,17 @@ export const LessonRoomCard = withFieldGroup({
                   {({ id }) => ({ about: <p className="muted">{usesOf(id).join(", ") || "Nothing here yet"}</p> })}
                 </RoomPicker>
               )}
-            </group.Field>
+            </form.Field>
           ) : (
             somewhere
           )}
-          <group.AppField name="isLocationPublic">
-            {({ OnOff }) => (
-              <OnOff
-                title="Show where on the booking page"
-                about="When it’s off, people see it once they’ve booked."
-                isDisabled={isDisabled}
-              />
-            )}
-          </group.AppField>
+          <SwitchField
+            form={form}
+            name="isLocationPublic"
+            label="Show where on the booking page"
+            hint="When it’s off, people see it once they’ve booked."
+            disabled={isDisabled}
+          />
         </CardContent>
       </Card>
     )

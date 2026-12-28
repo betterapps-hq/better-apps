@@ -9,7 +9,7 @@ import {
   SheetTitle,
   Skeleton
 } from "@buildkitgg/shadcn"
-import { isEqual } from "es-toolkit"
+import { isEqual } from "@buildkitgg/typescript-utils"
 import { Clock3Icon } from "lucide-react"
 import { useState } from "react"
 import { LoadError } from "../components/LoadError"

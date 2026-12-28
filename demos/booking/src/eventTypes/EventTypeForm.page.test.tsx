@@ -1,5 +1,6 @@
 import { screen, waitFor } from "@testing-library/react"
 import { describe, expect, it } from "vite-plus/test"
+import { labelled } from "../../test/labelled"
 import { choose, click, openPage, pick, press, tick, type } from "../../test/page"
 import { stopTheClock } from "../../test/stopTheClock"
 import { openStudio, type UserId } from "../../test/studio"
@@ -13,7 +14,7 @@ describe("the form for a new event type", () => {
   it("puts it on the booking page", async () => {
     const studio = await openStudio()
     const router = await openPage(studio, "/event-types/new", "ada")
-    await screen.findByLabelText("Name")
+    await screen.findByLabelText(labelled("Name"))
     await type("Name", "Singing lesson")
     await press("Create event type")
     await waitFor(() => expect(router.state.location.pathname).toMatch(/^\/event-types\/(?!new)/))
@@ -32,7 +33,7 @@ describe("the form for an event type", () => {
     const studio = await openStudio()
     const { id: eventTypeId } = await studio.addLesson(settings)
     await openPage(studio, `/event-types/${eventTypeId}`, who)
-    await screen.findByLabelText("Name")
+    await screen.findByLabelText(labelled("Name"))
     const saved = async () => (await studio.scheduling.getEventType({ eventTypeId }, studio.as("ada"))).eventType
     return { studio, saved }
   }
@@ -141,7 +142,7 @@ describe("the form for an event type", () => {
     refuse("The calendar is down.", ({ method }) => method === "PATCH")
     await press("Save changes")
     expect((await screen.findByRole("alert")).textContent).toBe("The calendar is down.")
-    expect(screen.getByLabelText<HTMLInputElement>("Name").value).toBe("Organ lesson")
+    expect(screen.getByLabelText<HTMLInputElement>(labelled("Name")).value).toBe("Organ lesson")
     expect((await saved()).title).toBe("Piano lesson")
   })
 
@@ -155,7 +156,7 @@ describe("the form for an event type", () => {
 
   it("only shows someone who doesn’t host it, without the place that’s kept for guests", async () => {
     await openForm({ location: "Ada’s flat" }, "omar")
-    expect(screen.getByLabelText("Name")).toHaveProperty("disabled", true)
+    expect(screen.getByLabelText(labelled("Name"))).toHaveProperty("disabled", true)
     expect(screen.queryByLabelText("Where")).toBeNull()
     expect(screen.queryByRole("button", { name: "Save changes" })).toBeNull()
   })

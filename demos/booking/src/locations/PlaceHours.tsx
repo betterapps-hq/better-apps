@@ -1,5 +1,5 @@
 import { Button } from "@buildkitgg/shadcn"
-import { isEqual } from "es-toolkit"
+import { isEqual } from "@buildkitgg/typescript-utils"
 import { PencilIcon, PlusIcon } from "lucide-react"
 import { useState } from "react"
 import { formatRange } from "../lib/dates"

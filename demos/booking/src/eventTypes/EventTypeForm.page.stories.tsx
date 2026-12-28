@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import { expect } from "storybook/test"
 import { page, type PageArgs } from "../../.storybook/page"
+import { labelled } from "../../test/labelled"
 import { fillStudio } from "../../test/samples"
 
 const meta = {
@@ -48,7 +49,7 @@ export const SharedByTwoHosts: Story = {
 export const NeedsAName: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(await canvas.findByRole("button", { name: "Create event type" }))
-    const name = canvas.getByLabelText("Name")
+    const name = canvas.getByLabelText(labelled("Name"))
     await expect(name).toBeInvalid()
     await userEvent.type(name, "Singing lesson")
     await userEvent.click(canvas.getByRole("button", { name: "Create event type" }))

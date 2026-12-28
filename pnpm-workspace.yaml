@@ -31,6 +31,7 @@ peerDependencyRules:
     vitest: "*"
 minimumReleaseAgeExclude:
   - rulesync@43.5.0
+  - "@buildkitgg/dev-domains@0.2.0"
   - skills@1.7.6
   - "@buildkitgg/shadcn-sync@0.1.4"
   - "@buildkitgg/shadcn-alerts-manager@0.2.0"

@@ -1,6 +1,7 @@
 import { schedulingSubjectTypes } from "@better-apps/scheduling"
 import { screen, waitFor, within } from "@testing-library/react"
 import { describe, expect, it } from "vite-plus/test"
+import { labelled } from "../../test/labelled"
 import { click, openPage, pick, pickFrom, press, rowsOf, type } from "../../test/page"
 import { stopTheClock } from "../../test/stopTheClock"
 import { at, guestCalled, openStudio } from "../../test/studio"
@@ -63,7 +64,7 @@ describe("an organization's links", () => {
     await type("Address", "guitar")
     await press("Create link")
     expect(await within(dialog).findByRole("alert")).toBeTruthy()
-    expect(within(dialog).getByLabelText<HTMLInputElement>("Shared on").value).toBe("Newsletter")
+    expect(within(dialog).getByLabelText<HTMLInputElement>(labelled("Shared on")).value).toBe("Newsletter")
   })
 
   it("change where they’re shared, and nothing else", async () => {

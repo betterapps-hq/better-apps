@@ -1,5 +1,5 @@
 // Which room each date of a class gets, while a host is still picking.
-import { maxBy, sum, uniq } from "es-toolkit"
+import { maxBy, sum, uniq } from "@buildkitgg/typescript-utils"
 import type { BusyTime } from "../lib/scheduling"
 import { busyIn, inTheWay, type InTheWay, type Stretch } from "../locations/roomUse"
 import type { PlacedRoom } from "../locations/useLocations"

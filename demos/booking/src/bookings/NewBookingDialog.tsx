@@ -7,9 +7,11 @@ import {
   DialogHeader,
   DialogTitle
 } from "@buildkitgg/shadcn"
+import { InputField } from "@buildkitgg/shadcn-tanstack-form"
 import { useState } from "react"
 import { ChoiceField } from "../components/ChoiceField"
 import { LoadError } from "../components/LoadError"
+import { checkEmail, checkGiven } from "../forms/checks"
 import { useAppForm } from "../forms/useAppForm"
 import { announce } from "../lib/announce"
 import { formatShortDate, formatTime } from "../lib/dates"
@@ -113,10 +115,23 @@ function NewBookingForm({ onClose }: { onClose: () => void }) {
         </div>
         <TimePicker times={times} />
         <div className="field-pair">
-          <form.AppField name="name">{({ Text }) => <Text label="Name" required maxLength={100} />}</form.AppField>
-          <form.AppField name="email">
-            {({ Text }) => <Text label="Email" type="email" required maxLength={200} />}
-          </form.AppField>
+          <InputField
+            form={form}
+            name="name"
+            label="Name"
+            required
+            validators={{ onSubmit: checkGiven("Enter their name.") }}
+            maxLength={100}
+          />
+          <InputField
+            form={form}
+            name="email"
+            label="Email"
+            type="email"
+            required
+            maxLength={200}
+            validators={{ onSubmit: checkGiven("Enter their email.", checkEmail) }}
+          />
         </div>
         {taken.length > 0 && left > 0 ? (
           <OtherWeeks

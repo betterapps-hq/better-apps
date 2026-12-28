@@ -2,6 +2,7 @@
 // and what has it. The names, the addresses, how many people fit and the photos are the app's.
 import type { attachments, StorageAdapter } from "@better-apps/attachments"
 import { SchedulingError, type Schedule } from "@better-apps/scheduling"
+import { chunk, groupBy, keyBy, pick, uniq } from "@buildkitgg/typescript-utils"
 import {
   BetterAppsError,
   defineAction,
@@ -10,7 +11,6 @@ import {
   type BetterApp,
   type DatabaseAdapter
 } from "better-apps"
-import { chunk, groupBy, keyBy, pick, uniq } from "es-toolkit"
 import { z } from "zod"
 // With their extensions, because generating the schema loads this file in Node without a bundler.
 import { weekdays } from "../lib/weekdays.ts"

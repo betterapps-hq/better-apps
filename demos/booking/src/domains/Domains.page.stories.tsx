@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import { expect, screen, waitFor, within } from "storybook/test"
 import { page, type PageArgs } from "../../.storybook/page"
+import { labelled } from "../../test/labelled"
 
 const meta = { title: "Pages/Domains", ...page, args: { who: "ada", open: () => "/domains" } } satisfies Meta<PageArgs>
 
@@ -24,7 +25,7 @@ export const AddsADomainOnceItIsOne: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(await canvas.findByRole("button", { name: "Add domain" }))
     const dialog = within(await screen.findByRole("dialog", { name: "Add a domain" }))
-    const domain = await dialog.findByLabelText("Domain")
+    const domain = await dialog.findByLabelText(labelled("Domain"))
     await userEvent.type(domain, "not a domain{Enter}")
     await expect(await dialog.findByRole("alert")).toBeVisible()
     await expect(domain).toBeInvalid()
