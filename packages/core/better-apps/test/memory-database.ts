@@ -207,7 +207,11 @@ export function memoryDatabase(): MemoryDatabase {
             return false
           }
         }
-        await adapter.batch(operations)
+        const [first] = await adapter.batch(operations)
+        if (queries.length === 0 && (first === null || first === 0)) {
+          undo()
+          return false
+        }
         return true
       } catch (error) {
         undo()

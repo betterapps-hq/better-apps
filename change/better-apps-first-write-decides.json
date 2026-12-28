@@ -1,0 +1,7 @@
+{
+  "type": "minor",
+  "comment": "A feature's own first write can decide in `batchWith`: with no `queries` it saves nothing when that changes no row, and what the feature emitted goes with it",
+  "packageName": "better-apps",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}

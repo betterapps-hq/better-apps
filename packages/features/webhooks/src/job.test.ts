@@ -187,7 +187,7 @@ describe("the scheduled job", () => {
       {},
       {
         onQuery: (method, args) => {
-          if (isBroken && method === "batch" && JSON.stringify(args).includes("webhookAttempt")) {
+          if (isBroken && method === "batchWith" && JSON.stringify(args).includes("webhookAttempt")) {
             throw new Error("The database is away.")
           }
         }
@@ -394,6 +394,45 @@ describe("how many requests are open at the same time", () => {
 })
 
 describe("a destination that waits for room", () => {
+  /** Has a run in which the first destination takes all the room, does something, and lets the first one's answers come. */
+  async function runWithout(room: { answer: () => number; meanwhile: (t: TestApp, second: string) => unknown }) {
+    let second: string | null = null
+    const isFull = createLatch()
+    const t = setup(
+      { maxConcurrentSends: 3 },
+      {
+        // They get their turns at the same time, and whichever comes first gets the room.
+        onQuery: async (method, args) => {
+          if (second && method === "updateMany" && JSON.stringify(args).includes(second)) {
+            await isFull.opened
+          }
+        }
+      }
+    )
+    await add(t)
+    await payLater(t, 3)
+    travel(1000)
+    const { destination } = await add(t, { url: address("two"), userId: "gus" })
+    await payLater(t, 1, "globex")
+    second = destination.id
+    const latch = createLatch()
+    t.receivers.set(receiver, async () => {
+      await latch.opened
+      return room.answer()
+    })
+    const run = t.run()
+    await eventually(() => expect(t.receivers.requests).toHaveLength(3))
+    isFull.open()
+    await eventually(async () => {
+      const two = (await t.destinationRows()).find(({ id }) => id === second)
+      expect(Number(two?.nextSendTime)).toBeGreaterThan(Date.now())
+    })
+    await room.meanwhile(t, second)
+    latch.open()
+    await run
+    return t
+  }
+
   it.each([
     { when: "its half a minute is over", passed: 31_000, answer: () => 200 },
     {
@@ -404,30 +443,30 @@ describe("a destination that waits for room", () => {
       }
     }
   ])("gets nothing from a run once $when", async ({ passed, answer }) => {
-    const t = setup({ maxConcurrentSends: 3 })
-    await add(t)
-    await payLater(t, 3)
-    travel(1000)
-    await add(t, { url: address("two"), userId: "gus" })
-    await payLater(t, 1, "globex")
-    const latch = createLatch()
-    t.receivers.set(receiver, async () => {
-      await latch.opened
-      return answer()
-    })
-    const run = t.run()
-    await eventually(() => expect(t.receivers.to(receiver)).toHaveLength(3))
-    await eventually(async () => {
-      const two = (await t.destinationRows()).find(({ url }) => url === address("two"))
-      expect(Number(two?.nextSendTime)).toBeGreaterThan(Date.now())
-    })
-    travel(passed)
-    latch.open()
-    await run
+    const t = await runWithout({ answer, meanwhile: () => travel(passed) })
     expect(t.receivers.to(address("two"))).toEqual([])
     t.receivers.set(receiver, 200)
     await t.runFor(minutes(2))
     expect(t.receivers.to(address("two"))).toHaveLength(1)
+  })
+
+  it("gets nothing once somebody has paused it", async () => {
+    const t = await runWithout({
+      answer: () => 200,
+      meanwhile: async ({ api, as }, destinationId) => api.update({ destinationId, status: "paused" }, as("gus"))
+    })
+    await t.runFor(minutes(2))
+    expect(t.receivers.to(address("two"))).toEqual([])
+  })
+
+  it("gets it at its new address", async () => {
+    const t = await runWithout({
+      answer: () => 200,
+      meanwhile: async ({ api, as }, destinationId) => api.update({ destinationId, url: address("new") }, as("gus"))
+    })
+    await t.runFor(minutes(2))
+    expect(t.receivers.to(address("two"))).toEqual([])
+    expect(t.receivers.to(address("new"))).toHaveLength(1)
   })
 })
 

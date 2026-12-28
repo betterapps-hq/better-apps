@@ -78,27 +78,30 @@ export async function updateDestination(
   }
   const destination = toDestination({ ...row, ...update }, events)
   emit("destination.updated", { destination, changed })
-  const [updated] = await db.batch([
-    { type: "updateMany", model: destinationModel, where: [is("id", row.id), is("removedAt", null)], update },
-    // All of them are replaced, so of two people who change them at once, the last one's stay.
-    ...(changes.events
-      ? [
-          { type: "deleteMany", model: subscriptionModel, where: [is("destinationId", row.id)] } as const,
-          toSubscriptionWrite(row.id, events)
-        ]
-      : []),
-    ...(schedule.startsAfresh
-      ? [
-          {
-            type: "updateMany",
-            model: deliveryModel,
-            where: [is("destinationId", row.id), is("status", "pending"), isAfter("attemptCount", 0)],
-            update: { attemptCount: 0, nextAttemptTime: new Date() }
-          } as const
-        ]
-      : [])
-  ])
-  if (updated === 0) {
+  const isUpdated = await db.batchWith({
+    queries: [],
+    operations: [
+      { type: "updateMany", model: destinationModel, where: [is("id", row.id), is("removedAt", null)], update },
+      // All of them are replaced, so of two people who change them at once, the last one's stay.
+      ...(changes.events
+        ? [
+            { type: "deleteMany", model: subscriptionModel, where: [is("destinationId", row.id)] } as const,
+            toSubscriptionWrite(row.id, events)
+          ]
+        : []),
+      ...(schedule.startsAfresh
+        ? [
+            {
+              type: "updateMany",
+              model: deliveryModel,
+              where: [is("destinationId", row.id), is("status", "pending"), isAfter("attemptCount", 0)],
+              update: { attemptCount: 0, nextAttemptTime: new Date() }
+            } as const
+          ]
+        : [])
+    ]
+  })
+  if (!isUpdated) {
     // Somebody removed it at the same moment.
     throw notFound()
   }

@@ -120,6 +120,16 @@ describe("an event that's refused while others are accepted", () => {
     expect(await t.deliveryRows()).toMatchObject([{ nextAttemptTime: new Date(Date.now() + seconds(wait)) }])
   })
 
+  it("waits less than the receiver asks when its event would be deleted before the last try", async () => {
+    const t = setup({ retryDelays: [30, 30], retentionDays: 1, pauseAfterDays: false })
+    await add(t)
+    t.receivers.set(receiver, () => ({ statusCode: 429, retryAfter: 86_400 }))
+    await t.pay()
+    await t.runFor(days(1), minutes(10))
+    expect(t.receivers.requests).toHaveLength(3)
+    expect(t.events("delivery.failed")).toHaveLength(1)
+  })
+
   it.each([
     [199],
     [300],
@@ -299,6 +309,33 @@ describe("a receiver that says it's gone", () => {
     expect(t.receivers.requests).toHaveLength(3)
   })
 
+  it("is still told when the server stops right as it's disabled", async () => {
+    let stops = false
+    let isBack = false
+    const t = setup(
+      {},
+      {
+        // The write that disables it goes through, and nothing the server does after that.
+        onQuery: async (method, args) => {
+          if (isBack) {
+            return
+          }
+          if (stops && (await only(t)).status === "disabled") {
+            throw new Error("The server stopped")
+          }
+          stops ||= JSON.stringify([method, args]).includes('"disabled"')
+        }
+      }
+    )
+    await add(t)
+    t.receivers.set(receiver, 410)
+    await t.pay().catch(() => undefined)
+    isBack = true
+    await t.runFor(minutes(5))
+    expect(await only(t)).toMatchObject({ status: "disabled" })
+    expect(t.events("destination.disabled")).toHaveLength(1)
+  })
+
   it("says so once, however many hear it at the same time", async () => {
     const t = setup()
     await add(t)
@@ -340,6 +377,29 @@ describe("a new address", () => {
     await t.run()
     expect(t.receivers.requests).toEqual([])
     expect(await only(t)).toMatchObject({ status: "paused", url: moved, nextSendTime: null })
+  })
+
+  it("still gets an event whose last try is refused late by the old one", async () => {
+    const t = setup({ retryDelays: [30] })
+    const { destination } = await add(t)
+    t.receivers.set(receiver, 500)
+    await t.pay()
+    travel(seconds(30))
+    const answer = createLatch()
+    t.receivers.set(receiver, async () => {
+      await answer.opened
+      return 500
+    })
+    const running = t.run()
+    await vi.waitFor(() => expect(t.receivers.requests).toHaveLength(2), { timeout: 20_000 })
+    await t.api.update({ destinationId: destination.id, url: moved }, t.as("alex"))
+    answer.open()
+    await running
+    expect(t.events("delivery.failed")).toEqual([])
+    // The late one is still in the log, and the same run went on to the new address.
+    expect(await t.attemptRows()).toMatchObject([{ statusCode: 500 }, { statusCode: 500 }, { statusCode: 200 }])
+    expect(t.receivers.to(moved)).toHaveLength(1)
+    expect(await t.deliveryRows()).toMatchObject([{ status: "delivered" }])
   })
 
   it("isn't turned off by a late answer of the old one", async () => {

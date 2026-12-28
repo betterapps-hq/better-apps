@@ -19,7 +19,7 @@ import {
   type SecretRow
 } from "./schema.js"
 import { readSecrets } from "./secrets.js"
-import { after, dayMs, hourMs, secondMs } from "./times.js"
+import { after, dayMs, hourMs, longestJitter, longestScheduleMs, secondMs } from "./times.js"
 import { hasTime, is, isAfter, isNot, isUntil } from "./where.js"
 
 /** A delivery that somebody has taken to try, with all that a try needs. */
@@ -97,14 +97,17 @@ async function giveUp(
     { destination: about, delivery: toFailed({ delivery, destination, event }, last) },
     { author: null }
   )
-  await db.batch([
-    {
-      type: "updateMany",
-      model: deliveryModel,
-      where: stillTaken(delivery),
-      update: { status: "failed", nextAttemptTime: null }
-    }
-  ])
+  await db.batchWith({
+    queries: [],
+    operations: [
+      {
+        type: "updateMany",
+        model: deliveryModel,
+        where: stillTaken(delivery),
+        update: { status: "failed", nextAttemptTime: null }
+      }
+    ]
+  })
 }
 
 /** Makes a delivery's request, and says how that went. Nothing is saved yet. */
@@ -192,11 +195,19 @@ async function giveBack({ db }: Tools, delivery: DeliveryRow): Promise<void> {
   })
 }
 
-/** Saves how a try went. Returns `false` when its delivery is gone, such as when somebody removed the destination. */
-async function save({ db }: Tools, attempt: AttemptRow, writes: readonly WriteOperation[]): Promise<boolean> {
+/**
+ * Saves how a try went, with what it told the app. Returns `false` when nothing was saved, because its delivery is gone,
+ * such as when somebody removed the destination, or because `first` changed nothing.
+ */
+async function save(
+  { db }: Tools,
+  attempt: AttemptRow,
+  writes: readonly WriteOperation[],
+  first?: WriteOperation
+): Promise<boolean> {
+  const operations = [{ type: "create", model: attemptModel, data: attempt } as const, ...writes]
   try {
-    await db.batch([{ type: "create", model: attemptModel, data: attempt }, ...writes])
-    return true
+    return await db.batchWith({ queries: [], operations: first ? [first, ...operations] : operations })
   } catch (error) {
     const isThere = await db.findOne({
       model: deliveryModel,
@@ -255,14 +266,21 @@ export function toBack({ holdMs }: Pick<Config, "holdMs">, destination: Destinat
 }
 
 /** How long until the next try, or `null` when there are none left. */
-function findWaitMs({ retryDelaysMs }: Config, attemptCount: number, retryAfter: number | null): number | null {
-  const delay = retryDelaysMs[attemptCount - 1]
+function findWaitMs(
+  { retryDelaysMs, retentionMs }: Config,
+  { attemptCount }: DeliveryRow,
+  { createdAt }: EventRow,
+  retryAfter: number | null
+): number | null {
+  const [delay, ...later] = retryDelaysMs.slice(attemptCount - 1)
   if (delay === undefined) {
     return null
   }
-  // Up to a tenth longer, so a receiver that comes back doesn't get everything in the same second.
   const asked = retryAfter !== null && Number.isFinite(retryAfter) ? retryAfter * secondMs : 0
-  return Math.max(delay * (1 + Math.random() * 0.1), Math.min(asked, longestAskedMs))
+  // The event is deleted at some point, and the tries after this one have to come before that.
+  const roomMs = after(createdAt, retentionMs - longestScheduleMs(later)).getTime() - Date.now()
+  // Up to a tenth longer, so a receiver that comes back doesn't get everything in the same second.
+  return Math.max(delay * (1 + Math.random() * longestJitter), Math.min(asked, longestAskedMs, roomMs))
 }
 
 /** Whether another event that still waits was refused too. One that's always refused doesn't mean the receiver is down. */
@@ -305,6 +323,32 @@ function findStatusChange(
   return failingMs >= warnAfterMs && !warnedAt ? { field: { warnedAt: now }, type: "destination.failing" } : null
 }
 
+/** Changes the destination and tells the app, only while nobody else has. Returns whether it did. */
+async function saveChange(
+  { db, emit }: Tools,
+  destination: DestinationRow,
+  failing: DestinationRow,
+  { type, field }: StatusChange
+): Promise<boolean> {
+  emit(type, { destination: await readDestination(db, { ...failing, ...field }) }, { author: null })
+  return db.batchWith({
+    queries: [],
+    operations: [
+      {
+        type: "updateMany",
+        model: destinationModel,
+        where: [
+          ...atSameAddress(destination),
+          is("status", "enabled"),
+          ...(type === "destination.disabled" ? [] : [is("failingSince", destination.failingSince)]),
+          ...(type === "destination.failing" ? [is("warnedAt", null)] : [])
+        ],
+        update: field
+      }
+    ]
+  })
+}
+
 async function saveRefusal(
   config: Config,
   tools: Tools,
@@ -313,73 +357,63 @@ async function saveRefusal(
   { retryAfter }: Answer
 ): Promise<boolean> {
   const { db, emit } = tools
-  if (!(await db.findOne({ model: deliveryModel, where: stillTaken(delivery), select: ["id"] }))) {
-    // Somebody sent it again meanwhile and it arrived, or it starts afresh, so this try has no say in what's next.
-    return save(tools, attempt, [])
-  }
   const now = new Date()
   const failing = { ...destination, failingSince: destination.failingSince ?? now }
   const failingMs = now.getTime() - failing.failingSince.getTime()
-  const waitMs = findWaitMs(config, delivery.attemptCount, retryAfter)
+  const waitMs = findWaitMs(config, delivery, event, retryAfter)
   const isLong = failingMs >= config.pauseAfterMs
   const hasAnother = (isLong || waitMs === null) && (await isAnotherRefused(tools, delivery))
   const pauses = isLong && hasAnother
 
-  // A change goes in a write of its own, only while nobody else made it, so of many tries that fail at once one tells
-  // the app.
+  // Of many tries that fail at once, one makes the change and tells the app.
   const change = findStatusChange(attempt, destination, { now, failingMs, pauses })
-  const isChanged =
-    change !== null &&
-    (await db.updateMany({
-      model: destinationModel,
-      where: [
-        ...atSameAddress(destination),
-        is("status", "enabled"),
-        ...(change.type === "destination.disabled" ? [] : [is("failingSince", destination.failingSince)]),
-        ...(change.type === "destination.failing" ? [is("warnedAt", null)] : [])
-      ],
-      update: change.field
-    })) === 1
-  const current = { ...failing, ...(isChanged && change.field) }
+  const isChanged = change !== null && (await saveChange(tools, destination, failing, change))
   const isGone = isChanged && change.type === "destination.disabled"
   // What was refused keeps waiting too when webhooks pauses its destination, so it gets all its tries again after that.
   const isOutOfTries = waitMs === null && !pauses && !isGone
   const next = after(now, waitMs ?? 0)
-
-  const about = isChanged || isOutOfTries ? await readDestination(db, current) : null
-  if (about && isChanged) {
-    emit(change.type, { destination: about }, { author: null })
-  }
-  if (about && isOutOfTries) {
+  if (isOutOfTries) {
+    const about = await readDestination(db, { ...failing, ...(isChanged && change.field) })
     emit(
       "delivery.failed",
       { destination: about, delivery: toFailed({ delivery, destination, event }, attempt) },
       { author: null }
     )
   }
-  return save(tools, attempt, [
+  const isSaved = await save(
+    tools,
+    attempt,
+    [
+      // One event that's refused by itself says nothing about the next one, so the destination starts with a clean slate.
+      isOutOfTries && !hasAnother
+        ? {
+            type: "updateMany",
+            model: destinationModel,
+            where: [...atSameAddress(destination), is("failingSince", destination.failingSince)],
+            update: { failingSince: null, warnedAt: null }
+          }
+        : {
+            type: "updateMany",
+            model: destinationModel,
+            where: [...atSameAddress(destination), is("failingSince", null)],
+            update: { failingSince: now }
+          },
+      ...(isOutOfTries || isGone
+        ? []
+        : [wake([destination.id], isDown(failing) ? after(now, spacingMs(failing)) : next)])
+    ],
     {
       type: "updateMany",
       model: deliveryModel,
       where: stillTaken(delivery),
       update: isOutOfTries || isGone ? { status: "failed", nextAttemptTime: null } : { nextAttemptTime: next }
-    },
-    // One event that's refused by itself says nothing about the next one, so the destination starts with a clean slate.
-    isOutOfTries && !hasAnother
-      ? {
-          type: "updateMany",
-          model: destinationModel,
-          where: [...atSameAddress(destination), is("failingSince", destination.failingSince)],
-          update: { failingSince: null, warnedAt: null }
-        }
-      : {
-          type: "updateMany",
-          model: destinationModel,
-          where: [...atSameAddress(destination), is("failingSince", null)],
-          update: { failingSince: now }
-        },
-    ...(isOutOfTries || isGone ? [] : [wake([destination.id], isDown(failing) ? after(now, spacingMs(failing)) : next)])
-  ])
+    }
+  )
+  if (!isSaved) {
+    // It arrived when somebody sent it again, or it starts afresh, such as at a new address. So this try is only for the log.
+    await save(tools, attempt, [])
+  }
+  return isSaved
 }
 
 /** A delivery that ran out of tries, for the app to hear of. */

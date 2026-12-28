@@ -193,9 +193,10 @@ export interface DatabaseAdapter {
   /** Runs writes in order as one atomic unit: all of them apply, or none do. */
   batch(operations: readonly WriteOperation[]): Promise<WriteResult[]>
   /**
-   * Runs the app's own writes, then others, as one atomic unit. `queries` are the ORM's inserts, updates and deletes, not
-   * yet awaited. With anything else in the list, none of them runs. When the first changes no row, nothing is saved and
-   * it returns `false`.
+   * Runs the app's own writes, then others, as one atomic unit, and the first of them all decides: when it changes no
+   * row, nothing is saved and it returns `false`. `queries` are the ORM's inserts, updates and deletes, not yet awaited.
+   * With anything else in the list, none of them runs. A feature leaves `queries` empty, so its own first write decides,
+   * such as one that closes something only while it's open.
    */
   batchWith(input: { queries: readonly unknown[]; operations: readonly WriteOperation[] }): Promise<boolean>
   /** The adapter inside a transaction of the app's own, as the ORM hands it over, so what it writes is undone with it. */
