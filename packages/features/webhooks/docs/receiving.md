@@ -34,9 +34,9 @@ export const appWebhooks = webhooks({
 ```
 
 At Stripe, the team adds an event destination with the address
-`https://app.example.com/api/apps/webhooks/sources/stripe/events`. It chooses "Snapshot" and these two events. Stripe
-recommends "Thin", but that sends only an id, under other names, so nothing here would match. An app that wants those
-lists their names in `events` and asks Stripe for the rest.
+`https://app.example.com/api/apps/webhooks/sources/stripe/received-events`. It chooses "Snapshot" and these two events.
+Stripe recommends "Thin", but that sends only an id, under other names, so nothing here would match. An app that wants
+those lists their names in `events` and asks Stripe for the rest.
 
 The later tries need the scheduled job, and running code after the answer needs `waitUntil`.
 [Setting it up](spec.md#setting-it-up) has both.
@@ -265,7 +265,8 @@ export const acmePay = defineSource("acmePay", async ({ headers, body, secrets, 
 - **Keep its name.** It's part of the address at the sender, and of what came in. Events that still wait for a name the
   code no longer has aren't handled, and `onError` says so once an hour. They wait for up to 4 days longer than the log
   is kept, so putting the name back is enough.
-- **The log of a source that's gone stays readable** for as long as it has events.
+- **The log of a source that's gone stays readable** for as long as it has events. TypeScript no longer knows its name,
+  so code that asks for it has to say `as never`.
 - **A source can't change from the app's own to customers', or back.** The old addresses answer 404, and what still
   waits becomes `failed`, also after "Handle again". Otherwise something a customer sent would be handled as the app's
   own.
@@ -291,7 +292,7 @@ let cursor: string | undefined
 do {
   const page = await app.api.webhooks.listSourceEvents({ source: "stripe", status: ["failed"], cursor })
   for (const { id } of page.receivedEvents) {
-    await app.api.webhooks.handleAgain({ receivedEventId: id })
+    await app.api.webhooks.updateReceivedEvent({ receivedEventId: id, status: "pending" })
   }
   cursor = page.cursor ?? undefined
 } while (cursor)
@@ -300,8 +301,8 @@ do {
 ## Trying it out
 
 - **On your own computer**, the sender's own tool passes them on, such as
-  `stripe listen --all-snapshot --forward-to localhost:3000/api/apps/webhooks/sources/stripe/events`. It prints a secret
-  of its own, so use that one. Any sender works with a tunnel, such as cloudflared or ngrok.
+  `stripe listen --all-snapshot --forward-to localhost:3000/api/apps/webhooks/sources/stripe/received-events`. It prints
+  a secret of its own, so use that one. Any sender works with a tunnel, such as cloudflared or ngrok.
 - **In a test**, `app.api.webhooks.receive` does what a signed request does, waits for `handle`, and returns how it
   went. A sender can't call it: it's for server code only.
 - **In the app**, "Handle again" runs one more time with the same payload.

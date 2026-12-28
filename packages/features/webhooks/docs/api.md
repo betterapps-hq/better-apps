@@ -1,6 +1,6 @@
 # Webhooks API
 
-31 calls a browser can make, as a RESTful API, and two addresses for other systems to send to. Pages use the
+32 calls a browser can make, as a RESTful API, and two addresses that other systems send to. Pages use the
 [hooks](hooks.md) or `client.webhooks`, and server code uses `app.api.webhooks`. All of them reach the same calls.
 
 ## The calls
@@ -32,47 +32,55 @@ Paths start at `/api/apps/webhooks`. Unless it says otherwise, they're for whoev
 
 ### What comes in
 
-| Method and path                                       | Call                     | Does                                                            | Answers                        |
-| ----------------------------------------------------- | ------------------------ | --------------------------------------------------------------- | ------------------------------ |
-| `GET /sources`                                        | `listSources`            | What the app gets webhooks from, and what customers can connect | `sources`                      |
-| `GET /connections`                                    | `listConnections`        | The organization's connections                                  | `connections`, `cursor`        |
-| `POST /connections`                                   | `createConnection`       | Adds one, with its address                                      | 201, `connection`, `secret`    |
-| `GET /connections/:connectionId`                      | `getConnection`          | One of them                                                     | `connection`                   |
-| `PATCH /connections/:connectionId`                    | `updateConnection`       | Changes its description                                         | `connection`                   |
-| `DELETE /connections/:connectionId`                   | `removeConnection`       | Removes it, with its secrets and its log                        | 204                            |
-| `GET /connections/:connectionId/secrets`              | `listConnectionSecrets`  | Which secrets count, without the secrets                        | `secrets`                      |
-| `POST /connections/:connectionId/secrets`             | `addConnectionSecret`    | Adds one, and lets the earlier ones run out                     | 201, `secret` with its `value` |
-| `GET /connections/:connectionId/secrets/:secretId`    | `getConnectionSecret`    | When it was added and when it runs out                          | `secret`                       |
-| `DELETE /connections/:connectionId/secrets/:secretId` | `removeConnectionSecret` | Stops accepting it now                                          | 204                            |
-| `GET /sources/:source/received-events`                | `listSourceEvents`       | What came in from a source, with its connections                | `receivedEvents`, `cursor`     |
-| `GET /connections/:connectionId/received-events`      | `listConnectionEvents`   | What came in from one connection                                | `receivedEvents`, `cursor`     |
-| `GET /received-events/:receivedEventId`               | `getReceivedEvent`       | One of them, with what was sent                                 | `receivedEvent`                |
-| `POST /received-events/:receivedEventId/attempts`     | `handleAgain`            | Handles it once more now, and waits for how it goes             | 200, `receivedEvent`           |
+| Method and path                                       | Call                     | Does                                                                          | Answers                        |
+| ----------------------------------------------------- | ------------------------ | ----------------------------------------------------------------------------- | ------------------------------ |
+| `GET /sources`                                        | `listSources`            | What the app gets webhooks from, and what customers can connect               | `sources`                      |
+| `GET /sources/:source`                                | `getSource`              | One of them                                                                   | `source`                       |
+| `GET /connections`                                    | `listConnections`        | The organization's connections                                                | `connections`, `cursor`        |
+| `POST /connections`                                   | `createConnection`       | Adds one, with its address                                                    | 201, `connection`, `secret`    |
+| `GET /connections/:connectionId`                      | `getConnection`          | One of them                                                                   | `connection`                   |
+| `PATCH /connections/:connectionId`                    | `updateConnection`       | Changes its description                                                       | `connection`                   |
+| `DELETE /connections/:connectionId`                   | `removeConnection`       | Removes it, with its secrets and its log                                      | 204                            |
+| `GET /connections/:connectionId/secrets`              | `listConnectionSecrets`  | Which secrets count, without the secrets                                      | `secrets`                      |
+| `POST /connections/:connectionId/secrets`             | `addConnectionSecret`    | Adds one, and lets the earlier ones run out                                   | 201, `secret` with its `value` |
+| `GET /connections/:connectionId/secrets/:secretId`    | `getConnectionSecret`    | When it was added and when it runs out                                        | `secret`                       |
+| `DELETE /connections/:connectionId/secrets/:secretId` | `removeConnectionSecret` | Stops accepting it now                                                        | 204                            |
+| `GET /sources/:source/received-events`                | `listSourceEvents`       | What came in from a source, with its connections                              | `receivedEvents`, `cursor`     |
+| `GET /connections/:connectionId/received-events`      | `listConnectionEvents`   | What came in from one connection                                              | `receivedEvents`, `cursor`     |
+| `GET /received-events/:receivedEventId`               | `getReceivedEvent`       | One of them, with what was sent                                               | `receivedEvent`                |
+| `PATCH /received-events/:receivedEventId`             | `updateReceivedEvent`    | Handles it once more now, with `status: "pending"`, and waits for how it goes | `receivedEvent`                |
 
 - **The log of a source** is for whoever [`canManageSources`](options.md#canmanagesources) allows. They see what came in
   for every customer's connection too, since it's the app's code that handles it. The log of one connection is also for
   whoever manages that organization's destinations.
-- **`listSources` shows everybody else only what they can connect.** For someone who can manage neither, it's a 403.
+- **`listSources` shows everybody else only what they can connect.** `getSource` answers 404 for the others. For someone
+  who can manage neither, both are a 403.
 
-Two more addresses are for the systems that send. They take what [each kind of source](receiving.md#the-kinds-of-source)
-signs, and nobody has to be signed in. [Receiving](receiving.md#what-happens-to-a-request) has their answers:
+Two of these addresses also take what other systems send, with a `POST`. They take what
+[each kind of source](receiving.md#the-kinds-of-source) signs, and nobody has to be signed in.
+[Receiving](receiving.md#what-happens-to-a-request) has their answers:
 
-| Method and path                          | From                          |
-| ---------------------------------------- | ----------------------------- |
-| `POST /sources/:source/events`           | A service the app itself uses |
-| `POST /connections/:connectionId/events` | A customer's own system       |
+| Method and path                                   | From                          |
+| ------------------------------------------------- | ----------------------------- |
+| `POST /sources/:source/received-events`           | A service the app itself uses |
+| `POST /connections/:connectionId/received-events` | A customer's own system       |
 
 ### Good to know
 
 - **Each thing has one address, and the method says what happens to it.** Turning a destination off is a `PATCH` of its
-  `status`, and sending or handling something again adds an attempt. There's no `/resend` or `/pause`.
-- **A `POST` that makes something answers 201 with a `Location`**, which is where a `GET` finds it. Only the last
-  attempt to handle an event is kept, and it's part of the event. So `handleAgain` answers 200 with that.
+  `status`, and so is handling something again. Sending something again adds an attempt. There's no `/resend` or
+  `/pause`.
+- **What comes in is posted to the list where it's read.** A `POST` needs the sender's signature, and a `GET` needs
+  somebody who may see the log.
+- **A `POST` that makes something answers 201 with a `Location`**, which is where a `GET` finds it. A sender gets a
+  plain 200, since it can't read anything here.
 - **201 says the attempt was made, not that the receiver accepted it.** `attempt.status` says that.
 - **A delivery's address doesn't repeat its destination**, since its own id is enough to find it.
 - **Repeating a call:** a second `DELETE` answers 404 and changes nothing. A `PATCH` with what's already there emits
-  nothing and starts nothing again. A second `POST` makes another. A received event that's being handled at that moment
-  isn't handled twice: the second `handleAgain` answers with it as it is.
+  nothing and starts nothing again. A second `POST` makes another.
+- **A received event with `status: "pending"` is handled right away**, also when it was waiting for its next try. The
+  answer has how that went, so its `status` can be `handled` by then. One that's being handled at that moment isn't
+  handled twice, and the answer has it as it is. No other `status` can be set.
 - Any other method answers 405, as in every feature.
 
 These are for server code only:
@@ -100,6 +108,7 @@ These are for server code only:
 | `addConnectionSecret`  | `{ connectionId, secret?, keepPreviousHours? }`                                                                                                                  |
 | `listSourceEvents`     | `{ source, status?, from?, to?, direction?, cursor?, limit? }`                                                                                                   |
 | `listConnectionEvents` | `{ connectionId, status?, from?, to?, direction?, cursor?, limit? }`                                                                                             |
+| `updateReceivedEvent`  | `{ receivedEventId, status: "pending" }`                                                                                                                         |
 | The others             | The ids in the path                                                                                                                                              |
 
 - **`url`** is up to 2,048 characters, and one that [requests can go to](spec.md#where-requests-can-go).
@@ -220,13 +229,20 @@ type WebhookSource = {
   type: string
   /** What the app takes from it, or `["*"]` for everything. */
   events: string[]
-  /** Whether customers can connect one of their own. */
-  hasConnections: boolean
   /** Who makes a connection's secret: the sender shows one, or it asks for one that the app makes. */
   secretFrom: "sender" | "app"
-  /** Where it sends to, or null when each connection has a path of its own. */
-  path: string | null
-}
+} & (
+  | {
+      /** Customers can connect one of their own, and each connection has a path. */
+      hasConnections: true
+      path: null
+    }
+  | {
+      hasConnections: false
+      /** Where it sends to. A page puts the app's own origin in front. */
+      path: string
+    }
+)
 
 type WebhookConnection = {
   id: string
@@ -346,7 +362,7 @@ A `CONFLICT` is one of these, and its message says what to do:
 Two more things:
 
 - **A receiver that refuses isn't an error of the call.** `sendTest` and `resend` answer 201 with what it said. When the
-  app's code fails again, `handleAgain` answers 200 with the `error`.
+  app's code fails again, `updateReceivedEvent` answers 200 with the `error`.
 - **`resend` for something that's being sent at that moment sends it twice**, which every receiver has to be ready for.
 
 Messages are short and say what to do, such as "Use an address that starts with https://."

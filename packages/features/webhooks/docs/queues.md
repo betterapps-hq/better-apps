@@ -146,7 +146,10 @@ many at once, encrypting, retries and the log.
 import type { SendResult } from "@better-apps/webhooks"
 
 /** One kind of queue that customers can choose. */
-export type QueueAdapter<Input extends { type: string } = { type: string }> = {
+export type QueueAdapter<
+  Input extends { type: string } = { type: string },
+  Settings extends Record<string, string> = Record<string, string>
+> = {
   /** What a customer's `queue` has as its `type`, such as `cloudflareQueues`. */
   type: Input["type"]
   /** How much it takes. */
@@ -155,12 +158,12 @@ export type QueueAdapter<Input extends { type: string } = { type: string }> = {
    * Checks what the customer filled in, and splits it. `settings` is stored as it is and shown. `credentials` is stored
    * encrypted and never shown, or null when there are none. It throws when something is wrong.
    */
-  parse: (input: Input) => { settings: Record<string, string>; credentials: string | null }
+  parse(input: Input): { settings: Settings; credentials: string | null }
   /** Puts messages in the queue, and returns what came back for each, in the same order. */
-  send: (
+  send(
     messages: readonly { id: string; body: string }[],
     to: {
-      settings: Record<string, string>
+      settings: Settings
       credentials: string | null
       orgId: string | null
       destinationId: string
@@ -168,12 +171,14 @@ export type QueueAdapter<Input extends { type: string } = { type: string }> = {
       fetch: typeof fetch
       signal: AbortSignal
     }
-  ) => Promise<readonly SendResult[]>
+  ): Promise<readonly SendResult[]>
 }
 ```
 
 - **`parse` accepts no address.** Cloudflare's two ids are 32 characters from `0` to `9` and `a` to `f`, and the host is
   always `api.cloudflare.com`. So nobody can point a queue at something else.
+- **`Settings` is what a page can show of a queue**, such as `{ accountId: string; queueId: string }`. The hooks have it
+  as the type of a destination's `queue`.
 - **`credentials` can be `null`**, for a cloud that gives access without a key.
 - **It's in `@better-apps/webhooks` and not in core**, as attachments has the type for storage and domains the one for
   hostnames. Core needs nothing for it.

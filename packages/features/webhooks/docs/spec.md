@@ -657,7 +657,7 @@ An app that comes near D1's limit keeps a shorter log with `retentionDays`.
 
 ## What core needs
 
-Six changes, each for any feature and not only for this one:
+Seven changes, each for any feature and not only for this one:
 
 1. **An event says which organization it's about**, whether it's restricted, and which fields stay inside. That goes for
    the events of features and for the app's own. An event that doesn't say stays inside the app. An empty text counts as
@@ -730,6 +730,10 @@ Six changes, each for any feature and not only for this one:
      })
    }
    ```
+
+7. **A route and a call can share an address when each has its own method.** Then a sender posts to the list where a
+   page reads what came in. Today the app doesn't start with such a pair. Two with the same method are still refused,
+   and a 405 names the methods of both.
 
 Then each feature adds `getOrgId` to its [events](#which-events), and `isRestricted` where the table says so. Domains
 renames `primary.changed` to `domain.primary.changed`, since another system can't tell what "primary" means.
@@ -853,12 +857,18 @@ By the user, on 2026-12-26:
 - **Customers can connect systems of their own in the first version**, with calls and hooks for a settings page.
 - **Tests have realistic examples**, one for each event that can leave.
 
+By the user, on 2026-12-27:
+
+- **Each thing that comes in has one address**, for the sender and for reading it. Handling one again changes its
+  `status`.
+- **The compiler checks the names of sources and events**, and knows what each kind of queue shows.
+
 ## Build order
 
 Each part can be merged by itself. The calls and addresses that a part adds also get their OpenAPI description in it,
 for the developer docs: one sentence for each, and the [errors](api.md#errors) it can give.
 
-1. **Core, and who each event belongs to.** The six changes above, with one or two lines for each event of the
+1. **Core, and who each event belongs to.** The seven changes above, with one or two lines for each event of the
    [features](#which-events). Nothing changes for apps.
 2. **The features' events.** What's [wrong, missing or unclear](events.md) in them today, and an example of each. Each
    feature can be a change of its own, and they don't have to wait for webhooks.
@@ -934,6 +944,8 @@ A prototype ran in a copy of the repository and was thrown away.
 - **Workers can see their own compatibility flags**, so refusing to start without the flag works.
 - **Events from the app's own code.** An invoice and its event were saved together, and a second click sent nothing. A
   transaction that was undone left no event. The webhook went out although the app's own handler failed.
+- **One address for sending and reading.** A sender's `POST` was saved, and a `GET` there still needed somebody who may
+  see the log.
 - **Types**: the examples on these pages compile against the features and an app's own events, and
   [these mistakes](hooks.md#mistakes-the-compiler-catches) don't.
 

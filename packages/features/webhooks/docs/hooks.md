@@ -291,7 +291,9 @@ Both times are up to a minute behind.
 offers both kinds looks at `secretFrom`:
 
 ```tsx
+import type { ConnectableSourceName } from "@better-apps/webhooks"
 import { useState } from "react"
+import type { app } from "./server/app"
 import { useWebhookConnections, useWebhookSources } from "./webhook-hooks"
 
 export function ConnectSystem() {
@@ -299,7 +301,7 @@ export function ConnectSystem() {
   const { create, isPending } = useWebhookConnections()
   const [made, setMade] = useState<{ path: string; secret: string | null }>()
 
-  async function connect(source: string) {
+  async function connect(source: ConnectableSourceName<typeof app>) {
     const result = await create({ source })
     if (result) setMade({ path: result.connection.path, secret: result.secret?.value ?? null })
   }
@@ -374,7 +376,11 @@ export type AppEvent = WebhookEventOf<typeof app>
   const events = ["comment.created", "invoice.paid"] satisfies WebhookEventType<typeof app>[]
   ```
 
-- **`queue` takes what the app's own kinds of queue ask for**, in the hooks and in server code.
+- **`queue` takes what the app's own kinds of queue ask for**, in the hooks and in server code. A destination's own
+  `queue` has the settings of its kind: after `queue.type === "cloudflareQueues"`, `queue.accountId` is known. The token
+  isn't in the type, since it's never shown.
+- **Sources have the names from the app's code**, in the hooks and in server code. `create` takes those that customers
+  can connect, which are the ones with `hasConnections`. `useReceivedEvents` takes all of them.
 - **`metadata` has the type of [the app's schema](options.md#metadata)**: what it accepts in `create` and `update`, and
   what it returns in a `destination`, in the filter and in `canReceive`.
 - **What a source hands on is in the list too**, such as `shops.orders.create`, from the `events` in its options. With a
@@ -383,6 +389,10 @@ export type AppEvent = WebhookEventOf<typeof app>
 - **In `handle`, `event.payload` is `unknown`** unless the source is given a type.
 - **A delivery's `payload` is one of the app's events, or `webhook.test`.** After `payload.type === "comment.created"`,
   `payload.data.comment` is known.
+- **A delivery's `event.type` is one of the same names**, and `useWebhookEventType` only takes those. Its `example` has
+  the type of that event's `data`.
+- **A name from a page's address is any text**, so look it up first:
+  `eventTypes.find(({ type }) => type === text)?.type`.
 - **Dates are text in all of these**, since that's how they arrive.
 - **In an app with a [`transform`](options.md#transform), `data` has the type that returns.** When it passes on an
   event's own `data` for some events, that's `unknown`, and a receiver checks it.
@@ -412,7 +422,10 @@ A receiver without the app's code gets `data` as `unknown`, and checks it with a
 - A destination without `events`.
 - A destination with both a `url` and a `queue`.
 - A kind of queue that the app doesn't offer, or one without its token.
+- Reading a queue's token from a destination.
 - A status that doesn't exist, such as `sent`.
+- A source that the app doesn't have, or connecting one that only the app itself uses.
+- Comparing a delivery's `event.type` with a name that doesn't exist.
 - A name in `metadata` that the app's schema doesn't have, such as `formID`, also in `canReceive`. There it would let
   everything through.
 - `metadata` in an app without a schema for it.
