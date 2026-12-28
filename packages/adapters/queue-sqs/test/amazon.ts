@@ -53,8 +53,8 @@ export const failure = (statusCode: number, type: string): Answer => ({
 export function createAmazon() {
   const server = setupServer()
   const api = createApiMock(server)
-  /** What each role asks for: an external ID, or null for one that lets anybody in. */
-  const roles = new Map<string, string | null>()
+  /** The external ID that each role asks for. A `*` at its end stands for anything, as with `StringLike` in a policy. */
+  const roles = new Map<string, string>()
   const secrets = new Map<string, string>([[appKey.accessKeyId, appKey.secretAccessKey]])
   const tokens = new Map<string, string>()
   const asked: URLSearchParams[] = []
@@ -94,7 +94,7 @@ export function createAmazon() {
     asked.push(given)
     const externalId = given.get("ExternalId") ?? ""
     const wanted = roles.get(given.get("RoleArn") ?? "")
-    const isLetIn = wanted === null || wanted === externalId
+    const isLetIn = wanted?.endsWith("*") ? externalId.startsWith(wanted.slice(0, -1)) : wanted === externalId
     return answerRole?.(externalId) ?? (isLetIn ? giveSession() : refusal(403, "AccessDenied"))
   }
 

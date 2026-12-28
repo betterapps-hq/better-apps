@@ -82,8 +82,8 @@ const role = setup && describeRole(queueUrl, setup)
 
 ## Behavior
 
-- **A role is tried before it's saved**, as this customer and as somebody else. When Amazon doesn't let the app in, or
-  lets in somebody else too, the field `roleArn` says so.
+- **A role is tried before it's saved**, as this customer and as one that doesn't exist. When Amazon doesn't let the app
+  in, or lets in the other one too, the field `roleArn` says so. That's also when the role asks for `org:*`.
 - **What isn't tried is the queue itself**, since that would put a message in it. A test shows whether it works.
 - Each message is the JSON that an address gets, as its body. It has no signature.
 - Webhooks makes up to 10 calls a second to a queue, with up to 10 events and 1 MiB each.

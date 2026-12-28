@@ -106,7 +106,7 @@ describe("a role, before it's saved", () => {
     expect(amazon.asked).toHaveLength(2)
     expect(amazon.asked.map((given) => given.get("ExternalId")).sort()).toEqual([
       "org:acme",
-      expect.stringMatching(/^other:[0-9a-f-]{36}$/)
+      expect.stringMatching(/^org:acme[0-9a-f-]{36}$/)
     ])
   })
 
@@ -115,8 +115,12 @@ describe("a role, before it's saved", () => {
     expect(await messageOf(null)).toMatch(/^Amazon doesn't let us use this role\./)
   })
 
-  it("can't be one that anybody can use", async () => {
-    amazon.roles.set(roleArn, null)
+  it.each([
+    ["anybody", "*"],
+    ["every organization of the app", "org:*"],
+    ["every organization whose ID starts the same", "org:acme*"]
+  ])("can't be one that lets in %s", async (_, externalId) => {
+    amazon.roles.set(roleArn, externalId)
     expect(await messageOf()).toMatch(/^This role also works without the external ID/)
   })
 
