@@ -1,5 +1,5 @@
-// Keeps secrets unreadable in the database, with AES-GCM. Each is tied to its destination, so one that's copied to
-// another row can't be read.
+// Keeps secrets unreadable in the database, with AES-GCM. Each is tied to its owner, a destination or a
+// connection, so one that's copied to another row can't be read.
 import { fromBase64, toBase64 } from "./base64.js"
 
 const encoder = new TextEncoder()
@@ -7,14 +7,14 @@ const shortestKey = 32
 
 /** Reads and writes what's encrypted. */
 export type Keyring = {
-  encrypt(destinationId: string, text: string): Promise<string>
+  encrypt(ownerId: string, text: string): Promise<string>
   /** Throws an `UnreadableError` when no key opens it. */
-  decrypt(destinationId: string, stored: string): Promise<string>
+  decrypt(ownerId: string, stored: string): Promise<string>
   /** What a text starts with when one of the earlier keys stored it. */
   earlierPrefixes(): Promise<string[]>
 }
 
-/** What's stored can't be read: its key is gone, or it belongs to another destination. */
+/** What's stored can't be read: its key is gone, or it belongs to another owner. */
 export class UnreadableError extends Error {
   constructor() {
     super("No `encryptionKey` opens this.")
@@ -30,10 +30,10 @@ const prefixOf = async (key: string) => `${toBase64((await hash(`better-apps web
 const cipherFor = async (key: string) =>
   crypto.subtle.importKey("raw", await hash(`better-apps webhooks ${key}`), "AES-GCM", false, ["encrypt", "decrypt"])
 
-const settings = (iv: Uint8Array<ArrayBuffer>, destinationId: string) => ({
+const settings = (iv: Uint8Array<ArrayBuffer>, ownerId: string) => ({
   name: "AES-GCM",
   iv,
-  additionalData: encoder.encode(destinationId)
+  additionalData: encoder.encode(ownerId)
 })
 
 /** The app's keys. The first encrypts, and each can read what it stored. */
@@ -46,19 +46,19 @@ export function createKeyring(encryptionKey: string | readonly string[]): Keyrin
     )
   }
   return {
-    async encrypt(destinationId, text) {
+    async encrypt(ownerId, text) {
       const iv = crypto.getRandomValues(new Uint8Array(12))
-      const box = await crypto.subtle.encrypt(settings(iv, destinationId), await cipherFor(first), encoder.encode(text))
+      const box = await crypto.subtle.encrypt(settings(iv, ownerId), await cipherFor(first), encoder.encode(text))
       return `${await prefixOf(first)}${toBase64(iv)}.${toBase64(new Uint8Array(box))}`
     },
-    async decrypt(destinationId, stored) {
+    async decrypt(ownerId, stored) {
       for (const key of keys) {
         const prefix = await prefixOf(key)
         if (stored.startsWith(prefix)) {
           try {
             const [iv = "", box = ""] = stored.slice(prefix.length).split(".")
             const opened = await crypto.subtle.decrypt(
-              settings(fromBase64(iv), destinationId),
+              settings(fromBase64(iv), ownerId),
               await cipherFor(key),
               fromBase64(box)
             )

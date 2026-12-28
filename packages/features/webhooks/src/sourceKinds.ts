@@ -42,20 +42,24 @@ function readGithubBody(body: Uint8Array): Record<string, unknown> {
 }
 
 /** GitHub. A type has the action in it when there is one, such as `issues.opened`. */
-export const github = defineSource("github", async ({ headers, body, secrets }) => {
-  const [algorithm, signature = ""] = required(headers.get("x-hub-signature-256")).split("=")
-  if (algorithm !== "sha256" || !(await isSigned({ secrets, content: body, signature, encoding: "hex" }))) {
-    throw new SourceError("WRONG_SIGNATURE")
-  }
-  const payload = readGithubBody(body)
-  const event = headers.get("x-github-event")
-  const { action } = payload
-  return {
-    id: headers.get("x-github-delivery"),
-    type: event && typeof action === "string" ? `${event}.${action}` : event,
-    payload
-  }
-})
+export const github = defineSource(
+  "github",
+  async ({ headers, body, secrets }) => {
+    const [algorithm, signature = ""] = required(headers.get("x-hub-signature-256")).split("=")
+    if (algorithm !== "sha256" || !(await isSigned({ secrets, content: body, signature, encoding: "hex" }))) {
+      throw new SourceError("WRONG_SIGNATURE")
+    }
+    const payload = readGithubBody(body)
+    const event = headers.get("x-github-event")
+    const { action } = payload
+    return {
+      id: headers.get("x-github-delivery"),
+      type: event && typeof action === "string" ? `${event}.${action}` : event,
+      payload
+    }
+  },
+  { secretFrom: "app" }
+)
 
 const shopHeader = "x-shopify-shop-domain"
 

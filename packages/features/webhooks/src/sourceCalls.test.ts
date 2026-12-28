@@ -36,17 +36,21 @@ describe("the app's sources", () => {
       name: "stripe",
       type: "stripe",
       events: ["invoice.paid"],
+      secretFrom: "sender",
+      hasConnections: false,
       path: "/api/apps/webhooks/sources/stripe/received-events"
     }
     const githubSource = {
       name: "github",
       type: "github",
       events: ["*"],
+      secretFrom: "app",
+      hasConnections: false,
       path: "/api/apps/webhooks/sources/github/received-events"
     }
     expect(await t.api.listSources(undefined, sam)).toEqual({ sources: [stripeSource, githubSource] })
     expect(await t.api.getSource({ source: "github" })).toEqual({ source: githubSource })
-    expect(await codeOf(t.api.getSource({ source: "constructor" as "github" }, sam))).toBe("FORBIDDEN")
+    expect(await codeOf(t.api.getSource({ source: "constructor" as "github" }, sam))).toBe("NOT_FOUND")
     expect(await codeOf(t.api.getSource({ source: "constructor" as "github" }))).toBe("NOT_FOUND")
   })
 

@@ -18,7 +18,7 @@ import {
   type EventRow,
   type SecretRow
 } from "./schema.js"
-import { readSecrets } from "./secrets.js"
+import { readSecrets } from "./storedSecrets.js"
 import { after, dayMs, hourMs, longestJitter, longestScheduleMs, secondMs } from "./times.js"
 import { hasTime, is, isAfter, isNot, isUntil } from "./where.js"
 
@@ -66,7 +66,7 @@ export async function takeAndTry(
   }
   const [event, secrets] = await Promise.all([
     db.findOne<EventRow>({ model: eventModel, where: [is("id", delivery.eventId)] }),
-    readSecrets(db, [destination.id])
+    readSecrets(db, "destinationId", [destination.id])
   ])
   if (!event) {
     return "missed"

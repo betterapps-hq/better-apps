@@ -5,12 +5,15 @@ import type {
   DeliveryStatus,
   DestinationStatus,
   EventTypeExample,
+  NewWebhookConnectionSecret,
   NewWebhookSecret,
   OfferedEventType,
   ReceivedEvent,
   ReceivedEventStatus,
   ReceivedEventWithPayload,
   WebhookAttempt,
+  WebhookConnection,
+  WebhookConnectionSecret,
   WebhookDelivery,
   WebhookDeliveryWithPayload,
   WebhookDestination,
@@ -115,16 +118,53 @@ export type AttemptRef = DeliveryRef & { attemptId: string }
 /** One of the app's sources, by its name in the code. */
 export type SourceRef<Name extends string = string> = { source: Name }
 
-/** Which of the things that came in from a source to list. The newest come first unless `direction` says otherwise. */
-export type ListSourceEventsInput<Name extends string = string> = SourceRef<Name> &
-  PageInput & {
-    /** Only those with one of these statuses. */
-    status?: readonly ReceivedEventStatus[] | undefined
-    /** Only those from this moment on. */
-    from?: Date | string | undefined
-    /** Only those before this moment. */
-    to?: Date | string | undefined
-  }
+/** Which part of what came in to list. The newest come first unless `direction` says otherwise. */
+type ReceivedEventsInput = PageInput & {
+  /** Only those with one of these statuses. */
+  status?: readonly ReceivedEventStatus[] | undefined
+  /** Only those from this moment on. */
+  from?: Date | string | undefined
+  /** Only those before this moment. */
+  to?: Date | string | undefined
+}
+
+/** Which of the things that came in from a source to list, with those of all its connections. */
+export type ListSourceEventsInput<Name extends string = string> = SourceRef<Name> & ReceivedEventsInput
+
+/** Which connections to list. The oldest come first unless `direction` says otherwise. */
+export type ListConnectionsInput = Pick<WhoseInput, "orgId"> & PageInput
+
+/** A system to connect. */
+export type CreateConnectionInput<Name extends string = string> = Pick<WhoseInput, "orgId"> & {
+  /** What kind it is: the name of a source that customers can connect. */
+  source: Name
+  description?: string | undefined
+  /** What the sender signs with, when it shows that. Without one, the connection refuses everything until it has one. */
+  secret?: string | undefined
+}
+
+/** The connection a call is about. */
+export type ConnectionRef = { connectionId: string }
+
+/** What to change about a connection. */
+export type UpdateConnectionInput = ConnectionRef & {
+  /** `null` removes it. */
+  description: string | null
+}
+
+/** A new secret for a connection. */
+export type AddConnectionSecretInput = ConnectionRef & {
+  /** What the sender shows. It can be left out for a sender that asks for one, and then webhooks makes it. */
+  secret?: string | undefined
+  /** The longest that any earlier secret still counts, from 0 to 168 hours. It's 24 unless it says otherwise. */
+  keepPreviousHours?: number | undefined
+}
+
+/** One secret of a connection. */
+export type ConnectionSecretRef = ConnectionRef & { secretId: string }
+
+/** Which of the things that came in from a connection to list. */
+export type ListConnectionEventsInput = ConnectionRef & ReceivedEventsInput
 
 /** The received event a call is about. */
 export type ReceivedEventRef = { receivedEventId: string }
@@ -135,8 +175,11 @@ export type UpdateReceivedEventInput = ReceivedEventRef & {
   status: "pending"
 }
 
-/** Something that a source would have sent. */
-export type ReceiveInput<Name extends string = string> = SourceRef<Name> & {
+/** Something that one of the app's own sources would have sent, or a customer's connection. */
+export type ReceiveInput<Name extends string = string> = (
+  | (SourceRef<Name> & { connectionId?: undefined })
+  | (ConnectionRef & { source?: undefined })
+) & {
   /** The sender's own id for it, so it isn't handled twice when the sender does send it. */
   id: string
   /** The sender's own name for what happened. */
@@ -147,7 +190,14 @@ export type ReceiveInput<Name extends string = string> = SourceRef<Name> & {
   headers?: Readonly<Record<string, string>> | undefined
 }
 
-/** A page of what came in from a source. */
+/** A page of an organization's connections. */
+export type ConnectionPage<Name extends string = string> = {
+  connections: WebhookConnection<Name>[]
+  /** Where the next page starts, or null on the last one. */
+  cursor: string | null
+}
+
+/** A page of what came in from a source or a connection. */
 export type ReceivedEventPage<Name extends string = string> = {
   receivedEvents: ReceivedEvent<Name>[]
   /** Where the next page starts, or null on the last one. */
@@ -186,6 +236,16 @@ type MetadataChange<Schema extends MaybeSchema> =
 /** The names of an app's sources. */
 export type SourceNameIn<Sources extends SourceDefinitions> = keyof Sources & string
 
+/** The names of the sources that customers can connect. */
+export type ConnectableNameIn<Sources extends SourceDefinitions> = NamesWhere<Sources, true>
+/** The names of the services of the app's own. */
+export type OwnNameIn<Sources extends SourceDefinitions> = NamesWhere<Sources, false>
+
+// Without knowing the app, any name can be either.
+type NamesWhere<Sources extends SourceDefinitions, HasConnections extends boolean> = {
+  [Name in keyof Sources & string]: HasConnections extends Sources[Name]["hasConnections"] ? Name : never
+}[keyof Sources & string]
+
 /** What each call takes and gives back, for an app whose metadata has some schema and that has some sources. */
 export type WebhooksCalls<
   Schema extends MaybeSchema = MaybeSchema,
@@ -211,13 +271,36 @@ export type WebhooksCalls<
   listAttempts: Call<ListAttemptsInput, AttemptPage>
   resend: Call<DeliveryRef, { delivery: WebhookDelivery; attempt: WebhookAttempt }>
   getAttempt: Call<AttemptRef, { attempt: WebhookAttempt }>
-  listSources: Call<Record<never, never> | undefined, { sources: WebhookSource<SourceNameIn<Sources>>[] }>
-  getSource: Call<SourceRef<SourceNameIn<Sources>>, { source: WebhookSource<SourceNameIn<Sources>> }>
+  listSources: Call<
+    Record<never, never> | undefined,
+    { sources: WebhookSource<OwnNameIn<Sources>, ConnectableNameIn<Sources>>[] }
+  >
+  getSource: Call<
+    SourceRef<SourceNameIn<Sources>>,
+    { source: WebhookSource<OwnNameIn<Sources>, ConnectableNameIn<Sources>> }
+  >
   listSourceEvents: Call<ListSourceEventsInput<SourceNameIn<Sources>>, ReceivedEventPage<SourceNameIn<Sources>>>
+  listConnections: Call<ListConnectionsInput | undefined, ConnectionPage<ConnectableNameIn<Sources>>>
+  createConnection: Call<
+    CreateConnectionInput<ConnectableNameIn<Sources>>,
+    {
+      connection: WebhookConnection<ConnectableNameIn<Sources>>
+      /** Null while there's none, since the sender still has to show it. */
+      secret: NewWebhookConnectionSecret | null
+    }
+  >
+  getConnection: Call<ConnectionRef, { connection: WebhookConnection<ConnectableNameIn<Sources>> }>
+  updateConnection: Call<UpdateConnectionInput, { connection: WebhookConnection<ConnectableNameIn<Sources>> }>
+  removeConnection: Call<ConnectionRef, void>
+  listConnectionSecrets: Call<ConnectionRef, { secrets: WebhookConnectionSecret[] }>
+  addConnectionSecret: Call<AddConnectionSecretInput, { secret: NewWebhookConnectionSecret }>
+  getConnectionSecret: Call<ConnectionSecretRef, { secret: WebhookConnectionSecret }>
+  removeConnectionSecret: Call<ConnectionSecretRef, void>
+  listConnectionEvents: Call<ListConnectionEventsInput, ReceivedEventPage<ConnectableNameIn<Sources>>>
   getReceivedEvent: Call<ReceivedEventRef, { receivedEvent: ReceivedEventWithPayload<unknown, SourceNameIn<Sources>> }>
   updateReceivedEvent: Call<UpdateReceivedEventInput, { receivedEvent: ReceivedEvent<SourceNameIn<Sources>> }>
   receive: Call<
-    ReceiveInput<SourceNameIn<Sources>>,
+    ReceiveInput<OwnNameIn<Sources>>,
     {
       /** How it went, or null for a type that the source doesn't take. */
       receivedEvent: ReceivedEvent<SourceNameIn<Sources>> | null

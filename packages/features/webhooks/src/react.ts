@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useState } from "react"
 import {
   createWebhooksClient,
   readKey,
+  type ConnectableName,
   type EventName,
   type InputOf,
   type OutputOf,
@@ -13,6 +14,7 @@ import {
   type Read,
   type ReadName,
   type Sent,
+  type ShownConnection,
   type ShownDelivery,
   type ShownDeliveryWithPayload,
   type ShownDestination,
@@ -22,7 +24,13 @@ import {
   type WebhooksClient,
   type WriteName
 } from "./client.js"
-import type { NewWebhookSecret, WebhookAttempt, WebhookSecret } from "./records.js"
+import type {
+  NewWebhookConnectionSecret,
+  NewWebhookSecret,
+  WebhookAttempt,
+  WebhookConnectionSecret,
+  WebhookSecret
+} from "./records.js"
 
 /** Where a read stands. */
 export type ReadResult = {
@@ -59,6 +67,17 @@ type Listed = { id: string }
 
 /** What to change about a destination. What's left out stays as it is. */
 export type DestinationChanges<App = BetterApp> = Omit<InputOf<App, "update">, "destinationId">
+
+/** What to change about a connection. */
+export type ConnectionChanges = {
+  /** `null` removes it. */
+  description: string | null
+}
+
+/** Which part of a log to read: that of a source with all its connections, or that of one connection. */
+export type ReceivedEventsFilter<App = BetterApp> =
+  | (InputOf<App, "listSourceEvents"> & { connectionId?: undefined })
+  | (InputOf<App, "listConnectionEvents"> & { source?: undefined })
 
 export type WebhookHooks<App = BetterApp> = {
   /** The destinations of the organization that the caller is acting in, the oldest first. */
@@ -112,10 +131,43 @@ export type WebhookHooks<App = BetterApp> = {
   useWebhookEventType<Type extends EventName<App>>(
     type: Type | null
   ): ReadResult & { eventType: ShownEventType<App, Type> | null }
-  /** What the app gets webhooks from, for whoever can manage that. It's empty for anyone else who manages webhooks. */
+  /** What the app gets webhooks from. Someone who manages only their organization's webhooks sees what they can connect. */
   useWebhookSources(): ReadResult & { sources: OutputOf<App, "listSources">["sources"] }
-  /** What came in from a source, the newest first. */
-  useReceivedEvents(filter: InputOf<App, "listSourceEvents"> | null): PagedResult &
+  /** The systems that the caller's organization connected, the oldest first. */
+  useWebhookConnections(filter?: InputOf<App, "listConnections"> | null): PagedResult &
+    WriteResult & {
+      connections: ShownConnection<App>[]
+      /** Whether the caller can manage them. `null` until that's known. */
+      canManage: boolean | null
+      /**
+       * Connects one. A sender such as GitHub asks for a secret, and then it's in the answer. It's only there, so show it
+       * right away.
+       */
+      create(
+        input: Omit<InputOf<App, "createConnection">, "source"> & { source: ConnectableName<App> }
+      ): Promise<OutputOf<App, "createConnection"> | null>
+      update(connection: Listed, changes: ConnectionChanges): Promise<ShownConnection<App> | null>
+      /** Returns whether it's gone. */
+      remove(connection: Listed): Promise<boolean>
+    }
+  /** One connection, with its secrets. */
+  useWebhookConnection(connectionId: string | null): ReadResult &
+    WriteResult & {
+      connection: ShownConnection<App> | null
+      /** When each was added and until when it counts. The secrets themselves can't be read. */
+      secrets: Serialized<WebhookConnectionSecret>[]
+      update(changes: ConnectionChanges): Promise<ShownConnection<App> | null>
+      /** Returns whether it's gone. */
+      remove(): Promise<boolean>
+      /** Adds the secret that the sender shows, or a new one for a sender that asks for it. It's only in the answer. */
+      addSecret(
+        options?: Omit<InputOf<App, "addConnectionSecret">, "connectionId">
+      ): Promise<Serialized<NewWebhookConnectionSecret> | null>
+      /** Has an earlier secret count no longer. Returns whether it's gone. */
+      removeSecret(secret: Listed): Promise<boolean>
+    }
+  /** What came in from a source or a connection, the newest first. */
+  useReceivedEvents(filter: ReceivedEventsFilter<App> | null): PagedResult &
     WriteResult & {
       receivedEvents: ShownReceivedEvent<App>[]
       /** Has the app handle one again now, and waits for how it goes. Its `error` says why it failed again. */
@@ -215,6 +267,13 @@ function useWrites(webhooks: WebhooksClient, about: string, ids: readonly string
   return { write, writes: { writeError: refused?.about === about ? refused.error : null, isPending } }
 }
 
+/** Whether they can manage what a list has is an answer too, so a page needn't treat a refusal as an error. */
+function withCanManage<Result extends ReadResult>(data: object | null, result: Result) {
+  return hasCode(result.error, "FORBIDDEN")
+    ? { ...result, canManage: false, state: "ready" as const, error: null }
+    : { ...result, canManage: data && true }
+}
+
 const creating = ["create"]
 
 function useWebhookDestinations(filter: InputOf<BetterApp, "list"> | null = {}) {
@@ -229,16 +288,7 @@ function useWebhookDestinations(filter: InputOf<BetterApp, "list"> | null = {}) 
     }),
     [write]
   )
-  // It's an answer to whether they can manage them, so a page needn't treat it as an error.
-  const isForbidden = hasCode(result.error, "FORBIDDEN")
-  return {
-    destinations: data?.destinations ?? none,
-    canManage: isForbidden ? false : data && true,
-    ...result,
-    ...(isForbidden ? { state: "ready" as const, error: null } : {}),
-    ...changes,
-    ...writes
-  }
+  return { destinations: data?.destinations ?? none, ...withCanManage(data, result), ...changes, ...writes }
 }
 
 function useWebhookDestination(destinationId: string | null) {
@@ -321,8 +371,60 @@ function useWebhookSources() {
   return { sources: data?.sources ?? none, ...result }
 }
 
-function useReceivedEvents(filter: InputOf<BetterApp, "listSourceEvents"> | null) {
-  const { webhooks, about, data, result } = usePages("listSourceEvents", filter)
+const connecting = ["createConnection"]
+
+function useWebhookConnections(filter: InputOf<BetterApp, "listConnections"> | null = {}) {
+  const { webhooks, about, data, result } = usePages("listConnections", filter)
+  const { write, writes } = useWrites(webhooks, about, connecting)
+  const changes = useMemo(
+    () => ({
+      create: async (input: InputOf<BetterApp, "createConnection">) => write("createConnection", input),
+      update: async ({ id }: Listed, { description }: ConnectionChanges) =>
+        (await write("updateConnection", { connectionId: id, description }))?.connection ?? null,
+      remove: async ({ id }: Listed) => (await write("removeConnection", { connectionId: id })) !== null
+    }),
+    [write]
+  )
+  return { connections: data?.connections ?? none, ...withCanManage(data, result), ...changes, ...writes }
+}
+
+function useWebhookConnection(connectionId: string | null) {
+  const about = connectionId === null ? null : { connectionId }
+  const connection = useRead("getConnection", about)
+  const secrets = useRead("listConnectionSecrets", about)
+  const result = useTogether(connection.result, secrets.result)
+  const { write, writes } = useWrites(
+    connection.webhooks,
+    connection.about,
+    useMemo(() => (connectionId === null ? none : [connectionId]), [connectionId])
+  )
+  const changes = useMemo(
+    () => ({
+      update: async ({ description }: ConnectionChanges) =>
+        (await write("updateConnection", { connectionId, description }))?.connection ?? null,
+      remove: async () => (await write("removeConnection", { connectionId })) !== null,
+      addSecret: async (options: Omit<InputOf<BetterApp, "addConnectionSecret">, "connectionId"> = {}) =>
+        (await write("addConnectionSecret", { ...options, connectionId }))?.secret ?? null,
+      removeSecret: async ({ id }: Listed) =>
+        (await write("removeConnectionSecret", { connectionId, secretId: id })) !== null
+    }),
+    [write, connectionId]
+  )
+  return {
+    connection: connection.data?.connection ?? null,
+    secrets: secrets.data?.secrets ?? none,
+    ...result,
+    ...changes,
+    ...writes
+  }
+}
+
+function useReceivedEvents(filter: ReceivedEventsFilter | null) {
+  const isOfConnection = filter?.connectionId !== undefined
+  const { webhooks, about, data, result } = usePages(
+    isOfConnection ? "listConnectionEvents" : "listSourceEvents",
+    filter as InputOf<BetterApp, "listConnectionEvents"> | InputOf<BetterApp, "listSourceEvents"> | null
+  )
   const receivedEvents = data?.receivedEvents ?? none
   const { write, writes } = useWrites(
     webhooks,
@@ -362,6 +464,8 @@ const hooks: WebhookHooks = {
   useWebhookEventTypes,
   useWebhookEventType: useWebhookEventType as WebhookHooks["useWebhookEventType"],
   useWebhookSources,
+  useWebhookConnections,
+  useWebhookConnection,
   useReceivedEvents,
   useReceivedEvent
 }

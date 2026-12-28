@@ -1,41 +1,93 @@
 // The scheduled job's part in what came in: later tries, and what waits for a source that's gone.
 import type { DatabaseAdapter } from "better-apps"
-import { each } from "./each.js"
 import { handleReceived } from "./handleReceived.js"
-import { takeDue, withoutPayload } from "./received.js"
+import { customerOf, takeDue, withoutPayload } from "./received.js"
 import type { ReceivedEvent } from "./records.js"
 import type { Source } from "./resolveSources.js"
 import { receivedEventModel } from "./schema.js"
 import type { Run } from "./turn.js"
-import { hasTime, is, isAfter, isUntil } from "./where.js"
+import { hasTime, is, isAfter, isNotIn, isUntil } from "./where.js"
 
-/** How many events of one source are handled at the same time. */
+/** How many events of one source are handled at the same time, and how many of those from one customer. */
 const handledAtOnce = 5
+const handledOfOneCustomer = 2
 /** How many are read at a time. */
 const pageSize = 50
 
-/** Handles what's due for one source, what waits longest first, until nothing is or the time is over. */
-async function handleDue({ config, tools, canStart }: Run, source: Source): Promise<void> {
+/** Picks what's due for one source, what waits longest first, and passes over the customers that have enough going. */
+function createPicker({ tools: { db }, canStart }: Run, source: Source) {
+  const going = new Map<string, number>()
   const broken = new Set<string>()
-  while (canStart()) {
-    const due = await tools.db.findMany<ReceivedEvent>({
+  let due: ReceivedEvent[] = []
+  let loading: Promise<void> | undefined
+
+  /** The app's own services aren't in `going`, so they can have all the places. */
+  const hasPlace = (seen: ReceivedEvent) => (going.get(customerOf(seen) ?? "") ?? 0) < handledOfOneCustomer
+  const count = (seen: ReceivedEvent, change: number) => {
+    const customer = customerOf(seen)
+    if (customer !== null) {
+      going.set(customer, (going.get(customer) ?? 0) + change)
+    }
+  }
+  const load = async () => {
+    const full = [...going].filter(([, places]) => places >= handledOfOneCustomer).map(([customer]) => customer)
+    due = await db.findMany<ReceivedEvent>({
       model: receivedEventModel,
       where: [
         is("source", source.name),
         isUntil("nextAttemptTime", new Date()),
-        ...(broken.size > 0 ? [{ field: "id", operator: "not_in", value: [...broken] } as const] : [])
+        ...(broken.size > 0 ? [isNotIn("id", [...broken])] : []),
+        // A customer is an organization, or a connection in an app without those.
+        ...(full.length > 0
+          ? [
+              { anyOf: [[isNotIn("orgId", full)], [is("orgId", null)]] },
+              { anyOf: [[isNotIn("connectionId", full)], [is("connectionId", null)]] }
+            ]
+          : [])
       ],
       sortBy: { field: "nextAttemptTime", direction: "asc" },
       limit: pageSize,
       ...withoutPayload
     })
-    if (due.length === 0) {
-      return
-    }
-    await each(due, handledAtOnce, async (seen) => {
-      if (!canStart()) {
-        return
+  }
+
+  return {
+    async pick(): Promise<ReceivedEvent | null> {
+      while (canStart()) {
+        const index = due.findIndex(hasPlace)
+        const [picked] = index === -1 ? [] : due.splice(index, 1)
+        if (picked) {
+          // Counted at once, since others pick before the work on this one starts.
+          count(picked, 1)
+          return picked
+        }
+        loading ??= load().finally(() => {
+          loading = undefined
+        })
+        await loading
+        if (due.length === 0) {
+          return null
+        }
       }
+      return null
+    },
+    /** Says that one is done. With `isBroken`, this run leaves it alone from now on. */
+    finish(seen: ReceivedEvent, { isBroken }: { isBroken: boolean }) {
+      count(seen, -1)
+      if (isBroken) {
+        broken.add(seen.id)
+      }
+    }
+  }
+}
+
+/** Handles what's due for one source until nothing is or the time is over. */
+async function handleDue(run: Run, source: Source): Promise<void> {
+  const { config, tools } = run
+  const picker = createPicker(run, source)
+  const work = async () => {
+    for (let seen = await picker.pick(); seen; seen = await picker.pick()) {
+      let isBroken = false
       try {
         const taken = await takeDue(tools, seen)
         if (taken) {
@@ -43,11 +95,13 @@ async function handleDue({ config, tools, canStart }: Run, source: Source): Prom
         }
       } catch (error) {
         // How it went couldn't be saved. The others still get their turn, and this one waits for the next run.
-        broken.add(seen.id)
+        isBroken = true
         tools.reportError(error)
       }
-    })
+      picker.finish(seen, { isBroken })
+    }
   }
+  await Promise.all(Array.from({ length: handledAtOnce }, work))
 }
 
 /** The sources that have anything in the log, each found with one look at the index. */

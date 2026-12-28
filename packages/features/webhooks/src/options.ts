@@ -29,7 +29,10 @@ export type WebhooksOptions<
    */
   encryptionKey: string | readonly [string, ...string[]]
 
-  /** Who manages an organization's destinations. People with the role owner or admin, by default. */
+  /**
+   * Who manages an organization's destinations and connections, and reads their logs. People with the role owner or admin,
+   * by default.
+   */
   canManage?: ((args: { actor: Actor; orgId: string | null }) => boolean | Promise<boolean>) | undefined
   /**
    * Which events a destination can choose. All that can leave the app except `link.clicked`, by default. `feature` is
@@ -50,7 +53,10 @@ export type WebhooksOptions<
 
   /** What webhooks come in from, by a name that's part of each one's address, such as `{ stripe: stripe({ … }) }`. */
   sources?: Sources | undefined
-  /** Who reads what came in and handles it again. Only the app's own server code, by default. */
+  /**
+   * Who reads what came in from all sources and connections, and handles it again. Only the app's own server code, by
+   * default.
+   */
   canManageSources?: ((args: { actor: Actor }) => boolean | Promise<boolean>) | undefined
   /** Where the feature is under the app's origin, for the addresses of its sources. `/api/apps/webhooks`, by default. */
   path?: string | undefined
@@ -64,8 +70,8 @@ export type WebhooksOptions<
   /** How long an event and its log are kept, in days. 30, by default, and at least 4 with `sources`. */
   retentionDays?: number | undefined
   /**
-   * The most destinations an organization can add. 10, by default. An app where each form or project has webhooks of its
-   * own sets more.
+   * The most destinations an organization can add, and the most connections. 10 of each, by default. An app where each
+   * form or project has webhooks of its own sets more.
    */
   maxPerOrg?: number | undefined
   /** The most requests that are open at the same time, in a run and for first tries. 6 on Workers and 50 elsewhere. */

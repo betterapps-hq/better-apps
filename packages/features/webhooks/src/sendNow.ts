@@ -20,7 +20,7 @@ import {
   type DestinationRow,
   type EventRow
 } from "./schema.js"
-import { readSecrets } from "./secrets.js"
+import { readSecrets } from "./storedSecrets.js"
 import { is } from "./where.js"
 
 /** What a test sends when nobody chose an event. Its data is empty, which is enough to see whether an address works. */
@@ -34,7 +34,7 @@ async function request(
   context: Context,
   about: { delivery: Pick<DeliveryRow, "id">; destination: DestinationRow; event: EventRow }
 ): Promise<AttemptRow> {
-  const secrets = await readSecrets(context.db, [about.destination.id])
+  const secrets = await readSecrets(context.db, "destinationId", [about.destination.id])
   const made = await makeAttempt(config, { ...about, secrets }, { isManual: true })
   if (made === "unsent") {
     throw new Error("This platform allows no more requests in one call, so webhooks couldn't send anything.")

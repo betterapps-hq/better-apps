@@ -5,12 +5,15 @@ import { fromShopify, fromStripe, shopifySecret, stripeEvent, stripeSecret } fro
 import type { SourceOptions } from "./defineSource.js"
 import { NonRetryableError, shopify, stripe } from "./sources.js"
 
+/** What a service of the app's own takes. */
+type OwnOptions = Extract<SourceOptions, { secret: unknown }>
+
 stopTheClock()
 
 type Payload = { data: { orgId?: string } }
 
 /** An app that hands on what Stripe says about one of its organizations. */
-const forwarding = (options: Partial<SourceOptions> = {}, extra: Parameters<typeof setup>[1] = {}) =>
+const forwarding = (options: Partial<OwnOptions> = {}, extra: Parameters<typeof setup>[1] = {}) =>
   setup(
     {
       sources: {

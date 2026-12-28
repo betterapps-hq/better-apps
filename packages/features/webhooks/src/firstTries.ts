@@ -7,7 +7,7 @@ export type FirstTries<Item extends { id: string }> = {
 
 /**
  * Counts the first tries that are open in this process, up to `size`, and up to `mostOfOne` with the same owner, so one
- * that's slow doesn't hold up the others.
+ * that's slow doesn't hold up the others. Those without an owner only count towards `size`.
  *
  * A place is free again after `holdMs`, also when nobody left it. Workers can stop a call halfway, without a word to
  * its code.
@@ -21,14 +21,14 @@ export function createFirstTries<Item extends { id: string }>({
   size: number
   mostOfOne: number
   holdMs: number
-  ownerOf: (item: Item) => string
+  ownerOf: (item: Item) => string | null
 }): FirstTries<Item> {
-  const open = new Map<string, { owner: string; until: number }>()
+  const open = new Map<string, { owner: string | null; until: number }>()
 
   return {
     take(items) {
       const now = Date.now()
-      const ofEach = new Map<string, number>()
+      const ofEach = new Map<string | null, number>()
       for (const [id, { owner, until }] of open) {
         if (until <= now) {
           open.delete(id)
@@ -39,7 +39,7 @@ export function createFirstTries<Item extends { id: string }>({
       return items.filter((item) => {
         const owner = ownerOf(item)
         const count = ofEach.get(owner) ?? 0
-        if (open.size >= size || count >= mostOfOne) {
+        if (open.size >= size || (owner !== null && count >= mostOfOne)) {
           return false
         }
         ofEach.set(owner, count + 1)
