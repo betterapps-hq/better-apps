@@ -1,0 +1,133 @@
+---
+import Page from "../layouts/Page.astro"
+import { measurementId } from "../lib/analytics.ts"
+
+const updated = new Date("2026-12-27T00:00:00Z")
+const contact = "hello@betterapps.io"
+---
+
+<Page
+  title="Privacy policy | Better Apps"
+  description="What betterapps.io collects when you visit or join the Cloud waitlist, who handles it, and how to change your mind."
+>
+  <article class="wrap">
+    <h1 class="title-small">Privacy policy</h1>
+    <p class="updated">
+      Last updated{" "}
+      <time datetime={updated.toISOString().slice(0, 10)}>
+        {updated.toLocaleDateString("en-US", { dateStyle: "long", timeZone: "UTC" })}
+      </time>
+    </p>
+    <p class="lead">
+      This policy covers betterapps.io, the website of Better Apps. It doesn’t cover apps that people build with our
+      packages. Each app’s maker decides what it collects.
+    </p>
+
+    <h2>When you visit</h2>
+    <p>
+      Cloudflare delivers the site and receives your IP address and browser details with each request. It uses them to
+      send you the page and to protect the site. It also counts visits and measures how fast pages load, without
+      cookies.
+    </p>
+
+    <h2 id="cookies">Analytics cookies</h2>
+    <p>
+      If you accept analytics cookies, Google Analytics shows us how people use the site: the pages they open, the links
+      they follow to other sites, where they came from, their device and browser, and their approximate location. Until
+      you accept, nothing loads from Google.
+    </p>
+    <p>
+      Google Analytics sets two cookies, <code>_ga</code> and <code>{`_ga_${measurementId.slice(2)}`}</code>. They hold
+      a random number that tells one browser from another, and last up to two years. We’ve turned off its advertising
+      features, and we don’t use what it collects for ads. Google explains{" "}
+      <a href="https://policies.google.com/technologies/partner-sites">how it uses information from sites like ours</a>.
+    </p>
+    <p>You can change your answer at any time. If you decline, we stop counting your visits and delete the cookies.</p>
+    <button type="button" class="settings" data-cookie-settings>
+      Cookie settings
+    </button>
+    <p>
+      Your browser also remembers your answer, and whether you paused the site’s motion. We don’t receive either one.
+    </p>
+
+    <h2>The Cloud waitlist</h2>
+    <p>
+      If you join the waitlist for Better Apps Cloud, we keep your email address so we can write to you about Cloud.
+      Resend stores the list for us. We keep your address until you ask us to remove it.
+    </p>
+
+    <h2>Who handles your information</h2>
+    <p>
+      Cloudflare, Resend and, if you accept its cookies, Google. They may process it in the United States and other
+      countries. We don’t sell your information.
+    </p>
+
+    <h2>Your choices</h2>
+    <p>
+      You can ask what we have about you, ask us to correct or delete it, or leave the waitlist. Depending on where you
+      live, you may have other rights, such as complaining to your data protection authority. Write to
+      <a href={`mailto:${contact}`}>{contact}</a>.
+    </p>
+
+    <h2>Changes</h2>
+    <p>If this policy changes, we’ll update this page and the date at the top.</p>
+  </article>
+</Page>
+
+<style>
+  article {
+    padding-block: 72px 120px;
+  }
+
+  article > :global(*) {
+    max-width: 680px;
+  }
+
+  .updated {
+    margin-top: 14px;
+    color: var(--body);
+  }
+
+  .lead {
+    margin-top: 28px;
+  }
+
+  h2 {
+    margin-top: 48px;
+    font-size: 1.625rem;
+    font-weight: 700;
+    line-height: 1.25;
+    letter-spacing: -0.015em;
+  }
+
+  p:not(.updated, .lead) {
+    margin-top: 14px;
+    color: var(--body);
+    font-size: 1.0625rem;
+    line-height: 1.6;
+  }
+
+  a,
+  .settings {
+    color: var(--ink);
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+
+  .settings {
+    min-height: 44px;
+    font-size: 1.0625rem;
+    font-weight: 600;
+  }
+
+  @media (scripting: none) {
+    .settings {
+      display: none;
+    }
+  }
+
+  code {
+    color: var(--ink);
+    font: 500 0.9375rem var(--code);
+  }
+</style>
