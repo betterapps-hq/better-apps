@@ -14,7 +14,9 @@ export const links = {
   features: "/#features",
   examples: "/#examples",
   howItWorks: "/#how-it-works",
-  cloud: "/cloud/"
+  cloud: "/cloud/",
+  buildkit: "https://buildkit.gg",
+  refracto: "https://refracto.dev"
 }
 
 export const featurePage = (slug: FeatureSlug) => `/features/${slug}/`
