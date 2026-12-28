@@ -45,7 +45,7 @@ Uploads and downloads stream bytes, which JSON actions can't do. They're feature
   record's files too: downloads, `listFiles` and `getFile`. Writes leave it out, so a grant never lets anyone add or
   remove files.
 
-Routes can't emit events, and attachments doesn't need them to: an upload finishes with the `completeUpload` action.
+The routes emit no events: an upload finishes with the `completeUpload` action.
 
 ## Tables
 

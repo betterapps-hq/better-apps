@@ -11,10 +11,11 @@ import type {
 } from "better-apps"
 import type { Config } from "./config.js"
 import { notFound, SchedulingError, type Thing } from "./errors.js"
+import type { SentEvents } from "./events.js"
 import { pagesOf } from "./pagesOf.js"
 import { scheduleModel, type ScheduleRow } from "./schema.js"
 
-export type Context = ActionContext<unknown>
+export type Context = ActionContext<unknown, SentEvents>
 
 /** What working something out or changing it needs, for a call or for an event that's being handled. */
 export type Engine = {
@@ -143,7 +144,7 @@ export function engineOf(config: Config, context: Context): Engine {
 }
 
 /** The engine for one of scheduling's own events, such as a timer. */
-export function engineFor(config: Config, _event: BetterAppsEvent, context: EventContext): Engine {
+export function engineFor(config: Config, _event: BetterAppsEvent, context: EventContext<SentEvents>): Engine {
   const { db, identity, subjects, emit } = context
   return {
     config,

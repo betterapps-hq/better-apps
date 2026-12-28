@@ -10,7 +10,7 @@ import {
   type Draft
 } from "./change.js"
 import { changesIn, isSame } from "./changesIn.js"
-import { checkData, keptData, withoutUndefined, type Config } from "./config.js"
+import { checkData, keptData, toJson, withoutUndefined, type Config } from "./config.js"
 import { engineOf, findIn, membersAmong, requireActor, unique, type Context, type Engine } from "./engine.js"
 import { forbid, refuseInput } from "./errors.js"
 import { setResources, setSeriesResources } from "./eventResources.js"
@@ -517,8 +517,9 @@ export async function updateSeries(
       reach.messages.push({
         type: "series.updated",
         eventIds: about.map(({ event }) => event.id),
-        data: {
+        data: toJson({
           series: toSeries(loaded, directory),
+          people: [],
           events: about.map(({ event: { id, startTime: start, endTime }, resourceIds: uses }) => ({
             id,
             startTime: start,
@@ -533,15 +534,16 @@ export async function updateSeries(
           previousResourceIds: names.includes("resourceIds") ? (wanted.resources?.before ?? null) : null,
           addedHosts: joiners.map((userId) => toHost(directory, userId)),
           removedHosts: leavers.map((userId) => toHost(directory, userId))
-        }
+        })
       })
     }
     if (later.length > 0) {
       reach.messages.push({
         type: "series.rescheduled",
         eventIds: later.map(({ date }) => date.event.id),
-        data: {
+        data: toJson({
           series: toSeries(loaded, directory),
+          people: [],
           events: later.map(({ date: { event }, previous }) => ({
             id: event.id,
             startTime: event.startTime,
@@ -551,7 +553,7 @@ export async function updateSeries(
           })),
           reason,
           rescheduledBy: toEndedBy(directory, null, draft.by.changedBy, draft.by.userId)
-        }
+        })
       })
     }
     for (const { date } of told.filter(({ isMoved }) => !isMoved)) {

@@ -9,6 +9,7 @@ import type {
   Where
 } from "better-apps"
 import type { Config } from "./config.js"
+import type { workflowsEvents } from "./events.js"
 import { getStep, keyOf, planFlow, type Plan, type Requirement, type Step } from "./flow.js"
 import { chunks, isSomeone, partyOf, type Party } from "./people.js"
 import {
@@ -28,7 +29,7 @@ export type Engine = {
   db: DatabaseAdapter
   identity: Identity
   subjects: Subjects
-  emit: ActionContext<unknown>["emit"]
+  emit: ActionContext<unknown, typeof workflowsEvents>["emit"]
   now: Date
   /** Who the change's events and history are from. `null` names nobody. */
   author: Author | null
@@ -36,7 +37,7 @@ export type Engine = {
   eventId: string | null
 }
 
-export type Context = ActionContext<unknown>
+export type Context = ActionContext<unknown, typeof workflowsEvents>
 
 export function engineOf(config: Config, context: Context): Engine {
   const { db, identity, subjects, emit, now, author } = context
@@ -44,7 +45,11 @@ export function engineOf(config: Config, context: Context): Engine {
 }
 
 /** The engine for an event workflows sent themselves, whose changes are nobody's. */
-export function engineFor(config: Config, event: BetterAppsEvent, context: EventContext): Engine {
+export function engineFor(
+  config: Config,
+  event: BetterAppsEvent,
+  context: EventContext<typeof workflowsEvents>
+): Engine {
   const { db, identity, subjects, emit } = context
   return { config, db, identity, subjects, emit, now: new Date(), author: null, eventId: event.id }
 }

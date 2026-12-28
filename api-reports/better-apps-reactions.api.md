@@ -213,43 +213,42 @@ export interface ReactionRules {
 export function reactions<const Options extends ReactionsOptions>(options: Options): {
     readonly id: "reactions";
     readonly schema: FeatureSchema;
-    readonly events: {
-        "reaction.added": EventDefinition<ReactionEventData>;
-        "reaction.removed": EventDefinition<ReactionRemovedData>;
-        "subject.moved": EventDefinition<    {
-        subjectType: string;
-        subjectId: string;
-        toOrgId: string;
-        }>;
-        "subject.changed": EventDefinition<    {
-        subjectType: string;
-        subjectId: string;
-        }>;
-        "subject.removed": EventDefinition<    {
-        subjectType: string;
-        subjectId: string;
-        }>;
-        "user.removed": EventDefinition<    {
-        userId: string;
-        orgId: string | null;
-        }>;
-        "move.finished": EventDefinition<MoveFinishedData>;
-        "cleanup.continued": EventDefinition<    {
-        records: {
-        subjectType: string;
-        subjectIds: string[];
-        }[];
-        move?: (Omit<MoveFinishedData, "subjectType" | "subjectId"> & {
-        subject: {
-        subjectType: string;
-        subjectId: string;
-        };
-        }) | undefined;
-        }>;
-    };
     readonly usesSubjects: string[];
     readonly on: {
-        comments: EventHandlers<CommentsData>;
+        comments: EventHandlers<CommentsData, {
+            "reaction.added": EventDefinition<ReactionEventData>;
+            "reaction.removed": EventDefinition<ReactionRemovedData>;
+            "subject.moved": EventDefinition<    {
+            subjectType: string;
+            subjectId: string;
+            toOrgId: string;
+            }>;
+            "subject.changed": EventDefinition<    {
+            subjectType: string;
+            subjectId: string;
+            }>;
+            "subject.removed": EventDefinition<    {
+            subjectType: string;
+            subjectId: string;
+            }>;
+            "user.removed": EventDefinition<    {
+            userId: string;
+            orgId: string | null;
+            }>;
+            "move.finished": EventDefinition<MoveFinishedData>;
+            "cleanup.continued": EventDefinition<    {
+            records: {
+            subjectType: string;
+            subjectIds: string[];
+            }[];
+            move?: (Omit<MoveFinishedData, "subjectType" | "subjectId"> & {
+            subject: {
+            subjectType: string;
+            subjectId: string;
+            };
+            }) | undefined;
+            }>;
+        }>;
         reactions: {
             "cleanup.continued": (input: BetterAppsEvent<{
                 records: {
@@ -262,7 +261,40 @@ export function reactions<const Options extends ReactionsOptions>(options: Optio
                         subjectId: string;
                     };
                 }) | undefined;
-            }>, context: EventContext) => Promise<void>;
+            }>, context: EventContext<    {
+            "reaction.added": EventDefinition<ReactionEventData>;
+            "reaction.removed": EventDefinition<ReactionRemovedData>;
+            "subject.moved": EventDefinition<    {
+            subjectType: string;
+            subjectId: string;
+            toOrgId: string;
+            }>;
+            "subject.changed": EventDefinition<    {
+            subjectType: string;
+            subjectId: string;
+            }>;
+            "subject.removed": EventDefinition<    {
+            subjectType: string;
+            subjectId: string;
+            }>;
+            "user.removed": EventDefinition<    {
+            userId: string;
+            orgId: string | null;
+            }>;
+            "move.finished": EventDefinition<MoveFinishedData>;
+            "cleanup.continued": EventDefinition<    {
+            records: {
+            subjectType: string;
+            subjectIds: string[];
+            }[];
+            move?: (Omit<MoveFinishedData, "subjectType" | "subjectId"> & {
+            subject: {
+            subjectType: string;
+            subjectId: string;
+            };
+            }) | undefined;
+            }>;
+            }>) => Promise<void>;
         };
     } | undefined;
     readonly options: Options;
@@ -311,34 +343,34 @@ export function reactions<const Options extends ReactionsOptions>(options: Optio
         };
     };
     readonly actions: {
-        listReactions: ActionDefinition<StandardSchemaV1<ListReactionsInput<keyof Options["subjects"] & string>, ListReactionsInput<keyof Options["subjects"] & string>>, ReactionList> & {
+        listReactions: ActionDefinition<StandardSchemaV1<ListReactionsInput<keyof Options["subjects"] & string>, ListReactionsInput<keyof Options["subjects"] & string>>, ReactionList, Readonly<Record<never, never>>> & {
             serverOnly?: false | undefined;
         };
-        listReactors: ActionDefinition<StandardSchemaV1<ListReactorsInput<TypesOf<Options>>, ListReactorsInput<TypesOf<Options>>>, ReactorPage> & {
+        listReactors: ActionDefinition<StandardSchemaV1<ListReactorsInput<TypesOf<Options>>, ListReactorsInput<TypesOf<Options>>>, ReactorPage, Readonly<Record<never, never>>> & {
             serverOnly?: false | undefined;
         };
-        getSettings: ActionDefinition<StandardSchemaV1<ReactionSubject<keyof Options["subjects"] & string>, ReactionSubject<keyof Options["subjects"] & string>>, ReactionSettings> & {
+        getSettings: ActionDefinition<StandardSchemaV1<ReactionSubject<keyof Options["subjects"] & string>, ReactionSubject<keyof Options["subjects"] & string>>, ReactionSettings, Readonly<Record<never, never>>> & {
             serverOnly?: false | undefined;
         };
-        react: ActionDefinition<StandardSchemaV1<ReactionTarget<TypesOf<Options>>, ReactionTarget<TypesOf<Options>>>, ReactResult> & {
+        react: ActionDefinition<StandardSchemaV1<ReactionTarget<TypesOf<Options>>, ReactionTarget<TypesOf<Options>>>, ReactResult, Readonly<Record<never, never>>> & {
             serverOnly?: false | undefined;
         };
-        unreact: ActionDefinition<StandardSchemaV1<ReactionTarget<TypesOf<Options>>, ReactionTarget<TypesOf<Options>>>, UnreactResult> & {
+        unreact: ActionDefinition<StandardSchemaV1<ReactionTarget<TypesOf<Options>>, ReactionTarget<TypesOf<Options>>>, UnreactResult, Readonly<Record<never, never>>> & {
             serverOnly?: false | undefined;
         };
-        removeReactions: ActionDefinition<StandardSchemaV1<ReactionSubject<keyof Options["subjects"] & string>, ReactionSubject<keyof Options["subjects"] & string>>, RemovalStep> & {
+        removeReactions: ActionDefinition<StandardSchemaV1<ReactionSubject<keyof Options["subjects"] & string>, ReactionSubject<keyof Options["subjects"] & string>>, RemovalStep, Readonly<Record<never, never>>> & {
             serverOnly?: false | undefined;
         };
-        removeEmojiReactions: ActionDefinition<StandardSchemaV1<ReactionTarget<TypesOf<Options>>, ReactionTarget<TypesOf<Options>>>, RemovalStep> & {
+        removeEmojiReactions: ActionDefinition<StandardSchemaV1<ReactionTarget<TypesOf<Options>>, ReactionTarget<TypesOf<Options>>>, RemovalStep, Readonly<Record<never, never>>> & {
             serverOnly?: false | undefined;
         };
-        removeUserReactions: ActionDefinition<StandardSchemaV1<ReactorTarget<keyof Options["subjects"] & string>, ReactorTarget<keyof Options["subjects"] & string>>, RemovalStep> & {
+        removeUserReactions: ActionDefinition<StandardSchemaV1<ReactorTarget<keyof Options["subjects"] & string>, ReactorTarget<keyof Options["subjects"] & string>>, RemovalStep, Readonly<Record<never, never>>> & {
             serverOnly?: false | undefined;
         };
-        removeReaction: ActionDefinition<StandardSchemaV1<UserReactionTarget<TypesOf<Options>>, UserReactionTarget<TypesOf<Options>>>, RemovalStep> & {
+        removeReaction: ActionDefinition<StandardSchemaV1<UserReactionTarget<TypesOf<Options>>, UserReactionTarget<TypesOf<Options>>>, RemovalStep, Readonly<Record<never, never>>> & {
             serverOnly?: false | undefined;
         };
-        removeSubject: ActionDefinition<StandardSchemaV1<ReactionSubject<keyof Options["subjects"] & string>, ReactionSubject<keyof Options["subjects"] & string>>, RemovalStep> & {
+        removeSubject: ActionDefinition<StandardSchemaV1<ReactionSubject<keyof Options["subjects"] & string>, ReactionSubject<keyof Options["subjects"] & string>>, RemovalStep, Readonly<Record<never, never>>> & {
             serverOnly?: true | undefined;
         };
         moveSubject: ActionDefinition<StandardSchemaV1<ReactionSubject<keyof Options["subjects"] & string> & {
@@ -347,7 +379,7 @@ export function reactions<const Options extends ReactionsOptions>(options: Optio
         toOrgId: string | null;
         }>, {
         moved: number;
-        } & BulkStep> & {
+        } & BulkStep, Readonly<Record<never, never>>> & {
             serverOnly?: true | undefined;
         };
         removeUser: ActionDefinition<StandardSchemaV1<{
@@ -356,7 +388,7 @@ export function reactions<const Options extends ReactionsOptions>(options: Optio
         }, {
         userId: string;
         orgId?: string | null | undefined;
-        }>, RemovalStep> & {
+        }>, RemovalStep, Readonly<Record<never, never>>> & {
             serverOnly?: true | undefined;
         };
         toClientEvent: ActionDefinition<StandardSchemaV1<{
@@ -367,14 +399,14 @@ export function reactions<const Options extends ReactionsOptions>(options: Optio
         event: BetterAppsEvent;
         viewer: Actor | null;
         request?: Request | null | undefined;
-        }>, ClientReactionEvent | null> & {
+        }>, ClientReactionEvent | null, Readonly<Record<never, never>>> & {
             serverOnly?: true | undefined;
         };
         forgetEmojis: ActionDefinition<StandardSchemaV1<{
         orgId?: string | null | undefined;
         }, {
         orgId?: string | null | undefined;
-        }>, void> & {
+        }>, void, Readonly<Record<never, never>>> & {
             serverOnly?: true | undefined;
         };
         toClientEvents: ActionDefinition<StandardSchemaV1<{
@@ -383,9 +415,44 @@ export function reactions<const Options extends ReactionsOptions>(options: Optio
         }, {
         event: BetterAppsEvent;
         viewers: readonly LiveViewer[];
-        }>, (ClientReactionEvent | null)[]> & {
+        }>, (ClientReactionEvent | null)[], Readonly<Record<never, never>>> & {
             serverOnly?: true | undefined;
         };
+    };
+} & {
+    events: {
+        "reaction.added": EventDefinition<ReactionEventData>;
+        "reaction.removed": EventDefinition<ReactionRemovedData>;
+        "subject.moved": EventDefinition<    {
+        subjectType: string;
+        subjectId: string;
+        toOrgId: string;
+        }>;
+        "subject.changed": EventDefinition<    {
+        subjectType: string;
+        subjectId: string;
+        }>;
+        "subject.removed": EventDefinition<    {
+        subjectType: string;
+        subjectId: string;
+        }>;
+        "user.removed": EventDefinition<    {
+        userId: string;
+        orgId: string | null;
+        }>;
+        "move.finished": EventDefinition<MoveFinishedData>;
+        "cleanup.continued": EventDefinition<    {
+        records: {
+        subjectType: string;
+        subjectIds: string[];
+        }[];
+        move?: (Omit<MoveFinishedData, "subjectType" | "subjectId"> & {
+        subject: {
+        subjectType: string;
+        subjectId: string;
+        };
+        }) | undefined;
+        }>;
     };
 };
 
@@ -566,7 +633,7 @@ export interface UserReactionTarget<Types extends ReactionsTypes = ReactionsType
 
 // Warnings were encountered during analysis:
 //
-// dist/feature.d.ts:182:9 - (ae-forgotten-export) The symbol "CommentsData" needs to be exported by the entry point index.d.ts
+// dist/feature.d.ts:148:9 - (ae-forgotten-export) The symbol "CommentsData" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
 

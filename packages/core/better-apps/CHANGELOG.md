@@ -1,8 +1,18 @@
 # Change Log - better-apps
 
-<!-- This log was last generated on Mon, 28 Dec 2026 01:31:42 GMT and should not be manually modified. -->
+<!-- This log was last generated on Mon, 28 Dec 2026 02:43:34 GMT and should not be manually modified. -->
 
 <!-- Start content -->
+
+## 0.17.0
+
+Mon, 28 Dec 2026 02:43:34 GMT
+
+### Minor changes
+
+- Adds `setupFeature`, which lists the events that a feature emits, so its `emit` takes only those, each with its own
+  data. A feature that emits events now needs it: `emit` takes no events without it. Replaces `AppEventContext` with
+  `EventContext<typeof events>` (ajcraswell@gmail.com)
 
 ## 0.16.0
 

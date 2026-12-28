@@ -1,6 +1,12 @@
 import type { ApiCallOptions } from "./app.js"
-import type { Serialized } from "./client.js"
-import type { BetterAppsEvent, EmitOptions, EventContext, EventData, EventDefinition } from "./events.js"
+import type {
+  BetterAppsEvent,
+  EmitOptions,
+  EventData,
+  EventDefinition,
+  EventHandlers,
+  ReceivedEventData
+} from "./events.js"
 import type { BetterAppsFeature } from "./feature.js"
 import type { Author } from "./identity.js"
 
@@ -55,32 +61,17 @@ export type AppEmit<Events extends AppEvents> = <const Type extends keyof Events
 
 /** The app's own events, as subscribers receive them. Their data was JSON, so its dates are text. */
 export type AppEvent<Events extends AppEvents> = {
-  [Type in keyof Events & string]: BetterAppsEvent<Serialized<EventData<Events[Type]>>> & {
+  [Type in keyof Events & string]: BetterAppsEvent<ReceivedEventData<Events>[Type]> & {
     feature: "app"
     type: Type
   }
 }[keyof Events & string]
-
-/** What the app's own event handlers receive besides the event. */
-export interface AppEventContext<Events extends AppEvents = AppEvents> extends Omit<EventContext, "emit"> {
-  /** Emits one of the app's own events, delivered after this one, with its actor, author and `silent`. */
-  emit<const Type extends keyof Events & string>(type: Type, data: EventData<Events[Type]>, options?: EmitOptions): void
-}
-
-type Handler<Data, Own extends AppEvents> = {
-  // A method, so a handler may type the event's data more narrowly.
-  handle(event: BetterAppsEvent<Data>, context: AppEventContext<Own>): void | Promise<void>
-}["handle"]
-
-type HandlersOf<Events, Own extends AppEvents> = {
-  readonly [Type in keyof Events]?: Handler<Serialized<EventData<Events[Type]>>, Own> | undefined
-}
 
 type EventsOf<Feature> = Feature extends { events: infer Events } ? Events : Record<never, never>
 
 /** The app's handlers for its features' events, keyed by feature id, then event type, and for its own, under `app`. */
 export type AppEventHandlers<Features extends readonly BetterAppsFeature[], Events extends AppEvents> = {
   readonly [Id in Features[number]["id"]]?:
-    | HandlersOf<EventsOf<Extract<Features[number], { id: Id }>>, Events>
+    | EventHandlers<ReceivedEventData<EventsOf<Extract<Features[number], { id: Id }>>>, Events>
     | undefined
-} & { readonly app?: HandlersOf<Events, Events> | undefined }
+} & { readonly app?: EventHandlers<ReceivedEventData<Events>, Events> | undefined }

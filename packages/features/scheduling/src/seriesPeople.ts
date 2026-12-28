@@ -9,10 +9,13 @@ import {
   log,
   logSeries,
   send,
+  sendJson,
   type Draft,
   type EveryonesUpdate
 } from "./change.js"
+import { toJson } from "./config.js"
 import { findIn, groupsOf, isPresent, unique, type Engine } from "./engine.js"
+import type { SentData, SentMessages } from "./events.js"
 import {
   emptyCrowd,
   endIfRunOut,
@@ -47,6 +50,15 @@ import {
 import { firstStatus, toPlaceStatus } from "./views.js"
 import { hopeful, isHopeful, noLonger } from "./wholeSeries.js"
 
+type SeriesMessageType = "series.extended" | "series.updated" | "series.rescheduled" | "series.cancelled"
+
+/** What a change to a series says about some of its dates, as JSON, since it's kept with the rest of the change. */
+type SeriesMessage<Type extends SeriesMessageType = SeriesMessageType> = {
+  type: Type
+  eventIds: string[]
+  data: SentData[Type]
+}
+
 /** What a change to a series still has to do for the people in its dates. It's kept as JSON between two parts. */
 export type Reach = {
   /** Which change it is. */
@@ -66,8 +78,8 @@ export type Reach = {
   isOver: boolean
   /** The cancelled dates where whoever booked was picking another time, which is over too. */
   waiting: string[]
-  /** What the people in some of the dates hear, without the people. */
-  messages: { type: string; eventIds: string[]; data: Record<string, unknown> }[]
+  /** What the people in some of the dates hear. Each part of the change puts its own people in. */
+  messages: SeriesMessage[]
   /** When it was made. Someone who joins a date after that has the new one already, and an answer is about that one. */
   changedAt: string
   /** The last booking whose dates were all reached. */
@@ -345,9 +357,14 @@ async function tellConfirmed(draft: Draft, places: readonly OnDate[]): Promise<v
 }
 
 /** Sends what a part of a change says to the people in it. The first part always goes out, for whoever else listens. */
-function tell(draft: Draft, { after }: Reach, { type, data }: Reach["messages"][number], people: object[]): void {
+function tell<Type extends SeriesMessageType>(
+  draft: Draft,
+  { after }: Reach,
+  { type, data }: SeriesMessage<Type>,
+  people: SentMessages[Type]["people"]
+): void {
   if (after === null || people.length > 0) {
-    send(draft, type, { ...data, people })
+    sendJson(draft, type, { ...data, people: toJson(people) })
   }
 }
 

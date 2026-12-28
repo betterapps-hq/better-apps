@@ -183,44 +183,6 @@ export interface CommentRules {
 export function comments<const Options extends CommentsOptions>(options: Options): {
     readonly id: "comments";
     readonly schema: FeatureSchema;
-    readonly events: {
-        "thread.created": EventDefinition<CommentEventData>;
-        "thread.updated": EventDefinition<ThreadEventData & {
-        previous: Partial<CommentThread>;
-        }>;
-        "comment.created": EventDefinition<CommentEventData>;
-        "comment.edited": EventDefinition<CommentEventData & {
-        previousFormat: string;
-        previousBody: unknown;
-        }>;
-        "comment.deleted": EventDefinition<CommentEventData & {
-        previousBody: unknown;
-        previousText: string;
-        }>;
-        "comment.mentioned": EventDefinition<CommentEventData & {
-        userId: string;
-        }>;
-        "thread.resolved": EventDefinition<ThreadEventData>;
-        "thread.reopened": EventDefinition<ThreadEventData>;
-        "thread.anchorUpdated": EventDefinition<ThreadEventData & {
-        previousAnchor: StoredAnchor | null;
-        }>;
-        "thread.deleted": EventDefinition<ThreadDeletedData>;
-        "thread.moved": EventDefinition<ThreadMovedData>;
-        "subject.moved": EventDefinition<    {
-        subjectType: string;
-        subjectId: string;
-        toOrgId: string;
-        }>;
-        "subject.removed": EventDefinition<    {
-        subjectType: string;
-        subjectId: string;
-        }>;
-        "user.removed": EventDefinition<    {
-        userId: string;
-        }>;
-        "person.removed": EventDefinition<PersonRemovedData>;
-    };
     readonly subjects: Record<string, SubjectDefinition>;
     readonly grants: SubjectGrants;
     readonly usesSubjects: string[];
@@ -371,101 +333,101 @@ export function comments<const Options extends CommentsOptions>(options: Options
     readonly actions: {
         listThreads: ActionDefinition<StandardSchemaV1<ListThreadsInput<keyof Options["subjects"] & string, (Options["anchors"] extends infer T ? T extends Options["anchors"] ? T extends readonly (infer Anchor)[] ? Anchor extends AnchorKind<infer Kind extends string, infer Value> ? AnchorInput<Kind, Value> : never : never : never : never)["kind"]>, ListThreadsInput<keyof Options["subjects"] & string, (Options["anchors"] extends infer T ? T extends Options["anchors"] ? T extends readonly (infer Anchor)[] ? Anchor extends AnchorKind<infer Kind extends string, infer Value> ? AnchorInput<Kind, Value> : never : never : never : never)["kind"]>>, ThreadPage<ShownThread<Options["additionalFields"] extends {
         thread: infer Fields;
-        } ? InferFields<Fields> : Record<never, never>>>> & {
+        } ? InferFields<Fields> : Record<never, never>>>, Readonly<Record<never, never>>> & {
             serverOnly?: false | undefined;
         };
         createThread: ActionDefinition<StandardSchemaV1<CreateThreadInput<TypesOf<Options>> & ShownAuthor, CreateThreadInput<TypesOf<Options>> & ShownAuthor>, WriteResult<ShownThread<Options["additionalFields"] extends {
         thread: infer Fields;
         } ? InferFields<Fields> : Record<never, never>>, ShownComment<Options["additionalFields"] extends {
         comment: infer Fields_1;
-        } ? InferFields<Fields_1> : Record<never, never>>>> & {
+        } ? InferFields<Fields_1> : Record<never, never>>>, Readonly<Record<never, never>>> & {
             serverOnly?: false | undefined;
         };
         getThread: ActionDefinition<StandardSchemaV1<ThreadTarget, ThreadTarget>, ThreadWithComments<ShownThread<Options["additionalFields"] extends {
         thread: infer Fields;
         } ? InferFields<Fields> : Record<never, never>>, ShownComment<Options["additionalFields"] extends {
         comment: infer Fields_1;
-        } ? InferFields<Fields_1> : Record<never, never>>>> & {
+        } ? InferFields<Fields_1> : Record<never, never>>>, Readonly<Record<never, never>>> & {
             serverOnly?: false | undefined;
         };
         updateThread: ActionDefinition<StandardSchemaV1<UpdateThreadInput<TypesOf<Options>> & ShownAuthor, UpdateThreadInput<TypesOf<Options>> & ShownAuthor>, {
         thread: ShownThread<Options["additionalFields"] extends {
         thread: infer Fields;
         } ? InferFields<Fields> : Record<never, never>>;
-        }> & {
+        }, Readonly<Record<never, never>>> & {
             serverOnly?: false | undefined;
         };
-        deleteThread: ActionDefinition<StandardSchemaV1<ThreadTarget & ShownAuthor, ThreadTarget & ShownAuthor>, void> & {
+        deleteThread: ActionDefinition<StandardSchemaV1<ThreadTarget & ShownAuthor, ThreadTarget & ShownAuthor>, void, Readonly<Record<never, never>>> & {
             serverOnly?: false | undefined;
         };
         updateAnchor: ActionDefinition<StandardSchemaV1<UpdateAnchorInput<TypesOf<Options>> & ShownAuthor, UpdateAnchorInput<TypesOf<Options>> & ShownAuthor>, {
         thread: ShownThread<Options["additionalFields"] extends {
         thread: infer Fields;
         } ? InferFields<Fields> : Record<never, never>>;
-        }> & {
+        }, Readonly<Record<never, never>>> & {
             serverOnly?: false | undefined;
         };
         removeAnchor: ActionDefinition<StandardSchemaV1<ThreadTarget & ShownAuthor, ThreadTarget & ShownAuthor>, {
         thread: ShownThread<Options["additionalFields"] extends {
         thread: infer Fields;
         } ? InferFields<Fields> : Record<never, never>>;
-        }> & {
+        }, Readonly<Record<never, never>>> & {
             serverOnly?: false | undefined;
         };
         resolveThread: ActionDefinition<StandardSchemaV1<ThreadTarget & ShownAuthor, ThreadTarget & ShownAuthor>, {
         thread: ShownThread<Options["additionalFields"] extends {
         thread: infer Fields;
         } ? InferFields<Fields> : Record<never, never>>;
-        }> & {
+        }, Readonly<Record<never, never>>> & {
             serverOnly?: false | undefined;
         };
         reopenThread: ActionDefinition<StandardSchemaV1<ThreadTarget & ShownAuthor, ThreadTarget & ShownAuthor>, {
         thread: ShownThread<Options["additionalFields"] extends {
         thread: infer Fields;
         } ? InferFields<Fields> : Record<never, never>>;
-        }> & {
+        }, Readonly<Record<never, never>>> & {
             serverOnly?: false | undefined;
         };
         listComments: ActionDefinition<StandardSchemaV1<ListCommentsInput, ListCommentsInput>, CommentPage<ShownComment<Options["additionalFields"] extends {
         comment: infer Fields_1;
-        } ? InferFields<Fields_1> : Record<never, never>>>> & {
+        } ? InferFields<Fields_1> : Record<never, never>>>, Readonly<Record<never, never>>> & {
             serverOnly?: false | undefined;
         };
         reply: ActionDefinition<StandardSchemaV1<ReplyInput<TypesOf<Options>> & ShownAuthor, ReplyInput<TypesOf<Options>> & ShownAuthor>, WriteResult<ShownThread<Options["additionalFields"] extends {
         thread: infer Fields;
         } ? InferFields<Fields> : Record<never, never>>, ShownComment<Options["additionalFields"] extends {
         comment: infer Fields_1;
-        } ? InferFields<Fields_1> : Record<never, never>>>> & {
+        } ? InferFields<Fields_1> : Record<never, never>>>, Readonly<Record<never, never>>> & {
             serverOnly?: false | undefined;
         };
         getComment: ActionDefinition<StandardSchemaV1<CommentTarget, CommentTarget>, CommentWithUsers<ShownComment<Options["additionalFields"] extends {
         comment: infer Fields_1;
-        } ? InferFields<Fields_1> : Record<never, never>>>> & {
+        } ? InferFields<Fields_1> : Record<never, never>>>, Readonly<Record<never, never>>> & {
             serverOnly?: false | undefined;
         };
         editComment: ActionDefinition<StandardSchemaV1<EditCommentInput<TypesOf<Options>> & ShownAuthor, EditCommentInput<TypesOf<Options>> & ShownAuthor>, EditResult<ShownComment<Options["additionalFields"] extends {
         comment: infer Fields_1;
-        } ? InferFields<Fields_1> : Record<never, never>>>> & {
+        } ? InferFields<Fields_1> : Record<never, never>>>, Readonly<Record<never, never>>> & {
             serverOnly?: false | undefined;
         };
         deleteComment: ActionDefinition<StandardSchemaV1<CommentTarget & ShownAuthor, CommentTarget & ShownAuthor>, DeleteResult<ShownComment<Options["additionalFields"] extends {
         comment: infer Fields_1;
-        } ? InferFields<Fields_1> : Record<never, never>>>> & {
+        } ? InferFields<Fields_1> : Record<never, never>>>, Readonly<Record<never, never>>> & {
             serverOnly?: false | undefined;
         };
         countThreads: ActionDefinition<StandardSchemaV1<CountThreadsInput<keyof Options["subjects"] & string>, CountThreadsInput<keyof Options["subjects"] & string>>, {
         counts: Record<string, ThreadCounts | null>;
-        }> & {
+        }, Readonly<Record<never, never>>> & {
             serverOnly?: false | undefined;
         };
         suggestMentions: ActionDefinition<StandardSchemaV1<SuggestMentionsInput, SuggestMentionsInput>, {
         users: UserProfile[];
-        }> & {
+        }, Readonly<Record<never, never>>> & {
             serverOnly?: false | undefined;
         };
         suggestMentionsForNewThread: ActionDefinition<StandardSchemaV1<SuggestMentionsForNewThreadInput<keyof Options["subjects"] & string>, SuggestMentionsForNewThreadInput<keyof Options["subjects"] & string>>, {
         users: UserProfile[];
-        }> & {
+        }, Readonly<Record<never, never>>> & {
             serverOnly?: false | undefined;
         };
         removeSubject: ActionDefinition<StandardSchemaV1<{
@@ -474,7 +436,7 @@ export function comments<const Options extends CommentsOptions>(options: Options
         }, {
         subjectType: keyof Options["subjects"] & string;
         subjectId: string;
-        }>, UpkeepStep> & {
+        }>, UpkeepStep, Readonly<Record<never, never>>> & {
             serverOnly?: true | undefined;
         };
         moveSubject: ActionDefinition<StandardSchemaV1<{
@@ -485,14 +447,14 @@ export function comments<const Options extends CommentsOptions>(options: Options
         subjectType: keyof Options["subjects"] & string;
         subjectId: string;
         toOrgId: string | null;
-        }>, UpkeepStep> & {
+        }>, UpkeepStep, Readonly<Record<never, never>>> & {
             serverOnly?: true | undefined;
         };
         removeUser: ActionDefinition<StandardSchemaV1<{
         userId: string;
         }, {
         userId: string;
-        }>, UpkeepStep> & {
+        }>, UpkeepStep, Readonly<Record<never, never>>> & {
             serverOnly?: true | undefined;
         };
         removePerson: ActionDefinition<StandardSchemaV1<{
@@ -501,7 +463,7 @@ export function comments<const Options extends CommentsOptions>(options: Options
         }, {
         id: string;
         orgId?: string | null | undefined;
-        }>, UpkeepStep> & {
+        }>, UpkeepStep, Readonly<Record<never, never>>> & {
             serverOnly?: true | undefined;
         };
         recountThreads: ActionDefinition<StandardSchemaV1<{
@@ -518,7 +480,7 @@ export function comments<const Options extends CommentsOptions>(options: Options
         cursor?: string;
         }>, UpkeepStep & {
         cursor: string | null;
-        }> & {
+        }, Readonly<Record<never, never>>> & {
             serverOnly?: true | undefined;
         };
         canViewThread: ActionDefinition<StandardSchemaV1<{
@@ -533,7 +495,7 @@ export function comments<const Options extends CommentsOptions>(options: Options
         } | {
         actor: Actor | null;
         thread: ShownThread;
-        }>, boolean> & {
+        }>, boolean, Readonly<Record<never, never>>> & {
             serverOnly?: true | undefined;
         };
         toClientEvent: ActionDefinition<StandardSchemaV1<{
@@ -544,7 +506,7 @@ export function comments<const Options extends CommentsOptions>(options: Options
         event: BetterAppsEvent;
         viewer: Actor | null;
         request?: Request | null | undefined;
-        }>, ClientEvent | null> & {
+        }>, ClientEvent | null, Readonly<Record<never, never>>> & {
             serverOnly?: true | undefined;
         };
         toClientEvents: ActionDefinition<StandardSchemaV1<{
@@ -553,9 +515,48 @@ export function comments<const Options extends CommentsOptions>(options: Options
         }, {
         event: BetterAppsEvent;
         viewers: readonly LiveViewer[];
-        }>, (ClientEvent | null)[]> & {
+        }>, (ClientEvent | null)[], Readonly<Record<never, never>>> & {
             serverOnly?: true | undefined;
         };
+    };
+} & {
+    events: {
+        "thread.created": EventDefinition<CommentEventData>;
+        "thread.updated": EventDefinition<ThreadEventData & {
+        previous: Partial<CommentThread>;
+        }>;
+        "comment.created": EventDefinition<CommentEventData>;
+        "comment.edited": EventDefinition<CommentEventData & {
+        previousFormat: string;
+        previousBody: unknown;
+        }>;
+        "comment.deleted": EventDefinition<CommentEventData & {
+        previousBody: unknown;
+        previousText: string;
+        }>;
+        "comment.mentioned": EventDefinition<CommentEventData & {
+        userId: string;
+        }>;
+        "thread.resolved": EventDefinition<ThreadEventData>;
+        "thread.reopened": EventDefinition<ThreadEventData>;
+        "thread.anchorUpdated": EventDefinition<ThreadEventData & {
+        previousAnchor: StoredAnchor | null;
+        }>;
+        "thread.deleted": EventDefinition<ThreadDeletedData>;
+        "thread.moved": EventDefinition<ThreadMovedData>;
+        "subject.moved": EventDefinition<    {
+        subjectType: string;
+        subjectId: string;
+        toOrgId: string;
+        }>;
+        "subject.removed": EventDefinition<    {
+        subjectType: string;
+        subjectId: string;
+        }>;
+        "user.removed": EventDefinition<    {
+        userId: string;
+        }>;
+        "person.removed": EventDefinition<PersonRemovedData>;
     };
 };
 

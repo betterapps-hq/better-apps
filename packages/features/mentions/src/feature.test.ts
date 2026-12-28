@@ -1,5 +1,5 @@
 import { createTestApp, type TestUser } from "@better-apps/testing"
-import { defineAction, defineEvent, defineFeature, getFeatureTables } from "better-apps"
+import { defineEvent, defineFeature, getFeatureTables, setupFeature } from "better-apps"
 import { describe, expect, it } from "vite-plus/test"
 import {
   defineMentionSource,
@@ -35,10 +35,14 @@ type NotesEventData = {
   "user.removed": { userId: string }
 }
 
+/** Any of the notes' events, as a test sends it. */
+type NotesEvent = {
+  [Type in keyof NotesEventData]: { type: Type; data: NotesEventData[Type] }
+}[keyof NotesEventData]
+
 // Notes on boards. Anyone in a note's organization can see it, unless the note is hidden.
 const hidden = new Set<string>()
-const notes = defineFeature({
-  id: "notes",
+const noteFeature = setupFeature({
   events: {
     "note.written": defineEvent<NoteEvent>(),
     "note.edited": defineEvent<NoteEvent>(),
@@ -46,7 +50,10 @@ const notes = defineFeature({
     "board.deleted": defineEvent<{ boardId: string }>(),
     "board.archived": defineEvent<{ boardId: string }>(),
     "user.removed": defineEvent<{ userId: string }>()
-  },
+  }
+})
+const notes = noteFeature.defineFeature({
+  id: "notes",
   subjects: {
     note: {
       getOrgId: ({ subjectId }) => subjectId.split("/")[0] ?? null,
@@ -54,10 +61,10 @@ const notes = defineFeature({
     }
   },
   actions: {
-    emit: defineAction({
+    emit: noteFeature.defineAction({
       serverOnly: true,
       handler: ({ input, emit }) => {
-        const { type, data } = input as { type: string; data: unknown }
+        const { type, data } = input as NotesEvent
         emit(type, data)
       }
     })

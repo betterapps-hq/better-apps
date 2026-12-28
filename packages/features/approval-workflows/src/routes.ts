@@ -1,13 +1,16 @@
 // How programs outside the app respond for a check: with an address made for one step, or with the check's token, for a
 // program that names the record.
-import { defineRoute, type RouteContext } from "better-apps"
+import { setupFeature, type RouteContext } from "better-apps"
 import { answerRecord, answerStep, type CheckCaller } from "./checks.js"
 import type { Config } from "./config.js"
 import { WorkflowsError, refuseInput } from "./errors.js"
+import { workflowsEvents } from "./events.js"
 import { hashOf } from "./ids.js"
 import { routeInputs } from "./inputs.js"
 import { limits } from "./limits.js"
 import { assignmentModel, type AssignmentRow } from "./schema.js"
+
+const { defineRoute } = setupFeature({ events: workflowsEvents })
 
 /** Reads a small JSON body, and stops at the first byte too many. */
 async function readBody(request: Request): Promise<unknown> {
@@ -38,10 +41,13 @@ function read<Value>(what: "address" | "query" | "body", schema: Schema<Value>, 
   return result.success ? result.data : refuseInput(`The ${what} isn't valid.`, result.error.issues)
 }
 
-const queryOf = ({ url }: RouteContext) => Object.fromEntries(url.searchParams)
+const queryOf = ({ url }: Pick<RouteContext, "url">) => Object.fromEntries(url.searchParams)
 
 /** A program is nobody the app knows, even when its request happens to carry someone's sign-in. */
-function callerOf(config: Config, { db, identity, subjects, emit, now, request }: RouteContext): CheckCaller {
+function callerOf(
+  config: Config,
+  { db, identity, subjects, emit, now, request }: RouteContext<typeof workflowsEvents>
+): CheckCaller {
   return { engine: { config, db, identity, subjects, emit, now, author: null, eventId: null }, actor: null, request }
 }
 

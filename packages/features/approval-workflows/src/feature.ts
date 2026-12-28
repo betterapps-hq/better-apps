@@ -1,4 +1,4 @@
-import { defineAction, defineFeature, type EventHandlers, type StandardSchemaV1 } from "better-apps"
+import { setupFeature, type EventHandlers, type StandardSchemaV1 } from "better-apps"
 import type { ShownAuthor } from "./caller.js"
 import { cancel } from "./cancelRun.js"
 import { changed } from "./changeRecord.js"
@@ -66,6 +66,8 @@ import { startMany, startOne } from "./startRun.js"
 import { workflowGrants, workflowSubjects } from "./subjects.js"
 import { extend, lapse } from "./validity.js"
 
+const { defineAction, defineFeature } = setupFeature({ events: workflowsEvents })
+
 type Shown = {
   /**
    * Who the page showed the caller as: the `author` in a read's `viewer`, as it was read. The call is refused when
@@ -122,7 +124,6 @@ export function workflows<const Options extends WorkflowsOptions>(options: Optio
     id: "workflows",
     schema: workflowsSchema,
     http: workflowsHttp,
-    events: workflowsEvents,
     subjects: workflowSubjects(config),
     grants: workflowGrants(config),
     usesSubjects: Object.keys(options.subjects),
@@ -178,7 +179,7 @@ export function workflows<const Options extends WorkflowsOptions>(options: Optio
         "comments.follow": async (event, context) => {
           await follow(engineFor(config, event, context), event.data)
         }
-      } satisfies EventHandlers<WorkflowsEventData>,
+      } satisfies EventHandlers<WorkflowsEventData, typeof workflowsEvents>,
       ...(comments ? { comments } : {})
     },
     actions: {

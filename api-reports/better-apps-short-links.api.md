@@ -451,45 +451,6 @@ export const shortLinkEvents: {
 export function shortLinks<const Options extends ShortLinksOptions>(options?: Options): {
     readonly id: "shortLinks";
     readonly schema: FeatureSchema;
-    readonly events: {
-        "link.created": EventDefinition<    {
-        link: ShortLink;
-        }>;
-        "link.updated": EventDefinition<    {
-        link: ShortLink;
-        }>;
-        "link.removed": EventDefinition<    {
-        link: ShortLink;
-        }>;
-        "link.clicked": EventDefinition<LinkClick>;
-        "link.granted": EventDefinition<LinkGrant>;
-        "link.notFound": EventDefinition<LinkNotFound>;
-        "link.milestone": EventDefinition<    {
-        link: ShortLink;
-        clicks: number;
-        }>;
-        "link.expired": EventDefinition<    {
-        link: ShortLink;
-        }>;
-        "subject.removed": EventDefinition<    {
-        subjectType: string;
-        subjectId: string;
-        }>;
-        "owner.removed": EventDefinition<    {
-        owner: {
-        type: OwnerType;
-        id: string;
-        };
-        }>;
-        "person.removed": EventDefinition<    {
-        id: string;
-        orgId?: string | null | undefined;
-        }>;
-        "expiry.scheduled": EventDefinition<    {
-        linkId: string;
-        token: string;
-        }>;
-    };
     readonly usesSubjects: string[];
     readonly options: Options;
     readonly http: {
@@ -542,73 +503,151 @@ export function shortLinks<const Options extends ShortLinksOptions>(options?: Op
         };
     };
     readonly routes: {
-        open: RouteDefinition;
+        open: RouteDefinition<Readonly<Record<never, never>>>;
     };
     readonly on: {
         readonly shortLinks: {
             "expiry.scheduled": (input: BetterAppsEvent<    {
             linkId: string;
             token: string;
-            }>, context: EventContext) => Promise<void>;
+            }>, context: EventContext<{
+                "link.created": EventDefinition<    {
+                link: ShortLink;
+                }>;
+                "link.updated": EventDefinition<    {
+                link: ShortLink;
+                }>;
+                "link.removed": EventDefinition<    {
+                link: ShortLink;
+                }>;
+                "link.clicked": EventDefinition<LinkClick>;
+                "link.granted": EventDefinition<LinkGrant>;
+                "link.notFound": EventDefinition<LinkNotFound>;
+                "link.milestone": EventDefinition<    {
+                link: ShortLink;
+                clicks: number;
+                }>;
+                "link.expired": EventDefinition<    {
+                link: ShortLink;
+                }>;
+                "subject.removed": EventDefinition<    {
+                subjectType: string;
+                subjectId: string;
+                }>;
+                "owner.removed": EventDefinition<    {
+                owner: {
+                type: OwnerType;
+                id: string;
+                };
+                }>;
+                "person.removed": EventDefinition<    {
+                id: string;
+                orgId?: string | null | undefined;
+                }>;
+                "expiry.scheduled": EventDefinition<    {
+                linkId: string;
+                token: string;
+                }>;
+            }>) => Promise<void>;
         };
     };
     readonly grants: SubjectGrants;
     readonly actions: {
-        list: ActionDefinition<StandardSchemaV1<ListLinksInput<SubjectTypeOf<Options>>, ListLinksInput<SubjectTypeOf<Options>>>, LinkPage> & {
+        list: ActionDefinition<StandardSchemaV1<ListLinksInput<SubjectTypeOf<Options>>, ListLinksInput<SubjectTypeOf<Options>>>, LinkPage, Readonly<Record<never, never>>> & {
             serverOnly?: false | undefined;
         };
         create: ActionDefinition<StandardSchemaV1<CreateLinkInput<SubjectTypeOf<Options>>, CreateLinkInput<SubjectTypeOf<Options>>>, {
         link: NewShortLink;
-        }> & {
+        }, Readonly<Record<never, never>>> & {
             serverOnly?: false | undefined;
         };
         get: ActionDefinition<StandardSchemaV1<LinkInput, LinkInput>, {
         link: ShortLink;
-        }> & {
+        }, Readonly<Record<never, never>>> & {
             serverOnly?: false | undefined;
         };
         update: ActionDefinition<StandardSchemaV1<UpdateLinkInput, UpdateLinkInput>, {
         link: ShortLink;
-        }> & {
+        }, Readonly<Record<never, never>>> & {
             serverOnly?: false | undefined;
         };
-        remove: ActionDefinition<StandardSchemaV1<LinkInput, LinkInput>, void> & {
+        remove: ActionDefinition<StandardSchemaV1<LinkInput, LinkInput>, void, Readonly<Record<never, never>>> & {
             serverOnly?: false | undefined;
         };
         removeSubject: ActionDefinition<StandardSchemaV1<LinkSubject<SubjectTypeOf<Options>>, LinkSubject<SubjectTypeOf<Options>>>, {
         removed: number;
-        }> & {
+        }, Readonly<Record<never, never>>> & {
             serverOnly?: true | undefined;
         };
         removeOwner: ActionDefinition<StandardSchemaV1<RemoveOwnerInput, RemoveOwnerInput>, {
         removed: number;
-        }> & {
+        }, Readonly<Record<never, never>>> & {
             serverOnly?: true | undefined;
         };
         removePerson: ActionDefinition<StandardSchemaV1<RemovePersonInput, RemovePersonInput>, {
         removed: number;
-        }> & {
+        }, Readonly<Record<never, never>>> & {
             serverOnly?: true | undefined;
         };
         needsSignIn: ActionDefinition<StandardSchemaV1<LinkSubject<SubjectTypeOf<Options>>, LinkSubject<SubjectTypeOf<Options>>>, {
         needsSignIn: boolean;
-        }> & {
+        }, Readonly<Record<never, never>>> & {
             serverOnly?: false | undefined;
         };
-        clicksByDay: ActionDefinition<StandardSchemaV1<ClicksByDayInput, ClicksByDayInput>, ClicksByDay> & {
+        clicksByDay: ActionDefinition<StandardSchemaV1<ClicksByDayInput, ClicksByDayInput>, ClicksByDay, Readonly<Record<never, never>>> & {
             serverOnly?: false | undefined;
         };
-        clickTotals: ActionDefinition<StandardSchemaV1<ClickTotalsInput, ClickTotalsInput>, ClickTotals> & {
+        clickTotals: ActionDefinition<StandardSchemaV1<ClickTotalsInput, ClickTotalsInput>, ClickTotals, Readonly<Record<never, never>>> & {
             serverOnly?: false | undefined;
         };
-        clicksBy: ActionDefinition<StandardSchemaV1<ClicksByInput, ClicksByInput>, ClicksBy> & {
+        clicksBy: ActionDefinition<StandardSchemaV1<ClicksByInput, ClicksByInput>, ClicksBy, Readonly<Record<never, never>>> & {
             serverOnly?: false | undefined;
         };
         recordClicks: ActionDefinition<StandardSchemaV1<RecordClicksInput, RecordClicksInput>, {
         link: ShortLink;
-        }> & {
+        }, Readonly<Record<never, never>>> & {
             serverOnly?: true | undefined;
         };
+    };
+} & {
+    events: {
+        "link.created": EventDefinition<    {
+        link: ShortLink;
+        }>;
+        "link.updated": EventDefinition<    {
+        link: ShortLink;
+        }>;
+        "link.removed": EventDefinition<    {
+        link: ShortLink;
+        }>;
+        "link.clicked": EventDefinition<LinkClick>;
+        "link.granted": EventDefinition<LinkGrant>;
+        "link.notFound": EventDefinition<LinkNotFound>;
+        "link.milestone": EventDefinition<    {
+        link: ShortLink;
+        clicks: number;
+        }>;
+        "link.expired": EventDefinition<    {
+        link: ShortLink;
+        }>;
+        "subject.removed": EventDefinition<    {
+        subjectType: string;
+        subjectId: string;
+        }>;
+        "owner.removed": EventDefinition<    {
+        owner: {
+        type: OwnerType;
+        id: string;
+        };
+        }>;
+        "person.removed": EventDefinition<    {
+        id: string;
+        orgId?: string | null | undefined;
+        }>;
+        "expiry.scheduled": EventDefinition<    {
+        linkId: string;
+        token: string;
+        }>;
     };
 };
 

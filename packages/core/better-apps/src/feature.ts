@@ -1,31 +1,37 @@
 import type { ActionDefinition } from "./action.js"
-import type { EventDefinition, EventHandler } from "./events.js"
+import type { EventDefinition, EventHandler, NoEvents } from "./events.js"
 import type { FeatureHttp } from "./http.js"
 import type { RouteDefinition } from "./route.js"
 import type { FeatureSchema } from "./schema.js"
+import type { StandardSchemaV1 } from "./standard-schema.js"
 import type { SubjectDefinition, SubjectGrants } from "./subjects.js"
 
 /** An app feature, such as comments or audit history: its tables, actions and events. */
-export interface BetterAppsFeature {
+export interface BetterAppsFeature<Events = NoEvents> {
   /** Unique feature identifier, such as `comments`. It names the feature's actions in `app.api` and the handler's URLs. */
   id: string
   /** Tables the feature stores. Omit it for features that keep no data in the database. */
   schema?: FeatureSchema | undefined
   /** Server functions, keyed by name. Declare each with `defineAction` to keep its types. */
-  actions?: Readonly<Record<string, ActionDefinition>> | undefined
+  actions?: Readonly<Record<string, ActionDefinition<StandardSchemaV1 | undefined, unknown, Events>>> | undefined
   /**
    * The method and path of each action's call, keyed by action name, such as `GET /events/:eventId`. Keep it in a
    * module without server code, since the browser's client takes it too. Every action that isn't `serverOnly` needs
    * one.
    */
   http?: FeatureHttp | undefined
-  /** Events the feature emits, keyed by type, such as `comment.created`. Declare each with `defineEvent`. */
+  /**
+   * Events the feature emits, keyed by type, such as `comment.created`. Declare each with `defineEvent`, and give them to
+   * `setupFeature`, which types `emit` by them.
+   */
   events?: Readonly<Record<string, EventDefinition>> | undefined
   /**
    * Handlers for other features' events, keyed by the emitting feature's id, then the event type. Check each feature's
    * handlers with `satisfies EventHandlers<…>`, which types their events' data. One that's `undefined` is left out.
    */
-  on?: Readonly<Record<string, Readonly<Record<string, EventHandler | undefined>> | undefined>> | undefined
+  on?:
+    | Readonly<Record<string, Readonly<Record<string, EventHandler<unknown, Events> | undefined>> | undefined>>
+    | undefined
   /**
    * Subject types for the feature's own records, keyed by name, such as `comments.comment`, so other features can
    * attach to them with the same access rules.
@@ -37,7 +43,7 @@ export interface BetterAppsFeature {
    * Public pages and endpoints `app.handler` serves outside the action URLs, keyed by name, such as a short link's
    * redirect at `/s/:code`. Declare each with `defineRoute`.
    */
-  routes?: Readonly<Record<string, RouteDefinition>> | undefined
+  routes?: Readonly<Record<string, RouteDefinition<Events>>> | undefined
   /**
    * What requests carry besides the app's rules, such as a share link a visitor opened. A share lets its visitor see the
    * record, and tells the app's other rules what was shared and with whom.
@@ -47,7 +53,10 @@ export interface BetterAppsFeature {
   options?: unknown
 }
 
-/** Declares a feature and keeps its literal types for inference. */
+/**
+ * Declares a feature and keeps its literal types for inference. One that emits events is declared with `setupFeature`
+ * instead.
+ */
 export function defineFeature<const Feature extends BetterAppsFeature>(feature: Feature): Feature {
   return feature
 }

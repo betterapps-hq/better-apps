@@ -2,6 +2,33 @@
   "name": "@better-apps/reactions",
   "entries": [
     {
+      "date": "Mon, 28 Dec 2026 02:43:34 GMT",
+      "version": "0.2.5",
+      "tag": "@better-apps/reactions_v0.2.5",
+      "comments": {
+        "patch": [
+          {
+            "author": "ajcraswell@gmail.com",
+            "package": "@better-apps/reactions",
+            "commit": "97c2ebcd3ef0dd9745c721eac5d3667ccb5a70bb",
+            "comment": "Checks the data of every event that it sends against the type that handlers get"
+          },
+          {
+            "author": "beachball",
+            "package": "@better-apps/reactions",
+            "comment": "Bump @better-apps/react to v0.17.0",
+            "commit": "not available"
+          },
+          {
+            "author": "beachball",
+            "package": "@better-apps/reactions",
+            "comment": "Bump better-apps to v0.17.0",
+            "commit": "not available"
+          }
+        ]
+      }
+    },
+    {
       "date": "Mon, 28 Dec 2026 01:31:42 GMT",
       "version": "0.2.4",
       "tag": "@better-apps/reactions_v0.2.4",

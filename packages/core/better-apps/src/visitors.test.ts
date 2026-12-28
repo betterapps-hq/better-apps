@@ -3,8 +3,10 @@ import { memoryDatabase } from "../test/memory-database.js"
 import {
   createBetterApps,
   defineAction,
+  defineEvent,
   defineFeature,
   guestCookie,
+  setupFeature,
   type Actor,
   type BetterAppsEvent,
   type BetterAppsFeature,
@@ -361,12 +363,12 @@ describe("what stays closed", () => {
 describe("events about visitors", () => {
   it("say who did it when the feature names them, and the call's author otherwise", async () => {
     const heard: BetterAppsEvent[] = []
-    const notes = defineFeature({
+    const own = setupFeature({ events: { added: defineEvent<{ by: string }>() } })
+    const notes = own.defineFeature({
       id: "notes",
-      events: { added: {} },
       http: { add: { method: "POST", path: "/" } },
       actions: {
-        add: defineAction({
+        add: own.defineAction({
           handler: async ({ actor, emit, request, subjects }) => {
             const { author } = await subjects.getVisitor(poster, { actor, request })
             emit("added", { by: "visitor" }, author ? { author } : undefined)
