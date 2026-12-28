@@ -261,6 +261,35 @@ describe("sending to a queue", () => {
     expect(times).toEqual([1000, 2000, 3000])
   })
 
+  it("counts that second from the call, also when it had to wait for others", async () => {
+    const t = open({ maxConcurrentSends: 1 })
+    const other = queueUrl("other")
+    await addQueue(t)
+    await addQueue(t, { name: "other" })
+    const emit = async (id: string) =>
+      t.app.emit("invoice.paid", { invoice: { id, orgId: "acme", paidAt: new Date() } })
+    t.receivers.set(bookings, 503)
+    await emit("first")
+    await t.run()
+    // From now on a run takes the one that failed beside the other one, and only one can make a call at a time.
+    const times: number[] = []
+    t.receivers.set(bookings, () => {
+      times.push(Date.now())
+      return 200
+    })
+    t.receivers.set(other, () => {
+      travel(900)
+      return 200
+    })
+    travel(minutes(1))
+    for (let index = 0; index < 12; index += 1) {
+      await emit(`many_${index}`)
+    }
+    await t.run()
+    expect(times).toHaveLength(3)
+    times.slice(1).forEach((time, index) => expect(time - times[index]!).toBeGreaterThanOrEqual(1000))
+  })
+
   it("puts no more bytes in a call than the queue takes", async () => {
     const t = open({ transform: () => ({ text: "x".repeat(1500) }) as never })
     await addQueue(t)
@@ -459,6 +488,83 @@ describe("a queue that refuses a call", () => {
     expect(t.receivers.requests.slice(down).map((request) => messagesOf(request).length)).toEqual([1, 5])
     expect(await reads(t, id)).toMatchObject({ failingSince: null })
     expect((await t.attemptRows()).filter(({ error }) => error === "UNREACHABLE").length).toBeGreaterThan(5)
+  })
+
+  /** A queue that has been down for a while, with events that wait. */
+  async function openDown(count: number) {
+    const t = open()
+    const { id } = await addQueue(t)
+    t.receivers.set(bookings, "unreachable")
+    await payMany(t, count)
+    await t.runFor(minutes(10))
+    const times: number[] = []
+    const before = t.receivers.requests.length
+    t.receivers.set(bookings, () => {
+      times.push(Date.now())
+      return 200
+    })
+    return {
+      t,
+      id,
+      times,
+      sizes: () => t.receivers.requests.slice(before).map((request) => messagesOf(request).length)
+    }
+  }
+
+  it("still gets one call a second when it comes back, also with two runs at once", async () => {
+    const { t, times, sizes } = await openDown(4)
+    const beside = open({}, { beside: t })
+    beside.receivers.set(bookings, () => {
+      times.push(Date.now())
+      return 200
+    })
+    travel(hours(1))
+    const letGo = holdSleep()
+    const run = t.run()
+    // `vi.waitFor` moves the clock on, and the time between two calls is what this is about.
+    while ((await t.destinationRows())[0]?.failingSince) {
+      await new Promise((resolve) => setTimeout(resolve, 1))
+    }
+    // The first run waits before its next call, and another one leaves that to it.
+    await beside.run()
+    expect(times).toHaveLength(1)
+    letGo()
+    await run
+    expect(sizes()).toEqual([1, 3])
+    expect(beside.receivers.requests).toEqual([])
+    expect(times[1]! - times[0]!).toBeGreaterThanOrEqual(1000)
+    expect((await t.deliveryRows()).map(({ status }) => status)).toEqual(Array(4).fill("delivered"))
+  })
+
+  it("gets its next call a second after a test that shows it's back", async () => {
+    const { t, id, times, sizes } = await openDown(3)
+    await t.api.sendTest({ destinationId: id }, t.as("alex"))
+    expect(await t.destinationRows()).toMatchObject([{ failingSince: null, nextSendTime: new Date(times[0]! + 1000) }])
+    await t.run()
+    expect(sizes()).toEqual([1])
+    travel(1000)
+    await t.run()
+    expect(sizes()).toEqual([1, 3])
+  })
+
+  it("has an event that comes during its next try wait a second too, in an app without background work", async () => {
+    const t = open()
+    await addQueue(t)
+    t.receivers.set(bookings, 503)
+    await t.pay()
+    const times: number[] = []
+    t.receivers.set(bookings, async () => {
+      times.push(Date.now())
+      if (times.length === 1) {
+        await t.app.emit("invoice.paid", { invoice: { id: "late", orgId: "acme", paidAt: new Date() } })
+      }
+      return 200
+    })
+    travel(minutes(1))
+    await t.run()
+    expect(times).toHaveLength(2)
+    expect(times[1]! - times[0]!).toBeGreaterThanOrEqual(1000)
+    expect((await t.deliveryRows()).map(({ status }) => status)).toEqual(["delivered", "delivered"])
   })
 
   it("is disabled once it's gone for good", async () => {

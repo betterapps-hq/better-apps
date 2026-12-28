@@ -17,14 +17,14 @@ import type { Tools } from "./context.js"
 import { readDestination } from "./destinations.js"
 import type { Gate } from "./gate.js"
 import { groupBy } from "./groupBy.js"
-import { callQueue, openQueue, toMessage, type Message, type OpenQueue } from "./queue.js"
+import { callQueue, openQueue, paceMs, toMessage, type Message, type OpenQueue } from "./queue.js"
 import type { QueueAdapter } from "./queueAdapter.js"
 import { isAccepted, noAnswer, type Answer } from "./request.js"
 import { findEnabled, longestTurnMs, type Next, type Run } from "./run.js"
 import { findNextTime, isDown, spacingMs } from "./schedule.js"
 import { deliveryModel, eventModel, type DeliveryRow, type DestinationRow, type EventRow } from "./schema.js"
 import { sleep } from "./sleep.js"
-import { after, secondMs } from "./times.js"
+import { after } from "./times.js"
 import { is, isIn, isUntil } from "./where.js"
 
 /** A delivery that's due, with what's sent for it. */
@@ -32,9 +32,6 @@ type Due = { delivery: DeliveryRow; message: Message }
 
 /** How a call went: `accepted` when something got through, or there was nothing to send. */
 type Outcome = "accepted" | "refused" | "held" | "unsent"
-
-/** How long after a call the next one can be. */
-export const paceMs = ({ limits: { callsPerSecond } }: QueueAdapter): number => Math.ceil(secondMs / callsPerSecond)
 
 /** What fits in one call, what's too big for any, and whether something is left for the next one. */
 function pick(due: readonly Due[], { messageBytes, batchBytes }: QueueAdapter["limits"]) {
@@ -186,18 +183,18 @@ async function saveAnswers(
   return accepted.length > 0 ? "accepted" : "refused"
 }
 
-/** Makes one call with what's due, and says how it went and whether there's more. */
+/** Makes one call with what's due, and says how it went, when it was made and whether there's more. */
 async function sendCall(
   run: Run,
   destination: DestinationRow,
   queue: OpenQueue
-): Promise<{ outcome: Outcome; isMore: boolean }> {
+): Promise<{ outcome: Outcome; startTime: Date; isMore: boolean }> {
   const { config, tools } = run
   const { limits } = queue.adapter
   const most = isDown(destination) ? 1 : limits.batchMessages
   const due = await readDue(tools, destination, most)
   if (due.length === 0) {
-    return { outcome: "accepted", isMore: false }
+    return { outcome: "accepted", startTime: new Date(), isMore: false }
   }
   const picked = pick(due, limits)
   const isMore = picked.isMore || due.length === most
@@ -211,7 +208,7 @@ async function sendCall(
   await refuseLarge(tools, destination, wanted.filter(isLarge))
   const sent = wanted.filter((one) => !isLarge(one))
   if (sent.length === 0) {
-    return { outcome: "accepted", isMore }
+    return { outcome: "accepted", startTime: new Date(), isMore }
   }
   const startTime = new Date()
   const answers = await callQueue(
@@ -228,12 +225,12 @@ async function sendCall(
         tools,
         sent.map((one) => one.delivery)
       )
-      return { outcome: "unsent", isMore }
+      return { outcome: "unsent", startTime, isMore }
     }
     const attempt = toAttemptRow(answer, { deliveryId: delivery.id, isManual: false, startTime, error })
     tries.push({ delivery, event: message.event, attempt, answer })
   }
-  return { outcome: await saveAnswers(run, destination, tries), isMore }
+  return { outcome: await saveAnswers(run, destination, tries), startTime, isMore }
 }
 
 /** What `onError` hears of a queue that can't be sent to. */
@@ -249,8 +246,7 @@ export async function sendCalls(run: Run, destinationId: string, claim: Date, ga
   const { config, tools, canStart, stop } = run
   const turnEnds = after(new Date(), longestTurnMs)
   for (let isFirst = true; canStart() && new Date() < turnEnds; isFirst = false) {
-    const startTime = new Date()
-    let pause: number
+    let nextCall: Date
     await gate.enter(1)
     try {
       // The run can be over by the time there's room, since the others can wait for slow receivers.
@@ -270,7 +266,7 @@ export async function sendCalls(run: Run, destinationId: string, claim: Date, ga
         tools.reportError(new Error(problems[queue](destinationId, destination.queue.type)))
         return after(new Date(), spacingMs(destination))
       }
-      const { outcome, isMore } = await sendCall(run, destination, queue)
+      const { outcome, startTime, isMore } = await sendCall(run, destination, queue)
       switch (outcome) {
         case "unsent":
           stop()
@@ -282,14 +278,18 @@ export async function sendCalls(run: Run, destinationId: string, claim: Date, ga
         case "accepted":
           break
       }
+      nextCall = after(startTime, paceMs(queue.adapter))
       if (!isMore) {
-        break
+        const next = await findNextTime(tools.db, destinationId)
+        // What's due before the next call can be made stays with this turn, so nobody makes that call too early.
+        if (!next || next > nextCall) {
+          return next
+        }
       }
-      pause = after(startTime, paceMs(queue.adapter)).getTime() - Date.now()
     } finally {
       gate.leave(1)
     }
-    await sleep(Math.max(pause, 0))
+    await sleep(Math.max(nextCall.getTime() - Date.now(), 0))
   }
   return findNextTime(tools.db, destinationId)
 }

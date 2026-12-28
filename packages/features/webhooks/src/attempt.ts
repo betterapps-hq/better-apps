@@ -5,7 +5,7 @@ import type { Config } from "./config.js"
 import type { Tools } from "./context.js"
 import { toDelivery } from "./delivery.js"
 import { readDestination } from "./destinations.js"
-import { sendToQueue } from "./queue.js"
+import { paceMs, sendToQueue } from "./queue.js"
 import type { AttemptError, WebhookDelivery } from "./records.js"
 import { isAccepted, sendRequest, type Answer, type NotMade } from "./request.js"
 import { isDown, spacingMs, wake } from "./schedule.js"
@@ -252,7 +252,7 @@ const atSamePlace = ({ id, url, encryptedCredentials }: DestinationRow) => [
   is("encryptedCredentials", encryptedCredentials)
 ]
 
-/** Saves that a destination accepted some deliveries. */
+/** Saves that a destination accepted some deliveries. A queue's are only sent in its turn, which goes on with the rest. */
 export const saveSuccess = async (
   config: Config,
   tools: Tools,
@@ -262,7 +262,10 @@ export const saveSuccess = async (
   save(
     tools,
     tries.map(({ attempt }) => attempt),
-    [toDelivered(tries.map(({ delivery }) => delivery)), ...toBack(config, destination)]
+    [
+      toDelivered(tries.map(({ delivery }) => delivery)),
+      ...toBack(config, destination, { hasTurn: destination.queue !== null })
+    ]
   )
 
 /** Says that deliveries arrived, also when another run took them over meanwhile. */
@@ -278,9 +281,17 @@ export const toDelivered = (deliveries: readonly Pick<DeliveryRow, "id">[]): Wri
   update: { status: "delivered", nextAttemptTime: null }
 })
 
-/** Says that a destination accepted something. */
-export function toBack({ holdMs }: Pick<Config, "holdMs">, destination: DestinationRow): WriteOperation[] {
+/**
+ * Says that a destination accepted something. Unless whoever says so has its turn and goes on, a run sends what waits:
+ * at once, or when a queue can have its next call.
+ */
+export function toBack(
+  { holdMs, queues }: Pick<Config, "holdMs" | "queues">,
+  destination: DestinationRow,
+  { hasTurn = false }: { hasTurn?: boolean } = {}
+): WriteOperation[] {
   const now = new Date()
+  const adapter = destination.queue && queues.get(destination.queue.type)
   return [
     // Another event can have been refused since this try began, so what the destination was then doesn't say it all.
     {
@@ -298,7 +309,7 @@ export function toBack({ holdMs }: Pick<Config, "holdMs">, destination: Destinat
             where: [is("destinationId", destination.id), isAfter("nextAttemptTime", after(now, holdMs))],
             update: { nextAttemptTime: now }
           } as const,
-          wake([destination.id], now)
+          ...(hasTurn ? [] : [wake([destination.id], after(now, adapter ? paceMs(adapter) : 0))])
         ]
       : [])
   ]

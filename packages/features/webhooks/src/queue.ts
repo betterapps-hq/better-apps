@@ -6,10 +6,14 @@ import { noAnswer, toAnswer, toPayload, userAgent, type Answer } from "./request
 import type { DestinationRow, EventRow, PlaceRow } from "./schema.js"
 import { SendError } from "./sendError.js"
 import { sendWithin } from "./sendFromApp.js"
+import { secondMs } from "./times.js"
 import { findUrlProblem } from "./url.js"
 
 /** A destination that's a queue. */
 export type QueueRow = Extract<DestinationRow, { url: null }>
+
+/** How long after a call to a queue the next one can be. */
+export const paceMs = ({ limits: { callsPerSecond } }: QueueAdapter): number => Math.ceil(secondMs / callsPerSecond)
 
 /** Checks what somebody filled in for a queue, and encrypts its token for its destination. */
 export async function readQueue(

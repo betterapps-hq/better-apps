@@ -9,8 +9,7 @@ import type { WebhooksEvents } from "./events.js"
 import { groupBy } from "./groupBy.js"
 import { toJson } from "./json.js"
 import type { OutgoingEvent } from "./options.js"
-import type { QueueRow } from "./queue.js"
-import { paceMs } from "./queueTurn.js"
+import { paceMs, type QueueRow } from "./queue.js"
 import { isDown, planCall, spacingMs, wake } from "./schedule.js"
 import {
   deliveryModel,
