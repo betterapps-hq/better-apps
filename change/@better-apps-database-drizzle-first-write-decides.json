@@ -1,7 +1,0 @@
-{
-  "type": "minor",
-  "comment": "`batchWith` works without the app's own queries too, and then the first of the other writes decides whether anything is saved",
-  "packageName": "@better-apps/database-drizzle",
-  "email": "ajcraswell@gmail.com",
-  "dependentChangeType": "patch"
-}
