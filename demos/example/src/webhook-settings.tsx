@@ -142,7 +142,7 @@ function WebhookRow({ webhook }: { webhook: Webhook }) {
   )
 }
 
-/** When something last arrived, or since when nothing does. */
+/** When the newest event that arrived happened, as in the webhook's own list, or since when nothing arrives. */
 function LastDelivery({ webhook }: { webhook: Webhook }) {
   const { failingSince } = webhook
   const { deliveries, state } = useWebhookDeliveries(
@@ -153,7 +153,7 @@ function LastDelivery({ webhook }: { webhook: Webhook }) {
   }
   const [last] = deliveries
   if (last) {
-    return <Ago time={last.lastAttempt?.startTime ?? last.createdAt} />
+    return <Ago time={last.event.timestamp} />
   }
   return state === "ready" ? <span className="ago">none yet</span> : null
 }

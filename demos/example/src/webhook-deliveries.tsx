@@ -129,10 +129,13 @@ function describeProgress({ status, lastAttempt, nextAttemptTime }: ShownDeliver
   if (!lastAttempt) {
     return "Not tried yet"
   }
-  if (status === "delivered") {
+  if (lastAttempt.status === "delivered") {
     return `Accepted in ${lastAttempt.durationMs} ms`
   }
   const tried = describeAttempt(lastAttempt)
+  if (status === "delivered") {
+    return `Sent again. ${tried}`
+  }
   return nextAttemptTime ? `${tried}. Next try: ${formatMoment(new Date(nextAttemptTime))}` : tried
 }
 

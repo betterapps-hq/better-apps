@@ -55,7 +55,13 @@ describe("an event that's refused while others are accepted", () => {
             event: { id: failed[0]!.eventId, type: "invoice.paid", timestamp: start.toISOString() },
             status: "failed",
             nextAttemptTime: null,
-            lastAttempt: { startTime: new Date().toISOString(), durationMs: 0, statusCode: 500, error: null },
+            lastAttempt: {
+              status: "failed",
+              startTime: new Date().toISOString(),
+              durationMs: 0,
+              statusCode: 500,
+              error: null
+            },
             createdAt: start.toISOString()
           }
         }

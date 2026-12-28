@@ -137,7 +137,7 @@ export type EventTypeExample = {
 };
 
 // @public
-export type LastAttempt = Pick<WebhookAttempt, "startTime" | "durationMs" | "statusCode" | "error">;
+export type LastAttempt = Pick<WebhookAttempt, "status" | "startTime" | "durationMs" | "statusCode" | "error">;
 
 // @public
 export type ListAttemptsInput = DeliveryRef & PageInput;

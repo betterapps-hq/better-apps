@@ -8,6 +8,9 @@ export const lastAttemptFields = ["deliveryId", "startTime", "durationMs", "stat
 
 type Last = Pick<AttemptRow, (typeof lastAttemptFields)[number]>
 
+const outcome = (attempt: Pick<AttemptRow, "statusCode">): WebhookAttempt["status"] =>
+  isAccepted(attempt) ? "delivered" : "failed"
+
 /** A delivery as a call gives it back. Nothing is planned while its destination is off, or is down and being waited for. */
 export const toDelivery = (
   { id, destinationId, status, nextAttemptTime, createdAt }: DeliveryRow,
@@ -21,6 +24,7 @@ export const toDelivery = (
     status,
     nextAttemptTime: destination.status === "enabled" && !isDown(destination) ? nextAttemptTime : null,
     lastAttempt: last && {
+      status: outcome(last),
       startTime: last.startTime,
       durationMs: last.durationMs,
       statusCode: last.statusCode,
@@ -34,7 +38,7 @@ export const toDelivery = (
 export const toAttempt = (row: AttemptRow): WebhookAttempt => ({
   id: row.id,
   deliveryId: row.deliveryId,
-  status: isAccepted(row) ? "delivered" : "failed",
+  status: outcome(row),
   isManual: row.isManual,
   startTime: row.startTime,
   durationMs: row.durationMs,

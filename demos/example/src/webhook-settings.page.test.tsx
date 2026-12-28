@@ -252,12 +252,16 @@ describe("a webhook's page", () => {
     expect(itemsIn(tries)).toEqual([expect.stringMatching(/^Answered 200 in \d+ ms.+ok$/)])
 
     receiver.answerWith(500)
-    vi.setSystemTime(Date.now() + 1000)
+    vi.setSystemTime(Date.now() + 10 * 60_000)
     await press("Send again")
     await received(2)
     await waitFor(() =>
       expect(itemsIn(screen.getByRole("list", { name: "Tries, the latest first" }))[0]).toMatch(/^Answered 500/)
     )
+    // It arrived the first time, so the refusal is no delivery.
+    expect(await screen.findByText(/^Sent again\. Answered 500 in \d+ ms$/)).toBeDefined()
+    await click(screen.getByRole("link", { name: "All webhooks" }))
+    await waitFor(async () => expect(await row(place())).toMatch(/Last delivery: 10 minutes agoOn$/))
   })
 
   it("sends a test with the example of an event", async () => {

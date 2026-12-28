@@ -97,7 +97,13 @@ describe("listDeliveries", () => {
       event: { id: event!.id, type: "invoice.paid", timestamp: start },
       status: "pending",
       nextAttemptTime: (await t.deliveryRows())[0]!.nextAttemptTime,
-      lastAttempt: { startTime: new Date(start.getTime() + 30_000), durationMs: 40, statusCode: 503, error: null },
+      lastAttempt: {
+        status: "failed",
+        startTime: new Date(start.getTime() + 30_000),
+        durationMs: 40,
+        statusCode: 503,
+        error: null
+      },
       createdAt: start
     })
     expect(id).toBe("invoice_1")
@@ -421,7 +427,11 @@ describe("resend", () => {
     travel(hours(1))
     t.receivers.set(receiver, 200)
     const { delivery, attempt } = await t.api.resend({ deliveryId }, t.as("alex"))
-    expect(delivery).toMatchObject({ id: deliveryId, status: "delivered", lastAttempt: { statusCode: 200 } })
+    expect(delivery).toMatchObject({
+      id: deliveryId,
+      status: "delivered",
+      lastAttempt: { status: "delivered", statusCode: 200 }
+    })
     expect(attempt).toMatchObject({ deliveryId, status: "delivered", isManual: true })
     // It's the same event, so a receiver that had it after all can tell.
     const [first, second] = t.receivers.requests
@@ -456,7 +466,7 @@ describe("resend", () => {
     t.receivers.set(receiver, 410)
     travel(1000)
     const { delivery } = await t.api.resend({ deliveryId }, t.as("alex"))
-    expect(delivery).toMatchObject({ status: "delivered", lastAttempt: { statusCode: 410 } })
+    expect(delivery).toMatchObject({ status: "delivered", lastAttempt: { status: "failed", statusCode: 410 } })
     expect(await only(t)).toMatchObject({ status: "enabled", failingSince: null })
   })
 
