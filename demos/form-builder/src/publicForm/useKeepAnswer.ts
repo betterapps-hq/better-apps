@@ -32,7 +32,8 @@ export function useKeepAnswer({ formId, secret, questions, form, files, wasKept 
       }
       const used = new Set(Object.values(given).flat())
       const usedFiles = Object.fromEntries(Object.entries(files).filter(([id]) => used.has(id)))
-      setKept(keepAnswer(formId, { secret, values: given, files: usedFiles }))
+      const kinds = Object.fromEntries(questions.map(({ id, kind }) => [id, kind]))
+      setKept(keepAnswer(formId, { secret, values: given, kinds, files: usedFiles }))
     },
     { delay: 300, flushOnUnmount: false }
   )

@@ -85,7 +85,8 @@ plain list with the phone's version beside it, or the computer's.
 
 ## Answering
 
-- What someone types stays in their browser until it's sent, so a closed tab loses nothing.
+- What someone types stays in their browser until it's sent, so a closed tab loses nothing. When the team changes a
+  question in the meantime, an answer that it can't take anymore is left out.
 - Files upload in the meantime. Pressing "Send" before they're in is fine: the answer goes as soon as they are.
 - Without a connection, the answer waits on the page and is sent once there is one. The same goes for a site that's too
   busy.
@@ -107,7 +108,8 @@ since. The team sees the answer as it is now, marked "Changed", with what each q
 
 ## Reading the answers
 
-- **List:** each answer with its photo, and the picked one beside it. A search looks in every answer.
+- **List:** each answer with its photo, and the picked one beside it. A search looks in every answer. It lists up to
+  5,000. Older ones are in a search or the spreadsheet.
 - **Charts:** answers for each day, each choice, the ratings with their average, and where answers came from. A question
   that changes from one of these to another, such as from a choice to a rating, starts its chart again.
 - **Table:** a column for each question, with the photos in it. Everyone picks their own columns.

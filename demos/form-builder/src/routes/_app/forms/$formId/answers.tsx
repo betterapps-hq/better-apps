@@ -1,4 +1,3 @@
-import { Button } from "@buildkitgg/shadcn"
 import { createFileRoute } from "@tanstack/react-router"
 import { z } from "zod"
 import { AnswerCharts } from "../../../../answers/AnswerCharts"
@@ -9,14 +8,13 @@ import { AnswersHeading } from "../../../../answers/AnswersHeading"
 import { AnswerStage } from "../../../../answers/AnswerStage"
 import { AnswerTable } from "../../../../answers/AnswerTable"
 import { ColumnsMenu } from "../../../../answers/ColumnsMenu"
+import { moreThan, mostShown, step } from "../../../../answers/howMany"
+import { MoreAnswers } from "../../../../answers/MoreAnswers"
 import { NoAnswers } from "../../../../answers/NoAnswers"
 import { PhotoStage } from "../../../../answers/PhotoStage"
 import { useOpenAnswer } from "../../../../answers/useOpenAnswer"
 import { useFormDraft } from "../../../../editor/useFormDraft"
 import { useFreshData } from "../../../../lib/useFreshData"
-
-/** How many answers a page starts with, and how many more a press adds. */
-const step = 50
 
 const searchSchema = z.object({
   view: z.enum(["table", "charts"]).optional().catch(undefined),
@@ -24,7 +22,7 @@ const searchSchema = z.object({
   answer: z.string().max(100).optional().catch(undefined),
   search: z.string().max(100).optional().catch(undefined),
   /** How many are read, once it's more than the first page. */
-  show: z.number().int().min(step).max(5000).optional().catch(undefined)
+  show: z.number().int().min(step).max(mostShown).optional().catch(undefined)
 })
 
 export const Route = createFileRoute("/_app/forms/$formId/answers")({
@@ -70,13 +68,13 @@ function Answers({ list }: { list: Awaited<ReturnType<typeof getAnswers>> }) {
   const { form } = useFormDraft()
   const { open } = useOpenAnswer()
   const navigate = Route.useNavigate()
-  const hasMore = answers.length < found
+  const more = moreThan(show, { shown: answers.length, found })
   const isTable = view === "table"
   const current = (answer === opened?.id ? opened : answers.find(({ id }) => id === answer)) ?? answers[0]
   const isOpened = current !== undefined && current.id === answer && !isTable
   const at = current ? answers.findIndex(({ number }) => number < current.number) : -1
   const older = answers[at]
-  const isNearLast = hasMore && at > answers.length - 3
+  const isNearLast = at > answers.length - 3
 
   return (
     <div className={`sides answers ${isTable ? "is-one" : ""} ${isOpened ? "is-opened" : ""}`}>
@@ -92,21 +90,14 @@ function Answers({ list }: { list: Awaited<ReturnType<typeof getAnswers>> }) {
           ) : (
             <AnswerList answers={answers} openId={current?.id} />
           ))}
-        {hasMore && (
-          <Button
-            variant="outline"
-            className="button-line more-answers"
-            onClick={() =>
-              void navigate({
-                search: (previous) => ({ ...previous, show: show + step }),
-                replace: true,
-                resetScroll: false
-              })
-            }
-          >
-            Show {Math.min(step, found - answers.length)} more
-          </Button>
-        )}
+        <MoreAnswers
+          shown={answers.length}
+          found={found}
+          next={more}
+          onMore={(next) =>
+            void navigate({ search: (previous) => ({ ...previous, show: next }), replace: true, resetScroll: false })
+          }
+        />
       </main>
       {!isTable && current && (
         <AnswerStage
@@ -115,7 +106,7 @@ function Answers({ list }: { list: Awaited<ReturnType<typeof getAnswers>> }) {
           isOpened={isOpened}
           newer={answers.findLast(({ number }) => number > current.number)}
           older={older}
-          onOlder={() => void open(older?.id, isNearLast ? show + step : undefined)}
+          onOlder={() => void open(older?.id, isNearLast ? more : undefined)}
         />
       )}
       {!isTable && !current && <div className="side-stage is-only-wide" />}

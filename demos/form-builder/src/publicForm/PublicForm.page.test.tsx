@@ -149,6 +149,34 @@ it("keeps an answer in the browser until it’s sent", async () => {
   await waitFor(() => expect(localStorage.length).toBe(0))
 })
 
+it("leaves out what a form doesn’t take anymore from an answer that was kept", async () => {
+  const [small, large, huge] = [newOption("Small"), newOption("Large"), newOption("Huge")]
+  const sizes = newQuestion({ kind: "severalChoices", id: "q_sizes", title: "Sizes", options: [small, large, huge] })
+  await ask(
+    newQuestion({ id: "q_name", title: "Your name" }),
+    newQuestion({ id: "q_when", title: "When can you come?" }),
+    sizes
+  )
+  await openPage("/f/harbor-repair/volunteer")
+  await type("Your name", "Sam Okafor")
+  await type("When can you come?", "Next Saturday")
+  await click(screen.getByRole("checkbox", { name: "Small" }))
+  await click(screen.getByRole("checkbox", { name: "Huge" }))
+  await waitFor(() => expect(localStorage.getItem(localStorage.key(0)!)).toContain(huge.id))
+  const id = await ask(
+    newQuestion({ kind: "longText", id: "q_name", title: "Your name" }),
+    newQuestion({ kind: "date", id: "q_when", title: "When can you come?" }),
+    { ...sizes, options: [small, large] }
+  )
+  await openAgain("/f/harbor-repair/volunteer")
+  await waitFor(() => expect(valueOf("Your name")).toBe("Sam Okafor"))
+  await press("Send")
+  await screen.findByRole("heading", { name: "Thank you, Sam Okafor" })
+  const { answers } = await newest(id)
+  expect(Object.keys(answers).toSorted()).toEqual(["q_name", "q_sizes"])
+  expect(answers["q_sizes"]).toMatchObject([{ words: "Small" }])
+})
+
 it("sends an answer once the connection is back", async () => {
   const { id } = await sampleForm("whats-broken")
   await openPage("/f/harbor-repair/whats-broken")

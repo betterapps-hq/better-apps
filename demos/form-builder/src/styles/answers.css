@@ -168,6 +168,11 @@
   margin: 1.25rem auto 0;
 }
 
+.no-more-answers {
+  margin-top: 1.25rem;
+  text-align: center;
+}
+
 /* A button on the blue side. */
 .group\/button.button-on-stage {
   border-color: transparent;

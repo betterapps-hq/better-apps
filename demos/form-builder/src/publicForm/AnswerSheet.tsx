@@ -6,7 +6,7 @@ import type { KnownFiles } from "./fields/questionProps"
 import { FormPage } from "./FormPage"
 import { FormProgress } from "./FormProgress"
 import { FormSheet } from "./FormSheet"
-import { forgetAnswer, type KeptAnswer } from "./keptAnswer"
+import { forgetAnswer, stillFits, type KeptAnswer } from "./keptAnswer"
 import { sendResponse } from "./publicForm.functions"
 import { SendArea } from "./SendArea"
 import type { SentAnswer } from "./SentPage"
@@ -34,7 +34,7 @@ export function AnswerSheet({ form: shown, via, kept, onSent, onClosed }: Answer
 
   const sheet = useAnswerSheet({
     questions,
-    answers: kept?.values,
+    answers: kept ? stillFits(questions, kept) : undefined,
     send: async (values) => {
       const result = await sendResponse({ data: { formId, versionId, secret, values, via, trap } })
       if (result.state === "sent") {

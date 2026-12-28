@@ -5,6 +5,7 @@ import { managerMiddleware, memberMiddleware } from "../server/memberMiddleware"
 import { readPulse } from "../server/pulse.server"
 import { deleteAnswer, listAnswers, newestAnswer } from "../server/responses.server"
 import { lastDays } from "../server/timeZone.server"
+import { mostShown } from "./howMany"
 
 const formId = z.string().max(100)
 const responseId = z.string().max(100)
@@ -15,7 +16,7 @@ export const getAnswers = createServerFn({ method: "GET" })
     z.object({
       formId,
       search: z.string().max(100).optional(),
-      show: z.number().int().min(1).max(5000),
+      show: z.number().int().min(1).max(mostShown),
       open: responseId.optional()
     })
   )
