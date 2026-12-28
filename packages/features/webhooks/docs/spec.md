@@ -8,12 +8,12 @@ queue instead.
 It also takes in what other systems send: it checks who sent it, saves it, and runs the app's code until that works.
 
 **Status (2026-12-28):** approved. Destinations with an address get events and have a log, a client and hooks, and the
-app takes in what its own services send. That's parts 1 to 6 of the [build order](#build-order), and the
-[README](../README.md) has what works today. The rest isn't built yet: customers' connections and queues. Five reviewers
-and a judge went through the sending half, and somebody new read it after that. Three others went through receiving, for
-security, for the tables and for how it is to use. The one for security then tried to break the fixes, and broke some.
-What they found is fixed here. The app's own data on a destination, its own events, and the addresses and types of what
-comes in were added after that. They have tests, and no review of their own.
+app takes in what its own services and its customers' systems send. That's parts 1 to 7 of the
+[build order](#build-order), and the [README](../README.md) has what works today. Only queues aren't built yet. Five
+reviewers and a judge went through the sending half, and somebody new read it after that. Three others went through
+receiving, for security, for the tables and for how it is to use. The one for security then tried to break the fixes,
+and broke some. What they found is fixed here. The app's own data on a destination, its own events, and the addresses
+and types of what comes in were added after that. They have tests, and no review of their own.
 
 | Page                      | Has                                                                   |
 | ------------------------- | --------------------------------------------------------------------- |
@@ -891,7 +891,7 @@ for the developer docs: one sentence for each, and the [errors](api.md#errors) i
 5. **The browser.** The client, the hooks, and a settings page in the example app. This is built.
 6. **Receiving for the app's own services.** Sources, their log, "Handle again" and handing events on, with the hooks.
    This is built.
-7. **Customers' connections.** Their table, secrets, calls and hooks, and a part of the settings page.
+7. **Customers' connections.** Their table, secrets, calls and hooks, and a part of the settings page. This is built.
 8. **Queues.** The columns a queue needs, the calls and the hooks for it, and `@better-apps/queue-cloudflare`.
 
 [Amazon SQS and Azure Service Bus](queues.md#amazon-sqs-and-azure-service-bus) come later, each as a package of its own.
