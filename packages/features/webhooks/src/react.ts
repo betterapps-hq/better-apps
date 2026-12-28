@@ -215,11 +215,14 @@ function useWrites(webhooks: WebhooksClient, about: string, ids: readonly string
   return { write, writes: { writeError: refused?.about === about ? refused.error : null, isPending } }
 }
 
-const creating = ["create"]
-
 function useWebhookDestinations(filter: InputOf<BetterApp, "list"> | null = {}) {
   const { webhooks, about, data, result } = usePages("list", filter)
-  const { write, writes } = useWrites(webhooks, about, creating)
+  const destinations = data?.destinations ?? none
+  const { write, writes } = useWrites(
+    webhooks,
+    about,
+    useMemo(() => ["create", ...destinations.map(({ id }) => id)], [destinations])
+  )
   const changes = useMemo(
     () => ({
       create: async (input: InputOf<BetterApp, "create">) => write("create", input),
@@ -232,7 +235,7 @@ function useWebhookDestinations(filter: InputOf<BetterApp, "list"> | null = {}) 
   // It's an answer to whether they can manage them, so a page needn't treat it as an error.
   const isForbidden = hasCode(result.error, "FORBIDDEN")
   return {
-    destinations: data?.destinations ?? none,
+    destinations,
     canManage: isForbidden ? false : data && true,
     ...result,
     ...(isForbidden ? { state: "ready" as const, error: null } : {}),
