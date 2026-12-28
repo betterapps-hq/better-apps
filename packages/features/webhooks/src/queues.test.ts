@@ -538,6 +538,53 @@ describe("a queue that gets too many calls", () => {
     ])
   })
 
+  it("is left alone too by a run that had no room for its call until then", async () => {
+    const t = open({ maxConcurrentSends: 2 })
+    const beside = open({}, { beside: t })
+    const address = "https://example.com/slow"
+    await t.api.create({ url: address, events: ["invoice.sent"] }, t.as("alex"))
+    await t.api.create({ queue, events: ["invoice.paid"] }, t.as("alex"))
+    const isAnswered = createLatch()
+    t.receivers.set(address, async () => {
+      await isAnswered.opened
+      return 200
+    })
+    const callers: string[] = []
+    t.receivers.set(bookings, () => {
+      callers.push("the run")
+      return 200
+    })
+    beside.receivers.set(bookings, () => {
+      callers.push("another server")
+      return { statusCode: 429, retryAfter: 300 }
+    })
+    for (const id of ["one", "two"]) {
+      await t.app.emit("invoice.sent", { invoice: { id, orgId: "acme", paidAt: new Date() } })
+    }
+    for (let index = 0; index < 12; index += 1) {
+      await emit(t, `many_${index}`)
+    }
+    // The address takes both places while the queue's second isn't over yet.
+    const letGo = holdSleep()
+    const run = t.run()
+    while (t.receivers.requests.length < 2) {
+      await new Promise((resolve) => setTimeout(resolve, 1))
+    }
+    letGo()
+    // Long enough for the run to come to the queue.
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    await happen(beside, "new")
+    await beside.settle()
+    await beside.run()
+    const held = await t.destinationRows()
+    isAnswered.open()
+    await run
+    expect(callers).toEqual(["another server"])
+    expect((await t.destinationRows()).map(({ nextSendTime }) => nextSendTime)).toEqual(
+      held.map(({ nextSendTime, queue: isQueue }) => (isQueue ? nextSendTime : null))
+    )
+  })
+
   it.each<[string, (t: App, destinationId: string) => Promise<unknown>]>([
     [
       "there's another token",

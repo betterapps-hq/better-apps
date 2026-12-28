@@ -135,6 +135,22 @@ async function work(run: Run, seen: DestinationRow, claim: Date, gate: Gate): Pr
 
 /** Gives a destination its turn, unless another run has it. */
 export async function takeTurn(run: Run, seen: DestinationRow, gate: Gate): Promise<void> {
+  if (!seen.queue || seen.status !== "enabled") {
+    return claimTurn(run, seen, gate)
+  }
+  // A queue is only taken once there's room for its call. Until then, somebody else can make that call, or hear that the
+  // queue gets too many.
+  await gate.enter(1)
+  try {
+    if (run.canStart()) {
+      await claimTurn(run, seen, gate)
+    }
+  } finally {
+    gate.leave(1)
+  }
+}
+
+async function claimTurn(run: Run, seen: DestinationRow, gate: Gate): Promise<void> {
   const { config, tools } = run
   const { db } = tools
   const claim = after(new Date(), Math.max(spacingMs(seen), config.holdMs))

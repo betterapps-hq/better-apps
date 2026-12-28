@@ -222,7 +222,8 @@ it's sent, so its signature always fits.
 D1 has no transactions that hold a row, so each step is one write that says what it expects:
 
 - **A run takes a destination** by moving its `nextSendTime` a minute ahead, if it's still what the run read. Another
-  run that read the same changes nothing, and goes on.
+  run that read the same changes nothing, and goes on. It takes a queue only once it has room for a call, so whoever has
+  it makes that call right away.
 - **A run takes a delivery** by moving its `nextAttemptTime` a minute ahead and counting the try, if it's still
   `pending` and due. When the run stops halfway, the delivery is due again after that minute. The result is only saved
   while the run still has it.

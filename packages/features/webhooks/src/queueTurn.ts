@@ -247,55 +247,51 @@ const problems = {
     `The token of webhook destination ${id} can't be read, so its events wait. Put back the \`encryptionKey\` it was stored with, or have its owner enter the token again.`
 }
 
-/** Makes calls until nothing is due, nothing gets through, the time is up, or a new event has planned the next one. */
+/**
+ * Makes calls until nothing is due, nothing gets through, the time is up, or a new event has planned the next one. It
+ * has a place of the gate already, which others can use between two calls.
+ */
 export async function sendCalls(run: Run, destinationId: string, claim: Date, gate: Gate): Promise<Next> {
   const { config, tools, canStart, stop } = run
   const turnEnds = after(new Date(), longestTurnMs)
   for (let isFirst = true; canStart() && new Date() < turnEnds; isFirst = false) {
-    let nextCall: Date
-    await gate.enter(1)
-    try {
-      // The run can be over by the time there's room, since the others can wait for slow receivers.
-      if (!canStart()) {
-        break
-      }
-      const destination = await findEnabled(tools, destinationId)
-      if (!destination?.queue) {
-        return "unknown"
-      }
-      // The first call is made in any case. Otherwise a queue with many new events would never get one.
-      if (!isFirst && destination.nextSendTime?.getTime() !== claim.getTime()) {
-        return "unknown"
-      }
-      const queue = await openQueue(config, destination)
-      if (typeof queue === "string") {
-        tools.reportError(new Error(problems[queue](destinationId, destination.queue.type)))
-        return after(new Date(), spacingMs(destination))
-      }
-      const { outcome, startTime, isMore } = await sendCall(run, destination, queue)
-      switch (outcome) {
-        case "unsent":
-          stop()
-          return new Date()
-        case "held":
-          return "unknown"
-        case "refused":
-          return after(new Date(), spacingMs(destination))
-        case "accepted":
-          break
-      }
-      nextCall = after(startTime, paceMs(queue.adapter))
-      if (!isMore) {
-        const next = await findNextTime(tools.db, destinationId)
-        // What's due before the next call can be made stays with this turn, so nobody makes that call too early.
-        if (!next || next > nextCall) {
-          return next
-        }
-      }
-    } finally {
-      gate.leave(1)
+    const destination = await findEnabled(tools, destinationId)
+    if (!destination?.queue) {
+      return "unknown"
     }
+    // The first call comes right after the claim, so it's made in any case. Otherwise a queue with many new events would
+    // never get one.
+    if (!isFirst && destination.nextSendTime?.getTime() !== claim.getTime()) {
+      return "unknown"
+    }
+    const queue = await openQueue(config, destination)
+    if (typeof queue === "string") {
+      tools.reportError(new Error(problems[queue](destinationId, destination.queue.type)))
+      return after(new Date(), spacingMs(destination))
+    }
+    const { outcome, startTime, isMore } = await sendCall(run, destination, queue)
+    switch (outcome) {
+      case "unsent":
+        stop()
+        return new Date()
+      case "held":
+        return "unknown"
+      case "refused":
+        return after(new Date(), spacingMs(destination))
+      case "accepted":
+        break
+    }
+    const nextCall = after(startTime, paceMs(queue.adapter))
+    if (!isMore) {
+      const next = await findNextTime(tools.db, destinationId)
+      // What's due before the next call can be made stays with this turn, so nobody makes that call too early.
+      if (!next || next > nextCall) {
+        return next
+      }
+    }
+    gate.leave(1)
     await sleep(Math.max(nextCall.getTime() - Date.now(), 0))
+    await gate.enter(1)
   }
   return findNextTime(tools.db, destinationId)
 }
