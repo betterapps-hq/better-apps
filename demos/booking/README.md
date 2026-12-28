@@ -149,3 +149,8 @@ The components are stock [shadcn](https://ui.shadcn.com) in its Vega style, with
 [`@buildkitgg/shadcn-sync`](https://www.npmjs.com/package/@buildkitgg/shadcn-sync) builds them into `@buildkitgg/shadcn`
 on install, from the snapshot in `shadcn-registry.json`. Commit that file when it changes, so every install builds the
 same components.
+
+Forms use [TanStack Form](https://tanstack.com/form) with the fields from
+[`@buildkitgg/shadcn-tanstack-form`](https://www.npmjs.com/package/@buildkitgg/shadcn-tanstack-form). `src/forms` adds
+the app's own fields and checks. A form checks its fields when it's sent, says what's wrong under each one, and goes to
+the first that needs a change.

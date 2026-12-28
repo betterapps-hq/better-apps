@@ -1,5 +1,5 @@
 import { Button } from "@buildkitgg/shadcn"
-import { sortBy } from "es-toolkit"
+import { sortBy } from "@buildkitgg/typescript-utils"
 import { LoadError } from "../components/LoadError"
 import { Person } from "../components/Person"
 import { announce } from "../lib/announce"

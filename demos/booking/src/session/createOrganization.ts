@@ -1,4 +1,4 @@
-import { deburr, kebabCase } from "es-toolkit"
+import { deburr, kebabCase } from "@buildkitgg/typescript-utils"
 import { authClient } from "./authClient"
 
 /** Makes an organization that the signed-in person owns, and switches to it. */

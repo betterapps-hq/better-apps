@@ -1,7 +1,7 @@
 import { Button, Card, CardContent, CardHeader } from "@buildkitgg/shadcn"
+import { isEqual } from "@buildkitgg/typescript-utils"
 import { useStore } from "@tanstack/react-form"
 import { Link, useNavigate } from "@tanstack/react-router"
-import { isEqual } from "es-toolkit"
 import { useState } from "react"
 import { PageHeader } from "../components/PageHeader"
 import { useAppForm } from "../forms/useAppForm"

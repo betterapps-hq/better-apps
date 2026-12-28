@@ -1,11 +1,13 @@
 import { useAttachmentsClient } from "@better-apps/attachments/react"
 import { useBetterApps } from "@better-apps/react"
-import { Button, DialogFooter, Field, FieldLabel, Input } from "@buildkitgg/shadcn"
+import { Button, DialogFooter } from "@buildkitgg/shadcn"
+import { InputField } from "@buildkitgg/shadcn-tanstack-form"
 import { useRouter } from "@tanstack/react-router"
 import type { BetterAppsClient } from "better-apps/client"
-import { useId, useRef, useState } from "react"
+import { useRef, useState } from "react"
 import type { App } from "../appTypes"
 import { Panel } from "../components/Panel"
+import { checkCount, checkGiven } from "../forms/checks"
 import { useAppForm } from "../forms/useAppForm"
 import { announce } from "../lib/announce"
 import { useAction } from "../lib/useAction"
@@ -32,7 +34,6 @@ export function RoomDialog({ location, room, onClose }: RoomDialogProps) {
   // As it was when this opened. The page around it can read the room again meanwhile.
   const [before] = useState(() => roomFormOf(room))
   const nameField = useRef<HTMLInputElement>(null)
-  const id = useId()
 
   const form = useAppForm({
     defaultValues: before,
@@ -79,31 +80,28 @@ export function RoomDialog({ location, room, onClose }: RoomDialogProps) {
               <PhotoField subjectType={roomType} value={value} onChange={handleChange} />
             )}
           </form.Field>
-          <form.AppField name="name">
-            {({ Text }) => <Text ref={nameField} label="Name" placeholder="Hall" required maxLength={60} />}
-          </form.AppField>
-          <form.Field name="people">
-            {({ state: { value }, handleChange }) => (
-              <Field>
-                <FieldLabel htmlFor={id}>How many people fit</FieldLabel>
-                <div className="row room-fits">
-                  <Input
-                    id={id}
-                    type="number"
-                    min={1}
-                    max={1000}
-                    required
-                    aria-describedby={`${id}-about`}
-                    value={value}
-                    onChange={(event) => handleChange(event.target.value)}
-                  />
-                  <span id={`${id}-about`} className="muted">
-                    people, not counting whoever teaches
-                  </span>
-                </div>
-              </Field>
-            )}
-          </form.Field>
+          <InputField
+            form={form}
+            name="name"
+            ref={nameField}
+            label="Name"
+            placeholder="Hall"
+            required
+            validators={{ onSubmit: checkGiven("Enter a name.") }}
+            maxLength={60}
+          />
+          <InputField
+            form={form}
+            name="people"
+            label="How many people fit"
+            hint="people, not counting whoever teaches"
+            type="number"
+            min={1}
+            max={1000}
+            required
+            validators={{ onSubmit: checkGiven("Enter how many people fit.", checkCount(1000)) }}
+            fieldProps={{ className: "room-fits" }}
+          />
           <form.Refusal error={writeError} />
           <DialogFooter>
             <Button variant="outline" className="panel-cancel" onClick={onClose}>

@@ -611,9 +611,39 @@
   flex: 1;
 }
 
+/* What the number counts is beside it, and what's wrong with it is below both. */
+:is(.room-fits, .room-people > [data-slot="field"])[data-slot] {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  column-gap: 0.75rem;
+}
+
+:is(.room-fits, .room-people > [data-slot="field"]) > :is([data-slot="field-label"], [data-slot="field-error"]) {
+  grid-column: 1 / -1;
+}
+
 .room-fits > input {
-  flex: none;
   width: 5.5rem;
+}
+
+/* The pin is in the field, before what's typed. */
+.place-address {
+  position: relative;
+}
+
+.place-address input {
+  padding-inline-start: 2rem;
+}
+
+.place-address > svg {
+  position: absolute;
+  inset-block-end: 0.625rem;
+  inset-inline-start: 0.625rem;
+  width: 1rem;
+  height: 1rem;
+  color: var(--muted-foreground);
+  pointer-events: none;
 }
 
 /* What's still in a room, each a link to where it gets another one. */
@@ -791,8 +821,27 @@
   width: auto;
 }
 
-.room-people > input {
+/* The words stay beside the number when there's something wrong with it. */
+.room-people {
+  align-items: baseline;
+}
+
+.room-people > [data-slot="field"] {
+  width: 9.5rem;
+}
+
+.room-people input {
   width: 4.5rem;
+}
+
+/* The line shows what each field is for, so its label is only for screen readers. */
+.room-line [data-slot="field-label"] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 @container page (max-width: 47.99rem) {

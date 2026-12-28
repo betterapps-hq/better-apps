@@ -15,7 +15,7 @@ import { placeFormOf } from "./locationForm"
 import { PhotoField } from "./PhotoField"
 import { savePhoto } from "./photos"
 import { locationType } from "./photoTypes"
-import { PlaceFields, placeFields } from "./PlaceFields"
+import { PlaceFields } from "./PlaceFields"
 
 interface LocationDialogProps {
   location: Location
@@ -62,7 +62,7 @@ export function LocationDialog({ location, onRemove, onClose }: LocationDialogPr
               <PhotoField subjectType={locationType} value={value} onChange={handleChange} />
             )}
           </form.Field>
-          <PlaceFields form={form} fields={placeFields} />
+          <PlaceFields form={form} />
           <form.Refusal error={writeError} />
           <DialogFooter>
             <Button variant="ghost" className="panel-start" onClick={onRemove}>

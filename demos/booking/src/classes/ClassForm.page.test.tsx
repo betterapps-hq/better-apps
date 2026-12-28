@@ -1,5 +1,6 @@
 import { screen, waitFor, within } from "@testing-library/react"
 import { describe, expect, it } from "vite-plus/test"
+import { labelled } from "../../test/labelled"
 import { click, openPage, pick, press, type, wordsIn } from "../../test/page"
 import { stopTheClock } from "../../test/stopTheClock"
 import { openStudio, signUp } from "../../test/studio"
@@ -28,7 +29,7 @@ describe("the form for a new class", () => {
   async function openForm() {
     const studio = await openStudio()
     const router = await openPage(studio, "/classes/new", "grace")
-    await screen.findByLabelText("Name")
+    await screen.findByLabelText(labelled("Name"))
     await type("Name", "Choir")
     const made = async () => {
       await waitFor(() => expect(router.state.location.pathname).toMatch(/^\/classes\/(?!new)/))
@@ -112,7 +113,7 @@ describe("the form for a new class", () => {
     refuse("The calendar is down.", ({ method }) => method === "POST")
     await press("Create class")
     expect((await screen.findByRole("alert")).textContent).toBe("The calendar is down.")
-    expect(screen.getByLabelText<HTMLInputElement>("Name").value).toBe("Choir")
+    expect(screen.getByLabelText<HTMLInputElement>(labelled("Name")).value).toBe("Choir")
     expect(router.state.location.pathname).toBe("/classes/new")
   })
 
@@ -120,7 +121,7 @@ describe("the form for a new class", () => {
     const studio = await openStudio()
     await studio.addClass({ startTime: "2027-01-12T18:30", recurrence: "FREQ=WEEKLY;BYDAY=TU;COUNT=2" })
     await openPage(studio, "/classes/new", "grace")
-    await screen.findByLabelText("Name")
+    await screen.findByLabelText(labelled("Name"))
     await type("Name", "Choir")
     await pickDays(/^First date/, /January 12/)
     await press("Create class")
@@ -138,7 +139,7 @@ describe("the form for a class", () => {
     const { seriesId, dates } = await studio.addClass({ location: "Studio 2" })
     await signUp(studio, dates[1]!, "Kofi Mensah")
     const router = await openPage(studio, `/classes/${seriesId}/edit`, "ada")
-    await screen.findByLabelText("Name")
+    await screen.findByLabelText(labelled("Name"))
     await type("Name", "Guitar for beginners")
     await type("Description", "Chords, strumming and a first song.")
     await type("Where", "")
@@ -167,7 +168,7 @@ describe("the form for a class", () => {
     const studio = await openStudio()
     const { seriesId } = await studio.addClass()
     const router = await openPage(studio, `/classes/${seriesId}/edit`, "grace")
-    await screen.findByLabelText("Name")
+    await screen.findByLabelText(labelled("Name"))
     await type("Name", "Guitar for beginners")
     refuse("The calendar is down.", ({ method }) => method === "PATCH")
     await press("Save changes")

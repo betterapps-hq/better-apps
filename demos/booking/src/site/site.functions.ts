@@ -1,7 +1,7 @@
+import { omit } from "@buildkitgg/typescript-utils"
 // What booking pages read on the server, as whoever opens them. Their changes go through scheduling's hooks.
 import { notFound } from "@tanstack/react-router"
 import { createServerFn } from "@tanstack/react-start"
-import { omit } from "es-toolkit"
 import { z } from "zod"
 import { handoutsType } from "../files/handoutsType"
 import { roomIdsOf } from "../locations/describeRoom"

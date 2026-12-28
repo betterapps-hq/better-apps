@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react"
 import { describe, expect, it } from "vite-plus/test"
 import { addFiles, pdf } from "../../test/files"
+import { labelled } from "../../test/labelled"
 import { click, openPage, pick, press, rowsOf, type, wordsIn } from "../../test/page"
 import { stopTheClock } from "../../test/stopTheClock"
 import { guestCalled, openStudio, signUp } from "../../test/studio"
@@ -238,7 +239,7 @@ describe("checking people in", () => {
     await click(await screen.findByRole("checkbox", { name: "Kofi Mensah is here" }))
     await screen.findByText(/1 of 1 are here/)
     await press("Add someone")
-    await screen.findByLabelText("Name")
+    await screen.findByLabelText(labelled("Name"))
     await type("Name", "Ines Duarte")
     await press("Add to class")
 
@@ -284,7 +285,7 @@ describe("checking people in", () => {
     const { seriesId, dates } = await studio.addClass({ bookedAsWhole: true })
     const add = async (name: string) => {
       await press("Add someone")
-      await screen.findByLabelText("Name")
+      await screen.findByLabelText(labelled("Name"))
       await type("Name", name)
       await press("Add to class")
     }
@@ -311,12 +312,12 @@ describe("checking people in", () => {
     await studio.goTo("2027-01-12T18:05")
     await openPage(studio, `/classes/${seriesId}/check-in/${eventId}`, "grace")
     await press("Add someone")
-    await screen.findByLabelText("Name")
+    await screen.findByLabelText(labelled("Name"))
     await type("Name", "Ines Duarte")
     refuse("The calendar is down.", ({ method }) => method === "POST")
     await press("Add to class")
     expect(await screen.findByText("The calendar is down.")).toBeTruthy()
-    expect(screen.getByLabelText<HTMLInputElement>("Name").value).toBe("Ines Duarte")
+    expect(screen.getByLabelText<HTMLInputElement>(labelled("Name")).value).toBe("Ines Duarte")
     await click(screen.getAllByRole("button", { name: "Close" })[0]!)
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
   })

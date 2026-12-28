@@ -34,7 +34,7 @@
     "rules:import": "rulesync import"
   },
   "devDependencies": {
-    "@buildkitgg/dev-domains": "0.1.4",
+    "@buildkitgg/dev-domains": "0.2.0",
     "beachball": "^2.65.5",
     "knip": "^6.57.0",
     "vite-plus": "catalog:",

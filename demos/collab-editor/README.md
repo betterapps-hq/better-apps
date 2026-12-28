@@ -120,6 +120,10 @@ The components are [shadcn](https://ui.shadcn.com), installed by
 here. `src/styles/theme.css` gives them the app's colors and type, light and dark. The page, everyone's carets and the
 comments on its words are the app's own.
 
+The forms for signing in, joining and starting a space use [TanStack Form](https://tanstack.com/form) with
+[`@buildkitgg/shadcn-tanstack-form`](https://www.npmjs.com/package/@buildkitgg/shadcn-tanstack-form), which shows what's
+wrong under each field and goes to the first one that needs a change. `src/session/EntryForm.tsx` is what they share.
+
 ## What's in it
 
 - `src/server` sets up the features and sign-in.
