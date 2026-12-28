@@ -2,7 +2,7 @@
   "openapi": "3.1.1",
   "info": {
     "title": "Webhooks API",
-    "description": "Sends an app's events to other systems as signed webhooks, with retries, pausing and rotating secrets.\n\nA call acts for whoever the app finds in the request, such as by its session cookie. Without anyone, it acts for a visitor who isn't signed in.\n\nDates are ISO 8601 text, such as `2027-01-05T09:00:00Z`. In a query, repeat a field to send a list.\n\nEvery error has the same body, with a `code` for programs and a `message` for people. An address that doesn't take a method answers 405 `METHOD_NOT_ALLOWED`, with the ones it does take in `Allow`.\n\nThe id of an operation is its name in code, such as `client.webhooks` in a browser and `app.api.webhooks` on the server.",
+    "description": "Sends an app's events to other systems as signed webhooks, and takes in those of others, with retries and a log.\n\nA call acts for whoever the app finds in the request, such as by its session cookie. Without anyone, it acts for a visitor who isn't signed in.\n\nDates are ISO 8601 text, such as `2027-01-05T09:00:00Z`. In a query, repeat a field to send a list.\n\nEvery error has the same body, with a `code` for programs and a `message` for people. An address that doesn't take a method answers 405 `METHOD_NOT_ALLOWED`, with the ones it does take in `Allow`.\n\nThe id of an operation is its name in code, such as `client.webhooks` in a browser and `app.api.webhooks` on the server.",
     "version": "latest"
   },
   "servers": [
@@ -26,6 +26,12 @@
     },
     {
       "name": "Deliveries"
+    },
+    {
+      "name": "Sources"
+    },
+    {
+      "name": "Received events"
     }
   ],
   "paths": {
@@ -1820,6 +1826,511 @@
           }
         }
       }
+    },
+    "/api/apps/webhooks/sources": {
+      "get": {
+        "operationId": "listSources",
+        "tags": [
+          "Sources"
+        ],
+        "summary": "Lists what the app gets webhooks from. For someone who manages only their own organization's webhooks it's empty.",
+        "responses": {
+          "200": {
+            "description": "What was asked for.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "sources": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/WebhookSource"
+                      }
+                    }
+                  },
+                  "required": [
+                    "sources"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidInput"
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`: The caller isn't signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN`: They can manage neither the app's sources nor their organization's destinations.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/UnexpectedError"
+          }
+        }
+      }
+    },
+    "/api/apps/webhooks/sources/{source}": {
+      "get": {
+        "operationId": "getSource",
+        "tags": [
+          "Sources"
+        ],
+        "summary": "Reads one of the app's sources, with the address that its sender needs.",
+        "parameters": [
+          {
+            "name": "source",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What was asked for.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "source": {
+                      "$ref": "#/components/schemas/WebhookSource"
+                    }
+                  },
+                  "required": [
+                    "source"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidInput"
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`: The caller isn't signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN`: They can manage neither the app's sources nor their organization's destinations.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: There's no such source, or they can't manage the app's sources.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/UnexpectedError"
+          }
+        }
+      }
+    },
+    "/api/apps/webhooks/sources/{source}/received-events": {
+      "get": {
+        "operationId": "listSourceEvents",
+        "tags": [
+          "Sources"
+        ],
+        "summary": "Lists what came in from a source, the newest first unless it asks otherwise.",
+        "parameters": [
+          {
+            "name": "source",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "Only those with one of these statuses.",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "pending",
+                  "handled",
+                  "failed"
+                ]
+              }
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "Only those from this moment on.",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Only those before this moment.",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "direction",
+            "in": "query",
+            "description": "Whether the oldest come first, which is `asc`, or the newest, which is `desc`.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "Where the page before this one ended.",
+            "schema": {
+              "type": "string",
+              "maxLength": 500
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "How many to return, up to 100. It's 50 unless it says otherwise.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What was asked for.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReceivedEventPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidInput"
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`: The caller isn't signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN`: They can't manage the app's sources.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: There's no such source.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/UnexpectedError"
+          }
+        }
+      },
+      "post": {
+        "operationId": "receiveEvent",
+        "tags": [
+          "Sources"
+        ],
+        "summary": "Takes in what one of the app's own services sends, such as Stripe.",
+        "description": "The service signs it in its own way, so nobody has to be signed in. It's answered once it's saved, and the app handles it after that. The same one is only saved once.",
+        "parameters": [
+          {
+            "name": "source",
+            "in": "path",
+            "description": "The source's name in the app's code, such as `stripe`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "What the service sends, byte for byte as it was signed.",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "It's saved, it was here before, or the app doesn't want its type."
+          },
+          "400": {
+            "description": "`INVALID_BODY`: The body isn't a JSON object, or has no id or type that fits.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`MISSING_HEADERS`: It isn't signed.\n\n`WRONG_SIGNATURE`: It isn't signed with the source's secret.\n\n`TOO_OLD`: It was signed more than 5 minutes ago.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: There's no such source.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "`PAYLOAD_TOO_LARGE`: The body is larger than the source takes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/UnexpectedError"
+          }
+        }
+      }
+    },
+    "/api/apps/webhooks/received-events/{receivedEventId}": {
+      "get": {
+        "operationId": "getReceivedEvent",
+        "tags": [
+          "Received events"
+        ],
+        "summary": "Reads something that came in, with what was sent.",
+        "parameters": [
+          {
+            "name": "receivedEventId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What was asked for.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "receivedEvent": {
+                      "$ref": "#/components/schemas/ReceivedEventWithPayload"
+                    }
+                  },
+                  "required": [
+                    "receivedEvent"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidInput"
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`: The caller isn't signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: It doesn't exist, or the caller can't manage the app's sources.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/UnexpectedError"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "updateReceivedEvent",
+        "tags": [
+          "Received events"
+        ],
+        "summary": "Handles something that came in once more now, and waits for how it goes.",
+        "description": "The answer is a 200 when the app's code fails again too, and `error` says why. It then has all its tries ahead of it. One that's being handled at that moment stays as it is.",
+        "parameters": [
+          {
+            "name": "receivedEventId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "status": {
+                    "description": "It's handled right away, with all its tries ahead of it.",
+                    "type": "string",
+                    "const": "pending"
+                  }
+                },
+                "required": [
+                  "status"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "It's done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "receivedEvent": {
+                      "$ref": "#/components/schemas/ReceivedEvent"
+                    }
+                  },
+                  "required": [
+                    "receivedEvent"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidInput"
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`: The caller isn't signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: It doesn't exist, the caller can't manage the app's sources, or its source is gone.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "default": {
+            "$ref": "#/components/responses/UnexpectedError"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2066,6 +2577,138 @@
           "feature",
           "type",
           "hasExample"
+        ]
+      },
+      "ReceivedEvent": {
+        "description": "Something that came in from a source.",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The same each time the sender repeats it."
+          },
+          "source": {
+            "type": "string",
+            "description": "The name of its source in the app's code."
+          },
+          "orgId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The organization it's about, once the app has said so, or null for one outside any."
+          },
+          "externalId": {
+            "type": "string",
+            "description": "The sender's own id for it."
+          },
+          "type": {
+            "type": "string",
+            "description": "The sender's own name for what happened."
+          },
+          "headers": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "The few headers that its kind of source keeps."
+          },
+          "status": {
+            "$ref": "#/components/schemas/ReceivedEventStatus"
+          },
+          "attemptCount": {
+            "type": "number",
+            "description": "How many times the app's code was started for it, since it came in or since somebody had it handled again."
+          },
+          "nextAttemptTime": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When it's handled again, or null once it's over."
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What went wrong the last time, or null."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "handledAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "source",
+          "orgId",
+          "externalId",
+          "type",
+          "headers",
+          "status",
+          "attemptCount",
+          "nextAttemptTime",
+          "error",
+          "createdAt",
+          "handledAt"
+        ]
+      },
+      "ReceivedEventPage": {
+        "description": "A page of what came in from a source.",
+        "type": "object",
+        "properties": {
+          "receivedEvents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReceivedEvent"
+            }
+          },
+          "cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where the next page starts, or null on the last one."
+          }
+        },
+        "required": [
+          "receivedEvents",
+          "cursor"
+        ]
+      },
+      "ReceivedEventStatus": {
+        "description": "How far something that came in is: it waits for the app's code, that worked, or it's given up on.",
+        "type": "string",
+        "enum": [
+          "failed",
+          "handled",
+          "pending"
+        ]
+      },
+      "ReceivedEventWithPayload": {
+        "description": "Something that came in, with what was sent.",
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ReceivedEvent"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "payload": {}
+            },
+            "required": [
+              "payload"
+            ]
+          }
         ]
       },
       "WebhookAttempt": {
@@ -2480,6 +3123,37 @@
           "destinationId",
           "createdAt",
           "expiresAt"
+        ]
+      },
+      "WebhookSource": {
+        "description": "Something that sends webhooks to the app.",
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Its name in the app's code, such as `stripe`."
+          },
+          "type": {
+            "type": "string",
+            "description": "What kind it is, such as `stripe` or `standardWebhooks`."
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What the app takes from it, by the sender's own names, or only `*` for everything."
+          },
+          "path": {
+            "type": "string",
+            "description": "Where it sends to. A page puts the app's own origin in front."
+          }
+        },
+        "required": [
+          "name",
+          "type",
+          "events",
+          "path"
         ]
       }
     },

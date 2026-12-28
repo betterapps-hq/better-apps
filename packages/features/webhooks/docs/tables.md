@@ -1,6 +1,8 @@
 # Webhooks tables
 
-Eight tables. This page has the diagram, why each index is there, what a delete does, and what was measured.
+Eight tables, of which `webhookConnection` and the columns for queues and connections are
+[planned](spec.md#build-order). This page has the diagram, why each index is there, what a delete does, and what was
+measured.
 
 ```mermaid
 erDiagram
@@ -273,7 +275,7 @@ And D1, where each statement is a trip to the database:
 | What                                                            | Statements                                                |
 | --------------------------------------------------------------- | --------------------------------------------------------- |
 | Adding a destination                                            | 5                                                         |
-| An event with 1 destination, and with 10                        | 8, and 26                                                 |
+| An event with 1 destination, and with 10                        | 14, and 41, with core's own                               |
 | An event that 1 of 500 destinations gets, by the app's own rule | 15 with core's own, as with 1 of 1, and 10,000 rows read  |
 | One form's destinations of 500                                  | 2, and 500 rows read                                      |
 | The newest 50 of 100,000 deliveries                             | 3, in about a tenth of a second                           |

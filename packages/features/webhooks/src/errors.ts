@@ -40,7 +40,7 @@ const refusals: Record<SourceErrorCode, string> = {
   MISSING_HEADERS: "This request has no signature.",
   WRONG_SIGNATURE: "The signature doesn't match the secret.",
   TOO_OLD: "This request was signed more than 5 minutes ago.",
-  INVALID_BODY: "The body isn't JSON, or has no id or type that fits."
+  INVALID_BODY: "The body must be a JSON object with an id and a type."
 }
 
 /** What a kind of source throws for a request that it doesn't take. The sender gets the code and a sentence that says why. */

@@ -109,7 +109,7 @@ export async function updateReceivedEvent(
   const row = await requireReceived(config, context, receivedEventId)
   const source = config.sources.get(row.source)
   if (!source) {
-    throw new WebhooksError("NOT_FOUND", "The app doesn't take in anything from this source any more.")
+    throw new WebhooksError("NOT_FOUND", "This source is no longer in the app, so nothing can handle this again.")
   }
   return { receivedEvent: await handleNow(config, context, source, await takeAgain(context.db, row), row.id) }
 }

@@ -5,6 +5,9 @@ the events for each, such as `booking.confirmed`. Webhooks signs every request a
 [Standard Webhooks](https://www.standardwebhooks.com) describes, tries again when a receiver doesn't answer, and pauses
 one that stays down.
 
+It also takes in what other services send to the app, such as Stripe or GitHub. It checks who sent it, saves it, and
+runs the app's code until that works.
+
 The [spec](docs/spec.md) has every rule, and what's planned.
 
 ## Usage
@@ -94,6 +97,42 @@ showBody(delivery.payload)
   accepts, one that was down gets everything that waits.
 - **Limit how often someone can call these two**, as with other calls that make requests.
 
+## What comes in
+
+A service that the app uses is a source, with a name, its secret and what to do with an event:
+
+```ts
+import { stripe } from "@better-apps/webhooks/sources"
+
+webhooks({
+  encryptionKey: env.WEBHOOKS_KEY,
+  canManageSources: ({ actor }) => actor.roles.includes("staff"),
+  sources: {
+    stripe: stripe({
+      secret: env.STRIPE_WEBHOOK_SECRET,
+      events: ["invoice.paid"],
+      handle: async ({ event }) => extendPlan(event.payload)
+    })
+  }
+})
+```
+
+Stripe then sends to `https://app.example.com/api/apps/webhooks/sources/stripe/received-events`.
+
+- **`stripe`, `github`, `shopify` and `standardWebhooks` check the signature** the way each sender makes it.
+  [`defineSource`](docs/receiving.md#the-kinds-of-source) makes one for any other.
+- **An event is saved before the sender has its answer, and `handle` runs after that.** A sender's repeats are skipped.
+- **When `handle` throws, it runs again** after 30 seconds, then after longer each time, for 3 days. After that the app
+  gets `receivedEvent.failed`. A `NonRetryableError` ends it at once.
+- **`handle` can run twice**, such as when a server stops halfway. `event.id` is the same each time.
+- **`event.payload` is `unknown`** until the source is given a type, as in `stripe<Stripe.Event>({ … })`.
+- **`forward: true` lets destinations choose a source's events** too, as `stripe.invoice.paid`. `getOrgId` says whose
+  destinations get one.
+- **Everything that came in is in the source's log**, where `updateReceivedEvent` handles it again. Only server code
+  sees it until `canManageSources` says who else can.
+
+[Receiving](docs/receiving.md) has the answers a sender gets, the limits and how to try it out.
+
 ## In the browser
 
 `@better-apps/webhooks/react` has hooks with no UI. Make them once, from the app's type:
@@ -127,7 +166,8 @@ function Destinations() {
 - **`createWebhooksClient(client).reset()` empties everything**, for when someone else signs in without a full page
   load.
 
-[Hooks](docs/hooks.md) has all of them, with examples. `@better-apps/webhooks/client` has the same without React.
+`useWebhookSources`, `useReceivedEvents` and `useReceivedEvent` are for a page where the app's own people see what came
+in. [Hooks](docs/hooks.md) has all of them, with examples. `@better-apps/webhooks/client` has the same without React.
 
 ## Options
 
@@ -141,6 +181,8 @@ function Destinations() {
 - `transform` makes what's sent as an event's `data`.
 - `retryDelays`, `pauseAfterDays` and `timeoutSeconds` are about receivers that don't answer.
 - `retentionDays` is how long an event is kept, 30 days by default.
+- `sources` are what sends webhooks to the app, and `canManageSources` says who sees what came in from them.
+- `path` is where the API is, for an app with a `basePath` of its own. It's in the addresses for senders.
 - `maxPerOrg` is the most destinations of an organization, 10 by default.
 - `maxConcurrentSends` is the most requests at the same time, 6 on Workers and 50 elsewhere.
 - `allowLocalAddresses` lets destinations be on your own computer. Use it for development only.
@@ -169,18 +211,27 @@ Each answers at an address under `/api/apps/webhooks`:
 | `GET /deliveries/:deliveryId/attempts`                  | `listAttempts({ deliveryId })`, a page at a time                        |
 | `POST /deliveries/:deliveryId/attempts`                 | `resend({ deliveryId })`                                                |
 | `GET /deliveries/:deliveryId/attempts/:attemptId`       | `getAttempt({ deliveryId, attemptId })`                                 |
+| `GET /sources`                                          | `listSources()`                                                         |
+| `GET /sources/:source`                                  | `getSource({ source })`                                                 |
+| `GET /sources/:source/received-events`                  | `listSourceEvents({ source, status, from, to })`, a page at a time      |
+| `GET /received-events/:receivedEventId`                 | `getReceivedEvent({ receivedEventId })`, with what was sent             |
+| `PATCH /received-events/:receivedEventId`               | `updateReceivedEvent({ receivedEventId, status: "pending" })`           |
 
 - **A destination that someone can't manage answers 404**, as if it weren't there, and so does everything in its log.
 - **`update` with `status`** turns a destination on or off: `enabled`, `paused` or `disabled`. While it's paused, its
   events wait. While it's disabled, it gets none, and what waited becomes `failed`.
 - **`rotateSecret` lets the earlier secrets count for another 24 hours**, so a receiver can change over. After a leak,
   pass `keepPreviousHours: 0`.
-- `removeOrganization({ orgId })` and `removeUser({ userId })` are for server code only.
+- **`updateReceivedEvent` handles something once more** and waits for how it goes. When the app's code fails again, it
+  answers with the `error`.
+- `removeOrganization({ orgId })`, `removeUser({ userId })` and `receive({ source, id, type, payload })` are for server
+  code only. `receive` takes in [an event that never came](docs/receiving.md#events-that-never-came).
 - Server code that passes neither an actor nor a request is [trusted](../../core/better-apps/README.md#trusted-calls).
   It says whose destinations it means with `orgId`, or with `allOrgs: true` for one that hears from every organization.
   Browsers can send neither.
 - Errors are `WebhooksError`s: `UNAUTHENTICATED`, `FORBIDDEN`, `NOT_FOUND`, `INVALID_INPUT`, `CONFLICT` and
-  `LIMIT_EXCEEDED`.
+  `LIMIT_EXCEEDED`. A sender can also get `MISSING_HEADERS`, `WRONG_SIGNATURE`, `TOO_OLD`, `INVALID_BODY` and
+  `PAYLOAD_TOO_LARGE`.
 
 ## Checking a webhook
 
@@ -203,7 +254,7 @@ example in Express.
 
 ## Events
 
-Webhooks tells the app what happened to a destination, so the app can write to whoever added it:
+Webhooks tells the app what happened, so the app can write to whoever added a destination, or to its own team:
 
 | Event                                                               | When                                             |
 | ------------------------------------------------------------------- | ------------------------------------------------ |
@@ -213,10 +264,12 @@ Webhooks tells the app what happened to a destination, so the app can write to w
 | `destination.disabled`                                              | It answered `410 Gone`                           |
 | `secret.rotated`, `secret.removed`                                  | Someone made a new secret, or removed an old one |
 | `delivery.failed`                                                   | One event ran out of tries                       |
+| `receivedEvent.failed`                                              | The app's code couldn't handle what came in      |
 
-Each has the `destination`, and none has a secret. An address can hold a secret of its own, as Zapier's do, so keep it
-out of your logs. Webhooks never sends these to a destination. An event about a try made right after a change reaches
-the app's handlers with the next `deliverEvents()`.
+`receivedEvent.failed` has the `receivedEvent`, without what was sent. The others have the `destination`, and none has a
+secret. An address can hold a secret of its own, as Zapier's do, so keep it out of your logs. Webhooks never sends these
+to a destination. An event about a try made right after a change reaches the app's handlers with the next
+`deliverEvents()`.
 
 ## Tables
 
@@ -224,6 +277,7 @@ the app's handlers with the next `deliverEvents()`.
 - `webhookSecret` has the secrets, encrypted and each tied to its destination.
 - `webhookEvent` has each event once, as it's sent, `webhookDelivery` one row for each destination that gets it, and
   `webhookAttempt` one for each try.
+- `webhookReceivedEvent` has each event that came in, with what was sent and how handling it went.
 
-An event is deleted with its deliveries and attempts after `retentionDays`. [Tables](docs/tables.md) has the diagram and
-what each index is for.
+An event is deleted with its deliveries and attempts after `retentionDays`, and so is what came in.
+[Tables](docs/tables.md) has the diagram and what each index is for.

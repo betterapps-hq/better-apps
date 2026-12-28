@@ -3,6 +3,8 @@
 32 calls a browser can make, as a RESTful API, and two addresses that other systems send to. Pages use the
 [hooks](hooks.md) or `client.webhooks`, and server code uses `app.api.webhooks`. All of them reach the same calls.
 
+The calls for connections, and `queue`, are planned, in the [build order](spec.md#build-order). The others work today.
+
 ## The calls
 
 Paths start at `/api/apps/webhooks`. Unless it says otherwise, they're for whoever

@@ -139,7 +139,7 @@ describe("what the kinds of source check", () => {
 
   it("refuses a signed body that isn't an object, or has no id or type that fits", async () => {
     const t = everyKind()
-    const invalid = [400, "INVALID_BODY", "The body isn't JSON, or has no id or type that fits."]
+    const invalid = [400, "INVALID_BODY", "The body must be a JSON object with an id and a type."]
     for (const body of [
       "hello",
       "",
