@@ -686,14 +686,18 @@ describe("managing links", () => {
     expect((await api.update({ linkId: link.id, expiresAt: null }, as("ada"))).link.expiresAt).toBeNull()
     await expectCode(api.update({ linkId: link.id, expiresAt: new Date(0) }, as("ada")), "INVALID_INPUT")
     expect((await api.update({ linkId: link.id, enabled: false }, as("ada"))).link.enabled).toBe(false)
-    expect(events("link.updated")).toHaveLength(4)
+    const changed = () => events("link.updated").map(({ data }) => (data as { changed: string[] }).changed)
+    expect(changed()).toEqual([["target"], ["expiresAt"], ["expiresAt"], ["enabled"]])
 
     const { link: record } = await api.create({ target: inv1, grantsView: true }, as("ada"))
     await expectCode(
       api.update({ linkId: record.id, target: { url: "https://docs.test/" } }, as("ada")),
       "INVALID_INPUT"
     )
-    expect((await api.update({ linkId: record.id, grantsView: false }, as("ada"))).link.grantsView).toBe(false)
+    // What it had already isn't among what changed.
+    const more = { grantsView: false, enabled: true, metadata: { canComment: true } } as const
+    expect((await api.update({ linkId: record.id, ...more }, as("ada"))).link.grantsView).toBe(false)
+    expect(changed().at(-1)).toEqual(["grantsView", "metadata"])
   })
 
   it("removes a link once, and its code is free again", async () => {

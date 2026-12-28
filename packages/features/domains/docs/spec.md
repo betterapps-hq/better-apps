@@ -218,7 +218,8 @@ the handler answers 500 and they reach `onError` for the app's operators.
    `maxPerOrg` or `subdomains.maxPerOrg`: the database refuses a second domain in a place, and the add that lost looks
    again, up to three tries, finding the next place or the limit.
 2. A subdomain is written `active`, holding its hostname, with its certificate `active`, no records and no checks, with
-   `domain.added`. When the organization has no primary domain, it becomes the primary one, with `primary.changed`.
+   `domain.added`. When the organization has no primary domain, it becomes the primary one, with
+   `domain.primary.changed`.
 3. A custom domain is written `pending`, with a new ownership token, its records unchecked and `nextCheckAt` a minute
    away. Its first `check.scheduled` event, due then, and `domain.added` are written in the same batch, so a domain is
    never left without a schedule. Nothing is checked yet, since no DNS holds the new token, and nothing reaches the
@@ -273,7 +274,8 @@ shows what DNS answers.
 A renewal can stall, such as when a CAA record blocks the provider's certificate authority, while the current
 certificate still serves until it expires. The provider reports the certificate `stalled`. The check asks for it again,
 and the domain stays `active` with an error, the provider's reason or one saying it asked again, so the organization can
-fix the record in time. The error stays until the certificate is issued.
+fix the record in time. The error stays until the certificate is issued. The check that finds it emits
+`domain.certificate.renewalFailed`, and later ones don't until a certificate was issued again.
 
 A certificate that failed, such as one that expired, no longer serves. The check asks for it again, and the domain
 becomes `pending`, with the provider's reason or one saying it asked again, until the certificate is issued. A domain
@@ -335,9 +337,9 @@ core's retry. Its events are kept in the core's outbox table, which `better-apps
 
 `remove` deletes the hostname at the provider first, when the domain registered it, so a failure there keeps the row and
 the call can be repeated. A hostname the provider no longer has counts as deleted. Then the row goes, with
-`domain.removed`, and `primary.changed` with no domain when it was the primary one. The organization then has no primary
-domain until one is chosen. Removing a domain that's already gone returns `NOT_FOUND`, with no events. The browser's
-client takes that as done.
+`domain.removed`, and `domain.primary.changed` with no domain when it was the primary one. The organization then has no
+primary domain until one is chosen. Removing a domain that's already gone returns `NOT_FOUND`, with no events. The
+browser's client takes that as done.
 
 Before it deletes the hostname at the provider, `remove` holds the domain: one write sets `releasingAt` and returns the
 domain's provider id as it is then, not as the removal first read it. For 10 minutes after, no other organization can
@@ -370,7 +372,7 @@ it isn't `active`, `domainHosts`' `origin` builds them on another of the organiz
 - A primary domain that stops being `active` stays primary, and links return to its hostname once it's `active` again;
   meanwhile `origin` shares them on another `active` domain. `getPrimary` and `lookup` report its status. One that
   another organization takes over loses its primary place.
-- `primary.changed` carries the organization and the new primary domain, or `null`.
+- `domain.primary.changed` carries the organization and the new primary domain, or `null`.
 
 ## Hostname lookup
 
@@ -451,17 +453,24 @@ the machine, so with `localSuffix: "yourapp.localhost"` the app answers a custom
 
 ## Events
 
-| Event                   | Data                  | When                                                                           |
-| ----------------------- | --------------------- | ------------------------------------------------------------------------------ |
-| `domain.added`          | `{ domain }`          | A domain was added                                                             |
-| `domain.verified`       | `{ domain }`          | A custom domain became `active`                                                |
-| `domain.status.changed` | `{ domain, from }`    | A domain's status changed, including to `failed` when another one took it over |
-| `domain.removed`        | `{ domain }`          | A domain was removed                                                           |
-| `primary.changed`       | `{ orgId, domain }`   | The organization's primary domain changed, or it has none                      |
-| `check.scheduled`       | `{ domainId, token }` | Domains' own, for its schedule of checks                                       |
+| Event                              | Data                  | When                                                                                 |
+| ---------------------------------- | --------------------- | ------------------------------------------------------------------------------------ |
+| `domain.added`                     | `{ domain }`          | A domain was added                                                                   |
+| `domain.verified`                  | `{ domain }`          | A custom domain became `active`                                                      |
+| `domain.status.changed`            | `{ domain, from }`    | A domain's status changed, including to `failed` when another one took it over       |
+| `domain.certificate.renewalFailed` | `{ domain, error }`   | An `active` domain couldn't renew its certificate. Once, until a renewal works again |
+| `domain.removed`                   | `{ domain }`          | A domain was removed                                                                 |
+| `domain.primary.changed`           | `{ orgId, domain }`   | The organization's primary domain changed, or it has none                            |
+| `check.scheduled`                  | `{ domainId, token }` | Domains' own, for its schedule of checks                                             |
 
-`domain` is a `DomainSummary`: `id`, `orgId` (`null` in an app without organizations), `hostname`, `kind`, `status` and
-`primary`. A feature that caches lookups can drop a hostname on `domain.removed` and `domain.status.changed`.
+`domain` is a `DomainSummary`: `id`, `orgId` (`null` in an app without organizations), `hostname`, `kind`, `status`,
+`primary` and `error`, which says in words why it isn't ready, or `null`. A `failed` domain's says whether 7 days ran
+out, the provider refused it or another organization has it now. A feature that caches lookups can drop a hostname on
+`domain.removed` and `domain.status.changed`.
+
+`actor` and `author` are whoever added, checked, removed or chose the domain. They're `null` in the events of a check
+that ran by itself, since whoever added the domain has no part in it, and in those an organization gets when another one
+proves it owns the hostname, so neither learns who works at the other.
 
 ## Permissions
 

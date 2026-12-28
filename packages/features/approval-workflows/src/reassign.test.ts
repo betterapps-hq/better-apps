@@ -93,6 +93,12 @@ describe("reassign", () => {
     expect(view.run.blocked).toBe(true)
     const { run } = await api.reassign({ stepId: stepOf(view), to: lea }, as("ada"))
     expect(run).toMatchObject({ blocked: false, blockedBy: null, step: { state: "open" } })
+    expect(events("run.unblocked")).toMatchObject([
+      {
+        author: { userId: "ada" },
+        data: { run: { id: run.id, state: "running" }, step: { key: "legal", state: "open" } }
+      }
+    ])
     expect(events("run.approved")).toEqual([])
     expect((await api.respond({ decision: "approve", stepId: stepOf(view) }, as("lea"))).run.state).toBe("approved")
   })

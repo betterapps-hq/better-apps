@@ -116,7 +116,8 @@ export type Messages<TypeData extends MaybeSchema, Data extends MaybeSchema, Fie
   "eventType.updated": { eventType: EventType<DataOf<TypeData>>; changed: string[] }
   "schedule.created": { schedule: Schedule }
   "schedule.updated": { schedule: Schedule; changed: string[] }
-  "schedule.removed": { scheduleId: string; userId: string | null }
+  /** `orgId` is a location's organization, and `null` for a person's hours. */
+  "schedule.removed": { scheduleId: string; userId: string | null; orgId: string | null }
   "eventType.removed": { eventTypeId: string; orgId: string }
   "event.removed": { eventId: string; orgId: string }
   "series.removed": { seriesId: string; orgId: string }

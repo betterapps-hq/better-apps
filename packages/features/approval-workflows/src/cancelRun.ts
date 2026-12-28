@@ -23,7 +23,7 @@ export function cancelDraft(draft: Draft, why: string | null = null): void {
   run.blocked = false
   run.blockedBy = null
   note(draft, "run.cancelled", { step, details: why ? { note: why } : {} })
-  tell(draft, "run.cancelled", { step: step && eventStep(draft, step), response: null, votes: [] })
+  tell(draft, "run.cancelled", { step: step && eventStep(draft, step), response: null, votes: [], note: why || null })
 }
 
 /** Refuses anyone but the signed-in person who started a run, its admins and the app's server. */

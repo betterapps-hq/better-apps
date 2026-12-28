@@ -111,20 +111,41 @@ export type WorkflowsEventData = {
     data: Record<string, unknown> | null
     wentBack: boolean
   }
-  "run.approved": RunEndedData
+  /** `validUntil` is when the approval ends, as an ISO string, or `null` when it lasts. */
+  "run.approved": RunEndedData & { validUntil: string | null }
   "run.rejected": RunEndedData
-  "run.cancelled": RunEndedData
+  /** `note` is why, in the words of whoever cancelled it. */
+  "run.cancelled": RunEndedData & { note: string | null }
   /** An approval that's running out, has run out or lasts until another date. */
   "run.lapsing": ValidityEventData
   "run.lapsed": ValidityEventData
   "run.extended": ValidityEventData
   /** A run that needs an admin, and why. */
   "run.blocked": { run: EventRun; step: EventStep | null; blockedBy: BlockedBy }
+  /** A blocked run whose step can be answered again, such as after an admin asked somebody else. */
+  "run.unblocked": { run: EventRun; step: EventStep }
+  /**
+   * A run that's in another organization now, with its record. One that was open was cancelled first, which the
+   * organization it came from hears.
+   */
+  "run.moved": { run: EventRun; fromOrgId: string | null }
   /** A step that opened, with the people, roles and checks it's waiting on. */
   "step.opened": WaitingEventData
   /** A step whose deadline is near, or has passed while it stays open, with who it's still waiting on. */
   "step.dueSoon": WaitingEventData
   "step.overdue": WaitingEventData
+  /**
+   * An admin decided a step in place of the people who were asked, or sent a run on from one that was stuck. It has what
+   * they said: `decision` is `null` for a step that was decided already, and `to` is `null` unless they chose where the
+   * run goes.
+   */
+  "step.overridden": {
+    run: EventRun
+    step: EventStep
+    decision: Exclude<Decision, "abstain"> | null
+    to: string | null
+    note: string | null
+  }
   /** How a step ended, where that led once it's known, and the totals of its votes. */
   "step.ended": { run: EventRun; step: EventStep; to: string | null; votes: VoteTotals[] }
   "response.recorded": ResponseEventData
@@ -168,9 +189,12 @@ export const workflowsEvents = {
   "run.lapsed": defineEvent<WorkflowsEventData["run.lapsed"]>(),
   "run.extended": defineEvent<WorkflowsEventData["run.extended"]>(),
   "run.blocked": defineEvent<WorkflowsEventData["run.blocked"]>(),
+  "run.unblocked": defineEvent<WorkflowsEventData["run.unblocked"]>(),
+  "run.moved": defineEvent<WorkflowsEventData["run.moved"]>(),
   "step.opened": defineEvent<WorkflowsEventData["step.opened"]>(),
   "step.dueSoon": defineEvent<WorkflowsEventData["step.dueSoon"]>(),
   "step.overdue": defineEvent<WorkflowsEventData["step.overdue"]>(),
+  "step.overridden": defineEvent<WorkflowsEventData["step.overridden"]>(),
   "step.ended": defineEvent<WorkflowsEventData["step.ended"]>(),
   "response.recorded": defineEvent<WorkflowsEventData["response.recorded"]>(),
   "response.retracted": defineEvent<WorkflowsEventData["response.retracted"]>(),

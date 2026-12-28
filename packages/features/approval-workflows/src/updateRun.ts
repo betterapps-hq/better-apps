@@ -27,9 +27,18 @@ type NewEntry = Pick<LogRow, "type" | "stepId" | "responseId" | "private"> & {
   details: LogDetails
 }
 
-/** An event of a change. One about the run gets the run as the change leaves it, when it's sent. */
+/**
+ * An event of a change. One about the run gets the run as the change leaves it, when it's sent, unless it has a `run` of
+ * its own.
+ */
 type NewEvent<Type extends WorkflowsEventType = WorkflowsEventType> =
-  | { type: Type; data: Omit<WorkflowsEventData[Type], "run">; availableAt?: undefined; isInternal: false }
+  | {
+      type: Type
+      data: Omit<WorkflowsEventData[Type], "run">
+      run?: EventRun | undefined
+      availableAt?: undefined
+      isInternal: false
+    }
   | { type: Type; data: WorkflowsEventData[Type]; availableAt?: Date | undefined; isInternal: true }
 
 /**
@@ -126,6 +135,12 @@ export function tell<Type extends WorkflowsEventType>(
   draft.events.push({ type, data, isInternal: false })
 }
 
+/** Keeps the run as it is now in the events added so far, such as before it goes to another organization. */
+export function keepRunInEvents(draft: Draft): void {
+  const run = eventRun(draft.run)
+  draft.events = draft.events.map((event) => (event.isInternal ? event : { ...event, run: event.run ?? run }))
+}
+
 /** Adds an event for workflows themselves, now or for a later time. */
 export function plan<Type extends WorkflowsEventType>(
   draft: Draft,
@@ -189,12 +204,13 @@ function createRows(model: string, data: readonly Record<string, unknown>[]): Wr
 }
 
 function emitAll(draft: Draft, events: readonly NewEvent[]): void {
-  const run = eventRun(draft.run)
+  const now = eventRun(draft.run)
   const { author, emit } = draft.engine
-  for (const { type, data, availableAt, isInternal } of events) {
+  for (const event of events) {
+    const { type, data, availableAt, isInternal } = event
     // Workflows' own events are nobody's, or core would credit what they do to whoever scheduled them.
     const from = isInternal || draft.isPrivate ? null : author
-    emit(type, isInternal ? data : { run, ...data }, { author: from, availableAt })
+    emit(type, isInternal ? data : { run: event.run ?? now, ...data }, { author: from, availableAt })
   }
 }
 

@@ -1,6 +1,6 @@
 // Checking a custom domain and saving what the check found: proving the organization owns the hostname and taking
 // it, asking the provider where it stands, and scheduling the next check.
-import type { ActionContext, EventContext, EventData, Where } from "better-apps"
+import type { ActionContext, EmitOptions, EventContext, EventData, Where } from "better-apps"
 import {
   checkWindowMs,
   contestedError,
@@ -42,14 +42,26 @@ type Announcement = {
  * Emits the events of a write that committed, and writes them at once, so a later batch that fails can't drop them.
  * Events are emitted only once a write is known to have changed something, never before a write that may match no row.
  */
-export async function announce(writer: Writer, events: readonly Announcement[]): Promise<void> {
+export async function announce(
+  writer: Writer,
+  events: readonly Announcement[],
+  options: Pick<EmitOptions, "author"> = {}
+): Promise<void> {
   if (events.length === 0) {
     return
   }
   for (const [type, data] of events) {
-    writer.emit(type, data)
+    writer.emit(type, data, options)
   }
   await writer.db.batch([])
+}
+
+/**
+ * Schedules a domain's check, held by the outbox until it's due. It names nobody, and so do the events of the check it
+ * brings, since whoever added the domain, or last checked it, has no part in one that runs by itself.
+ */
+export function scheduleCheck(writer: Writer, data: DomainsEventData["check.scheduled"], availableAt: Date): void {
+  writer.emit("check.scheduled", data, { author: null, availableAt })
 }
 
 /** Whether an organization has a primary domain. One that starts to work takes the place when it has none. */
@@ -111,7 +123,7 @@ export async function removeDomain(config: Config, writer: Writer, row: DomainRo
     ["domain.removed", { domain: summary(current) }],
     ...(current.primaryOf === null
       ? []
-      : [["primary.changed", { orgId: publicOrg(current.orgId), domain: null }] as const satisfies Announcement])
+      : [["domain.primary.changed", { orgId: publicOrg(current.orgId), domain: null }] as const satisfies Announcement])
   ])
   return true
 }
@@ -189,14 +201,19 @@ async function evict(config: Config, writer: Writer, holder: DomainRow): Promise
   ])
   if (evicted) {
     const row = evicted as DomainRow
-    await announce(writer, [
-      ...(holder.status === "failed"
-        ? []
-        : [["domain.status.changed", { domain: summary(row), from: holder.status }] as const]),
-      ...(holder.primaryOf === null
-        ? []
-        : [["primary.changed", { orgId: publicOrg(holder.orgId), domain: null }] as const])
-    ])
+    // The organization that lost the domain never hears who at the other one took it.
+    await announce(
+      writer,
+      [
+        ...(holder.status === "failed"
+          ? []
+          : [["domain.status.changed", { domain: summary(row), from: holder.status }] as const]),
+        ...(holder.primaryOf === null
+          ? []
+          : [["domain.primary.changed", { orgId: publicOrg(holder.orgId), domain: null }] as const])
+      ],
+      { author: null }
+    )
   }
   return null
 }
@@ -356,6 +373,13 @@ function scheduleFields(status: DomainStatus, schedule: Schedule, now: Date): Pa
 }
 
 /**
+ * Why a ready domain couldn't renew its certificate, from when that stalled until one is issued, or `null`. A renewal
+ * that's only under way has no error, and a certificate that no longer serves takes the domain out of service instead.
+ */
+const renewalError = ({ status, certificate, error }: DomainRow): string | null =>
+  status === "active" && certificate !== "active" ? error : null
+
+/**
  * Checks a custom domain and saves what it found, with its next check, while `where` still holds, such as the
  * schedule still being this one. Returns the saved domain, or `null` when it changed meanwhile: removed, given another
  * schedule, or its hostname taken. A provider that can't be reached throws.
@@ -403,11 +427,7 @@ export async function runCheck(
   // never stops.
   const scheduleNext = () => {
     if (update.checkToken && update.nextCheckAt) {
-      writer.emit(
-        "check.scheduled",
-        { domainId: row.id, token: update.checkToken },
-        { availableAt: update.nextCheckAt }
-      )
+      scheduleCheck(writer, { domainId: row.id, token: update.checkToken }, update.nextCheckAt)
     }
   }
   const save = async (changes: Partial<DomainRow>) => {
@@ -455,8 +475,14 @@ export async function runCheck(
     await announce(writer, [
       ["domain.status.changed", { domain: summary(saved), from: row.status }],
       ...(saved.status === "active" ? [["domain.verified", { domain: summary(saved) }] as const] : []),
-      ...(takesPlace ? [["primary.changed", { orgId: publicOrg(saved.orgId), domain: summary(saved) }] as const] : [])
+      ...(takesPlace
+        ? [["domain.primary.changed", { orgId: publicOrg(saved.orgId), domain: summary(saved) }] as const]
+        : [])
     ])
+  }
+  const error = renewalError(saved)
+  if (error !== null && renewalError(row) === null) {
+    await announce(writer, [["domain.certificate.renewalFailed", { domain: summary(saved), error }]])
   }
   return saved
 }
@@ -481,7 +507,7 @@ export async function scheduledCheck(
   // A run that stopped after saving a check but before the outbox heard delivers the event again: wait for the
   // domain's next check instead.
   if (row.nextCheckAt && row.nextCheckAt.getTime() > now.getTime()) {
-    context.emit("check.scheduled", data, { availableAt: row.nextCheckAt })
+    scheduleCheck(context, data, row.nextCheckAt)
     return
   }
   // An active domain that stopped being ready starts the schedule of a pending one.
