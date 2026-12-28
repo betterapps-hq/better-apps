@@ -408,7 +408,7 @@ export async function saveRefusal(
   // A customer's own code can make too many calls too, which is no event's fault. So the whole queue waits instead.
   const isTooMany = destination.queue !== null && statusCode === 429
   const waitMs = isTooMany
-    ? Math.min((retryAfter ?? usuallyAskedOfQueue) * secondMs, longestAskedMs)
+    ? Math.min((Number.isFinite(retryAfter) ? retryAfter! : usuallyAskedOfQueue) * secondMs, longestAskedMs)
     : findWaitMs(config, delivery, oldestOf(tries), retryAfter)
   const isLong = failingMs >= config.pauseAfterMs
   const hasAnother = (isLong || waitMs === null) && (tries.length > 1 || (await isAnotherRefused(tools, delivery)))
