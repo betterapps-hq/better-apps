@@ -1,7 +1,0 @@
-{
-  "type": "minor",
-  "comment": "Adds `setupFeature`, which lists the events that a feature emits, so its `emit` takes only those, each with its own data. A feature that emits events now needs it: `emit` takes no events without it. Replaces `AppEventContext` with `EventContext<typeof events>`",
-  "packageName": "better-apps",
-  "email": "ajcraswell@gmail.com",
-  "dependentChangeType": "patch"
-}
