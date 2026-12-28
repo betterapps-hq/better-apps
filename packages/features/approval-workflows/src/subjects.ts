@@ -46,7 +46,11 @@ export function workflowSubjects(config: Config): Record<string, SubjectDefiniti
       canView: async (args, context) => (await canViewMany([args], context))[0] === true,
       canViewMany,
       getOrgId: async (ref, context) => (await getOrgIds([ref], context))[0] ?? null,
-      getOrgIds
+      getOrgIds,
+      isRestricted: async ({ subjectId }, context) => {
+        const [run] = await runsFor(context, [subjectId])
+        return !run || context.subjects.isRestricted({ subjectType: run.subjectType, subjectId: run.subjectId })
+      }
     }
   }
 }

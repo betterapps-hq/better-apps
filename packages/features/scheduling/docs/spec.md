@@ -1685,7 +1685,7 @@ canViewBooking: async ({ actor }) => {
 | `attendance.marked`                                                       | The `event`, and the `attendees` who were marked, each with `attended`                                                                                                                                                                                                                  |
 | `eventType.created`, `eventType.updated`                                  | The `eventType`, and what `changed`                                                                                                                                                                                                                                                     |
 | `schedule.created`, `schedule.updated`                                    | The `schedule`, and what `changed`                                                                                                                                                                                                                                                      |
-| `schedule.removed`                                                        | The `scheduleId`, and the `userId` of whose hours they were, or `null` for a location's                                                                                                                                                                                                 |
+| `schedule.removed`                                                        | The `scheduleId`, the `userId` of whose hours they were, or `null` for a location's, and the `orgId` of a location's                                                                                                                                                                    |
 | `eventType.removed`, `event.removed`, `series.removed`, `booking.removed` | The `eventTypeId`, `eventId`, `seriesId` or `bookingId`, and the `orgId`                                                                                                                                                                                                                |
 | `user.removed`, `person.removed`, `organization.removed`                  | The `userId`, the `id` or the `orgId`, and the `orgId` too when someone was removed from only one organization                                                                                                                                                                          |
 
@@ -1736,6 +1736,10 @@ canViewBooking: async ({ actor }) => {
   with `booking.rescheduleRequested`. When it's taken, the move sends its two.
 - **A `removed` message has nobody to tell.** It's for the app's server and the other features, once the thing it names
   is gone.
+- **A message about a booking, an event, a series or an event type says which organization it's in**, with core's
+  [`getOrgId`](../../../core/better-apps/README.md#which-organization-an-event-is-about), so a feature that hears every
+  event gets it whole. None is restricted, since an organization's bookings are for everyone who works there. Hours
+  aren't in it, as a person's count in every organization they're in, and neither is anything `removed`.
 - A change to many dates is about the `series`, not each date, so nobody gets 16 emails about one new room.
 - **The app can write an email from the message alone.** [The API page](api.md#in-a-message) has every field. `people`
   is everyone to tell besides the hosts. Each has what they answered in `additionalFields`, such as a number to text,

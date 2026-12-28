@@ -1,0 +1,7 @@
+{
+  "type": "minor",
+  "comment": "Tells when a blocked run can go on, an admin overrides a step and a run moves to another organization, with `run.unblocked`, `step.overridden` and `run.moved`. A run that's cancelled because its record moved tells the organization whose approval it was. `run.cancelled` says why, and `run.approved` until when",
+  "packageName": "@better-apps/approval-workflows",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}

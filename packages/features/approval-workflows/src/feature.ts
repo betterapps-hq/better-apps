@@ -5,7 +5,7 @@ import { changed } from "./changeRecord.js"
 import { respondForCheck, respondUrl, retractForCheck } from "./checks.js"
 import { resolveConfig, type Config } from "./config.js"
 import { continueRun } from "./continueRun.js"
-import { workflowsEvents, type WorkflowsEventData } from "./events.js"
+import { eventsFor, workflowsEvents, type WorkflowsEventData } from "./events.js"
 import { history } from "./history.js"
 import { workflowsHttp } from "./http.js"
 import { inbox, inboxCount, type InboxOrg } from "./inbox.js"
@@ -66,7 +66,7 @@ import { startMany, startOne } from "./startRun.js"
 import { workflowGrants, workflowSubjects } from "./subjects.js"
 import { extend, lapse } from "./validity.js"
 
-const { defineAction, defineFeature } = setupFeature({ events: workflowsEvents })
+const { defineAction } = setupFeature({ events: workflowsEvents })
 
 type Shown = {
   /**
@@ -120,7 +120,7 @@ export function workflows<const Options extends WorkflowsOptions>(options: Optio
       })
   const comments = commentHandlers(config)
 
-  return defineFeature({
+  return setupFeature({ events: eventsFor(options) }).defineFeature({
     id: "workflows",
     schema: workflowsSchema,
     http: workflowsHttp,

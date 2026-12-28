@@ -91,6 +91,10 @@ export const userOwner = (userId: string): string => `user:${userId}`
 /** The `owner` of a file an organization keeps on its own. */
 export const orgOwner = (orgId: string): string => `org:${orgId}`
 
+/** Whether an organization keeps a file on its own, so everyone there sees it. */
+export const isOrgFile = ({ owner, orgId }: Pick<AttachmentFile, "owner" | "orgId">): boolean =>
+  orgId !== "" && owner === orgOwner(orgId)
+
 /** Whether someone owns a file kept on its own: it's theirs, or their organization's. */
 export function ownsFile(actor: Actor, file: AttachmentFile): boolean {
   return (
@@ -163,6 +167,24 @@ export async function canSeeFiles(
     links.filter((link, index) => visible[index] && orgIds[index] === link.orgId).map((link) => link.fileId)
   )
   return files.map((file, index) => allowed[index] === true || seen.has(file.id))
+}
+
+/**
+ * Whether only some people in its organization see a file: everyone there sees one the organization keeps, and any other
+ * only once it's on a record there that isn't restricted.
+ */
+export async function isFileRestricted({ db, subjects }: Reader, file: AttachmentFile): Promise<boolean> {
+  if (file.status !== "ready") {
+    return true
+  }
+  if (isOrgFile(file)) {
+    return false
+  }
+  const links = (await attachmentsOfFiles(db, [file.id])).filter(({ orgId }) => orgId === file.orgId)
+  const answers = await Promise.all(
+    links.map(async ({ subjectType, subjectId }) => subjects.isRestricted({ subjectType, subjectId }))
+  )
+  return !answers.includes(false)
 }
 
 /** How much a caller sees of one file. */

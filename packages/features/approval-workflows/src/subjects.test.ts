@@ -27,6 +27,18 @@ describe("a run as a subject", () => {
   })
 })
 
+describe("whether a run is restricted", () => {
+  it("is what the app says of its record, and yes for one that's gone", async () => {
+    const { app, api, as } = setup({ review })
+    const isRestricted = async (subjectId: string) => {
+      const { run } = await api.start({ subjectType: "design", subjectId, flow: "review" }, as("dana"))
+      return app.subjects.isRestricted({ subjectType: workflowSubjectTypes.run, subjectId: run.id })
+    }
+    expect([await isRestricted("acme-site"), await isRestricted("acme-secret")]).toEqual([false, true])
+    expect(await app.subjects.isRestricted({ subjectType: workflowSubjectTypes.run, subjectId: "missing" })).toBe(true)
+  })
+})
+
 describe("what being asked shares", () => {
   it("still lets people in by their account when addresses can't be read", async () => {
     const { app, api, as, given, identity, errors } = setup({ review })

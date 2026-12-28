@@ -133,7 +133,8 @@ const fileReasons: Record<DetachReason, FileDeletedReason> = {
   moderated: "detached",
   withdrawn: "detached",
   fileDeleted: "deleted",
-  subjectRemoved: "subjectRemoved"
+  subjectRemoved: "subjectRemoved",
+  userRemoved: "userRemoved"
 }
 
 /**
@@ -238,7 +239,7 @@ export async function deleteFiles(
       orgId: link.orgId,
       attachment: link,
       file: eventFile(byId.get(link.fileId) as AttachmentFile),
-      reason: "fileDeleted",
+      reason: reason === "userRemoved" ? "userRemoved" : "fileDeleted",
       bulk: true
     } satisfies AttachmentRemovedData)
   }

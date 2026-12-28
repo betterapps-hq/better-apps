@@ -419,23 +419,36 @@ with them. Until then, a link to a deleted record still redirects, and the app's
 ## Events
 
 `link.created`, `link.updated` and `link.removed` carry the link, without the code of one for a person who doesn't sign
-in. `subject.removed` carries the record, `owner.removed` the owner and `person.removed` the person's `id`, and any
-`orgId`, whose links went. Opening a link with `GET`, never `HEAD`, emits these after the response:
+in. `link.updated` also has what `changed`, such as `["enabled"]`, and an update that changes nothing doesn't emit it.
+`subject.removed` carries the record, `owner.removed` the owner and `person.removed` the person's `id`, and any `orgId`,
+whose links went. Opening a link with `GET`, never `HEAD`, emits these after the response:
 
 - `link.clicked`: an open, with the link's id, owner, organization, record and `metadata`, the host, the `outcome`
   (`opened`, `granted` or `hopped`), the visitor's country from Cloudflare, the site they came from and the time. It
   holds no IP address or user agent. `events.clickRate` samples them for busy apps, such as `0.1` for 1 open in 10, and
   each carries its `sampleRate`.
-- `link.granted`: a link that grants access set its cookie for a visitor whose cookie didn't hold it.
+- `link.granted`: a link that grants access set its cookie for a visitor whose cookie didn't hold it. `for` is the
+  person the link was made for, and `signIn` says whether the visitor still has to sign in.
 - `link.notFound`: a code didn't open on a host, with the host, its organization and the code, or only its first four
   characters when it's over eight, since it could be most of one that lets someone in. It's the same for an unknown,
   turned off, expired or other scope's code. `events.notFoundPerMinute` limits each host, 10 a minute by default.
 - `link.milestone`: a link's click count reached one of `events.milestones`, 1, 10, 100, 1,000 and 10,000 by default.
   Each fires once, even when clicks land at the same moment.
 
-`link.expired` carries the link once its `expiresAt` passes, whether or not anyone opens it. It's scheduled in the
-outbox when the expiry is set, so run `app.deliverEvents()` on a schedule. Changing or clearing the expiry, or removing
-the link, cancels it. See the [spec](docs/spec.md#events) for each event's fields and costs.
+`link.expired` carries the link once its `expiresAt` passes, whether or not anyone opens it. Nobody did that, so its
+`actor` and `author` are `null`. It's scheduled in the outbox when the expiry is set, so run `app.deliverEvents()` on a
+schedule. Changing or clearing the expiry, or removing the link, cancels it. See the [spec](docs/spec.md#events) for
+each event's fields and costs.
+
+The events about one link, and `link.notFound`, say
+[which organization they're about](../../core/better-apps/README.md#which-organization-an-event-is-about), so a feature
+that [hears every event](../../core/better-apps/README.md#hearing-every-event) gets them, with everything in them:
+
+- **Restricted**: those of a link that lets people see its record, also while it's off or asks them to sign in, those of
+  a link made `for` one person, and those of a link to a record that the app says is restricted. An update that stops a
+  link from letting just anyone in isn't, since it only has the link as it is now.
+- **Stays inside**: `link.granted`, which says who was let in, `subject.removed`, `owner.removed`, `person.removed` and
+  short links' own `expiry.scheduled`.
 
 ## In the browser
 

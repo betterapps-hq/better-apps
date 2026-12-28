@@ -1,6 +1,7 @@
-import { defineEvent, type EventDefinition } from "better-apps"
+import { defineEvent, type EventDefinition, type OrgEventDefinition } from "better-apps"
 import type { Serialized } from "better-apps/client"
 import type { DataOf, MaybeSchema } from "./data.js"
+import { examples } from "./examples.js"
 import type {
   Answer,
   Attendee,
@@ -116,7 +117,8 @@ export type Messages<TypeData extends MaybeSchema, Data extends MaybeSchema, Fie
   "eventType.updated": { eventType: EventType<DataOf<TypeData>>; changed: string[] }
   "schedule.created": { schedule: Schedule }
   "schedule.updated": { schedule: Schedule; changed: string[] }
-  "schedule.removed": { scheduleId: string; userId: string | null }
+  /** `orgId` is a location's organization, and `null` for a person's hours. */
+  "schedule.removed": { scheduleId: string; userId: string | null; orgId: string | null }
   "eventType.removed": { eventTypeId: string; orgId: string }
   "event.removed": { eventId: string; orgId: string }
   "series.removed": { seriesId: string; orgId: string }
@@ -172,67 +174,154 @@ export type SchedulingEventData<
   [Type in keyof Messages<TypeData, Data, Fields>]: Serialized<Messages<TypeData, Data, Fields>[Type]>
 }
 
+/** What a message is about when it says which organization that's in. */
+type AboutInOrg = { booking: unknown } | { event: unknown } | { series: unknown } | { eventType: unknown }
+
 export type SchedulingEvents<TypeData extends MaybeSchema, Data extends MaybeSchema, Fields extends MaybeSchema> = {
-  [Type in keyof SchedulingEventData]: EventDefinition<SchedulingEventData<TypeData, Data, Fields>[Type]>
+  [Type in keyof SchedulingEventData]: SchedulingEventData[Type] extends AboutInOrg
+    ? OrgEventDefinition<SchedulingEventData<TypeData, Data, Fields>[Type]>
+    : EventDefinition<SchedulingEventData<TypeData, Data, Fields>[Type]>
 }
 
-// By name, so a message that's missing here doesn't compile.
-const types: { [Type in keyof SchedulingEventData]: true } = {
-  "booking.requested": true,
-  "booking.confirmed": true,
-  "booking.declined": true,
-  "booking.cancelled": true,
-  "booking.updated": true,
-  "booking.rescheduled": true,
-  "booking.rescheduleRequested": true,
-  "waitlist.joined": true,
-  "waitlist.offered": true,
-  "waitlist.expired": true,
-  "attendee.invited": true,
-  "attendee.answered": true,
-  "attendance.marked": true,
-  "event.created": true,
-  "event.updated": true,
-  "event.rescheduled": true,
-  "event.cancelled": true,
-  "event.reminder": true,
-  "series.created": true,
-  "series.extended": true,
-  "series.updated": true,
-  "series.rescheduled": true,
-  "series.cancelled": true,
-  "eventType.created": true,
-  "eventType.updated": true,
-  "schedule.created": true,
-  "schedule.updated": true,
-  "schedule.removed": true,
-  "eventType.removed": true,
-  "event.removed": true,
-  "series.removed": true,
-  "booking.removed": true,
-  "user.removed": true,
-  "person.removed": true,
-  "organization.removed": true,
-  "event.due": true,
-  "series.due": true,
-  "request.expire": true,
-  "offer.expire": true,
-  "waitlist.continue": true,
-  "change.continue": true,
-  "removal.continue": true
+/** Whose a message is: the organization of what it's about. Everyone who works there may know of it. */
+type InOrg = { orgId: string | null }
+const ofBooking = { getOrgId: ({ booking }: { booking: InOrg }) => booking.orgId }
+const ofEvent = { getOrgId: ({ event }: { event: InOrg }) => event.orgId }
+const ofSeries = { getOrgId: ({ series }: { series: InOrg }) => series.orgId }
+const ofEventType = { getOrgId: ({ eventType }: { eventType: InOrg }) => eventType.orgId }
+
+/** Every message, for an app whose own data isn't known. By name, so one that's missing here doesn't compile. */
+const messages: SchedulingEvents<MaybeSchema, MaybeSchema, MaybeSchema> = {
+  "booking.requested": defineEvent<SchedulingEventData["booking.requested"]>({
+    ...ofBooking,
+    example: examples["booking.requested"]
+  }),
+  "booking.confirmed": defineEvent<SchedulingEventData["booking.confirmed"]>({
+    ...ofBooking,
+    example: examples["booking.confirmed"]
+  }),
+  "booking.declined": defineEvent<SchedulingEventData["booking.declined"]>({
+    ...ofBooking,
+    example: examples["booking.declined"]
+  }),
+  "booking.cancelled": defineEvent<SchedulingEventData["booking.cancelled"]>({
+    ...ofBooking,
+    example: examples["booking.cancelled"]
+  }),
+  "booking.updated": defineEvent<SchedulingEventData["booking.updated"]>({
+    ...ofBooking,
+    example: examples["booking.updated"]
+  }),
+  "booking.rescheduled": defineEvent<SchedulingEventData["booking.rescheduled"]>({
+    ...ofBooking,
+    example: examples["booking.rescheduled"]
+  }),
+  "booking.rescheduleRequested": defineEvent<SchedulingEventData["booking.rescheduleRequested"]>({
+    ...ofBooking,
+    example: examples["booking.rescheduleRequested"]
+  }),
+  "waitlist.joined": defineEvent<SchedulingEventData["waitlist.joined"]>({
+    ...ofBooking,
+    example: examples["waitlist.joined"]
+  }),
+  "waitlist.offered": defineEvent<SchedulingEventData["waitlist.offered"]>({
+    ...ofBooking,
+    example: examples["waitlist.offered"]
+  }),
+  "waitlist.expired": defineEvent<SchedulingEventData["waitlist.expired"]>({
+    ...ofBooking,
+    example: examples["waitlist.expired"]
+  }),
+  "attendee.invited": defineEvent<SchedulingEventData["attendee.invited"]>({
+    ...ofBooking,
+    example: examples["attendee.invited"]
+  }),
+  "attendee.answered": defineEvent<SchedulingEventData["attendee.answered"]>({
+    ...ofBooking,
+    example: examples["attendee.answered"]
+  }),
+  "attendance.marked": defineEvent<SchedulingEventData["attendance.marked"]>({
+    ...ofEvent,
+    example: examples["attendance.marked"]
+  }),
+  "event.created": defineEvent<SchedulingEventData["event.created"]>({
+    ...ofEvent,
+    example: examples["event.created"]
+  }),
+  "event.updated": defineEvent<SchedulingEventData["event.updated"]>({
+    ...ofEvent,
+    example: examples["event.updated"]
+  }),
+  "event.rescheduled": defineEvent<SchedulingEventData["event.rescheduled"]>({
+    ...ofEvent,
+    example: examples["event.rescheduled"]
+  }),
+  "event.cancelled": defineEvent<SchedulingEventData["event.cancelled"]>({
+    ...ofEvent,
+    example: examples["event.cancelled"]
+  }),
+  "event.reminder": defineEvent<SchedulingEventData["event.reminder"]>({
+    ...ofEvent,
+    example: examples["event.reminder"]
+  }),
+  "series.created": defineEvent<SchedulingEventData["series.created"]>({
+    ...ofSeries,
+    example: examples["series.created"]
+  }),
+  "series.extended": defineEvent<SchedulingEventData["series.extended"]>({
+    ...ofSeries,
+    example: examples["series.extended"]
+  }),
+  "series.updated": defineEvent<SchedulingEventData["series.updated"]>({
+    ...ofSeries,
+    example: examples["series.updated"]
+  }),
+  "series.rescheduled": defineEvent<SchedulingEventData["series.rescheduled"]>({
+    ...ofSeries,
+    example: examples["series.rescheduled"]
+  }),
+  "series.cancelled": defineEvent<SchedulingEventData["series.cancelled"]>({
+    ...ofSeries,
+    example: examples["series.cancelled"]
+  }),
+  "eventType.created": defineEvent<SchedulingEventData["eventType.created"]>({
+    ...ofEventType,
+    example: examples["eventType.created"]
+  }),
+  "eventType.updated": defineEvent<SchedulingEventData["eventType.updated"]>({
+    ...ofEventType,
+    example: examples["eventType.updated"]
+  }),
+  "schedule.created": defineEvent(),
+  "schedule.updated": defineEvent(),
+  "schedule.removed": defineEvent(),
+  "eventType.removed": defineEvent(),
+  "event.removed": defineEvent(),
+  "series.removed": defineEvent(),
+  "booking.removed": defineEvent(),
+  "user.removed": defineEvent(),
+  "person.removed": defineEvent(),
+  "organization.removed": defineEvent(),
+  "event.due": defineEvent(),
+  "series.due": defineEvent(),
+  "request.expire": defineEvent(),
+  "offer.expire": defineEvent(),
+  "waitlist.continue": defineEvent(),
+  "change.continue": defineEvent(),
+  "removal.continue": defineEvent()
 }
 
-/** Scheduling's messages, typed by the app's own schemas. */
+/**
+ * Scheduling's messages, typed by the app's own schemas. Those about a booking, an event, a series or an event type say
+ * which organization it's in.
+ */
 export function schedulingEvents<
   TypeData extends MaybeSchema,
   Data extends MaybeSchema,
   Fields extends MaybeSchema
 >(): SchedulingEvents<TypeData, Data, Fields> {
-  return Object.fromEntries(Object.keys(types).map((type) => [type, defineEvent()])) as unknown as SchedulingEvents<
-    TypeData,
-    Data,
-    Fields
-  >
+  // Only the types of the app's own data differ.
+  return messages as unknown as SchedulingEvents<TypeData, Data, Fields>
 }
 
 /** The messages as scheduling's own code sends them. It keeps the app's data without knowing its type. */
@@ -242,5 +331,5 @@ export type SentMessages = Messages<MaybeSchema, MaybeSchema, MaybeSchema>
 // oxlint-disable-next-line typescript/no-empty-interface -- A type would forget which data goes with a message's name.
 export interface SentData extends SchedulingEventData {}
 
-export const sentEvents = schedulingEvents<MaybeSchema, MaybeSchema, MaybeSchema>()
+export const sentEvents = messages
 export type SentEvents = typeof sentEvents

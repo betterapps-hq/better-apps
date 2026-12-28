@@ -11,6 +11,7 @@ import { BetterAppsEvent } from 'better-apps';
 import { EventContext } from 'better-apps';
 import { EventDefinition } from 'better-apps';
 import { FeatureSchema } from 'better-apps';
+import { OrgEventDefinition } from 'better-apps';
 import { ReceivedEventData } from 'better-apps';
 import { RouteDefinition } from 'better-apps';
 import { StandardSchemaIssue } from 'better-apps';
@@ -161,9 +162,14 @@ export interface LinkEventOptions {
 }
 
 // @public
+export type LinkField = Exclude<keyof UpdateLinkInput, "linkId">;
+
+// @public
 export interface LinkGrant extends OpenedLink {
+    for: LinkPerson | null;
     // (undocumented)
     grantedAt: Date;
+    signIn: boolean;
     // (undocumented)
     subject: LinkSubject;
 }
@@ -408,23 +414,24 @@ export interface ShortLink {
 
 // @public
 export const shortLinkEvents: {
-    "link.created": EventDefinition<    {
+    "link.created": OrgEventDefinition<    {
     link: ShortLink;
     }>;
-    "link.updated": EventDefinition<    {
+    "link.updated": OrgEventDefinition<    {
+    link: ShortLink;
+    changed: LinkField[];
+    }>;
+    "link.removed": OrgEventDefinition<    {
     link: ShortLink;
     }>;
-    "link.removed": EventDefinition<    {
-    link: ShortLink;
-    }>;
-    "link.clicked": EventDefinition<LinkClick>;
+    "link.clicked": OrgEventDefinition<LinkClick>;
     "link.granted": EventDefinition<LinkGrant>;
-    "link.notFound": EventDefinition<LinkNotFound>;
-    "link.milestone": EventDefinition<    {
+    "link.notFound": OrgEventDefinition<LinkNotFound>;
+    "link.milestone": OrgEventDefinition<    {
     link: ShortLink;
     clicks: number;
     }>;
-    "link.expired": EventDefinition<    {
+    "link.expired": OrgEventDefinition<    {
     link: ShortLink;
     }>;
     "subject.removed": EventDefinition<    {
@@ -511,23 +518,24 @@ export function shortLinks<const Options extends ShortLinksOptions>(options?: Op
             linkId: string;
             token: string;
             }>, context: EventContext<{
-                "link.created": EventDefinition<    {
+                "link.created": OrgEventDefinition<    {
                 link: ShortLink;
                 }>;
-                "link.updated": EventDefinition<    {
+                "link.updated": OrgEventDefinition<    {
+                link: ShortLink;
+                changed: LinkField[];
+                }>;
+                "link.removed": OrgEventDefinition<    {
                 link: ShortLink;
                 }>;
-                "link.removed": EventDefinition<    {
-                link: ShortLink;
-                }>;
-                "link.clicked": EventDefinition<LinkClick>;
+                "link.clicked": OrgEventDefinition<LinkClick>;
                 "link.granted": EventDefinition<LinkGrant>;
-                "link.notFound": EventDefinition<LinkNotFound>;
-                "link.milestone": EventDefinition<    {
+                "link.notFound": OrgEventDefinition<LinkNotFound>;
+                "link.milestone": OrgEventDefinition<    {
                 link: ShortLink;
                 clicks: number;
                 }>;
-                "link.expired": EventDefinition<    {
+                "link.expired": OrgEventDefinition<    {
                 link: ShortLink;
                 }>;
                 "subject.removed": EventDefinition<    {
@@ -611,23 +619,24 @@ export function shortLinks<const Options extends ShortLinksOptions>(options?: Op
     };
 } & {
     events: {
-        "link.created": EventDefinition<    {
+        "link.created": OrgEventDefinition<    {
         link: ShortLink;
         }>;
-        "link.updated": EventDefinition<    {
+        "link.updated": OrgEventDefinition<    {
+        link: ShortLink;
+        changed: LinkField[];
+        }>;
+        "link.removed": OrgEventDefinition<    {
         link: ShortLink;
         }>;
-        "link.removed": EventDefinition<    {
-        link: ShortLink;
-        }>;
-        "link.clicked": EventDefinition<LinkClick>;
+        "link.clicked": OrgEventDefinition<LinkClick>;
         "link.granted": EventDefinition<LinkGrant>;
-        "link.notFound": EventDefinition<LinkNotFound>;
-        "link.milestone": EventDefinition<    {
+        "link.notFound": OrgEventDefinition<LinkNotFound>;
+        "link.milestone": OrgEventDefinition<    {
         link: ShortLink;
         clicks: number;
         }>;
-        "link.expired": EventDefinition<    {
+        "link.expired": OrgEventDefinition<    {
         link: ShortLink;
         }>;
         "subject.removed": EventDefinition<    {

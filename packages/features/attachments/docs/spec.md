@@ -222,7 +222,8 @@ All of them go through subject types, so a file follows its record's access.
 - A file someone can't see answers `NOT_FOUND`, as if it didn't exist.
 
 Attachments declares a subject type for files, `attachments.file`, with these rules, so other features can attach to a
-file, such as comments on a document.
+file, such as comments on a document. It [is restricted](../../../core/better-apps/README.md#subjects) unless its
+organization keeps it, or it's on a record there that isn't restricted.
 
 ## Uploads
 
@@ -390,13 +391,15 @@ back off when the record went away meanwhile.
 - `file.deleted` when a file is removed, with why: `deleted` by a person, `detached` from its only record, its record
   `subjectRemoved`, its uploader `userRemoved`, or `expired`.
 - `attachment.added` and `attachment.removed`, with the record, its organization, the attachment and the file.
-  `attachment.removed` says why: `detached`, `moderated`, `fileDeleted`, `subjectRemoved` or `withdrawn`. Removals of
-  many at once are marked `bulk`.
+  `attachment.removed` says why: `detached`, `moderated`, `fileDeleted`, `subjectRemoved`, `userRemoved` or `withdrawn`.
+  Removals of many at once are marked `bulk`.
 - `attachments.reordered` when a record's order changes.
 - `subject.changed` for each record a page of a bulk removal touched, `subject.moved` for each record a page of a move
   touched, and `subject.removed` and `user.removed` once those finish. `user.moved` when `moveUser` hands a person's
   files to another user.
 - `cleanup.continued`, attachments' own, for cleanups that continue in the next run.
+
+The file in an event has no `storageKey`, `etag` or `uploadTokenHash`, which only attachments and the storage use.
 
 A draft's `file.uploaded` carries `orgId: ""`, and it joins an organization in its `attachment.added`, so count an
 organization's files from attachment events rather than `file.uploaded`.

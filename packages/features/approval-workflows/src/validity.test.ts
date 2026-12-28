@@ -35,6 +35,7 @@ describe("an approval that runs out", () => {
     const { api, as, after, events, isApproved, run, app } = await approved(contract)
     const validUntil = from(30 * day)
     expect(run.validUntil).toEqual(validUntil)
+    expect(events("run.approved")).toMatchObject([{ data: { validUntil: validUntil.toISOString() } }])
     await after(23 * day)
     expect(events("run.lapsing")).toMatchObject([
       { actor: null, author: null, data: { run: { state: "approved" }, validUntil: validUntil.toISOString() } }
@@ -71,6 +72,7 @@ describe("an approval that runs out", () => {
     await dated.after(7 * day)
     expect(await dated.isApproved()).toBe(false)
     const forever = await approved(lasting)
+    expect(forever.events("run.approved")).toMatchObject([{ data: { validUntil: null } }])
     await forever.after(1000 * day)
     expect(await forever.isApproved()).toBe(true)
   })

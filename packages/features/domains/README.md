@@ -124,10 +124,22 @@ such as one that expired, does. A stalled renewal shows an error until the certi
 
 ## Events
 
-`domain.added`, `domain.verified`, `domain.status.changed`, `domain.removed` and `primary.changed` carry a
-`DomainSummary`: `id`, `orgId`, `hostname`, `kind`, `status` and `primary`. A feature that caches lookups can drop a
-hostname on `domain.removed` and `domain.status.changed`, which also tells when another organization took a domain over.
-Events are emitted once the change they describe is saved.
+`domain.added`, `domain.verified`, `domain.status.changed`, `domain.certificate.renewalFailed`, `domain.removed` and
+`domain.primary.changed` carry a `DomainSummary`: `id`, `orgId`, `hostname`, `kind`, `status`, `primary` and `error`,
+which says why the domain isn't ready. A feature that caches lookups can drop a hostname on `domain.removed` and
+`domain.status.changed`, which also tells when another organization took a domain over. Events are emitted once the
+change they describe is saved.
+
+`domain.certificate.renewalFailed` is for a domain that still works and couldn't renew its certificate, with the
+`error`. It's emitted once, until a renewal works again, so there's time to fix it before the certificate expires. The
+events of a check that ran by itself, and those about a domain another organization took over, have no `actor` and no
+`author`.
+
+All of these say
+[which organization they're about](../../core/better-apps/README.md#which-organization-an-event-is-about), so a feature
+that [hears every event](../../core/better-apps/README.md#hearing-every-event) gets them, with everything in them. None
+is restricted, since everyone in an organization can see its domains. Domains' own `check.scheduled`, for its schedule
+of checks, stays inside.
 
 ## In the browser
 

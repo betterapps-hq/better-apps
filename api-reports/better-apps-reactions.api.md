@@ -12,6 +12,7 @@ import { EventContext } from 'better-apps';
 import { EventDefinition } from 'better-apps';
 import { EventHandlers } from 'better-apps';
 import { FeatureSchema } from 'better-apps';
+import { OrgEventDefinition } from 'better-apps';
 import { ReceivedEventData } from 'better-apps';
 import { StandardSchemaIssue } from 'better-apps';
 import { StandardSchemaV1 } from 'better-apps';
@@ -140,8 +141,8 @@ export interface ReactionEventData {
 
 // @public
 export const reactionEvents: {
-    "reaction.added": EventDefinition<ReactionEventData>;
-    "reaction.removed": EventDefinition<ReactionRemovedData>;
+    "reaction.added": OrgEventDefinition<ReactionEventData>;
+    "reaction.removed": OrgEventDefinition<ReactionRemovedData>;
     "subject.moved": EventDefinition<    {
     subjectType: string;
     subjectId: string;
@@ -216,8 +217,8 @@ export function reactions<const Options extends ReactionsOptions>(options: Optio
     readonly usesSubjects: string[];
     readonly on: {
         comments: EventHandlers<CommentsData, {
-            "reaction.added": EventDefinition<ReactionEventData>;
-            "reaction.removed": EventDefinition<ReactionRemovedData>;
+            "reaction.added": OrgEventDefinition<ReactionEventData>;
+            "reaction.removed": OrgEventDefinition<ReactionRemovedData>;
             "subject.moved": EventDefinition<    {
             subjectType: string;
             subjectId: string;
@@ -262,8 +263,8 @@ export function reactions<const Options extends ReactionsOptions>(options: Optio
                     };
                 }) | undefined;
             }>, context: EventContext<    {
-            "reaction.added": EventDefinition<ReactionEventData>;
-            "reaction.removed": EventDefinition<ReactionRemovedData>;
+            "reaction.added": OrgEventDefinition<ReactionEventData>;
+            "reaction.removed": OrgEventDefinition<ReactionRemovedData>;
             "subject.moved": EventDefinition<    {
             subjectType: string;
             subjectId: string;
@@ -421,8 +422,8 @@ export function reactions<const Options extends ReactionsOptions>(options: Optio
     };
 } & {
     events: {
-        "reaction.added": EventDefinition<ReactionEventData>;
-        "reaction.removed": EventDefinition<ReactionRemovedData>;
+        "reaction.added": OrgEventDefinition<ReactionEventData>;
+        "reaction.removed": OrgEventDefinition<ReactionRemovedData>;
         "subject.moved": EventDefinition<    {
         subjectType: string;
         subjectId: string;

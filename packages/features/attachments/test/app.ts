@@ -1,8 +1,15 @@
 // A test app with files on invoices, where each invoice belongs to an organization and may be locked, on bookings any
 // signed-in person can see, such as a guest booking with an organization, on public pages anyone can read, and on their
-// own. A `feed` feature records every attachments event it's delivered.
+// own. A `feed` feature records every attachments event it's delivered, and what it hears of those that say which
+// organization they're about.
 import { createTestApp, type TestUser } from "@better-apps/testing"
-import { defineFeature, type BetterAppsEvent, type EventHandler, type SubjectDefinition } from "better-apps"
+import {
+  defineFeature,
+  type BetterAppsEvent,
+  type EventHandler,
+  type OrgEvent,
+  type SubjectDefinition
+} from "better-apps"
 import { attachmentEvents, attachments, fileModel, memoryStorage, type AttachmentsOptions } from "../src/index.js"
 
 export const users = [
@@ -15,9 +22,11 @@ export const users = [
 
 export type UserId = (typeof users)[number]["id"]
 
-export const invoices = new Map<string, { orgId: string; locked?: boolean }>([
+export const invoices = new Map<string, { orgId: string; locked?: boolean; confidential?: boolean }>([
   ["inv-1", { orgId: "acme" }],
   ["inv-2", { orgId: "acme" }],
+  // Only some people at Acme may know of it, so what happens to it isn't for everyone there.
+  ["inv-salaries", { orgId: "acme", confidential: true }],
   ["inv-locked", { orgId: "acme", locked: true }],
   ["inv-globex", { orgId: "globex" }]
 ])
@@ -74,7 +83,8 @@ export const subjects = {
   invoice: {
     getOrgId: ({ subjectId }) => orgOfInvoice(subjectId),
     canView: ({ actor, subjectId }) =>
-      actor.orgId !== null && actor.orgId === orgOfInvoice(subjectId) && stillVisible(subjectId)
+      actor.orgId !== null && actor.orgId === orgOfInvoice(subjectId) && stillVisible(subjectId),
+    isRestricted: ({ subjectId }) => invoices.get(subjectId)?.confidential === true
   },
   booking: {
     getOrgId: ({ subjectId }) => orgOfBooking(subjectId),
@@ -91,10 +101,15 @@ export const inv1 = { subjectType: "invoice", subjectId: "inv-1" } as const
 export function setup(extra: Partial<AttachmentsOptions> = {}, { signedUploads = false } = {}) {
   const storage = memoryStorage({ signedUploads })
   const delivered: BetterAppsEvent[] = []
+  const heard: (OrgEvent & { isRestricted: boolean })[] = []
   const record: EventHandler = (event) => void delivered.push(event)
   const feed = defineFeature({
     id: "feed",
-    on: { attachments: Object.fromEntries(Object.keys(attachmentEvents).map((type) => [type, record])) }
+    on: { attachments: Object.fromEntries(Object.keys(attachmentEvents).map((type) => [type, record])) },
+    onAny: {
+      wants: async (events) => events.map(() => true),
+      handle: (event) => void heard.push(event)
+    }
   })
   // A share link: a request with `x-share: {invoiceId}` may see that invoice, as a share link's grant would allow.
   const share = defineFeature({
@@ -173,5 +188,19 @@ export function setup(extra: Partial<AttachmentsOptions> = {}, { signedUploads =
         .prepare(`SELECT COUNT(*) AS count FROM ${table}${table === fileModel ? " WHERE status <> 'deleted'" : ""}`)
         .get() as { count: number }
     ).count
-  return { app, database, identity, storage, api: app.api.attachments, as, request, send, upload, events, count }
+  return {
+    app,
+    feature,
+    database,
+    identity,
+    storage,
+    api: app.api.attachments,
+    as,
+    request,
+    send,
+    upload,
+    events,
+    heard,
+    count
+  }
 }

@@ -17,6 +17,7 @@ import type { IdentityUser } from 'better-apps';
 import type { InferSchemaInput } from 'better-apps';
 import type { InferSchemaOutput } from 'better-apps';
 import { JsonValue } from 'better-apps/client';
+import { OrgEventDefinition } from 'better-apps';
 import type { Serialized } from 'better-apps/client';
 import type { Share } from 'better-apps';
 import { StandardSchemaIssue } from 'better-apps';
@@ -988,9 +989,11 @@ export type SchedulingEventData<TypeData extends MaybeSchema = MaybeSchema, Data
     [Type in keyof Messages<TypeData, Data, Fields>]: Serialized<Messages<TypeData, Data, Fields>[Type]>;
 };
 
+// Warning: (ae-forgotten-export) The symbol "AboutInOrg" needs to be exported by the entry point index.d.ts
+//
 // @public (undocumented)
 export type SchedulingEvents<TypeData extends MaybeSchema, Data extends MaybeSchema, Fields extends MaybeSchema> = {
-    [Type in keyof SchedulingEventData]: EventDefinition<SchedulingEventData<TypeData, Data, Fields>[Type]>;
+    [Type in keyof SchedulingEventData]: SchedulingEventData[Type] extends AboutInOrg ? OrgEventDefinition<SchedulingEventData<TypeData, Data, Fields>[Type]> : EventDefinition<SchedulingEventData<TypeData, Data, Fields>[Type]>;
 };
 
 // Warning: (ae-forgotten-export) The symbol "createFeature" needs to be exported by the entry point index.d.ts

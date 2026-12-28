@@ -519,7 +519,7 @@ That holds while no step asks more than 150 people.
 
 - **`removeSubject({ subjectType, subjectId })`** removes a record's runs, with everything under them.
 - **`moveSubject({ subjectType, subjectId, toOrgId })`** moves them to another organization, and cancels the open ones.
-  Move the record first.
+  Move the record first. [Each organization hears its part](#events).
 - **`removeUser({ userId, orgId?, erase? })`** takes someone who has left off whatever is waiting on them, from every
   step that hasn't opened and from the flows organizations made. Each open step is counted again, and one with nobody
   left to ask is `blocked`. With an `orgId`, it's only for that organization.
@@ -543,22 +543,34 @@ take a few runs of `app.deliverEvents()`.
 Those about a run carry a summary of it: its id, flow, state, version, `batch`, record and spot. `WorkflowsEventData`
 types them.
 
-| Event                                                                       | Also carries                                                                        |
-| --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| `run.started`                                                               | The `starter`, and the id of the run it `renews`                                    |
-| `run.updated`                                                               | What `changed`, the `title` and `data`, and whether the run `wentBack`              |
-| `run.approved`, `run.rejected`, `run.cancelled`                             | The `step`, the `response` and `votes` that led there                               |
-| `run.lapsing`, `run.lapsed`, `run.extended`                                 | `validUntil`, when the approval ends                                                |
-| `run.blocked`                                                               | The `step`, and what it's `blockedBy`                                               |
-| `step.opened`                                                               | The `step`, with the `people`, `roles` and `checks` it's waiting on                 |
-| `step.dueSoon`, `step.overdue`                                              | The `step`, with who and what it's still waiting on                                 |
-| `step.ended`                                                                | How the `step` ended, where it led and its `votes`                                  |
-| `response.recorded`, `response.retracted`                                   | The `step` and the `response`                                                       |
-| `assignment.added`, `assignment.removed`                                    | The `step`, the `requirement`, the `person`, and a `reason`: `reassigned` or `left` |
-| `assignment.reminded`                                                       | The `step`, with who and what it's still waiting on                                 |
-| `run.removed`                                                               | Nothing more. It's sent for each run that goes with its record or organization      |
-| `flow.created`, `flow.updated`, `flow.removed`                              | The organization's `flow`, without its steps, and no run                            |
-| `subject.removed`, `user.removed`, `person.removed`, `organization.removed` | What was removed, and no run                                                        |
+| Event                                                                       | Also carries                                                                                     |
+| --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `run.started`                                                               | The `starter`, and the id of the run it `renews`                                                 |
+| `run.updated`                                                               | What `changed`, the `title` and `data`, and whether the run `wentBack`                           |
+| `run.approved`                                                              | The `step`, the `response` and `votes` that led there, and `validUntil`, when it ends, or `null` |
+| `run.rejected`                                                              | The `step`, the `response` and `votes` that led there                                            |
+| `run.cancelled`                                                             | The `step`, and the `note` that says why                                                         |
+| `run.lapsing`, `run.lapsed`, `run.extended`                                 | `validUntil`, when the approval ends                                                             |
+| `run.blocked`                                                               | The `step`, and what it's `blockedBy`                                                            |
+| `run.unblocked`                                                             | The `step`, which someone can answer again                                                       |
+| `run.moved`                                                                 | `fromOrgId`, the organization it was in before its record moved                                  |
+| `step.opened`                                                               | The `step`, with the `people`, `roles` and `checks` it's waiting on                              |
+| `step.dueSoon`, `step.overdue`                                              | The `step`, with who and what it's still waiting on, and whether its vote is `closed`            |
+| `step.overridden`                                                           | The `step` an admin decided, the `decision`, where they sent the run `to`, and their `note`      |
+| `step.ended`                                                                | How the `step` ended, where it led and its `votes`                                               |
+| `response.recorded`, `response.retracted`                                   | The `step` and the `response`                                                                    |
+| `assignment.added`, `assignment.removed`                                    | The `step`, the `requirement`, the `person`, and a `reason`: `reassigned` or `left`              |
+| `assignment.reminded`                                                       | The `step`, with who and what it's still waiting on, and whether its vote is `closed`            |
+| `run.removed`                                                               | Nothing more. It's sent for each run that goes with its record or organization                   |
+| `flow.created`, `flow.updated`, `flow.removed`                              | The organization's `flow`, without its steps, and no run                                         |
+| `subject.removed`, `user.removed`, `person.removed`, `organization.removed` | What was removed, and no run                                                                     |
+
+- **`run.unblocked` is for a step that can be answered again.** A blocked run that goes on another way says so with what
+  happens then, such as `step.overridden`, `step.opened` or `run.approved`.
+- **An override has what the admin said.** `decision` is `null` for a step that was decided already, and `to` is `null`
+  when the flow says where the run goes. `step.ended` says where that was.
+- **A run that moves with its record belongs to both organizations.** The one it leaves gets `step.ended` and
+  `run.cancelled` when the run was still open, and the one it's in now gets `run.moved`.
 
 Workflows send no notifications. The app sends them from `step.opened`, `step.dueSoon`, `assignment.added` and
 `assignment.reminded`, such as a link for each person without an account.
@@ -566,3 +578,20 @@ Workflows send no notifications. The app sends them from `step.opened`, `step.du
 **In a [closed vote](docs/flows.md#votes), no event names who voted.** There's no event for a vote, and the events that
 follow from one have no actor or author. A reminder still names whoever hasn't voted, so the app can ask them again.
 Anyone the same step asks for something else has events as usual.
+
+### Features that hear every event
+
+Those about a run, except `run.removed`, and those about a flow say
+[which organization they're about](../../core/better-apps/README.md#which-organization-an-event-is-about), so a feature
+that [hears every event](../../core/better-apps/README.md#hearing-every-event) gets them:
+
+- **Restricted**: everything about a run on a record that the app says is restricted. Reminders of a step with a closed
+  vote, which name who hasn't voted yet. And in an app with `canSeeStep`, every `step.*`, `response.*` and
+  `assignment.*` event, since only that function knows who may see them. A flow's events never are.
+- **Left out**: `fromOrgId` of `run.moved`. In an app with `canSeeStep`, also the `step`, `response`, `votes` and
+  `blockedBy` of a run's events, so they say what became of a run and not at which step.
+- **Stays inside**: `run.removed`, `subject.removed`, `user.removed`, `person.removed`, `organization.removed` and the
+  events that workflows send themselves.
+
+`workflows.run` answers `isRestricted` by the same rule for its record, and for a run that's gone, so what other
+features attach to a run follows it too.

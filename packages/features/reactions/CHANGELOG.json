@@ -2,6 +2,42 @@
   "name": "@better-apps/reactions",
   "entries": [
     {
+      "date": "Mon, 28 Dec 2026 05:17:52 GMT",
+      "version": "0.3.0",
+      "tag": "@better-apps/reactions_v0.3.0",
+      "comments": {
+        "minor": [
+          {
+            "author": "ajcraswell@gmail.com",
+            "package": "@better-apps/reactions",
+            "commit": "2e58786c07636776e1f6503befc87b050609c229",
+            "comment": "`reaction.added` and `reaction.removed` say which organization they're about, so a feature with `onAny` hears them, and have an example. Reactions on a restricted record, where only moderators see who reacted, or that went with their record or person are restricted"
+          }
+        ]
+      }
+    },
+    {
+      "date": "Mon, 28 Dec 2026 04:32:08 GMT",
+      "version": "0.2.6",
+      "tag": "@better-apps/reactions_v0.2.6",
+      "comments": {
+        "patch": [
+          {
+            "author": "beachball",
+            "package": "@better-apps/reactions",
+            "comment": "Bump @better-apps/react to v0.18.0",
+            "commit": "not available"
+          },
+          {
+            "author": "beachball",
+            "package": "@better-apps/reactions",
+            "comment": "Bump better-apps to v0.18.0",
+            "commit": "not available"
+          }
+        ]
+      }
+    },
+    {
       "date": "Mon, 28 Dec 2026 02:43:34 GMT",
       "version": "0.2.5",
       "tag": "@better-apps/reactions_v0.2.5",

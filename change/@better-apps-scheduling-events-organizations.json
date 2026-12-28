@@ -1,0 +1,7 @@
+{
+  "type": "minor",
+  "comment": "Messages about a booking, an event, a series or an event type say which organization they're about, so a feature with `onAny` hears them, and have an example",
+  "packageName": "@better-apps/scheduling",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}

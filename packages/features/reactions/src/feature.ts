@@ -25,6 +25,7 @@ import {
 import { isEmoji, maxEmojiLength, normalizeEmoji } from "./emoji.js"
 import { ReactionsError } from "./errors.js"
 import {
+  eventsFor,
   reactionEvents,
   type ReactionEventData,
   type ReactionRemovedData,
@@ -47,7 +48,7 @@ import type {
 } from "./options.js"
 import { moveModel, reactionModel, reactionsSchema, removalModel, type Reaction, type ReactionMove } from "./schema.js"
 
-const { defineAction, defineFeature } = setupFeature({ events: reactionEvents })
+const { defineAction } = setupFeature({ events: reactionEvents })
 
 /** One emoji's reactions on a record. */
 export interface ReactionSummary {
@@ -1335,8 +1336,9 @@ export function reactions<const Options extends ReactionsOptions>(options: Optio
     run: (config: Config, context: Context) => Promise<Output>
   ) => action<Input, Output, true>(schema, run, true)
   const comments = commentHandlers(config)
+  const events = eventsFor((subjectType) => config[subjectType]?.reactorVisibility === "hidden")
 
-  return defineFeature({
+  return setupFeature({ events }).defineFeature({
     id: "reactions",
     schema: reactionsSchema,
     usesSubjects: Object.keys(options.subjects),

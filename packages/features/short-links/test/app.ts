@@ -1,13 +1,14 @@
 // A test app whose links point to invoices, each in an organization, to documents outside any, which only the people
 // listed see and can share unless locked, and to pages anyone signed in can see. Admins and Bob may let people see an
 // invoice through a link, and a document's viewers may unless it isn't shareable. Nobody shares pages. A `feed` feature
-// records every short links event it's delivered.
+// records every short links event it's delivered, and what it hears of those that say which organization they're about.
 import { createTestApp, type TestUser } from "@better-apps/testing"
 import {
   defineFeature,
   type BetterAppsEvent,
   type ErrorContext,
   type EventHandler,
+  type OrgEvent,
   type SubjectDefinition
 } from "better-apps"
 import { z } from "zod"
@@ -27,9 +28,11 @@ export const users = [
 
 export type UserId = (typeof users)[number]["id"]
 
-export const invoices = new Map<string, { orgId: string; locked?: boolean }>([
+export const invoices = new Map<string, { orgId: string; locked?: boolean; confidential?: boolean }>([
   ["inv-1", { orgId: "acme" }],
   ["inv-2", { orgId: "acme" }],
+  // Only some people at Acme may know of it, so what happens to it isn't for everyone there.
+  ["inv-salaries", { orgId: "acme", confidential: true }],
   ["inv-locked", { orgId: "acme", locked: true }],
   ["inv-globex", { orgId: "globex" }]
 ])
@@ -43,7 +46,8 @@ const orgOfInvoice = (subjectId: string) => invoices.get(subjectId)?.orgId ?? nu
 export const subjects = {
   invoice: {
     getOrgId: ({ subjectId }) => orgOfInvoice(subjectId),
-    canView: ({ actor, subjectId }) => actor.orgId !== null && actor.orgId === orgOfInvoice(subjectId)
+    canView: ({ actor, subjectId }) => actor.orgId !== null && actor.orgId === orgOfInvoice(subjectId),
+    isRestricted: ({ subjectId }) => invoices.get(subjectId)?.confidential === true
   },
   document: {
     canView: ({ actor, subjectId }) => documents.get(subjectId)?.viewers.includes(actor.userId) === true,
@@ -76,10 +80,15 @@ export const options = {
 /** Creates the app. `extra` changes the short links options. */
 export function setup(extra: Partial<ShortLinksOptions> = {}) {
   const delivered: BetterAppsEvent[] = []
+  const heard: (OrgEvent & { isRestricted: boolean })[] = []
   const record: EventHandler = (event) => void delivered.push(event)
   const feed = defineFeature({
     id: "feed",
-    on: { shortLinks: Object.fromEntries(Object.keys(shortLinkEvents).map((type) => [type, record])) }
+    on: { shortLinks: Object.fromEntries(Object.keys(shortLinkEvents).map((type) => [type, record])) },
+    onAny: {
+      wants: async (events) => events.map(() => true),
+      handle: (event) => void heard.push(event)
+    }
   })
   const feature = shortLinks({ ...options, ...extra } as typeof options)
   // What went to the app's onError.
@@ -110,7 +119,7 @@ export function setup(extra: Partial<ShortLinksOptions> = {}) {
     return { response, kept }
   }
   const events = (type?: string) => delivered.filter((event) => type === undefined || event.type === type)
-  return { app, database, identity, api: app.api.shortLinks, as, send, open, events, errors }
+  return { app, feature, database, identity, api: app.api.shortLinks, as, send, open, events, heard, errors }
 }
 
 /** Expects a call to fail with an error code. */

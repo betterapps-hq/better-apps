@@ -7,11 +7,12 @@ queue instead.
 
 It also takes in what other systems send: it checks who sent it, saves it, and runs the app's code until that works.
 
-**Status (2026-12-27):** approved. [What it needs in core](#what-core-needs) is built, and nothing else of it yet. Five
-reviewers and a judge went through the sending half, and somebody new read it after that. Three others went through
-receiving, for security, for the tables and for how it is to use. The one for security then tried to break the fixes,
-and broke some. What they found is fixed here. The app's own data on a destination, its own events, and the addresses
-and types of what comes in were added after that. They have tests, and no review of their own.
+**Status (2026-12-27):** approved. [What it needs in core](#what-core-needs) is built, and the features say which of
+their events can leave the app. Nothing else of it is built yet. Five reviewers and a judge went through the sending
+half, and somebody new read it after that. Three others went through receiving, for security, for the tables and for how
+it is to use. The one for security then tried to break the fixes, and broke some. What they found is fixed here. The
+app's own data on a destination, its own events, and the addresses and types of what comes in were added after that.
+They have tests, and no review of their own.
 
 | Page                      | Has                                                                   |
 | ------------------------- | --------------------------------------------------------------------- |
@@ -23,7 +24,7 @@ and types of what comes in were added after that. They have tests, and no review
 | [Options](options.md)     | Everything an app can set                                             |
 | [Queues](queues.md)       | A customer's own queue, and what a new kind of queue needs            |
 | [Receivers](receivers.md) | What the other side has to do, which an app can show to its customers |
-| [Events](events.md)       | What the other features' events still need before they go outside     |
+| [Events](events.md)       | What was looked at in the other features' events and stays as it is   |
 
 ## In brief
 
@@ -204,8 +205,6 @@ own timers and clean-up stay inside, and nobody can choose them.
 | Short links | `link.created`, `link.updated`, `link.removed`, `link.milestone`, `link.expired`, `link.notFound`, and `link.clicked` when the app [offers it](options.md#isoffered)                       |
 | The app     | [Its own](#an-apps-own-events)                                                                                                                                                             |
 
-- **Four of these don't exist yet**: `run.unblocked`, `run.moved`, `step.overridden` and
-  `domain.certificate.renewalFailed`. [Events](events.md) has them, and what else the features' events need.
 - **A destination names its events, or takes all of them with `["*"]`.** All means also those of a feature that's added
   later, and never one that `isOffered` leaves out.
 - **`link.clicked` can't be chosen by default.** Otherwise anybody could open a link a million times and make the app
@@ -223,17 +222,23 @@ own timers and clean-up stay inside, and nobody can choose them.
 
 Some records can only be seen by a few people. Nothing about those leaves the app, whatever a destination chose:
 
-| Feature     | Restricted                                                                                                                                 |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| Comments    | Everything in a thread that only some people see, such as one for staff                                                                    |
-| Attachments | A file on such a thread, a file that isn't the organization's own, such as a draft, and what goes with a record or a person that's removed |
-| Reactions   | One in such a thread, one whose people are hidden, and what goes with a record or a person that's removed                                  |
-| Approvals   | Those about such a thread. In an app with `canSeeStep`: steps, responses and assignments                                                   |
-|             | In the events of a run, that app's customers don't get `step`, `response` and `votes`                                                      |
-|             | In a closed vote: the reminders that name who hasn't voted                                                                                 |
-| Short links | Every link that lets people see a record, also one that's off or asks them to sign in. So `link.granted` can't be chosen                   |
-| The app     | What the app says is, for its events and for its own records                                                                               |
+| Feature     | Restricted                                                                                                           |
+| ----------- | -------------------------------------------------------------------------------------------------------------------- |
+| Comments    | Everything in a thread that only some people see, such as one for staff, and the update that opens it to everyone    |
+| Attachments | A file that isn't the organization's own, such as a draft, and what goes with a record or a person that's removed    |
+| Reactions   | One whose people are hidden, and what goes with a record or a person that's removed                                  |
+| Approvals   | In an app with `canSeeStep`: steps, responses and assignments                                                        |
+|             | In the events of a run, that app's customers don't get `step`, `response`, `votes` and `blockedBy`                   |
+|             | In a closed vote: the reminders that name who hasn't voted                                                           |
+| Short links | Every link that lets people see a record, also one that's off or asks them to sign in, and every link for one person |
+| The app     | What the app says is, for its events and for its own records                                                         |
 
+- **An event about a restricted record is restricted too**, in every feature: a comment on such a record, a file on it,
+  a reaction to it, its approval or a link to it. The same goes for what's on a staff thread. So an app says it once for
+  a record, and doesn't have to know who listens.
+- **Scheduling and domains restrict nothing.** Every destination that chose `booking.confirmed` gets the names and
+  addresses in the booking.
+- **`link.granted` can't be chosen**, since it says who was let in.
 - **Nobody can turn this off.** An app that does want its own system to know about staff threads listens to the event in
   its own code.
 - **Everything else goes to every destination of the organization that chose it**, also when some of its people can't
@@ -738,9 +743,8 @@ Seven changes, each for any feature and not only for this one. They're built, an
 7. **A route and a call can share an address when each has its own method.** Then a sender posts to the list where a
    page reads what came in. Two with the same method are refused, and a 405 names the methods of both.
 
-Then each feature adds `getOrgId` to its [events](#which-events), and `isRestricted` where the table says so. Domains
-renames `primary.changed` to `domain.primary.changed`, since another system can't tell what "primary" means.
-[Events](events.md) has what else changes in the features.
+With these, each feature says of its [events](#which-events) which organization they're about, which are
+[restricted](#restricted-events) and what never leaves, with an [example](#sending-a-test) of each.
 
 **A queue isn't used to do the sending.** Core's own table and a job every minute are enough for that, and they work on
 every platform.
@@ -855,7 +859,8 @@ By the user, on 2026-12-26:
 - **`encryptionKey` is required.** Nobody can forget it, and no secret is ever stored readable.
 - **Queues are part of the first version**, with Cloudflare Queues. They're the last part to build, so sending to
   addresses doesn't wait for them.
-- **The features' events get everything that [Events](events.md) says they need**, before customers build on them.
+- **The features' events get every fix that following them through the source turned up**, before customers build on
+  them.
 - **Receiving is part of this spec**, so sending and receiving were approved together.
 - **Customers can connect systems of their own in the first version**, with calls and hooks for a settings page.
 - **Tests have realistic examples**, one for each event that can leave.
@@ -872,10 +877,10 @@ By the user, on 2026-12-27:
 Each part can be merged by itself. The calls and addresses that a part adds also get their OpenAPI description in it,
 for the developer docs: one sentence for each, and the [errors](api.md#errors) it can give.
 
-1. **Core, and who each event belongs to.** The seven changes above, with one or two lines for each event of the
-   [features](#which-events). Nothing changes for apps.
-2. **The features' events.** What's [wrong, missing or unclear](events.md) in them today, and an example of each. Each
-   feature can be a change of its own, and they don't have to wait for webhooks.
+1. **Core, and who each event belongs to.** The seven changes above, and what each [feature](#which-events) says of its
+   events. This is built.
+2. **The features' events.** What was wrong or missing in them is fixed, and each that can leave has an
+   [example](#sending-a-test). This is built.
 3. **Destinations that get events.** The tables, the calls for destinations and secrets, sending from Node and Workers
    with every check of an address, `verifyWebhook`, retries, pausing, removing and cleaning up.
 4. **The log.** Reading deliveries and attempts, "Send a test" and "Send again".

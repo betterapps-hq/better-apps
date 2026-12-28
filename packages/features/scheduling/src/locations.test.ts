@@ -84,7 +84,7 @@ describe("the hours of a location", () => {
     expect(await test.sent()).toMatchObject([
       { type: "schedule.created", data: { schedule: { id: schedule.id, userId: null, orgId: "acme" } } },
       { type: "schedule.updated", data: { schedule: { overrides: closed }, changed: ["overrides"] } },
-      { type: "schedule.removed", data: { scheduleId: schedule.id, userId: null } }
+      { type: "schedule.removed", data: { scheduleId: schedule.id, userId: null, orgId: "acme" } }
     ])
     // A person's are in no organization, since they count in all of theirs.
     const own = await test.api.createSchedule({ ...northClub, userId: "maya", isDefault: true }, test.as("ada"))

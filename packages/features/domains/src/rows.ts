@@ -53,6 +53,7 @@ export function summary(row: DomainRow): DomainSummary {
     hostname: row.hostname,
     kind: row.kind,
     status: row.status,
-    primary: row.primaryOf !== null
+    primary: row.primaryOf !== null,
+    error: row.error
   }
 }

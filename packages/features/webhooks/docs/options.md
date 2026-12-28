@@ -214,8 +214,6 @@ transform: ({ event }) =>
   address, and a queue has [one of its own](queues.md#how-webhooks-sends-to-a-queue).
 - When it throws, core hands the event over again a bit later, to every handler of that event. So it shouldn't throw for
   something that stays wrong.
-- An attachment's event has the `storageKey` of its file. Nobody can open a file with it, but an app that would rather
-  not show it leaves it out here.
 
 ### `canManageSources`
 

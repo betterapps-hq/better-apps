@@ -1,18 +1,20 @@
-import { defineEvent, type ReceivedEventData } from "better-apps"
+import { defineEvent, type ReceivedEventData, type Subjects } from "better-apps"
+import { isOrgFile } from "./access.js"
+import { exampleAttachment, exampleFile, exampleRecord } from "./examples.js"
 import type { Attachment, AttachmentFile } from "./schema.js"
 
-/** A file as events carry it, without the token hash. */
-export type EventFile = Omit<AttachmentFile, "uploadTokenHash">
+/** A file as events carry it, without the token hash and what only the storage needs. */
+export type EventFile = Omit<AttachmentFile, "uploadTokenHash" | "storageKey" | "etag">
 
 /** Why a file was removed. */
 export type FileDeletedReason = "deleted" | "detached" | "subjectRemoved" | "userRemoved" | "expired"
 
 /**
  * Why a file came off a record: the person who attached it took it off, a moderator did, the file was deleted, its
- * record was removed, or it was `withdrawn` because its record went away, or out of the person's reach, while it was
- * attached.
+ * record or the person whose file it was got removed, or it was `withdrawn` because its record went away, or out of the
+ * person's reach, while it was attached.
  */
-export type DetachReason = "detached" | "moderated" | "fileDeleted" | "subjectRemoved" | "withdrawn"
+export type DetachReason = "detached" | "moderated" | "fileDeleted" | "subjectRemoved" | "userRemoved" | "withdrawn"
 
 /** What both attachment events carry, so a subscriber never needs to query back. */
 export interface AttachmentEventData {
@@ -36,13 +38,48 @@ export interface RecordData {
   subjectId: string
 }
 
-/** The events attachments emit. Browsers get them through `toClientEvent`, which checks the viewer can see the record. */
+/** Whose the events about a file are. Only a file its organization keeps on its own is for everyone there. */
+const ofFile = {
+  getOrgId: ({ file }: { file: Pick<EventFile, "orgId"> }) => file.orgId,
+  isRestricted: ({ file }: { file: Pick<EventFile, "owner" | "orgId"> }) => !isOrgFile(file)
+}
+
+/** Whose the events about a record's files are. */
+const ofRecord = {
+  getOrgId: ({ orgId }: { orgId: string }) => orgId,
+  isRestricted: async ({ subjectType, subjectId }: RecordData, { subjects }: { subjects: Subjects }) =>
+    subjects.isRestricted({ subjectType, subjectId })
+}
+
+const attached: AttachmentEventData = {
+  ...exampleRecord,
+  attachment: exampleAttachment,
+  // A file that was uploaded onto the record, so nobody else keeps it.
+  file: { ...exampleFile, owner: null, subjectType: exampleRecord.subjectType }
+}
+
+/**
+ * The events attachments emit. Browsers get them through `toClientEvent`, which checks the viewer can see the record.
+ * Those about one file say which organization they're about.
+ */
 export const attachmentEvents = {
-  "file.uploaded": defineEvent<{ file: EventFile }>(),
-  "file.deleted": defineEvent<{ file: EventFile; reason: FileDeletedReason }>(),
-  "attachment.added": defineEvent<AttachmentEventData>(),
-  "attachment.removed": defineEvent<AttachmentRemovedData>(),
-  "attachments.reordered": defineEvent<RecordData & { orgId: string; fileIds: string[] }>(),
+  "file.uploaded": defineEvent<{ file: EventFile }>({ ...ofFile, example: { file: exampleFile } }),
+  "file.deleted": defineEvent<{ file: EventFile; reason: FileDeletedReason }>({
+    ...ofFile,
+    example: { file: exampleFile, reason: "deleted" }
+  }),
+  "attachment.added": defineEvent<AttachmentEventData>({ ...ofRecord, example: attached }),
+  "attachment.removed": defineEvent<AttachmentRemovedData>({
+    ...ofRecord,
+    // What goes with something bigger is said once, by whoever removes that.
+    isRestricted: async (data, context) =>
+      data.reason === "subjectRemoved" || data.reason === "userRemoved" || ofRecord.isRestricted(data, context),
+    example: { ...attached, reason: "detached" }
+  }),
+  "attachments.reordered": defineEvent<RecordData & { orgId: string; fileIds: string[] }>({
+    ...ofRecord,
+    example: { ...exampleRecord, fileIds: ["file_2_example", exampleFile.id] }
+  }),
   /** Many of a record's files changed at once, such as a page of a removal. */
   "subject.changed": defineEvent<RecordData>(),
   "subject.moved": defineEvent<RecordData & { toOrgId: string }>(),

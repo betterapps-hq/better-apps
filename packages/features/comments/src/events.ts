@@ -1,4 +1,6 @@
-import { defineEvent, type ReceivedEventData } from "better-apps"
+import { defineEvent, type ReceivedEventData, type Subjects } from "better-apps"
+import { isThreadRestricted } from "./access.js"
+import { aboutComment, aboutThread, exampleComment, exampleLater, exampleThread } from "./examples.js"
 import type { Comment, CommentThread } from "./schema.js"
 
 /** What every thread event carries, so a subscriber never needs to query back. */
@@ -41,22 +43,81 @@ export interface StoredAnchor {
   version: string | null
 }
 
+/** Whose the events about a thread and its comments are. */
+const ofThread = {
+  getOrgId: ({ orgId }: { orgId: string }) => orgId,
+  isRestricted: async (
+    { thread }: { thread: Pick<CommentThread, "visibility" | "subjectType" | "subjectId"> },
+    { subjects }: { subjects: Subjects }
+  ) => isThreadRestricted(thread, subjects)
+}
+
 /**
  * The events comments emit. They stay on the server, because they can hold previous bodies and threads in restricted
- * visibilities; browsers get them only through `toClientEvent`.
+ * visibilities; browsers get them only through `toClientEvent`. Those about a thread say which organization it's in, and
+ * keep what was deleted or edited away from features that hear every event.
  */
 export const commentEvents = {
-  "thread.created": defineEvent<CommentEventData>(),
-  "thread.updated": defineEvent<ThreadEventData & { previous: Partial<CommentThread> }>(),
-  "comment.created": defineEvent<CommentEventData>(),
-  "comment.edited": defineEvent<CommentEventData & { previousFormat: string; previousBody: unknown }>(),
-  "comment.deleted": defineEvent<CommentEventData & { previousBody: unknown; previousText: string }>(),
-  "comment.mentioned": defineEvent<CommentEventData & { userId: string }>(),
-  "thread.resolved": defineEvent<ThreadEventData>(),
-  "thread.reopened": defineEvent<ThreadEventData>(),
-  "thread.anchorUpdated": defineEvent<ThreadEventData & { previousAnchor: StoredAnchor | null }>(),
-  "thread.deleted": defineEvent<ThreadDeletedData>(),
-  "thread.moved": defineEvent<ThreadMovedData>(),
+  "thread.created": defineEvent<CommentEventData>({ ...ofThread, example: aboutComment }),
+  "thread.updated": defineEvent<ThreadEventData & { previous: Partial<CommentThread> }>({
+    ...ofThread,
+    // `previous` can hold what only some people saw until now.
+    isRestricted: async (data, context) =>
+      (data.previous.visibility ?? "default") !== "default" || ofThread.isRestricted(data, context),
+    example: { ...aboutThread, previous: { metadata: { priority: "low" } } }
+  }),
+  "comment.created": defineEvent<CommentEventData>({ ...ofThread, example: aboutComment }),
+  "comment.edited": defineEvent<CommentEventData & { previousFormat: string; previousBody: unknown }>({
+    ...ofThread,
+    omit: ["previousFormat", "previousBody"],
+    example: {
+      ...aboutComment,
+      comment: { ...exampleComment, editedAt: exampleLater },
+      previousFormat: "text",
+      previousBody: "Can we move the due date?"
+    }
+  }),
+  "comment.deleted": defineEvent<CommentEventData & { previousBody: unknown; previousText: string }>({
+    ...ofThread,
+    omit: ["previousBody", "previousText"],
+    example: {
+      ...aboutComment,
+      comment: { ...exampleComment, body: null, bodyText: "", deletedAt: exampleLater },
+      previousBody: exampleComment.body,
+      previousText: exampleComment.bodyText
+    }
+  }),
+  "comment.mentioned": defineEvent<CommentEventData & { userId: string }>({
+    ...ofThread,
+    example: { ...aboutComment, userId: "user_2_example" }
+  }),
+  "thread.resolved": defineEvent<ThreadEventData>({
+    ...ofThread,
+    example: {
+      ...aboutThread,
+      thread: {
+        ...exampleThread,
+        status: "resolved",
+        resolvedAt: exampleLater,
+        resolvedBy: exampleComment.authorId,
+        resolvedByType: "user"
+      }
+    }
+  }),
+  "thread.reopened": defineEvent<ThreadEventData>({ ...ofThread, example: aboutThread }),
+  "thread.anchorUpdated": defineEvent<ThreadEventData & { previousAnchor: StoredAnchor | null }>({
+    ...ofThread,
+    example: { ...aboutThread, previousAnchor: null }
+  }),
+  "thread.deleted": defineEvent<ThreadDeletedData>({
+    ...ofThread,
+    example: { ...aboutThread, commentIds: [exampleComment.id] }
+  }),
+  "thread.moved": defineEvent<ThreadMovedData>({
+    ...ofThread,
+    omit: ["fromOrgId"],
+    example: { ...aboutThread, commentIds: [exampleComment.id], fromOrgId: "org_2_example" }
+  }),
   "subject.moved": defineEvent<{ subjectType: string; subjectId: string; toOrgId: string }>(),
   "subject.removed": defineEvent<{ subjectType: string; subjectId: string }>(),
   "user.removed": defineEvent<{ userId: string }>(),

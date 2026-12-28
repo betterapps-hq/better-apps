@@ -174,6 +174,16 @@ become one `subject.changed` client event for the record, so browsers load it ag
 updates feature with many connections. It makes one `canViewMany` call by the app's rules, and one for the grants the
 refused viewers' requests carry, which each granting feature answers for all of them at once.
 
+`reaction.added` and `reaction.removed` say
+[which organization they're about](../../core/better-apps/README.md#which-organization-an-event-is-about), so a feature
+that [hears every event](../../core/better-apps/README.md#hearing-every-event) gets them, with everything in them:
+
+- **Restricted**: reactions on a type of record whose `reactorVisibility` is `hidden`, since they say who reacted, and
+  on a record that's restricted, such as a comment in a thread for staff. So are those that went with their record or
+  their person, with the reason `subjectRemoved` or `userRemoved`.
+- **Stays inside**: `subject.changed`, `subject.moved`, `subject.removed`, `user.removed`, `move.finished` and
+  reactions' own `cleanup.continued`.
+
 ## In the browser
 
 `@better-apps/reactions/client` keeps reactions in a store any framework can bind to, with no server code in the bundle:

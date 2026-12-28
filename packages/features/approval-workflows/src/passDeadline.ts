@@ -2,7 +2,7 @@ import { settle } from "./advanceRun.js"
 import { findWaiting } from "./countStep.js"
 import { isPastDue } from "./deadlines.js"
 import type { WorkflowsEventData } from "./events.js"
-import type { Engine } from "./loadRun.js"
+import { hasClosedVote, type Engine } from "./loadRun.js"
 import { changeOnce, deadlineEvents, findReminders, schedule } from "./schedule.js"
 import type { StepRow } from "./schema.js"
 import { eventStep, eventWaiting, note, tell, type Draft } from "./updateRun.js"
@@ -12,7 +12,10 @@ async function remind(draft: Draft, step: StepRow, dueAt: string, reminder: numb
   const type = reminder === 0 ? "step.dueSoon" : "step.overdue"
   const waiting = await findWaiting(draft.engine.identity, { ...draft, step })
   note(draft, type, { step, details: { dueAt, reminder } })
-  tell(draft, type, { step: { ...eventStep(draft, step), ...eventWaiting(waiting) } })
+  tell(draft, type, {
+    step: { ...eventStep(draft, step), ...eventWaiting(waiting) },
+    closed: hasClosedVote(draft.plan, step)
+  })
 }
 
 /**
