@@ -1,15 +1,16 @@
 import { Button, Card, CardContent, CardHeader } from "@buildkitgg/shadcn"
+import { InputField, SwitchField } from "@buildkitgg/shadcn-tanstack-form"
 import { CopyIcon } from "lucide-react"
 import { PageHeader } from "../components/PageHeader"
+import { checkGiven } from "../forms/checks"
 import { useAppForm } from "../forms/useAppForm"
 import { copyText } from "../lib/copyText"
 import type { EventType } from "../lib/scheduling"
 import { shownAddress } from "../lib/words"
-import { placeOf, placeSettings } from "../locations/roomChoice"
 import { useViewer } from "../session/useViewer"
-import { hostingOf, hostingSettings, type Hosting } from "./hosting"
+import { settingsOf, valuesOf, type EventTypeSettings } from "./eventTypeValues"
 import { HostsCard } from "./HostsCard"
-import { LessonRoomCard, whereFields } from "./LessonRoomCard"
+import { LessonRoomCard } from "./LessonRoomCard"
 import {
   breakChoices,
   daysAheadChoices,
@@ -18,49 +19,6 @@ import {
   perDayChoices,
   weeksChoices
 } from "./limitChoices"
-
-/** What the form holds. A list to pick from has text, so numbers are text here too. */
-function valuesOf(eventType: EventType | null, ownId: string) {
-  return {
-    title: eventType?.title ?? "",
-    description: eventType?.description ?? "",
-    durationMinutes: String(eventType?.durationMinutes ?? 30),
-    place: placeOf(eventType),
-    location: eventType?.location ?? "",
-    isLocationPublic: eventType?.isLocationPublic ?? false,
-    minimumBookingNotice: String(eventType?.minimumBookingNotice ?? 240),
-    availableDaysInFuture: String(eventType?.availableDaysInFuture ?? 60),
-    bufferAfter: String(eventType?.bufferAfter ?? 0),
-    maxPerDay: String(eventType?.maxPerDay ?? 0),
-    hosting: (eventType ? hostingOf(eventType) : { way: "one", userIds: [ownId] }) as Hosting,
-    requiresConfirmation: eventType?.requiresConfirmation ?? false,
-    canRepeat: Boolean(eventType?.recurrence),
-    maxOccurrences: String(eventType?.recurrence ? eventType.maxOccurrences : 12),
-    canAddFiles: eventType?.metadata.canAddFiles ?? false
-  }
-}
-
-function settingsOf(values: ReturnType<typeof valuesOf>) {
-  const { title, description, place, isLocationPublic, hosting, requiresConfirmation, canRepeat, canAddFiles } = values
-  return {
-    title,
-    description: description || null,
-    durationMinutes: Number(values.durationMinutes),
-    ...placeSettings(place, values.location),
-    isLocationPublic,
-    ...hostingSettings(hosting),
-    minimumBookingNotice: Number(values.minimumBookingNotice),
-    availableDaysInFuture: Number(values.availableDaysInFuture),
-    bufferAfter: Number(values.bufferAfter),
-    maxPerDay: Number(values.maxPerDay) || null,
-    requiresConfirmation,
-    recurrence: canRepeat ? "FREQ=WEEKLY" : null,
-    maxOccurrences: canRepeat ? Number(values.maxOccurrences) : 1,
-    metadata: { canAddFiles }
-  }
-}
-
-export type EventTypeSettings = ReturnType<typeof settingsOf>
 
 interface EventTypeFormProps {
   /** The one to change, or `null` to make one. */
@@ -105,21 +63,24 @@ export function EventTypeForm({ eventType, canManage, onSave, writeError }: Even
                 <h2>Details</h2>
               </CardHeader>
               <CardContent className="stack gap-6">
-                <form.AppField name="title">
-                  {({ Text }) => (
-                    <Text label="Name" placeholder="Trial lesson" required maxLength={80} disabled={isDisabled} />
-                  )}
-                </form.AppField>
-                <form.AppField name="description">
-                  {({ Text }) => (
-                    <Text
-                      label="Description"
-                      placeholder="What people get from it, in a line."
-                      maxLength={300}
-                      disabled={isDisabled}
-                    />
-                  )}
-                </form.AppField>
+                <InputField
+                  form={form}
+                  name="title"
+                  label="Name"
+                  placeholder="Trial lesson"
+                  required
+                  validators={{ onSubmit: checkGiven("Enter a name.") }}
+                  maxLength={80}
+                  disabled={isDisabled}
+                />
+                <InputField
+                  form={form}
+                  name="description"
+                  label="Description"
+                  placeholder="What people get from it, in a line."
+                  maxLength={300}
+                  disabled={isDisabled}
+                />
                 <form.AppField name="durationMinutes">
                   {({ Choice, state }) => (
                     <Choice label="Length" items={lengthChoices(Number(state.value))} isDisabled={isDisabled} />
@@ -127,34 +88,50 @@ export function EventTypeForm({ eventType, canManage, onSave, writeError }: Even
                 </form.AppField>
               </CardContent>
             </Card>
-            {hasLocation && <LessonRoomCard form={form} fields={whereFields} isDisabled={isDisabled} />}
+            {hasLocation && <LessonRoomCard form={form} isDisabled={isDisabled} />}
             <Card>
               <CardHeader>
                 <h2>Limits</h2>
               </CardHeader>
               <CardContent className="stack gap-3">
                 <form.AppField name="minimumBookingNotice">
-                  {({ Setting, state }) => (
-                    <Setting title="Notice" items={noticeChoices(Number(state.value))} isDisabled={isDisabled} />
+                  {({ Choice, state }) => (
+                    <Choice
+                      orientation="horizontal"
+                      label="Notice"
+                      items={noticeChoices(Number(state.value))}
+                      isDisabled={isDisabled}
+                    />
                   )}
                 </form.AppField>
                 <form.AppField name="availableDaysInFuture">
-                  {({ Setting, state }) => (
-                    <Setting
-                      title="How far ahead"
+                  {({ Choice, state }) => (
+                    <Choice
+                      orientation="horizontal"
+                      label="How far ahead"
                       items={daysAheadChoices(Number(state.value))}
                       isDisabled={isDisabled}
                     />
                   )}
                 </form.AppField>
                 <form.AppField name="bufferAfter">
-                  {({ Setting, state }) => (
-                    <Setting title="Break after" items={breakChoices(Number(state.value))} isDisabled={isDisabled} />
+                  {({ Choice, state }) => (
+                    <Choice
+                      orientation="horizontal"
+                      label="Break after"
+                      items={breakChoices(Number(state.value))}
+                      isDisabled={isDisabled}
+                    />
                   )}
                 </form.AppField>
                 <form.AppField name="maxPerDay">
-                  {({ Setting, state }) => (
-                    <Setting title="Most in a day" items={perDayChoices(Number(state.value))} isDisabled={isDisabled} />
+                  {({ Choice, state }) => (
+                    <Choice
+                      orientation="horizontal"
+                      label="Most in a day"
+                      items={perDayChoices(Number(state.value))}
+                      isDisabled={isDisabled}
+                    />
                   )}
                 </form.AppField>
               </CardContent>
@@ -171,26 +148,30 @@ export function EventTypeForm({ eventType, canManage, onSave, writeError }: Even
                 <h2>Booking</h2>
               </CardHeader>
               <CardContent className="stack booking-settings">
-                <form.AppField name="requiresConfirmation">
-                  {({ OnOff }) => <OnOff title="Host confirms each one" isDisabled={isDisabled} />}
-                </form.AppField>
-                <form.AppField name="canRepeat">
-                  {({ OnOff }) => <OnOff title="Can repeat weekly" isDisabled={isDisabled} />}
-                </form.AppField>
+                <SwitchField
+                  form={form}
+                  name="requiresConfirmation"
+                  label="Host confirms each one"
+                  disabled={isDisabled}
+                />
+                <SwitchField form={form} name="canRepeat" label="Can repeat weekly" disabled={isDisabled} />
                 <form.Subscribe selector={({ values }) => values.canRepeat}>
                   {(canRepeat) =>
                     canRepeat && (
                       <form.AppField name="maxOccurrences">
-                        {({ Setting, state }) => (
-                          <Setting title="Up to" items={weeksChoices(Number(state.value))} isDisabled={isDisabled} />
+                        {({ Choice, state }) => (
+                          <Choice
+                            orientation="horizontal"
+                            label="Up to"
+                            items={weeksChoices(Number(state.value))}
+                            isDisabled={isDisabled}
+                          />
                         )}
                       </form.AppField>
                     )
                   }
                 </form.Subscribe>
-                <form.AppField name="canAddFiles">
-                  {({ OnOff }) => <OnOff title="Guests can add files" isDisabled={isDisabled} />}
-                </form.AppField>
+                <SwitchField form={form} name="canAddFiles" label="Guests can add files" disabled={isDisabled} />
               </CardContent>
             </Card>
           </div>

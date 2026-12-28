@@ -7,6 +7,8 @@ import {
   DialogHeader,
   DialogTitle
 } from "@buildkitgg/shadcn"
+import { InputField } from "@buildkitgg/shadcn-tanstack-form"
+import { checkGiven } from "../forms/checks"
 import { useAppForm } from "../forms/useAppForm"
 import { useAction } from "../lib/useAction"
 import { createOrganization } from "../session/createOrganization"
@@ -37,17 +39,16 @@ export function NewOrganizationDialog({ onClose }: NewOrganizationDialogProps) {
         </DialogHeader>
         <form.AppForm>
           <form.Form className="stack gap-6">
-            <form.AppField name="name">
-              {({ Text }) => (
-                <Text
-                  label="Name"
-                  autoComplete="organization"
-                  hint="People see it on your booking pages."
-                  maxLength={80}
-                  required
-                />
-              )}
-            </form.AppField>
+            <InputField
+              form={form}
+              name="name"
+              label="Name"
+              autoComplete="organization"
+              hint="People see it on your booking pages."
+              maxLength={80}
+              required
+              validators={{ onSubmit: checkGiven("Enter a name.") }}
+            />
             <form.Refusal error={writeError} />
             <DialogFooter>
               <Button variant="outline" onClick={onClose}>

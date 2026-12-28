@@ -1,57 +1,44 @@
-import { Field, FieldLabel, InputGroup, InputGroupAddon, InputGroupInput } from "@buildkitgg/shadcn"
+import { InputField, type FormWithValues } from "@buildkitgg/shadcn-tanstack-form"
 import { MapPinIcon } from "lucide-react"
-import { useId } from "react"
-import { withFieldGroup } from "../forms/useAppForm"
+import { checkGiven } from "../forms/checks"
 import type { PlaceFormValues } from "./locationForm"
 
-type PlaceValues = Omit<PlaceFormValues, "photo">
-
-const empty: PlaceValues = { name: "", address: "", directions: "" }
-
-/** Where a form keeps them. */
-export const placeFields = { name: "name", address: "address", directions: "directions" } as const
+interface PlaceFieldsProps {
+  form: FormWithValues<Omit<PlaceFormValues, "photo">>
+}
 
 /** What a building is called and where it is. */
-export const PlaceFields = withFieldGroup({
-  defaultValues: empty,
-  render: function PlaceFields({ group }) {
-    const id = useId()
-    return (
-      <>
-        <group.AppField name="name">
-          {({ Text }) => <Text label="Name" placeholder="The Annex" required maxLength={60} />}
-        </group.AppField>
-        <group.Field name="address">
-          {({ state: { value }, handleChange }) => (
-            <Field>
-              <FieldLabel htmlFor={id}>Address</FieldLabel>
-              <InputGroup>
-                <InputGroupAddon>
-                  <MapPinIcon aria-hidden="true" />
-                </InputGroupAddon>
-                <InputGroupInput
-                  id={id}
-                  placeholder="4 Mill Lane, London N1 6BD"
-                  autoComplete="off"
-                  maxLength={200}
-                  value={value}
-                  onChange={(event) => handleChange(event.target.value)}
-                />
-              </InputGroup>
-            </Field>
-          )}
-        </group.Field>
-        <group.AppField name="directions">
-          {({ Text }) => (
-            <Text
-              label="How to find it"
-              placeholder="Through the teal double doors"
-              hint="People see this once they’ve booked"
-              maxLength={200}
-            />
-          )}
-        </group.AppField>
-      </>
-    )
-  }
-})
+export function PlaceFields({ form }: PlaceFieldsProps) {
+  return (
+    <>
+      <InputField
+        form={form}
+        name="name"
+        label="Name"
+        placeholder="The Annex"
+        required
+        validators={{ onSubmit: checkGiven("Enter a name.") }}
+        maxLength={60}
+      />
+      <div className="place-address">
+        <InputField
+          form={form}
+          name="address"
+          label="Address"
+          placeholder="4 Mill Lane, London N1 6BD"
+          autoComplete="off"
+          maxLength={200}
+        />
+        <MapPinIcon aria-hidden="true" />
+      </div>
+      <InputField
+        form={form}
+        name="directions"
+        label="How to find it"
+        placeholder="Through the teal double doors"
+        hint="People see this once they’ve booked"
+        maxLength={200}
+      />
+    </>
+  )
+}

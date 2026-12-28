@@ -1,5 +1,6 @@
 import { screen, waitFor, within } from "@testing-library/react"
 import { describe, expect, it } from "vite-plus/test"
+import { labelled } from "../../test/labelled"
 import { choose, click, openPage, pick, press, rowsOf, type, wordsIn } from "../../test/page"
 import { stopTheClock } from "../../test/stopTheClock"
 import { openStudio, signUp, type UserId } from "../../test/studio"
@@ -41,7 +42,7 @@ describe("the room of a new class", () => {
     await before?.(rooms)
     const { studio } = rooms
     const router = await openPage(studio, "/classes/new", "grace")
-    await screen.findByLabelText("Name")
+    await screen.findByLabelText(labelled("Name"))
     await type("Name", "Ukulele club")
     await type("Seats", seats)
     await pick("Starts", "5:30 PM")
@@ -214,7 +215,7 @@ describe("the room of a class", () => {
       allowConflicts: true
     })
     const router = await openPage(studio, `/classes/${seriesId}/edit`, "grace")
-    await screen.findByLabelText("Name")
+    await screen.findByLabelText(labelled("Name"))
     // Its own dates aren't in its way, and the choir is.
     await waitFor(() => expect(screen.getByRole("radio", { name: "Studio", checked: true })).toBeTruthy())
     await choose("Hall")
@@ -342,7 +343,7 @@ describe("the room of a lesson", () => {
     const { studio, hall } = await withRooms()
     const { id: eventTypeId } = await studio.addLesson({ title: "Band practice" })
     await openPage(studio, `/event-types/${eventTypeId}`, "ada")
-    await screen.findByLabelText("Name")
+    await screen.findByLabelText(labelled("Name"))
     expect(screen.getByRole("radio", { name: "Somewhere else", checked: true })).toBeTruthy()
     await choose("Hall")
     expect(wordsIn(screen.getByRole("radio", { name: "Hall" }).closest(".room-option")!)).toContain("Samba band")

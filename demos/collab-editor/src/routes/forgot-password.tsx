@@ -1,12 +1,13 @@
-import { FieldGroup } from "@buildkitgg/shadcn"
+import { useForm } from "@tanstack/react-form"
 import { createFileRoute, Link } from "@tanstack/react-router"
 import { useState } from "react"
 import { ButtonLink } from "../components/ButtonLink"
-import { TextField } from "../components/TextField"
 import { authRequest } from "../session/authRequest"
+import { EmailField } from "../session/EmailField"
+import { EntryForm } from "../session/EntryForm"
 import { EntryFrame } from "../session/EntryFrame"
+import { failureOf } from "../session/failureOf"
 import { SubmitButton } from "../session/SubmitButton"
-import { useSubmit } from "../session/useSubmit"
 
 export const Route = createFileRoute("/forgot-password")({
   head: () => ({ meta: [{ title: "Choose a new password | Better Pages" }] }),
@@ -14,15 +15,23 @@ export const Route = createFileRoute("/forgot-password")({
 })
 
 function ForgotPassword() {
-  const [email, setEmail] = useState("")
-  const [isSent, setSent] = useState(false)
-  const { error, isBusy, onSubmit } = useSubmit()
+  /** Where the link went. */
+  const [sentTo, setSentTo] = useState<string | null>(null)
+  const isSent = sentTo !== null
+  const form = useForm({
+    defaultValues: { email: "" },
+    validators: {
+      onSubmitAsync: ({ value: { email } }) =>
+        failureOf(() => authRequest("request-password-reset", { email, redirectTo: "/reset-password" }))
+    },
+    onSubmit: ({ value }) => setSentTo(value.email)
+  })
   return (
     <EntryFrame
       title={isSent ? "Check your email" : "Forgot your password?"}
       about={
         isSent
-          ? `If ${email} has an account, a link to choose a new password is on its way.`
+          ? `If ${sentTo} has an account, a link to choose a new password is on its way.`
           : "Enter your email, and we’ll send you a link to choose a new one."
       }
     >
@@ -34,24 +43,17 @@ function ForgotPassword() {
           </ButtonLink>
         </div>
       ) : (
-        <form
-          onSubmit={onSubmit(
-            () => authRequest("request-password-reset", { email, redirectTo: "/reset-password" }),
-            () => setSent(true)
-          )}
-        >
-          <FieldGroup>
-            <TextField label="Email" type="email" autoComplete="username" required value={email} onChange={setEmail} />
-            <SubmitButton isBusy={isBusy} error={error}>
-              {isBusy ? "Sending…" : "Send link"}
-            </SubmitButton>
-            <p className="entry-switch">
-              <Link to="/sign-in" className="text-link">
-                Back to sign in
-              </Link>
-            </p>
-          </FieldGroup>
-        </form>
+        <EntryForm form={form}>
+          <EmailField form={form} />
+          <SubmitButton form={form} busy="Sending…">
+            Send link
+          </SubmitButton>
+          <p className="entry-switch">
+            <Link to="/sign-in" className="text-link">
+              Back to sign in
+            </Link>
+          </p>
+        </EntryForm>
       )}
     </EntryFrame>
   )

@@ -2,6 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react"
 import type { Window } from "happy-dom"
 import { afterEach, describe, expect, it } from "vite-plus/test"
 import { dialogCalled, dialogCloses, openAnnex } from "../../test/annex"
+import { labelled } from "../../test/labelled"
 import { click, pick, pickFrom, press, type, wordsIn } from "../../test/page"
 import { stopTheClock } from "../../test/stopTheClock"
 import { at } from "../../test/studio"
@@ -31,7 +32,7 @@ describe("a building", () => {
     refuse("The studio is down.", ({ method }) => method === "PATCH")
     await click(dialog.getByRole("button", { name: "Save" }))
     expect((await dialog.findByRole("alert")).textContent).toBe("The studio is down.")
-    expect(screen.getByLabelText<HTMLInputElement>("Name").value).toBe("The Barn")
+    expect(screen.getByLabelText<HTMLInputElement>(labelled("Name")).value).toBe("The Barn")
     await click(dialog.getByRole("button", { name: "Cancel" }))
     await dialogCloses()
     expect(screen.getByRole("heading", { level: 1, name: "The Annex" })).toBeTruthy()

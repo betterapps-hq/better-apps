@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import { expect, waitFor } from "storybook/test"
 import { page, type PageArgs } from "../../.storybook/page"
+import { labelled } from "../../test/labelled"
 import { fillStudio, fillWeek } from "../../test/samples"
 
 const meta = {
@@ -54,8 +55,8 @@ export const JoinsTheWaitlistOfAFullDate: Story = {
     const full = await canvas.findByRole("radio", { name: /Jan 5/ })
     await userEvent.click(full)
     await expect(full).toBeChecked()
-    await userEvent.type(canvas.getByLabelText("Name"), "Noor Khan")
-    await userEvent.type(canvas.getByLabelText("Email"), "noor@example.com")
+    await userEvent.type(canvas.getByLabelText(labelled("Name")), "Noor Khan")
+    await userEvent.type(canvas.getByLabelText(labelled("Email")), "noor@example.com")
     await userEvent.click(canvas.getByRole("button", { name: "Join the waitlist for Tue, Jan 5" }))
     await expect(await canvas.findByText("You’re on the waitlist")).toBeVisible()
   }

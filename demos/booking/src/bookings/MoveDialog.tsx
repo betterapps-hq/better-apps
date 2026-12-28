@@ -7,6 +7,7 @@ import {
   DialogHeader,
   DialogTitle
 } from "@buildkitgg/shadcn"
+import { InputField } from "@buildkitgg/shadcn-tanstack-form"
 import { useAppForm } from "../forms/useAppForm"
 import { announce } from "../lib/announce"
 import { formatShortDate, formatTime } from "../lib/dates"
@@ -69,16 +70,14 @@ export function MoveDialog({ event, bookingId, name, requestReschedule, writeErr
         <form.AppForm>
           <form.Form className="stack gap-6">
             <TimePicker times={times} />
-            <form.AppField name="comment">
-              {({ Text }) => (
-                <Text
-                  label="Say why"
-                  placeholder="I’m at a rehearsal that day."
-                  hint="Optional. It goes in the email."
-                  maxLength={500}
-                />
-              )}
-            </form.AppField>
+            <InputField
+              form={form}
+              name="comment"
+              label="Say why"
+              placeholder="I’m at a rehearsal that day."
+              hint="Optional. It goes in the email."
+              maxLength={500}
+            />
             <form.Refusal error={writeError} />
             <DialogFooter>
               <Button variant="outline" onClick={onClose}>

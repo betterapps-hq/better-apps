@@ -42,7 +42,7 @@ export const Taken: Story = {
   play: async ({ canvas, userEvent }) => {
     const field = canvas.getByRole("textbox", { name: "Address" })
     await expect(field).toBeInvalid()
-    await expect(field).toHaveAccessibleDescription("Another page has this address.")
+    await expect(field).toHaveAccessibleDescription("Another page has this address. Letters, numbers and dashes.")
 
     await userEvent.type(field, "-2")
     await expect(field).toHaveValue("piano-lesson-2")

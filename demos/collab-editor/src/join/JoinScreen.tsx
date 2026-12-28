@@ -1,15 +1,18 @@
-import { Button, FieldError, FieldGroup } from "@buildkitgg/shadcn"
+import { Button, FieldError } from "@buildkitgg/shadcn"
+import { useForm } from "@tanstack/react-form"
 import { Link, useLocation } from "@tanstack/react-router"
 import { useMemo, useState } from "react"
 import { ButtonLink } from "../components/ButtonLink"
-import { TextField } from "../components/TextField"
 import { Faces } from "../people/Faces"
 import { InkContext } from "../people/InkContext"
 import { inkAt } from "../people/inks"
 import { listNames } from "../people/listNames"
 import { firstNameOf } from "../people/person"
 import { authRequest } from "../session/authRequest"
+import { EntryForm } from "../session/EntryForm"
 import { EntryFrame } from "../session/EntryFrame"
+import { failureOf } from "../session/failureOf"
+import { NameField } from "../session/NameField"
 import { SubmitButton } from "../session/SubmitButton"
 import { useSubmit } from "../session/useSubmit"
 import type { InvitedRole } from "../spaces/roles"
@@ -62,15 +65,13 @@ export function JoinScreen({ details }: JoinScreenProps) {
 
 type JoinFormProps = Pick<JoinDetails, "space" | "guests" | "isMember" | "isUpgrade" | "signedInAs" | "guestName">
 
+/** Opens the space, with a full load so nothing loaded for a visitor stays in the browser. */
+const enter = () => window.location.assign("/")
+
 /** The shortest way in for this visitor: one press with an account, or a name without one. */
 function JoinForm({ space, guests, isMember, isUpgrade, signedInAs, guestName }: JoinFormProps) {
   const { href } = useLocation()
-  const [name, setName] = useState(guestName ?? "")
-  // A guest stays signed in, also after leaving the space, and can only sign in as one once.
-  const [isGuest, setGuest] = useState(guestName !== null)
-  const { error, isBusy, submit, onSubmit } = useSubmit()
-  // A full load, so nothing loaded for a visitor stays in the browser.
-  const enter = () => window.location.assign("/")
+  const { error, isBusy, submit } = useSubmit()
   const spaceId = space.id
 
   if (isMember) {
@@ -118,28 +119,47 @@ function JoinForm({ space, guests, isMember, isUpgrade, signedInAs, guestName }:
       </div>
     )
   }
-  const joinAsGuest = async () => {
-    const failure = isGuest ? null : await authRequest("sign-in/anonymous")
-    if (failure) {
-      return failure
-    }
-    setGuest(true)
-    return joinSpace({ data: { spaceId, name } })
-  }
+  return <GuestForm spaceId={spaceId} guestName={guestName} />
+}
+
+interface GuestFormProps {
+  spaceId: string
+  /** The name of someone who came in as a guest before. */
+  guestName: string | null
+}
+
+/** Lets someone in with only a name. */
+function GuestForm({ spaceId, guestName }: GuestFormProps) {
+  const { href } = useLocation()
+  // A guest stays signed in, also after leaving the space, and can only sign in as one once.
+  const [isGuest, setGuest] = useState(guestName !== null)
+  const form = useForm({
+    defaultValues: { name: guestName ?? "" },
+    validators: {
+      onSubmitAsync: ({ value }) =>
+        failureOf(async () => {
+          const failure = isGuest ? null : await authRequest("sign-in/anonymous")
+          if (failure) {
+            return failure
+          }
+          setGuest(true)
+          return joinSpace({ data: { spaceId, name: value.name } })
+        })
+    },
+    onSubmit: enter
+  })
   return (
-    <form onSubmit={onSubmit(joinAsGuest, enter)}>
-      <FieldGroup>
-        <TextField label="Your name" autoComplete="name" maxLength={60} required value={name} onChange={setName} />
-        <SubmitButton isBusy={isBusy} error={error}>
-          {isBusy ? "Joining…" : "Join as a guest"}
-        </SubmitButton>
-        <p className="entry-switch">
-          Have an account?{" "}
-          <Link to="/sign-in" search={{ redirect: href }} className="text-link">
-            Sign in
-          </Link>
-        </p>
-      </FieldGroup>
-    </form>
+    <EntryForm form={form}>
+      <NameField form={form} />
+      <SubmitButton form={form} busy="Joining…">
+        Join as a guest
+      </SubmitButton>
+      <p className="entry-switch">
+        Have an account?{" "}
+        <Link to="/sign-in" search={{ redirect: href }} className="text-link">
+          Sign in
+        </Link>
+      </p>
+    </EntryForm>
   )
 }

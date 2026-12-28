@@ -13,7 +13,7 @@ import { newLocation } from "../../locations/locationForm"
 import { PhotoField } from "../../locations/PhotoField"
 import { savePhoto, type PhotoValue } from "../../locations/photos"
 import { locationType, roomType, type PlaceType } from "../../locations/photoTypes"
-import { PlaceFields, placeFields } from "../../locations/PlaceFields"
+import { PlaceFields } from "../../locations/PlaceFields"
 import { RoomsCard } from "../../locations/RoomsCard"
 import { useHostTimeZone } from "../../timeZones/useHostTimeZone"
 import { alerts } from "../../ui"
@@ -85,7 +85,7 @@ function NewLocationPage() {
                 <h2>The place</h2>
               </CardHeader>
               <CardContent className="stack gap-6">
-                <PlaceFields form={form} fields={placeFields} />
+                <PlaceFields form={form} />
               </CardContent>
             </Card>
             <RoomsCard form={form} />

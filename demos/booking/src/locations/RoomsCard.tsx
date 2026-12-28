@@ -1,7 +1,9 @@
-import { Button, Card, CardContent, CardDescription, CardHeader, Input } from "@buildkitgg/shadcn"
+import { Button, Card, CardContent, CardDescription, CardHeader } from "@buildkitgg/shadcn"
+import { InputField } from "@buildkitgg/shadcn-tanstack-form"
 import { PlusIcon, Trash2Icon } from "lucide-react"
 import { useRef } from "react"
 import { flushSync } from "react-dom"
+import { checkCount, checkGiven } from "../forms/checks"
 import { withForm } from "../forms/useAppForm"
 import { newLocation, newRoom } from "./locationForm"
 import { RoomPhotoButton } from "./RoomPhotoButton"
@@ -36,36 +38,30 @@ export const RoomsCard = withForm({
                                   <RoomPhotoButton room={room} value={value} onChange={handleChange} />
                                 )}
                               </form.Field>
-                              <form.Field name={`rooms[${index}].name`}>
-                                {({ state: { value }, handleChange }) => (
-                                  <Input
-                                    className="room-name"
-                                    aria-label={rooms.length > 1 ? `Name of room ${index + 1}` : "Name of the room"}
-                                    placeholder="Hall"
-                                    required
-                                    maxLength={60}
-                                    value={value}
-                                    onChange={(event) => handleChange(event.target.value)}
-                                  />
-                                )}
-                              </form.Field>
-                              <form.Field name={`rooms[${index}].people`}>
-                                {({ state: { value }, handleChange }) => (
-                                  <div className="row room-people">
-                                    <span className="muted">Fits</span>
-                                    <Input
-                                      type="number"
-                                      aria-label={`How many people fit in ${room}`}
-                                      min={1}
-                                      max={1000}
-                                      required
-                                      value={value}
-                                      onChange={(event) => handleChange(event.target.value)}
-                                    />
-                                    <span className="muted">people</span>
-                                  </div>
-                                )}
-                              </form.Field>
+                              <InputField
+                                form={form}
+                                name={`rooms[${index}].name`}
+                                label={rooms.length > 1 ? `Name of room ${index + 1}` : "Name of the room"}
+                                placeholder="Hall"
+                                required
+                                validators={{ onSubmit: checkGiven("Enter a name.") }}
+                                maxLength={60}
+                                fieldProps={{ className: "room-name" }}
+                              />
+                              <div className="row room-people">
+                                <span className="muted">Fits</span>
+                                <InputField
+                                  form={form}
+                                  name={`rooms[${index}].people`}
+                                  label={`How many people fit in ${room}`}
+                                  hint="people"
+                                  type="number"
+                                  min={1}
+                                  max={1000}
+                                  required
+                                  validators={{ onSubmit: checkGiven("Enter a number.", checkCount(1000)) }}
+                                />
+                              </div>
                               <Button
                                 variant="ghost"
                                 size="icon-sm"
@@ -91,7 +87,7 @@ export const RoomsCard = withForm({
                     variant="outline"
                     onClick={() => {
                       flushSync(() => pushValue(newRoom()))
-                      list.current?.querySelector<HTMLInputElement>("li:last-child .room-name")?.focus()
+                      list.current?.querySelector<HTMLInputElement>("li:last-child .room-name input")?.focus()
                     }}
                   >
                     <PlusIcon />

@@ -1,7 +1,7 @@
 // The emails guests get, each from one of scheduling's messages. Hosts see changes in the app.
 import type { SchedulingEventData } from "@better-apps/scheduling"
+import { groupBy } from "@buildkitgg/typescript-utils"
 import type { BetterAppsEvent, EventHandlers } from "better-apps"
-import { groupBy } from "es-toolkit"
 import { formatLongDate, formatTime, formatTimes } from "../lib/dates"
 import { describePlaceChange, describePlaces, roomIdsOf } from "../locations/describeRoom"
 import type { ReadRooms } from "./locations"

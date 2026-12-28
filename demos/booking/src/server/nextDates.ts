@@ -1,4 +1,4 @@
-import { chunk, uniqBy } from "es-toolkit"
+import { chunk, uniqBy } from "@buildkitgg/typescript-utils"
 
 /** The most classes that one call can ask about. */
 const classesPerCall = 100

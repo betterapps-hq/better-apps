@@ -29,7 +29,7 @@ export default defineConfig({
     restoreMocks: true,
     setupFiles: "test/setup.ts",
     // These find `cloudflare:workers` or the app's own components only when they're loaded with the app.
-    server: { deps: { inline: [/buildkit/, /partyserver/] } },
+    server: { deps: { inline: [/[@.]buildkit/, /partyserver/] } },
     // Tests leave styles out, so the page's stylesheet has no address, and React says so each time.
     onConsoleLog: (log) => !log.includes("was passed to the href attribute"),
     coverage: {

@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite"
 import { expect, screen, waitFor, within } from "storybook/test"
 import { api } from "../../.storybook/network"
 import { page, type PageArgs } from "../../.storybook/page"
+import { labelled } from "../../test/labelled"
 import { fillWeek } from "../../test/samples"
 
 const meta = {
@@ -56,8 +57,8 @@ export const BooksForSomeoneOnThePhone: Story = {
     await userEvent.click(await dialog.findByRole("combobox", { name: "Event type" }))
     await userEvent.click(await screen.findByRole("option", { name: "Piano lesson" }))
     await userEvent.click(await dialog.findByRole("button", { name: "9:45 AM" }))
-    await userEvent.type(dialog.getByLabelText("Name"), "Noor Khan")
-    await userEvent.type(dialog.getByLabelText("Email"), "noor@example.com")
+    await userEvent.type(dialog.getByLabelText(labelled("Name")), "Noor Khan")
+    await userEvent.type(dialog.getByLabelText(labelled("Email")), "noor@example.com")
     await userEvent.click(dialog.getByRole("button", { name: "Book Mon, Jan 4, 9:45 AM" }))
     await expect(await canvas.findByRole("link", { name: "Noor Khan" })).toBeVisible()
   }

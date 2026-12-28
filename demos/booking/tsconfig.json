@@ -1,7 +1,7 @@
 {
   "extends": "@repo/typescript-config/vite.json",
   "compilerOptions": {
-    "types": ["vite/client", "node"],
+    "types": ["vite/client", "node", "@buildkitgg/typescript-utils/reset"],
     "jsx": "react-jsx",
     "allowImportingTsExtensions": true,
     "noUnusedLocals": false,

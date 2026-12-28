@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react"
 import { describe, expect, it } from "vite-plus/test"
 import { addFiles, pdf, program } from "../../test/files"
+import { labelled } from "../../test/labelled"
 import { choose, click, myDates, openDate, openPage, pick, press, type } from "../../test/page"
 import { stopTheClock } from "../../test/stopTheClock"
 import { at, guestCalled, openEmptyStudio, openStudio, signUp } from "../../test/studio"
@@ -9,7 +10,7 @@ import { allow, currentVisit, refuse } from "../../test/visit"
 stopTheClock()
 
 async function fillIn(name: string) {
-  await screen.findByLabelText("Name")
+  await screen.findByLabelText(labelled("Name"))
   await type("Name", name)
   await type("Email", guestCalled(name).email)
 }
@@ -135,7 +136,7 @@ describe("finding a time for a lesson", () => {
     await press("Book this time")
     expect((await screen.findByRole("alert")).textContent).toBe("That time isn't open. Pick another one.")
     // Their details are still there for another time.
-    expect(screen.getByLabelText<HTMLInputElement>("Name").value).toBe("Robin Vale")
+    expect(screen.getByLabelText<HTMLInputElement>(labelled("Name")).value).toBe("Robin Vale")
   })
 })
 
@@ -363,7 +364,7 @@ describe("signing up for a class on its page", () => {
     refuse("The calendar is down.", ({ method }) => method === "POST")
     await press("Sign up for the whole class")
     await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("The calendar is down."))
-    expect(screen.getByLabelText<HTMLInputElement>("Email").value).toBe("robin@example.com")
+    expect(screen.getByLabelText<HTMLInputElement>(labelled("Email")).value).toBe("robin@example.com")
   })
 
   it("doesn’t count seats in a class without a limit", async () => {
