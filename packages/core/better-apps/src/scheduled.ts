@@ -32,7 +32,8 @@ export function createScheduledRun(options: {
         const reportError = (error: unknown) => onError(error, { feature: feature.id }, waitUntil)
         const letOthersIn = takeTurns()
         let hasMore = true
-        while (hasMore) {
+        // Handling a part's events takes time too, so this looks at the clock after that.
+        while (hasMore && Date.now() < until.getTime()) {
           const events = outbox.track(
             feature,
             { actor: null, author: null, now: new Date(), silent: false },
@@ -50,7 +51,7 @@ export function createScheduledRun(options: {
               reportError
             })
             await events.flush()
-            hasMore = part?.hasMore === true && Date.now() < until.getTime()
+            hasMore = part?.hasMore === true
           } catch (error) {
             reportError(error)
           }

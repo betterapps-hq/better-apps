@@ -270,6 +270,29 @@ describe("a feature that hears every event", () => {
     expect(handled.at(-1)).toMatchObject({ type: "step.due", data: { step: 2 } })
   })
 
+  it("can leave events for later from both its handlers of one event", async () => {
+    const own = setupFeature({ events: { "step.due": defineEvent<{ from: string }>() } })
+    const steps: unknown[] = []
+    const { app, onError, waiting } = setup([
+      own.defineFeature({
+        id: "chain",
+        on: {
+          notes: { "note.added": (_event, { emit }) => emit("step.due", { from: "on" }, { later: true }) },
+          chain: { "step.due": ({ data }) => void steps.push(data) }
+        },
+        onAny: {
+          wants: async (about) => about.map(() => true),
+          handle: (_event, { emit }) => emit("step.due", { from: "onAny" }, { later: true })
+        }
+      })
+    ])
+    await app.api.notes.add([noteOf("n1")])
+    expect(onError).not.toHaveBeenCalled()
+    expect(waiting()).toEqual(["step.due", "step.due"])
+    await app.deliverEvents()
+    expect(steps).toEqual(expect.arrayContaining([{ from: "on" }, { from: "onAny" }]))
+  })
+
   it("gets the events it can't say it wants, and the failure is reported as its own", async () => {
     const failure = new Error("No answer")
     const { feature, handled } = listener(() => {
