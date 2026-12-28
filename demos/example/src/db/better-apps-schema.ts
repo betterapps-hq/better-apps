@@ -493,6 +493,32 @@ export const webhookAttempt = sqliteTable(
   (table) => [index("webhookAttempt_deliveryId_startTime_idx").on(table.deliveryId, table.startTime)]
 )
 
+export const webhookReceivedEvent = sqliteTable(
+  "webhook_received_event",
+  {
+    id: text("id").primaryKey(),
+    source: text("source").notNull(),
+    externalId: text("external_id").notNull(),
+    type: text("type").notNull(),
+    orgId: text("org_id"),
+    payload: text("payload", { mode: "json" }),
+    headers: text("headers", { mode: "json" }).notNull(),
+    status: text("status").notNull(),
+    attemptCount: integer("attempt_count").default(0).notNull(),
+    nextAttemptTime: integer("next_attempt_time", { mode: "timestamp_ms" }),
+    error: text("error"),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+    handledAt: integer("handled_at", { mode: "timestamp_ms" })
+  },
+  (table) => [
+    index("webhookReceivedEvent_source_nextAttemptTime_idx").on(table.source, table.nextAttemptTime),
+    index("webhookReceivedEvent_source_createdAt_idx").on(table.source, table.createdAt),
+    index("webhookReceivedEvent_source_status_createdAt_idx").on(table.source, table.status, table.createdAt),
+    index("webhookReceivedEvent_createdAt_idx").on(table.createdAt),
+    index("webhookReceivedEvent_orgId_idx").on(table.orgId)
+  ]
+)
+
 export const attachmentFile = sqliteTable(
   "attachment_file",
   {
