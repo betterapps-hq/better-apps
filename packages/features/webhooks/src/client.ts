@@ -18,6 +18,7 @@ import type {
   NewWebhookSecret,
   OfferedEventType,
   ReceivedEvent,
+  ReceivedEventWithPayload,
   WebhookAttempt,
   WebhookDelivery,
   WebhookDestination,
@@ -96,7 +97,8 @@ export type ShownReceivedEvent<App = BetterApp> = Omit<Serialized<ReceivedEvent>
 }
 
 /** Something that came in, with what was sent. */
-export type ShownReceivedEventWithPayload<App = BetterApp> = ShownReceivedEvent<App> & { payload: unknown }
+export type ShownReceivedEventWithPayload<App = BetterApp> = ShownReceivedEvent<App> &
+  Pick<Serialized<ReceivedEventWithPayload>, "payload">
 
 /** Something that was just sent, and how that went. */
 export type Sent<App = BetterApp> = { delivery: ShownDelivery<App>; attempt: Serialized<WebhookAttempt> }

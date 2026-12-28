@@ -15,7 +15,7 @@ const messageOf = (error: unknown): string =>
   tidyText((error instanceof Error && error.message ? error.message : String(error)).slice(0, longestError))
 
 /** Runs work until its time is over. `signal` says when that is, and nobody waits for work that goes on after it. */
-async function withinTime(work: (signal: AbortSignal) => unknown): Promise<void> {
+async function withinTime(work: (signal: AbortSignal) => Promise<void>): Promise<void> {
   const controller = new AbortController()
   let timer: ReturnType<typeof setTimeout> | undefined
   const late = new Promise<never>((_, reject) => {
@@ -26,7 +26,7 @@ async function withinTime(work: (signal: AbortSignal) => unknown): Promise<void>
     }, handlingTimeMs)
   })
   try {
-    await Promise.race([(async () => work(controller.signal))(), late])
+    await Promise.race([work(controller.signal), late])
   } finally {
     clearTimeout(timer)
   }
@@ -61,14 +61,18 @@ export async function handleReceived(
   const { db } = tools
   let row = taken
   try {
-    if (source.getOrgId) {
-      // Empty text is no organization either, as in every event.
-      row = { ...taken, orgId: (await source.getOrgId({ event: taken, db })) || null }
-    }
-    if (source.forward) {
-      await forward(config, tools, row)
-    }
-    await withinTime((signal) => source.handle?.({ event: row, db, signal }))
+    await withinTime(async (signal) => {
+      if (source.getOrgId) {
+        // Empty text is no organization either, as in every event.
+        row = { ...taken, orgId: (await source.getOrgId({ event: taken, db })) || null }
+      }
+      if (source.forward) {
+        await forward(config, tools, row)
+      }
+      // Once the time is over, the next try can start at any moment.
+      signal.throwIfAborted()
+      await source.handle?.({ event: row, db, signal })
+    })
   } catch (error) {
     const seen = toReceivedEvent(row)
     if (error instanceof NonRetryableError) {

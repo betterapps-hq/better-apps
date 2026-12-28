@@ -7,7 +7,10 @@ import { describe, expect, it } from "vite-plus/test"
 import { z } from "zod"
 import { add, receiver, setup, stopTheClock, travel, type TestApp } from "../test/app.js"
 import { browser } from "../test/browser.js"
+import { createLatch } from "../test/receivers.js"
+import { fromStripe, stripeEvent, stripeSecret } from "../test/senders.js"
 import { createWebhookHooks } from "./react.js"
+import { stripe } from "./sources.js"
 
 stopTheClock()
 
@@ -343,5 +346,93 @@ describe("the events to choose from", () => {
     expect(one.result.current.eventType).toMatchObject({ type: "invoice.paid", example: { invoice: {} } })
     const nothing = await show(() => hooks.useWebhookEventType(null))
     expect(nothing.result.current).toMatchObject({ state: "idle", eventType: null })
+  })
+})
+
+describe("what comes in", () => {
+  /** An app with a source, whose code fails until it's fixed. */
+  function billing() {
+    let work: () => Promise<void> | void = () => {
+      throw new Error("The plans are locked")
+    }
+    const t = setup({ sources: { stripe: stripe({ secret: stripeSecret, handle: async () => work() }) } })
+    const send = async (id: string) => {
+      await t.post("stripe", fromStripe({ body: stripeEvent(id) }))
+      await t.settle()
+      travel(1000)
+    }
+    return { t, send, fix: (next: () => Promise<void> | void = () => undefined) => (work = next) }
+  }
+  const sourceHooks = createWebhookHooks<ReturnType<typeof billing>["t"]["app"]>()
+
+  it("has its sources for the app's own people, and none for a customer's admin", async () => {
+    const { t } = billing()
+    const { result } = await page(t, "sam").show(() => sourceHooks.useWebhookSources())
+    expect(result.current.sources).toEqual([
+      { name: "stripe", type: "stripe", events: ["*"], path: "/api/apps/webhooks/sources/stripe/received-events" }
+    ])
+    const { result: other } = await page(t).show(() => sourceHooks.useWebhookSources())
+    expect(other.current).toMatchObject({ state: "ready", sources: [], error: null })
+  })
+
+  it("is handled again from its log, and says which one is on its way and how it went", async () => {
+    const { t, send, fix } = billing()
+    await send("evt_1")
+    await send("evt_2")
+    const { show } = page(t, "sam")
+    const view = await show(() => sourceHooks.useReceivedEvents({ source: "stripe" }))
+    const { result } = view
+    expect(result.current.receivedEvents.map(({ externalId, error }) => [externalId, error])).toEqual([
+      ["evt_2", "The plans are locked"],
+      ["evt_1", "The plans are locked"]
+    ])
+    const [newest, oldest] = result.current.receivedEvents
+    const failed = await act(async () => result.current.handleAgain(oldest!))
+    expect(failed).toMatchObject({ status: "pending", error: "The plans are locked" })
+    expect(result.current.writeError).toBeNull()
+
+    const latch = createLatch()
+    fix(async () => latch.opened)
+    let going: Promise<unknown> = Promise.resolve()
+    act(() => {
+      going = result.current.handleAgain(newest!)
+    })
+    await waitFor(() => expect(result.current.isPending(newest!.id)).toBe(true))
+    expect(result.current.isPending(oldest!.id)).toBe(false)
+    latch.open()
+    await act(async () => going)
+    await settled(view)
+    expect(result.current.isPending()).toBe(false)
+    expect(result.current.receivedEvents.map(({ status }) => status)).toEqual(["handled", "pending"])
+  })
+
+  it("comes a page at a time", async () => {
+    const { t, send, fix } = billing()
+    fix()
+    for (let index = 0; index < 51; index += 1) {
+      await send(`evt_${index}`)
+    }
+    const view = await page(t, "sam").show(() => sourceHooks.useReceivedEvents({ source: "stripe" }))
+    expect(view.result.current.receivedEvents).toHaveLength(50)
+    await act(async () => view.result.current.loadMore())
+    expect(view.result.current.receivedEvents).toHaveLength(51)
+    expect(view.result.current.hasMore).toBe(false)
+  })
+
+  it("shows one with what was sent, and keeps that when it's handled again", async () => {
+    const { t, send, fix } = billing()
+    await send("evt_1")
+    const [{ id } = { id: "" }] = await t.receivedRows()
+    const view = await page(t, "sam").show(() => sourceHooks.useReceivedEvent(id))
+    const payload = { id: "evt_1", type: "invoice.paid", data: { object: { amount: 120 } } }
+    expect(view.result.current.receivedEvent).toMatchObject({ status: "pending", payload })
+    fix()
+    const handled = await act(async () => view.result.current.handleAgain())
+    expect(handled).toMatchObject({ status: "handled" })
+    await settled(view)
+    expect(view.result.current.receivedEvent).toMatchObject({ status: "handled", error: null, payload })
+
+    const { result: idle } = await page(t, "sam").show(() => sourceHooks.useReceivedEvent(null))
+    expect(idle.current).toMatchObject({ state: "idle", receivedEvent: null })
   })
 })

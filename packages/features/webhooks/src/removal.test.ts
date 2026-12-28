@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vite-plus/test"
 import { add, minutes, receiver, setup, stopTheClock, type TestApp } from "../test/app.js"
 import { createLatch } from "../test/receivers.js"
+import { fromStripe, stripeEvent, stripeSecret } from "../test/senders.js"
+import { stripe } from "./sources.js"
 
 stopTheClock()
 
@@ -103,6 +105,23 @@ describe("removeOrganization", () => {
     expect(t.events("destination.removed")).toHaveLength(2)
     expect(await t.api.removeOrganization({ orgId: "acme" })).toEqual({ done: true })
     expect(t.errors).toEqual([])
+  })
+
+  it("removes what came in about it too", async () => {
+    const orgOf = ({ event }: { event: { payload: unknown } }) => (event.payload as { data: string }).data
+    const t = setup({
+      sources: { stripe: stripe({ secret: stripeSecret, getOrgId: orgOf, handle: () => undefined }) }
+    })
+    for (const [id, orgId] of [
+      ["evt_1", "acme"],
+      ["evt_2", "globex"],
+      ["evt_3", "acme"]
+    ] as const) {
+      await t.post("stripe", fromStripe({ body: stripeEvent(id, "invoice.paid", orgId) }))
+    }
+    await t.settle()
+    expect(await t.api.removeOrganization({ orgId: "acme" })).toEqual({ done: true })
+    expect((await t.receivedRows()).map(({ externalId }) => externalId)).toEqual(["evt_2"])
   })
 
   it("is only for the app's own server", async () => {

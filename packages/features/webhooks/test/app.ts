@@ -14,8 +14,9 @@ import {
 } from "better-apps"
 import { afterEach, beforeEach, vi } from "vite-plus/test"
 import type { MaybeSchema } from "../src/data.js"
+import type { SourceDefinitions } from "../src/defineSource.js"
 import { webhooks, webhooksEvents, type WebhooksOptions } from "../src/index.js"
-import type { AttemptRow, DeliveryRow, DestinationRow, EventRow, SecretRow } from "../src/schema.js"
+import type { AttemptRow, DeliveryRow, DestinationRow, EventRow, ReceivedRow, SecretRow } from "../src/schema.js"
 import { openDatabase } from "./databases.js"
 import { createReceivers } from "./receivers.js"
 
@@ -24,7 +25,9 @@ export const users = [
   { id: "bob", name: "Bob Babbage", orgId: "acme", roles: [] },
   { id: "gus", name: "Gus Globex", orgId: "globex", roles: ["admin"] },
   // Someone who works alone, without an organization.
-  { id: "sol", name: "Sol Solo", orgId: null, roles: ["admin"] }
+  { id: "sol", name: "Sol Solo", orgId: null, roles: ["admin"] },
+  // Someone of the team that runs the app.
+  { id: "sam", name: "Sam Staff", orgId: null, roles: ["staff"] }
 ] as const satisfies readonly TestUser[]
 
 export type UserId = (typeof users)[number]["id"]
@@ -94,8 +97,12 @@ function watched(database: DatabaseAdapterFactory, onQuery: NonNullable<Extra["o
     })
 }
 
-export function setup<Schema extends MaybeSchema = undefined, Sent = never>(
-  options: Partial<WebhooksOptions<Schema, Sent>> = {},
+export function setup<
+  Schema extends MaybeSchema = undefined,
+  Sent = never,
+  Sources extends SourceDefinitions = Record<never, never>
+>(
+  options: Partial<WebhooksOptions<Schema, Sent, Sources>> = {},
   { features = [], subjects = {}, beside, onQuery = () => undefined }: Extra = {}
 ) {
   const receivers = createReceivers()
@@ -113,7 +120,12 @@ export function setup<Schema extends MaybeSchema = undefined, Sent = never>(
     return reader
   }
   const identity = testIdentity(users)
-  const feature = webhooks<Schema, Sent>({ encryptionKey, send: receivers.send, ...options })
+  const feature = webhooks<Schema, Sent, Sources>({
+    encryptionKey,
+    send: receivers.send,
+    canManageSources: ({ actor }) => actor.roles.includes("staff"),
+    ...options
+  })
   const app = createBetterApps({
     features: [feature, feed, ...features],
     events: appEvents,
@@ -188,6 +200,18 @@ export function setup<Schema extends MaybeSchema = undefined, Sent = never>(
       await settle()
       return response
     },
+    /** Has a sender send something to one of the app's sources. What the app does with it goes on after the answer. */
+    post: async (source: string, { body, headers }: { body: RequestInit["body"]; headers: Record<string, string> }) =>
+      app.handler(
+        new Request(`https://app.test/api/apps/webhooks/sources/${source}/received-events`, {
+          method: "POST",
+          headers,
+          body: body ?? null
+        }),
+        { waitUntil }
+      ),
+    receivedRows: async () =>
+      db().findMany<ReceivedRow>({ model: "webhookReceivedEvent", sortBy: { field: "createdAt", direction: "asc" } }),
     destinationRows: async () => db().findMany<DestinationRow>({ model: "webhookDestination" }),
     secretRows: async () => db().findMany<SecretRow>({ model: "webhookSecret" }),
     eventRows: async () => db().findMany<EventRow>({ model: "webhookEvent" }),
@@ -198,12 +222,12 @@ export function setup<Schema extends MaybeSchema = undefined, Sent = never>(
   }
 }
 
-export type TestApp = ReturnType<typeof setup<undefined, never>>
+export type TestApp = ReturnType<typeof setup<undefined, never, Record<never, never>>>
 
 export const receiver = "https://hooks.example.com/acme"
 
 /** Adds a destination as an organization's owner. */
 export const add = async (
-  t: Pick<TestApp, "api" | "as">,
+  t: { api: Pick<TestApp["api"], "create">; as: TestApp["as"] },
   { url = receiver, events = ["*"], userId = "alex" }: { url?: string; events?: string[]; userId?: UserId } = {}
 ) => t.api.create({ url, events }, t.as(userId))

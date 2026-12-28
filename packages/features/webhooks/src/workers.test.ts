@@ -93,4 +93,10 @@ describe("on Cloudflare Workers", () => {
   it("checks a webhook with its own Web Crypto", async () => {
     expect(await worker.call("verify")).toEqual({ result: "invoice.paid" })
   })
+
+  it("reads what a sender signed", async () => {
+    expect(await worker.call("receive")).toEqual({
+      result: { id: "msg_1", type: "user.created", payload: { type: "user.created", data: "é" } }
+    })
+  })
 })

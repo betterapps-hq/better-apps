@@ -64,14 +64,20 @@ export type SourceDefinition<Sent extends Forwarded = Forwarded> = {
 /** The sources of an app, by name. */
 export type SourceDefinitions = Readonly<Record<string, SourceDefinition>>
 
-type SentBy<Options> = Options extends { forward: true; events: readonly (infer Type extends string)[] }
-  ? { type: Type; payload: unknown }
+/** Each type by its own name, for a source that hands them on. */
+type SentBy<Types extends readonly string[], IsForwarded> = IsForwarded extends true
+  ? { type: Types[number]; payload: unknown }
   : never
 
 /** A kind of source. */
 export type DefinedSource = {
   /** Its types are known by name. The payload is `unknown`. */
-  <const Options extends SourceOptions>(options: Options): SourceDefinition<SentBy<Options>>
+  <const Types extends readonly [string, ...string[]] = never, IsForwarded extends boolean = false>(
+    options: Omit<SourceOptions, "events" | "forward"> & {
+      events?: Types | undefined
+      forward?: IsForwarded | undefined
+    }
+  ): SourceDefinition<SentBy<Types, IsForwarded>>
   /** The payload has the type of what the sender sends, such as `stripe<Stripe.Event>`. */
   <Payload>(options: SourceOptions<Payload> & { forward: true }): SourceDefinition<{ type: string; payload: Payload }>
   <Payload>(options: SourceOptions<Payload>): SourceDefinition<never>
