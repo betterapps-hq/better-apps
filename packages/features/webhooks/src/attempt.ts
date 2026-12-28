@@ -186,7 +186,7 @@ const stillTaken = ({ id, nextAttemptTime }: DeliveryRow) => [
 ]
 
 /** Undoes that a delivery was taken, since it was never tried. */
-async function giveBack({ db }: Tools, delivery: DeliveryRow): Promise<void> {
+export async function giveBack({ db }: Tools, delivery: DeliveryRow): Promise<void> {
   await db.incrementOne({
     model: deliveryModel,
     where: stillTaken(delivery),

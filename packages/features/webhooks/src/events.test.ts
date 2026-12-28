@@ -283,6 +283,55 @@ describe("a destination that's off", () => {
   })
 })
 
+describe("a destination that somebody changes while an event is saved", () => {
+  const moved = "https://new.example.com/"
+  const moments = [
+    ["before", "batch", "webhookDelivery"],
+    ["after", "findMany", "webhookSecret"]
+  ] as const
+
+  const setupWith = (method: string, model: string) => {
+    let change: (() => Promise<unknown>) | undefined
+    const t = setup(
+      {},
+      {
+        onQuery: async (asked, args) => {
+          const first = asked === method && JSON.stringify(args).includes(model) ? change : undefined
+          if (first) {
+            change = undefined
+            await first()
+          }
+        }
+      }
+    )
+    return { t, during: (next: () => Promise<unknown>) => (change = next), isDone: () => change === undefined }
+  }
+
+  it.each(moments)("gets nothing once it's paused, right %s that", async (_moment, method, model) => {
+    const { t, during, isDone } = setupWith(method, model)
+    const destinationId = (await add(t)).destination.id
+    during(async () => t.api.update({ destinationId, status: "paused" }, t.as("alex")))
+    await t.pay()
+    expect(isDone()).toBe(true)
+    expect(t.receivers.requests).toEqual([])
+    expect(await t.deliveryRows()).toMatchObject([{ status: "pending", attemptCount: 0 }])
+    await t.api.update({ destinationId, status: "enabled" }, t.as("alex"))
+    await t.run()
+    expect(t.receivers.requests).toHaveLength(1)
+  })
+
+  it.each(moments)("gets it at its new address, and only there, right %s that", async (_moment, method, model) => {
+    const { t, during, isDone } = setupWith(method, model)
+    const destinationId = (await add(t)).destination.id
+    during(async () => t.api.update({ destinationId, url: moved }, t.as("alex")))
+    await t.pay()
+    expect(isDone()).toBe(true)
+    expect(t.receivers.requests).toEqual([])
+    await t.runFor(minutes(2))
+    expect(t.receivers.requests).toMatchObject([{ url: moved }])
+  })
+})
+
 describe("a server that can't work after its answer", () => {
   it("leaves sending to the scheduled job", async () => {
     const t = setup()

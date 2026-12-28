@@ -1,6 +1,6 @@
 // Saves an event once, with a delivery for each destination that chose it, and starts the first tries.
 import type { DatabaseAdapter, EventContext, OrgEvent, Where } from "better-apps"
-import { tryDelivery } from "./attempt.js"
+import { giveBack, tryDelivery } from "./attempt.js"
 import type { Config } from "./config.js"
 import type { Tools } from "./context.js"
 import { toDestinations } from "./destinations.js"
@@ -106,6 +106,15 @@ async function wakeAll(
   )
 }
 
+/** The destinations as they are now, by id, without those that were turned off meanwhile. */
+async function readEnabled(db: DatabaseAdapter, ids: readonly string[]): Promise<Map<string, DestinationRow>> {
+  const rows = await db.findMany<DestinationRow>({
+    model: destinationModel,
+    where: [isIn("id", ids), is("status", "enabled")]
+  })
+  return new Map(rows.map((row) => [row.id, row]))
+}
+
 /** Handles one event. It also gets those that nobody chose, when another feature wanted them. */
 export async function handleEvent(
   config: Config,
@@ -186,13 +195,22 @@ export async function handleEvent(
     (async () => {
       try {
         const secrets = groupBy(await readSecrets(db, [...firstIds]), ({ destinationId }) => destinationId)
+        // Read last, so nothing comes between this and the requests.
+        const enabled = await readEnabled(db, [...firstIds])
         await Promise.all(
           planned
             .filter(({ destination }) => firstIds.has(destination.id))
-            .map(async ({ destination, delivery }) => {
+            .map(async ({ destination: seen, delivery: saved }) => {
+              const delivery = { ...saved, ...taken }
+              const destination = enabled.get(seen.id)
               try {
+                // Somebody turned it off or changed its address since the event began, so it's for the scheduled job.
+                if (destination?.url !== seen.url) {
+                  await giveBack(tools, delivery)
+                  return
+                }
                 await tryDelivery(config, tools, {
-                  delivery: { ...delivery, ...taken },
+                  delivery,
                   destination,
                   event: row,
                   secrets: secrets.get(destination.id) ?? []

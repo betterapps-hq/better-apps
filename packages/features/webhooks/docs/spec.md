@@ -649,7 +649,7 @@ would otherwise make the next one.
 | Workers            | 6 connections that wait for an answer                | 6 requests at a time. Elsewhere it's 50, and `maxConcurrentSends` changes both                                       |
 | Workers            | About 30 seconds of work after a page has its answer | A first try takes 15 at most. One that's cut off is made again by the job                                            |
 | Workers, free plan | 50 requests to other servers in one call             | When the platform refuses one more, sending stops there, and nothing counts as a failed try                          |
-| D1                 | One thing at a time, 100 values in a statement       | No write is long. Webhooks takes 8 statements for an event with 1 destination, and 26 with 10                        |
+| D1                 | One thing at a time, 100 values in a statement       | No write is long. An event with 1 destination takes 14 statements, and one with 10 takes 41, core's own included     |
 | D1                 | 10 GB                                                | 1 million events of 1 KB take 2.2 to 3.4 GB. So 100,000 a day, kept for 30 days, nearly fill it                      |
 | PostgreSQL, MySQL  | Changes to the same row wait for each other          | A busy address's row is written to about twice a minute and a busy queue's a few times a second, not for every event |
 | D1                 | 2 MB in a row                                        | A webhook that comes in is 1 MB at most, unless `maxBodySize` says otherwise                                         |
