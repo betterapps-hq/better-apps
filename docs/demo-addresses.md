@@ -11,6 +11,7 @@ picks a free port and puts a local proxy, [Portless](https://github.com/vercel-l
 | The example's production build                   | `https://better-invoices-preview.localhost` | `https://better-invoices-preview-fix-login.localhost` |
 | [Better Pages](../demos/collab-editor/README.md) | `https://pages.localhost`                   | `https://pages-fix-login.localhost`                   |
 | [Better Booking](../demos/booking/README.md)     | `https://booking.localhost`                 | `https://booking-fix-login.localhost`                 |
+| [Better Forms](../demos/form-builder/README.md)  | `https://forms.localhost`                   | `https://forms-fix-login.localhost`                   |
 | [Website](../apps/website/README.md)             | `https://better-apps.localhost`             | `https://better-apps-fix-login.localhost`             |
 
 `dev` prints an app's address when it starts, and `pnpm exec dev-domains urls` lists them all. Copies in different
@@ -39,4 +40,4 @@ pnpm exec dev-domains setup
 
 Browsers send every name under `localhost` to your own machine. On Windows, Node doesn't, but `dev-domains` teaches it
 to in the servers it starts, so one Node server can call another at its address. Cloudflare's runtime can't. An app that
-Better Pages or Better Booking calls has to run at `http://127.0.0.1`, with a port of its own.
+Better Pages, Better Booking or Better Forms calls has to run at `http://127.0.0.1`, with a port of its own.

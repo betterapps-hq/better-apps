@@ -1,0 +1,66 @@
+// The other tests keep their data on the SQLite that D1 is made of. This one asks D1 itself, which has limits and a way
+// of saving several things at once that are its own.
+import { afterAll, beforeAll, expect, it } from "vite-plus/test"
+import { createTestEnv, type TestEnv } from "void/testing"
+import { newFormContent } from "../forms/formContent"
+import { newQuestion } from "../questions/question"
+
+let local: TestEnv
+beforeAll(async () => {
+  local = await createTestEnv({ vars: { VITE_FORMS_URL: "http://forms.localhost" } })
+})
+afterAll(() => local.dispose())
+
+const owner = { userId: "alex", orgId: "cafe", roles: ["owner"] }
+const content = newFormContent({
+  name: "What’s broken?",
+  questions: [
+    newQuestion({ id: "q_thing", title: "What are you bringing?", isRequired: true }),
+    newQuestion({ id: "q_name", title: "Your name" })
+  ]
+})
+
+it("keeps a form and its answers in D1", async () => {
+  await local.run(async () => {
+    const { db, eq } = await import("void/db")
+    const { form, formResponse, organization, user } = await import("@schema")
+    const { createForm, deleteForm, publishForm } = await import("./forms.server")
+    const { listAnswers, sendAnswer } = await import("./responses.server")
+    const now = new Date()
+    await db
+      .insert(user)
+      .values({ id: "alex", name: "Alex", email: "alex@example.com", createdAt: now, updatedAt: now })
+    await db
+      .insert(organization)
+      .values({ id: "cafe", name: "Harbor Repair Café", slug: "harbor-repair", createdAt: now })
+    const formId = await createForm(owner, content)
+    await publishForm(owner, formId)
+    const [published] = await db.select().from(form).where(eq(form.id, formId))
+    expect(published).toMatchObject({ slug: "whats-broken", status: "open" })
+
+    const send = (responseId: string, thing: string) =>
+      sendAnswer(
+        {
+          formId,
+          versionId: published!.versionId!,
+          responseId,
+          values: { q_thing: [thing], q_name: ["Sam"] },
+          via: null
+        },
+        new Request("http://forms.localhost/f/harbor-repair/whats-broken")
+      )
+    // Sent twice at once, as on a bad connection, it's still one answer.
+    const [once] = await Promise.all([send("one", "A toaster"), send("one", "A toaster")])
+    expect(once).toMatchObject({ state: "sent", number: 1 })
+    expect(await send("two", "A lamp")).toMatchObject({ state: "sent", number: 2 })
+    const { answers } = await listAnswers(owner, { formId, show: 50 })
+    expect(answers.map(({ number, summary }) => [number, summary.title])).toEqual([
+      [2, "A lamp"],
+      [1, "A toaster"]
+    ])
+    expect((await listAnswers(owner, { formId, show: 50, search: "toast" })).found).toBe(1)
+
+    await deleteForm(owner, formId)
+    expect(await db.$count(formResponse)).toBe(0)
+  })
+})

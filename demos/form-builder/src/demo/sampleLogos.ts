@@ -1,0 +1,5 @@
+/** The logos of the two sample organizations. */
+export const sampleLogos = {
+  cafe: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><circle cx="32" cy="32" r="32" fill="#fff"/><g transform="translate(15 15) scale(1.42)" fill="none" stroke="#2C51D2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></g></svg>`,
+  choir: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><clipPath id="c"><circle cx="32" cy="32" r="30"/></clipPath></defs><circle cx="32" cy="32" r="32" fill="#F6E7CD"/><g clip-path="url(#c)"><rect width="64" height="64" fill="#C23B2A"/><path d="M0 47c11-5 21-5 32 0s21 5 32 0v17H0z" fill="#17324D"/><g transform="translate(18.500 9) scale(1.18)" fill="none" stroke="#F6E7CD" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></g></g></svg>`
+}

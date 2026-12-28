@@ -1,0 +1,528 @@
+/* Getting in, and picking what a new form starts with. */
+
+.start {
+  display: grid;
+  grid-template-columns: minmax(0, 4fr) minmax(0, 5fr);
+  min-height: 100dvh;
+}
+
+.start-stage {
+  display: flex;
+  flex-direction: column;
+  gap: 2.5rem;
+  padding: 3.5rem 4.5rem 2rem;
+  overflow: hidden;
+  background: var(--stage);
+  color: var(--on-stage);
+}
+
+.start-name {
+  display: flex;
+  align-items: center;
+  gap: 0.8125rem;
+  font-size: 1.1875rem;
+  font-weight: 700;
+}
+
+.start-claim {
+  max-width: 30rem;
+  font-size: clamp(2.25rem, 3.5vw, 3.125rem);
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -0.015em;
+}
+
+/* The answer on top, and the two sheets under it with a word on each. */
+.start-pad,
+.sample-pad {
+  position: relative;
+  max-width: 26.5rem;
+  margin-bottom: 7.25rem;
+}
+
+.start-ticket > img {
+  width: 100%;
+  height: 14.5rem;
+  object-fit: cover;
+}
+
+.start-answer {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  padding: 1rem 1.375rem 2.25rem;
+}
+
+.start-ticket .ticket-top {
+  padding: 0.6875rem 1.25rem;
+}
+
+.start-slip {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: flex-end;
+  gap: 0.75rem;
+  padding: 1.125rem;
+  border-radius: 0.25rem;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.25rem;
+  box-shadow: 0 4px 18px var(--shadow);
+}
+
+.start-slip.is-yellow {
+  top: 3.625rem;
+  right: -1.125rem;
+  bottom: -3.625rem;
+  left: 1.125rem;
+  background: var(--yellow);
+  color: var(--yellow-ink);
+}
+
+.start-slip.is-pink {
+  top: 7.25rem;
+  right: -2.25rem;
+  bottom: -7.25rem;
+  left: 2.25rem;
+  background: var(--pink);
+  color: var(--pink-ink);
+}
+
+.start-main {
+  display: grid;
+  place-items: center;
+  padding: 3rem 1.5rem;
+  background: var(--sheet);
+}
+
+.start-form {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  width: 100%;
+  max-width: 25rem;
+}
+
+.password-eye.group\/button {
+  margin-right: 0.25rem;
+  color: var(--muted-ink);
+}
+
+.demo-accounts {
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--line);
+}
+
+.demo-accounts h2 {
+  font-size: 0.9375rem;
+  font-weight: 650;
+}
+
+.demo-accounts li {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.625rem 0;
+}
+
+.logo-choice {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+}
+
+.logo-choice-picture {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 3.5rem;
+  height: 3.5rem;
+  overflow: hidden;
+  border: 1.5px solid var(--edge);
+  border-radius: 50%;
+  background: var(--soft);
+  color: var(--pen);
+}
+
+.logo-choice-picture:has(img) {
+  border: 0;
+}
+
+.logo-choice-picture img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.address-field [data-slot="input-group-control"] {
+  flex: 1 1 auto;
+}
+
+/* What comes first and what's typed after it read as one address. */
+.address-field [data-align="inline-start"] {
+  padding-right: 0;
+}
+
+.address-field [data-align="inline-start"] ~ [data-slot="input-group-control"][data-slot] {
+  padding-left: 0.125rem;
+}
+
+.address-field .address-after {
+  flex: 1;
+  justify-content: flex-start;
+  margin-left: -0.875rem;
+  padding-right: 0.5rem;
+}
+
+.address-field:has(.address-after) [data-slot="input-group-control"] {
+  flex: 0 1 auto;
+  width: auto;
+  min-width: 0;
+  padding-right: 0.875rem;
+  field-sizing: content;
+}
+
+.address-free {
+  order: 3;
+  margin: 0 0.875rem;
+  color: var(--good);
+}
+
+.joining {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  padding: 1rem;
+  border-radius: 0.75rem;
+  background: var(--soft);
+}
+
+/* The page that asks what to ask. */
+.new-form {
+  display: flex;
+  flex-direction: column;
+  gap: 2.5rem;
+  width: 100%;
+  max-width: 75rem;
+  margin: 0 auto;
+  padding: 3.75rem 2rem 4rem;
+}
+
+.new-form h1,
+.first-visit h1 {
+  font-size: 2.625rem;
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -0.015em;
+}
+
+.new-templates {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 2rem 1.75rem;
+}
+
+.template {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+}
+
+.template strong {
+  font-size: 1.25rem;
+  font-weight: 750;
+}
+
+.template-picture {
+  display: block;
+}
+
+.template-sheet {
+  display: flex;
+  flex-direction: column;
+  width: calc(100% - 8px);
+  height: 24.5rem;
+  font-size: 0.875rem;
+  font-weight: 650;
+  transition: translate 0.15s;
+}
+
+.template:hover .template-sheet,
+.template:focus-visible .template-sheet {
+  outline: 3px solid var(--pen);
+  translate: 0 -4px;
+}
+
+.template-head {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+  padding: 1.125rem 1.25rem;
+  border-radius: 0.25rem 0.25rem 0 0;
+  background: var(--form-fill);
+  color: var(--form-on-fill);
+  font-size: 1.375rem;
+  font-weight: 750;
+  line-height: 1.15;
+}
+
+.template-head .avatar {
+  width: 1.75rem;
+  height: 1.75rem;
+  background: var(--form-on-fill);
+  color: var(--form-fill);
+  font-size: 0.6875rem;
+}
+
+.template-head .is-missing {
+  opacity: 0.65;
+}
+
+.template-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1.375rem;
+  padding: 1.25rem;
+}
+
+.template-plus {
+  width: 1.75rem;
+  height: 1.75rem;
+  margin: auto;
+  color: var(--muted-ink);
+}
+
+.template-question {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.template-question svg {
+  width: 1.5rem;
+  height: 1.5rem;
+  color: var(--muted-ink);
+}
+
+.template-box,
+.template-option {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  height: 1.875rem;
+  padding: 0 0.625rem;
+  border: 1.5px solid var(--edge);
+  border-radius: 0.4375rem;
+  background: var(--box);
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+
+.template-box.is-tall {
+  height: 3.375rem;
+}
+
+.template-round,
+.template-tick {
+  flex: none;
+  width: 0.875rem;
+  height: 0.875rem;
+  border: 1.5px solid var(--edge);
+  border-radius: 50%;
+}
+
+.template-tick {
+  width: 1rem;
+  height: 1rem;
+  border-radius: 0.25rem;
+}
+
+.template-agreement {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 500;
+}
+
+.new-duplicate {
+  font-size: 1.0625rem;
+  font-weight: 700;
+}
+
+.new-forms {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.new-copy {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  height: 3rem;
+  padding: 0 1rem 0 0.75rem;
+  border-radius: 0.75rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.new-copy:hover {
+  background: var(--pen-soft);
+}
+
+.form-icon {
+  flex: none;
+  width: 1.75rem;
+  height: 2rem;
+}
+
+@media (max-width: 63.99rem) {
+  .new-templates {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .start-stage {
+    padding: 2.5rem 3rem 2rem 2rem;
+  }
+}
+
+@media (max-width: 47.99rem) {
+  .start {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+  }
+
+  .start-stage {
+    gap: 1rem;
+    padding: 1.5rem 1.25rem 2.25rem;
+  }
+
+  .start-claim {
+    max-width: 22rem;
+    font-size: 1.875rem;
+  }
+
+  .start-pad {
+    display: none;
+  }
+
+  .start-main {
+    place-items: start center;
+    padding: 2rem 1.25rem 3rem;
+  }
+
+  .new-form {
+    gap: 1.5rem;
+    padding: 1.25rem 1rem 2rem;
+  }
+
+  .new-form h1,
+  .first-visit h1 {
+    font-size: 1.875rem;
+  }
+
+  /* One under the other, each with its sheet beside its name. */
+  .new-templates {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.75rem;
+  }
+
+  .template {
+    flex-direction: row;
+    align-items: center;
+    gap: 0.875rem;
+    height: 6.5rem;
+    padding: 0 1rem 0 0;
+    overflow: hidden;
+    border-radius: 0.875rem;
+    background: var(--sheet);
+    box-shadow: var(--lift);
+  }
+
+  /* The sheet at half its size, cut off by the row it's in. */
+  .template-picture {
+    align-self: stretch;
+    flex: none;
+    width: 6.25rem;
+    padding: 0.625rem 0 0 0.625rem;
+    overflow: hidden;
+    background: var(--soft);
+  }
+
+  .template-sheet {
+    width: 9.875rem;
+    height: 14rem;
+    scale: 0.5;
+    transform-origin: 0 0;
+  }
+
+  .template:hover .template-sheet,
+  .template:focus-visible .template-sheet {
+    outline: none;
+    translate: none;
+  }
+
+  .new-form .page-about {
+    display: none;
+  }
+
+  .new-forms {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    gap: 0;
+    overflow: hidden;
+    border-radius: 0.875rem;
+    background: var(--sheet);
+    box-shadow: var(--lift);
+  }
+
+  .new-forms li + li {
+    border-top: 1px solid var(--line);
+  }
+
+  .new-copy {
+    width: 100%;
+    height: 3.5rem;
+    padding: 0 1rem;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+    text-align: left;
+  }
+}
+
+/* A page that's only there to be read, and the one a link that's off leads to. */
+.plain-page {
+  max-width: 44rem;
+  margin: 0 auto;
+  padding: 2rem 1.25rem 4rem;
+}
+
+.plain-words {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  margin-top: 2.5rem;
+  font-size: 1.0625rem;
+  line-height: 1.55;
+}
+
+.plain-words h2 {
+  margin-top: 1rem;
+  font-size: 1.25rem;
+  font-weight: 750;
+}
+
+.link-off {
+  justify-items: center;
+  gap: 1.5rem;
+}
+
+.link-off .note-card {
+  max-width: 27rem;
+}

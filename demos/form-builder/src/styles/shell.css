@@ -1,0 +1,329 @@
+/* The bar at the top, the white side with the work on it, and the blue side with what comes of it. */
+
+.app {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+}
+
+.top-bar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 0.875rem;
+  height: 4.25rem;
+  padding: 0 1.5rem;
+  border-bottom: 1px solid var(--line);
+  background: var(--sheet);
+}
+
+.top-start,
+.top-end {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  min-width: 0;
+}
+
+.top-end {
+  justify-content: flex-end;
+}
+
+.brand-mark {
+  flex: none;
+  width: 2.125rem;
+  height: 2.125rem;
+}
+
+.top-name {
+  min-width: 0;
+  font-size: 1.0625rem;
+  font-weight: 700;
+}
+
+.top-button {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+  padding: 0.375rem 0.5rem;
+  border-radius: 0.625rem;
+  cursor: pointer;
+}
+
+.top-button:hover {
+  background: var(--soft);
+}
+
+.top-button .icon {
+  width: 1rem;
+  color: var(--muted-ink);
+}
+
+.top-back {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2rem;
+  height: 2.25rem;
+  margin: 0 -0.375rem;
+  border-radius: 0.5rem;
+}
+
+.top-back:hover {
+  background: var(--soft);
+}
+
+.top-note {
+  color: var(--muted-ink);
+  font-size: 0.9375rem;
+  white-space: nowrap;
+}
+
+.top-note.is-bad {
+  color: var(--bad);
+}
+
+.see-form {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  height: 2.625rem;
+  padding: 0 1rem;
+  border: 1.5px solid var(--edge);
+  border-radius: 0.625rem;
+  font-size: 0.9375rem;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.see-form:hover {
+  background: var(--soft);
+}
+
+.top-more {
+  display: none;
+}
+
+.tabs {
+  display: flex;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  border-radius: 0.75rem;
+  background: var(--soft);
+}
+
+.tab {
+  display: flex;
+  align-items: center;
+  gap: 0.4375rem;
+  height: 2.375rem;
+  padding: 0 1rem;
+  border: 1.5px solid transparent;
+  border-radius: 0.5625rem;
+  color: var(--muted-ink);
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.tab:hover {
+  color: var(--ink);
+}
+
+.tab[aria-current="page"] {
+  border-color: var(--edge);
+  background: var(--tab);
+  color: var(--ink);
+  font-weight: 650;
+}
+
+.tab-icon {
+  display: none;
+}
+
+.tab-count {
+  font-size: 0.8125rem;
+}
+
+.sides {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr) 32.5rem;
+}
+
+/* One side takes the whole page. */
+.sides.is-one {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.side-work {
+  min-width: 0;
+  padding: 2.75rem 3.75rem 3.75rem;
+}
+
+.side-stage {
+  padding: 3.25rem 3rem;
+  background: var(--stage);
+  color: var(--on-stage);
+  --ring: var(--on-stage);
+}
+
+.side-stage :is(.paper, .card, .slip) {
+  --ring: var(--pen);
+}
+
+.stage-in {
+  position: sticky;
+  top: 7.5rem;
+}
+
+.stage-heading {
+  font-size: 1.375rem;
+  font-weight: 700;
+}
+
+.page-title {
+  font-size: 2.125rem;
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+}
+
+.page-about {
+  color: var(--muted-ink);
+  font-size: 1.0625rem;
+}
+
+.page-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  margin-bottom: 1.375rem;
+}
+
+@media (max-width: 80rem) {
+  .sides {
+    grid-template-columns: minmax(0, 1fr) 27.5rem;
+  }
+
+  .side-work {
+    padding: 2.25rem 2rem 3rem;
+  }
+
+  .side-stage {
+    padding: 2.5rem 1.75rem;
+  }
+}
+
+@media (max-width: 63.99rem) {
+  .sides {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+  }
+
+  .side-stage.is-only-wide {
+    display: none;
+  }
+
+  .top-more {
+    display: block;
+  }
+
+  .is-busy .top-note {
+    display: none;
+  }
+}
+
+@media (max-width: 47.99rem) {
+  .app {
+    padding-bottom: calc(4.75rem + env(safe-area-inset-bottom));
+  }
+
+  .top-bar {
+    grid-template-columns: minmax(0, 1fr) auto;
+    height: 4rem;
+    padding: 0 1rem;
+  }
+
+  .top-note {
+    display: none;
+  }
+
+  /* What can be done with the open form takes the place of what stands around it. */
+  .is-busy :is(.brand-mark, .pill, .account-button, .see-form) {
+    display: none;
+  }
+
+  .top-more .group\/button {
+    width: 2.75rem;
+    height: 2.75rem;
+  }
+
+  /* The tabs move to where a thumb reaches them. */
+  .tabs {
+    position: fixed;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 20;
+    justify-content: space-around;
+    padding: 0.375rem 0.25rem calc(0.5rem + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--line);
+    border-radius: 0;
+    background: var(--sheet);
+  }
+
+  .tab,
+  .tab[aria-current="page"] {
+    flex: 1;
+    flex-direction: column;
+    gap: 0.1875rem;
+    height: auto;
+    padding: 0;
+    border: 0;
+    background: none;
+    font-size: 0.8125rem;
+  }
+
+  .tab[aria-current="page"] {
+    color: var(--pen);
+  }
+
+  .tab-icon {
+    display: grid;
+    place-items: center;
+    width: 3.5rem;
+    height: 1.75rem;
+    border-radius: 1rem;
+  }
+
+  .tab-icon svg {
+    width: 1.3125rem;
+    height: 1.3125rem;
+  }
+
+  .tab[aria-current="page"] .tab-icon {
+    background: var(--pen-soft);
+  }
+
+  .tab-count {
+    display: none;
+  }
+
+  .side-work {
+    padding: 1.25rem 1rem 2rem;
+  }
+
+  .side-stage {
+    padding: 1.75rem 1rem 2rem;
+  }
+
+  .page-title {
+    font-size: 1.75rem;
+  }
+}

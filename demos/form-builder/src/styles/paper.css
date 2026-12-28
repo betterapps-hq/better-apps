@@ -1,0 +1,319 @@
+/* Paper: the sheets of a carbon-copy pad. White is the organization's, yellow and pink are the copies. */
+
+/* A white sheet with a yellow and a pink one under it. */
+.pad {
+  position: relative;
+  border-radius: 0.25rem;
+  background: var(--sheet);
+  box-shadow:
+    4px 4px 0 0 var(--yellow),
+    8px 8px 0 0 var(--pink),
+    0 6px 26px var(--shadow);
+}
+
+.pad-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  border-bottom: 2px dashed var(--edge);
+}
+
+/* One answer, written on the pad. */
+.ticket-stack {
+  position: relative;
+  display: grid;
+}
+
+.ticket {
+  position: relative;
+  border-radius: 0.25rem;
+  background: var(--sheet);
+  color: var(--ink);
+  box-shadow: 0 4px 18px var(--shadow);
+}
+
+.ticket-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.75rem 1.5rem;
+  border-bottom: 2px dashed var(--edge);
+  color: var(--muted-ink);
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.ticket-number {
+  color: var(--ink);
+  font-size: 1.0625rem;
+  font-weight: 750;
+}
+
+.ticket-body {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: 1.125rem 1.5rem 1.5rem;
+}
+
+.ticket-main {
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+}
+
+.ticket-photo {
+  flex: none;
+  width: 5rem;
+  height: 5rem;
+  border-radius: 0.5rem;
+  object-fit: cover;
+}
+
+.ticket-main.is-tall .ticket-title {
+  font-size: 1.75rem;
+}
+
+/* A photo over the whole width, up to the line the ticket tears at. */
+.ticket-cover {
+  width: 100%;
+  height: 13.75rem;
+  object-fit: cover;
+}
+
+.ticket-kind {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.ticket-kind:empty {
+  display: none;
+}
+
+.is-tall .ticket-kind {
+  flex-flow: row wrap;
+  align-items: center;
+  gap: 0.375rem 0.875rem;
+}
+
+.ticket-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.625rem;
+}
+
+.ticket-files a {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  height: 4rem;
+  max-width: 15rem;
+  overflow: hidden;
+  border-radius: 0.5rem;
+  color: var(--ink);
+}
+
+.ticket-files a:has(.icon) {
+  padding: 0 0.875rem;
+  border: 1.5px solid var(--edge);
+}
+
+.ticket-files img {
+  width: 4rem;
+  height: 4rem;
+  object-fit: cover;
+}
+
+.ticket-title {
+  color: var(--pen);
+  font-size: 1.25rem;
+  font-weight: 750;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.ticket-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10.5rem, 1fr));
+  gap: 1rem 1.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--line);
+}
+
+.ticket-facts .is-long {
+  grid-column: 1 / -1;
+}
+
+.ticket dt {
+  color: var(--muted-ink);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+/* What people answered is always in pen. */
+.ticket dd,
+.in-pen {
+  color: var(--pen);
+  overflow-wrap: anywhere;
+}
+
+.ticket dd {
+  white-space: pre-line;
+}
+
+.was {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.5rem;
+  background: var(--yellow-soft);
+  color: var(--on-yellow);
+  font-size: 0.9375rem;
+  font-weight: 500;
+}
+
+.ticket dd + dd {
+  margin-top: 0.5rem;
+}
+
+.was .icon {
+  width: 1rem;
+  margin-top: 0.125rem;
+}
+
+.slip-under {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 1.125rem 1.125rem 1rem;
+  border-radius: 0 0 0.25rem 0.25rem;
+  font-weight: 600;
+}
+
+.slip-under.is-yellow {
+  background: var(--yellow);
+  color: var(--yellow-ink);
+}
+
+.slip-under.is-pink {
+  background: var(--pink);
+  color: var(--pink-ink);
+}
+
+.marks {
+  display: flex;
+  gap: 0.3125rem;
+  color: var(--pen);
+}
+
+.marks svg {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+.marks .is-given {
+  fill: currentColor;
+}
+
+.marks svg:not(.is-given) {
+  color: var(--edge);
+}
+
+/* A form drawn small. */
+.mini {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 7.25rem;
+  overflow: hidden;
+  border-radius: 0.1875rem 0.1875rem 0 0;
+  background: var(--sheet);
+  color: var(--ink);
+  font-size: 0.5rem;
+  line-height: 1.2;
+}
+
+.mini-pad {
+  position: relative;
+  display: grid;
+  width: 7.25rem;
+}
+
+.mini-pad::before,
+.mini-pad::after {
+  position: absolute;
+  inset: 0;
+  border-radius: 0.1875rem 0.1875rem 0 0;
+  content: "";
+}
+
+.mini-pad::before {
+  background: var(--pink);
+  translate: 6px 6px;
+}
+
+.mini-pad::after {
+  background: var(--yellow);
+  translate: 3px 3px;
+}
+
+.mini-pad > .mini {
+  z-index: 1;
+}
+
+.mini-cover {
+  flex: none;
+  min-height: 2rem;
+  padding: 0.4375rem 0.5rem;
+  background: var(--form-fill);
+  color: var(--form-on-fill);
+  font-size: 0.625rem;
+  font-weight: 750;
+}
+
+.mini-cover img {
+  width: calc(100% + 1rem);
+  max-width: none;
+  height: 2.375rem;
+  margin: 0.125rem -0.5rem -0.4375rem;
+  object-fit: cover;
+  object-position: 50% 4%;
+}
+
+.mini-questions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3125rem;
+  padding: 0.4375rem 0.5rem;
+  font-weight: 650;
+}
+
+.mini-box {
+  display: block;
+  height: 0.6875rem;
+  margin-top: 0.1875rem;
+  border: 1px solid var(--edge);
+  border-radius: 0.125rem;
+}
+
+.mini-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.25rem;
+}
+
+.mini .marks {
+  gap: 0.125rem;
+  margin-top: 0.1875rem;
+  color: var(--form-strong);
+}
+
+.mini .marks svg {
+  width: 0.625rem;
+  height: 0.625rem;
+  color: var(--form-strong);
+}
