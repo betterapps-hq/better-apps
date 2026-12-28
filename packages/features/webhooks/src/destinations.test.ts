@@ -239,6 +239,33 @@ describe("update", () => {
     expect([["*"], ["invoice.sent"]]).toContainEqual(after.events)
   })
 
+  it("changes nothing and tells nobody when somebody removes it at the same moment", async () => {
+    let isRemoved = false
+    const t = setup(
+      {},
+      {
+        // Another server removes it right before the change is saved.
+        onQuery: async (method, args) => {
+          if (method === "batchWith" && !isRemoved && JSON.stringify(args).includes("https://new.example.com/")) {
+            isRemoved = true
+            await t.db.updateMany({
+              model: "webhookDestination",
+              where: [{ field: "url", value: receiver }],
+              update: { status: "disabled", removedAt: new Date() }
+            })
+          }
+        }
+      }
+    )
+    const { destination } = await add(t)
+    const changes = { url: "https://new.example.com/", events: ["invoice.sent"] }
+    const change = t.api.update({ destinationId: destination.id, ...changes }, t.as("alex"))
+    expect(await codeOf(change)).toBe("NOT_FOUND")
+    expect(isRemoved).toBe(true)
+    expect(await t.destinationRows()).toMatchObject([{ url: receiver, status: "disabled" }])
+    expect(t.events("destination.updated")).toEqual([])
+  })
+
   it("checks a new address", async () => {
     const t = setup()
     const { destination } = await add(t)
@@ -271,6 +298,39 @@ describe("remove", () => {
     await t.pay()
     expect(t.receivers.requests).toHaveLength(1)
   })
+})
+
+describe("two people who remove the same thing at the same moment", () => {
+  it.each(["destination", "secret"] as const)(
+    "both see that the %s is gone, and the app hears it once",
+    async (what) => {
+      let other: (() => Promise<unknown>) | undefined
+      const t = setup(
+        {},
+        {
+          // The other one is done right before the first is saved.
+          onQuery: async (method) => {
+            const first = method === "batchWith" ? other : undefined
+            if (first) {
+              other = undefined
+              await first()
+            }
+          }
+        }
+      )
+      const { destination, secret } = await add(t)
+      const destinationId = destination.id
+      await t.api.rotateSecret({ destinationId }, t.as("alex"))
+      const remove = async () =>
+        what === "secret"
+          ? t.api.removeSecret({ destinationId, secretId: secret.id }, t.as("alex"))
+          : t.api.remove({ destinationId }, t.as("alex"))
+      other = remove
+      await remove()
+      expect(other).toBeUndefined()
+      expect(t.events(`${what}.removed`)).toHaveLength(1)
+    }
+  )
 })
 
 describe("who can manage destinations", () => {

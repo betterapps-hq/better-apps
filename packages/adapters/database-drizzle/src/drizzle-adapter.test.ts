@@ -1206,6 +1206,80 @@ describe.each(databases)("drizzleAdapter on $name", ({ name, connect, dispose, u
     })
   })
 
+  describe("batchWith without the app's own queries", () => {
+    const pin = (id: string): WriteOperation => ({
+      type: "updateMany",
+      model: "comment",
+      where: [
+        { field: "id", value: id },
+        { field: "pinned", value: false }
+      ],
+      update: { pinned: true }
+    })
+    const rate = (id: string): WriteOperation => ({
+      type: "updateMany",
+      model: "comment",
+      where: [{ field: "id", value: id }],
+      update: { score: 5 }
+    })
+    const add = (id: string): WriteOperation => ({
+      type: "create",
+      model: "comment",
+      data: { id, subjectId: "post", body: "Hi" }
+    })
+    const save = async (...operations: WriteOperation[]) => adapter.batchWith({ queries: [], operations })
+    const all = async () =>
+      (await adapter.findMany({ model: "comment", sortBy: { field: "id", direction: "asc" } })).map(
+        ({ id, pinned, score }) => ({ id, pinned, score })
+      )
+
+    beforeEach(async () => {
+      await addComment({ id: "a" })
+      await addComment({ id: "b" })
+    })
+
+    it("saves all of them when the first changes a row, whatever the others do", async () => {
+      expect(await save(pin("a"), rate("nobody"), rate("a"), add("c"))).toBe(true)
+      expect(await save(add("d"), rate("b"))).toBe(true)
+      expect(await all()).toEqual([
+        { id: "a", pinned: true, score: 5 },
+        { id: "b", pinned: false, score: 5 },
+        { id: "c", pinned: false, score: 0 },
+        { id: "d", pinned: false, score: 0 }
+      ])
+    })
+
+    it("saves nothing when the first changes no row", async () => {
+      const untouched = await all()
+      const none: WriteOperation[] = [
+        pin("nobody"),
+        { type: "update", model: "comment", where: [{ field: "id", value: "nobody" }], update: { score: 1 } },
+        { type: "incrementOne", model: "comment", where: [{ field: "id", value: "nobody" }], increment: { score: 1 } },
+        { type: "deleteMany", model: "comment", where: [{ field: "id", value: "nobody" }] }
+      ]
+      for (const first of none) {
+        // The next one is the same kind of write, which SQLite would otherwise do in one statement with the first.
+        expect(await save(first, pin("a"), add("c"))).toBe(false)
+      }
+      expect(await all()).toEqual(untouched)
+    })
+
+    it("saves nothing and throws the database's error when one of them fails", async () => {
+      await expect(save(pin("a"), add("b"))).rejects.toThrow(duplicateId)
+      expect(await all()).toMatchObject([{ pinned: false }, { pinned: false }])
+      await expect(save()).rejects.toThrow("needs at least one write")
+    })
+
+    it("lets one of ten through at once", async ({ skip }) => {
+      skip(database.isSingleConnection === true, "It has one connection")
+      const answers = await Promise.all(
+        Array.from({ length: 10 }, async (_, index) => save(pin("a"), add(`c${index}`)))
+      )
+      expect(answers.filter(Boolean)).toHaveLength(1)
+      expect(await all()).toHaveLength(3)
+    })
+  })
+
   describe("batch", () => {
     it("runs writes in order and returns each result", async () => {
       await addComment({ id: "old" })

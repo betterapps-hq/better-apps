@@ -8,7 +8,10 @@ import type { Subjects } from "./subjects.js"
 export interface ActionContext<Input, Events = NoEvents> {
   /** The input, after the action's schema has checked it. */
   input: Input
-  /** The app's database. A `batch` also writes the events the action has emitted so far, so they commit together. */
+  /**
+   * The app's database. A `batch` or `batchWith` also writes the events the action has emitted so far, so they commit
+   * together.
+   */
   db: DatabaseAdapter
   /** The user the call acts for, or `null` when nobody is signed in. */
   actor: Actor | null

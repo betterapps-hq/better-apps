@@ -610,8 +610,10 @@ const reminders = defineFeature({
   same database. `betterAppsEvent` is reserved for the outbox.
 - Besides reads and writes, `DatabaseAdapter` sorts on several fields with an `after` cursor, counts rows per group,
   creates many rows at once and runs several writes as one atomic `batch`, which can include a `createMany`. `batchWith`
-  runs the app's own queries before such writes, and `withTransaction` writes in a transaction of the app's own.
-  `app.emit` uses both.
+  runs the app's own queries before such writes, and saves nothing when the first of them all changes no row.
+  `withTransaction` writes in a transaction of the app's own. `app.emit` uses both.
+- A feature uses `batchWith` too, for a change that only one of several can make, such as closing something that's open:
+  `queries` stays empty, and what it emitted before is saved with the change or not at all.
 - A `where` compares fields, values inside a `json` field with a `path`, and rows that a reference joins with `matches`.
   With `anyOf`, one of several lists of conditions has to match. `matchAny` finds rows that match in any of several
   ways, and `distinct` keeps the first for each value of a field. See

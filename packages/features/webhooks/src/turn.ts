@@ -30,6 +30,14 @@ const endedAtOnce = 500
 /** When to look at a destination again: `null` when nothing waits, or `unknown` when somebody else has said so. */
 type Next = Date | null | "unknown"
 
+/** The destination as it is now, or `null` once it's paused, disabled or removed. */
+async function findEnabled({ db }: Tools, { id }: DestinationRow): Promise<DestinationRow | null> {
+  return db.findOne<DestinationRow>({
+    model: destinationModel,
+    where: [is("id", id), is("status", "enabled")]
+  })
+}
+
 /** Sends what's due, a few at a time, until nothing is, nothing gets through or the time is up. */
 async function sendWaiting({ config, tools, canStart, stop }: Run, seen: DestinationRow, gate: Gate): Promise<Next> {
   const { db } = tools
@@ -40,21 +48,32 @@ async function sendWaiting({ config, tools, canStart, stop }: Run, seen: Destina
     let places = await gate.enter(wasDown ? 1 : sentAtOnce)
     let outcomes: Outcome[]
     try {
-      const due = await db.findMany<{ id: string }>({
-        model: deliveryModel,
-        where: [is("destinationId", seen.id), isUntil("nextAttemptTime", new Date())],
-        // While it's down, what became due last goes first, so one that's always refused doesn't hold up the others.
-        sortBy: { field: "nextAttemptTime", direction: wasDown ? "desc" : "asc" },
-        limit: places,
-        select: ["id"]
-      })
+      // The run can be over by the time there's room, since the others can wait for slow receivers.
+      if (!canStart()) {
+        break
+      }
+      // Somebody can have paused it or changed its address meanwhile too.
+      const [latest, due] = await Promise.all([
+        findEnabled(tools, seen),
+        db.findMany<{ id: string }>({
+          model: deliveryModel,
+          where: [is("destinationId", seen.id), isUntil("nextAttemptTime", new Date())],
+          // While it's down, what became due last goes first, so one that's always refused doesn't hold up the others.
+          sortBy: { field: "nextAttemptTime", direction: wasDown ? "desc" : "asc" },
+          limit: places,
+          select: ["id"]
+        })
+      ])
+      if (!latest) {
+        return "unknown"
+      }
       // Most have one event waiting, so the other places are for the next destinations right away.
       gate.leave(places - due.length)
       places = due.length
       if (due.length === 0) {
         break
       }
-      outcomes = await allOf(due.map(async ({ id }) => takeAndTry(config, tools, destination, id)))
+      outcomes = await allOf(due.map(async ({ id }) => takeAndTry(config, tools, latest, id)))
     } finally {
       gate.leave(places)
     }
@@ -62,8 +81,8 @@ async function sendWaiting({ config, tools, canStart, stop }: Run, seen: Destina
       stop()
       return new Date()
     }
-    const current = await db.findOne<DestinationRow>({ model: destinationModel, where: [is("id", seen.id)] })
-    if (current?.status !== "enabled") {
+    const current = await findEnabled(tools, seen)
+    if (!current) {
       return "unknown"
     }
     destination = current

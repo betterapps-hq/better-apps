@@ -352,7 +352,8 @@ anywhere.
 
 **One event is tried 8 times over 3 days**: right away, and then after 30 seconds, 5 minutes, 1 hour, 3 hours, 8 hours,
 24 hours and 36 hours. Each wait is up to a tenth longer, picked at random, so a receiver that comes back doesn't get
-everything in the same second. A receiver that sends `Retry-After` gets at least that long, up to a day.
+everything in the same second. A receiver that sends `Retry-After` gets at least that long, up to a day, as long as the
+event is kept for its other tries.
 
 What happens then depends on what else the destination accepts:
 

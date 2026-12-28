@@ -109,7 +109,7 @@ export type NoEvents = Readonly<Record<never, never>>
 
 /** What an event subscriber receives besides the event. `Events` are the ones it can emit: its feature's, or the app's. */
 export interface EventContext<Events = NoEvents> {
-  /** The app's database. A `batch` also writes the events the subscriber has emitted so far. */
+  /** The app's database. A `batch` or `batchWith` also writes the events the subscriber has emitted so far. */
   db: DatabaseAdapter
   identity: Identity
   /** Who can see the app's subjects, such as for checking who an event may reach. */
