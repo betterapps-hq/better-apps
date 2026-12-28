@@ -538,6 +538,35 @@ describe("a queue that gets too many calls", () => {
     ])
   })
 
+  it.each<[string, (t: App, destinationId: string) => Promise<unknown>]>([
+    [
+      "there's another token",
+      async (t, destinationId) => t.api.update({ destinationId, queue: { ...queue, token: "new" } }, t.as("alex"))
+    ],
+    [
+      "it's another queue",
+      async (t, destinationId) => t.api.update({ destinationId, queue: { ...queue, name: "orders" } }, t.as("alex"))
+    ],
+    [
+      "somebody turns it off and on",
+      async (t, destinationId) => {
+        await t.api.update({ destinationId, status: "paused" }, t.as("alex"))
+        await t.api.update({ destinationId, status: "enabled" }, t.as("alex"))
+      }
+    ]
+  ])("gets what waits right away once %s", async (_, change) => {
+    const t = open()
+    const { id } = await addQueue(t)
+    t.receivers.set(bookings, () => ({ statusCode: 429, retryAfter: 3600 }))
+    await payMany(t, 2)
+    expect((await t.deliveryRows()).map(({ attemptCount }) => attemptCount)).toEqual([0, 0])
+    t.receivers.set(bookings, 200)
+    t.receivers.set(queueUrl("orders"), 200)
+    await change(t, id)
+    await t.run()
+    expect(await t.deliveryRows()).toMatchObject(Array(2).fill({ status: "delivered", attemptCount: 1 }))
+  })
+
   const tooMany = (retryAfter: number | null) => ({ statusCode: 429, body: "", retryAfter })
   const broken = { statusCode: 500, body: "", retryAfter: null }
 

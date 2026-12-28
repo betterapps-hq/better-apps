@@ -130,7 +130,12 @@ export async function updateDestination(
             {
               type: "updateMany",
               model: deliveryModel,
-              where: [is("destinationId", row.id), is("status", "pending"), isAfter("attemptCount", 0)],
+              where: [
+                is("destinationId", row.id),
+                is("status", "pending"),
+                // One that waits because its queue got too many calls has no tries behind it.
+                { anyOf: [[isAfter("attemptCount", 0)], [isAfter("nextAttemptTime", new Date())]] }
+              ],
               update: { attemptCount: 0, nextAttemptTime: new Date() }
             } as const
           ]
