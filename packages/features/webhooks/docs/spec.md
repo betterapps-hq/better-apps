@@ -7,10 +7,11 @@ queue instead.
 
 It also takes in what other systems send: it checks who sent it, saves it, and runs the app's code until that works.
 
-**Status (2026-12-27):** a draft that waits for approval. Nothing of it is built, in core either. Five reviewers and a
-judge went through the sending half, and somebody new read it after that. Three others went through receiving, for
-security, for the tables and for how it is to use. The one for security then tried to break the fixes, and broke some.
-What they found is fixed here.
+**Status (2026-12-27):** approved, and nothing of it is built yet, in core either. Five reviewers and a judge went
+through the sending half, and somebody new read it after that. Three others went through receiving, for security, for
+the tables and for how it is to use. The one for security then tried to break the fixes, and broke some. What they found
+is fixed here. The app's own data on a destination, its own events, and the addresses and types of what comes in were
+added after that. They have tests, and no review of their own.
 
 | Page                      | Has                                                                   |
 | ------------------------- | --------------------------------------------------------------------- |
@@ -822,7 +823,7 @@ off with Svix or Outpost.
 
 ## Decided
 
-Small choices, made in this draft:
+Small choices, made while this was written:
 
 - **A test and "Send again" wait for the answer** and return it, so a page can show it without asking again.
 - **Dates and times** are named as in scheduling: `startTime`, `nextAttemptTime`, `createdAt`.
@@ -853,7 +854,7 @@ By the user, on 2026-12-26:
 - **Queues are part of the first version**, with Cloudflare Queues. They're the last part to build, so sending to
   addresses doesn't wait for them.
 - **The features' events get everything that [Events](events.md) says they need**, before customers build on them.
-- **Receiving is part of this spec**, so sending and receiving are approved together.
+- **Receiving is part of this spec**, so sending and receiving were approved together.
 - **Customers can connect systems of their own in the first version**, with calls and hooks for a settings page.
 - **Tests have realistic examples**, one for each event that can leave.
 
@@ -862,6 +863,7 @@ By the user, on 2026-12-27:
 - **Each thing that comes in has one address**, for the sender and for reading it. Handling one again changes its
   `status`.
 - **The compiler checks the names of sources and events**, and knows what each kind of queue shows.
+- **The spec as a whole is approved.**
 
 ## Build order
 
