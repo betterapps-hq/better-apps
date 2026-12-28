@@ -27,7 +27,10 @@ type NewEntry = Pick<LogRow, "type" | "stepId" | "responseId" | "private"> & {
   details: LogDetails
 }
 
-type NewEvent = { type: WorkflowsEventType; data: object; availableAt?: Date | undefined; isInternal: boolean }
+/** An event of a change. One about the run gets the run as the change leaves it, when it's sent. */
+type NewEvent<Type extends WorkflowsEventType = WorkflowsEventType> =
+  | { type: Type; data: Omit<WorkflowsEventData[Type], "run">; availableAt?: undefined; isInternal: false }
+  | { type: Type; data: WorkflowsEventData[Type]; availableAt?: Date | undefined; isInternal: true }
 
 /**
  * A change to a run, put together in memory and saved in one batch: its rows, its history and its events. The rows are

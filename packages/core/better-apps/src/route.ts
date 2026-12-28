@@ -1,5 +1,5 @@
 import type { DatabaseAdapter } from "./database.js"
-import type { EmitOptions } from "./events.js"
+import type { EmitOptions, EventData, NoEvents } from "./events.js"
 import type { Actor, Identity } from "./identity.js"
 import type { StandardSchemaV1 } from "./standard-schema.js"
 import type { Subjects } from "./subjects.js"
@@ -8,7 +8,7 @@ import type { Subjects } from "./subjects.js"
 export type RouteMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE"
 
 /** What a route handler receives. */
-export interface RouteContext {
+export interface RouteContext<Events = NoEvents> {
   request: Request
   /** The request's URL, parsed, such as for its host. */
   url: URL
@@ -28,12 +28,12 @@ export interface RouteContext {
    */
   waitUntil(promise: Promise<unknown>): void
   /**
-   * Emits one of the feature's events, with no actor, and no author unless `options` names one. It's written to the
+   * Emits one of the events the feature gives `setupFeature`, with no actor, and no author unless `options` names one. It's written to the
    * outbox with the route's next `db.batch`, or once the response is sent and the work handed to `waitUntil` is done,
    * then delivered to subscribers, or by the next `app.deliverEvents()` with `later`. Events nobody subscribes to are
    * dropped, and so are events not yet written when the handler throws.
    */
-  emit(type: string, data: unknown, options?: EmitOptions): void
+  emit<const Type extends keyof Events & string>(type: Type, data: EventData<Events[Type]>, options?: EmitOptions): void
 }
 
 /** A field of a route's path or query, or one of its headers, for its documentation. */
@@ -82,7 +82,7 @@ export interface RouteDocs {
  * A public page or endpoint a feature serves besides its actions, such as a short link's redirect or a file upload. Its
  * handler gets the request as it arrived, body unread, and its response goes out as it is.
  */
-export interface RouteDefinition {
+export interface RouteDefinition<Events = NoEvents> {
   /**
    * The path it answers, from the site's root, such as `/s/:code`. A segment that starts with `:` matches any one
    * segment and reaches the handler in `params`. It may sit under the app's `basePath`, such as
@@ -91,10 +91,10 @@ export interface RouteDefinition {
   path: string
   method: RouteMethod
   docs?: RouteDocs | undefined
-  handler(context: RouteContext): Response | Promise<Response>
+  handler(context: RouteContext<Events>): Response | Promise<Response>
 }
 
-/** Declares a route. */
+/** Declares a route. One that emits events is declared with `setupFeature` instead. */
 export function defineRoute(route: RouteDefinition): RouteDefinition {
   return route
 }

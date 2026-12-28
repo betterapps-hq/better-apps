@@ -1,12 +1,13 @@
 import type { ActionContext, Actor, DatabaseAdapter, SubjectRef, Subjects } from "better-apps"
 import { AttachmentsError } from "./errors.js"
+import type { attachmentEvents } from "./events.js"
 import { attachmentModel, type Attachment, type AttachmentFile } from "./schema.js"
 
 /**
  * What the actions receive. A `trusted` call's reads and removals skip access checks, but it can't upload, since a file
  * is always someone's.
  */
-export type Context = ActionContext<unknown>
+export type Context = ActionContext<unknown, typeof attachmentEvents>
 
 /** What access checks read: the database and the app's subjects. */
 export type Reader = { db: DatabaseAdapter; subjects: Subjects }

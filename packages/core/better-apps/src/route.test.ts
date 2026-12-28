@@ -7,6 +7,7 @@ import {
   defineEvent,
   defineFeature,
   defineRoute,
+  setupFeature,
   type BetterAppsEvent,
   type Actor,
   type BetterAppsFeature,
@@ -197,13 +198,15 @@ describe("routes", () => {
   })
 
   describe("emit events", () => {
-    function clicks(handler: RouteDefinition["handler"]) {
+    const events = { clicked: defineEvent<{ code: string }>(), unheard: defineEvent<null>() }
+    const { defineFeature: defineLinks, defineRoute: defineLink } = setupFeature({ events })
+
+    function clicks(handler: RouteDefinition<typeof events>["handler"]) {
       const delivered: BetterAppsEvent[] = []
-      const links = defineFeature({
+      const links = defineLinks({
         id: "links",
         schema: { click: { fields: { code: { type: "string" } } } },
-        events: { clicked: defineEvent<{ code: string }>(), unheard: defineEvent<null>() },
-        routes: { open: defineRoute({ path: "/s/:code", method: "GET", handler }) }
+        routes: { open: defineLink({ path: "/s/:code", method: "GET", handler }) }
       })
       const feed = defineFeature({
         id: "feed",
@@ -245,7 +248,9 @@ describe("routes", () => {
 
     it("written once the kept work settles when no batch takes them, and the response waits without waitUntil", async () => {
       const { app, delivered } = clicks(({ params, emit, waitUntil }) => {
-        waitUntil(new Promise((resolve) => setTimeout(resolve, 5)).then(() => emit("clicked", { code: params.code })))
+        waitUntil(
+          new Promise((resolve) => setTimeout(resolve, 5)).then(() => emit("clicked", { code: params.code ?? "" }))
+        )
         return new Response("ok")
       })
       await app.handler(get("/s/xyz"))
@@ -254,7 +259,7 @@ describe("routes", () => {
 
     it("dropped when the handler throws before writing them, or the batch they're in fails", async () => {
       const { app, delivered, rows, onError, memory } = clicks(({ params, db, emit, waitUntil }) => {
-        emit("clicked", { code: params.code })
+        emit("clicked", { code: params.code ?? "" })
         if (params.code === "crash") {
           throw new Error("crashed")
         }
@@ -271,6 +276,7 @@ describe("routes", () => {
 
     it("refused when the feature doesn't declare them", async () => {
       const { app, onError } = clicks(({ emit }) => {
+        // @ts-expect-error -- The feature has no such event, which code without types only learns when it runs.
         emit("other", null)
         return new Response("ok")
       })

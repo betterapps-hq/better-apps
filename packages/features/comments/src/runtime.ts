@@ -3,6 +3,7 @@ import type { MentionScope } from "@better-apps/mentions"
 import { BetterAppsError, type ActionContext, type FieldAttribute, type StandardSchemaV1 } from "better-apps"
 import { accessTo, mentionable, missing, nothing, orgOf, subjectOf, type Access } from "./access.js"
 import { CommentsError } from "./errors.js"
+import type { commentEvents } from "./events.js"
 import type { BodyFormat } from "./formats.js"
 import type { BeforeHooks, CommentRules, HookArgs } from "./options.js"
 import { commentModel, threadModel, type Comment, type CommentThread } from "./schema.js"
@@ -17,7 +18,7 @@ export interface Config {
   commentFields: Readonly<Record<string, FieldAttribute>>
 }
 
-export type Context = ActionContext<unknown>
+export type Context = ActionContext<unknown, typeof commentEvents>
 
 /** A thread by id, or `NOT_FOUND`. */
 export async function loadThread(context: Context, threadId: string): Promise<CommentThread> {

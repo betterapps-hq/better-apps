@@ -169,16 +169,16 @@ export function presence<const Options extends PresenceOptions>(options: Options
     readonly usesSubjects: (keyof Options["subjects"] & string)[];
     readonly options: Options;
     readonly routes: Partial<{
-        room: RouteDefinition;
+        room: RouteDefinition<Readonly<Record<never, never>>>;
     }>;
     readonly actions: {
-        connect: ActionDefinition<StandardSchemaV1<ConnectInput<keyof Options["subjects"] & string>, ConnectInput<keyof Options["subjects"] & string>>, ConnectResult> & {
+        connect: ActionDefinition<StandardSchemaV1<ConnectInput<keyof Options["subjects"] & string>, ConnectInput<keyof Options["subjects"] & string>>, ConnectResult, Readonly<Record<never, never>>> & {
             serverOnly?: false | undefined;
         };
-        list: ActionDefinition<StandardSchemaV1<ListPresenceInput<keyof Options["subjects"] & string>, ListPresenceInput<keyof Options["subjects"] & string>>, Person<TypesOf<Options>[keyof Options["subjects"] & string]["sharedMetadata"]>[]> & {
+        list: ActionDefinition<StandardSchemaV1<ListPresenceInput<keyof Options["subjects"] & string>, ListPresenceInput<keyof Options["subjects"] & string>>, Person<TypesOf<Options>[keyof Options["subjects"] & string]["sharedMetadata"]>[], Readonly<Record<never, never>>> & {
             serverOnly?: true | undefined;
         };
-        disconnect: ActionDefinition<StandardSchemaV1<DisconnectInput<keyof Options["subjects"] & string>, DisconnectInput<keyof Options["subjects"] & string>>, void> & {
+        disconnect: ActionDefinition<StandardSchemaV1<DisconnectInput<keyof Options["subjects"] & string>, DisconnectInput<keyof Options["subjects"] & string>>, void, Readonly<Record<never, never>>> & {
             serverOnly?: true | undefined;
         };
     };

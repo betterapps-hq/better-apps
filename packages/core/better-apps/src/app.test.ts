@@ -7,6 +7,7 @@ import {
   defineEvent,
   defineFeature,
   eventModel,
+  setupFeature,
   type Actor,
   type ApiCallOptions,
   type BetterAppsEvent,
@@ -48,10 +49,10 @@ const identity: Identity = {
   getActorsFor: async () => []
 }
 
-const notes = defineFeature({
+const noted = setupFeature({ events: { "note.added": defineEvent<{ noteId: string; text: string }>() } })
+const notes = noted.defineFeature({
   id: "notes",
   schema: { note: { fields: { text: { type: "string" }, authorId: { type: "string", required: false } } } },
-  events: { "note.added": defineEvent<{ noteId: string; text: string }>() },
   http: {
     add: { method: "POST", path: "/" },
     whoAmI: { method: "GET", path: "/caller" },
@@ -60,7 +61,7 @@ const notes = defineFeature({
     recover: { method: "POST", path: "/recoveries" }
   },
   actions: {
-    add: defineAction({
+    add: noted.defineAction({
       input: noteInput,
       handler: async ({ input, db, author, emit }) => {
         const id = crypto.randomUUID()
@@ -101,6 +102,9 @@ const notes = defineFeature({
     purge: defineAction({ serverOnly: true, handler: () => "purged" })
   }
 })
+
+/** For features that answer an event with one of their own. */
+const relays = setupFeature({ events: { relayed: defineEvent<{ from: string }>() } })
 
 function setup<const Extra extends readonly BetterAppsFeature[] = readonly []>(extra: { features?: Extra } = {}) {
   const memory: MemoryDatabase = memoryDatabase()
@@ -453,7 +457,13 @@ describe("events", () => {
   it("rejects events the feature doesn't declare", async () => {
     const loose = defineFeature({
       id: "loose",
-      actions: { go: defineAction({ serverOnly: true, handler: ({ emit }) => emit("undeclared", null) }) }
+      actions: {
+        go: defineAction({
+          serverOnly: true,
+          // @ts-expect-error -- The feature has no events, which code without types only learns when it runs.
+          handler: ({ emit }) => emit("undeclared", null)
+        })
+      }
     })
     const { app } = setup({ features: [loose] })
     await expect(app.api.loose.go()).rejects.toThrow('The "loose" feature doesn\'t declare a "undeclared" event.')
@@ -461,10 +471,10 @@ describe("events", () => {
 
   it("writes events emitted outside a batch after the handler returns", async () => {
     const received: string[] = []
-    const direct = defineFeature({
+    const own = setupFeature({ events: { pinged: defineEvent<null>() } })
+    const direct = own.defineFeature({
       id: "direct",
-      events: { pinged: defineEvent<null>() },
-      actions: { ping: defineAction({ serverOnly: true, handler: ({ emit }) => emit("pinged", null) }) }
+      actions: { ping: own.defineAction({ serverOnly: true, handler: ({ emit }) => emit("pinged", null) }) }
     })
     const listener = defineFeature({
       id: "listener",
@@ -477,11 +487,11 @@ describe("events", () => {
 
   it("drops events from an action that fails before writing them", async () => {
     const received: string[] = []
-    const failing = defineFeature({
+    const own = setupFeature({ events: { started: defineEvent<null>() } })
+    const failing = own.defineFeature({
       id: "failing",
-      events: { started: defineEvent<null>() },
       actions: {
-        go: defineAction({
+        go: own.defineAction({
           serverOnly: true,
           handler: ({ emit }) => {
             emit("started", null)
@@ -502,11 +512,11 @@ describe("events", () => {
 
   it("delivers events whose batch committed even when the action fails afterwards", async () => {
     const received: string[] = []
-    const partial = defineFeature({
+    const own = setupFeature({ events: { saved: defineEvent<null>() } })
+    const partial = own.defineFeature({
       id: "partial",
-      events: { saved: defineEvent<null>() },
       actions: {
-        go: defineAction({
+        go: own.defineAction({
           serverOnly: true,
           handler: async ({ db, emit }) => {
             emit("saved", null)
@@ -693,9 +703,8 @@ describe("events", () => {
 
   it("delivers the events subscribers emit in the same run", async () => {
     const received: string[] = []
-    const relay = defineFeature({
+    const relay = relays.defineFeature({
       id: "relay",
-      events: { relayed: defineEvent<{ from: string }>() },
       on: { notes: { "note.added": (event, { emit }) => emit("relayed", { from: event.id }) } }
     })
     const sink = defineFeature({ id: "sink", on: { relay: { relayed: (event) => void received.push(event.type) } } })
@@ -707,10 +716,10 @@ describe("events", () => {
   it("lets other work in during a long run, also when nothing it does ever waits", async () => {
     const last = 100
     let step = 0
-    const chain = defineFeature({
+    const own = setupFeature({ events: { step: defineEvent<null>() } })
+    const chain = own.defineFeature({
       id: "chain",
-      events: { step: defineEvent<null>() },
-      actions: { start: defineAction({ serverOnly: true, handler: ({ emit }) => emit("step", null) }) },
+      actions: { start: own.defineAction({ serverOnly: true, handler: ({ emit }) => emit("step", null) }) },
       on: {
         chain: {
           step: (_, { emit }) => {
@@ -743,10 +752,10 @@ describe("events", () => {
     ["nobody, not even the call's actor, with a null author", { author: null }, null, null]
   ])("gives an event %s", async (_, options, actor, author) => {
     const received: BetterAppsEvent[] = []
-    const polls = defineFeature({
+    const own = setupFeature({ events: { voted: defineEvent<null>() } })
+    const polls = own.defineFeature({
       id: "polls",
-      events: { voted: defineEvent<null>() },
-      actions: { vote: defineAction({ serverOnly: true, handler: ({ emit }) => emit("voted", null, options) }) }
+      actions: { vote: own.defineAction({ serverOnly: true, handler: ({ emit }) => emit("voted", null, options) }) }
     })
     const sink = defineFeature({ id: "sink", on: { polls: { voted: (event) => void received.push(event) } } })
     const { app } = setup({ features: [polls, sink] })
@@ -756,9 +765,8 @@ describe("events", () => {
 
   it("leaves events emitted for later to the next delivery run", async () => {
     const received: string[] = []
-    const relay = defineFeature({
+    const relay = relays.defineFeature({
       id: "relay",
-      events: { relayed: defineEvent<{ from: string }>() },
       on: { notes: { "note.added": (event, { emit }) => emit("relayed", { from: event.id }, { later: true }) } }
     })
     const sink = defineFeature({ id: "sink", on: { relay: { relayed: (event) => void received.push(event.type) } } })
@@ -773,9 +781,8 @@ describe("events", () => {
     const received: string[] = []
     let failures = 1
     const tomorrow = new Date(Date.now() + 24 * 60 * 60_000)
-    const relay = defineFeature({
+    const relay = relays.defineFeature({
       id: "relay",
-      events: { relayed: defineEvent<{ from: string }>() },
       on: {
         notes: { "note.added": (event, { emit }) => emit("relayed", { from: event.id }, { availableAt: tomorrow }) }
       }
@@ -817,15 +824,15 @@ describe("events", () => {
 
   it("never delivers an event with a due time in the run that emits it, even one already due", async () => {
     const received: string[] = []
-    const early = defineFeature({
+    const own = setupFeature({ events: { noted: defineEvent<null>() } })
+    const early = own.defineFeature({
       id: "early",
-      events: { noted: defineEvent<null>() },
       actions: {
-        note: defineAction({
+        note: own.defineAction({
           serverOnly: true,
           handler: ({ emit }) => emit("noted", null, { availableAt: new Date(0) })
         }),
-        broken: defineAction({
+        broken: own.defineAction({
           serverOnly: true,
           handler: ({ emit }) => emit("noted", null, { availableAt: new Date(Number.NaN) })
         })
@@ -842,9 +849,8 @@ describe("events", () => {
 
   it("writes events left for later only once their event is delivered, so a retry emits them once", async () => {
     let failures = 1
-    const relay = defineFeature({
+    const relay = relays.defineFeature({
       id: "relay",
-      events: { relayed: defineEvent<{ from: string }>() },
       on: { notes: { "note.added": (event, { emit }) => emit("relayed", { from: event.id }, { later: true }) } }
     })
     const flaky = defineFeature({
@@ -885,9 +891,8 @@ describe("events", () => {
       })
       const release = () => gate.open?.()
       const received: string[] = []
-      const relay = defineFeature({
+      const relay = relays.defineFeature({
         id: "relay",
-        events: { relayed: defineEvent<{ from: string }>() },
         on: {
           notes: {
             "note.added": async (event, { emit }) => {
