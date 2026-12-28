@@ -19,7 +19,7 @@ import { httpUrl, resolve, rulesFor, rulesOf, type Config } from "./config.js"
 import { grantCookie, grantEntries, grantKey, reachesHost } from "./cookie.js"
 import { dayLimits, maxRangeDays, rangeOf, slotOf } from "./days.js"
 import { ShortLinksError } from "./errors.js"
-import { shortLinkEvents, type ShortLinksEventData } from "./events.js"
+import { shortLinkEvents, type LinkField, type ShortLinksEventData } from "./events.js"
 import { shortLinksHttp } from "./http.js"
 import { appOwner, isOpen, isPersonalKey, ownerKey, toLink, type NewShortLink, type ShortLink } from "./link.js"
 import type {
@@ -496,11 +496,13 @@ function sameTime(a: Date | null, b: Date | null): boolean {
 
 /**
  * Schedules `link.expired` for a link's expiry, held by the outbox until then, in the batch that saves the expiry. Its
- * token is the link's, so changing or clearing the expiry, or removing the link, leaves it doing nothing.
+ * token is the link's, so changing or clearing the expiry, or removing the link, leaves it doing nothing. It names
+ * nobody, and so does `link.expired`, since whoever set the expiry has no part in the moment it passes.
  */
 function scheduleExpiry(context: Context, row: Pick<LinkRow, "id" | "expiresAt" | "expiryToken">): void {
   if (row.expiresAt !== null && row.expiryToken !== null) {
-    context.emit("expiry.scheduled", { linkId: row.id, token: row.expiryToken }, { availableAt: row.expiresAt })
+    const data = { linkId: row.id, token: row.expiryToken }
+    context.emit("expiry.scheduled", data, { author: null, availableAt: row.expiresAt })
   }
 }
 
@@ -890,6 +892,12 @@ async function list(config: Config, context: Context): Promise<LinkPage> {
   }
 }
 
+const linkFields = ["target", "grantsView", "metadata", "enabled", "expiresAt"] as const satisfies readonly LinkField[]
+
+/** What an update changes, by the names `update` takes. */
+const changedIn = (changes: Partial<LinkRow>): LinkField[] =>
+  linkFields.filter((field) => changes[field === "target" ? "url" : field] !== undefined)
+
 /** Changes a link. An update that asks for what the link already has writes nothing, and tells nobody. */
 async function update(config: Config, context: Context): Promise<{ link: ShortLink }> {
   const input = context.input as Parsed<UpdateLinkInput>
@@ -931,7 +939,8 @@ async function update(config: Config, context: Context): Promise<{ link: ShortLi
     changes.expiryToken = input.expiresAt ? crypto.randomUUID() : null
   }
   const prefixes = prefixer(config, context.request)
-  if (Object.keys(changes).length === 0) {
+  const changed = changedIn(changes)
+  if (changed.length === 0) {
     return { link: await present(prefixes, row, context.trusted) }
   }
   changes.updatedAt = context.now
@@ -949,7 +958,7 @@ async function update(config: Config, context: Context): Promise<{ link: ShortLi
       await checkGrant(context, ref, row)
     }
   }
-  context.emit("link.updated", { link: await present(prefixes, next) })
+  context.emit("link.updated", { link: await present(prefixes, next), changed })
   if (changes.expiryToken !== undefined) {
     scheduleExpiry(context, next)
   }

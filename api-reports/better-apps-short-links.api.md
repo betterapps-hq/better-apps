@@ -161,9 +161,14 @@ export interface LinkEventOptions {
 }
 
 // @public
+export type LinkField = Exclude<keyof UpdateLinkInput, "linkId">;
+
+// @public
 export interface LinkGrant extends OpenedLink {
+    for: LinkPerson | null;
     // (undocumented)
     grantedAt: Date;
+    signIn: boolean;
     // (undocumented)
     subject: LinkSubject;
 }
@@ -413,6 +418,7 @@ export const shortLinkEvents: {
     }>;
     "link.updated": EventDefinition<    {
     link: ShortLink;
+    changed: LinkField[];
     }>;
     "link.removed": EventDefinition<    {
     link: ShortLink;
@@ -516,6 +522,7 @@ export function shortLinks<const Options extends ShortLinksOptions>(options?: Op
                 }>;
                 "link.updated": EventDefinition<    {
                 link: ShortLink;
+                changed: LinkField[];
                 }>;
                 "link.removed": EventDefinition<    {
                 link: ShortLink;
@@ -616,6 +623,7 @@ export function shortLinks<const Options extends ShortLinksOptions>(options?: Op
         }>;
         "link.updated": EventDefinition<    {
         link: ShortLink;
+        changed: LinkField[];
         }>;
         "link.removed": EventDefinition<    {
         link: ShortLink;

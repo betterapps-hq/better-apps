@@ -1,0 +1,7 @@
+{
+  "type": "minor",
+  "comment": "Says what changed in `link.updated`, and who the link was made for and whether they still have to sign in in `link.granted`. A link that expires names nobody as its author",
+  "packageName": "@better-apps/short-links",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}
