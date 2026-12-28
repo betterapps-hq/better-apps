@@ -393,6 +393,44 @@ describe("how many requests are open at the same time", () => {
   })
 })
 
+describe("a destination that waits for room", () => {
+  it.each([
+    { when: "its half a minute is over", passed: 31_000, answer: () => 200 },
+    {
+      when: "the platform allows no more requests",
+      passed: 0,
+      answer: () => {
+        throw new SendError("NOT_SENT")
+      }
+    }
+  ])("gets nothing from a run once $when", async ({ passed, answer }) => {
+    const t = setup({ maxConcurrentSends: 3 })
+    await add(t)
+    await payLater(t, 3)
+    travel(1000)
+    await add(t, { url: address("two"), userId: "gus" })
+    await payLater(t, 1, "globex")
+    const latch = createLatch()
+    t.receivers.set(receiver, async () => {
+      await latch.opened
+      return answer()
+    })
+    const run = t.run()
+    await eventually(() => expect(t.receivers.to(receiver)).toHaveLength(3))
+    await eventually(async () => {
+      const two = (await t.destinationRows()).find(({ url }) => url === address("two"))
+      expect(Number(two?.nextSendTime)).toBeGreaterThan(Date.now())
+    })
+    travel(passed)
+    latch.open()
+    await run
+    expect(t.receivers.to(address("two"))).toEqual([])
+    t.receivers.set(receiver, 200)
+    await t.runFor(minutes(2))
+    expect(t.receivers.to(address("two"))).toHaveLength(1)
+  })
+})
+
 describe("a platform that allows no more requests", () => {
   it("ends the run, and nothing counts as a try", async () => {
     let left = 4

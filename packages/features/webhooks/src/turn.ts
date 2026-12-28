@@ -40,6 +40,10 @@ async function sendWaiting({ config, tools, canStart, stop }: Run, seen: Destina
     let places = await gate.enter(wasDown ? 1 : sentAtOnce)
     let outcomes: Outcome[]
     try {
+      // The run can be over by the time there's room, since the others can wait for slow receivers.
+      if (!canStart()) {
+        break
+      }
       const due = await db.findMany<{ id: string }>({
         model: deliveryModel,
         where: [is("destinationId", seen.id), isUntil("nextAttemptTime", new Date())],
