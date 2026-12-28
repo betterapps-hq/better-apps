@@ -1,0 +1,320 @@
+// React hooks over the webhooks store, with no UI: apps bring their own forms, lists and buttons.
+import { useBetterApps, useStore } from "@better-apps/react"
+import type { BetterApp } from "better-apps"
+import { BetterAppsClientError, type Serialized } from "better-apps/client"
+import { useCallback, useEffect, useMemo, useState } from "react"
+import {
+  createWebhooksClient,
+  readKey,
+  type EventName,
+  type InputOf,
+  type OutputOf,
+  type PagedName,
+  type Read,
+  type ReadName,
+  type Sent,
+  type ShownDelivery,
+  type ShownDeliveryWithPayload,
+  type ShownDestination,
+  type ShownEventType,
+  type WebhooksClient,
+  type WriteName
+} from "./client.js"
+import type { NewWebhookSecret, WebhookAttempt, WebhookSecret } from "./records.js"
+
+/** Where a read stands. */
+export type ReadResult = {
+  /**
+   * `ready` once there's something to show, also while it loads again. `idle` when the hook was given `null`. After an
+   * `error`, what was there stays, unless they can't see it any more.
+   */
+  state: "idle" | "loading" | "ready" | "error"
+  /** Why it last failed. */
+  error: Error | null
+  /** Whether something newer is loading behind what's on screen. */
+  isRefreshing: boolean
+  /** Loads it again. A failure is in `error`. */
+  refresh(): Promise<void>
+}
+
+/** A list that comes a page at a time. */
+export type PagedResult = ReadResult & {
+  hasMore: boolean
+  /** Adds the next page. A failure is in `error`. */
+  loadMore(): Promise<void>
+}
+
+/** Where the hook's own changes stand. Each one returns what changed, or `null` when it was refused. */
+export type WriteResult = {
+  /** Why the latest was refused, until the next one. */
+  writeError: Error | null
+  /** Whether a change is on its way. In a list, an id says it for one of them. */
+  isPending(id?: string): boolean
+}
+
+/** Something from a list, or only its `id`. */
+type Listed = { id: string }
+
+/** What to change about a destination. What's left out stays as it is. */
+export type DestinationChanges<App = BetterApp> = Omit<InputOf<App, "update">, "destinationId">
+
+export type WebhookHooks<App = BetterApp> = {
+  /** The destinations of the organization that the caller is acting in, the oldest first. */
+  useWebhookDestinations(filter?: InputOf<App, "list"> | null): PagedResult &
+    WriteResult & {
+      destinations: ShownDestination<App>[]
+      /** Whether the caller can manage them. `null` until that's known. */
+      canManage: boolean | null
+      /** Adds one. Its secret is only in the answer, so show it right away. */
+      create(input: InputOf<App, "create">): Promise<OutputOf<App, "create"> | null>
+      update(destination: Listed, changes: DestinationChanges<App>): Promise<ShownDestination<App> | null>
+      /** Returns whether it's gone. */
+      remove(destination: Listed): Promise<boolean>
+    }
+  /** One destination, with its secrets. */
+  useWebhookDestination(destinationId: string | null): ReadResult &
+    WriteResult & {
+      destination: ShownDestination<App> | null
+      /** When each was made and until when it counts. The secrets themselves can't be read. */
+      secrets: Serialized<WebhookSecret>[]
+      update(changes: DestinationChanges<App>): Promise<ShownDestination<App> | null>
+      /** Returns whether it's gone. */
+      remove(): Promise<boolean>
+      /** Makes a new secret. It's only in the answer, so show it right away. */
+      rotateSecret(
+        options?: Omit<InputOf<App, "rotateSecret">, "destinationId">
+      ): Promise<Serialized<NewWebhookSecret> | null>
+      /** Has an earlier secret count no longer. Returns whether it's gone. */
+      removeSecret(secret: Listed): Promise<boolean>
+      /** Sends an example of an event, or an empty one, and waits up to 15 seconds for the receiver. */
+      sendTest(options?: Omit<InputOf<App, "sendTest">, "destinationId">): Promise<Sent<App> | null>
+    }
+  /** What was sent to a destination and what still waits, the newest first. */
+  useWebhookDeliveries(filter: InputOf<App, "listDeliveries"> | null): PagedResult &
+    WriteResult & {
+      deliveries: ShownDelivery<App>[]
+      /** Sends one once more now, and waits up to 15 seconds for the receiver. */
+      resend(delivery: Listed): Promise<Sent<App> | null>
+    }
+  /** One delivery with what's sent, and each time it was tried, the latest first. */
+  useWebhookDelivery(deliveryId: string | null): PagedResult &
+    WriteResult & {
+      delivery: ShownDeliveryWithPayload<App> | null
+      attempts: Serialized<WebhookAttempt>[]
+      /** Sends it once more now, and waits up to 15 seconds for the receiver. */
+      resend(): Promise<Sent<App> | null>
+    }
+  /** The events that a destination can choose. */
+  useWebhookEventTypes(): ReadResult & { eventTypes: OutputOf<App, "listEventTypes">["eventTypes"] }
+  /** One of them, with an example of what's sent. */
+  useWebhookEventType<Type extends EventName<App>>(
+    type: Type | null
+  ): ReadResult & { eventType: ShownEventType<App, Type> | null }
+}
+
+const useWebhooksClient = (): WebhooksClient => createWebhooksClient(useBetterApps())
+
+const none: never[] = []
+
+const inputIn = <Name extends ReadName>(key: string) => (JSON.parse(key) as [Name, InputOf<BetterApp, Name>])[1]
+
+/** Keeps a read current while it's on screen. */
+function useRead<Name extends ReadName>(name: Name, input: InputOf<BetterApp, Name> | null) {
+  const webhooks = useWebhooksClient()
+  const key = input === null ? null : readKey(name, input)
+  const read = useStore(webhooks.store, ({ reads }) => (key === null ? undefined : reads[key])) as
+    | Read<OutputOf<BetterApp, Name>>
+    | undefined
+  const person = useStore(webhooks.store, (state) => state.person)
+  useEffect(() => (key === null ? undefined : webhooks.show(name, inputIn<Name>(key))), [webhooks, name, key])
+  const refresh = useCallback(async () => {
+    if (key !== null) {
+      await webhooks.load(name, inputIn<Name>(key))
+    }
+  }, [webhooks, name, key])
+  const data = read?.data ?? null
+  const result: ReadResult = {
+    state: key === null ? "idle" : (read?.state ?? "loading"),
+    error: read?.error ?? null,
+    isRefreshing: data !== null && (read?.isLoading === true || read?.isStale === true),
+    refresh
+  }
+  /** `about` changes when a hook is about something else, or someone else. */
+  return { webhooks, key, about: `${person}${key}`, data, result }
+}
+
+function usePages<Name extends PagedName>(name: Name, input: InputOf<BetterApp, Name> | null) {
+  const { webhooks, key, data, result, about } = useRead(name, input)
+  const loadMore = useCallback(async () => {
+    if (key !== null) {
+      await webhooks.loadMore(name, inputIn<Name>(key))
+    }
+  }, [webhooks, name, key])
+  return { webhooks, about, data, result: { ...result, hasMore: Boolean(data?.cursor), loadMore } }
+}
+
+/** Where two reads stand that a page shows as one. */
+function useTogether<Result extends ReadResult>(result: Result, other: ReadResult): Result {
+  const { refresh: refreshOne } = result
+  const { refresh: refreshOther } = other
+  const refresh = useCallback(async () => {
+    await Promise.all([refreshOne(), refreshOther()])
+  }, [refreshOne, refreshOther])
+  const states = [result.state, other.state]
+  return {
+    ...result,
+    state: (["error", "loading"] as const).find((state) => states.includes(state)) ?? result.state,
+    error: result.error ?? other.error,
+    isRefreshing: result.isRefreshing || other.isRefreshing,
+    refresh
+  }
+}
+
+const hasCode = (error: unknown, code: string) => error instanceof BetterAppsClientError && error.code === code
+
+/** Makes changes, and remembers why the latest was refused for as long as the hook is about the same thing. */
+function useWrites(webhooks: WebhooksClient, about: string, ids: readonly string[]) {
+  const [refused, setRefused] = useState<{ about: string; error: Error } | null>(null)
+  const pending = useStore(webhooks.store, (state) => state.pending)
+  const write = useCallback(
+    async <Name extends WriteName>(name: Name, input: unknown): Promise<OutputOf<BetterApp, Name> | null> => {
+      setRefused(null)
+      try {
+        return await webhooks.write(name, input as InputOf<BetterApp, Name>)
+      } catch (error) {
+        setRefused({ about, error: error instanceof Error ? error : new Error(String(error)) })
+        return null
+      }
+    },
+    [webhooks, about]
+  )
+  const joined = ids.join("\n")
+  const isPending = useCallback(
+    (id?: string) =>
+      id === undefined ? joined.split("\n").some((own) => pending.includes(own)) : pending.includes(id),
+    [pending, joined]
+  )
+  return { write, writes: { writeError: refused?.about === about ? refused.error : null, isPending } }
+}
+
+const creating = ["create"]
+
+function useWebhookDestinations(filter: InputOf<BetterApp, "list"> | null = {}) {
+  const { webhooks, about, data, result } = usePages("list", filter)
+  const { write, writes } = useWrites(webhooks, about, creating)
+  const changes = useMemo(
+    () => ({
+      create: async (input: InputOf<BetterApp, "create">) => write("create", input),
+      update: async ({ id }: Listed, input: DestinationChanges) =>
+        (await write("update", { ...input, destinationId: id }))?.destination ?? null,
+      remove: async ({ id }: Listed) => (await write("remove", { destinationId: id })) !== null
+    }),
+    [write]
+  )
+  // It's an answer to whether they can manage them, so a page needn't treat it as an error.
+  const isForbidden = hasCode(result.error, "FORBIDDEN")
+  return {
+    destinations: data?.destinations ?? none,
+    canManage: isForbidden ? false : data && true,
+    ...result,
+    ...(isForbidden ? { state: "ready" as const, error: null } : {}),
+    ...changes,
+    ...writes
+  }
+}
+
+function useWebhookDestination(destinationId: string | null) {
+  const about = destinationId === null ? null : { destinationId }
+  const destination = useRead("get", about)
+  const secrets = useRead("listSecrets", about)
+  const result = useTogether(destination.result, secrets.result)
+  const { write, writes } = useWrites(
+    destination.webhooks,
+    destination.about,
+    useMemo(() => (destinationId === null ? none : [destinationId]), [destinationId])
+  )
+  const changes = useMemo(
+    () => ({
+      update: async (input: DestinationChanges) =>
+        (await write("update", { ...input, destinationId }))?.destination ?? null,
+      remove: async () => (await write("remove", { destinationId })) !== null,
+      rotateSecret: async (options: { keepPreviousHours?: number | undefined } = {}) =>
+        (await write("rotateSecret", { ...options, destinationId }))?.secret ?? null,
+      removeSecret: async ({ id }: Listed) => (await write("removeSecret", { destinationId, secretId: id })) !== null,
+      sendTest: async ({ type }: { type?: string | undefined } = {}) => write("sendTest", { destinationId, type })
+    }),
+    [write, destinationId]
+  )
+  return {
+    destination: destination.data?.destination ?? null,
+    secrets: secrets.data?.secrets ?? none,
+    ...result,
+    ...changes,
+    ...writes
+  }
+}
+
+function useWebhookDeliveries(filter: InputOf<BetterApp, "listDeliveries"> | null) {
+  const { webhooks, about, data, result } = usePages("listDeliveries", filter)
+  const deliveries = data?.deliveries ?? none
+  const { write, writes } = useWrites(
+    webhooks,
+    about,
+    useMemo(() => deliveries.map(({ id }) => id), [deliveries])
+  )
+  const resend = useCallback(async ({ id }: Listed) => write("resend", { deliveryId: id }), [write])
+  return { deliveries, ...result, resend, ...writes }
+}
+
+function useWebhookDelivery(deliveryId: string | null) {
+  const about = deliveryId === null ? null : { deliveryId }
+  const delivery = useRead("getDelivery", about)
+  const attempts = usePages("listAttempts", about)
+  const result = useTogether(attempts.result, delivery.result)
+  const { write, writes } = useWrites(
+    delivery.webhooks,
+    delivery.about,
+    useMemo(() => (deliveryId === null ? none : [deliveryId]), [deliveryId])
+  )
+  const resend = useCallback(async () => write("resend", { deliveryId }), [write, deliveryId])
+  return {
+    delivery: delivery.data?.delivery ?? null,
+    attempts: attempts.data?.attempts ?? none,
+    ...result,
+    resend,
+    ...writes
+  }
+}
+
+const everyEventType = {}
+
+function useWebhookEventTypes() {
+  const { data, result } = useRead("listEventTypes", everyEventType)
+  return { eventTypes: data?.eventTypes ?? none, ...result }
+}
+
+function useWebhookEventType(type: string | null) {
+  const { data, result } = useRead("getEventType", type === null ? null : { type })
+  return { eventType: data?.eventType ?? null, ...result }
+}
+
+const hooks: WebhookHooks = {
+  useWebhookDestinations,
+  useWebhookDestination,
+  useWebhookDeliveries,
+  useWebhookDelivery,
+  useWebhookEventTypes,
+  useWebhookEventType: useWebhookEventType as WebhookHooks["useWebhookEventType"]
+}
+
+/**
+ * Makes the hooks for an app's webhooks. Call it once, outside any component, with `typeof app` for the names of the
+ * app's own events, and export what it returns:
+ *
+ * `export const { useWebhookDestinations, useWebhookDeliveries } = createWebhookHooks<typeof app>()`
+ *
+ * Only the type comes from the app, so nothing from its configuration reaches the page.
+ */
+export function createWebhookHooks<App = BetterApp>(): WebhookHooks<App> {
+  return hooks as unknown as WebhookHooks<App>
+}

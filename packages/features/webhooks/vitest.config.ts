@@ -16,13 +16,13 @@ export default defineConfig(({ mode }) => {
       testTimeout: provider ? 120_000 : 30_000,
       hookTimeout: provider ? 60_000 : 30_000,
       environment: "node",
-      include: ["src/**/*.test.ts"],
+      include: ["src/**/*.test.{ts,tsx}"],
       env: provider ? { BETTER_APPS_TEST_DATABASE: mode, BETTER_APPS_TEST_PROVIDER: provider } : {},
       globalSetup: provider ? ["test/prepare.ts"] : [],
       coverage: {
         provider: "v8",
         include: ["src/**/*.ts"],
-        exclude: ["src/**/*.test.ts"],
+        exclude: ["src/**/*.test.{ts,tsx}"],
         thresholds: { lines: 85, statements: 85, functions: 85, branches: 75 }
       }
     }
