@@ -142,6 +142,11 @@ export interface SubjectDefinition {
         context: SubjectContext
       ) => readonly (string | null)[] | Promise<readonly (string | null)[]>)
     | undefined
+  /**
+   * Whether only some people in its organization can see the subject, such as a thread for staff, so what happens to it
+   * isn't for everyone there. Answer `true` for one that's gone. The default is that none is.
+   */
+  isRestricted?: ((ref: SubjectRef, context: SubjectContext) => boolean | Promise<boolean>) | undefined
   /** Lets signed-out visitors see the subject: `true` for every one, or a check per subject. Nobody, by default. */
   publicRead?: boolean | ((ref: SubjectRef, context: SubjectContext) => boolean | Promise<boolean>) | undefined
   /**
@@ -162,6 +167,8 @@ export function defineSubject(subject: SubjectDefinition): SubjectDefinition {
 export interface Subjects {
   /** Whether the app or one of its features declares a subject type. */
   has(subjectType: string): boolean
+  /** Whether only some people in its organization can see a subject. One of a type nobody declares counts as restricted. */
+  isRestricted(ref: SubjectRef): Promise<boolean>
   /**
    * The organization that owns a subject, or `null`. Pass the actor a feature acts for: a subject type without
    * `getOrgId` throws when the actor belongs to an organization, rather than mixing organizations' data.
@@ -401,6 +408,13 @@ export function createSubjects(
 
   const subjects: Subjects = {
     has: (subjectType) => declared.has(subjectType),
+    async isRestricted(ref) {
+      const definition = declared.get(ref.subjectType)
+      if (!definition) {
+        return true
+      }
+      return definition.isRestricted ? (await definition.isRestricted(ref, context)) !== false : false
+    },
     async getOrgId(ref, actor) {
       const [orgId] = await subjects.getOrgIds([ref], actor)
       return orgId ?? null

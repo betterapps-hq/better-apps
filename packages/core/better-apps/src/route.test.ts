@@ -14,7 +14,8 @@ import {
   type ErrorContext,
   type Identity,
   type RouteContext,
-  type RouteDefinition
+  type RouteDefinition,
+  type RouteMethod
 } from "./index.js"
 
 const ada: Actor = { userId: "ada", orgId: "acme", roles: [] }
@@ -397,15 +398,47 @@ describe("routes", () => {
     expect(await kept?.text()).toBe("contents")
   })
 
+  it("share an address with an action that takes another method, and 405 names the methods of both", async () => {
+    const upload = defineRoute({
+      path: "/api/apps/files/:fileId",
+      method: "PUT",
+      handler: () => new Response("stored")
+    })
+    const files = defineFeature({
+      id: "files",
+      http: {
+        get: { method: "GET", path: "/:fileId" },
+        rename: { method: "PATCH", path: "/:fileId" },
+        purge: { method: "DELETE", path: "/" }
+      },
+      actions: {
+        get: defineAction({ handler: ({ input }) => input }),
+        rename: defineAction({ handler: () => null }),
+        purge: defineAction({ handler: () => null })
+      },
+      routes: { upload }
+    })
+    const { app } = setup([files])
+    const call = (method: string, path = "/api/apps/files/f1") => app.handler(get(path, { method }))
+    expect(await (await call("PUT")).text()).toBe("stored")
+    expect(await (await call("GET")).json()).toEqual({ fileId: "f1" })
+    expect((await call("HEAD")).status).toBe(200)
+    const refused = await call("POST")
+    expect([refused.status, refused.headers.get("allow")]).toEqual([405, "PUT, GET, HEAD, PATCH"])
+    // An address no route has names only its actions' methods.
+    expect((await call("POST", "/api/apps/files")).headers.get("allow")).toBe("DELETE")
+  })
+
   it("refuse paths that can't be matched, could match an action's address, or repeat another route", () => {
-    const route = (path: string) => defineRoute({ path, method: "GET", handler: () => new Response() })
-    const app = (path: string, basePath?: string) => {
+    const route = (path: string, method: RouteMethod = "GET") =>
+      defineRoute({ path, method, handler: () => new Response() })
+    const app = (path: string, basePath?: string, method?: RouteMethod) => {
       const notes = defineFeature({
         id: "notes",
         http: { get: { method: "GET", path: "/notes/:id" }, add: { method: "POST", path: "/drafts" } },
         actions: { get: defineAction({ handler: () => null }), add: defineAction({ handler: () => null }) }
       })
-      return setup([defineFeature({ id: "links", routes: { open: route(path) } }), notes], basePath)
+      return setup([defineFeature({ id: "links", routes: { open: route(path, method) } }), notes], basePath)
     }
     expect(() => app("s/:code")).toThrow("must start with /")
     expect(() => app("/")).toThrow("must start with /")
@@ -413,9 +446,13 @@ describe("routes", () => {
     expect(() => app("/s/:")).toThrow("isn't a valid, unique name")
     expect(() => app("/s/:a/:a")).toThrow("isn't a valid, unique name")
     expect(() => app("/api/apps/:feature")).not.toThrow()
-    expect(() => app("/api/:x/:feature/:action")).toThrow('could match the address of the "notes" action "add"')
-    expect(() => app("/api/apps/notes/notes/latest")).toThrow('could match the address of the "notes" action "get"')
-    expect(() => app("/notes/drafts", "/")).toThrow('The "links" route "open" could match the address')
+    const isAdd = 'could match the address of the "notes" action "add", which also takes POST.'
+    const isGet = 'could match the address of the "notes" action "get", which also takes GET.'
+    expect(() => app("/api/:x/:feature/:action", undefined, "POST")).toThrow(isAdd)
+    expect(() => app("/api/:x/:feature/:action")).not.toThrow()
+    expect(() => app("/api/apps/notes/notes/latest")).toThrow(isGet)
+    expect(() => app("/api/apps/notes/notes/latest", undefined, "POST")).not.toThrow()
+    expect(() => app("/notes/drafts", "/", "POST")).toThrow(`The "links" route "open" ${isAdd}`)
     expect(() => app("/api/apps/links/open")).not.toThrow()
     expect(() =>
       setup([

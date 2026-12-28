@@ -10,6 +10,7 @@ export interface ActionContext<Input, Events = NoEvents> {
     author: Author | null;
     db: DatabaseAdapter;
     emit<const Type extends keyof Events & string>(type: Type, data: EventData<Events[Type]>, options?: EmitOptions): void;
+    eventTypes: readonly OrgEventType[];
     // (undocumented)
     identity: Identity;
     input: Input;
@@ -20,6 +21,7 @@ export interface ActionContext<Input, Events = NoEvents> {
     source: "http" | "api";
     subjects: Subjects;
     trusted: boolean;
+    waitUntil: ((promise: Promise<unknown>) => void) | undefined;
 }
 
 // @public
@@ -200,8 +202,10 @@ export interface BetterAppsFeature<Events = NoEvents> {
     http?: FeatureHttp | undefined;
     id: string;
     on?: Readonly<Record<string, Readonly<Record<string, EventHandler<unknown, Events> | undefined>> | undefined>> | undefined;
+    onAny?: OnAny<Events> | undefined;
     options?: unknown;
     routes?: Readonly<Record<string, RouteDefinition<Events>>> | undefined;
+    scheduled?: ScheduledWork<Events> | undefined;
     schema?: FeatureSchema | undefined;
     subjects?: Readonly<Record<string, SubjectDefinition>> | undefined;
     usesSubjects?: readonly string[] | undefined;
@@ -337,6 +341,9 @@ export function defineAction<Schema extends StandardSchemaV1 | undefined = undef
 };
 
 // @public
+export function defineEvent<Data = unknown>(options: OrgEventOptions<Data>): OrgEventDefinition<Data>;
+
+// @public
 export function defineEvent<Data = unknown>(): EventDefinition<Data>;
 
 // @public
@@ -351,6 +358,7 @@ export function defineSubject(subject: SubjectDefinition): SubjectDefinition;
 // @public
 export interface DeliverOptions {
     limit?: number | undefined;
+    scheduled?: boolean | undefined;
     waitUntil?: ((promise: Promise<unknown>) => void) | undefined;
 }
 
@@ -387,6 +395,7 @@ export interface EventContext<Events = NoEvents> {
     // (undocumented)
     identity: Identity;
     subjects: Subjects;
+    waitUntil: ((promise: Promise<unknown>) => void) | undefined;
 }
 
 // @public
@@ -395,6 +404,16 @@ export type EventData<Definition> = Definition extends EventDefinition<infer Dat
 // @public
 export interface EventDefinition<Data = unknown> {
     readonly "~data"?: Data | undefined;
+    // (undocumented)
+    readonly example?: unknown;
+    // (undocumented)
+    readonly getOrgId?: ((data: never) => string | null) | undefined;
+    // (undocumented)
+    readonly isRestricted?: ((data: never, context: {
+        subjects: Subjects;
+    }) => boolean | Promise<boolean>) | undefined;
+    // (undocumented)
+    readonly omit?: readonly string[] | undefined;
 }
 
 // @public
@@ -630,10 +649,48 @@ export function lookupProfiles(identity: Identity, userIds: Iterable<string>): P
 export type NoEvents = Readonly<Record<never, never>>;
 
 // @public
+export interface OnAny<Events = NoEvents> {
+    handle(event: OrgEvent & {
+        isRestricted: boolean;
+    }, context: EventContext<Events>): void | Promise<void>;
+    wants(events: readonly OrgEvent[], context: {
+        db: DatabaseAdapter;
+    }): Promise<readonly boolean[]>;
+}
+
+// @public
+export interface OrgEvent<Data = unknown> extends BetterAppsEvent<Data> {
+    orgId: string | null;
+}
+
+// @public
+export interface OrgEventDefinition<Data = unknown> extends EventDefinition<Data> {
+    // (undocumented)
+    readonly getOrgId: (data: never) => string | null;
+}
+
+// @public
+export interface OrgEventOptions<Data> {
+    example?: Data | undefined;
+    // Warning: (ae-forgotten-export) The symbol "Serialized" needs to be exported by the entry point index.d.ts
+    getOrgId: (data: Data | Serialized<Data>) => string | null;
+    isRestricted?: ((data: Serialized<Data>, context: {
+        subjects: Subjects;
+    }) => boolean | Promise<boolean>) | undefined;
+    omit?: readonly (keyof Data & string)[] | undefined;
+}
+
+// @public
+export interface OrgEventType {
+    example?: unknown;
+    feature: string;
+    // (undocumented)
+    type: string;
+}
+
+// @public
 export type QueryKind = "boolean" | "number" | "list" | "nullable" | "json";
 
-// Warning: (ae-forgotten-export) The symbol "Serialized" needs to be exported by the entry point index.d.ts
-//
 // @public
 export type ReceivedEventData<Events> = {
     [Type in keyof Events]: Serialized<EventData<Events[Type]>>;
@@ -733,6 +790,21 @@ export type RouteMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 export type Row = Record<string, unknown>;
 
 // @public
+export interface ScheduledContext<Events = NoEvents> extends EventContext<Events> {
+    reportError(error: unknown): void;
+    until: Date;
+}
+
+// @public
+export type ScheduledWork<Events = NoEvents> = {
+    run(context: ScheduledContext<Events>): void | {
+        hasMore: boolean;
+    } | Promise<void | {
+        hasMore: boolean;
+    }>;
+}["run"];
+
+// @public
 export function setupFeature<const Events extends DeclaredEvents>(input: {
     events: Events;
 }): FeatureSetup<Events>;
@@ -822,6 +894,7 @@ export interface SubjectDefinition {
     canViewMany?: ((pairs: readonly SubjectArgs[], context: SubjectContext) => readonly boolean[] | Promise<readonly boolean[]>) | undefined;
     getOrgId?: ((ref: SubjectRef, context: SubjectContext) => string | null | Promise<string | null>) | undefined;
     getOrgIds?: ((refs: readonly SubjectRef[], context: SubjectContext) => readonly (string | null)[] | Promise<readonly (string | null)[]>) | undefined;
+    isRestricted?: ((ref: SubjectRef, context: SubjectContext) => boolean | Promise<boolean>) | undefined;
     publicRead?: boolean | ((ref: SubjectRef, context: SubjectContext) => boolean | Promise<boolean>) | undefined;
     publicReadMany?: ((refs: readonly SubjectRef[], context: SubjectContext) => readonly boolean[] | Promise<readonly boolean[]>) | undefined;
 }
@@ -850,6 +923,7 @@ export interface Subjects {
     has(subjectType: string): boolean;
     isPublic(ref: SubjectRef): Promise<boolean>;
     isPublicMany(refs: readonly SubjectRef[]): Promise<boolean[]>;
+    isRestricted(ref: SubjectRef): Promise<boolean>;
 }
 
 // @public
