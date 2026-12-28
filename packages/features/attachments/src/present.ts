@@ -58,9 +58,9 @@ export interface AttachedFile extends FileInfo {
   attachedAt: Date
 }
 
-/** A file without its upload token hash, as events carry it. */
+/** A file as events carry it, without its upload token hash and what only the storage needs. */
 export function eventFile(file: AttachmentFile): EventFile {
-  const { uploadTokenHash: _hash, ...rest } = file
+  const { uploadTokenHash: _hash, storageKey: _key, etag: _etag, ...rest } = file
   return rest
 }
 

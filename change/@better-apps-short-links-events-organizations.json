@@ -1,0 +1,7 @@
+{
+  "type": "minor",
+  "comment": "Events about a link, and `link.notFound`, say which organization they're about, so a feature with `onAny` hears them, and have an example. Those of a link that lets people see its record, that's made for one person, or that goes to a record the app restricts, are restricted",
+  "packageName": "@better-apps/short-links",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}

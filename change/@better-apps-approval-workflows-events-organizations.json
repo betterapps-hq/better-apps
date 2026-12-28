@@ -1,0 +1,7 @@
+{
+  "type": "minor",
+  "comment": "Events about a run or an organization's flow say which organization they're about, so a feature with `onAny` hears them, and have an example. Those on a restricted record are restricted, and so are those about steps in an app with `canSeeStep`, whose runs' events leave the step out. `step.dueSoon`, `step.overdue` and `assignment.reminded` say whether the step's vote is `closed`, and are restricted when it is",
+  "packageName": "@better-apps/approval-workflows",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}

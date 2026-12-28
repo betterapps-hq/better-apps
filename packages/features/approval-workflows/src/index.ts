@@ -9,6 +9,7 @@ export {
   type EventStep,
   type FollowData,
   type ForgetData,
+  type RemainingEventData,
   type ResponseEventData,
   type RunEndedData,
   type ValidityEventData,

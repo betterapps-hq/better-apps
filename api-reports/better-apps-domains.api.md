@@ -11,6 +11,7 @@ import { BetterAppsEvent } from 'better-apps';
 import { EventContext } from 'better-apps';
 import { EventDefinition } from 'better-apps';
 import { FeatureSchema } from 'better-apps';
+import { OrgEventDefinition } from 'better-apps';
 import { ReceivedEventData } from 'better-apps';
 import { z } from 'zod';
 
@@ -110,24 +111,24 @@ export interface Domain {
 
 // @public
 export const domainEvents: {
-    "domain.added": EventDefinition<    {
+    "domain.added": OrgEventDefinition<    {
     domain: DomainSummary;
     }>;
-    "domain.verified": EventDefinition<    {
+    "domain.verified": OrgEventDefinition<    {
     domain: DomainSummary;
     }>;
-    "domain.status.changed": EventDefinition<    {
+    "domain.status.changed": OrgEventDefinition<    {
     domain: DomainSummary;
     from: DomainStatus;
     }>;
-    "domain.certificate.renewalFailed": EventDefinition<    {
+    "domain.certificate.renewalFailed": OrgEventDefinition<    {
     domain: DomainSummary;
     error: string;
     }>;
-    "domain.removed": EventDefinition<    {
+    "domain.removed": OrgEventDefinition<    {
     domain: DomainSummary;
     }>;
-    "domain.primary.changed": EventDefinition<    {
+    "domain.primary.changed": OrgEventDefinition<    {
     orgId: string | null;
     domain: DomainSummary | null;
     }>;
@@ -234,24 +235,24 @@ export function domains<const Options extends DomainsOptions>(options: Options):
             domainId: string;
             token: string;
             }>, context: EventContext<    {
-            "domain.added": EventDefinition<    {
+            "domain.added": OrgEventDefinition<    {
             domain: DomainSummary;
             }>;
-            "domain.verified": EventDefinition<    {
+            "domain.verified": OrgEventDefinition<    {
             domain: DomainSummary;
             }>;
-            "domain.status.changed": EventDefinition<    {
+            "domain.status.changed": OrgEventDefinition<    {
             domain: DomainSummary;
             from: DomainStatus;
             }>;
-            "domain.certificate.renewalFailed": EventDefinition<    {
+            "domain.certificate.renewalFailed": OrgEventDefinition<    {
             domain: DomainSummary;
             error: string;
             }>;
-            "domain.removed": EventDefinition<    {
+            "domain.removed": OrgEventDefinition<    {
             domain: DomainSummary;
             }>;
-            "domain.primary.changed": EventDefinition<    {
+            "domain.primary.changed": OrgEventDefinition<    {
             orgId: string | null;
             domain: DomainSummary | null;
             }>;
@@ -355,24 +356,24 @@ export function domains<const Options extends DomainsOptions>(options: Options):
     };
 } & {
     events: {
-        "domain.added": EventDefinition<    {
+        "domain.added": OrgEventDefinition<    {
         domain: DomainSummary;
         }>;
-        "domain.verified": EventDefinition<    {
+        "domain.verified": OrgEventDefinition<    {
         domain: DomainSummary;
         }>;
-        "domain.status.changed": EventDefinition<    {
+        "domain.status.changed": OrgEventDefinition<    {
         domain: DomainSummary;
         from: DomainStatus;
         }>;
-        "domain.certificate.renewalFailed": EventDefinition<    {
+        "domain.certificate.renewalFailed": OrgEventDefinition<    {
         domain: DomainSummary;
         error: string;
         }>;
-        "domain.removed": EventDefinition<    {
+        "domain.removed": OrgEventDefinition<    {
         domain: DomainSummary;
         }>;
-        "domain.primary.changed": EventDefinition<    {
+        "domain.primary.changed": OrgEventDefinition<    {
         orgId: string | null;
         domain: DomainSummary | null;
         }>;

@@ -136,6 +136,25 @@ files, and a moved thread takes them along. A move goes on only while the thread
 move never undoes a newer one, and a deleted thread stops a move still running. Attachments also declares
 `attachments.file` as a subject type, so other features can attach to a file.
 
+## Events
+
+`file.uploaded` and `file.deleted` carry the file, `attachment.added` and `attachment.removed` the record, the
+attachment and the file, and `attachments.reordered` the record and its `fileIds` in order. A removal also has the
+`reason`. See the [spec](docs/spec.md#events) for every event.
+
+These say [which organization they're about](../../core/better-apps/README.md#which-organization-an-event-is-about), so
+a feature that [hears every event](../../core/better-apps/README.md#hearing-every-event) gets them, with everything in
+them:
+
+- **Restricted**: a file that isn't the organization's own, such as a draft, somebody's own file or one that a record
+  keeps, whose `attachment.added` tells about it. A file on a record that's restricted, such as a comments' thread for
+  staff. And what goes with a record or a person that's removed.
+- **Stays inside**: `subject.changed`, `subject.moved`, `subject.removed`, `user.removed`, `user.moved` and attachments'
+  own `cleanup.continued`.
+
+`attachments.file` answers `isRestricted` for a file: only one that the organization keeps, or that's on a record there
+that isn't restricted, is for everyone.
+
 ## Downloads
 
 `GET {path}/files/:fileId/content` checks the file's records on every request, or a signed URL's token, and streams the

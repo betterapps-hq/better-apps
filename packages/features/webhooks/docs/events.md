@@ -1,32 +1,9 @@
-# What the features' events still need
+# The features' events
 
 Customers will build on the features' events, so each one has to be there, go to the right organization, and say what
 happened. Every action, server call and timer of the features was followed in the source to see which event it sends.
-What was wrong or missing is fixed, and this page has what's left to build and what stays as it is.
-
-## An example of each
-
-Every event that can leave gets one [example](spec.md#sending-a-test), next to where it's declared. That's about 70
-short ones:
-
-```ts
-"comment.created": defineEvent<CommentEventData>({
-  getOrgId: ({ orgId }) => orgId,
-  isRestricted: ({ thread }) => thread.visibility !== "default",
-  example: {
-    subjectType: "task",
-    subjectId: "task_example",
-    orgId: "org_example",
-    thread: exampleThread,
-    comment: exampleComment
-  }
-})
-```
-
-- **The ones of a feature share their records**, such as one comment and one thread. So an event is one line, and a new
-  field has to be added in one place.
-- **They're made up in a way that shows**: ids that end in `_example`, and addresses at `example.com`.
-- **A test in each feature** checks that every event with a `getOrgId` has one.
+Each README says which of its events can leave the app, and which are [restricted](spec.md#restricted-events). This page
+has what was looked at and stays as it is.
 
 ## Saved right after the change
 

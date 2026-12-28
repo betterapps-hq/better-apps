@@ -21,6 +21,7 @@ import type { InferSchemaInput } from 'better-apps';
 import type { InferSchemaOutput } from 'better-apps';
 import { InputIssue } from 'better-apps';
 import { JsonValue } from 'better-apps/client';
+import { OrgEventDefinition } from 'better-apps';
 import { RouteDefinition } from 'better-apps';
 import type { Serialized } from 'better-apps/client';
 import type { Share as Share_2 } from 'better-apps';

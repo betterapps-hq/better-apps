@@ -1,4 +1,5 @@
-import { defineEvent, type ReceivedEventData } from "better-apps"
+import { defineEvent, type ReceivedEventData, type Subjects } from "better-apps"
+import { exampleClick, exampleLink } from "./examples.js"
 import type { LinkOwner, ShortLink } from "./link.js"
 import type { LinkPerson, LinkSubject, OwnerType, UpdateLinkInput } from "./options.js"
 
@@ -72,22 +73,66 @@ export interface LinkNotFound {
 /** Something about a link that `update` can change, by its name there. */
 export type LinkField = Exclude<keyof UpdateLinkInput, "linkId">
 
-/** The events short links emit. */
+/** Whose the events about a link are. */
+const ofLink = {
+  getOrgId: ({ link }: { link: Pick<ShortLink, "orgId"> }) => link.orgId,
+  /**
+   * A link that lets people see its record stays with those who manage it, also one that's off or asks to sign in. So
+   * does one made for one person, which still names them once it lets nobody in.
+   */
+  isRestricted: async (
+    { link }: { link: Pick<ShortLink, "grantsView" | "for" | "target"> },
+    { subjects }: { subjects: Subjects }
+  ) =>
+    link.grantsView ||
+    link.for !== null ||
+    (link.target.type === "subject" &&
+      (await subjects.isRestricted({ subjectType: link.target.subjectType, subjectId: link.target.subjectId })))
+}
+
+/** The events short links emit. Those about one link, and `link.notFound`, say which organization they're about. */
 export const shortLinkEvents = {
-  "link.created": defineEvent<{ link: ShortLink }>(),
+  "link.created": defineEvent<{ link: ShortLink }>({
+    ...ofLink,
+    example: { link: exampleLink }
+  }),
   /** A link changed, with the names of what did. An update that changes nothing doesn't emit it. */
-  "link.updated": defineEvent<{ link: ShortLink; changed: LinkField[] }>(),
-  "link.removed": defineEvent<{ link: ShortLink }>(),
+  "link.updated": defineEvent<{ link: ShortLink; changed: LinkField[] }>({
+    ...ofLink,
+    example: { link: exampleLink, changed: ["target"] }
+  }),
+  "link.removed": defineEvent<{ link: ShortLink }>({
+    ...ofLink,
+    example: { link: exampleLink }
+  }),
   /** A link was opened, sampled by `events.clickRate`. */
-  "link.clicked": defineEvent<LinkClick>(),
-  /** A link that lets people see a record set its access cookie for a visitor whose cookie didn't hold it. */
+  "link.clicked": defineEvent<LinkClick>({
+    getOrgId: ({ orgId }) => orgId,
+    // Only a link that lets people see its record is ever `granted` or `hopped`, and it never is just `opened`.
+    isRestricted: async ({ outcome, subject }, { subjects }) =>
+      outcome !== "opened" || (subject !== null && (await subjects.isRestricted(subject))),
+    example: exampleClick
+  }),
+  /**
+   * A link that lets people see a record set its access cookie for a visitor whose cookie didn't hold it. It's about who
+   * was let in, so it doesn't say which organization it's about, and stays inside.
+   */
   "link.granted": defineEvent<LinkGrant>(),
   /** A code didn't open on a host that opens links, limited by `events.notFoundPerMinute`. */
-  "link.notFound": defineEvent<LinkNotFound>(),
+  "link.notFound": defineEvent<LinkNotFound>({
+    getOrgId: ({ orgId }) => orgId,
+    example: { host: exampleClick.host, orgId: exampleClick.orgId, code: "k3f8", requestedAt: exampleClick.clickedAt }
+  }),
   /** A link's click count reached one of `events.milestones`. */
-  "link.milestone": defineEvent<{ link: ShortLink; clicks: number }>(),
+  "link.milestone": defineEvent<{ link: ShortLink; clicks: number }>({
+    ...ofLink,
+    example: { link: { ...exampleLink, clicks: 100 }, clicks: 100 }
+  }),
   /** A link's `expiresAt` passed. Nobody did that, so it has no actor and no author. */
-  "link.expired": defineEvent<{ link: ShortLink }>(),
+  "link.expired": defineEvent<{ link: ShortLink }>({
+    ...ofLink,
+    example: { link: { ...exampleLink, expiresAt: exampleLink.updatedAt } }
+  }),
   /** A record's links were removed, such as after the record was deleted. */
   "subject.removed": defineEvent<{ subjectType: string; subjectId: string }>(),
   /** A person's or an organization's links were removed. */

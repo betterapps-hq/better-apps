@@ -1,6 +1,6 @@
 // A test app where people book time with Maya and Theo at a studio, and with Hal, who works alone. An `audit` feature
-// records every message it's delivered, and a `links` feature lets a request open the links its `x-links` header lists,
-// the way a short link does.
+// records every message it's delivered, and what it hears of those that say which organization they're about. A `links`
+// feature lets a request open the links its `x-links` header lists, the way a short link does.
 import { AsyncLocalStorage } from "node:async_hooks"
 import { testIdentity, type TestDatabase, type TestUser } from "@better-apps/testing"
 import {
@@ -9,7 +9,8 @@ import {
   type BetterAppsEvent,
   type DatabaseAdapter,
   type DatabaseAdapterFactory,
-  type EventHandler
+  type EventHandler,
+  type OrgEvent
 } from "better-apps"
 import { afterEach, beforeEach, vi } from "vite-plus/test"
 import type { MaybeSchema } from "../src/data.js"
@@ -159,6 +160,7 @@ export function setup<
   { isShuffled = false, people = [], audited, onMessage, onQuery }: Extra = {}
 ) {
   const delivered: BetterAppsEvent[] = []
+  const heard: (OrgEvent & { isRestricted: boolean })[] = []
   const errors: unknown[] = []
   const record: EventHandler = async (event) => {
     delivered.push(event)
@@ -167,7 +169,11 @@ export function setup<
   const types = audited ?? Object.keys(schedulingEvents()).filter((type) => !ownMessages.includes(type))
   const audit = defineFeature({
     id: "audit",
-    on: { scheduling: Object.fromEntries(types.map((type) => [type, record])) }
+    on: { scheduling: Object.fromEntries(types.map((type) => [type, record])) },
+    onAny: {
+      wants: async (events) => events.map(({ type }) => types.includes(type)),
+      handle: (event) => void heard.push(event)
+    }
   })
   const database = openDatabase()
   let models: string[] = []
@@ -209,6 +215,7 @@ export function setup<
   }
   return {
     app,
+    feature,
     api: app.api.scheduling,
     database,
     /** The names of all tables. */
@@ -224,6 +231,7 @@ export function setup<
     identity,
     errors,
     delivered,
+    heard,
     as,
     sent,
     forget,

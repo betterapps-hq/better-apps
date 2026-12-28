@@ -1,5 +1,5 @@
 import type { Actor, DatabaseAdapter, Share, SubjectContext, SubjectDefinition, SubjectGrants } from "better-apps"
-import { canViewThreads, sharesOfThreads } from "./access.js"
+import { canViewThreads, isThreadRestricted, sharesOfThreads } from "./access.js"
 import { chunks, type Config } from "./runtime.js"
 import { commentModel, threadModel, type Comment, type CommentThread } from "./schema.js"
 
@@ -67,6 +67,10 @@ function subjectOfThreads(config: Config, find: FindThreads): SubjectDefinition 
     canViewMany: viewable,
     getOrgId: async (ref, context) => (await orgIds([ref], context))[0] ?? null,
     getOrgIds: orgIds,
+    isRestricted: async ({ subjectId }, { db, subjects }) => {
+      const thread = (await find(db, [subjectId])).get(subjectId)
+      return !thread || isThreadRestricted(thread, subjects)
+    },
     publicRead: async ({ subjectId }, context) => (await viewable([{ actor: null, subjectId }], context))[0] === true,
     publicReadMany: async (refs, context) =>
       viewable(

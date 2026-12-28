@@ -15,6 +15,7 @@ import { EventDefinition } from 'better-apps';
 import { FeatureSchema } from 'better-apps';
 import type { FieldAttribute } from 'better-apps';
 import { MentionSource } from '@better-apps/mentions';
+import { OrgEventDefinition } from 'better-apps';
 import { ReceivedEventData } from 'better-apps';
 import type { Share } from 'better-apps';
 import { StandardSchemaIssue } from 'better-apps';
@@ -112,29 +113,29 @@ export interface CommentEventData extends ThreadEventData {
 
 // @public
 export const commentEvents: {
-    "thread.created": EventDefinition<CommentEventData>;
-    "thread.updated": EventDefinition<ThreadEventData & {
+    "thread.created": OrgEventDefinition<CommentEventData>;
+    "thread.updated": OrgEventDefinition<ThreadEventData & {
     previous: Partial<CommentThread>;
     }>;
-    "comment.created": EventDefinition<CommentEventData>;
-    "comment.edited": EventDefinition<CommentEventData & {
+    "comment.created": OrgEventDefinition<CommentEventData>;
+    "comment.edited": OrgEventDefinition<CommentEventData & {
     previousFormat: string;
     previousBody: unknown;
     }>;
-    "comment.deleted": EventDefinition<CommentEventData & {
+    "comment.deleted": OrgEventDefinition<CommentEventData & {
     previousBody: unknown;
     previousText: string;
     }>;
-    "comment.mentioned": EventDefinition<CommentEventData & {
+    "comment.mentioned": OrgEventDefinition<CommentEventData & {
     userId: string;
     }>;
-    "thread.resolved": EventDefinition<ThreadEventData>;
-    "thread.reopened": EventDefinition<ThreadEventData>;
-    "thread.anchorUpdated": EventDefinition<ThreadEventData & {
+    "thread.resolved": OrgEventDefinition<ThreadEventData>;
+    "thread.reopened": OrgEventDefinition<ThreadEventData>;
+    "thread.anchorUpdated": OrgEventDefinition<ThreadEventData & {
     previousAnchor: StoredAnchor | null;
     }>;
-    "thread.deleted": EventDefinition<ThreadDeletedData>;
-    "thread.moved": EventDefinition<ThreadMovedData>;
+    "thread.deleted": OrgEventDefinition<ThreadDeletedData>;
+    "thread.moved": OrgEventDefinition<ThreadMovedData>;
     "subject.moved": EventDefinition<    {
     subjectType: string;
     subjectId: string;
@@ -521,29 +522,29 @@ export function comments<const Options extends CommentsOptions>(options: Options
     };
 } & {
     events: {
-        "thread.created": EventDefinition<CommentEventData>;
-        "thread.updated": EventDefinition<ThreadEventData & {
+        "thread.created": OrgEventDefinition<CommentEventData>;
+        "thread.updated": OrgEventDefinition<ThreadEventData & {
         previous: Partial<CommentThread>;
         }>;
-        "comment.created": EventDefinition<CommentEventData>;
-        "comment.edited": EventDefinition<CommentEventData & {
+        "comment.created": OrgEventDefinition<CommentEventData>;
+        "comment.edited": OrgEventDefinition<CommentEventData & {
         previousFormat: string;
         previousBody: unknown;
         }>;
-        "comment.deleted": EventDefinition<CommentEventData & {
+        "comment.deleted": OrgEventDefinition<CommentEventData & {
         previousBody: unknown;
         previousText: string;
         }>;
-        "comment.mentioned": EventDefinition<CommentEventData & {
+        "comment.mentioned": OrgEventDefinition<CommentEventData & {
         userId: string;
         }>;
-        "thread.resolved": EventDefinition<ThreadEventData>;
-        "thread.reopened": EventDefinition<ThreadEventData>;
-        "thread.anchorUpdated": EventDefinition<ThreadEventData & {
+        "thread.resolved": OrgEventDefinition<ThreadEventData>;
+        "thread.reopened": OrgEventDefinition<ThreadEventData>;
+        "thread.anchorUpdated": OrgEventDefinition<ThreadEventData & {
         previousAnchor: StoredAnchor | null;
         }>;
-        "thread.deleted": EventDefinition<ThreadDeletedData>;
-        "thread.moved": EventDefinition<ThreadMovedData>;
+        "thread.deleted": OrgEventDefinition<ThreadDeletedData>;
+        "thread.moved": OrgEventDefinition<ThreadMovedData>;
         "subject.moved": EventDefinition<    {
         subjectType: string;
         subjectId: string;

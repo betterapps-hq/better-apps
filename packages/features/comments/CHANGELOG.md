@@ -1,8 +1,18 @@
 # Change Log - @better-apps/comments
 
-<!-- This log was last generated on Mon, 28 Dec 2026 04:32:08 GMT and should not be manually modified. -->
+<!-- This log was last generated on Mon, 28 Dec 2026 05:17:52 GMT and should not be manually modified. -->
 
 <!-- Start content -->
+
+## 0.6.0
+
+Mon, 28 Dec 2026 05:17:52 GMT
+
+### Minor changes
+
+- Events about a thread or a comment say which organization they're about, so a feature with `onAny` hears them, without
+  what a comment said before, and have an example. Those of a thread for some people, or on a record the app restricts,
+  are restricted, and what's attached to such a thread or comment can tell (ajcraswell@gmail.com)
 
 ## 0.5.6
 
