@@ -45,6 +45,70 @@ describe("the scheduled job", () => {
     expect(t.errors).toEqual([])
   })
 
+  it("leaves what another server took a moment earlier", async () => {
+    let taken: "webhookDestination" | "webhookDelivery" | null = null
+    const later = () => new Date(Date.now() + minutes(1))
+    const t = setup(
+      {},
+      {
+        // Another server is just before this one with what it's about to take.
+        onQuery: async (method, [query]) => {
+          const { model } = query as { model?: string }
+          if (taken === model && (method === "updateMany" || method === "incrementOne")) {
+            const field = taken === "webhookDestination" ? "nextSendTime" : "nextAttemptTime"
+            taken = null
+            await t.db.updateMany({
+              model,
+              where: [{ field, operator: "ne", value: null }],
+              update: { [field]: later() }
+            })
+          }
+        }
+      }
+    )
+    await add(t)
+    await payLater(t, 1)
+    for (const model of ["webhookDestination", "webhookDelivery"] as const) {
+      taken = model
+      await t.run()
+      expect(taken).toBe(null)
+      expect(t.receivers.requests).toEqual([])
+      travel(minutes(1))
+    }
+    await t.run()
+    expect(t.receivers.requests).toHaveLength(1)
+    expect(await t.deliveryRows()).toMatchObject([{ status: "delivered", attemptCount: 1 }])
+  })
+
+  it("sees an event that was saved while it finished with its destination", async () => {
+    let isLast = false
+    const t = setup(
+      {},
+      {
+        // Another server saves an event at the last moment, and stops before it can say so.
+        onQuery: async (method, args) => {
+          if (isLast && method === "updateMany" && JSON.stringify(args).includes('"update":{"nextSendTime":null}')) {
+            isLast = false
+            const [event] = await t.eventRows()
+            const [delivery] = await t.deliveryRows()
+            const eventId = crypto.randomUUID()
+            await t.db.create({ model: "webhookEvent", data: { ...event, id: eventId } })
+            const late = { id: crypto.randomUUID(), eventId, status: "pending", nextAttemptTime: new Date() }
+            await t.db.create({ model: "webhookDelivery", data: { ...delivery, ...late, attemptCount: 0 } })
+          }
+        }
+      }
+    )
+    await add(t)
+    await payLater(t, 1)
+    isLast = true
+    await t.run()
+    await t.run()
+    expect(isLast).toBe(false)
+    expect(t.receivers.requests).toHaveLength(2)
+    expect((await t.deliveryRows()).map(({ status }) => status)).toEqual(["delivered", "delivered"])
+  })
+
   it("takes over what a server that stopped had taken", async () => {
     const t = setup()
     await add(t)
@@ -64,6 +128,29 @@ describe("the scheduled job", () => {
     await next.run()
     expect(idsOf(next.receivers.requests)).toEqual(idsOf(t.receivers.requests))
     expect(await next.deliveryRows()).toMatchObject([{ status: "delivered", attemptCount: 2 }])
+  })
+
+  it("gives up on an event that makes the server stop each time", async () => {
+    const options = { retryDelays: [60, 60] }
+    const t = setup(options)
+    await add(t)
+    // Nothing here works after an answer, so the job makes each try.
+    await t.app.emit("invoice.paid", { invoice: { id: "1", orgId: "acme", paidAt: new Date() } })
+    for (const attemptCount of [1, 2, 3]) {
+      // Each server is gone before the receiver answers.
+      const stopping = setup(options, { beside: t })
+      stopping.receivers.set(receiver, async () => new Promise(() => undefined))
+      void stopping.run()
+      await eventually(() => expect(stopping.receivers.requests).toHaveLength(1))
+      expect(await t.deliveryRows()).toMatchObject([{ status: "pending", attemptCount }])
+      travel(minutes(1))
+    }
+    await t.run()
+    expect(t.receivers.requests).toEqual([])
+    expect(await t.deliveryRows()).toMatchObject([{ status: "failed", nextAttemptTime: null }])
+    await t.run()
+    expect(t.events("delivery.failed")).toMatchObject([{ data: { delivery: { status: "failed", lastAttempt: null } } }])
+    expect(await t.destinationRows()).toMatchObject([{ status: "enabled", nextSendTime: null }])
   })
 
   it("sends again when it can't save how a try went", async () => {
@@ -193,6 +280,25 @@ describe("how many requests are open at the same time", () => {
     await eventually(() => expect(t.receivers.to(address("fine"))).toHaveLength(5))
     await tick()
     expect(t.receivers.requests.filter(({ url }) => url.includes("dead"))).toHaveLength(3)
+    latch.open()
+    await running
+  })
+
+  it("is at most half for those that just started failing, which still get a few at a time", async () => {
+    const t = setup({ maxConcurrentSends: 6 })
+    const failing = ["a", "b", "c", "d"].map(address)
+    for (const url of failing) {
+      await add(t, { url })
+      t.receivers.set(url, "unreachable")
+    }
+    await t.pay()
+    await payLater(t, 5)
+    t.receivers.requests.length = 0
+    const latch = hold(t, failing)
+    const running = t.run()
+    await eventually(() => expect(t.receivers.requests).toHaveLength(3))
+    await tick()
+    expect(t.receivers.requests).toHaveLength(3)
     latch.open()
     await running
   })

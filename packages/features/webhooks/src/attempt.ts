@@ -67,7 +67,39 @@ export async function takeAndTry(
     db.findOne<EventRow>({ model: eventModel, where: [is("id", delivery.eventId)] }),
     readSecrets(db, [destination.id])
   ])
-  return event ? tryDelivery(config, tools, { delivery, destination, event, secrets }) : "missed"
+  if (!event) {
+    return "missed"
+  }
+  if (delivery.attemptCount > config.retryDelaysMs.length + 1) {
+    await giveUp(tools, destination, delivery, event)
+    return "missed"
+  }
+  return tryDelivery(config, tools, { delivery, destination, event, secrets })
+}
+
+/** Ends a delivery whose last try stopped halfway. Otherwise one that makes the server stop each time never ends. */
+async function giveUp(
+  { db, emit }: Tools,
+  destination: DestinationRow,
+  delivery: DeliveryRow,
+  event: EventRow
+): Promise<void> {
+  const [last = null] = await db.findMany<AttemptRow>({
+    model: attemptModel,
+    where: [is("deliveryId", delivery.id)],
+    sortBy: { field: "startTime", direction: "desc" },
+    limit: 1
+  })
+  const about = await readDestination(db, destination)
+  emit("delivery.failed", { destination: about, delivery: toFailed(delivery, event, last) }, { author: null })
+  await db.batch([
+    {
+      type: "updateMany",
+      model: deliveryModel,
+      where: stillTaken(delivery),
+      update: { status: "failed", nextAttemptTime: null }
+    }
+  ])
 }
 
 /** Tries a delivery that's taken, and saves how it went. */
@@ -120,11 +152,18 @@ async function isRemoved({ db }: Tools, { id }: DestinationRow): Promise<boolean
   return !row || row.removedAt !== null
 }
 
+/** A delivery, as long as whoever took it still has it. */
+const stillTaken = ({ id, nextAttemptTime }: DeliveryRow) => [
+  is("id", id),
+  is("status", "pending"),
+  is("nextAttemptTime", nextAttemptTime)
+]
+
 /** Undoes that a delivery was taken, since it was never tried. */
-async function giveBack({ db }: Tools, { id, nextAttemptTime }: DeliveryRow): Promise<void> {
+async function giveBack({ db }: Tools, delivery: DeliveryRow): Promise<void> {
   await db.incrementOne({
     model: deliveryModel,
-    where: [is("id", id), is("status", "pending"), is("nextAttemptTime", nextAttemptTime)],
+    where: stillTaken(delivery),
     increment: { attemptCount: -1 },
     set: { nextAttemptTime: new Date() }
   })
@@ -287,11 +326,10 @@ async function saveRefusal(
     emit("delivery.failed", { destination: about, delivery: toFailed(delivery, event, attempt) }, { author: null })
   }
   return save(tools, attempt, [
-    // Only while this run still has it.
     {
       type: "updateMany",
       model: deliveryModel,
-      where: [is("id", delivery.id), is("status", "pending"), is("nextAttemptTime", delivery.nextAttemptTime)],
+      where: stillTaken(delivery),
       update: isOutOfTries || isGone ? { status: "failed", nextAttemptTime: null } : { nextAttemptTime: next }
     },
     // One event that's refused by itself says nothing about the next one, so the destination starts with a clean slate.
@@ -315,9 +353,14 @@ async function saveRefusal(
 const toFailed = (
   { id, destinationId, createdAt }: DeliveryRow,
   { id: eventId, type, timestamp }: EventRow,
-  { startTime, durationMs, statusCode, error }: AttemptRow
+  attempt: AttemptRow | null
 ): WebhookDelivery => {
-  const lastAttempt: LastAttempt = { startTime, durationMs, statusCode, error }
+  const lastAttempt: LastAttempt | null = attempt && {
+    startTime: attempt.startTime,
+    durationMs: attempt.durationMs,
+    statusCode: attempt.statusCode,
+    error: attempt.error
+  }
   return {
     id,
     destinationId,

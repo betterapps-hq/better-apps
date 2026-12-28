@@ -19,20 +19,22 @@ export async function removeOrganization(
   { db, emit }: Context,
   { orgId }: Parsed<"organization">
 ): Promise<RemovalStep> {
-  const rows = await db.findMany<DestinationRow>({
+  const present = await db.findMany<DestinationRow>({
     model: destinationModel,
-    where: [is("orgId", orgId)],
-    sortBy: { field: "createdAt", direction: "asc" },
+    where: [is("orgId", orgId), is("removedAt", null)],
     limit: destinationsAtOnce
   })
-  const present = rows.filter(({ removedAt }) => removedAt === null)
   if (present.length > 0) {
     const destinations = await toDestinations(db, present)
     destinations.forEach((destination) => emit("destination.removed", { destination }))
     await db.batch(toRemovalWrites(present.map(({ id }) => id)))
     return { done: false }
   }
-  const [removed] = rows
+  const removed = await db.findOne<{ id: string }>({
+    model: destinationModel,
+    where: [is("orgId", orgId)],
+    select: ["id"]
+  })
   if (removed) {
     await deletePart(db, removed.id)
     return { done: false }

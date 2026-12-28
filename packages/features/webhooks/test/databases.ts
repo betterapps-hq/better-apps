@@ -3,12 +3,11 @@
 // `pnpm test:postgres` and `pnpm test:mysql` start.
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
-import { DatabaseSync } from "node:sqlite"
 import { pathToFileURL } from "node:url"
 import { drizzleAdapter, type DrizzleDatabase } from "@better-apps/database-drizzle"
-import { testDatabase, type TestDatabase } from "@better-apps/testing"
-import type { DatabaseAdapter, DatabaseAdapterFactory } from "better-apps"
-import { afterAll, vi } from "vite-plus/test"
+import { testDatabase } from "@better-apps/testing"
+import type { DatabaseAdapterFactory } from "better-apps"
+import { afterAll } from "vite-plus/test"
 
 type Provider = "sqlite" | "pg" | "mysql"
 
@@ -26,18 +25,6 @@ type Connection = {
 const connectionsPerFile = 6
 
 const name = (process.env["BETTER_APPS_TEST_DATABASE"] ?? "sqlite") as "sqlite" | "d1" | "postgres" | "mysql"
-
-/** For tests of how SQLite finds rows, or that write to it directly. */
-export const isSqlite = name === "sqlite"
-
-/** For tests of how many queries something takes. D1 allows 50 for each request, and every statement is one. */
-export const countsQueries = name === "sqlite" || name === "d1"
-
-/** Hears of every statement that's run. */
-type Listener = (sql: string) => void
-
-const listeners = new Set<Listener>()
-const heard = (sql: string) => listeners.forEach((listener) => listener(sql))
 
 const provider = (process.env["BETTER_APPS_TEST_PROVIDER"] ?? "sqlite") as Provider
 const generated = (file: string) => join(import.meta.dirname, "../.generated", file)
@@ -96,10 +83,7 @@ async function openD1(schema: Record<string, unknown>): Promise<Connection[]> {
       run: async () => send("run", [{ sql, params }])
     })
     const d1 = {
-      prepare: (sql: string) => {
-        heard(sql)
-        return statement(sql)
-      },
+      prepare: (sql: string) => statement(sql),
       batch: async (statements: readonly Statement[]) => send("batch", statements)
     }
     return {
@@ -137,7 +121,7 @@ async function openPostgres(schema: Record<string, unknown>): Promise<Connection
     }
     const pool = new pg.Pool({ connectionString: `${servers.postgres}/${database}`, max: 6 })
     connections.push({
-      db: drizzle({ client: pool, schema, logger: { logQuery: heard } }),
+      db: drizzle({ client: pool, schema }),
       run: async (statements) => {
         await pool.query(statements.join(";\n"))
       },
@@ -162,7 +146,7 @@ async function openMysql(schema: Record<string, unknown>): Promise<Connection[]>
     await admin.query(`CREATE DATABASE IF NOT EXISTS \`${database}\``)
     const pool = createPool({ uri: `${servers.mysql}/${database}`, connectionLimit: 6 })
     connections.push({
-      db: drizzle({ client: pool, schema, mode: "default", logger: { logQuery: heard } }),
+      db: drizzle({ client: pool, schema, mode: "default" }),
       run: async (statements) => {
         // Settings such as the one for foreign keys are of one connection.
         const connection = await pool.getConnection()
@@ -215,33 +199,18 @@ async function openAll() {
   }
 }
 
-const take = isSqlite ? null : await openAll()
-
-type Tables = Record<string, unknown>[][]
-
-/** Reads whole tables from one moment, whatever others save meanwhile. */
-const atOnce = new WeakMap<DatabaseAdapter, (models: readonly string[]) => Promise<Tables>>()
-
-/** Whether several tables can be read from one moment. The local D1 can't, and has one writer at a time like SQLite. */
-export const canReadAtOnce = name !== "d1"
-
-/** Everything that some tables had at one moment. SQLite reads them all before anyone else has a turn. */
-export const readAtOnce = async (db: DatabaseAdapter, models: readonly string[]): Promise<Tables> =>
-  atOnce.get(db)?.(models) ?? Promise.all(models.map(async (model) => db.findMany({ model })))
-
-type Transactions = {
-  transaction: <Result>(run: (tx: object) => Promise<Result>, config: object) => Promise<Result>
-}
+const take = name === "sqlite" ? null : await openAll()
 
 /** A database without rows that isn't SQLite. Everything waits until its tables are there and empty. */
-function serverDatabase(): TestDatabase {
-  const factory: DatabaseAdapterFactory = (options) => {
-    const { db, schema, prepare } = take!()
+const serverDatabase =
+  (open: NonNullable<typeof take>): DatabaseAdapterFactory =>
+  (options) => {
+    const { db, schema, prepare } = open()
     const adapter = drizzleAdapter(db, { provider, schema })(options)
     const isReady = prepare()
     // Whoever reads or writes first hears of what went wrong.
     isReady.catch(() => undefined)
-    const waiting = new Proxy(adapter, {
+    return new Proxy(adapter, {
       get(target, key, receiver) {
         const value: unknown = Reflect.get(target, key, receiver)
         return typeof value === "function"
@@ -252,47 +221,7 @@ function serverDatabase(): TestDatabase {
           : value
       }
     })
-    if (provider !== "sqlite") {
-      const isolationLevel = "repeatable read"
-      atOnce.set(waiting, async (models) => {
-        await isReady
-        return (db as unknown as Transactions).transaction(
-          async (tx) => {
-            const reader = drizzleAdapter(tx as typeof db, { provider, schema })(options)
-            const tables: Tables = []
-            for (const model of models) {
-              tables.push(await reader.findMany({ model }))
-            }
-            return tables
-          },
-          { isolationLevel }
-        )
-      })
-    }
-    return waiting
   }
-  return Object.defineProperty(factory, "sqlite", {
-    get: () => {
-      throw new Error(`This runs on ${name}. Skip the test unless \`isSqlite\`.`)
-    }
-  }) as TestDatabase
-}
 
 /** A database of its own for an app in a test, on the kind that the tests run on. */
-export const openDatabase = (): TestDatabase => (isSqlite ? testDatabase() : serverDatabase())
-
-/** Calls a function with every statement that's run on a database, before it is. Returns how to stop that. */
-export function onStatement(database: TestDatabase, listener: Listener): () => void {
-  if (!isSqlite) {
-    listeners.add(listener)
-    return () => void listeners.delete(listener)
-  }
-  const { sqlite } = database
-  // Never one that something listens to already, for a test that does this twice.
-  const prepare = DatabaseSync.prototype.prepare.bind(sqlite)
-  const spy = vi.spyOn(sqlite, "prepare").mockImplementation((sql) => {
-    listener(sql)
-    return prepare(sql)
-  })
-  return () => spy.mockRestore()
-}
+export const openDatabase = (): DatabaseAdapterFactory => (take ? serverDatabase(take) : testDatabase())

@@ -1,6 +1,6 @@
 import { commentSubjectTypes, comments } from "@better-apps/comments"
 import { reactions } from "@better-apps/reactions"
-import type { BetterAppsApi, OrgEvent } from "better-apps"
+import { defineFeature, type BetterAppsApi, type OrgEvent } from "better-apps"
 import { describe, expect, it } from "vite-plus/test"
 import { add, minutes, receiver, setup, stopTheClock, travel, type TestApp } from "../test/app.js"
 
@@ -68,6 +68,25 @@ describe("who gets an event", () => {
     expect(await t.eventRows()).toEqual([])
   })
 
+  it("is nobody for a silent change that another feature does want", async () => {
+    const heard: string[] = []
+    const audit = defineFeature({
+      id: "audit",
+      onAny: {
+        wants: async (events) => events.map(() => true),
+        handle: async ({ type, silent }) => void heard.push(`${type} ${silent}`)
+      }
+    })
+    const t = setup({}, { features: [audit] })
+    await add(t)
+    const invoice = { id: "1", orgId: "acme", paidAt: new Date() }
+    await t.app.emit("invoice.paid", { invoice }, { silent: true, waitUntil: t.waitUntil })
+    await t.settle()
+    await t.run()
+    expect(heard).toEqual(["invoice.paid true"])
+    expect(t.receivers.requests).toEqual([])
+  })
+
   it("keeps what's in a thread for staff inside, with its comments and their reactions", async () => {
     const threads = comments({
       subjects: {
@@ -109,8 +128,14 @@ describe("who gets an event", () => {
 describe("an event that core hands over again", () => {
   it("is sent once, also when the first time stopped halfway", async () => {
     let isBroken = false
+    let madeCount = 0
     const t = setup(
-      {},
+      {
+        transform: ({ event }) => {
+          madeCount += 1
+          return event.data
+        }
+      },
       {
         // Stops right after the event is saved, before anything is sent or a run knows of it.
         onQuery: (method, args) => {
@@ -130,6 +155,8 @@ describe("an event that core hands over again", () => {
     expect(await t.eventRows()).toHaveLength(1)
     expect(await t.deliveryRows()).toMatchObject([{ status: "delivered" }])
     expect(typesTo(t, receiver)).toEqual(["invoice.paid"])
+    // The app isn't asked again for what's saved.
+    expect(madeCount).toBe(1)
   })
 
   it("is sent once when two servers handle it at the same moment", async () => {

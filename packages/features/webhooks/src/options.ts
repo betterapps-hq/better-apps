@@ -47,7 +47,7 @@ export type WebhooksOptions<Schema extends MaybeSchema = MaybeSchema, Sent = unk
   retryDelays?: readonly number[] | undefined
   /** How many days a destination can accept nothing before it's paused. 3 by default, and `false` for never. */
   pauseAfterDays?: number | false | undefined
-  /** How long a receiver has to answer, in seconds. 15, by default. */
+  /** How long a receiver has to answer, in seconds, up to 300. 15, by default. */
   timeoutSeconds?: number | undefined
   /** How long an event and its log are kept, in days. 30, by default. */
   retentionDays?: number | undefined
@@ -56,7 +56,7 @@ export type WebhooksOptions<Schema extends MaybeSchema = MaybeSchema, Sent = unk
    * own sets more.
    */
   maxPerOrg?: number | undefined
-  /** The most requests that are open at the same time. 6 on Workers and 50 elsewhere, by default. */
+  /** The most requests that are open at the same time, in a run and for first tries. 6 on Workers and 50 elsewhere. */
   maxConcurrentSends?: number | undefined
 
   /** Lets destinations be on this computer or its network. For development, never in production. */

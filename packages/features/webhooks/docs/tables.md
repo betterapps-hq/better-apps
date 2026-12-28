@@ -140,8 +140,9 @@ Core's own table for events isn't in the diagram. An event waits there until web
   look new and be sent again.
 - **`nextAttemptTime` in [the API](api.md#what-comes-back)** is also `null` when the destination isn't on or is being
   waited for. The column still has a time then.
-- **`attemptCount` is counted when a try starts**, so a server that stops halfway doesn't try forever. That try has no
-  `webhookAttempt`, since nobody knows how it went. A test and "Send again" don't count.
+- **`attemptCount` is counted when a try starts**, so a server that stops halfway doesn't try forever: when the last try
+  stopped that way, the delivery becomes `failed`. Such a try has no `webhookAttempt`, since nobody knows how it went. A
+  test and "Send again" don't count.
 - **`status` of a delivery can't be read from its attempts** alone: `failed` means there are no tries left, and that
   depends on the app's settings and on what else the destination accepted.
 - **An attempt has no `status` of its own.** Its `statusCode` says it, and [the API](api.md#what-comes-back) works it
