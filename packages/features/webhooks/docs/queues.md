@@ -28,7 +28,7 @@ An admin at Globex wants bookings in a Cloudflare queue:
 
 1. At Cloudflare they make a queue, such as `bookings`, and copy its queue ID and their account ID.
 2. They make an API token with one permission, "Queues Edit", for that account only.
-3. In the app's settings they add a destination, choose "Cloudflare queue", fill in the three, and pick the events.
+3. In the app's settings they add a destination, choose "A Cloudflare queue", fill in the three, and pick the events.
 4. They press "Send a test", and see the message in their queue.
 5. A Worker of theirs reads it:
 
@@ -156,7 +156,8 @@ export type QueueAdapter<
   limits: { messageBytes: number; batchMessages: number; batchBytes: number; callsPerSecond: number }
   /**
    * Checks what the customer filled in, and splits it. `settings` is stored as it is and shown. `credentials` is stored
-   * encrypted and never shown, or null when there are none. It throws when something is wrong.
+   * encrypted and never shown, or null when there are none. It throws a `BetterAppsError` with `INVALID_INPUT` when
+   * something is wrong.
    */
   parse(input: Input): { settings: Settings; credentials: string | null }
   /** Puts messages in the queue, and returns what came back for each, in the same order. */
@@ -167,8 +168,12 @@ export type QueueAdapter<
       credentials: string | null
       orgId: string | null
       destinationId: string
-      /** Makes the requests, with the same checks as for an address. */
+      /**
+       * Makes a `POST` with the same checks as for an address: it goes to no private address, follows no redirect, and
+       * reads the first 1 KB of the answer.
+       */
       fetch: typeof fetch
+      /** Ends when the time for the whole call is up. */
       signal: AbortSignal
     }
   ): Promise<readonly SendResult[]>
@@ -205,4 +210,6 @@ The prototype sent to a made-up queue with Cloudflare's limits, and a clock that
 | 2,000 in one second                                | 20               | 65 seconds, and 74 at most                |
 | The customer had used up their calls for 5 minutes | 4, and 2 refused | 3.6 minutes, and 6 at most. None was lost |
 
-The build tests the real one, with a Cloudflare account of the project.
+The feature's own tests use a made-up queue too, and those of
+[`@better-apps/queue-cloudflare`](../../../adapters/queue-cloudflare/README.md) imitate Cloudflare's API. Nothing has
+been sent to a real Cloudflare queue yet.

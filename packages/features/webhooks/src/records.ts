@@ -16,7 +16,7 @@ export type DeliveryStatus = "pending" | "delivered" | "failed"
 export type AttemptError = "TIMEOUT" | "UNREACHABLE" | "BLOCKED_ADDRESS" | "TOO_LARGE"
 
 /** Where events go: to an address, or to a queue in an app that offers some. */
-export type WhereTo<Queue> =
+export type WebhookTarget<Queue> =
   | {
       /** Null for a queue. */
       url: string
@@ -32,7 +32,10 @@ export type WhereTo<Queue> =
         })
 
 /** Where events go, and which ones. In an app without `queues`, that's always an address. */
-export type WebhookDestination<Metadata = Record<string, unknown> | null, Queue = WebhookQueue> = WhereTo<Queue> & {
+export type WebhookDestination<
+  Metadata = Record<string, unknown> | null,
+  Queue = WebhookQueue
+> = WebhookTarget<Queue> & {
   id: string
   /** The organization whose events it gets, or null outside any and for one that hears from all of them. */
   orgId: string | null

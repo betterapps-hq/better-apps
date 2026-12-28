@@ -34,6 +34,7 @@ export type {
   UpdateDestinationInput,
   UpdateReceivedEventInput,
   WebhooksCalls,
+  WebhookTargetInput,
   WhoseInput
 } from "./calls.js"
 export { defaultRetryDelays } from "./config.js"
@@ -64,6 +65,7 @@ export type {
   WebhookDeliveryWithPayload,
   WebhookDestination,
   WebhookSecret,
-  WebhookSource
+  WebhookSource,
+  WebhookTarget
 } from "./records.js"
 export { webhooksSchema } from "./schema.js"

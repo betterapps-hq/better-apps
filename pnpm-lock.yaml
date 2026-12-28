@@ -664,6 +664,9 @@ importers:
       '@better-apps/mentions':
         specifier: workspace:*
         version: link:../../packages/features/mentions
+      '@better-apps/queue-cloudflare':
+        specifier: workspace:*
+        version: link:../../packages/adapters/queue-cloudflare
       '@better-apps/react':
         specifier: workspace:*
         version: link:../../packages/integrations/react

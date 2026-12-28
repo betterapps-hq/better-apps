@@ -54,6 +54,21 @@ export const AddsOneForSomeEvents: Story = {
   }
 }
 
+export const AddsACloudflareQueue: Story = {
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("radio", { name: "A Cloudflare queue" }))
+    await userEvent.type(canvas.getByRole("textbox", { name: /^Account ID/ }), "0123456789abcdef0123456789abcdef")
+    await userEvent.type(canvas.getByRole("textbox", { name: /^Queue ID/ }), "fedcba9876543210fedcba9876543210")
+    await userEvent.type(canvas.getByLabelText(/^API token/), "a-token-for-this-story-only{Enter}")
+    const added = await canvas.findByRole("article", { name: "Cloudflare queue fedcba9876543210fedcba9876543210" })
+    await userEvent.click(within(added).getByRole("link"))
+
+    await userEvent.click(await canvas.findByRole("button", { name: "Send test" }))
+    expect(await canvas.findByText(/^Answered 200 in \d+ ms$/, { selector: "output" })).toBeVisible()
+    expect(canvas.queryByRole("heading", { name: "Secret" })).toBeNull()
+  }
+}
+
 export const ShowsWhatWasSent: Story = {
   args: {
     before: async () => {

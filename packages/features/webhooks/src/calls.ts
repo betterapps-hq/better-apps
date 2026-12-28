@@ -53,7 +53,7 @@ export type ListDestinationsInput<Filter = Readonly<Record<string, unknown>>> = 
   }
 
 /** Where the events of a new destination go: to an address, or to a queue in an app that offers some. */
-type WhereToInput<Queue> =
+export type WebhookTargetInput<Queue> =
   | {
       /** An address that starts with `https://` and that anyone on the internet can reach. */
       url: string
@@ -71,7 +71,7 @@ type WhereToInput<Queue> =
 export type CreateDestinationInput<
   Metadata = { metadata?: Record<string, unknown> | undefined },
   Queue = { type: string } & Record<string, unknown>
-> = WhereToInput<Queue> &
+> = WebhookTargetInput<Queue> &
   WhoseInput & {
     /** The events to send, by their names from `listEventTypes`, or `["*"]` for all of them. */
     events: readonly string[]

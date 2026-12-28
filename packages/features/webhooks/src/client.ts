@@ -26,7 +26,7 @@ import type {
   WebhookDelivery,
   WebhookDestination,
   WebhookSecret,
-  WhereTo
+  WebhookTarget
 } from "./records.js"
 import type { WebhookEvent } from "./verify.js"
 
@@ -62,7 +62,7 @@ type QueueOf<App> =
     : never
 
 /** A destination in a browser, where each date is ISO text. */
-export type ShownDestination<App = BetterApp> = WhereTo<QueueOf<App>> &
+export type ShownDestination<App = BetterApp> = WebhookTarget<QueueOf<App>> &
   Omit<Serialized<WebhookDestination<null, never>>, "url" | "queue" | "metadata" | "events"> & {
     /** The app's own data, with the type of its schema. Null without one. */
     metadata: MetadataIn<App>

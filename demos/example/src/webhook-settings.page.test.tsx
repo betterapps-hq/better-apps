@@ -32,6 +32,21 @@ async function addWebhook(input: { url?: string; events?: string[] } = {}) {
   }
 }
 
+const queue = {
+  type: "cloudflareQueues",
+  accountId: "0123456789abcdef0123456789abcdef",
+  queueId: "fedcba9876543210fedcba9876543210",
+  apiToken: "a-token-for-this-test-only"
+}
+const queueName = `Cloudflare queue ${queue.queueId}`
+
+/** Adds a queue the way the form does, and gives back its page. */
+async function addQueue() {
+  const { status, body } = await call("ada", "POST /webhooks/destinations", { queue, events: ["*"] })
+  expect(status).toBe(201)
+  return { id: body.destination.id as string, page: `/settings/webhooks/${body.destination.id}` }
+}
+
 const move = async (id: string, status: InvoiceStatus) =>
   as("ada", async () => setInvoiceStatus({ data: { id, status } }))
 const deliver = async () => app.deliverEvents()
@@ -113,6 +128,64 @@ describe("the owner's webhooks", () => {
     await type("Address", receiver.url)
     await waitFor(() => expect(field.getAttribute("aria-invalid")).toBeNull())
     expect((await call("ada", "GET /webhooks/destinations")).body.destinations).toEqual([])
+  })
+
+  it("can go to a Cloudflare queue, whose token nobody sees again", async () => {
+    await openPage("/settings/webhooks", "ada")
+    await click(await screen.findByRole("radio", { name: "A Cloudflare queue" }))
+    expect(screen.queryByRole("textbox", { name: /^Address/ })).toBeNull()
+    expect(screen.getByText(/can read, change and delete every queue in your Cloudflare account/)).toBeDefined()
+    await press("Add webhook")
+    expect(await screen.findByText("Enter your Cloudflare account ID.")).toBeDefined()
+    expect(screen.getByText("Enter the queue ID.")).toBeDefined()
+    expect(screen.getByText("Enter an API token.")).toBeDefined()
+
+    await type("Account ID", queue.accountId)
+    await type("Queue ID", "invoices")
+    await type("API token", queue.apiToken)
+    await press("Add webhook")
+    const field = screen.getByRole("textbox", { name: /^Queue ID/ })
+    await waitFor(() => expect(field.getAttribute("aria-invalid")).toBe("true"))
+    expect(screen.getByText("Copy the queue ID from Cloudflare, not the queue's name.")).toBeDefined()
+    await waitFor(() => expect(document.activeElement).toBe(field))
+    await type("Queue ID", queue.queueId)
+    await press("Add webhook")
+
+    const added = within(await screen.findByRole("article", { name: queueName }))
+    expect(added.getByText("On")).toBeDefined()
+    expect(await screen.findByText("Webhook added")).toBeDefined()
+    expect(screen.queryByText("Save this secret")).toBeNull()
+    expect(screen.getByRole<HTMLInputElement>("radio", { name: "An address" }).getAttribute("aria-checked")).toBe(
+      "true"
+    )
+    const { destinations } = (await call("ada", "GET /webhooks/destinations")).body
+    expect(destinations).toMatchObject([{ url: null, queue: { accountId: queue.accountId, queueId: queue.queueId } }])
+    expect(JSON.stringify(destinations)).not.toContain(queue.apiToken)
+  })
+
+  it("can change a queue, with a new token when it's another one", async () => {
+    const { id, page } = await addQueue()
+    await openPage(page, "ada")
+    expect(await screen.findByRole("heading", { name: queueName })).toBeDefined()
+    expect(screen.queryByRole("heading", { name: "Secret" })).toBeNull()
+    await click(await screen.findByRole("radio", { name: "Only the ones you choose" }))
+    await click(await screen.findByRole("checkbox", { name: "An invoice is paid" }))
+    await press("Save changes")
+    expect(await screen.findByText("Changes saved")).toBeDefined()
+    const read = async () => (await call("ada", `GET /webhooks/destinations/${id}`)).body.destination
+    expect(await read()).toMatchObject({ events: ["invoice.paid"], queue: { queueId: queue.queueId } })
+
+    const otherId = "f".repeat(32)
+    await type("Queue ID", otherId)
+    await press("Save changes")
+    const token = screen.getByLabelText(/^New API token/)
+    await waitFor(() => expect(token.getAttribute("aria-invalid")).toBe("true"))
+    expect(screen.getByText("Copy the whole API token from Cloudflare.")).toBeDefined()
+    await type("New API token", queue.apiToken)
+    await press("Save changes")
+    expect(await screen.findByRole("heading", { name: `Cloudflare queue ${otherId}` })).toBeDefined()
+    expect(await read()).toMatchObject({ queue: { queueId: otherId } })
+    await waitFor(() => expect((token as HTMLInputElement).value).toBe(""))
   })
 
   it("say when one couldn't be added", async () => {
@@ -253,10 +326,12 @@ describe("a webhook's page", () => {
   })
 
   it.each([
-    { status: "paused", statusReason: "failing", text: /^We paused it because your system didn’t accept anything/ },
-    { status: "disabled", statusReason: "gone", text: /^We turned it off because your system says/ }
-  ] as const)("says why it's $status when nobody did that", async ({ text, ...change }) => {
-    const { page } = await addWebhook()
+    { to: "system", status: "paused", statusReason: "failing", text: /^We paused it because your system didn’t/ },
+    { to: "system", status: "disabled", statusReason: "gone", text: /^We turned it off because your system says/ },
+    { to: "queue", status: "paused", statusReason: "failing", text: /^We paused it because your queue didn’t/ },
+    { to: "queue", status: "disabled", statusReason: "gone", text: /^We turned it off because Cloudflare says/ }
+  ] as const)("says why it's $status when nobody did that to a $to", async ({ to, text, ...change }) => {
+    const { page } = to === "queue" ? await addQueue() : await addWebhook()
     await db.update(webhookDestination).set(change)
     await openPage(page, "ada")
     expect(await screen.findByText(text)).toBeDefined()

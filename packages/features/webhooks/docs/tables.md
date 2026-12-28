@@ -1,7 +1,6 @@
 # Webhooks tables
 
-Eight tables. The columns for queues are [planned](spec.md#build-order). This page has the diagram, why each index is
-there, what a delete does, and what was measured.
+Eight tables. This page has the diagram, why each index is there, what a delete does, and what was measured.
 
 ```mermaid
 erDiagram

@@ -8,7 +8,7 @@ one that stays down.
 It also takes in what other systems send: the app's own services, such as Stripe or GitHub, and its customers' systems,
 such as a shop. It checks who sent it, saves it, and runs the app's code until that works.
 
-The [spec](docs/spec.md) has every rule, and what's planned.
+The [spec](docs/spec.md) has every rule.
 
 ## Usage
 
@@ -44,6 +44,10 @@ const { destination, secret } = await client.webhooks.create({
 // Shown once. Nobody can read it again.
 showSecret(secret.value)
 ```
+
+A customer who prefers a queue can have events put in [one of their own](docs/queues.md) at Cloudflare, once the app
+offers that with `queues: [cloudflareQueues()]` from
+[`@better-apps/queue-cloudflare`](../../adapters/queue-cloudflare/README.md).
 
 The calls have addresses of their own, so the app's client gets their list once:
 `createBetterAppsClient<typeof app>({ http: { webhooks: webhooksHttp } })`, with `webhooksHttp` from
@@ -325,7 +329,8 @@ the app's handlers with the next `deliverEvents()`.
 
 ## Tables
 
-- `webhookDestination` has one row for each address, with its status, and `webhookSubscription` the events it chose.
+- `webhookDestination` has one row for each address or queue, with its status, and `webhookSubscription` the events it
+  chose.
 - `webhookConnection` has one row for each system that an organization connected.
 - `webhookSecret` has the secrets, encrypted and each tied to its destination or connection.
 - `webhookEvent` has each event once, as it's sent, `webhookDelivery` one row for each destination that gets it, and
