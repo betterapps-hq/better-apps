@@ -18,6 +18,7 @@
     "@better-apps/reactions": "workspace:*",
     "@better-apps/scheduling": "workspace:*",
     "@better-apps/short-links": "workspace:*",
+    "@better-apps/webhooks": "workspace:*",
     "@microsoft/api-extractor": "^7.61.1",
     "@repo/typescript-config": "workspace:*",
     "@types/node": "24.19.5",

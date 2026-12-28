@@ -854,6 +854,9 @@ importers:
       '@better-apps/short-links':
         specifier: workspace:*
         version: link:../../packages/features/short-links
+      '@better-apps/webhooks':
+        specifier: workspace:*
+        version: link:../../packages/features/webhooks
       '@microsoft/api-extractor':
         specifier: ^7.61.1
         version: 7.61.2(@types/node@24.19.5)

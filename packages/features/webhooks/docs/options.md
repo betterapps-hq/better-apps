@@ -63,7 +63,7 @@ export type WebhooksOptions = {
   retryDelays?: readonly number[]
   /** How many days a destination can accept nothing before it's paused. 3 by default, and `false` for never. */
   pauseAfterDays?: number | false
-  /** How long a receiver has to answer, in seconds. 15, by default. */
+  /** How long a receiver has to answer, in seconds, up to 300. 15, by default. */
   timeoutSeconds?: number
   /** How long an event and its log are kept, in days, and also what came in. 30, by default. */
   retentionDays?: number
@@ -72,7 +72,7 @@ export type WebhooksOptions = {
    * form or project has webhooks of its own sets more.
    */
   maxPerOrg?: number
-  /** The most requests that are open at the same time. 6 on Workers and 50 elsewhere, by default. */
+  /** The most requests that are open at the same time, in a run and for first tries. 6 on Workers and 50 elsewhere. */
   maxConcurrentSends?: number
 
   /** Where the addresses for senders are. `/api/apps/webhooks` by default; follow the app's `basePath`. */
@@ -248,9 +248,9 @@ The log has to be kept for longer than both. The app doesn't start with a `reten
 
 ### `maxConcurrentSends`
 
-It counts for one run of the scheduled job, and for the first tries of one call to the app. A run holds at most half for
-destinations that are failing. On Workers, 6 is the most that can wait for an answer at the same time, so more doesn't
-help there.
+It counts for one run of the scheduled job, and apart from that for all first tries in one process. A run holds at most
+half for destinations that are failing, and one destination gets at most half of the first tries. What doesn't fit is
+for the job. On Workers, 6 is the most that can wait for an answer at the same time, so more doesn't help there.
 
 ### `send`
 

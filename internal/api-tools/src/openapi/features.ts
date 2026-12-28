@@ -7,6 +7,7 @@ import { presence, PresenceError, type PresenceAdapter, type PresenceFeature } f
 import { reactions, ReactionsError, type ReactionsOptions } from "@better-apps/reactions"
 import { scheduling, SchedulingError, type SchedulingFeature } from "@better-apps/scheduling"
 import { shortLinks, ShortLinksError, type LinkRules, type ShortLinksFeature } from "@better-apps/short-links"
+import { webhooks, WebhooksError, type WebhooksFeature } from "@better-apps/webhooks"
 import { BetterAppsError } from "better-apps"
 
 /** What a feature needs from the app, which writing its spec never calls. */
@@ -55,6 +56,10 @@ export const features = {
   "@better-apps/short-links": {
     feature: shortLinks({}) as ShortLinksFeature<{ subjects: Record<string, LinkRules> }>,
     error: ShortLinksError
+  },
+  "@better-apps/webhooks": {
+    feature: webhooks({ encryptionKey: "nothing is ever stored with this key" }) as WebhooksFeature,
+    error: WebhooksError
   }
 }
 
