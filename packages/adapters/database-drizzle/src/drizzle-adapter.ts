@@ -1204,15 +1204,20 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
             "`batch` takes Drizzle's inserts, updates and deletes for this database, without `await`. One of its items is something else."
           )
         }
-        const [first, ...rest] = queries
-        if (!first) {
+        if (queries.length + writes.length === 0) {
           throw new TypeError("`batch` needs at least one write.")
         }
+        // A write that decides stays apart from those after it, which can be joined into one statement.
+        const deciding = queries.length > 0 ? 0 : 1
+        const [own, others] = [writes.slice(0, deciding), writes.slice(deciding)]
         if (hasBatch) {
-          const { queries: guarded, complaint } = unlessUnchanged(database, first)
-          const own = groupWrites(writes).flatMap((group) => queriesOf(database, group))
+          const [first, ...rest] = [
+            ...queries,
+            ...[own, others].flatMap(groupWrites).flatMap((group) => queriesOf(database, group))
+          ]
+          const { queries: guarded, complaint } = unlessUnchanged(database, first!)
           try {
-            await database.batch!([...guarded, ...rest, ...own])
+            await database.batch!([...guarded, ...rest])
             return true
           } catch (error) {
             if (mentions(error, complaint)) {
@@ -1224,15 +1229,18 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
         let isUnchanged = false
         try {
           await transaction(async (tx) => {
-            isUnchanged = (await countChanged(tx, first)) === 0
+            const inside = createDriver(tx, true)
+            const [first, ...rest] = queries
+            const changed = first ? await countChanged(tx, first) : (await inside.batch(own))[0]
+            isUnchanged = changed === 0 || changed === null
             if (isUnchanged) {
               throw new Error("The first write changed no row, so the transaction is undone.")
             }
             for (const query of rest) {
               await (provider === "sqlite" ? tx.run!(query) : tx.execute!(query))
             }
-            if (writes.length > 0) {
-              await createDriver(tx, true).batch(writes)
+            if (others.length > 0) {
+              await inside.batch(others)
             }
           })
           return true

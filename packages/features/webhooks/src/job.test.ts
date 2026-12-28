@@ -187,7 +187,7 @@ describe("the scheduled job", () => {
       {},
       {
         onQuery: (method, args) => {
-          if (isBroken && method === "batch" && JSON.stringify(args).includes("webhookAttempt")) {
+          if (isBroken && method === "batchWith" && JSON.stringify(args).includes("webhookAttempt")) {
             throw new Error("The database is away.")
           }
         }
@@ -428,6 +428,50 @@ describe("a destination that waits for room", () => {
     t.receivers.set(receiver, 200)
     await t.runFor(minutes(2))
     expect(t.receivers.to(address("two"))).toHaveLength(1)
+  })
+})
+
+describe("a destination that's changed while it waits for room", () => {
+  /** Has a run that waits for the first destination with the second one next, and lets it go on after `change`. */
+  async function changeMeanwhile(change: (t: TestApp, destinationId: string) => Promise<unknown>) {
+    const t = setup({ maxConcurrentSends: 3 })
+    await add(t)
+    await payLater(t, 3)
+    travel(1000)
+    const { destination } = await add(t, { url: address("two"), userId: "gus" })
+    await payLater(t, 1, "globex")
+    const latch = createLatch()
+    t.receivers.set(receiver, async () => {
+      await latch.opened
+      return 200
+    })
+    const run = t.run()
+    await eventually(async () => {
+      const two = (await t.destinationRows()).find(({ url }) => url === address("two"))
+      expect(Number(two?.nextSendTime)).toBeGreaterThan(Date.now())
+    })
+    await eventually(() => expect(t.receivers.to(receiver)).toHaveLength(3))
+    await change(t, destination.id)
+    latch.open()
+    await run
+    return t
+  }
+
+  it("gets nothing once somebody has paused it", async () => {
+    const t = await changeMeanwhile(async ({ api, as }, destinationId) =>
+      api.update({ destinationId, status: "paused" }, as("gus"))
+    )
+    await t.runFor(minutes(2))
+    expect(t.receivers.to(address("two"))).toEqual([])
+  })
+
+  it("gets it at its new address", async () => {
+    const t = await changeMeanwhile(async ({ api, as }, destinationId) =>
+      api.update({ destinationId, url: address("new") }, as("gus"))
+    )
+    await t.runFor(minutes(2))
+    expect(t.receivers.to(address("two"))).toEqual([])
+    expect(t.receivers.to(address("new"))).toHaveLength(1)
   })
 })
 

@@ -239,6 +239,33 @@ describe("update", () => {
     expect([["*"], ["invoice.sent"]]).toContainEqual(after.events)
   })
 
+  it("changes nothing and tells nobody when somebody removes it at the same moment", async () => {
+    let isRemoved = false
+    const t = setup(
+      {},
+      {
+        // Another server removes it right before the change is saved.
+        onQuery: async (method, args) => {
+          if (method === "batchWith" && !isRemoved && JSON.stringify(args).includes("https://new.example.com/")) {
+            isRemoved = true
+            await t.db.updateMany({
+              model: "webhookDestination",
+              where: [{ field: "url", value: receiver }],
+              update: { status: "disabled", removedAt: new Date() }
+            })
+          }
+        }
+      }
+    )
+    const { destination } = await add(t)
+    const changes = { url: "https://new.example.com/", events: ["invoice.sent"] }
+    const change = t.api.update({ destinationId: destination.id, ...changes }, t.as("alex"))
+    expect(await codeOf(change)).toBe("NOT_FOUND")
+    expect(isRemoved).toBe(true)
+    expect(await t.destinationRows()).toMatchObject([{ url: receiver, status: "disabled" }])
+    expect(t.events("destination.updated")).toEqual([])
+  })
+
   it("checks a new address", async () => {
     const t = setup()
     const { destination } = await add(t)

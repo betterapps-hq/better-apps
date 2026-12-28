@@ -299,6 +299,33 @@ describe("a receiver that says it's gone", () => {
     expect(t.receivers.requests).toHaveLength(3)
   })
 
+  it("is still told when the server stops right as it's disabled", async () => {
+    let stops = false
+    let isBack = false
+    const t = setup(
+      {},
+      {
+        // The write that disables it goes through, and nothing the server does after that.
+        onQuery: async (method, args) => {
+          if (isBack) {
+            return
+          }
+          if (stops && (await only(t)).status === "disabled") {
+            throw new Error("The server stopped")
+          }
+          stops ||= JSON.stringify([method, args]).includes('"disabled"')
+        }
+      }
+    )
+    await add(t)
+    t.receivers.set(receiver, 410)
+    await t.pay().catch(() => undefined)
+    isBack = true
+    await t.runFor(minutes(5))
+    expect(await only(t)).toMatchObject({ status: "disabled" })
+    expect(t.events("destination.disabled")).toHaveLength(1)
+  })
+
   it("says so once, however many hear it at the same time", async () => {
     const t = setup()
     await add(t)

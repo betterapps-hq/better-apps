@@ -535,6 +535,45 @@ describe("events", () => {
     expect(received).toEqual(["saved"])
   })
 
+  it("saves events with a batch whose first write decides, or not at all", async () => {
+    const received: string[] = []
+    const own = setupFeature({ events: { closed: defineEvent<{ by: string }>() } })
+    const closing = own.defineFeature({
+      id: "closing",
+      actions: {
+        close: own.defineAction({
+          serverOnly: true,
+          handler: async ({ db, emit, now }) => {
+            emit("closed", { by: "Alex" })
+            const isClosed = await db.batchWith({
+              queries: [],
+              operations: [
+                {
+                  type: "updateMany",
+                  model: "note",
+                  where: [{ field: "closedAt", value: null }],
+                  update: { closedAt: now }
+                },
+                { type: "create", model: "history", data: { closedAt: now } }
+              ]
+            })
+            return isClosed
+          }
+        })
+      }
+    })
+    const listener = defineFeature({
+      id: "listener",
+      on: { closing: { closed: (event) => void received.push(event.type) } }
+    })
+    const { app, memory } = setup({ features: [closing, listener] })
+    memory.tables.set("note", [{ id: "n1", closedAt: null }])
+    expect(await app.api.closing.close()).toBe(true)
+    expect(await app.api.closing.close()).toBe(false)
+    expect(memory.tables.get("history")).toHaveLength(1)
+    expect(received).toEqual(["closed"])
+  })
+
   it("rolls the events back with the batch they were written in", async () => {
     const { app, memory } = setup({ features: [subscriber(() => undefined)] })
     memory.failNextWrite()
