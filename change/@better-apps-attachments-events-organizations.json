@@ -1,0 +1,7 @@
+{
+  "type": "minor",
+  "comment": "Events about a file or a record's files say which organization they're about, so a feature with `onAny` hears them, and have an example. Those of a file that isn't the organization's own, on a restricted record, or that went with a record or a person are restricted. `attachment.removed` has the reason `userRemoved`, and the file in an event no longer has its `storageKey` and `etag`",
+  "packageName": "@better-apps/attachments",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}

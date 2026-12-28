@@ -12,6 +12,7 @@ import { EventContext } from 'better-apps';
 import { EventDefinition } from 'better-apps';
 import { EventHandlers } from 'better-apps';
 import { FeatureSchema } from 'better-apps';
+import { OrgEventDefinition } from 'better-apps';
 import { ReceivedEventData } from 'better-apps';
 import { RouteDefinition } from 'better-apps';
 import { StandardSchemaIssue } from 'better-apps';
@@ -61,16 +62,16 @@ export interface AttachmentEventData {
 
 // @public
 export const attachmentEvents: {
-    "file.uploaded": EventDefinition<    {
+    "file.uploaded": OrgEventDefinition<    {
     file: EventFile;
     }>;
-    "file.deleted": EventDefinition<    {
+    "file.deleted": OrgEventDefinition<    {
     file: EventFile;
     reason: FileDeletedReason;
     }>;
-    "attachment.added": EventDefinition<AttachmentEventData>;
-    "attachment.removed": EventDefinition<AttachmentRemovedData>;
-    "attachments.reordered": EventDefinition<RecordData & {
+    "attachment.added": OrgEventDefinition<AttachmentEventData>;
+    "attachment.removed": OrgEventDefinition<AttachmentRemovedData>;
+    "attachments.reordered": OrgEventDefinition<RecordData & {
     orgId: string;
     fileIds: string[];
     }>;
@@ -227,16 +228,16 @@ export function attachments<const Options extends AttachmentsOptions>(options: O
                 commentIds?: string[];
             };
         }, {
-            "file.uploaded": EventDefinition<    {
+            "file.uploaded": OrgEventDefinition<    {
             file: EventFile;
             }>;
-            "file.deleted": EventDefinition<    {
+            "file.deleted": OrgEventDefinition<    {
             file: EventFile;
             reason: FileDeletedReason;
             }>;
-            "attachment.added": EventDefinition<AttachmentEventData>;
-            "attachment.removed": EventDefinition<AttachmentRemovedData>;
-            "attachments.reordered": EventDefinition<RecordData & {
+            "attachment.added": OrgEventDefinition<AttachmentEventData>;
+            "attachment.removed": OrgEventDefinition<AttachmentRemovedData>;
+            "attachments.reordered": OrgEventDefinition<RecordData & {
             orgId: string;
             fileIds: string[];
             }>;
@@ -280,16 +281,16 @@ export function attachments<const Options extends AttachmentsOptions>(options: O
                     };
                 } | undefined;
             }>, context: EventContext<    {
-            "file.uploaded": EventDefinition<    {
+            "file.uploaded": OrgEventDefinition<    {
             file: EventFile;
             }>;
-            "file.deleted": EventDefinition<    {
+            "file.deleted": OrgEventDefinition<    {
             file: EventFile;
             reason: FileDeletedReason;
             }>;
-            "attachment.added": EventDefinition<AttachmentEventData>;
-            "attachment.removed": EventDefinition<AttachmentRemovedData>;
-            "attachments.reordered": EventDefinition<RecordData & {
+            "attachment.added": OrgEventDefinition<AttachmentEventData>;
+            "attachment.removed": OrgEventDefinition<AttachmentRemovedData>;
+            "attachments.reordered": OrgEventDefinition<RecordData & {
             orgId: string;
             fileIds: string[];
             }>;
@@ -416,16 +417,16 @@ export function attachments<const Options extends AttachmentsOptions>(options: O
     };
 } & {
     events: {
-        "file.uploaded": EventDefinition<    {
+        "file.uploaded": OrgEventDefinition<    {
         file: EventFile;
         }>;
-        "file.deleted": EventDefinition<    {
+        "file.deleted": OrgEventDefinition<    {
         file: EventFile;
         reason: FileDeletedReason;
         }>;
-        "attachment.added": EventDefinition<AttachmentEventData>;
-        "attachment.removed": EventDefinition<AttachmentRemovedData>;
-        "attachments.reordered": EventDefinition<RecordData & {
+        "attachment.added": OrgEventDefinition<AttachmentEventData>;
+        "attachment.removed": OrgEventDefinition<AttachmentRemovedData>;
+        "attachments.reordered": OrgEventDefinition<RecordData & {
         orgId: string;
         fileIds: string[];
         }>;
@@ -563,10 +564,10 @@ export interface DetachInput<SubjectType extends string = string> extends Attach
 }
 
 // @public
-export type DetachReason = "detached" | "moderated" | "fileDeleted" | "subjectRemoved" | "withdrawn";
+export type DetachReason = "detached" | "moderated" | "fileDeleted" | "subjectRemoved" | "userRemoved" | "withdrawn";
 
 // @public
-export type EventFile = Omit<AttachmentFile, "uploadTokenHash">;
+export type EventFile = Omit<AttachmentFile, "uploadTokenHash" | "storageKey" | "etag">;
 
 // @public
 export type FileDeletedReason = "deleted" | "detached" | "subjectRemoved" | "userRemoved" | "expired";

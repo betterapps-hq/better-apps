@@ -9,7 +9,7 @@ import {
   type SubjectDefinition
 } from "better-apps"
 import { z } from "zod"
-import { canSeeFiles, orgOf, type Context } from "./access.js"
+import { canSeeFiles, isFileRestricted, orgOf, type Context } from "./access.js"
 import {
   cleanUp,
   commentHandlers,
@@ -205,6 +205,10 @@ function fileSubject(): SubjectDefinition {
     canViewMany: check,
     getOrgId: async (ref, context) => (await orgIds([ref], context))[0] ?? null,
     getOrgIds: orgIds,
+    isRestricted: async ({ subjectId: id }, context) => {
+      const file = (await filesById(context.db, [id])).get(id)
+      return !file || isFileRestricted(context, file)
+    },
     publicRead: async ({ subjectId: id }, context) =>
       (await check([{ actor: null, subjectId: id }], context))[0] === true
   }
