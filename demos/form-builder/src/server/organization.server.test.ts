@@ -69,7 +69,6 @@ it("knows where records are, and whose they are", async () => {
   expect(await records.orgOf({ subjectType: "form", subjectId: id })).toBe(orgId)
   expect(await records.orgOf({ subjectType: "form", subjectId: "gone" })).toBeNull()
   expect(await records.orgOf({ subjectType: "brand", subjectId: orgId })).toBe(orgId)
-  expect(await records.isPublic({ subjectType: "form", subjectId: draft })).toBe(false)
 })
 
 it("says when a file can’t be stored or read", async () => {

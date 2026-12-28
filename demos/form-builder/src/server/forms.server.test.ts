@@ -1,11 +1,13 @@
 import { attachment, form, formAddress, formResponse, shortLink } from "@schema"
-import { expect, it } from "vite-plus/test"
+import { expect, it, vi } from "vite-plus/test"
 import { db, eq, inArray } from "void/db"
 import { goTo, opening, sampleForm } from "../../test/samples"
 import { workDone } from "../../test/standIns/void"
 import { startWithSamples } from "../../test/startWithSamples"
 import { newQuestion } from "../questions/question"
-import { changeAddress, createForm, deleteForm, publishForm } from "./forms.server"
+import { app } from "./app.server"
+import { addFile, filesOf } from "./files.server"
+import { changeAddress, createForm, deleteForm, dropChanges, publishForm, saveDraft } from "./forms.server"
 import { formType, responseType } from "./recordTypes"
 
 startWithSamples()
@@ -57,4 +59,64 @@ it("gives a form back an address it had", async () => {
   expect((await sampleForm("whats-broken")).id).toBe(formId)
   await expect(changeAddress(owner, formId, "volunteer")).rejects.toThrow("Another of your forms has that address")
   expect(await db.$count(formAddress, eq(formAddress.formId, formId))).toBe(2)
+})
+
+const newPicture = { name: "cover.png", contentType: "image/png", body: new Uint8Array(8) }
+
+/** “What’s broken?” with someone of its team, and what they do with its cover. */
+async function withCovers() {
+  const { id: formId, orgId } = await sampleForm("whats-broken")
+  const owner = { userId: "alex", orgId, roles: ["owner"] }
+  return {
+    formId,
+    owner,
+    upload: () => addFile(owner, formType, formId, newPicture),
+    /** Saves another cover, or none. */
+    async save(coverFileId: string | null) {
+      const { draft, updatedAt } = await sampleForm("whats-broken")
+      await saveDraft(owner, formId, { ...draft, coverFileId }, updatedAt)
+    },
+    covers: async () => ((await filesOf(formType, [formId])).get(formId) ?? []).map(({ id }) => id)
+  }
+}
+
+it("keeps the published cover and the one the team is trying, and no others", async () => {
+  const { formId, owner, upload, save, covers } = await withCovers()
+  const [published] = await covers()
+  const [first, second] = [await upload(), await upload()]
+  await save(first)
+  await save(second)
+  expect(await covers()).toEqual([published, second])
+  await publishForm(owner, formId)
+  expect(await covers()).toEqual([second])
+  const third = await upload()
+  await save(third)
+  await dropChanges(owner, formId)
+  expect(await covers()).toEqual([second])
+})
+
+it("leaves a cover alone that a teammate just added, and takes it off later if they never saved it", async () => {
+  const { formId, owner, upload, covers } = await withCovers()
+  const [published] = await covers()
+  const theirs = await upload()
+  await publishForm(owner, formId)
+  expect(await covers()).toEqual([published, theirs])
+  await goTo(new Date(opening.getTime() + 2 * 60 * 60_000))
+  await publishForm(owner, formId)
+  expect(await covers()).toEqual([published])
+})
+
+it("publishes nothing when a teammate saves at the same moment, and keeps what they saved", async () => {
+  const { formId, owner, upload, save, covers } = await withCovers()
+  const [published] = await covers()
+  const theirs = await upload()
+  const { versionId } = await sampleForm("whats-broken")
+  const emit = app.emit.bind(app)
+  vi.spyOn(app, "emit").mockImplementationOnce(async (...args: Parameters<typeof app.emit>) => {
+    await save(theirs)
+    return emit(...args)
+  })
+  await expect(publishForm(owner, formId)).rejects.toThrow("Someone else changed this form while you had it open.")
+  expect(await sampleForm("whats-broken")).toMatchObject({ versionId, draft: { coverFileId: theirs } })
+  expect(await covers()).toEqual([published, theirs])
 })

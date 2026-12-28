@@ -13,7 +13,6 @@ const { features } = createFeatures({
   secret: "only-for-generating-the-schema-0000",
   records: {
     orgOf: async () => null,
-    isPublic: async () => false,
     urlOf: async () => ""
   }
 })

@@ -1,6 +1,8 @@
+import { AttachmentsError } from "@better-apps/attachments"
 import type { AttachedFile } from "@better-apps/attachments/client"
 import { chunk } from "@buildkitgg/typescript-utils"
 import type { Actor } from "better-apps"
+import { subHours } from "date-fns"
 import type { AttachmentTypes } from "../appTypes"
 import { app } from "./app.server"
 import { appUrl } from "./url"
@@ -87,14 +89,32 @@ export async function copyFile(actor: Actor, file: ShownFile, subjectType: Recor
   return addFile(actor, subjectType, subjectId, { name: file.name, contentType: file.contentType, body })
 }
 
-/** Takes the files off a record that it doesn't use anymore. */
-export async function keepFiles(
+/** Takes a file off a record, if it's still on it. */
+export async function takeOff(subjectType: RecordType, subjectId: string, fileId: string): Promise<void> {
+  try {
+    await app.api.attachments.detach({ subjectType, subjectId, fileId })
+  } catch (error) {
+    if (!(error instanceof AttachmentsError && error.code === "NOT_FOUND")) {
+      throw error
+    }
+  }
+}
+
+/**
+ * Takes the pictures off a record that it doesn't use anymore, such as the one that was just `replaced`. Any other that
+ * was added in the last hour stays, since a teammate may be about to save it. A later change takes it off if nobody did.
+ */
+export async function keepPictures(
   subjectType: RecordType,
   subjectId: string,
-  isUsed: (fileId: string) => boolean
+  used: readonly (string | null | undefined)[],
+  replaced: string | null | undefined
 ): Promise<void> {
-  const files = (await filesOf(subjectType, [subjectId])).get(subjectId) ?? []
-  for (const { id } of files.filter((file) => !isUsed(file.id))) {
-    await app.api.attachments.detach({ subjectType, subjectId, fileId: id })
+  const { files } = await app.api.attachments.listFiles({ subjectType, subjectIds: [subjectId] })
+  const lately = subHours(new Date(), 1)
+  for (const { id, attachedAt } of files[subjectId] ?? []) {
+    if (!used.includes(id) && (id === replaced || attachedAt < lately)) {
+      await takeOff(subjectType, subjectId, id)
+    }
   }
 }

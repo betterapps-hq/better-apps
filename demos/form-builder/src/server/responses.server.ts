@@ -14,7 +14,7 @@ import { readyQuestions, type FormContent } from "../forms/formContent"
 import { everyQuestion } from "../questions/everyQuestion"
 import type { Question } from "../questions/question"
 import { app, identity } from "./app.server"
-import { filesOf, type ShownFile } from "./files.server"
+import { filesOf, takeOff, type ShownFile } from "./files.server"
 import { ownForm, Refused } from "./forms.server"
 import { isAmong } from "./isAmong"
 import { linkNames } from "./links.server"
@@ -94,7 +94,7 @@ async function attachDrafts(responseId: string, actor: Actor | null, drafts: Rea
 
 async function detachAll(responseId: string, fileIds: readonly string[]) {
   for (const fileId of fileIds) {
-    await app.api.attachments.detach({ subjectType: responseType, subjectId: responseId, fileId })
+    await takeOff(responseType, responseId, fileId)
   }
 }
 

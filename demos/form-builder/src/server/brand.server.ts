@@ -1,7 +1,8 @@
 import { brand, organization } from "@schema"
 import { db, eq } from "void/db"
 import { defaultColor } from "../brand/color"
-import { filesOf } from "./files.server"
+import { filesOf, keepPictures } from "./files.server"
+import { Refused } from "./forms.server"
 import { brandType } from "./recordTypes"
 
 /** Whose forms they are, and what they look like. */
@@ -46,4 +47,16 @@ export async function saveBrand(orgId: string, change: BrandChange): Promise<voi
     .insert(brand)
     .values({ orgId, color: defaultColor, logoColors: [], ...change })
     .onConflictDoUpdate({ target: brand.orgId, set: change })
+}
+
+/** Saves an organization's color and logo, and takes away the logo it had. */
+export async function saveLook(orgId: string, look: Pick<Brand, "color" | "logoFileId" | "logoColors">): Promise<void> {
+  const [before, files] = await Promise.all([readBrand(orgId), filesOf(brandType, [orgId])])
+  if (look.logoFileId && !files.get(orgId)?.some(({ id }) => id === look.logoFileId)) {
+    // Someone else replaced it while this page was open.
+    throw new Refused("That logo isn’t there anymore. Reload the page to see the one there is.")
+  }
+  await saveBrand(orgId, look)
+  const { logoFileId } = await readBrand(orgId)
+  await keepPictures(brandType, orgId, [logoFileId], before.logoFileId)
 }

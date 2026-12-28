@@ -7,7 +7,7 @@ import { siteOrigin } from "./site.server"
 
 /** The form that something belongs to, or `null` when it isn't there. */
 async function findForm({ subjectType, subjectId }: SubjectRef) {
-  const columns = { orgId: form.orgId, slug: form.slug, versionId: form.versionId }
+  const columns = { orgId: form.orgId, slug: form.slug }
   const [found] = await (subjectType === formType
     ? db.select(columns).from(form).where(eq(form.id, subjectId))
     : db
@@ -21,7 +21,6 @@ async function findForm({ subjectType, subjectId }: SubjectRef) {
 /** What links and files ask about forms, answers and brands. */
 export const records: RecordRules = {
   orgOf: async (ref) => (ref.subjectType === brandType ? ref.subjectId : ((await findForm(ref))?.orgId ?? null)),
-  isPublic: async (ref) => Boolean((await findForm(ref))?.versionId),
   urlOf: async (ref) => {
     const found = await findForm(ref)
     if (!found?.slug) {

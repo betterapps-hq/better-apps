@@ -18,8 +18,6 @@ import { isManager } from "./roles.ts"
 export interface RecordRules {
   /** The organization something belongs to. */
   orgOf(ref: SubjectRef): Promise<string | null>
-  /** Whether anyone can see it, such as a form that's been published. */
-  isPublic(ref: SubjectRef): Promise<boolean>
   /** Where its page is. */
   urlOf(ref: SubjectRef): Promise<string>
 }
@@ -83,12 +81,9 @@ export function createFeatures({ url, servedZone, hostnames, storage, secret, re
   const record = { getOrgId: records.orgOf, canView: isMember }
   return {
     linkHosts,
-    subjects: {
-      [formType]: { ...record, publicRead: records.isPublic },
-      [responseType]: record,
-      // People see the logo on every form.
-      [brandType]: { ...record, publicRead: true }
-    },
+    // None of them can be read by anyone, since a form's files also have the cover that its team is still trying. The
+    // pages people see come with a signed address for each picture on them.
+    subjects: { [formType]: record, [responseType]: record, [brandType]: record },
     features: [
       domains({
         subdomains: { zone, reserved: [...defaultReservedSubdomains, "customers", "forms"] },

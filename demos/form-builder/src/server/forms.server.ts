@@ -2,14 +2,14 @@ import { form, formAddress, formResponse, formVersion } from "@schema"
 import type { Actor } from "better-apps"
 import { startOfWeek } from "date-fns"
 import { waitUntil } from "void"
-import { and, count, db, desc, eq, isNotNull, sql } from "void/db"
+import { and, count, db, desc, eq, isNotNull, isNull, sql } from "void/db"
 import { describeChanges } from "../forms/describeChanges"
 import { newFormContent, readyQuestions, type FormContent } from "../forms/formContent"
 import { toSlug, whyNotSlug } from "../forms/slug"
 import { whyNotPublish } from "../forms/whyNotPublish"
 import { asksName, newQuestionId, type Question, type QuestionKind } from "../questions/question"
 import { app } from "./app.server"
-import { copyFile, filesOf, keepFiles } from "./files.server"
+import { copyFile, filesOf, keepPictures } from "./files.server"
 import { addMainLink } from "./links.server"
 import type { Member } from "./member.server"
 import { formType } from "./recordTypes"
@@ -217,6 +217,26 @@ export async function duplicateForm(member: Member, formId: string): Promise<str
   return id
 }
 
+const changedMeanwhile = "Someone else changed this form while you had it open. Reload the page to see their changes."
+
+/** Whether a form is still as it was read, so what's saved now overwrites nothing that someone else just did. */
+const isAsRead = ({ id, updatedAt, versionId, status }: FormRow) =>
+  and(
+    eq(form.id, id),
+    eq(form.updatedAt, updatedAt),
+    eq(form.status, status),
+    versionId ? eq(form.versionId, versionId) : isNull(form.versionId)
+  )
+
+/** Takes away the covers that neither people nor the team see anymore, such as the one that was just `replaced`. */
+async function keepCovers(formId: string, replaced: string | null | undefined): Promise<void> {
+  const [now] = await db.select().from(form).where(eq(form.id, formId))
+  if (now) {
+    const version = await versionOf(now)
+    await keepPictures(formType, formId, [now.draft.coverFileId, version?.content.coverFileId], replaced)
+  }
+}
+
 /** Saves what the team is working on. `basedOn` is when it was saved last, so nobody overwrites someone else's work. */
 export async function saveDraft(member: Member, formId: string, draft: FormContent, basedOn: Date): Promise<Date> {
   const row = await ownForm(member, formId)
@@ -230,12 +250,10 @@ export async function saveDraft(member: Member, formId: string, draft: FormConte
           .returning({ id: form.id })
       : []
   if (saved.length === 0) {
-    throw new Refused("Someone else changed this form while you had it open. Reload the page to see their changes.")
+    throw new Refused(changedMeanwhile)
   }
   if (row.draft.coverFileId !== draft.coverFileId) {
-    const version = await versionOf(row)
-    const isLeft = (id: string) => id === row.draft.coverFileId && id !== version?.content.coverFileId
-    await keepFiles(formType, formId, (id) => !isLeft(id))
+    await keepCovers(formId, row.draft.coverFileId)
   }
   return now
 }
@@ -267,11 +285,15 @@ export async function publishForm(member: Member, formId: string): Promise<void>
   const slug = row.slug ?? (await freeSlug(member.orgId, row.draft.name))
   const now = new Date()
   const versionId = crypto.randomUUID()
-  await app.emit(
+  const isPublished = await app.emit(
     "form.published",
     { orgId: member.orgId, formId },
     {
       batch: [
+        db
+          .update(form)
+          .set({ versionId, status: row.status === "closed" ? "closed" : "open", ...(row.slug ? {} : { slug }) })
+          .where(isAsRead(row)),
         db.insert(formVersion).values({
           id: versionId,
           formId,
@@ -280,10 +302,6 @@ export async function publishForm(member: Member, formId: string): Promise<void>
           publishedAt: now,
           publishedBy: member.userId
         }),
-        db
-          .update(form)
-          .set({ versionId, slug, status: row.status === "closed" ? "closed" : "open" })
-          .where(eq(form.id, formId)),
         // If another form took the address meanwhile, nothing is saved, so an address never opens the wrong form.
         ...(row.slug ? [] : [db.insert(formAddress).values({ orgId: member.orgId, slug, formId })])
       ],
@@ -291,7 +309,10 @@ export async function publishForm(member: Member, formId: string): Promise<void>
       waitUntil
     }
   )
-  await keepFiles(formType, formId, (id) => id === row.draft.coverFileId)
+  if (!isPublished) {
+    throw new Refused(changedMeanwhile)
+  }
+  await keepCovers(formId, last?.content.coverFileId)
   if (!last) {
     await addMainLink(member, formId, slug)
   }
@@ -302,11 +323,15 @@ export async function dropChanges(member: Member, formId: string): Promise<void>
   const row = await ownForm(member, formId)
   const version = await versionOf(row)
   if (version) {
-    await db
+    const dropped = await db
       .update(form)
       .set({ draft: version.content, updatedAt: new Date(Math.max(Date.now(), row.updatedAt.getTime() + 1)) })
-      .where(eq(form.id, formId))
-    await keepFiles(formType, formId, (id) => id === version.content.coverFileId)
+      .where(isAsRead(row))
+      .returning({ id: form.id })
+    if (dropped.length === 0) {
+      throw new Refused(changedMeanwhile)
+    }
+    await keepCovers(formId, row.draft.coverFileId)
   }
 }
 

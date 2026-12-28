@@ -76,7 +76,7 @@ plain list with the phone's version beside it, or the computer's.
 - A form can have 100 questions, and a question 50 options. The editor says so when a pasted list doesn't fit.
 - Changes save as someone types. When two people change the same form, the second is told, and nothing is overwritten.
 - **People keep seeing the published form** until someone presses "Publish changes". Changes can also be dropped, which
-  goes back to what people see.
+  goes back to what people see. Nobody outside the team can open a cover photo before it's published.
 - A form needs a name before it's published, and every question needs its words and limits that someone can meet. The
   page goes to what's missing.
 - A question keeps its id when its words change, so its answers stay together. A removed one stays in the answers that

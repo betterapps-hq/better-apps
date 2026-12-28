@@ -1,10 +1,8 @@
 import { createServerFn } from "@tanstack/react-start"
 import { z } from "zod"
 import { hexColor } from "../forms/formContent"
-import { saveBrand } from "../server/brand.server"
-import { keepFiles } from "../server/files.server"
+import { saveLook } from "../server/brand.server"
 import { managerMiddleware } from "../server/memberMiddleware"
-import { brandType } from "../server/recordTypes"
 
 /** Saves an organization's color and logo. Every form without its own color follows at once. */
 export const changeBrand = createServerFn({ method: "POST" })
@@ -16,7 +14,4 @@ export const changeBrand = createServerFn({ method: "POST" })
       logoColors: z.array(hexColor).max(6)
     })
   )
-  .handler(async ({ context: { member }, data }) => {
-    await saveBrand(member.orgId, data)
-    await keepFiles(brandType, member.orgId, (id) => id === data.logoFileId)
-  })
+  .handler(({ context: { member }, data }) => saveLook(member.orgId, data))

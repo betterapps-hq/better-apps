@@ -5,8 +5,8 @@ import { timeZoneCookie } from "../lib/timeZoneCookie"
 
 /** The time zone of the browser asking, which its first page saves in a cookie. */
 export function requestTimeZone(): string {
-  const saved = decodeURIComponent(getCookie(timeZoneCookie) ?? "")
   try {
+    const saved = decodeURIComponent(getCookie(timeZoneCookie) ?? "")
     return new Intl.DateTimeFormat("en", { timeZone: saved || "UTC" }).resolvedOptions().timeZone
   } catch {
     return "UTC"
