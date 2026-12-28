@@ -46,7 +46,7 @@ function holdWords() {
     say = run
     return start(() => undefined)
   })
-  onTestFinished(() =>  timers.mockRestore())
+  onTestFinished(() => timers.mockRestore())
   return {
     letGo() {
       timers.mockRestore()
