@@ -393,6 +393,18 @@ describe("a feature that hears every event", () => {
     expect(heardBy(t)).toEqual([{ type: "link.updated", orgId: "acme", isRestricted: false }])
   })
 
+  it("hears that a link made for one person is restricted, also once it lets nobody in", async () => {
+    const t = setup()
+    const person = { email: "alex@client.example", name: "Alex Kim" }
+    const { link } = await t.api.create({ target: inv1, grantsView: true, signIn: true, for: person }, t.as("ada"))
+    await t.api.update({ linkId: link.id, grantsView: false }, t.as("ada"))
+    expect(t.heard.at(-1)?.data).toMatchObject({ link: { grantsView: false, for: person } })
+    expect(heardBy(t)).toEqual([
+      { type: "link.created", orgId: "acme", isRestricted: true },
+      { type: "link.updated", orgId: "acme", isRestricted: true }
+    ])
+  })
+
   it("hears that a link is restricted when the app says so of its record", async () => {
     const t = setup()
     const { link } = await t.api.create({ target: { subjectType: "invoice", subjectId: "inv-salaries" } }, t.as("ada"))

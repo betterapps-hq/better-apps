@@ -444,9 +444,9 @@ The events about one link, and `link.notFound`, say
 [which organization they're about](../../core/better-apps/README.md#which-organization-an-event-is-about), so a feature
 that [hears every event](../../core/better-apps/README.md#hearing-every-event) gets them, with everything in them:
 
-- **Restricted**: those of a link that lets people see its record, also while it's off or asks them to sign in, and
-  those of a link to a record that the app says is restricted. An update that stops a link from letting people in isn't,
-  since it only has the link as it is now.
+- **Restricted**: those of a link that lets people see its record, also while it's off or asks them to sign in, those of
+  a link made `for` one person, and those of a link to a record that the app says is restricted. An update that stops a
+  link from letting just anyone in isn't, since it only has the link as it is now.
 - **Stays inside**: `link.granted`, which says who was let in, `subject.removed`, `owner.removed`, `person.removed` and
   short links' own `expiry.scheduled`.
 

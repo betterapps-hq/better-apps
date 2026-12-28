@@ -76,14 +76,18 @@ export type LinkField = Exclude<keyof UpdateLinkInput, "linkId">
 /** Whose the events about a link are. */
 const ofLink = {
   getOrgId: ({ link }: { link: Pick<ShortLink, "orgId"> }) => link.orgId,
-  /** A link that lets people see its record stays with those who manage it, also one that's off or asks to sign in. */
+  /**
+   * A link that lets people see its record stays with those who manage it, also one that's off or asks to sign in. So
+   * does one made for one person, which still names them once it lets nobody in.
+   */
   isRestricted: async (
-    { link: { grantsView, target } }: { link: Pick<ShortLink, "grantsView" | "target"> },
+    { link }: { link: Pick<ShortLink, "grantsView" | "for" | "target"> },
     { subjects }: { subjects: Subjects }
   ) =>
-    grantsView ||
-    (target.type === "subject" &&
-      (await subjects.isRestricted({ subjectType: target.subjectType, subjectId: target.subjectId })))
+    link.grantsView ||
+    link.for !== null ||
+    (link.target.type === "subject" &&
+      (await subjects.isRestricted({ subjectType: link.target.subjectType, subjectId: link.target.subjectId })))
 }
 
 /** The events short links emit. Those about one link, and `link.notFound`, say which organization they're about. */
