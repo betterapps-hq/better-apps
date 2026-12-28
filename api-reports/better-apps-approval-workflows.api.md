@@ -1104,9 +1104,13 @@ export function workflows<const Options extends WorkflowsOptions>(options: Optio
             data: Record<string, unknown> | null;
             wentBack: boolean;
             }>;
-            "run.approved": EventDefinition<RunEndedData>;
+            "run.approved": EventDefinition<RunEndedData & {
+            validUntil: string | null;
+            }>;
             "run.rejected": EventDefinition<RunEndedData>;
-            "run.cancelled": EventDefinition<RunEndedData>;
+            "run.cancelled": EventDefinition<RunEndedData & {
+            note: string | null;
+            }>;
             "run.lapsing": EventDefinition<ValidityEventData>;
             "run.lapsed": EventDefinition<ValidityEventData>;
             "run.extended": EventDefinition<ValidityEventData>;
@@ -1115,9 +1119,24 @@ export function workflows<const Options extends WorkflowsOptions>(options: Optio
             step: EventStep | null;
             blockedBy: BlockedBy;
             }>;
+            "run.unblocked": EventDefinition<    {
+            run: EventRun;
+            step: EventStep;
+            }>;
+            "run.moved": EventDefinition<    {
+            run: EventRun;
+            fromOrgId: string | null;
+            }>;
             "step.opened": EventDefinition<WaitingEventData>;
             "step.dueSoon": EventDefinition<WaitingEventData>;
             "step.overdue": EventDefinition<WaitingEventData>;
+            "step.overridden": EventDefinition<    {
+            run: EventRun;
+            step: EventStep;
+            decision: Exclude<Decision, "abstain"> | null;
+            to: string | null;
+            note: string | null;
+            }>;
             "step.ended": EventDefinition<    {
             run: EventRun;
             step: EventStep;
@@ -1193,9 +1212,13 @@ export function workflows<const Options extends WorkflowsOptions>(options: Optio
             data: Record<string, unknown> | null;
             wentBack: boolean;
             }>;
-            "run.approved": EventDefinition<RunEndedData>;
+            "run.approved": EventDefinition<RunEndedData & {
+            validUntil: string | null;
+            }>;
             "run.rejected": EventDefinition<RunEndedData>;
-            "run.cancelled": EventDefinition<RunEndedData>;
+            "run.cancelled": EventDefinition<RunEndedData & {
+            note: string | null;
+            }>;
             "run.lapsing": EventDefinition<ValidityEventData>;
             "run.lapsed": EventDefinition<ValidityEventData>;
             "run.extended": EventDefinition<ValidityEventData>;
@@ -1204,9 +1227,24 @@ export function workflows<const Options extends WorkflowsOptions>(options: Optio
             step: EventStep | null;
             blockedBy: BlockedBy;
             }>;
+            "run.unblocked": EventDefinition<    {
+            run: EventRun;
+            step: EventStep;
+            }>;
+            "run.moved": EventDefinition<    {
+            run: EventRun;
+            fromOrgId: string | null;
+            }>;
             "step.opened": EventDefinition<WaitingEventData>;
             "step.dueSoon": EventDefinition<WaitingEventData>;
             "step.overdue": EventDefinition<WaitingEventData>;
+            "step.overridden": EventDefinition<    {
+            run: EventRun;
+            step: EventStep;
+            decision: Exclude<Decision, "abstain"> | null;
+            to: string | null;
+            note: string | null;
+            }>;
             "step.ended": EventDefinition<    {
             run: EventRun;
             step: EventStep;
@@ -1281,9 +1319,13 @@ export function workflows<const Options extends WorkflowsOptions>(options: Optio
             data: Record<string, unknown> | null;
             wentBack: boolean;
             }>;
-            "run.approved": EventDefinition<RunEndedData>;
+            "run.approved": EventDefinition<RunEndedData & {
+            validUntil: string | null;
+            }>;
             "run.rejected": EventDefinition<RunEndedData>;
-            "run.cancelled": EventDefinition<RunEndedData>;
+            "run.cancelled": EventDefinition<RunEndedData & {
+            note: string | null;
+            }>;
             "run.lapsing": EventDefinition<ValidityEventData>;
             "run.lapsed": EventDefinition<ValidityEventData>;
             "run.extended": EventDefinition<ValidityEventData>;
@@ -1292,9 +1334,24 @@ export function workflows<const Options extends WorkflowsOptions>(options: Optio
             step: EventStep | null;
             blockedBy: BlockedBy;
             }>;
+            "run.unblocked": EventDefinition<    {
+            run: EventRun;
+            step: EventStep;
+            }>;
+            "run.moved": EventDefinition<    {
+            run: EventRun;
+            fromOrgId: string | null;
+            }>;
             "step.opened": EventDefinition<WaitingEventData>;
             "step.dueSoon": EventDefinition<WaitingEventData>;
             "step.overdue": EventDefinition<WaitingEventData>;
+            "step.overridden": EventDefinition<    {
+            run: EventRun;
+            step: EventStep;
+            decision: Exclude<Decision, "abstain"> | null;
+            to: string | null;
+            note: string | null;
+            }>;
             "step.ended": EventDefinition<    {
             run: EventRun;
             step: EventStep;
@@ -1365,9 +1422,13 @@ export function workflows<const Options extends WorkflowsOptions>(options: Optio
             data: Record<string, unknown> | null;
             wentBack: boolean;
             }>;
-            "run.approved": EventDefinition<RunEndedData>;
+            "run.approved": EventDefinition<RunEndedData & {
+            validUntil: string | null;
+            }>;
             "run.rejected": EventDefinition<RunEndedData>;
-            "run.cancelled": EventDefinition<RunEndedData>;
+            "run.cancelled": EventDefinition<RunEndedData & {
+            note: string | null;
+            }>;
             "run.lapsing": EventDefinition<ValidityEventData>;
             "run.lapsed": EventDefinition<ValidityEventData>;
             "run.extended": EventDefinition<ValidityEventData>;
@@ -1376,9 +1437,24 @@ export function workflows<const Options extends WorkflowsOptions>(options: Optio
             step: EventStep | null;
             blockedBy: BlockedBy;
             }>;
+            "run.unblocked": EventDefinition<    {
+            run: EventRun;
+            step: EventStep;
+            }>;
+            "run.moved": EventDefinition<    {
+            run: EventRun;
+            fromOrgId: string | null;
+            }>;
             "step.opened": EventDefinition<WaitingEventData>;
             "step.dueSoon": EventDefinition<WaitingEventData>;
             "step.overdue": EventDefinition<WaitingEventData>;
+            "step.overridden": EventDefinition<    {
+            run: EventRun;
+            step: EventStep;
+            decision: Exclude<Decision, "abstain"> | null;
+            to: string | null;
+            note: string | null;
+            }>;
             "step.ended": EventDefinition<    {
             run: EventRun;
             step: EventStep;
@@ -1449,9 +1525,13 @@ export function workflows<const Options extends WorkflowsOptions>(options: Optio
             data: Record<string, unknown> | null;
             wentBack: boolean;
             }>;
-            "run.approved": EventDefinition<RunEndedData>;
+            "run.approved": EventDefinition<RunEndedData & {
+            validUntil: string | null;
+            }>;
             "run.rejected": EventDefinition<RunEndedData>;
-            "run.cancelled": EventDefinition<RunEndedData>;
+            "run.cancelled": EventDefinition<RunEndedData & {
+            note: string | null;
+            }>;
             "run.lapsing": EventDefinition<ValidityEventData>;
             "run.lapsed": EventDefinition<ValidityEventData>;
             "run.extended": EventDefinition<ValidityEventData>;
@@ -1460,9 +1540,24 @@ export function workflows<const Options extends WorkflowsOptions>(options: Optio
             step: EventStep | null;
             blockedBy: BlockedBy;
             }>;
+            "run.unblocked": EventDefinition<    {
+            run: EventRun;
+            step: EventStep;
+            }>;
+            "run.moved": EventDefinition<    {
+            run: EventRun;
+            fromOrgId: string | null;
+            }>;
             "step.opened": EventDefinition<WaitingEventData>;
             "step.dueSoon": EventDefinition<WaitingEventData>;
             "step.overdue": EventDefinition<WaitingEventData>;
+            "step.overridden": EventDefinition<    {
+            run: EventRun;
+            step: EventStep;
+            decision: Exclude<Decision, "abstain"> | null;
+            to: string | null;
+            note: string | null;
+            }>;
             "step.ended": EventDefinition<    {
             run: EventRun;
             step: EventStep;
@@ -1552,9 +1647,13 @@ export function workflows<const Options extends WorkflowsOptions>(options: Optio
             data: Record<string, unknown> | null;
             wentBack: boolean;
             }>;
-            "run.approved": EventDefinition<RunEndedData>;
+            "run.approved": EventDefinition<RunEndedData & {
+            validUntil: string | null;
+            }>;
             "run.rejected": EventDefinition<RunEndedData>;
-            "run.cancelled": EventDefinition<RunEndedData>;
+            "run.cancelled": EventDefinition<RunEndedData & {
+            note: string | null;
+            }>;
             "run.lapsing": EventDefinition<ValidityEventData>;
             "run.lapsed": EventDefinition<ValidityEventData>;
             "run.extended": EventDefinition<ValidityEventData>;
@@ -1563,9 +1662,24 @@ export function workflows<const Options extends WorkflowsOptions>(options: Optio
             step: EventStep | null;
             blockedBy: BlockedBy;
             }>;
+            "run.unblocked": EventDefinition<    {
+            run: EventRun;
+            step: EventStep;
+            }>;
+            "run.moved": EventDefinition<    {
+            run: EventRun;
+            fromOrgId: string | null;
+            }>;
             "step.opened": EventDefinition<WaitingEventData>;
             "step.dueSoon": EventDefinition<WaitingEventData>;
             "step.overdue": EventDefinition<WaitingEventData>;
+            "step.overridden": EventDefinition<    {
+            run: EventRun;
+            step: EventStep;
+            decision: Exclude<Decision, "abstain"> | null;
+            to: string | null;
+            note: string | null;
+            }>;
             "step.ended": EventDefinition<    {
             run: EventRun;
             step: EventStep;
@@ -1822,9 +1936,13 @@ export function workflows<const Options extends WorkflowsOptions>(options: Optio
         data: Record<string, unknown> | null;
         wentBack: boolean;
         }>;
-        "run.approved": EventDefinition<RunEndedData>;
+        "run.approved": EventDefinition<RunEndedData & {
+        validUntil: string | null;
+        }>;
         "run.rejected": EventDefinition<RunEndedData>;
-        "run.cancelled": EventDefinition<RunEndedData>;
+        "run.cancelled": EventDefinition<RunEndedData & {
+        note: string | null;
+        }>;
         "run.lapsing": EventDefinition<ValidityEventData>;
         "run.lapsed": EventDefinition<ValidityEventData>;
         "run.extended": EventDefinition<ValidityEventData>;
@@ -1833,9 +1951,24 @@ export function workflows<const Options extends WorkflowsOptions>(options: Optio
         step: EventStep | null;
         blockedBy: BlockedBy;
         }>;
+        "run.unblocked": EventDefinition<    {
+        run: EventRun;
+        step: EventStep;
+        }>;
+        "run.moved": EventDefinition<    {
+        run: EventRun;
+        fromOrgId: string | null;
+        }>;
         "step.opened": EventDefinition<WaitingEventData>;
         "step.dueSoon": EventDefinition<WaitingEventData>;
         "step.overdue": EventDefinition<WaitingEventData>;
+        "step.overridden": EventDefinition<    {
+        run: EventRun;
+        step: EventStep;
+        decision: Exclude<Decision, "abstain"> | null;
+        to: string | null;
+        note: string | null;
+        }>;
         "step.ended": EventDefinition<    {
         run: EventRun;
         step: EventStep;
@@ -1923,9 +2056,13 @@ export type WorkflowsEventData = {
         data: Record<string, unknown> | null;
         wentBack: boolean;
     };
-    "run.approved": RunEndedData;
+    "run.approved": RunEndedData & {
+        validUntil: string | null;
+    };
     "run.rejected": RunEndedData;
-    "run.cancelled": RunEndedData;
+    "run.cancelled": RunEndedData & {
+        note: string | null;
+    };
     "run.lapsing": ValidityEventData;
     "run.lapsed": ValidityEventData;
     "run.extended": ValidityEventData;
@@ -1934,9 +2071,24 @@ export type WorkflowsEventData = {
         step: EventStep | null;
         blockedBy: BlockedBy;
     };
+    "run.unblocked": {
+        run: EventRun;
+        step: EventStep;
+    };
+    "run.moved": {
+        run: EventRun;
+        fromOrgId: string | null;
+    };
     "step.opened": WaitingEventData;
     "step.dueSoon": WaitingEventData;
     "step.overdue": WaitingEventData;
+    "step.overridden": {
+        run: EventRun;
+        step: EventStep;
+        decision: Exclude<Decision, "abstain"> | null;
+        to: string | null;
+        note: string | null;
+    };
     "step.ended": {
         run: EventRun;
         step: EventStep;
@@ -2009,9 +2161,13 @@ export const workflowsEvents: {
     data: Record<string, unknown> | null;
     wentBack: boolean;
     }>;
-    "run.approved": EventDefinition<RunEndedData>;
+    "run.approved": EventDefinition<RunEndedData & {
+    validUntil: string | null;
+    }>;
     "run.rejected": EventDefinition<RunEndedData>;
-    "run.cancelled": EventDefinition<RunEndedData>;
+    "run.cancelled": EventDefinition<RunEndedData & {
+    note: string | null;
+    }>;
     "run.lapsing": EventDefinition<ValidityEventData>;
     "run.lapsed": EventDefinition<ValidityEventData>;
     "run.extended": EventDefinition<ValidityEventData>;
@@ -2020,9 +2176,24 @@ export const workflowsEvents: {
     step: EventStep | null;
     blockedBy: BlockedBy;
     }>;
+    "run.unblocked": EventDefinition<    {
+    run: EventRun;
+    step: EventStep;
+    }>;
+    "run.moved": EventDefinition<    {
+    run: EventRun;
+    fromOrgId: string | null;
+    }>;
     "step.opened": EventDefinition<WaitingEventData>;
     "step.dueSoon": EventDefinition<WaitingEventData>;
     "step.overdue": EventDefinition<WaitingEventData>;
+    "step.overridden": EventDefinition<    {
+    run: EventRun;
+    step: EventStep;
+    decision: Exclude<Decision, "abstain"> | null;
+    to: string | null;
+    note: string | null;
+    }>;
     "step.ended": EventDefinition<    {
     run: EventRun;
     step: EventStep;
@@ -2124,7 +2295,7 @@ export const workflowSubjectTypes: {
 
 // Warnings were encountered during analysis:
 //
-// dist/feature.d.ts:961:9 - (ae-forgotten-export) The symbol "Shown" needs to be exported by the entry point index.d.ts
+// dist/feature.d.ts:1075:9 - (ae-forgotten-export) The symbol "Shown" needs to be exported by the entry point index.d.ts
 // dist/options.d.ts:82:5 - (ae-forgotten-export) The symbol "Check" needs to be exported by the entry point index.d.ts
 // dist/options.d.ts:219:5 - (ae-forgotten-export) The symbol "Hook" needs to be exported by the entry point index.d.ts
 // dist/options.d.ts:480:5 - (ae-forgotten-export) The symbol "OrgSubjectTypeOf" needs to be exported by the entry point index.d.ts

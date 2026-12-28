@@ -229,6 +229,7 @@ async function unblock(draft: Draft, step: StepRow): Promise<void> {
   run.blockedBy = null
   setDueAt(draft, step, dueAt)
   note(draft, "run.unblocked", { step })
+  tell(draft, "run.unblocked", { step: eventStep(draft, step) })
 }
 
 function finishRun(draft: Draft, state: "approved" | "rejected", response: ResponseRow | null): void {
@@ -243,11 +244,16 @@ function finishRun(draft: Draft, state: "approved" | "rejected", response: Respo
   }
   schedule(draft, lapseEvents(run, run.decidedAt))
   note(draft, `run.${state}`, { step })
-  tell(draft, `run.${state}`, {
+  const ended = {
     step: step && eventStep(draft, step),
     response: response && !draft.isPrivate ? eventResponse(response) : null,
     votes: step?.votes ?? []
-  })
+  }
+  if (state === "approved") {
+    tell(draft, "run.approved", { ...ended, validUntil: run.validUntil?.toISOString() ?? null })
+  } else {
+    tell(draft, "run.rejected", ended)
+  }
 }
 
 /** Puts a run where it's going. `response` is what led there, when one did. */

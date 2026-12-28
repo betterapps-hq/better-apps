@@ -47,6 +47,18 @@ describe("override at an open step", () => {
       step: { key: "manager" },
       details: { decision: "approve", note: "Mia is away." }
     })
+    expect(events("step.overridden")).toMatchObject([
+      {
+        author: { userId: "ada" },
+        data: {
+          run: { id },
+          step: { key: "manager", state: "approved" },
+          decision: "approve",
+          to: null,
+          note: "Mia is away."
+        }
+      }
+    ])
   })
 
   it("can refuse the run", async () => {
@@ -127,6 +139,9 @@ describe("override at a step that's decided and stuck", () => {
     expect(run).toMatchObject({ blocked: false, blockedBy: null })
     expect(run.steps[0]).toMatchObject({ ledTo: "legal", responses: [{ person: { userId: "mia" } }] })
     expect(events("step.ended")).toHaveLength(1)
+    expect(events("step.overridden").map(({ data }) => data)).toMatchObject([
+      { step: { key: "manager", state: "approved" }, decision: null, to: "legal", note: "Under the limit." }
+    ])
   })
 
   it("tries the usual way again without a step to go to", async () => {

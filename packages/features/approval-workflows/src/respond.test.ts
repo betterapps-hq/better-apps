@@ -425,6 +425,7 @@ describe("rejecting, asking for changes and abstaining", () => {
     expect(events("run.blocked")).toMatchObject([{ data: { blockedBy: { requirements: ["legal"] } } }])
     const { run } = await api.retract({ stepId }, as("lou"))
     expect(run).toMatchObject({ blocked: false, step: { dueAt: expect.any(Date) } })
+    expect(events("run.unblocked")).toMatchObject([{ data: { step: { dueAt: run?.step?.dueAt?.toISOString() } } }])
     expect((await api.respond({ decision: "approve", stepId }, as("lou"))).run?.state).toBe("approved")
   })
 

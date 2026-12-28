@@ -125,7 +125,15 @@ describe("moveSubject", () => {
     const { run: open } = await api.start({ ...record, version: "v2" }, as("dana"))
     moved.set(site.subjectId, "globex")
     expect(await callsFor(async () => api.moveSubject(toGlobex))).toBe(1)
-    expect(events("run.cancelled")).toMatchObject([{ data: { run: { id: open.id, orgId: "globex" } } }])
+    // The old organization hears how its approval ended, and the new one what it has now.
+    expect(events("run.cancelled")).toMatchObject([{ data: { run: { id: open.id, orgId: "acme" }, note: null } }])
+    expect(events("step.ended").at(-1)).toMatchObject({
+      data: { run: { id: open.id, orgId: "acme", state: "cancelled" }, step: { state: "cancelled" } }
+    })
+    expect(events("run.moved").map(({ data }) => data)).toMatchObject([
+      { run: { id: open.id, orgId: "globex", state: "cancelled" }, fromOrgId: "acme" },
+      { run: { id: old.id, orgId: "globex", state: "approved" }, fromOrgId: "acme" }
+    ])
     for (const model of [runModel, assignmentModel, responseModel, logModel]) {
       expect(await created.db.count({ model, where: [{ field: "orgId", value: "acme" }] })).toBe(0)
     }
