@@ -1,0 +1,7 @@
+{
+  "type": "minor",
+  "comment": "Tells when a ready domain couldn't renew its certificate, with `domain.certificate.renewalFailed`, and why a domain isn't ready, with `error` in every event. Checks that run by themselves, and domains another organization took over, name nobody as the author. `primary.changed` is now `domain.primary.changed`",
+  "packageName": "@better-apps/domains",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}

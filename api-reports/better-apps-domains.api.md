@@ -120,10 +120,14 @@ export const domainEvents: {
     domain: DomainSummary;
     from: DomainStatus;
     }>;
+    "domain.certificate.renewalFailed": EventDefinition<    {
+    domain: DomainSummary;
+    error: string;
+    }>;
     "domain.removed": EventDefinition<    {
     domain: DomainSummary;
     }>;
-    "primary.changed": EventDefinition<    {
+    "domain.primary.changed": EventDefinition<    {
     orgId: string | null;
     domain: DomainSummary | null;
     }>;
@@ -240,10 +244,14 @@ export function domains<const Options extends DomainsOptions>(options: Options):
             domain: DomainSummary;
             from: DomainStatus;
             }>;
+            "domain.certificate.renewalFailed": EventDefinition<    {
+            domain: DomainSummary;
+            error: string;
+            }>;
             "domain.removed": EventDefinition<    {
             domain: DomainSummary;
             }>;
-            "primary.changed": EventDefinition<    {
+            "domain.primary.changed": EventDefinition<    {
             orgId: string | null;
             domain: DomainSummary | null;
             }>;
@@ -357,10 +365,14 @@ export function domains<const Options extends DomainsOptions>(options: Options):
         domain: DomainSummary;
         from: DomainStatus;
         }>;
+        "domain.certificate.renewalFailed": EventDefinition<    {
+        domain: DomainSummary;
+        error: string;
+        }>;
         "domain.removed": EventDefinition<    {
         domain: DomainSummary;
         }>;
-        "primary.changed": EventDefinition<    {
+        "domain.primary.changed": EventDefinition<    {
         orgId: string | null;
         domain: DomainSummary | null;
         }>;
@@ -409,6 +421,7 @@ export type DomainStatus = "pending" | "active" | "failed";
 
 // @public
 export interface DomainSummary {
+    error: string | null;
     // (undocumented)
     hostname: string;
     // (undocumented)

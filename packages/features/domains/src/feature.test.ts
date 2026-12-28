@@ -85,8 +85,8 @@ describe("subdomains", () => {
       verifiedAt: start
     })
     expect(provider.hostnames.size).toBe(0)
-    expect(events().map((event) => event.type)).toEqual(["domain.added", "primary.changed"])
-    expect(events("primary.changed")[0]?.data).toMatchObject({ orgId: "acme", domain: { id: domain.id } })
+    expect(events().map((event) => event.type)).toEqual(["domain.added", "domain.primary.changed"])
+    expect(events("domain.primary.changed")[0]?.data).toMatchObject({ orgId: "acme", domain: { id: domain.id } })
   })
 
   it("are unique across organizations", async () => {
@@ -315,7 +315,7 @@ describe("ownership", () => {
       "domain.added",
       "domain.status.changed",
       "domain.verified",
-      "primary.changed"
+      "domain.primary.changed"
     ])
     expect(t.events("domain.status.changed")[0]?.data).toMatchObject({ from: "pending", domain: { status: "active" } })
     await expect(t.api.lookup({ hostname: "links.acme.com" })).resolves.toMatchObject({ verified: true })
@@ -359,11 +359,18 @@ describe("ownership", () => {
       verified: true
     })
     await expect(api.getPrimary({ orgId: "acme" })).resolves.toBeNull()
-    expect(events("domain.status.changed").map((event) => event.data)).toContainEqual({
-      domain: expect.objectContaining({ id: old.id, status: "failed" }),
-      from: "active"
-    })
-    expect(events("primary.changed").map((event) => event.data)).toContainEqual({ orgId: "acme", domain: null })
+    // Acme hears why it lost the domain, and not who at Globex took it.
+    const nobody = { actor: null, author: null }
+    const lost = { domain: { id: old.id, status: "failed", error: evictedError }, from: "active" }
+    const noPrimary = { orgId: "acme", domain: null }
+    expect(events("domain.status.changed").slice(-2)).toMatchObject([
+      { ...nobody, data: lost },
+      { author: { userId: "gus" }, data: { domain: { id: taker.id, status: "active" } } }
+    ])
+    expect(events("domain.primary.changed").slice(-2)).toMatchObject([
+      { ...nobody, data: noPrimary },
+      { author: { userId: "gus" }, data: { domain: { id: taker.id } } }
+    ])
     // The provider's hostname is the new holder's, so removing the old domain leaves it.
     await api.remove({ domainId: old.id }, as("ada"))
     expect(provider.hostnames.size).toBe(1)
@@ -591,6 +598,9 @@ describe("check", () => {
       error: renewalStalled
     })
     await expect(t.api.lookup({ hostname: "links.acme.com" })).resolves.toMatchObject({ verified: true })
+    const failures = () => t.events("domain.certificate.renewalFailed").map(({ data }) => data)
+    const failure = { domain: { id: added.id, status: "active", error: renewalStalled }, error: renewalStalled }
+    expect(failures()).toMatchObject([failure])
     // The renewal asked for again is pending.
     t.provider.holdCertificate("links.acme.com", "pending")
     advance()
@@ -599,6 +609,12 @@ describe("check", () => {
     advance()
     await expect(check()).resolves.toMatchObject({ status: "active", certificate: "active", error: null })
     expect(t.events("domain.status.changed")).toHaveLength(1)
+    // It was told once, and is told again only for the next renewal that fails.
+    expect(failures()).toHaveLength(1)
+    t.provider.holdCertificate("links.acme.com", "stalled")
+    advance()
+    await check()
+    expect(failures()).toMatchObject([failure, failure])
   })
 
   it("takes a ready domain out of service while its certificate fails", async () => {
@@ -873,6 +889,30 @@ describe("scheduled rechecks", () => {
     expect(await app.deliverEvents()).toEqual(none)
   })
 
+  it("name nobody in the events of a check that runs by itself", async () => {
+    const t = setup()
+    const { domain: added } = await t.api.add({ kind: "custom", hostname: "links.acme.com" }, t.as("ada"))
+    t.prove(added)
+    t.route("links.acme.com")
+    // Checking now starts the schedule that the later checks are on.
+    await t.api.check({ domainId: added.id }, t.as("ada"))
+    vi.setSystemTime(minutes(1))
+    await t.app.deliverEvents()
+    const nobody = { actor: null, author: null }
+    expect(t.events("domain.added")).toMatchObject([{ author: { userId: "ada" } }])
+    expect(t.events("domain.status.changed")).toMatchObject([{ ...nobody, data: { domain: { status: "active" } } }])
+    expect(t.events("domain.verified")).toMatchObject([nobody])
+    expect(t.events("domain.primary.changed")).toMatchObject([nobody])
+    // So does what later checks find.
+    t.provider.block("links.acme.com")
+    vi.setSystemTime(later(minutes(1), recheckMs))
+    await t.app.deliverEvents()
+    expect(t.events("domain.status.changed").at(-1)).toMatchObject({
+      ...nobody,
+      data: { from: "active", domain: { status: "failed", error: "The provider blocked this hostname." } }
+    })
+  })
+
   it("stop for a domain that was removed", async () => {
     const { api, as, app, scheduled } = setup()
     const { domain: added } = await api.add({ kind: "custom", hostname: "links.acme.com" }, as("ada"))
@@ -890,7 +930,7 @@ describe("remove", () => {
     await t.api.remove({ domainId: added.id }, t.as("ada"))
     expect(t.provider.hostnames.size).toBe(0)
     expect(t.events("domain.removed")).toHaveLength(1)
-    expect(t.events("primary.changed").at(-1)?.data).toEqual({ orgId: "acme", domain: null })
+    expect(t.events("domain.primary.changed").at(-1)?.data).toEqual({ orgId: "acme", domain: null })
     await expect(t.api.getPrimary({ orgId: "acme" })).resolves.toBeNull()
     await expect(t.api.remove({ domainId: added.id }, t.as("ada"))).rejects.toMatchObject({ code: "NOT_FOUND" })
     expect(t.events("domain.removed")).toHaveLength(1)
@@ -906,7 +946,7 @@ describe("remove", () => {
     expect(results.filter(({ status }) => status === "fulfilled")).toHaveLength(1)
     expect(results.find(({ status }) => status === "rejected")).toMatchObject({ reason: { code: "NOT_FOUND" } })
     expect(events("domain.removed")).toHaveLength(1)
-    expect(events("primary.changed").map((event) => event.data)).toEqual([
+    expect(events("domain.primary.changed").map((event) => event.data)).toEqual([
       expect.objectContaining({ orgId: "acme" }),
       { orgId: "acme", domain: null }
     ])
@@ -1105,7 +1145,7 @@ describe("setPrimary", () => {
     await expect(api.getPrimary({ orgId: "acme" })).resolves.toBeNull()
     await expect(setPrimary(custom.id, false)).resolves.toMatchObject({ id: custom.id, primary: false })
     expect(
-      events("primary.changed").map((event) => (event.data as { domain: { id: string } | null }).domain?.id)
+      events("domain.primary.changed").map((event) => (event.data as { domain: { id: string } | null }).domain?.id)
     ).toEqual([subdomain.id, custom.id, undefined])
   })
 
@@ -1156,7 +1196,7 @@ describe("setPrimary", () => {
       t.prove(added)
       t.route("links.acme.com")
       await api.check({ domainId: added.id }, as("ada"))
-      const changes = t.events("primary.changed").length
+      const changes = t.events("domain.primary.changed").length
       vi.setSystemTime(minutes(2))
       // The subdomain becomes primary right after the check read that no domain is.
       const { sqlite } = database
@@ -1183,7 +1223,7 @@ describe("setPrimary", () => {
       ])
       const current = scheduled().filter(({ dueAt }) => dueAt.getTime() === minutes(2).getTime() + recheckMs)
       expect(current).toHaveLength(1)
-      expect(t.events("primary.changed")).toHaveLength(changes)
+      expect(t.events("domain.primary.changed")).toHaveLength(changes)
     }
   )
 
@@ -1213,7 +1253,7 @@ describe("setPrimary", () => {
     const { domains: listed } = await api.list(undefined, as("ada"))
     expect(listed.map((domain) => domain.status)).toEqual(["active", "active"])
     expect(listed.filter((domain) => domain.primary)).toHaveLength(1)
-    expect(t.events("primary.changed")).toHaveLength(1)
+    expect(t.events("domain.primary.changed")).toHaveLength(1)
   })
 })
 
