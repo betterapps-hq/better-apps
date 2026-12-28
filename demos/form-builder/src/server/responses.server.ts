@@ -46,6 +46,9 @@ export function findProblems(content: FormContent, values: AnswerValues): Record
   )
 }
 
+const byId = (files: readonly ShownFile[] = []): Record<string, ShownFile> =>
+  Object.fromEntries(files.map((file) => [file.id, file]))
+
 type FileDetails = Pick<ShownFile, "name" | "contentType">
 
 /** A file that whoever asks can see, or `null` for any other. One that was never sent is deleted after a while. */
@@ -175,7 +178,8 @@ export async function responseIdFor(formId: string, secret: string): Promise<str
 }
 
 export type SendResult =
-  | { state: "sent"; number: number; changeUrl: string | null }
+  /** With its files, since the addresses that the page has may have expired while someone was filling it in. */
+  | { state: "sent"; number: number; changeUrl: string | null; files: Record<string, ShownFile> }
   | { state: "closed" }
   /** Too many answers came from this network. */
   | { state: "busy" }
@@ -206,7 +210,8 @@ export async function sendAnswer(answer: SentAnswer, request: Request): Promise<
   const sent = async (number: number): Promise<SendResult> => ({
     state: "sent",
     number,
-    changeUrl: isAllowed ? await changeLink(id) : null
+    changeUrl: isAllowed ? await changeLink(id) : null,
+    files: questions.some(isFile) ? byId((await filesOf(responseType, [id])).get(id)) : {}
   })
   const [before] = await db.select().from(formResponse).where(eq(formResponse.id, id))
   if (before) {
@@ -329,7 +334,7 @@ async function withDetails(
         content,
         answers: given,
         changes: [...last.values()].map(({ questionId, before, changedAt }) => ({ questionId, before, changedAt })),
-        files: Object.fromEntries((files.get(row.id) ?? []).map((file) => [file.id, file])),
+        files: byId(files.get(row.id)),
         summary: describeAnswer(content, given)
       }
     ]

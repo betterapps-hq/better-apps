@@ -9,6 +9,7 @@ import {
   shortLink
 } from "@schema"
 import { act, fireEvent, screen, waitFor } from "@testing-library/react"
+import { addHours } from "date-fns"
 import { expect, it, vi } from "vite-plus/test"
 import { and, db, desc, eq } from "void/db"
 import { answer } from "../../test/answer"
@@ -30,7 +31,7 @@ import {
   valueOf,
   wordsIn
 } from "../../test/page"
-import { sampleForm } from "../../test/samples"
+import { goTo, opening, sampleForm } from "../../test/samples"
 import { startWithSamples } from "../../test/startWithSamples"
 import { newOption, newQuestion, type Question } from "../questions/question"
 import { filesOf } from "../server/files.server"
@@ -95,6 +96,20 @@ it("takes an answer with a photo, and thanks whoever sent it", async () => {
   expect(await isShown("Link copied")).toBe(true)
   await press("Send another one")
   await waitFor(() => expect(valueOf("What are you bringing?")).toBe(""))
+})
+
+it("shows the photo of an answer that took hours to fill in", async () => {
+  await openPage("/f/harbor-repair/whats-broken")
+  await fillIn()
+  await type("What’s wrong with it?", "It burns everything.")
+  await addFiles(/^Add a photo/, photo("toaster.png"))
+  await click(screen.getByRole("radio", { name: "4 of 5" }))
+  // It counts the photo once that's in.
+  await screen.findAllByText(/7 of 7/)
+  await goTo(addHours(opening, 3))
+  await press("Send")
+  const shown = await screen.findByRole<HTMLImageElement>("img", { name: "From A toaster" })
+  expect((await answer(shown.src)).status).toBe(200)
 })
 
 it("goes to what’s missing, and says so until it’s fixed", async () => {

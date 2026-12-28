@@ -39,7 +39,7 @@ export function AnswerSheet({ form: shown, via, kept, onSent, onClosed }: Answer
       const result = await sendResponse({ data: { formId, versionId, secret, values, via, trap } })
       if (result.state === "sent") {
         forgetAnswer(formId)
-        onSent({ number: result.number, changeUrl: result.changeUrl, values, files })
+        onSent({ number: result.number, changeUrl: result.changeUrl, values, files: result.files })
         return undefined
       }
       if (result.state === "closed") {
