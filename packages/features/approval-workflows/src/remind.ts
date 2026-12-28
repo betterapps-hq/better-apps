@@ -2,7 +2,7 @@ import type { Config } from "./config.js"
 import { findWaiting } from "./countStep.js"
 import { WorkflowsError } from "./errors.js"
 import { inputs } from "./inputs.js"
-import { engineOf, type Context } from "./loadRun.js"
+import { engineOf, hasClosedVote, type Context } from "./loadRun.js"
 import { loadStep, requireOpen } from "./respond.js"
 import { requireManager, runHook } from "./rules.js"
 import { logModel, type LogRow } from "./schema.js"
@@ -44,7 +44,10 @@ export async function remind(config: Config, context: Context, input: { stepId: 
       throw new WorkflowsError("CONFLICT", "This step has nobody to remind.")
     }
     note(draft, "assignment.reminded", { step: open })
-    tell(draft, "assignment.reminded", { step: { ...eventStep(draft, open), ...eventWaiting(waiting) } })
+    tell(draft, "assignment.reminded", {
+      step: { ...eventStep(draft, open), ...eventWaiting(waiting) },
+      closed: hasClosedVote(draft.plan, open)
+    })
   })
   return viewRun(config, context, run.id)
 }
