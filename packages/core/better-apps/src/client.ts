@@ -16,15 +16,17 @@ export type JsonValue = string | number | boolean | null | JsonValue[] | { [key:
  */
 export type Serialized<Value> = unknown extends Value
   ? JsonValue
-  : Value extends Date
-    ? string
-    : Value extends (...args: never[]) => unknown
-      ? never
-      : Value extends readonly unknown[]
-        ? { -readonly [Index in keyof Value]: Serialized<Value[Index]> }
-        : Value extends object
-          ? { [Key in keyof Value]: Serialized<Value[Key]> }
-          : Value
+  : Value extends JsonValue
+    ? Value
+    : Value extends Date
+      ? string
+      : Value extends (...args: never[]) => unknown
+        ? never
+        : Value extends readonly unknown[]
+          ? { -readonly [Index in keyof Value]: Serialized<Value[Index]> }
+          : Value extends object
+            ? { [Key in keyof Value]: Serialized<Value[Key]> }
+            : Value
 
 /** Options for one call. */
 export interface CallOptions {

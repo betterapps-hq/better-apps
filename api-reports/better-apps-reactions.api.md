@@ -12,6 +12,7 @@ import { EventContext } from 'better-apps';
 import { EventDefinition } from 'better-apps';
 import { EventHandlers } from 'better-apps';
 import { FeatureSchema } from 'better-apps';
+import { ReceivedEventData } from 'better-apps';
 import { StandardSchemaIssue } from 'better-apps';
 import { StandardSchemaV1 } from 'better-apps';
 import type { SubjectArgs } from 'better-apps';
@@ -411,11 +412,7 @@ export interface ReactionSettings {
 }
 
 // @public
-export type ReactionsEventData = {
-    [Type in keyof typeof reactionEvents]: (typeof reactionEvents)[Type] extends {
-        "~data"?: infer Data;
-    } ? NonNullable<Data> : never;
-};
+export type ReactionsEventData = ReceivedEventData<typeof reactionEvents>;
 
 // @public
 export type ReactionsFeature<Options extends ReactionsOptions = ReactionsOptions> = ReturnType<typeof reactions<Options>>;

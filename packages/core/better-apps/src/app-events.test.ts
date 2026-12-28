@@ -12,7 +12,8 @@ import {
   type BetterAppsFeature,
   type ErrorContext,
   type EventHandlers,
-  type Identity
+  type Identity,
+  type ReceivedEventData
 } from "./index.js"
 
 const alex: Actor = { userId: "alex", orgId: "acme", roles: ["admin"] }
@@ -339,6 +340,15 @@ describe("whose event it is", () => {
       paidAt: string
     }>()
     expectTypeOf<Events["feature"]>().toEqualTypeOf<"app">()
+  })
+
+  it("types a feature's dates as the text they arrive as", () => {
+    const app = createBetterApps({ database: memoryDatabase().database, identity: identity(), features: [notes] })
+    expectTypeOf<typeof app.$Infer.Events>().toHaveProperty("data").toEqualTypeOf<{ noteId: string; addedAt: string }>()
+    expectTypeOf<ReceivedEventData<typeof events>["invoice.paid"]>().toEqualTypeOf<{
+      invoiceId: string
+      paidAt: string
+    }>()
   })
 
   it("types what's sent by the event's name, and what comes back", () => {

@@ -1,16 +1,9 @@
 import type { ActionDefinition, CallInput, CallOutput } from "./action.js"
 import { featureSegment } from "./address.js"
-import {
-  appId,
-  type AppEmit,
-  type AppEvent,
-  type AppEventHandlers,
-  type AppEvents,
-  type EventData
-} from "./app-events.js"
+import { appId, type AppEmit, type AppEvent, type AppEventHandlers, type AppEvents } from "./app-events.js"
 import { createDatabaseAdapter, type DatabaseAdapter } from "./database.js"
 import { BetterAppsError } from "./errors.js"
-import type { BetterAppsEvent } from "./events.js"
+import type { BetterAppsEvent, ReceivedEventData } from "./events.js"
 import type { BetterAppsFeature } from "./feature.js"
 import { answer, compileActions, readInput, type ActionTarget } from "./http.js"
 import type { Actor, Author, Identity } from "./identity.js"
@@ -106,7 +99,7 @@ export type BetterAppsApi<Features extends readonly BetterAppsFeature[]> = {
 /** The events one feature declares, as subscribers receive them. */
 export type FeatureEvent<Feature> = Feature extends { id: infer Id extends string; events: infer Events }
   ? {
-      [Type in keyof Events & string]: BetterAppsEvent<EventData<Events[Type]>> & {
+      [Type in keyof Events & string]: BetterAppsEvent<ReceivedEventData<Events>[Type]> & {
         feature: Id
         type: Type
       }

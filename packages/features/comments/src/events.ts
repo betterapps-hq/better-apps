@@ -1,4 +1,4 @@
-import { defineEvent } from "better-apps"
+import { defineEvent, type ReceivedEventData } from "better-apps"
 import type { Comment, CommentThread } from "./schema.js"
 
 /** What every thread event carries, so a subscriber never needs to query back. */
@@ -63,9 +63,5 @@ export const commentEvents = {
   "person.removed": defineEvent<PersonRemovedData>()
 }
 
-/** The data of each comments event, by type. */
-export type CommentsEventData = {
-  [Type in keyof typeof commentEvents]: (typeof commentEvents)[Type] extends { "~data"?: infer Data }
-    ? NonNullable<Data>
-    : never
-}
+/** The data of each comments event as handlers get it, by type. Dates are ISO text. */
+export type CommentsEventData = ReceivedEventData<typeof commentEvents>

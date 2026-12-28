@@ -1,4 +1,4 @@
-import { defineEvent } from "better-apps"
+import { defineEvent, type ReceivedEventData } from "better-apps"
 
 /** What both reaction events carry, so a subscriber never needs to query back. */
 export interface ReactionEventData {
@@ -81,9 +81,5 @@ export const reactionEvents = {
   }>()
 }
 
-/** The data of each reactions event, by type. */
-export type ReactionsEventData = {
-  [Type in keyof typeof reactionEvents]: (typeof reactionEvents)[Type] extends { "~data"?: infer Data }
-    ? NonNullable<Data>
-    : never
-}
+/** The data of each reactions event as handlers get it, by type. Dates are ISO text. */
+export type ReactionsEventData = ReceivedEventData<typeof reactionEvents>
