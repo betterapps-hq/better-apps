@@ -159,6 +159,10 @@ describe("something that comes in", () => {
     )
     expect((await t.post("stripe", fromStripe())).status).toBe(500)
     expect(t.errors).toEqual([new Error('Something that came in from "stripe" couldn\'t be saved: The disk is full')])
+    for (let index = 0; index < 50; index += 1) {
+      await t.post("stripe", fromStripe())
+    }
+    // None of those takes a place, so the next one is handled right away.
     isDown = false
     expect((await t.post("stripe", fromStripe())).status).toBe(200)
     await t.settle()
@@ -310,6 +314,24 @@ describe("what the app's code fails on", () => {
     return { end: () => end() }
   }
 
+  it("leaves no timer that keeps a server going", async () => {
+    const real = globalThis.setTimeout
+    const timers: unknown[] = []
+    vi.spyOn(globalThis, "setTimeout").mockImplementation(((work: () => void, ms?: number, ...rest: never[]) => {
+      const timer = real(work, ms, ...rest)
+      if (ms === minutes(5)) {
+        timers.push(timer)
+      }
+      return timer
+    }) as typeof setTimeout)
+    const ended = vi.spyOn(globalThis, "clearTimeout")
+    const t = billing(() => undefined)
+    await t.post("stripe", fromStripe())
+    await t.settle()
+    expect(timers).toHaveLength(1)
+    expect(ended).toHaveBeenCalledWith(timers[0])
+  })
+
   it("has 5 minutes, and hears when those are over", async () => {
     const time = holdTheTime()
     const signals: AbortSignal[] = []
@@ -339,7 +361,8 @@ describe("what the app's code fails on", () => {
     time.end()
     await t.settle()
     latch.open()
-    await t.settle()
+    // Nobody waits for work that's late, so this gives it the time to go on.
+    await new Promise((resolve) => void setTimeout(resolve, 20))
     expect(handle).not.toHaveBeenCalled()
     expect(await t.receivedRows()).toEqual([
       expect.objectContaining({ status: "pending", error: "This took more than 5 minutes." })
@@ -395,6 +418,30 @@ describe("a server that stops halfway", () => {
     ])
   }, 60_000)
 
+  it("waits as long as after any failed try, also when that's longer than a try takes", async () => {
+    const first = stopping()
+    void first.post("stripe", fromStripe())
+    await vi.waitFor(async () => expect(await first.receivedRows()).toHaveLength(1))
+    // Its fifth try, which began 6 minutes ago. The wait after that one is 8 minutes.
+    await first.db.updateMany({
+      model: "webhookReceivedEvent",
+      where: [],
+      update: { attemptCount: 5, nextAttemptTime: new Date() }
+    })
+    const handle = vi.fn<Handle>()
+    const t = billing(handle, {}, { beside: first })
+    await t.run()
+    travel(minutes(1))
+    await t.run()
+    expect(handle).not.toHaveBeenCalled()
+    expect(await t.receivedRows()).toEqual([
+      expect.objectContaining({ status: "pending", attemptCount: 5, error: "The server stopped before this was done." })
+    ])
+    travel(minutes(1))
+    await t.run()
+    expect(handle).toHaveBeenCalledTimes(1)
+  })
+
   it("doesn't save how it went over somebody else's try", async () => {
     const latch = createLatch()
     const slow = billing(async () => latch.opened)
@@ -446,6 +493,37 @@ describe("the scheduled job", () => {
     latch.open()
     await run
     expect(most).toBe(5)
+    expect((await t.receivedRows()).every(({ status }) => status === "handled")).toBe(true)
+  })
+
+  it("goes on with the others when one can't be taken, and leaves that one for the next run", async () => {
+    let broken: unknown
+    const handle = vi.fn<Handle>(failing)
+    const t = billing(
+      handle,
+      {},
+      {
+        onQuery: (method, [query]) => {
+          const { where = [] } = query as { where?: { value?: unknown }[] }
+          if (method === "incrementOne" && where.some(({ value }) => broken !== undefined && value === broken)) {
+            throw new Error("The connection was lost")
+          }
+        }
+      }
+    )
+    for (let index = 0; index < 3; index += 1) {
+      await t.post("stripe", fromStripe({ body: stripeEvent(`evt_${index}`) }))
+    }
+    await t.settle()
+    t.errors.length = 0
+    broken = (await t.receivedRows())[0]?.id
+    handle.mockImplementation(() => undefined)
+    travel(minutes(1))
+    await t.run()
+    expect(t.errors).toEqual([new Error("The connection was lost")])
+    expect((await t.receivedRows()).map(({ status }) => status).sort()).toEqual(["handled", "handled", "pending"])
+    broken = undefined
+    await t.run()
     expect((await t.receivedRows()).every(({ status }) => status === "handled")).toBe(true)
   })
 

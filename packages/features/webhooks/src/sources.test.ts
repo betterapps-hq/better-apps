@@ -54,9 +54,9 @@ describe("what the kinds of source check", () => {
     ).toBe(true)
     expect(
       await isSigned({
-        secrets: ["another", new Uint8Array(Buffer.from("MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw", "base64"))],
+        secrets: ["one", new Uint8Array(Buffer.from("MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw", "base64")), "another"],
         content: ["msg_p5jXN8AQM9LWM0D4loKWxJek", ".", "1614265330", ".", '{"test": 2432232314}'],
-        signature: ["AAAA", "g0hM9SsE+OTPJTGt/tmIKtSyZlE3uFJELVlNIOLJ1OE="],
+        signature: ["AAAA", "g0hM9SsE+OTPJTGt/tmIKtSyZlE3uFJELVlNIOLJ1OE=", "BBBB"],
         encoding: "base64"
       })
     ).toBe(true)

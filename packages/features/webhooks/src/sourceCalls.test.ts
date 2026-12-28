@@ -204,6 +204,44 @@ describe("handling something again", () => {
     expect(handle).toHaveBeenCalledTimes(2)
   })
 
+  it.each([
+    ["had handled it again", false, "handled", 1],
+    ["had it fail once more", true, "pending", 2]
+  ] as const)(
+    "isn't done for somebody who didn't see yet that another %s",
+    async (_, isFailing, status, attemptCount) => {
+      const held = createLatch()
+      let isHeld = false
+      const handle = vi.fn<Handle>(() => {
+        if (isFailing) {
+          throw new Error("The plans are locked")
+        }
+      })
+      const t = withSources(handle, {
+        onQuery: async (method) => {
+          if (isHeld && method === "updateMany") {
+            isHeld = false
+            await held.opened
+          }
+        }
+      })
+      await t.post("stripe", fromStripe())
+      await t.settle()
+      const [{ id } = { id: "" }] = await t.receivedRows()
+      travel(minutes(1))
+
+      // This one has read it, and is about to take it.
+      isHeld = true
+      const late = t.api.updateReceivedEvent({ receivedEventId: id, status: "pending" })
+      await vi.waitFor(() => expect(isHeld).toBe(false))
+      await (isFailing ? t.run() : t.api.updateReceivedEvent({ receivedEventId: id, status: "pending" }))
+      expect(handle).toHaveBeenCalledTimes(2)
+      held.open()
+      expect((await late).receivedEvent).toMatchObject({ status, attemptCount })
+      expect(handle).toHaveBeenCalledTimes(2)
+    }
+  )
+
   it("helps right away with one that a server left halfway", async () => {
     const first = withSources(async () => new Promise(() => undefined))
     void first.post("stripe", fromStripe())
