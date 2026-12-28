@@ -1,10 +1,14 @@
 // What each call takes and answers, typed by the app's own schema.
 import type { MaybeSchema, MetadataFilter, MetadataInput, MetadataOf } from "./data.js"
 import type {
+  DeliveryStatus,
   DestinationStatus,
   EventTypeExample,
   NewWebhookSecret,
   OfferedEventType,
+  WebhookAttempt,
+  WebhookDelivery,
+  WebhookDeliveryWithPayload,
   WebhookDestination,
   WebhookSecret
 } from "./records.js"
@@ -20,19 +24,24 @@ export type WhoseInput = {
   allOrgs?: boolean | undefined
 }
 
-/** Which destinations to list. */
-export type ListDestinationsInput<Filter = Readonly<Record<string, unknown>>> = WhoseInput & {
-  /** Only those with one of these statuses. */
-  status?: readonly DestinationStatus[] | undefined
-  /** Only those with these values in the app's own data. A list finds any of its values. */
-  metadata?: Filter | undefined
-  /** Whether the oldest come first, which is `asc` and the default, or the newest. */
+/** Which page of a list to return. */
+export type PageInput = {
+  /** Whether the oldest come first, which is `asc`, or the newest, which is `desc`. */
   direction?: "asc" | "desc" | undefined
   /** Where the page before this one ended. */
   cursor?: string | undefined
   /** How many to return, up to 100. It's 50 unless it says otherwise. */
   limit?: number | undefined
 }
+
+/** Which destinations to list. The oldest come first unless `direction` says otherwise. */
+export type ListDestinationsInput<Filter = Readonly<Record<string, unknown>>> = WhoseInput &
+  PageInput & {
+    /** Only those with one of these statuses. */
+    status?: readonly DestinationStatus[] | undefined
+    /** Only those with these values in the app's own data. A list finds any of its values. */
+    metadata?: Filter | undefined
+  }
 
 /** A destination to add. */
 export type CreateDestinationInput<Metadata = { metadata?: Record<string, unknown> | undefined }> = WhoseInput & {
@@ -72,9 +81,49 @@ export type RotateSecretInput = DestinationRef & {
 /** One secret of a destination. */
 export type SecretRef = DestinationRef & { secretId: string }
 
+/** Which of a destination's deliveries to list. The newest come first unless `direction` says otherwise. */
+export type ListDeliveriesInput = DestinationRef &
+  PageInput & {
+    /** Only those with one of these statuses. */
+    status?: readonly DeliveryStatus[] | undefined
+    /** Only those from this moment on. */
+    from?: Date | string | undefined
+    /** Only those before this moment. */
+    to?: Date | string | undefined
+  }
+
+/** What to try a destination out with. */
+export type SendTestInput = DestinationRef & {
+  /** An event that has an example, which is what's sent. Without one it's `webhook.test`, with empty data. */
+  type?: string | undefined
+}
+
+/** The delivery a call is about. */
+export type DeliveryRef = { deliveryId: string }
+
+/** Which of a delivery's attempts to list. The newest come first unless `direction` says otherwise. */
+export type ListAttemptsInput = DeliveryRef & PageInput
+
+/** One attempt of a delivery. */
+export type AttemptRef = DeliveryRef & { attemptId: string }
+
 /** A page of destinations. */
 export type DestinationPage<Metadata = Record<string, unknown> | null> = {
   destinations: WebhookDestination<Metadata>[]
+  /** Where the next page starts, or null on the last one. */
+  cursor: string | null
+}
+
+/** A page of a destination's log. */
+export type DeliveryPage = {
+  deliveries: WebhookDelivery[]
+  /** Where the next page starts, or null on the last one. */
+  cursor: string | null
+}
+
+/** A page of the attempts of a delivery. */
+export type AttemptPage = {
+  attempts: WebhookAttempt[]
   /** Where the next page starts, or null on the last one. */
   cursor: string | null
 }
@@ -103,6 +152,12 @@ export type WebhooksCalls<Schema extends MaybeSchema = MaybeSchema> = {
   rotateSecret: Call<RotateSecretInput, { secret: NewWebhookSecret }>
   getSecret: Call<SecretRef, { secret: WebhookSecret }>
   removeSecret: Call<SecretRef, void>
+  listDeliveries: Call<ListDeliveriesInput, DeliveryPage>
+  sendTest: Call<SendTestInput, { delivery: WebhookDelivery; attempt: WebhookAttempt }>
+  getDelivery: Call<DeliveryRef, { delivery: WebhookDeliveryWithPayload }>
+  listAttempts: Call<ListAttemptsInput, AttemptPage>
+  resend: Call<DeliveryRef, { delivery: WebhookDelivery; attempt: WebhookAttempt }>
+  getAttempt: Call<AttemptRef, { attempt: WebhookAttempt }>
   removeOrganization: Call<{ orgId: string }, RemovalStep>
   removeUser: Call<{ userId: string }, RemovalStep>
 }

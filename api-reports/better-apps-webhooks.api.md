@@ -28,6 +28,17 @@ import { StandardSchemaV1 } from 'better-apps';
 export type AttemptError = "TIMEOUT" | "UNREACHABLE" | "BLOCKED_ADDRESS";
 
 // @public
+export type AttemptPage = {
+    attempts: WebhookAttempt[];
+    cursor: string | null;
+};
+
+// @public
+export type AttemptRef = DeliveryRef & {
+    attemptId: string;
+};
+
+// @public
 export type CreateDestinationInput<Metadata = {
     metadata?: Record<string, unknown> | undefined;
 }> = WhoseInput & {
@@ -41,6 +52,17 @@ export type DataSchema = StandardSchemaV1<unknown, Record<string, unknown>>;
 
 // @public
 export const defaultRetryDelays: readonly number[];
+
+// @public
+export type DeliveryPage = {
+    deliveries: WebhookDelivery[];
+    cursor: string | null;
+};
+
+// @public
+export type DeliveryRef = {
+    deliveryId: string;
+};
 
 // @public
 export type DeliveryStatus = "pending" | "delivered" | "failed";
@@ -67,20 +89,22 @@ export type EventTypeExample = {
 };
 
 // @public
-export type LastAttempt = {
-    startTime: Date;
-    durationMs: number;
-    statusCode: number | null;
-    error: AttemptError | null;
+export type LastAttempt = Pick<WebhookAttempt, "startTime" | "durationMs" | "statusCode" | "error">;
+
+// @public
+export type ListAttemptsInput = DeliveryRef & PageInput;
+
+// @public
+export type ListDeliveriesInput = DestinationRef & PageInput & {
+    status?: readonly DeliveryStatus[] | undefined;
+    from?: Date | string | undefined;
+    to?: Date | string | undefined;
 };
 
 // @public
-export type ListDestinationsInput<Filter = Readonly<Record<string, unknown>>> = WhoseInput & {
+export type ListDestinationsInput<Filter = Readonly<Record<string, unknown>>> = WhoseInput & PageInput & {
     status?: readonly DestinationStatus[] | undefined;
     metadata?: Filter | undefined;
-    direction?: "asc" | "desc" | undefined;
-    cursor?: string | undefined;
-    limit?: number | undefined;
 };
 
 // @public
@@ -126,6 +150,13 @@ export type OutgoingEvent = BetterAppsEvent & {
 };
 
 // @public
+export type PageInput = {
+    direction?: "asc" | "desc" | undefined;
+    cursor?: string | undefined;
+    limit?: number | undefined;
+};
+
+// @public
 export type RemovalStep = {
     done: boolean;
 };
@@ -145,6 +176,11 @@ export type SendResult = {
     statusCode: number;
     body: string;
     retryAfter: number | null;
+};
+
+// @public
+export type SendTestInput = DestinationRef & {
+    type?: string | undefined;
 };
 
 // @public
@@ -168,6 +204,19 @@ export type UpdateDestinationInput<Metadata = Record<string, unknown>> = Destina
 };
 
 // @public
+export type WebhookAttempt = {
+    id: string;
+    deliveryId: string;
+    status: "delivered" | "failed";
+    isManual: boolean;
+    startTime: Date;
+    durationMs: number;
+    statusCode: number | null;
+    error: AttemptError | null;
+    responseBody: string | null;
+};
+
+// @public
 export type WebhookDelivery = {
     id: string;
     destinationId: string;
@@ -180,6 +229,11 @@ export type WebhookDelivery = {
     nextAttemptTime: Date | null;
     lastAttempt: LastAttempt | null;
     createdAt: Date;
+};
+
+// @public
+export type WebhookDeliveryWithPayload = WebhookDelivery & {
+    payload: WebhookEvent;
 };
 
 // @public
@@ -199,15 +253,13 @@ export type WebhookDestination<Metadata = Record<string, unknown> | null> = {
     updatedAt: Date;
 };
 
-// Warning: (ae-forgotten-export) The symbol "EventsOf" needs to be exported by the entry point index.d.ts
-// Warning: (ae-forgotten-export) The symbol "FeaturesOf" needs to be exported by the entry point index.d.ts
-// Warning: (ae-forgotten-export) The symbol "OwnOf" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "OfferedEventOf" needs to be exported by the entry point index.d.ts
 //
 // @public
-export type WebhookEventOf<App> = EventsOf<FeaturesOf<App>, App> | EventsOf<OwnOf<App>, App>;
+export type WebhookEventOf<App> = OfferedEventOf<App> | WebhookEvent<"webhook.test", Record<string, never>>;
 
 // @public
-export type WebhookEventType<App> = WebhookEventOf<App>["type"] | "*";
+export type WebhookEventType<App> = OfferedEventOf<App>["type"] | "*";
 
 // @public
 export function webhooks<Schema extends MaybeSchema = undefined, Sent = never>(options: WebhooksOptions<Schema, Sent>): WebhooksFeature<NoInfer<Schema>, NoInfer<Sent>>;
@@ -244,6 +296,22 @@ export type WebhooksCalls<Schema extends MaybeSchema = MaybeSchema> = {
         secret: WebhookSecret;
     }>;
     removeSecret: Call<SecretRef, void>;
+    listDeliveries: Call<ListDeliveriesInput, DeliveryPage>;
+    sendTest: Call<SendTestInput, {
+        delivery: WebhookDelivery;
+        attempt: WebhookAttempt;
+    }>;
+    getDelivery: Call<DeliveryRef, {
+        delivery: WebhookDeliveryWithPayload;
+    }>;
+    listAttempts: Call<ListAttemptsInput, AttemptPage>;
+    resend: Call<DeliveryRef, {
+        delivery: WebhookDelivery;
+        attempt: WebhookAttempt;
+    }>;
+    getAttempt: Call<AttemptRef, {
+        attempt: WebhookAttempt;
+    }>;
     removeOrganization: Call<{
         orgId: string;
     }, RemovalStep>;
@@ -344,10 +412,11 @@ export type WhoseInput = {
 
 // Warnings were encountered during analysis:
 //
-// dist/calls.d.ts:85:5 - (ae-forgotten-export) The symbol "Call" needs to be exported by the entry point index.d.ts
-// dist/calls.d.ts:95:9 - (ae-forgotten-export) The symbol "Destination" needs to be exported by the entry point index.d.ts
-// dist/calls.d.ts:101:5 - (ae-forgotten-export) The symbol "MetadataChange" needs to be exported by the entry point index.d.ts
+// dist/calls.d.ts:124:5 - (ae-forgotten-export) The symbol "Call" needs to be exported by the entry point index.d.ts
+// dist/calls.d.ts:134:9 - (ae-forgotten-export) The symbol "Destination" needs to be exported by the entry point index.d.ts
+// dist/calls.d.ts:140:5 - (ae-forgotten-export) The symbol "MetadataChange" needs to be exported by the entry point index.d.ts
 // dist/events.d.ts:10:5 - (ae-forgotten-export) The symbol "AboutDestination" needs to be exported by the entry point index.d.ts
+// dist/records.d.ts:100:5 - (ae-forgotten-export) The symbol "WebhookEvent" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
 

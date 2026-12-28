@@ -73,6 +73,27 @@ The calls have addresses of their own, so the app's client gets their list once:
 
 `retryDelays`, `pauseAfterDays` and `timeoutSeconds` change those numbers.
 
+## The log
+
+Every event that was sent, or still waits, is in the log of its destination for 30 days, with each attempt and the start
+of what came back.
+
+```ts
+const { deliveries } = await client.webhooks.listDeliveries({ destinationId, status: ["failed"] })
+const { delivery } = await client.webhooks.getDelivery({ deliveryId: deliveries[0].id })
+showBody(delivery.payload)
+```
+
+- **`resend` sends one delivery once more**, whatever its status, and waits for the answer. It uses up none of its
+  tries.
+- **`sendTest` sends a made-up event once**, with `isTest: true` in it. It's an example of the `type` you pass, or an
+  empty `webhook.test`.
+- **Both work while a destination is paused or disabled**, so someone can check their receiver first. It stays paused or
+  disabled.
+- **A receiver that refuses isn't an error.** `attempt.status` says how it went, and nothing else changes. When it
+  accepts, one that was down gets everything that waits.
+- **Limit how often someone can call these two**, as with other calls that make requests.
+
 ## Options
 
 [Options](docs/options.md) explains each of these:
@@ -94,21 +115,27 @@ The calls have addresses of their own, so the app's client gets their list once:
 
 Each answers at an address under `/api/apps/webhooks`:
 
-| Method and path                                         | Call                                             |
-| ------------------------------------------------------- | ------------------------------------------------ |
-| `GET /event-types`                                      | `listEventTypes()`                               |
-| `GET /event-types/:type`                                | `getEventType({ type })`, with an example        |
-| `GET /destinations`                                     | `list({ status, metadata })`, a page at a time   |
-| `POST /destinations`                                    | `create({ url, events, description, metadata })` |
-| `GET /destinations/:destinationId`                      | `get({ destinationId })`                         |
-| `PATCH /destinations/:destinationId`                    | `update({ destinationId, status })` and the rest |
-| `DELETE /destinations/:destinationId`                   | `remove({ destinationId })`                      |
-| `GET /destinations/:destinationId/secrets`              | `listSecrets({ destinationId })`                 |
-| `POST /destinations/:destinationId/secrets`             | `rotateSecret({ destinationId })`                |
-| `GET /destinations/:destinationId/secrets/:secretId`    | `getSecret({ destinationId, secretId })`         |
-| `DELETE /destinations/:destinationId/secrets/:secretId` | `removeSecret({ destinationId, secretId })`      |
+| Method and path                                         | Call                                                                    |
+| ------------------------------------------------------- | ----------------------------------------------------------------------- |
+| `GET /event-types`                                      | `listEventTypes()`                                                      |
+| `GET /event-types/:type`                                | `getEventType({ type })`, with an example                               |
+| `GET /destinations`                                     | `list({ status, metadata })`, a page at a time                          |
+| `POST /destinations`                                    | `create({ url, events, description, metadata })`                        |
+| `GET /destinations/:destinationId`                      | `get({ destinationId })`                                                |
+| `PATCH /destinations/:destinationId`                    | `update({ destinationId, status })` and the rest                        |
+| `DELETE /destinations/:destinationId`                   | `remove({ destinationId })`                                             |
+| `GET /destinations/:destinationId/secrets`              | `listSecrets({ destinationId })`                                        |
+| `POST /destinations/:destinationId/secrets`             | `rotateSecret({ destinationId })`                                       |
+| `GET /destinations/:destinationId/secrets/:secretId`    | `getSecret({ destinationId, secretId })`                                |
+| `DELETE /destinations/:destinationId/secrets/:secretId` | `removeSecret({ destinationId, secretId })`                             |
+| `GET /destinations/:destinationId/deliveries`           | `listDeliveries({ destinationId, status, from, to })`, a page at a time |
+| `POST /destinations/:destinationId/deliveries`          | `sendTest({ destinationId, type })`                                     |
+| `GET /deliveries/:deliveryId`                           | `getDelivery({ deliveryId })`, with what's sent                         |
+| `GET /deliveries/:deliveryId/attempts`                  | `listAttempts({ deliveryId })`, a page at a time                        |
+| `POST /deliveries/:deliveryId/attempts`                 | `resend({ deliveryId })`                                                |
+| `GET /deliveries/:deliveryId/attempts/:attemptId`       | `getAttempt({ deliveryId, attemptId })`                                 |
 
-- **A destination that someone can't manage answers 404**, as if it weren't there.
+- **A destination that someone can't manage answers 404**, as if it weren't there, and so does everything in its log.
 - **`update` with `status`** turns a destination on or off: `enabled`, `paused` or `disabled`. While it's paused, its
   events wait. While it's disabled, it gets none, and what waited becomes `failed`.
 - **`rotateSecret` lets the earlier secrets count for another 24 hours**, so a receiver can change over. After a leak,
@@ -130,7 +157,7 @@ import { verifyWebhook } from "@better-apps/webhooks/verify"
 import type { app } from "./app"
 
 const event = await verifyWebhook<WebhookEventOf<typeof app>>(request, env.WEBHOOK_SECRET)
-if (event.type === "booking.confirmed") {
+if (event.type === "booking.confirmed" && !event.isTest) {
   await addOrder(event.data.booking)
 }
 ```
