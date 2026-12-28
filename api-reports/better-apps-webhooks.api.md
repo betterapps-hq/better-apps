@@ -32,7 +32,7 @@ export type AddConnectionSecretInput = ConnectionRef & {
 };
 
 // @public
-export type AttemptError = "TIMEOUT" | "UNREACHABLE" | "BLOCKED_ADDRESS";
+export type AttemptError = "TIMEOUT" | "UNREACHABLE" | "BLOCKED_ADDRESS" | "TOO_LARGE";
 
 // @public
 export type AttemptPage = {
@@ -88,8 +88,9 @@ export type CreateConnectionInput<Name extends string = string> = Pick<WhoseInpu
 // @public
 export type CreateDestinationInput<Metadata = {
     metadata?: Record<string, unknown> | undefined;
-}> = WhoseInput & {
-    url: string;
+}, Queue = {
+    type: string;
+} & Record<string, unknown>> = WebhookTargetInput<Queue> & WhoseInput & {
     events: readonly string[];
     description?: string | undefined;
 } & Metadata;
@@ -115,8 +116,8 @@ export type DeliveryRef = {
 export type DeliveryStatus = "pending" | "delivered" | "failed";
 
 // @public
-export type DestinationPage<Metadata = Record<string, unknown> | null> = {
-    destinations: WebhookDestination<Metadata>[];
+export type DestinationPage<Metadata = Record<string, unknown> | null, Queue = WebhookQueue> = {
+    destinations: WebhookDestination<Metadata, Queue>[];
     cursor: string | null;
 };
 
@@ -221,6 +222,49 @@ export type PageInput = {
     cursor?: string | undefined;
     limit?: number | undefined;
 };
+
+// @public
+export type QueueAdapter<Input extends {
+    type: string;
+} = {
+    type: string;
+}, Settings extends Record<string, string> = Record<string, string>> = {
+    type: Input["type"];
+    limits: {
+        messageBytes: number;
+        batchMessages: number;
+        batchBytes: number;
+        callsPerSecond: number;
+    };
+    parse(input: Input): {
+        settings: Settings;
+        credentials: string | null;
+    };
+    send(messages: readonly {
+        id: string;
+        body: string;
+    }[], to: {
+        settings: Settings;
+        credentials: string | null;
+        orgId: string | null;
+        destinationId: string;
+        fetch: typeof fetch;
+        signal: AbortSignal;
+    }): Promise<readonly SendResult[]>;
+};
+
+// @public
+export type QueueAdapters = readonly QueueAdapter[];
+
+// Warning: (ae-forgotten-export) The symbol "ShownOf" needs to be exported by the entry point index.d.ts
+//
+// @public
+export type QueueIn<Queues extends QueueAdapters> = ShownOf<Queues[number]>;
+
+// Warning: (ae-forgotten-export) The symbol "InputOf" needs to be exported by the entry point index.d.ts
+//
+// @public
+export type QueueInputIn<Queues extends QueueAdapters> = InputOf<Queues[number]>;
 
 // @public
 export type ReceivedEvent<Source extends string = string> = {
@@ -330,8 +374,11 @@ export type UpdateConnectionInput = ConnectionRef & {
 };
 
 // @public
-export type UpdateDestinationInput<Metadata = Record<string, unknown>> = DestinationRef & {
+export type UpdateDestinationInput<Metadata = Record<string, unknown>, Queue = {
+    type: string;
+} & Record<string, unknown>> = DestinationRef & {
     url?: string | undefined;
+    queue?: ([Queue] extends [never] ? never : Queue) | undefined;
     events?: readonly string[] | undefined;
     description?: string | null | undefined;
     metadata?: Metadata | undefined;
@@ -401,11 +448,10 @@ export type WebhookDeliveryWithPayload = WebhookDelivery & {
 };
 
 // @public
-export type WebhookDestination<Metadata = Record<string, unknown> | null> = {
+export type WebhookDestination<Metadata = Record<string, unknown> | null, Queue = WebhookQueue> = WebhookTarget<Queue> & {
     id: string;
     orgId: string | null;
     allOrgs: boolean;
-    url: string;
     description: string | null;
     metadata: Metadata;
     events: string[];
@@ -426,10 +472,15 @@ export type WebhookEventOf<App> = OfferedEventOf<App> | WebhookEvent<"webhook.te
 export type WebhookEventType<App> = OfferedEventOf<App>["type"] | "*";
 
 // @public
-export function webhooks<Schema extends MaybeSchema = undefined, Sent = never, Sources extends SourceDefinitions = Record<never, never>>(options: WebhooksOptions<Schema, Sent, Sources>): WebhooksFeature<NoInfer<Schema>, NoInfer<Sent>, NoInfer<Sources>>;
+export type WebhookQueue = {
+    type: string;
+} & Record<string, string>;
 
 // @public
-export type WebhooksCalls<Schema extends MaybeSchema = MaybeSchema, Sources extends SourceDefinitions = SourceDefinitions> = {
+export function webhooks<Schema extends MaybeSchema = undefined, Sent = never, Sources extends SourceDefinitions = Record<never, never>, Queues extends QueueAdapters = readonly []>(options: WebhooksOptions<Schema, Sent, Sources, Queues>): WebhooksFeature<NoInfer<Schema>, NoInfer<Sent>, NoInfer<Sources>, NoInfer<Queues>>;
+
+// @public
+export type WebhooksCalls<Schema extends MaybeSchema = MaybeSchema, Sources extends SourceDefinitions = SourceDefinitions, Queues extends QueueAdapters = QueueAdapters> = {
     listEventTypes: Call<Record<never, never> | undefined, {
         eventTypes: OfferedEventType[];
     }>;
@@ -438,16 +489,16 @@ export type WebhooksCalls<Schema extends MaybeSchema = MaybeSchema, Sources exte
     }, {
         eventType: EventTypeExample;
     }>;
-    list: Call<ListDestinationsInput<MetadataFilter<Schema>> | undefined, DestinationPage<MetadataOf<Schema>>>;
-    create: Call<CreateDestinationInput<MetadataInput<Schema>>, {
-        destination: Destination<Schema>;
-        secret: NewWebhookSecret;
+    list: Call<ListDestinationsInput<MetadataFilter<Schema>> | undefined, DestinationPage<MetadataOf<Schema>, QueueIn<Queues>>>;
+    create: Call<CreateDestinationInput<MetadataInput<Schema>, QueueInputIn<Queues>>, {
+        destination: Destination<Schema, Queues>;
+        secret: NewWebhookSecret | ([QueueIn<Queues>] extends [never] ? never : null);
     }>;
     get: Call<DestinationRef, {
-        destination: Destination<Schema>;
+        destination: Destination<Schema, Queues>;
     }>;
-    update: Call<UpdateDestinationInput<MetadataChange<Schema>>, {
-        destination: Destination<Schema>;
+    update: Call<UpdateDestinationInput<MetadataChange<Schema>, QueueInputIn<Queues> | QueueIn<Queues>>, {
+        destination: Destination<Schema, Queues>;
     }>;
     remove: Call<DestinationRef, void>;
     listSecrets: Call<DestinationRef, {
@@ -546,25 +597,25 @@ export class WebhooksError extends BetterAppsError {
 export type WebhooksErrorCode = "UNAUTHENTICATED" | "FORBIDDEN" | "NOT_FOUND" | "INVALID_INPUT" | "CONFLICT" | "LIMIT_EXCEEDED" | "PAYLOAD_TOO_LARGE" | Refusal;
 
 // @public
-export type WebhooksEventData<Schema extends MaybeSchema = MaybeSchema> = ReceivedEventData<WebhooksEvents<Schema>>;
+export type WebhooksEventData<Schema extends MaybeSchema = MaybeSchema, Queues extends QueueAdapters = QueueAdapters> = ReceivedEventData<WebhooksEvents<Schema, Queues>>;
 
 // @public
-export type WebhooksEvents<Schema extends MaybeSchema = MaybeSchema> = {
-    "destination.created": EventDefinition<AboutDestination<Schema>>;
-    "destination.updated": EventDefinition<AboutDestination<Schema> & {
+export type WebhooksEvents<Schema extends MaybeSchema = MaybeSchema, Queues extends QueueAdapters = QueueAdapters> = {
+    "destination.created": EventDefinition<AboutDestination<Schema, Queues>>;
+    "destination.updated": EventDefinition<AboutDestination<Schema, Queues> & {
         changed: string[];
     }>;
-    "destination.removed": EventDefinition<AboutDestination<Schema>>;
-    "destination.failing": EventDefinition<AboutDestination<Schema>>;
-    "destination.paused": EventDefinition<AboutDestination<Schema>>;
-    "destination.disabled": EventDefinition<AboutDestination<Schema>>;
-    "secret.rotated": EventDefinition<AboutDestination<Schema> & {
+    "destination.removed": EventDefinition<AboutDestination<Schema, Queues>>;
+    "destination.failing": EventDefinition<AboutDestination<Schema, Queues>>;
+    "destination.paused": EventDefinition<AboutDestination<Schema, Queues>>;
+    "destination.disabled": EventDefinition<AboutDestination<Schema, Queues>>;
+    "secret.rotated": EventDefinition<AboutDestination<Schema, Queues> & {
         secretId: string;
     }>;
-    "secret.removed": EventDefinition<AboutDestination<Schema> & {
+    "secret.removed": EventDefinition<AboutDestination<Schema, Queues> & {
         secretId: string;
     }>;
-    "delivery.failed": EventDefinition<AboutDestination<Schema> & {
+    "delivery.failed": EventDefinition<AboutDestination<Schema, Queues> & {
         delivery: WebhookDelivery;
     }>;
     "connection.created": EventDefinition<{
@@ -586,15 +637,15 @@ export type WebhooksEvents<Schema extends MaybeSchema = MaybeSchema> = {
 };
 
 // @public
-export const webhooksEvents: <Schema extends MaybeSchema = MaybeSchema>() => WebhooksEvents<Schema>;
+export const webhooksEvents: <Schema extends MaybeSchema = MaybeSchema, Queues extends QueueAdapters = QueueAdapters>() => WebhooksEvents<Schema, Queues>;
 
 // Warning: (ae-forgotten-export) The symbol "createFeature" needs to be exported by the entry point index.d.ts
 //
 // @public
-export type WebhooksFeature<Schema extends MaybeSchema = MaybeSchema, Sent = unknown, Sources extends SourceDefinitions = SourceDefinitions> = ReturnType<typeof createFeature<Schema, Sent, Sources>>;
+export type WebhooksFeature<Schema extends MaybeSchema = MaybeSchema, Sent = unknown, Sources extends SourceDefinitions = SourceDefinitions, Queues extends QueueAdapters = QueueAdapters> = ReturnType<typeof createFeature<Schema, Sent, Sources, Queues>>;
 
 // @public
-export type WebhooksOptions<Schema extends MaybeSchema = MaybeSchema, Sent = unknown, Sources extends SourceDefinitions = SourceDefinitions> = {
+export type WebhooksOptions<Schema extends MaybeSchema = MaybeSchema, Sent = unknown, Sources extends SourceDefinitions = SourceDefinitions, Queues extends QueueAdapters = QueueAdapters> = {
     encryptionKey: string | readonly [string, ...string[]];
     canManage?: ((args: {
         actor: Actor;
@@ -606,12 +657,13 @@ export type WebhooksOptions<Schema extends MaybeSchema = MaybeSchema, Sent = unk
     }) => boolean) | undefined;
     metadata?: (Schema & DataSchema) | undefined;
     canReceive?: ((args: {
-        destination: WebhookDestination<MetadataOf<Schema>>;
+        destination: WebhookDestination<MetadataOf<Schema>, QueueIn<Queues>>;
         event: OutgoingEvent;
     }) => boolean | Promise<boolean>) | undefined;
     transform?: ((args: {
         event: OutgoingEvent;
     }) => Sent) | undefined;
+    queues?: Queues | undefined;
     sources?: Sources | undefined;
     canManageSources?: ((args: {
         actor: Actor;
@@ -644,6 +696,24 @@ export type WebhookSource<Own extends string = string, Connectable extends strin
 export const webhooksSchema: FeatureSchema;
 
 // @public
+export type WebhookTarget<Queue> = {
+    url: string;
+    queue: null;
+} | ([Queue] extends [never] ? never : {
+    url: null;
+    queue: Queue;
+});
+
+// @public
+export type WebhookTargetInput<Queue> = {
+    url: string;
+    queue?: undefined;
+} | ([Queue] extends [never] ? never : {
+    queue: Queue;
+    url?: undefined;
+});
+
+// @public
 export type WhoseInput = {
     orgId?: string | null | undefined;
     allOrgs?: boolean | undefined;
@@ -651,11 +721,11 @@ export type WhoseInput = {
 
 // Warnings were encountered during analysis:
 //
-// dist/calls.d.ts:217:5 - (ae-forgotten-export) The symbol "Call" needs to be exported by the entry point index.d.ts
-// dist/calls.d.ts:227:9 - (ae-forgotten-export) The symbol "Destination" needs to be exported by the entry point index.d.ts
-// dist/calls.d.ts:233:5 - (ae-forgotten-export) The symbol "MetadataChange" needs to be exported by the entry point index.d.ts
-// dist/events.d.ts:10:5 - (ae-forgotten-export) The symbol "AboutDestination" needs to be exported by the entry point index.d.ts
-// dist/records.d.ts:101:5 - (ae-forgotten-export) The symbol "WebhookEvent" needs to be exported by the entry point index.d.ts
+// dist/calls.d.ts:235:5 - (ae-forgotten-export) The symbol "Call" needs to be exported by the entry point index.d.ts
+// dist/calls.d.ts:245:9 - (ae-forgotten-export) The symbol "Destination" needs to be exported by the entry point index.d.ts
+// dist/calls.d.ts:252:5 - (ae-forgotten-export) The symbol "MetadataChange" needs to be exported by the entry point index.d.ts
+// dist/events.d.ts:11:5 - (ae-forgotten-export) The symbol "AboutDestination" needs to be exported by the entry point index.d.ts
+// dist/records.d.ts:112:5 - (ae-forgotten-export) The symbol "WebhookEvent" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
 
