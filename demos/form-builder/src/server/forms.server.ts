@@ -2,7 +2,7 @@ import { form, formAddress, formResponse, formVersion } from "@schema"
 import type { Actor } from "better-apps"
 import { startOfWeek } from "date-fns"
 import { waitUntil } from "void"
-import { and, count, db, desc, eq, isNotNull, ne, sql } from "void/db"
+import { and, count, db, desc, eq, isNotNull, sql } from "void/db"
 import { describeChanges } from "../forms/describeChanges"
 import { newFormContent, readyQuestions, type FormContent } from "../forms/formContent"
 import { toSlug, whyNotSlug } from "../forms/slug"
@@ -284,7 +284,8 @@ export async function publishForm(member: Member, formId: string): Promise<void>
           .update(form)
           .set({ versionId, slug, status: row.status === "closed" ? "closed" : "open" })
           .where(eq(form.id, formId)),
-        db.insert(formAddress).values({ orgId: member.orgId, slug, formId }).onConflictDoNothing()
+        // If another form took the address meanwhile, nothing is saved, so an address never opens the wrong form.
+        ...(row.slug ? [] : [db.insert(formAddress).values({ orgId: member.orgId, slug, formId })])
       ],
       actor: member,
       waitUntil
@@ -351,13 +352,13 @@ export async function changeAddress(member: Member, formId: string, slug: string
   const [taken] = await db
     .select()
     .from(formAddress)
-    .where(and(eq(formAddress.orgId, member.orgId), eq(formAddress.slug, slug), ne(formAddress.formId, formId)))
-  if (taken) {
+    .where(and(eq(formAddress.orgId, member.orgId), eq(formAddress.slug, slug)))
+  if (taken && taken.formId !== formId) {
     throw new Refused("Another of your forms has that address, or had it before.")
   }
   await db.batch([
-    db.insert(formAddress).values({ orgId: member.orgId, slug, formId }).onConflictDoNothing(),
-    db.update(form).set({ slug }).where(eq(form.id, formId))
+    db.update(form).set({ slug }).where(eq(form.id, formId)),
+    ...(taken ? [] : [db.insert(formAddress).values({ orgId: member.orgId, slug, formId })])
   ])
 }
 

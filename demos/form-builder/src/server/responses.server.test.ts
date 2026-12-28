@@ -1,4 +1,4 @@
-import { attachment, form, formAnswer, formResponse, formVersion } from "@schema"
+import { attachment, attachmentFile, form, formAnswer, formResponse, formVersion } from "@schema"
 import { expect, it, vi } from "vite-plus/test"
 import { db, eq } from "void/db"
 import { answer } from "../../test/answer"
@@ -104,6 +104,49 @@ it("only takes files that whoever sends them uploaded, of the right kind", async
   expect(await send({ ...filled, [questionId]: [mine] })).toMatchObject({ state: "sent" })
   const [kept] = await db.select().from(attachment).where(eq(attachment.fileId, mine))
   expect(kept?.subjectType).toBe(responseType)
+})
+
+it("refuses a file that can’t go on an answer anymore, before it saves anything", async () => {
+  const { id: questionId } = await photoQuestion()
+  const someone = await visit()
+  const [expired, used] = [await upload(someone), await upload(someone)]
+  await db.update(attachmentFile).set({ expiresAt: new Date() }).where(eq(attachmentFile.id, expired))
+  expect(await send({ ...filled, [questionId]: [used] })).toMatchObject({ state: "sent" })
+  const before = await db.$count(formResponse)
+  for (const file of [expired, used]) {
+    expect(await send({ ...filled, [questionId]: [file] })).toEqual({
+      state: "wrong",
+      problems: { [questionId]: "This file didn’t arrive. Add it again." }
+    })
+  }
+  expect(await db.$count(formResponse)).toBe(before)
+})
+
+it("refuses a change with a file that expired, and keeps the answer as it was", async () => {
+  const { id: questionId } = await photoQuestion()
+  const someone = await visit()
+  const [kept, expired] = [await upload(someone), await upload(someone)]
+  await db.update(attachmentFile).set({ expiresAt: new Date() }).where(eq(attachmentFile.id, expired))
+  const { secret, responseId } = await newAnswer()
+  await openLink(await send({ ...filled, [questionId]: [kept] }, secret))
+  expect(await changeAnswer(responseId, { ...filled, [questionId]: [expired] }, getRequest())).toEqual({
+    state: "wrong",
+    problems: { [questionId]: "This file didn’t arrive. Add it again." }
+  })
+  const [still] = await db.select().from(attachment).where(eq(attachment.subjectId, responseId))
+  expect(still?.fileId).toBe(kept)
+})
+
+it("doesn’t look for more files than an answer can have", async () => {
+  const { id: questionId } = await photoQuestion()
+  await visit()
+  const looks = vi.spyOn(app.api.attachments, "getFile")
+  const many = Array.from({ length: 60 }, (_, index) => `file-${index}`)
+  expect(await send({ ...filled, [questionId]: many })).toEqual({
+    state: "wrong",
+    problems: { [questionId]: "Add up to 10 files." }
+  })
+  expect(looks).toHaveBeenCalledTimes(10)
 })
 
 /** How many files are on an answer. */

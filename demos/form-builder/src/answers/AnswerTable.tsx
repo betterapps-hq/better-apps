@@ -87,8 +87,10 @@ interface AnswerCellProps {
   answer: ResponseDetails
 }
 
-function AnswerCell({ question: { id, kind, shape }, answer: { answers, changes } }: AnswerCellProps) {
+function AnswerCell({ question: { id, shape }, answer: { answers, changes, content } }: AnswerCellProps) {
   const given = answers[id]
+  // The question may have been of another kind when they answered.
+  const kind = content.questions.find((asked) => asked.id === id)?.kind
   return (
     <span className="answer-cell">
       {kind === "rating" && given?.[0] ? (

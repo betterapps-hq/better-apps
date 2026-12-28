@@ -67,6 +67,17 @@ it("keeps a form and its answers in D1", async () => {
     const questionIds = [...Array.from({ length: 150 }, (_, index) => `q_${index}`), "q_stars"]
     expect(await db.$count(formAnswer, isAmong(formAnswer.questionId, questionIds))).toBe(2)
 
+    // Once a question asks for something else, what people said to it before isn't counted as that.
+    const questions = content.questions.map((question) =>
+      question.id === "q_name" ? { ...question, kind: "rating" as const } : question
+    )
+    await db
+      .update(form)
+      .set({ draft: { ...content, questions } })
+      .where(eq(form.id, formId))
+    await publishForm(owner, formId)
+    expect((await readCharts(owner, formId, now)).counts).toEqual({ q_stars: { 5: 2 } })
+
     await deleteForm(owner, formId)
     expect(await db.$count(formResponse)).toBe(0)
   })

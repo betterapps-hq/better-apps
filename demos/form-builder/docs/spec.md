@@ -77,7 +77,8 @@ plain list with the phone's version beside it, or the computer's.
 - Changes save as someone types. When two people change the same form, the second is told, and nothing is overwritten.
 - **People keep seeing the published form** until someone presses "Publish changes". Changes can also be dropped, which
   goes back to what people see.
-- A form needs a name before it's published, and every question needs its words. The page goes to what's missing.
+- A form needs a name before it's published, and every question needs its words and limits that someone can meet. The
+  page goes to what's missing.
 - A question keeps its id when its words change, so its answers stay together. A removed one stays in the answers that
   have it, and "Undo" puts it back.
 - The thank-you page has the organization's own words, and shows the answer or not.
@@ -107,7 +108,8 @@ since. The team sees the answer as it is now, marked "Changed", with what each q
 ## Reading the answers
 
 - **List:** each answer with its photo, and the picked one beside it. A search looks in every answer.
-- **Charts:** answers for each day, each choice, the ratings with their average, and where answers came from.
+- **Charts:** answers for each day, each choice, the ratings with their average, and where answers came from. A question
+  that changes from one of these to another, such as from a choice to a rating, starts its chart again.
 - **Table:** a column for each question, with the photos in it. Everyone picks their own columns.
 
 The page keeps itself up to date: while it's open, it asks every 5 seconds whether there's something new. The CSV file

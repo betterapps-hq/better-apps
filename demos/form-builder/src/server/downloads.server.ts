@@ -27,9 +27,12 @@ const download = (body: ReadableStream, name: string, contentType: string) =>
     }
   })
 
-/** Rating numbers and dates go in as a spreadsheet reads them, and the rest in the words people see. */
-const toCell = ({ kind }: Question, items: readonly AnswerItem[] = []) =>
-  items.map(({ value, words }) => (kind === "rating" || kind === "date" ? value : words)).join("; ")
+/**
+ * Rating numbers and dates go in as a spreadsheet reads them, and the rest in the words people see. `asked` is the
+ * question as it was when they answered.
+ */
+const toCell = (asked: Question | undefined, items: readonly AnswerItem[] = []) =>
+  items.map(({ value, words }) => (asked?.kind === "rating" || asked?.kind === "date" ? value : words)).join("; ")
 
 async function* csvParts(formId: string, timeZone: string): AsyncGenerator<Uint8Array> {
   const encoder = new TextEncoder()
@@ -38,12 +41,17 @@ async function* csvParts(formId: string, timeZone: string): AsyncGenerator<Uint8
   const heading = ["Number", "Sent", "Changed", ...questions.map(({ title }) => title), "Came from"]
   yield encoder.encode(csvStart + toCsvRow(heading))
   for await (const answers of everyAnswer(formId)) {
-    const rows = answers.map(({ number, createdAt, changedAt, answers: given, from }) =>
+    const rows = answers.map(({ number, createdAt, changedAt, content, answers: given, from }) =>
       toCsvRow([
         String(number),
         dates.sortable(createdAt),
         changedAt ? dates.sortable(changedAt) : "",
-        ...questions.map((question) => toCell(question, given[question.id])),
+        ...questions.map(({ id }) =>
+          toCell(
+            content.questions.find((asked) => asked.id === id),
+            given[id]
+          )
+        ),
         from ?? "The form’s address"
       ])
     )

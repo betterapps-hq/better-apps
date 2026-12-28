@@ -69,7 +69,7 @@ export const formVersion = sqliteTable(
   (table) => [uniqueIndex("form_version_form_number_idx").on(table.formId, table.number)]
 )
 
-/** One person's answer to a whole form. The browser makes its id, so sending it twice saves it once. */
+/** One person's answer to a whole form. Its id comes from the page's own secret, so sending it twice saves it once. */
 export const formResponse = sqliteTable(
   "form_response",
   {

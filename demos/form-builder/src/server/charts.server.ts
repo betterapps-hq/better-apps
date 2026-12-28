@@ -1,13 +1,14 @@
 import { formAnswer, formResponse } from "@schema"
-import { and, count, db, desc, eq, gte } from "void/db"
-import type { Question } from "../questions/question"
+import { and, count, db, desc, eq, gte, not, sql, type SQL } from "void/db"
+import { everyQuestion } from "../questions/everyQuestion"
+import type { Question, QuestionKind } from "../questions/question"
 import { filesOf, type ShownFile } from "./files.server"
 import { ownForm } from "./forms.server"
 import { isAmong } from "./isAmong"
 import { linkNames } from "./links.server"
 import type { Member } from "./member.server"
 import { responseType } from "./recordTypes"
-import { readEveryQuestion } from "./responses.server"
+import { readVersions, type AskedVersion } from "./responses.server"
 
 /** A photo with the answer it's on. */
 export interface AnswerPhoto extends ShownFile {
@@ -30,20 +31,53 @@ export interface ChartData {
   allPhotos: number
 }
 
-const countedKinds = new Set<Question["kind"]>(["oneChoice", "severalChoices", "dropdown", "rating", "agreement"])
+/** The kinds with a chart. Kinds with the same one count together, since a question can change from one to another. */
+const chartOf: Partial<Record<QuestionKind, "choices" | "ratings" | "agreements">> = {
+  oneChoice: "choices",
+  severalChoices: "choices",
+  dropdown: "choices",
+  rating: "ratings",
+  agreement: "agreements"
+}
 
 /** How many photos the page shows. All of them are in the download. */
 const shownPhotos = 40
 
 const isPhoto = ({ kind, accepts }: Question) => kind === "file" && accepts === "photos"
 
-const idsOf = (questions: readonly Question[]) => questions.map(({ id }) => id)
+/**
+ * The answers to some questions. It leaves out the ones from when a question asked for something else, so the 5 that
+ * someone typed as a number doesn't become five stars.
+ */
+function answersTo(
+  formId: string,
+  questions: readonly Question[],
+  versions: readonly AskedVersion[],
+  isSame: (then: Question, now: Question) => boolean
+): SQL | undefined {
+  const asked = new Map(questions.map((question) => [question.id, question]))
+  const others = versions.flatMap(({ id, questions: then }) =>
+    then.flatMap((question) => {
+      const now = asked.get(question.id)
+      return now && !isSame(question, now) ? [`${id}/${question.id}`] : []
+    })
+  )
+  const version = sql`(select ${formResponse.versionId} from ${formResponse} where ${formResponse.id} = ${formAnswer.responseId})`
+  return and(
+    eq(formAnswer.formId, formId),
+    isAmong(formAnswer.questionId, [...asked.keys()]),
+    // Hardly any question changes kind, so most forms can do without looking up each answer's version.
+    others.length > 0 ? not(isAmong(sql`${version} || '/' || ${formAnswer.questionId}`, others)) : undefined
+  )
+}
 
 export async function readCharts(member: Member, formId: string, since: Date): Promise<ChartData> {
   await ownForm(member, formId)
-  const asked = await readEveryQuestion(formId)
-  const questions = asked.filter(({ kind }) => countedKinds.has(kind))
-  const isPhotoAnswer = and(eq(formAnswer.formId, formId), isAmong(formAnswer.questionId, idsOf(asked.filter(isPhoto))))
+  const versions = await readVersions(formId)
+  const asked = everyQuestion(versions)
+  const questions = asked.filter(({ kind }) => chartOf[kind])
+  const isCounted = answersTo(formId, questions, versions, (then, now) => chartOf[then.kind] === chartOf[now.kind])
+  const isPhotoAnswer = answersTo(formId, asked.filter(isPhoto), versions, isPhoto)
   const [arrivals, counted, sources, names, newest, allPhotos] = await Promise.all([
     db
       .select({ createdAt: formResponse.createdAt })
@@ -52,7 +86,7 @@ export async function readCharts(member: Member, formId: string, since: Date): P
     db
       .select({ questionId: formAnswer.questionId, value: formAnswer.value, answers: count() })
       .from(formAnswer)
-      .where(and(eq(formAnswer.formId, formId), isAmong(formAnswer.questionId, idsOf(questions))))
+      .where(isCounted)
       .groupBy(formAnswer.questionId, formAnswer.value),
     db
       .select({ via: formResponse.via, answers: count() })

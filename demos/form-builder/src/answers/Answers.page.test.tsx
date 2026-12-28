@@ -193,6 +193,21 @@ it("downloads a spreadsheet and the photos", async () => {
   expect(new TextDecoder().decode(bytes.slice(0, 2))).toBe("PK")
 })
 
+it("shows an answer as it was given, after its question asks for something else", async () => {
+  const { id, versionId, draft } = await sampleForm("whats-broken")
+  const questions = draft.questions.map((question) =>
+    question.id === "q_name" ? { ...question, kind: "rating" as const } : question
+  )
+  const [first] = await db.select().from(formVersion).where(eq(formVersion.id, versionId!))
+  await db.insert(formVersion).values({ ...first!, id: "asked-anew", number: 100, content: { ...draft, questions } })
+  await db.update(form).set({ versionId: "asked-anew" }).where(eq(form.id, id))
+  await read("whats-broken", { search: "?view=table" })
+  await screen.findByRole("table")
+  expect(rows()[0]?.textContent).toContain("Priya Nair")
+  expect(screen.queryByText(/NaN/)).toBeNull()
+  expect(await (await answer(`/forms/${id}/answers.csv`)).text()).toContain("Priya Nair")
+})
+
 it("keeps downloads from anyone else", async () => {
   const { id } = await sampleForm("whats-broken")
   await openPage("/sign-in")

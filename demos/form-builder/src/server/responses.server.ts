@@ -2,6 +2,7 @@ import { AttachmentsError } from "@better-apps/attachments"
 import { chunk } from "@buildkitgg/typescript-utils"
 import { form, formAnswer, formAnswerChange, formResponse, formVersion } from "@schema"
 import type { Actor } from "better-apps"
+import { addMinutes } from "date-fns"
 import { waitUntil } from "void"
 import { and, db, desc, eq, exists, gt, inArray, like, sql } from "void/db"
 import type { Answers, AnswerValues } from "../answers/answerValues"
@@ -58,7 +59,10 @@ async function findFile(fileId: string, request: Request) {
   }
 }
 
-/** The files someone uploaded for an answer they haven't sent, by id. Anyone else's aren't in it. */
+/**
+ * The files someone uploaded for an answer they haven't sent, by id. Anyone else's aren't in it, nor is one that's on
+ * another answer already or that's about to expire, since those can't go on this one.
+ */
 async function readDrafts(
   userId: string | undefined,
   fileIds: readonly string[],
@@ -66,9 +70,11 @@ async function readDrafts(
 ): Promise<Map<string, FileDetails>> {
   const drafts = new Map<string, FileDetails>()
   if (userId) {
-    for (const fileId of fileIds) {
+    const soon = addMinutes(new Date(), 1)
+    // A program could ask for any number of them, and an answer with more than this is refused anyway.
+    for (const fileId of fileIds.slice(0, mostFiles)) {
       const file = await findFile(fileId, request)
-      if (file?.createdBy === userId && file.status === "ready") {
+      if (file?.createdBy === userId && file.status === "ready" && file.expiresAt && file.expiresAt > soon) {
         drafts.set(fileId, file)
       }
     }
@@ -213,7 +219,7 @@ export async function sendAnswer(answer: SentAnswer, request: Request): Promise<
   }
   const actor = await identity.getActor(request)
   const files = await readDrafts(actor?.userId, filesIn(questions, values), request)
-  const problems = { ...findProblems(content, values), ...findFileProblems(questions, values, files) }
+  const problems = { ...findFileProblems(questions, values, files), ...findProblems(content, values) }
   if (Object.keys(problems).length > 0) {
     return { state: "wrong", problems }
   }
@@ -335,15 +341,25 @@ export const pageSize = 50
 
 const newestFirst = desc(formResponse.number)
 
-/** Every question a form has asked, also the ones that were taken off again. */
-export async function readEveryQuestion(formId: string): Promise<Question[]> {
+/** What a form asked each time it was published. */
+export interface AskedVersion {
+  id: string
+  questions: Question[]
+}
+
+/** What a form has asked, newest first. */
+export async function readVersions(formId: string): Promise<AskedVersion[]> {
   const versions = await db
-    .select({ content: formVersion.content })
+    .select({ id: formVersion.id, content: formVersion.content })
     .from(formVersion)
     .where(eq(formVersion.formId, formId))
     .orderBy(desc(formVersion.number))
-  return everyQuestion(versions.map(({ content }) => content))
+  return versions.map(({ id, content: { questions } }) => ({ id, questions }))
 }
+
+/** Every question a form has asked, also the ones that were taken off again. */
+export const readEveryQuestion = async (formId: string): Promise<Question[]> =>
+  everyQuestion(await readVersions(formId))
 
 export interface WantedAnswers {
   formId: string
@@ -545,7 +561,7 @@ export async function changeAnswer(responseId: string, values: AnswerValues, req
   const added = kept.filter((fileId) => !own.files[fileId])
   const drafts = await readDrafts(actor?.userId, added, request)
   const files = new Map([...Object.entries(own.files), ...drafts])
-  const problems = { ...findProblems(own.content, values), ...findFileProblems(changed, values, files) }
+  const problems = { ...findFileProblems(changed, values, files), ...findProblems(own.content, values) }
   if (Object.keys(problems).length > 0) {
     return { state: "wrong", problems }
   }
