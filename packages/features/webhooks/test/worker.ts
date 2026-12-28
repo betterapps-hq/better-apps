@@ -6,10 +6,12 @@ import { createSecret, sign } from "../src/signature.js"
 import { standardWebhooks } from "../src/sources.js"
 import { verifyWebhook } from "../src/verify.js"
 
-const calls: Record<string, (input: { url: string; timeoutMs: number }) => Promise<unknown>> = {
+type Input = { url: string; timeoutMs: number; maxAnswerBytes?: number }
+
+const calls: Record<string, (input: Input) => Promise<unknown>> = {
   start: async () => webhooks({ encryptionKey: "a key that's long enough to start with" }).id,
-  send: async ({ url, timeoutMs }) =>
-    createWorkersSend()({ url, timeoutMs, headers: { "Webhook-Id": "1" }, body: '{"text":"é"}' }),
+  send: async ({ url, timeoutMs, maxAnswerBytes = 1024 }) =>
+    createWorkersSend()({ url, timeoutMs, maxAnswerBytes, headers: { "Webhook-Id": "1" }, body: '{"text":"é"}' }),
   verify: async ({ url }) => {
     const secret = createSecret()
     const body = '{"type":"invoice.paid"}'
@@ -38,7 +40,7 @@ const calls: Record<string, (input: { url: string; timeoutMs: number }) => Promi
 
 export default {
   async fetch(request: Request): Promise<Response> {
-    const { call, ...input } = (await request.json()) as { call: string; url: string; timeoutMs: number }
+    const { call, ...input } = (await request.json()) as Input & { call: string }
     try {
       return Response.json({ result: await calls[call]!(input) })
     } catch (error) {

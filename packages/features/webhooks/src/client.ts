@@ -95,6 +95,12 @@ export type ShownEventType<App = BetterApp, Type extends EventName<App> = EventN
     | null
 }
 
+/** A kind of queue that a destination can be, with what someone needs to know to let the app in. */
+export type ShownQueueType<App = BetterApp> =
+  ApiOf<App> extends { listQueueTypes: (...args: never[]) => Promise<{ queueTypes: (infer QueueType)[] }> }
+    ? QueueType
+    : never
+
 /** The names of the app's sources. It's any text for an app typed only as `BetterApp`. */
 export type SourceName<App = BetterApp> =
   SentInput<App, "listSourceEvents"> extends { source: infer Name extends string } ? Name : never
@@ -140,6 +146,8 @@ type Outputs<App> = {
   getAttempt: { attempt: Serialized<WebhookAttempt> }
   listEventTypes: { eventTypes: (Omit<OfferedEventType, "type"> & { type: EventName<App> })[] }
   getEventType: { eventType: ShownEventType<App> }
+  listQueueTypes: { queueTypes: ShownQueueType<App>[] }
+  getQueueType: { queueType: ShownQueueType<App> }
   listSources: { sources: ShownSource<App>[] }
   getSource: { source: ShownSource<App> }
   listSourceEvents: Page & { receivedEvents: ShownReceivedEvent<App>[] }
@@ -211,6 +219,8 @@ const reads = [
   "getAttempt",
   "listEventTypes",
   "getEventType",
+  "listQueueTypes",
+  "getQueueType",
   "listSources",
   "getSource",
   "listSourceEvents",

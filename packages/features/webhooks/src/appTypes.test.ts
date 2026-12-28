@@ -12,6 +12,7 @@ import {
   type ConnectableSourceName,
   type EventTypeExample,
   type NewWebhookSecret,
+  type QueueTypeIn,
   type WebhookDestination,
   type WebhookEventOf,
   type WebhookEventType,
@@ -58,7 +59,7 @@ const queued = createBetterApps({
   features: [
     webhooks({
       encryptionKey,
-      queues: [testQueue()],
+      queues: [testQueue({ getSetup: () => ({ account: "4242" }) })],
       canReceive: ({ destination }) => {
         expectTypeOf(destination.queue).toEqualTypeOf<{ type: "testQueue"; name: string } | null>()
         // @ts-expect-error A token is never shown.
@@ -214,6 +215,14 @@ describe("the types of an app", () => {
       ({ destination }: Created) => destination.queue?.token
     ]
     expect([right.length, wrong.length]).toEqual([4, 5])
+    // Each kind has what its own setup says, and nothing more when it has none.
+    type Kinds = Awaited<ReturnType<Api["listQueueTypes"]>>["queueTypes"][number]
+    expectTypeOf<Kinds>().toEqualTypeOf<{ type: "testQueue"; account: string }>()
+    const withoutSetup = testQueue()
+    expectTypeOf<QueueTypeIn<readonly [typeof withoutSetup]>>().toEqualTypeOf<{ type: "testQueue" }>()
+    // @ts-expect-error The app doesn't offer this kind.
+    const other = async () => queued.api.webhooks.getQueueType({ type: "other" })
+    expect([withoutSetup, other]).toHaveLength(2)
     // An app without queues always has an address and a secret.
     type Plain = Awaited<ReturnType<typeof plain.api.webhooks.create>>
     expectTypeOf<Plain["destination"]["url"]>().toEqualTypeOf<string>()
@@ -224,6 +233,8 @@ describe("the types of an app", () => {
     const usePage = () => {
       const { create, update, destinations } = hooks.useWebhookDestinations()
       expectTypeOf(destinations[0]!.queue).toEqualTypeOf<Queue | null>()
+      const { queueTypes } = hooks.useWebhookQueueTypes()
+      expectTypeOf(queueTypes[0]!).toEqualTypeOf<{ type: "testQueue"; account: string }>()
       return [
         async () => (await create({ queue, events: ["*"] }))?.secret?.value,
         async () => update({ id: "" }, { queue }),

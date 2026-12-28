@@ -12,7 +12,7 @@ describe("an event that somebody chose", () => {
 
     expect(t.receivers.requests).toHaveLength(1)
     const [request] = t.receivers.requests
-    expect(request).toMatchObject({ url: receiver, timeoutMs: 15_000 })
+    expect(request).toMatchObject({ url: receiver, timeoutMs: 15_000, maxAnswerBytes: 1024 })
     const [event] = await t.eventRows()
     expect(request!.body).toBe(
       JSON.stringify({

@@ -40,7 +40,7 @@ async function findPlace(
     return refuseInput("This destination is an address, so it has no queue. Add a new one for a queue.", ["queue"])
   }
   // What was shown can be sent back, without a token. A token that's filled in counts as new, also when it's the same.
-  return isSameJson(queue, before.queue) ? undefined : readQueue(config, before.id, queue)
+  return isSameJson(queue, before.queue) ? undefined : readQueue(config, before, queue)
 }
 
 /** What's different from what a destination already has. */

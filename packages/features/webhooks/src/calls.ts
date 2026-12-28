@@ -1,7 +1,7 @@
 // What each call takes and answers, typed by the app's own schema.
 import type { MaybeSchema, MetadataFilter, MetadataInput, MetadataOf } from "./data.js"
 import type { SourceDefinitions } from "./defineSource.js"
-import type { QueueAdapters, QueueIn, QueueInputIn, WebhookQueue } from "./queueAdapter.js"
+import type { QueueAdapters, QueueIn, QueueInputIn, QueueTypeIn, WebhookQueue } from "./queueAdapter.js"
 import type {
   DeliveryStatus,
   DestinationStatus,
@@ -140,6 +140,12 @@ export type ListAttemptsInput = DeliveryRef & PageInput
 
 /** One attempt of a delivery. */
 export type AttemptRef = DeliveryRef & { attemptId: string }
+
+/** Whose queues the kinds are for. Only the app's own server code can say so. */
+export type ListQueueTypesInput = Pick<WhoseInput, "orgId">
+
+/** One of the kinds of queue that the app offers, such as `cloudflareQueues`. */
+export type QueueTypeRef<Type extends string = string> = Pick<WhoseInput, "orgId"> & { type: Type }
 
 /** One of the app's sources, by its name in the code. */
 export type SourceRef<Name extends string = string> = { source: Name }
@@ -283,6 +289,8 @@ export type WebhooksCalls<
 > = {
   listEventTypes: Call<Record<never, never> | undefined, { eventTypes: OfferedEventType[] }>
   getEventType: Call<{ type: string }, { eventType: EventTypeExample }>
+  listQueueTypes: Call<ListQueueTypesInput | undefined, { queueTypes: QueueTypeIn<Queues>[] }>
+  getQueueType: Call<QueueTypeRef<QueueTypeIn<Queues>["type"]>, { queueType: QueueTypeIn<Queues> }>
   list: Call<
     ListDestinationsInput<MetadataFilter<Schema>> | undefined,
     DestinationPage<MetadataOf<Schema>, QueueIn<Queues>>

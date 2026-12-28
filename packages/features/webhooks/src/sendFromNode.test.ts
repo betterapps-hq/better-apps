@@ -41,7 +41,13 @@ async function serve(handler: Handler, secure?: string) {
 const found = (...addresses: string[]): Lookup =>
   vi.fn<Lookup>(async () => addresses.map((address) => ({ address, family: address.includes(":") ? 6 : 4 })))
 
-const request = (url: string, timeoutMs = 5000) => ({ url, headers: { "Webhook-Id": "1" }, body: "{}", timeoutMs })
+const request = (url: string, timeoutMs = 5000, maxAnswerBytes = 1024) => ({
+  url,
+  headers: { "Webhook-Id": "1" },
+  body: "{}",
+  timeoutMs,
+  maxAnswerBytes
+})
 const codeOf = async (work: Promise<unknown>) =>
   work.then(
     () => "answered",
@@ -213,6 +219,7 @@ describe("a receiver that doesn't answer well", () => {
     })
     const answer = await send(request(url(server)))
     expect(answer).toEqual({ statusCode: 500, body: "x".repeat(1024), retryAfter: null })
+    expect((await send(request(url(server), 5000, 64_000))).body).toBe("x".repeat(64_000))
     expect(written).toBeLessThan(50_000_000)
   })
 

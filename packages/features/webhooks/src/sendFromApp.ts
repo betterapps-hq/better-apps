@@ -1,3 +1,4 @@
+import { QueueSetupError } from "./errors.js"
 import type { SendWebhook } from "./options.js"
 import { SendError } from "./sendError.js"
 
@@ -12,7 +13,7 @@ export async function sendWithin<Result>(timeoutMs: number, send: () => Promise<
   try {
     return await Promise.race([send(), tooLate])
   } catch (error) {
-    if (error instanceof SendError) {
+    if (error instanceof SendError || error instanceof QueueSetupError) {
       throw error
     }
     // Its message can have the address or a token in it, so only the kind of error is kept.

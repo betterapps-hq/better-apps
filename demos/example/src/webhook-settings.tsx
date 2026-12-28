@@ -15,9 +15,10 @@ import { Link } from "@tanstack/react-router"
 import { PlusIcon, WebhookIcon } from "lucide-react"
 import type { App } from "./app-types"
 import { formatMoment } from "./format"
+import { nameCompanies } from "./queue-services"
 import { WebhookConnections } from "./webhook-connections"
 import { describeEvent } from "./webhook-events"
-import { useWebhookDeliveries, useWebhookDestinations } from "./webhook-hooks"
+import { useWebhookDeliveries, useWebhookDestinations, useWebhookQueueTypes } from "./webhook-hooks"
 import { Ago, LoadError, Loading, OnlyOwners, WebhookPlace, webhooksHeadingId, WebhookStatus } from "./webhook-parts"
 
 type Webhook = ShownDestination<App>
@@ -91,26 +92,30 @@ function Webhooks() {
   )
 }
 
-const NoWebhooks = () => (
-  <Card>
-    <Empty>
-      <EmptyHeader>
-        <EmptyMedia variant="icon">
-          <WebhookIcon />
-        </EmptyMedia>
-        <EmptyTitle>
-          <h2>No webhooks yet</h2>
-        </EmptyTitle>
-        <EmptyDescription>
-          Add a system that should know about your invoices. A web address is all you need, or a queue at Cloudflare.
-        </EmptyDescription>
-      </EmptyHeader>
-      <EmptyContent>
-        <AddWebhookLink />
-      </EmptyContent>
-    </Empty>
-  </Card>
-)
+function NoWebhooks() {
+  const { queueTypes } = useWebhookQueueTypes()
+  const orQueue = queueTypes.length > 0 ? `, or a queue at ${nameCompanies(queueTypes)}` : ""
+  return (
+    <Card>
+      <Empty>
+        <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <WebhookIcon />
+          </EmptyMedia>
+          <EmptyTitle>
+            <h2>No webhooks yet</h2>
+          </EmptyTitle>
+          <EmptyDescription>
+            Add a system that should know about your invoices. A web address is all you need{orQueue}.
+          </EmptyDescription>
+        </EmptyHeader>
+        <EmptyContent>
+          <AddWebhookLink />
+        </EmptyContent>
+      </Empty>
+    </Card>
+  )
+}
 
 /** The events a webhook gets, in a few words. */
 function describeEvents({ events }: Webhook): string {

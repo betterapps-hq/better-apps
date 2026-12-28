@@ -16,6 +16,8 @@ export type SendWebhook = (request: {
   headers: Readonly<Record<string, string>>
   body: string
   timeoutMs: number
+  /** How much of the answer is needed, in bytes. The rest doesn't have to be read. */
+  maxAnswerBytes: number
 }) => Promise<SendResult>
 
 /** How webhooks is set up in an app. */

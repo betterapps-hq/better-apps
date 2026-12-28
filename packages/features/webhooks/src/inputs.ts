@@ -12,8 +12,9 @@ export const usuallyKeptHours = 24
 
 const id = z.string().min(1).max(255)
 const url = z.string().trim().max(longestUrl, "Use an address of up to 2,048 characters.")
+const queueType = z.string().min(1).max(100)
 /** What its kind of queue asks for is checked by that kind. */
-const queue = z.looseObject({ type: z.string().min(1).max(100) })
+const queue = z.looseObject({ type: queueType })
 const description = z.string().max(500)
 const events = z
   .array(z.string().min(1).max(200))
@@ -66,6 +67,8 @@ const changes = ["url", "queue", "events", "description", "metadata", "status"] 
 export const inputs = {
   nothing: z.strictObject({}).optional(),
   eventType: z.strictObject({ type: eventType }),
+  listQueueTypes: z.strictObject({ orgId: whose.orgId }).optional(),
+  queueType: z.strictObject({ type: queueType, orgId: whose.orgId }),
   list: z
     .strictObject({
       status: z.array(status).optional(),

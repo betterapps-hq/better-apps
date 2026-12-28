@@ -77,6 +77,18 @@ export class NonRetryableError extends Error {
   }
 }
 
+/**
+ * What a kind of queue throws when the app itself can't send, such as with a key that its cloud no longer takes. It isn't
+ * the customer's fault, so their events wait without using up a try, and `onError` hears of it. The message can't have a
+ * secret in it.
+ */
+export class QueueSetupError extends Error {
+  constructor(message: string, options?: { cause?: unknown }) {
+    super(message, options)
+    this.name = "QueueSetupError"
+  }
+}
+
 /** Refuses a field of the input, with what to do about it. */
 export function refuseInput(message: string, path: (string | number)[]): never {
   throw new WebhooksError("INVALID_INPUT", message, { issues: [{ message, path }] })

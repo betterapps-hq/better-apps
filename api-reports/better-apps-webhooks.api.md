@@ -164,6 +164,9 @@ export type ListDestinationsInput<Filter = Readonly<Record<string, unknown>>> = 
 };
 
 // @public
+export type ListQueueTypesInput = Pick<WhoseInput, "orgId">;
+
+// @public
 export type ListSourceEventsInput<Name extends string = string> = SourceRef<Name> & ReceivedEventsInput;
 
 // @public
@@ -228,7 +231,7 @@ export type QueueAdapter<Input extends {
     type: string;
 } = {
     type: string;
-}, Settings extends Record<string, string> = Record<string, string>> = {
+}, Settings extends Record<string, string> = Record<string, string>, Setup extends Record<string, string | null> = Record<string, string | null>> = {
     type: Input["type"];
     limits: {
         messageBytes: number;
@@ -240,17 +243,14 @@ export type QueueAdapter<Input extends {
         settings: Settings;
         credentials: string | null;
     };
+    getSetup?(owner: {
+        orgId: string | null;
+    }): Setup;
+    check?(queue: QueueTarget<Settings>): Promise<void>;
     send(messages: readonly {
         id: string;
         body: string;
-    }[], to: {
-        settings: Settings;
-        credentials: string | null;
-        orgId: string | null;
-        destinationId: string;
-        fetch: typeof fetch;
-        signal: AbortSignal;
-    }): Promise<readonly SendResult[]>;
+    }[], to: QueueTarget<Settings>): Promise<readonly SendResult[]>;
 };
 
 // @public
@@ -265,6 +265,33 @@ export type QueueIn<Queues extends QueueAdapters> = ShownOf<Queues[number]>;
 //
 // @public
 export type QueueInputIn<Queues extends QueueAdapters> = InputOf<Queues[number]>;
+
+// @public
+export class QueueSetupError extends Error {
+    constructor(message: string, options?: {
+        cause?: unknown;
+    });
+}
+
+// @public
+export type QueueTarget<Settings extends Record<string, string> = Record<string, string>> = {
+    settings: Settings;
+    credentials: string | null;
+    orgId: string | null;
+    destinationId: string;
+    fetch: typeof fetch;
+    signal: AbortSignal;
+};
+
+// Warning: (ae-forgotten-export) The symbol "OfferedOf" needs to be exported by the entry point index.d.ts
+//
+// @public
+export type QueueTypeIn<Queues extends QueueAdapters> = OfferedOf<Queues[number]>;
+
+// @public
+export type QueueTypeRef<Type extends string = string> = Pick<WhoseInput, "orgId"> & {
+    type: Type;
+};
 
 // @public
 export type ReceivedEvent<Source extends string = string> = {
@@ -355,6 +382,7 @@ export type SendWebhook = (request: {
     headers: Readonly<Record<string, string>>;
     body: string;
     timeoutMs: number;
+    maxAnswerBytes: number;
 }) => Promise<SendResult>;
 
 // @public
@@ -477,6 +505,11 @@ export type WebhookQueue = {
 } & Record<string, string>;
 
 // @public
+export type WebhookQueueType = {
+    type: string;
+} & Record<string, string | null>;
+
+// @public
 export function webhooks<Schema extends MaybeSchema = undefined, Sent = never, Sources extends SourceDefinitions = Record<never, never>, Queues extends QueueAdapters = readonly []>(options: WebhooksOptions<Schema, Sent, Sources, Queues>): WebhooksFeature<NoInfer<Schema>, NoInfer<Sent>, NoInfer<Sources>, NoInfer<Queues>>;
 
 // @public
@@ -488,6 +521,12 @@ export type WebhooksCalls<Schema extends MaybeSchema = MaybeSchema, Sources exte
         type: string;
     }, {
         eventType: EventTypeExample;
+    }>;
+    listQueueTypes: Call<ListQueueTypesInput | undefined, {
+        queueTypes: QueueTypeIn<Queues>[];
+    }>;
+    getQueueType: Call<QueueTypeRef<QueueTypeIn<Queues>["type"]>, {
+        queueType: QueueTypeIn<Queues>;
     }>;
     list: Call<ListDestinationsInput<MetadataFilter<Schema>> | undefined, DestinationPage<MetadataOf<Schema>, QueueIn<Queues>>>;
     create: Call<CreateDestinationInput<MetadataInput<Schema>, QueueInputIn<Queues>>, {
@@ -721,9 +760,9 @@ export type WhoseInput = {
 
 // Warnings were encountered during analysis:
 //
-// dist/calls.d.ts:235:5 - (ae-forgotten-export) The symbol "Call" needs to be exported by the entry point index.d.ts
-// dist/calls.d.ts:245:9 - (ae-forgotten-export) The symbol "Destination" needs to be exported by the entry point index.d.ts
-// dist/calls.d.ts:252:5 - (ae-forgotten-export) The symbol "MetadataChange" needs to be exported by the entry point index.d.ts
+// dist/calls.d.ts:241:5 - (ae-forgotten-export) The symbol "Call" needs to be exported by the entry point index.d.ts
+// dist/calls.d.ts:257:9 - (ae-forgotten-export) The symbol "Destination" needs to be exported by the entry point index.d.ts
+// dist/calls.d.ts:264:5 - (ae-forgotten-export) The symbol "MetadataChange" needs to be exported by the entry point index.d.ts
 // dist/events.d.ts:11:5 - (ae-forgotten-export) The symbol "AboutDestination" needs to be exported by the entry point index.d.ts
 // dist/records.d.ts:112:5 - (ae-forgotten-export) The symbol "WebhookEvent" needs to be exported by the entry point index.d.ts
 

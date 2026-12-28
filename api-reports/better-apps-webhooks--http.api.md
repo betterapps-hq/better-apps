@@ -14,6 +14,14 @@ export const webhooksHttp: {
         readonly method: "GET";
         readonly path: "/event-types/:type";
     };
+    readonly listQueueTypes: {
+        readonly method: "GET";
+        readonly path: "/queue-types";
+    };
+    readonly getQueueType: {
+        readonly method: "GET";
+        readonly path: "/queue-types/:type";
+    };
     readonly list: {
         readonly method: "GET";
         readonly path: "/destinations";

@@ -12,6 +12,7 @@ export const {
   useWebhookDeliveries,
   useWebhookDelivery,
   useWebhookEventTypes,
+  useWebhookQueueTypes,
   useWebhookConnections,
   useWebhookConnection,
   useReceivedEvents,

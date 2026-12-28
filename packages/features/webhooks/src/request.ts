@@ -94,7 +94,8 @@ export async function sendRequest(
         "Webhook-Signature": await sign(opened, { id: event.id, timestamp, body })
       },
       body,
-      timeoutMs: config.timeoutMs
+      timeoutMs: config.timeoutMs,
+      maxAnswerBytes: longestAnswer
     })
     return toAnswer(result)
   } catch (error) {

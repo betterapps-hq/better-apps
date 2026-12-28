@@ -248,14 +248,14 @@ export async function save(
 
 /**
  * The destination, as long as it still has the address, or the queue and token, that this try went to. The token can
- * have been stored again with a new key meanwhile.
+ * have been stored again with a new key meanwhile. For a queue without a token, any change to it counts as another place.
  */
-const atSamePlace = ({ id, url, encryptedCredentials }: DestinationRow) => [
+const atSamePlace = ({ id, url, encryptedCredentials, updatedAt }: DestinationRow) => [
   is("id", id),
   is("url", url),
-  encryptedCredentials === null
-    ? is("encryptedCredentials", null)
-    : contains("encryptedCredentials", markOf(encryptedCredentials))
+  ...(encryptedCredentials === null
+    ? [is("encryptedCredentials", null), ...(url === null ? [is("updatedAt", updatedAt)] : [])]
+    : [contains("encryptedCredentials", markOf(encryptedCredentials))])
 ]
 
 /** Saves that a destination accepted some deliveries. A queue's are only sent in its turn, which goes on with the rest. */

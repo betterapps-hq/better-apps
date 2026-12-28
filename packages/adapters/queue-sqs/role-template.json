@@ -1,0 +1,55 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Description": "A role that lets an app send you events. It can only put messages in one SQS queue.",
+  "Parameters": {
+    "QueueArn": {
+      "Type": "String",
+      "Description": "The queue that gets the events.",
+      "AllowedPattern": "arn:aws:sqs:[a-z0-9-]+:[0-9]{12}:[A-Za-z0-9_-]{1,80}"
+    },
+    "AccountId": {
+      "Type": "String",
+      "Description": "The app's AWS account, which can use the role.",
+      "AllowedPattern": "[0-9]{12}"
+    },
+    "ExternalId": {
+      "Type": "String",
+      "Description": "What the app says when it uses the role for you. It keeps the app's other customers out.",
+      "MinLength": 2
+    }
+  },
+  "Resources": {
+    "Role": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "Description": "Lets an app put events in one SQS queue.",
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": { "AWS": { "Fn::Sub": "arn:aws:iam::${AccountId}:root" } },
+              "Action": "sts:AssumeRole",
+              "Condition": { "StringEquals": { "sts:ExternalId": { "Ref": "ExternalId" } } }
+            }
+          ]
+        },
+        "Policies": [
+          {
+            "PolicyName": "SendToQueue",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [{ "Effect": "Allow", "Action": "sqs:SendMessage", "Resource": { "Ref": "QueueArn" } }]
+            }
+          }
+        ]
+      }
+    }
+  },
+  "Outputs": {
+    "RoleArn": {
+      "Description": "Paste this in the app, as the role ARN.",
+      "Value": { "Fn::GetAtt": ["Role", "Arn"] }
+    }
+  }
+}

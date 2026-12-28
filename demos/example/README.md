@@ -145,14 +145,15 @@ for worktrees.
   registers them again. The UI is in `src/domain-settings.tsx`, on `useDomains` from `@better-apps/domains/react`.
 - **Webhooks** from [`@better-apps/webhooks`](../../packages/features/webhooks/README.md), at `/settings/webhooks`, tell
   an organization's own systems what happens to its invoices. Its owner adds an address, picks the events and gets a
-  secret to check requests with. Instead of an address it can be a Cloudflare queue of theirs, through
-  [`@better-apps/queue-cloudflare`](../../packages/adapters/queue-cloudflare/README.md). A webhook's page has what was
-  sent and what came back, sends a test, sends something again, pauses the webhook and creates a new secret. When
-  nothing arrives, it says so, and why when a queue's token stopped working. `src/app-events.ts` has the app's own
-  events, such as `invoice.paid`, and `src/invoices.functions.ts` saves each with the change it's about.
-  `src/webhook-events.ts` says which events can be picked. The UI is in `src/webhook-settings.tsx`,
-  `src/webhook-form.tsx` and `src/webhook-details.tsx`, on `useWebhookDestinations` and `useWebhookDestination` from
-  `@better-apps/webhooks/react`. [Try a webhook](#try-a-webhook) has a receiver for your own machine.
+  secret to check requests with. Instead of an address it can be a queue of theirs at Cloudflare, through
+  [`@better-apps/queue-cloudflare`](../../packages/adapters/queue-cloudflare/README.md), or
+  [at Amazon](#offer-queues-at-amazon). A webhook's page has what was sent and what came back, sends a test, sends
+  something again, pauses the webhook and creates a new secret. When nothing arrives, it says so, and why when a queue's
+  service no longer lets the app in. `src/app-events.ts` has the app's own events, such as `invoice.paid`, and
+  `src/invoices.functions.ts` saves each with the change it's about. `src/webhook-events.ts` says which events can be
+  picked. The UI is in `src/webhook-settings.tsx`, `src/webhook-form.tsx`, `src/queue-fields.tsx` and
+  `src/webhook-details.tsx`, on `useWebhookDestinations` and `useWebhookDestination` from `@better-apps/webhooks/react`.
+  [Try a webhook](#try-a-webhook) has a receiver for your own machine.
 - **Payments from Stripe** come in the other way, on the same settings page. An owner connects their own Stripe account,
   and a payment that has an invoice's number in its metadata marks that invoice as paid. The source is in
   `src/features.ts`, and `src/stripe-payments.server.ts` compares the amount and says what's wrong, such as "INV-1013 is
@@ -192,6 +193,19 @@ node receiver.ts whsec_…
 Press **Send test** on the webhook's page, or mark an invoice as paid. The receiver prints each event once it has
 checked who it's from. Stop it to see what happens when a system is down. The app only sends to `http` and to your own
 machine while its own address ends in `localhost`.
+
+## Offer queues at Amazon
+
+The page offers queues at Amazon through [`@better-apps/queue-sqs`](../../packages/adapters/queue-sqs/README.md) once
+the app has an AWS account of its own. Set these before `pnpm dev`:
+
+- **`AWS_ACCOUNT_ID`** has the account's 12 digits. Without it there's only Cloudflare to choose.
+- **`AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`** are a key of that account that can use other accounts' roles.
+  `AWS_SESSION_TOKEN` goes with one that ends by itself.
+- **`AWS_ROLE_TEMPLATE_URL`** is where a copy of the package's `role-template.json` is in S3. Without it, the page has
+  the steps to make the role by hand.
+
+[Setting it up](../../packages/adapters/queue-sqs/README.md#setting-it-up) has how to get each.
 
 ## Try a payment
 

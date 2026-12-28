@@ -3,6 +3,7 @@ import { attachments } from "@better-apps/attachments"
 import { comments, commentSubjectTypes } from "@better-apps/comments"
 import { domainHosts, domains, localHostnames, type DnsRecord } from "@better-apps/domains"
 import { cloudflareQueues } from "@better-apps/queue-cloudflare"
+import { amazonSqs } from "@better-apps/queue-sqs"
 import { reactions } from "@better-apps/reactions"
 import { shortLinks } from "@better-apps/short-links"
 import { webhooks } from "@better-apps/webhooks"
@@ -309,6 +310,24 @@ const organizationDomains = domains({
 })
 
 /**
+ * Queues at Amazon, for an app with an AWS account of its own. People's roles let that account in, so there's no made-up
+ * one here.
+ */
+const amazonQueues = process.env.AWS_ACCOUNT_ID
+  ? [
+      amazonSqs({
+        accountId: process.env.AWS_ACCOUNT_ID,
+        credentials: {
+          accessKeyId: process.env.AWS_ACCESS_KEY_ID ?? "",
+          secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY ?? "",
+          sessionToken: process.env.AWS_SESSION_TOKEN
+        },
+        templateUrl: process.env.AWS_ROLE_TEMPLATE_URL
+      })
+    ]
+  : []
+
+/**
  * An organization's webhooks: what happens to its invoices goes to its own systems. Its owner says where, and which events.
  * On your own computer they can go to `http://localhost` too. Its owner can also connect its Stripe account, so a payment
  * that comes in there marks the invoice as paid.
@@ -329,7 +348,7 @@ const organizationWebhooks = webhooks({
       }
     })
   },
-  queues: [cloudflareQueues()],
+  queues: [...amazonQueues, cloudflareQueues()],
   allowLocalAddresses: /(^|\.)localhost$/.test(appUrl.hostname),
   send: sendWebhook
 })

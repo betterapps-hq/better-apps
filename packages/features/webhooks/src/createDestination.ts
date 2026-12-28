@@ -41,7 +41,7 @@ export async function createDestination(
   const { db, author, now, emit } = context
   const owner = await readOwner(config, context, whose)
   const id = crypto.randomUUID()
-  const place = queue ? await readQueue(config, id, queue) : await readAddress(config, db, url!)
+  const place = queue ? await readQueue(config, { id, orgId: owner.orgId }, queue) : await readAddress(config, db, url!)
   checkEvents(config, context, events)
   const kept = await checkMetadata(config.metadata, metadata)
   if (!owner.allOrgs) {

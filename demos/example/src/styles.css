@@ -3151,6 +3151,40 @@ code {
   padding: 0.75rem;
 }
 
+.choice-card [data-slot="field-title"] {
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.service-logo {
+  flex: none;
+  width: 1.5rem;
+  height: 1rem;
+}
+
+.amazon-letters {
+  fill: #252f3e;
+}
+
+.dark .amazon-letters {
+  fill: #fff;
+}
+
+.queue-services {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr));
+}
+
+.queue-setup {
+  display: grid;
+  gap: 0.75rem;
+  font-size: 0.875rem;
+}
+
+.queue-by-hand[data-panel-open] > svg {
+  rotate: 180deg;
+}
+
 .webhook-title {
   display: grid;
   gap: 0.375rem;

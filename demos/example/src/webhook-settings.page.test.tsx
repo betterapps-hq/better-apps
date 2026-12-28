@@ -154,6 +154,7 @@ describe("the owner's webhooks", () => {
     await openPage("/settings/webhooks/new", "ada")
     await click(await screen.findByRole("radio", { name: "A queue" }))
     expect(screen.queryByRole("textbox", { name: /^Address/ })).toBeNull()
+    await click(await screen.findByRole("radio", { name: "Cloudflare Queues" }))
     expect(screen.getByText(/it can read, change, and delete every queue in your account\.$/)).toBeDefined()
     await press("Add webhook")
     expect(await screen.findByText("Enter your Cloudflare account ID.")).toBeDefined()

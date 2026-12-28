@@ -2,7 +2,7 @@
 // one a second later. So this looks it up itself, right before it connects, and connects to the address it checked.
 import type { LookupAddress } from "node:dns"
 import type { LookupFunction } from "node:net"
-import { longestAnswer, readRetryAfter, readText } from "./answer.js"
+import { readRetryAfter, readText } from "./answer.js"
 import type { SendResult, SendWebhook } from "./options.js"
 import { createPublicAddressCheck } from "./publicAddress.js"
 import { SendError } from "./sendError.js"
@@ -69,7 +69,7 @@ export function createNodeSend({ allowLocal, lookup, ca }: NodeSendOptions): Sen
   const checkedLookup: LookupFunction = (hostname, { all = false }, callback) =>
     void answerLookup(hostname, all, callback)
 
-  return async ({ url, headers, body, timeoutMs }) =>
+  return async ({ url, headers, body, timeoutMs, maxAnswerBytes }) =>
     new Promise<SendResult>((resolve, reject) => {
       const target = new URL(url)
       const literal = target.hostname.replace(/^\[|\]$/g, "")
@@ -105,7 +105,7 @@ export function createNodeSend({ allowLocal, lookup, ca }: NodeSendOptions): Sen
           end(() =>
             resolve({
               statusCode: response.statusCode ?? 0,
-              body: readText(new Uint8Array(Buffer.concat(parts))),
+              body: readText(new Uint8Array(Buffer.concat(parts)), maxAnswerBytes),
               retryAfter: readRetryAfter(response.headers["retry-after"])
             })
           )
@@ -114,7 +114,7 @@ export function createNodeSend({ allowLocal, lookup, ca }: NodeSendOptions): Sen
         response.on("data", (part: Uint8Array) => {
           parts.push(part)
           size += part.length
-          if (size >= longestAnswer) {
+          if (size >= maxAnswerBytes) {
             finish()
           }
         })

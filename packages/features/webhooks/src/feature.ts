@@ -22,6 +22,7 @@ import { getDestination, listDestinations } from "./listDestinations.js"
 import { getAttempt, getDelivery, listAttempts, listDeliveries } from "./log.js"
 import type { WebhooksOptions } from "./options.js"
 import type { QueueAdapters } from "./queueAdapter.js"
+import { getQueueType, listQueueTypes } from "./queueTypes.js"
 import { receiveFromConnection, receiveFromSource } from "./receiveRequest.js"
 import { removeConnection } from "./removeConnection.js"
 import { removeDestination } from "./removeDestination.js"
@@ -183,6 +184,20 @@ function createFeature<
        * @throws NOT_FOUND No destination can choose an event with this name.
        */
       getEventType: action("getEventType", inputs.eventType, getEventType),
+      /**
+       * Lists the kinds of queue that a destination can be, each with what the caller's organization needs to know to let
+       * the app in, such as the app's account at that cloud.
+       * @throws UNAUTHENTICATED The caller isn't signed in.
+       * @throws FORBIDDEN They can't manage their organization's webhooks.
+       */
+      listQueueTypes: action("listQueueTypes", inputs.listQueueTypes, listQueueTypes),
+      /**
+       * Reads one of the kinds of queue that a destination can be.
+       * @throws UNAUTHENTICATED The caller isn't signed in.
+       * @throws FORBIDDEN They can't manage their organization's webhooks.
+       * @throws NOT_FOUND The app doesn't offer this kind of queue.
+       */
+      getQueueType: action("getQueueType", inputs.queueType, getQueueType),
       /**
        * Lists the destinations of the caller's organization, the oldest first unless it asks otherwise.
        * @throws UNAUTHENTICATED The caller isn't signed in.

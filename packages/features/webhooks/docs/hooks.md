@@ -38,6 +38,7 @@ export const {
   useWebhookDelivery,
   useWebhookEventTypes,
   useWebhookEventType,
+  useWebhookQueueTypes,
   useWebhookSources,
   useWebhookConnections,
   useWebhookConnection,
@@ -58,6 +59,7 @@ export const {
 | `useWebhookDelivery(deliveryId)`                                                 | `delivery` with its `payload`, and its `attempts`, a page at a time | `resend`                                                       |
 | `useWebhookEventTypes()`                                                         | `eventTypes`                                                        |                                                                |
 | `useWebhookEventType(type)`                                                      | `eventType` with its `example`                                      |                                                                |
+| `useWebhookQueueTypes()`                                                         | `queueTypes`                                                        |                                                                |
 | `useWebhookSources()`                                                            | `sources`                                                           |                                                                |
 | `useWebhookConnections({ direction? })`                                          | `connections`, a page at a time, and `canManage`                    | `create`, `update`, `remove`                                   |
 | `useWebhookConnection(connectionId)`                                             | `connection` and its `secrets`                                      | `update`, `remove`, `addSecret`, `removeSecret`                |

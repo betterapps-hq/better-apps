@@ -14,6 +14,8 @@ Paths start at `/api/apps/webhooks`. Unless it says otherwise, they're for whoev
 | ------------------------------------------------------- | ---------------- | ----------------------------------------------------------------------- | ------------------------------ |
 | `GET /event-types`                                      | `listEventTypes` | Which events a destination can choose                                   | `eventTypes`                   |
 | `GET /event-types/:type`                                | `getEventType`   | One of them, with an example                                            | `eventType`                    |
+| `GET /queue-types`                                      | `listQueueTypes` | Which kinds of queue a destination can be                               | `queueTypes`                   |
+| `GET /queue-types/:type`                                | `getQueueType`   | One of them                                                             | `queueType`                    |
 | `GET /destinations`                                     | `list`           | The organization's destinations                                         | `destinations`, `cursor`       |
 | `POST /destinations`                                    | `create`         | Adds one, and makes its secret                                          | 201, `destination`, `secret`   |
 | `GET /destinations/:destinationId`                      | `get`            | One of them                                                             | `destination`                  |
@@ -113,7 +115,9 @@ These are for server code only:
 
 - **`url`** is up to 2,048 characters, and one that [requests can go to](spec.md#where-requests-can-go).
 - **`queue`** has the `type` of the queue and what that type asks for, such as
-  `{ type: "cloudflareQueues", accountId, queueId, apiToken }`. An app that offers [no queues](queues.md) refuses it.
+  `{ type: "cloudflareQueues", accountId, queueId, apiToken }` or `{ type: "amazonSqs", queueUrl, roleArn }`. An app
+  that offers [no queues](queues.md) refuses it. A kind that can try it does so first, and nothing is saved when it
+  doesn't work. `issues` says which field is wrong, such as `["queue", "roleArn"]`.
 - **`queue` in `update` replaces all of it.** The token can be left out when nothing else in it changes, so what `get`
   answers can be sent back. A new account or queue needs a token again.
 - **`url` is only for an address, and `queue` only for a queue.** Changing either
@@ -155,8 +159,8 @@ isn't checked by `canManage`, as in every feature.
 - `list` and `listConnections` start with the oldest. `listDeliveries`, `listAttempts` and both lists of received events
   start with the newest. `direction` as `asc` or `desc` changes that. Each is sorted by when it was made, then by `id`,
   and nothing else.
-- `listEventTypes`, `listSources` and both lists of secrets always return everything. A destination or a connection has
-  at most 5 secrets, and a queue none.
+- `listEventTypes`, `listQueueTypes`, `listSources` and both lists of secrets always return everything. A destination or
+  a connection has at most 5 secrets, and a queue none.
 - A delivery that arrives while someone pages through the log doesn't move the others.
 - **To see how many events wait**, a page asks for `?status=pending`. There's no count, since counting 100,000 rows on
   every page is slow.
@@ -299,6 +303,9 @@ type ReceivedEvent = {
   app's own come last, with `app` as their `feature`. A page offers a test of those that have an example. `getEventType`
   has the `example` itself, which is what its `data` looks like, or `null` for an event of the app's own without one. A
   page can group them by `feature`, with a label of its own for each, since that's an id such as `workflows`.
+- `queueTypes` is a list of what the app offers, in its order, such as `{ type: "cloudflareQueues" }`. Some kinds add
+  what the organization needs to know to let the app in. For `amazonSqs` that's `accountId`, `externalId` and
+  `templateUrl`. A page can show only what's there, and [Queues](queues.md) has what a customer does with it.
 - **`error` on Cloudflare Workers** is never `BLOCKED_ADDRESS`. Cloudflare answers for a private address itself, so that
   shows as a `statusCode` such as 403 or 530.
 - A successful attempt has a `responseBody` too, since some receivers answer 200 with an error in it.
