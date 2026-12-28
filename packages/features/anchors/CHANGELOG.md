@@ -1,8 +1,16 @@
 # Change Log - @better-apps/anchors
 
-<!-- This log was last generated on Mon, 28 Dec 2026 01:31:42 GMT and should not be manually modified. -->
+<!-- This log was last generated on Mon, 28 Dec 2026 02:43:34 GMT and should not be manually modified. -->
 
 <!-- Start content -->
+
+## 0.4.5
+
+Mon, 28 Dec 2026 02:43:34 GMT
+
+### Patches
+
+- Bump better-apps to v0.17.0
 
 ## 0.4.4
 
