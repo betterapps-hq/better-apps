@@ -1,5 +1,5 @@
 import type { DatabaseAdapter } from "./database.js"
-import type { EmitOptions, EventData, NoEvents } from "./events.js"
+import type { EmitOptions, EventData, NoEvents, OrgEventType } from "./events.js"
 import type { Actor, Author, Identity } from "./identity.js"
 import type { InferSchemaInput, InferSchemaOutput, StandardSchemaV1 } from "./standard-schema.js"
 import type { Subjects } from "./subjects.js"
@@ -47,6 +47,14 @@ export interface ActionContext<Input, Events = NoEvents> {
    * doesn't wait for the report.
    */
   reportError(error: unknown): void
+  /**
+   * Keeps work running after the call returns, such as a request to a slow server. A failure goes to the app's `onError`,
+   * named as the action's. `undefined` when the platform, or the server code that makes the call, gave no `waitUntil`, so
+   * wait for the work then.
+   */
+  waitUntil: ((promise: Promise<unknown>) => void) | undefined
+  /** The types of event that say which organization they're about: each feature's, then the app's own under `app`. */
+  eventTypes: readonly OrgEventType[]
 }
 
 /** A server function a feature exposes, with an optional Standard Schema for its input. */

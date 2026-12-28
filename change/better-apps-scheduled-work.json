@@ -1,0 +1,7 @@
+{
+  "type": "minor",
+  "comment": "Adds `scheduled`, a feature's own work in each `app.deliverEvents()`, such as retries. An app that calls it right after a transaction of its own passes `scheduled: false`",
+  "packageName": "better-apps",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}

@@ -1,0 +1,7 @@
+{
+  "type": "minor",
+  "comment": "Adds `onAny`, with which a feature hears the events of every feature and of the app that say which organization they're about. `defineEvent` takes `getOrgId` for that, with `isRestricted`, `omit` and an `example`, and an action lists these events in `context.eventTypes`. A subject type can say with `isRestricted` that only some people see a record",
+  "packageName": "better-apps",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}

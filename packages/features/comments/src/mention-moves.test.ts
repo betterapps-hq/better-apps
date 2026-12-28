@@ -1,23 +1,30 @@
 import { mentionModel, mentions, mentionToken, type Mention } from "@better-apps/mentions"
 import { createTestApp } from "@better-apps/testing"
-import { defineFeature, type EventHandler } from "better-apps"
+import type { EventHandler } from "better-apps"
 import { afterEach, describe, expect, it, vi } from "vite-plus/test"
 import { commentMentions, comments } from "./index.js"
 
 const onPlan = { subjectType: "document", subjectId: "plan" } as const
 
 /**
- * An app with comments and mentions on one document, which its organization can see. `failOnce` makes the next delivery
- * of an event type fail before mentions handles it, so the event is retried after whatever happens meanwhile.
+ * An app with comments and mentions on one document, which its organization can see. `failNext` makes mentions fail on
+ * the next event of a type, so it only handles that event once it's retried, after whatever happens meanwhile.
  */
 function setup() {
   const documents = new Map<string, string | null>([["plan", "acme"]])
   const failing = new Set<string>()
-  const failOnce: EventHandler = (event) => {
-    if (failing.delete(event.type)) {
-      throw new Error(`The first delivery of ${event.type} fails.`)
+  const failOnce =
+    (handle: EventHandler): EventHandler =>
+    (event, context) => {
+      if (failing.delete(event.type)) {
+        throw new Error(`The first delivery of ${event.type} fails.`)
+      }
+      return handle(event, context)
     }
-  }
+  const mentioned = mentions({ sources: [commentMentions] })
+  const handlers = Object.entries(mentioned.on.comments ?? {}).map(
+    ([type, handle]) => [type, failOnce(handle)] as const
+  )
   const { app, identity } = createTestApp({
     subjects: {
       document: {
@@ -27,8 +34,7 @@ function setup() {
     },
     features: [
       comments({ subjects: { document: { canComment: () => true } } }),
-      defineFeature({ id: "flaky", on: { comments: { "comment.mentioned": failOnce, "thread.moved": failOnce } } }),
-      mentions({ sources: [commentMentions] })
+      { ...mentioned, on: { comments: Object.fromEntries(handlers) } }
     ],
     users: [
       { id: "ada", name: "Ada Lovelace", orgId: "acme" },
