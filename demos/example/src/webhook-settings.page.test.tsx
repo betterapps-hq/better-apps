@@ -6,7 +6,7 @@ import { click, dialog, itemsIn, load, openPage, press, textOf, type } from "../
 import { startReceiver, type Receiver } from "../test/receiver"
 import { as, call } from "../test/visitor"
 import { app, db } from "../test/workspace"
-import { webhookAttempt, webhookDelivery, webhookDestination } from "./db/better-apps-schema"
+import { webhookAttempt, webhookDelivery, webhookDestination, webhookEvent } from "./db/better-apps-schema"
 import type { InvoiceStatus } from "./db/schema"
 import { setInvoiceStatus } from "./invoices.functions"
 import { webhookEvents } from "./webhook-events"
@@ -311,6 +311,18 @@ describe("a webhook's page", () => {
       durationMs: 60,
       statusCode: 401
     })
+    // More than a page of others came after it, and none of those was tried yet.
+    const [event] = await db.select().from(webhookEvent)
+    const later = Array.from({ length: 60 }, (_, index) => `later_${index}`)
+    await db.insert(webhookEvent).values(later.map((eventId) => ({ ...event!, id: eventId })))
+    await db.insert(webhookDelivery).values(
+      later.map((eventId) => ({
+        ...waiting!,
+        id: crypto.randomUUID(),
+        eventId,
+        createdAt: new Date(waiting!.createdAt.getTime() + 500)
+      }))
+    )
     await db.update(webhookDestination).set({ statusReason: "failing", failingSince: startTime })
 
     await openPage(page, "ada")

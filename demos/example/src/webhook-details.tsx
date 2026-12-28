@@ -176,11 +176,12 @@ function Actions({ webhook, onRemoved }: ActionsProps) {
 
 /** Whether Cloudflare refused the token when events stopped arriving, as when someone deleted it there. */
 function useIsTokenRefused({ id, queue, failingSince }: Webhook): boolean {
-  // What was tried back then is still waiting. Anything newer waits for it, and may not have been tried.
+  // What was tried back then is still waiting. The oldest go out first, so it's among the first of these, however many
+  // wait behind it without a try.
   const { deliveries } = useWebhookDeliveries(
-    queue && failingSince ? { destinationId: id, status: ["pending", "failed"], to: failingSince } : null
+    queue && failingSince ? { destinationId: id, status: ["pending"], to: failingSince, direction: "asc" } : null
   )
-  const tried = deliveries.find(({ lastAttempt }) => lastAttempt)?.lastAttempt
+  const tried = deliveries.findLast(({ lastAttempt }) => lastAttempt)?.lastAttempt
   return tried?.statusCode === 401 || tried?.statusCode === 403
 }
 
