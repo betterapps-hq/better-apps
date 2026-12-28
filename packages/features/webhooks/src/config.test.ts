@@ -4,6 +4,9 @@ import { encryptionKey } from "../test/app.js"
 import { webhooks, type WebhooksOptions } from "./index.js"
 import { stripe, type SourceOptions } from "./sources.js"
 
+/** What a service of the app's own takes. */
+type OwnOptions = Extract<SourceOptions, { secret: unknown }>
+
 const start = (options: Partial<WebhooksOptions>) => webhooks({ encryptionKey, ...options })
 
 describe("an app that starts with webhooks", () => {
@@ -52,7 +55,7 @@ describe("an app that starts with webhooks", () => {
       metadata: z.object({}),
       sources: { stripe: stripe({ secret, handle: () => undefined }) }
     })
-    expect(feature.options).toMatchObject({ sources: { stripe: { type: "stripe" } } })
+    expect(feature.options).toMatchObject({ sources: { stripe: { type: "stripe", hasConnections: false } } })
     expect(Object.keys(feature.options)).toEqual(["metadata", "transform", "sources"])
     expect(JSON.stringify(feature)).not.toContain(encryptionKey)
     expect(JSON.stringify(feature)).not.toContain(secret)
@@ -61,7 +64,7 @@ describe("an app that starts with webhooks", () => {
 
 describe("an app that starts with sources", () => {
   const handle = () => undefined
-  const withSource = (options: Partial<SourceOptions>, name = "billing") =>
+  const withSource = (options: Partial<OwnOptions>, name = "billing") =>
     start({ sources: { [name]: stripe({ secret: "whsec_1", ...options }) } })
   const forwarded = { forward: true, events: ["invoice.paid"], getOrgId: () => null } as const
 
@@ -71,8 +74,20 @@ describe("an app that starts with sources", () => {
     ["hands on everything", { ...forwarded, events: undefined }, "needs `events`"],
     ["hands on to nobody knows whom", { ...forwarded, getOrgId: undefined }, "needs `getOrgId`"],
     ["takes nothing that has a size", { handle, maxBodySize: 0 }, "has a `maxBodySize`"]
-  ] satisfies [string, Partial<SourceOptions>, string][])("can't have one that %s", (_, options, message) => {
+  ] satisfies [string, Partial<OwnOptions>, string][])("can't have one that %s", (_, options, message) => {
     expect(() => withSource(options)).toThrow(`The webhooks source "billing" ${message}`)
+  })
+
+  it.each([
+    ["has a secret itself", { secret: "whsec_1" }, "has `connections`"],
+    ["says whose everything is", { getOrgId: () => null }, "has `connections`"],
+    ["takes nothing", { maxPerHour: 0 }, "has a `maxPerHour`"],
+    ["takes half of something", { maxPerHour: 1.5 }, "has a `maxPerHour`"],
+    ["hands on everything", { forward: true }, "needs `events`"]
+  ])("can't have one that customers connect and that %s", (_, options, message) => {
+    // JavaScript has no compiler that says so first.
+    const wrong = { connections: true, handle, ...options } as { connections: true; handle: typeof handle }
+    expect(() => start({ sources: { billing: stripe(wrong) } })).toThrow(`The webhooks source "billing" ${message}`)
   })
 
   it("can't have one whose name doesn't fit in an address", () => {
@@ -83,7 +98,7 @@ describe("an app that starts with sources", () => {
   })
 
   it("can't hand on something that looks like webhooks' own", () => {
-    for (const name of ["webhook", "destination", "delivery", "secret", "receivedEvent"]) {
+    for (const name of ["webhook", "destination", "connection", "delivery", "secret", "receivedEvent"]) {
       expect(() => withSource(forwarded, name)).toThrow("needs another name to have `forward`")
       withSource({ handle }, name)
     }

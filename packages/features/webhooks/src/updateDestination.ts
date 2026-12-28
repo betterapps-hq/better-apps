@@ -21,7 +21,7 @@ async function findChanges(
   { url, events, description, metadata, status }: Parsed<"update">
 ): Promise<Changes> {
   if (url !== undefined) {
-    checkUrl(config, url)
+    await checkUrl(config, context.db, url)
   }
   if (events) {
     checkEvents(config, context, events, before.events)

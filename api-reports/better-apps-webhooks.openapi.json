@@ -31,6 +31,9 @@
       "name": "Sources"
     },
     {
+      "name": "Connections"
+    },
+    {
       "name": "Received events"
     }
   ],
@@ -78,7 +81,7 @@
             }
           },
           "403": {
-            "description": "`FORBIDDEN`: They can't manage their organization's destinations.",
+            "description": "`FORBIDDEN`: They can't manage their organization's webhooks.",
             "content": {
               "application/json": {
                 "schema": {
@@ -145,7 +148,7 @@
             }
           },
           "403": {
-            "description": "`FORBIDDEN`: They can't manage their organization's destinations.",
+            "description": "`FORBIDDEN`: They can't manage their organization's webhooks.",
             "content": {
               "application/json": {
                 "schema": {
@@ -301,7 +304,7 @@
             }
           },
           "403": {
-            "description": "`FORBIDDEN`: They can't manage their organization's destinations.",
+            "description": "`FORBIDDEN`: They can't manage their organization's webhooks.",
             "content": {
               "application/json": {
                 "schema": {
@@ -499,7 +502,7 @@
             }
           },
           "403": {
-            "description": "`FORBIDDEN`: They can't manage their organization's destinations.",
+            "description": "`FORBIDDEN`: They can't manage their organization's webhooks.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1833,7 +1836,7 @@
         "tags": [
           "Sources"
         ],
-        "summary": "Lists what the app gets webhooks from. For someone who manages only their own organization's webhooks it's empty.",
+        "summary": "Lists what the app gets webhooks from. Someone who manages only their own organization's webhooks sees those that they can connect.",
         "responses": {
           "200": {
             "description": "What was asked for.",
@@ -1870,7 +1873,7 @@
             }
           },
           "403": {
-            "description": "`FORBIDDEN`: They can manage neither the app's sources nor their organization's destinations.",
+            "description": "`FORBIDDEN`: They can manage neither the app's sources nor their organization's webhooks.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1891,7 +1894,7 @@
         "tags": [
           "Sources"
         ],
-        "summary": "Reads one of the app's sources, with the address that its sender needs.",
+        "summary": "Reads one of the app's sources, with the address that its sender needs. One that customers connect has none itself.",
         "parameters": [
           {
             "name": "source",
@@ -1937,7 +1940,7 @@
             }
           },
           "403": {
-            "description": "`FORBIDDEN`: They can manage neither the app's sources nor their organization's destinations.",
+            "description": "`FORBIDDEN`: They can manage neither the app's sources nor their organization's webhooks.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1947,7 +1950,7 @@
             }
           },
           "404": {
-            "description": "`NOT_FOUND`: There's no such source, or they can't manage the app's sources.",
+            "description": "`NOT_FOUND`: There's no such source, or it's the app's own and they can't manage those.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1968,7 +1971,7 @@
         "tags": [
           "Sources"
         ],
-        "summary": "Lists what came in from a source, the newest first unless it asks otherwise.",
+        "summary": "Lists what came in from a source and all its connections, the newest first unless it asks otherwise.",
         "parameters": [
           {
             "name": "source",
@@ -2147,7 +2150,7 @@
             }
           },
           "404": {
-            "description": "`NOT_FOUND`: There's no such source.",
+            "description": "`NOT_FOUND`: There's no such source, or it's one that customers connect.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2158,6 +2161,963 @@
           },
           "413": {
             "description": "`PAYLOAD_TOO_LARGE`: The body is larger than the source takes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/UnexpectedError"
+          }
+        }
+      }
+    },
+    "/api/apps/webhooks/connections": {
+      "get": {
+        "operationId": "listConnections",
+        "tags": [
+          "Connections"
+        ],
+        "summary": "Lists the systems that the caller's organization connected, the oldest first unless it asks otherwise.",
+        "parameters": [
+          {
+            "name": "direction",
+            "in": "query",
+            "description": "Whether the oldest come first, which is `asc`, or the newest, which is `desc`.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "Where the page before this one ended.",
+            "schema": {
+              "type": "string",
+              "maxLength": 500
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "How many to return, up to 100. It's 50 unless it says otherwise.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What was asked for.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidInput"
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`: The caller isn't signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN`: They can't manage their organization's webhooks.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/UnexpectedError"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createConnection",
+        "tags": [
+          "Connections"
+        ],
+        "summary": "Connects a system of the organization's own. The answer has the address that it sends to.",
+        "description": "`secret` in the answer is null while there's none, since the sender still has to show it. Otherwise it's never shown again.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "source": {
+                    "description": "What kind it is: the name of a source that customers can connect.",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 255
+                  },
+                  "description": {
+                    "type": "string",
+                    "maxLength": 500
+                  },
+                  "secret": {
+                    "description": "What the sender signs with, when it shows that. Without one, the connection refuses everything until it has one.",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1000
+                  }
+                },
+                "required": [
+                  "source"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "It's made. `Location` has its address.",
+            "headers": {
+              "Location": {
+                "description": "Where to read what was made.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "connection": {
+                      "$ref": "#/components/schemas/WebhookConnection"
+                    },
+                    "secret": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/NewWebhookConnectionSecret"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "connection",
+                    "secret"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`INVALID_INPUT`: Something is missing or wrong. When it's about a field, `issues` says which.\n\n`LIMIT_EXCEEDED`: The organization has as many connections as it can have.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`: The caller isn't signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN`: They can't manage their organization's webhooks.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "default": {
+            "$ref": "#/components/responses/UnexpectedError"
+          }
+        }
+      }
+    },
+    "/api/apps/webhooks/connections/{connectionId}": {
+      "get": {
+        "operationId": "getConnection",
+        "tags": [
+          "Connections"
+        ],
+        "summary": "Reads a connection, with when something last came in and why something was last refused.",
+        "parameters": [
+          {
+            "name": "connectionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What was asked for.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "connection": {
+                      "$ref": "#/components/schemas/WebhookConnection"
+                    }
+                  },
+                  "required": [
+                    "connection"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidInput"
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`: The caller isn't signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: It doesn't exist, or the caller can't manage it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/UnexpectedError"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "updateConnection",
+        "tags": [
+          "Connections"
+        ],
+        "summary": "Changes the description of a connection. `null` removes it.",
+        "parameters": [
+          {
+            "name": "connectionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "description": {
+                    "description": "`null` removes it.",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "description"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "It's done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "connection": {
+                      "$ref": "#/components/schemas/WebhookConnection"
+                    }
+                  },
+                  "required": [
+                    "connection"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidInput"
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`: The caller isn't signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: It doesn't exist, or the caller can't manage it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "default": {
+            "$ref": "#/components/responses/UnexpectedError"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "removeConnection",
+        "tags": [
+          "Connections"
+        ],
+        "summary": "Removes a connection, with its secrets and its log. Its address takes nothing more.",
+        "parameters": [
+          {
+            "name": "connectionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "It's done, and there's nothing to return."
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidInput"
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`: The caller isn't signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: It doesn't exist, or the caller can't manage it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/UnexpectedError"
+          }
+        }
+      }
+    },
+    "/api/apps/webhooks/connections/{connectionId}/secrets": {
+      "get": {
+        "operationId": "listConnectionSecrets",
+        "tags": [
+          "Connections"
+        ],
+        "summary": "Lists the secrets that count for a connection, the newest first, without the secrets themselves.",
+        "parameters": [
+          {
+            "name": "connectionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What was asked for.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "secrets": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/WebhookConnectionSecret"
+                      }
+                    }
+                  },
+                  "required": [
+                    "secrets"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidInput"
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`: The caller isn't signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: The connection doesn't exist, or the caller can't manage it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/UnexpectedError"
+          }
+        }
+      },
+      "post": {
+        "operationId": "addConnectionSecret",
+        "tags": [
+          "Connections"
+        ],
+        "summary": "Adds a secret to a connection, which is never shown again. The earlier ones count too until they run out.",
+        "description": "It's what the sender shows. For a sender that asks for a secret it can be left out, and then webhooks makes one.",
+        "parameters": [
+          {
+            "name": "connectionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "secret": {
+                    "description": "What the sender shows. It can be left out for a sender that asks for one, and then webhooks makes it.",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1000
+                  },
+                  "keepPreviousHours": {
+                    "description": "The longest that any earlier secret still counts, from 0 to 168 hours. It's 24 unless it says otherwise.",
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 168
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "It's made. `Location` has its address.",
+            "headers": {
+              "Location": {
+                "description": "Where to read what was made.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "secret": {
+                      "$ref": "#/components/schemas/NewWebhookConnectionSecret"
+                    }
+                  },
+                  "required": [
+                    "secret"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`INVALID_INPUT`: Something is missing or wrong. When it's about a field, `issues` says which.\n\n`LIMIT_EXCEEDED`: The connection has five secrets that count, and `keepPreviousHours` isn't 0.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`: The caller isn't signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: The connection doesn't exist, its source is gone, or the caller can't manage it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "default": {
+            "$ref": "#/components/responses/UnexpectedError"
+          }
+        }
+      }
+    },
+    "/api/apps/webhooks/connections/{connectionId}/secrets/{secretId}": {
+      "get": {
+        "operationId": "getConnectionSecret",
+        "tags": [
+          "Connections"
+        ],
+        "summary": "Reads until when a secret of a connection counts, without the secret itself.",
+        "parameters": [
+          {
+            "name": "connectionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          },
+          {
+            "name": "secretId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What was asked for.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "secret": {
+                      "$ref": "#/components/schemas/WebhookConnectionSecret"
+                    }
+                  },
+                  "required": [
+                    "secret"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidInput"
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`: The caller isn't signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: The secret or its connection doesn't exist, or the caller can't manage it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/UnexpectedError"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "removeConnectionSecret",
+        "tags": [
+          "Connections"
+        ],
+        "summary": "Removes an earlier secret before it runs out, such as one that leaked.",
+        "parameters": [
+          {
+            "name": "connectionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          },
+          {
+            "name": "secretId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "It's done, and there's nothing to return."
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidInput"
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`: The caller isn't signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: The secret or its connection doesn't exist, or the caller can't manage it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`CONFLICT`: It's the newest secret. `addConnectionSecret` replaces that one.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/UnexpectedError"
+          }
+        }
+      }
+    },
+    "/api/apps/webhooks/connections/{connectionId}/received-events": {
+      "get": {
+        "operationId": "listConnectionEvents",
+        "tags": [
+          "Connections"
+        ],
+        "summary": "Lists what came in from a connection, the newest first unless it asks otherwise.",
+        "parameters": [
+          {
+            "name": "connectionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "Only those with one of these statuses.",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "pending",
+                  "handled",
+                  "failed"
+                ]
+              }
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "Only those from this moment on.",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Only those before this moment.",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "direction",
+            "in": "query",
+            "description": "Whether the oldest come first, which is `asc`, or the newest, which is `desc`.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "Where the page before this one ended.",
+            "schema": {
+              "type": "string",
+              "maxLength": 500
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "How many to return, up to 100. It's 50 unless it says otherwise.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What was asked for.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReceivedEventPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidInput"
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`: The caller isn't signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: The connection doesn't exist, or the caller can't manage it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/UnexpectedError"
+          }
+        }
+      },
+      "post": {
+        "operationId": "receiveConnectionEvent",
+        "tags": [
+          "Connections"
+        ],
+        "summary": "Takes in what a customer's own system sends, such as their shop.",
+        "description": "The system signs it with the connection's secret, so nobody has to be signed in. It's answered once it's saved, and the app handles it after that. The same one is only saved once.",
+        "parameters": [
+          {
+            "name": "connectionId",
+            "in": "path",
+            "description": "The connection's id, which is a part of its address.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "What the system sends, byte for byte as it was signed.",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "It's saved, it was here before, or the app doesn't want its type."
+          },
+          "400": {
+            "description": "`INVALID_BODY`: The body isn't a JSON object, or has no id or type that fits.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`MISSING_HEADERS`: It isn't signed.\n\n`WRONG_SIGNATURE`: It isn't signed with a secret of this connection.\n\n`TOO_OLD`: It was signed more than 5 minutes ago.\n\n`NO_SECRET`: The connection has no secret yet.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: There's no such connection.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "`PAYLOAD_TOO_LARGE`: The body is larger than the source takes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`RATE_LIMITED`: The connection got more within an hour than it may. `Retry-After` says when to try again.",
+            "headers": {
+              "Retry-After": {
+                "description": "How many seconds to wait, when the app knows.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -2224,7 +3184,7 @@
             }
           },
           "404": {
-            "description": "`NOT_FOUND`: It doesn't exist, or the caller can't manage the app's sources.",
+            "description": "`NOT_FOUND`: It doesn't exist, or the caller can manage neither the app's sources nor its connection.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2311,7 +3271,7 @@
             }
           },
           "404": {
-            "description": "`NOT_FOUND`: It doesn't exist, the caller can't manage the app's sources, or its source is gone.",
+            "description": "`NOT_FOUND`: It doesn't exist, its source is gone, or the caller can manage neither the app's sources nor its connection.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2355,6 +3315,29 @@
         },
         "required": [
           "attempts",
+          "cursor"
+        ]
+      },
+      "ConnectionPage": {
+        "description": "A page of an organization's connections.",
+        "type": "object",
+        "properties": {
+          "connections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WebhookConnection"
+            }
+          },
+          "cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where the next page starts, or null on the last one."
+          }
+        },
+        "required": [
+          "connections",
           "cursor"
         ]
       },
@@ -2537,6 +3520,26 @@
           "error"
         ]
       },
+      "NewWebhookConnectionSecret": {
+        "description": "A secret of a connection that was just added.",
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/WebhookConnectionSecret"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "value": {
+                "type": "string",
+                "description": "The secret itself. It's shown once, and nobody can read it again."
+              }
+            },
+            "required": [
+              "value"
+            ]
+          }
+        ]
+      },
       "NewWebhookSecret": {
         "description": "A secret that was just made.",
         "allOf": [
@@ -2591,12 +3594,19 @@
             "type": "string",
             "description": "The name of its source in the app's code."
           },
+          "connectionId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The connection it came in from, or null for one of the app's own services."
+          },
           "orgId": {
             "type": [
               "string",
               "null"
             ],
-            "description": "The organization it's about, once the app has said so, or null for one outside any."
+            "description": "The organization it's about: its connection's, or what `getOrgId` said. Null for one outside any."
           },
           "externalId": {
             "type": "string",
@@ -2650,6 +3660,7 @@
         "required": [
           "id",
           "source",
+          "connectionId",
           "orgId",
           "externalId",
           "type",
@@ -2663,7 +3674,7 @@
         ]
       },
       "ReceivedEventPage": {
-        "description": "A page of what came in from a source.",
+        "description": "A page of what came in from a source or a connection.",
         "type": "object",
         "properties": {
           "receivedEvents": {
@@ -2709,6 +3720,14 @@
               "payload"
             ]
           }
+        ]
+      },
+      "SecretFrom": {
+        "description": "Who makes the secret of a connection: its sender shows one, or asks for one that the app makes.",
+        "type": "string",
+        "enum": [
+          "app",
+          "sender"
         ]
       },
       "WebhookAttempt": {
@@ -2778,6 +3797,131 @@
           "statusCode",
           "error",
           "responseBody"
+        ]
+      },
+      "WebhookConnection": {
+        "description": "A customer's own system that sends to the app.",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "orgId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The organization it belongs to, which what comes in is about."
+          },
+          "source": {
+            "type": "string",
+            "description": "The name of its source in the app's code."
+          },
+          "path": {
+            "type": "string",
+            "description": "Where it sends to. A page puts the app's own origin in front."
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "hasSecret": {
+            "type": "boolean",
+            "description": "Whether it has a secret. It refuses everything until then."
+          },
+          "lastReceivedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When something last came in, or null. It's up to a minute behind."
+          },
+          "lastRefusedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When something was last refused, or null. It's up to a minute behind, and a new secret empties it."
+          },
+          "lastRefusal": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "INVALID_BODY",
+              "MISSING_HEADERS",
+              "NO_SECRET",
+              "RATE_LIMITED",
+              "TOO_OLD",
+              "WRONG_SIGNATURE",
+              null
+            ],
+            "description": "Why that was refused, or null."
+          },
+          "createdBy": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Who added it, or null when nobody in particular did."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "orgId",
+          "source",
+          "path",
+          "description",
+          "hasSecret",
+          "lastReceivedAt",
+          "lastRefusedAt",
+          "lastRefusal",
+          "createdBy",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "WebhookConnectionSecret": {
+        "description": "What a connection's requests are checked with, without the secret itself.",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "connectionId": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expiresAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Null for the newest, which doesn't run out."
+          }
+        },
+        "required": [
+          "id",
+          "connectionId",
+          "createdAt",
+          "expiresAt"
         ]
       },
       "WebhookDelivery": {
@@ -3126,34 +4270,88 @@
         ]
       },
       "WebhookSource": {
-        "description": "Something that sends webhooks to the app.",
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string",
-            "description": "Its name in the app's code, such as `stripe`."
-          },
-          "type": {
-            "type": "string",
-            "description": "What kind it is, such as `stripe` or `standardWebhooks`."
-          },
-          "events": {
-            "type": "array",
-            "items": {
-              "type": "string"
+        "description": "Something that sends webhooks to the app: a service of the app's own, or a kind of system that customers connect.",
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "description": "What kind it is, such as `stripe` or `standardWebhooks`."
+              },
+              "events": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "What the app takes from it, by the sender's own names, or only `*` for everything."
+              },
+              "secretFrom": {
+                "$ref": "#/components/schemas/SecretFrom",
+                "description": "Who makes a connection's secret: the sender shows one, or it asks for one that the app makes."
+              },
+              "name": {
+                "type": "string",
+                "description": "Its name in the app's code, such as `stripe`."
+              },
+              "hasConnections": {
+                "type": "boolean",
+                "const": false
+              },
+              "path": {
+                "type": "string",
+                "description": "Where it sends to. A page puts the app's own origin in front."
+              }
             },
-            "description": "What the app takes from it, by the sender's own names, or only `*` for everything."
+            "required": [
+              "type",
+              "events",
+              "secretFrom",
+              "name",
+              "hasConnections",
+              "path"
+            ]
           },
-          "path": {
-            "type": "string",
-            "description": "Where it sends to. A page puts the app's own origin in front."
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "description": "What kind it is, such as `stripe` or `standardWebhooks`."
+              },
+              "events": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "What the app takes from it, by the sender's own names, or only `*` for everything."
+              },
+              "secretFrom": {
+                "$ref": "#/components/schemas/SecretFrom",
+                "description": "Who makes a connection's secret: the sender shows one, or it asks for one that the app makes."
+              },
+              "name": {
+                "type": "string",
+                "description": "Its name in the app's code, such as `shops`."
+              },
+              "hasConnections": {
+                "type": "boolean",
+                "const": true,
+                "description": "Customers connect one of their own, and each connection has a path."
+              },
+              "path": {
+                "type": "null"
+              }
+            },
+            "required": [
+              "type",
+              "events",
+              "secretFrom",
+              "name",
+              "hasConnections",
+              "path"
+            ]
           }
-        },
-        "required": [
-          "name",
-          "type",
-          "events",
-          "path"
         ]
       }
     },

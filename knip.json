@@ -79,7 +79,13 @@
       "entry": ["src/index.ts"]
     },
     "demos/example": {
-      "entry": ["better-apps.config.ts", "receiver.ts", ".storybook/standIns/*.ts", ".storybook/vitest.config.ts"]
+      "entry": [
+        "better-apps.config.ts",
+        "receiver.ts",
+        "pay.ts",
+        ".storybook/standIns/*.ts",
+        ".storybook/vitest.config.ts"
+      ]
     },
     "demos/collab-editor": {
       "entry": [

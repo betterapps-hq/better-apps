@@ -18,8 +18,9 @@ export const defaultRetryDelays: readonly number[] = [30, 300, 3600, 10_800, 28_
 /** How long a server that took a delivery has for all but the request itself, before another can take it over. */
 const spareMs = 45 * secondMs
 
-/** How many things that came in are handled right away at the same time in one process. */
+/** How many things that came in are handled right away at the same time in one process, and how many of one customer. */
 const handledAtOnce = 50
+const handledOfOneCustomer = 10
 /** The fewest days to keep what came in. It's handled for 3 days, and one that never was has to be found after that. */
 const fewestDaysWithSources = 4
 
@@ -53,7 +54,9 @@ export type Config = {
   /** The feature's path under the app's origin, where its sources send to. */
   path: string
   /** Which of what comes in is handled right away. */
-  firstHandling: FirstTries<{ id: string; source: string }>
+  firstHandling: FirstTries<{ id: string; customer: string | null }>
+  /** How many each connection sent in this process since somebody last looked at its hour. */
+  sentSinceLook: Map<string, number>
 }
 
 function wholeNumber(value: number | undefined, fallback: number, name: string, max = Number.MAX_SAFE_INTEGER): number {
@@ -159,9 +162,11 @@ export function resolveConfig(options: WebhooksOptions): Config {
     path: readPath(options.path ?? "/api/apps/webhooks"),
     firstHandling: createFirstTries({
       size: handledAtOnce,
-      mostOfOne: handledAtOnce,
+      mostOfOne: handledOfOneCustomer,
       holdMs: handlingHoldMs,
-      ownerOf: ({ source }) => source
-    })
+      // The app's own services can use all of it.
+      ownerOf: ({ customer }) => customer
+    }),
+    sentSinceLook: new Map()
   }
 }

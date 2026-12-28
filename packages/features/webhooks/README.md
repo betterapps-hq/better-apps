@@ -5,8 +5,8 @@ the events for each, such as `booking.confirmed`. Webhooks signs every request a
 [Standard Webhooks](https://www.standardwebhooks.com) describes, tries again when a receiver doesn't answer, and pauses
 one that stays down.
 
-It also takes in what other services send to the app, such as Stripe or GitHub. It checks who sent it, saves it, and
-runs the app's code until that works.
+It also takes in what other systems send: the app's own services, such as Stripe or GitHub, and its customers' systems,
+such as a shop. It checks who sent it, saves it, and runs the app's code until that works.
 
 The [spec](docs/spec.md) has every rule, and what's planned.
 
@@ -133,6 +133,42 @@ Stripe then sends to `https://app.example.com/api/apps/webhooks/sources/stripe/r
 
 [Receiving](docs/receiving.md) has the answers a sender gets, the limits and how to try it out.
 
+### Systems of the app's customers
+
+With `connections: true`, each organization connects one of its own, such as its shop. The secret is then the
+organization's, not the app's:
+
+```ts
+import { NonRetryableError, shopify } from "@better-apps/webhooks/sources"
+
+const shops = shopify({
+  connections: true,
+  events: ["orders/create"],
+  handle: async ({ event }) => {
+    const known = await addOrder({ orgId: event.orgId, order: event.payload })
+    if (!known) throw new NonRetryableError("Unknown product")
+  }
+})
+```
+
+It goes in `sources`, next to `stripe`. An admin of an organization then connects their shop, enters the address there,
+and pastes the secret that the shop shows:
+
+```ts
+const { connection } = await client.webhooks.createConnection({ source: "shops" })
+showAddress(connection.path)
+await client.webhooks.addConnectionSecret({ connectionId: connection.id, secret })
+```
+
+- **`event.orgId` comes from the connection, never from what was sent.** So a secret only reaches the organization that
+  it's from.
+- **The admin sees what came in**, and handles it again once they've fixed it. They read what a `NonRetryableError`
+  says, and for any other error only that the app couldn't handle it.
+- **`lastRefusal` says why something was refused**, such as `WRONG_SIGNATURE`.
+- **A sender such as GitHub asks for a secret.** Then `createConnection` makes one and returns it, this one time.
+- **A connection that sends more than `maxPerHour`**, 10,000 by default, is refused for a while, and the app gets
+  `connection.limited`.
+
 ## In the browser
 
 `@better-apps/webhooks/react` has hooks with no UI. Make them once, from the app's type:
@@ -166,8 +202,9 @@ function Destinations() {
 - **`createWebhooksClient(client).reset()` empties everything**, for when someone else signs in without a full page
   load.
 
-`useWebhookSources`, `useReceivedEvents` and `useReceivedEvent` are for a page where the app's own people see what came
-in. [Hooks](docs/hooks.md) has all of them, with examples. `@better-apps/webhooks/client` has the same without React.
+`useWebhookConnections` and `useWebhookConnection` are for the page where someone connects a system of theirs.
+`useWebhookSources`, `useReceivedEvents` and `useReceivedEvent` show what came in, to them and to the app's own people.
+[Hooks](docs/hooks.md) has all of them, with examples. `@better-apps/webhooks/client` has the same without React.
 
 ## Options
 
@@ -175,7 +212,8 @@ in. [Hooks](docs/hooks.md) has all of them, with examples. `@better-apps/webhook
 
 - `encryptionKey` encrypts the secrets in the database. With a list, the first encrypts and all of them can read, so a
   key can be replaced.
-- `canManage` says who manages an organization's destinations: people with the role `owner` or `admin`, by default.
+- `canManage` says who manages an organization's destinations and connections: people with the role `owner` or `admin`,
+  by default.
 - `isOffered` says which events can be chosen, and `canReceive` whether a destination gets one that it chose.
 - `metadata` is a schema for what the app keeps with a destination.
 - `transform` makes what's sent as an event's `data`.
@@ -183,7 +221,7 @@ in. [Hooks](docs/hooks.md) has all of them, with examples. `@better-apps/webhook
 - `retentionDays` is how long an event is kept, 30 days by default.
 - `sources` are what sends webhooks to the app, and `canManageSources` says who sees what came in from them.
 - `path` is where the API is, for an app with a `basePath` of its own. It's in the addresses for senders.
-- `maxPerOrg` is the most destinations of an organization, 10 by default.
+- `maxPerOrg` is the most destinations of an organization, and the most connections, 10 of each by default.
 - `maxConcurrentSends` is the most requests at the same time, 6 on Workers and 50 elsewhere.
 - `allowLocalAddresses` lets destinations be on your own computer. Use it for development only.
 - `send` makes the requests instead of webhooks, such as through a proxy.
@@ -214,14 +252,25 @@ Each answers at an address under `/api/apps/webhooks`:
 | `GET /sources`                                          | `listSources()`                                                         |
 | `GET /sources/:source`                                  | `getSource({ source })`                                                 |
 | `GET /sources/:source/received-events`                  | `listSourceEvents({ source, status, from, to })`, a page at a time      |
+| `GET /connections`                                      | `listConnections()`, a page at a time                                   |
+| `POST /connections`                                     | `createConnection({ source, description, secret })`                     |
+| `GET /connections/:connectionId`                        | `getConnection({ connectionId })`                                       |
+| `PATCH /connections/:connectionId`                      | `updateConnection({ connectionId, description })`                       |
+| `DELETE /connections/:connectionId`                     | `removeConnection({ connectionId })`, with its log                      |
+| `GET /connections/:connectionId/secrets`                | `listConnectionSecrets({ connectionId })`                               |
+| `POST /connections/:connectionId/secrets`               | `addConnectionSecret({ connectionId, secret })`                         |
+| `GET /connections/:connectionId/secrets/:secretId`      | `getConnectionSecret({ connectionId, secretId })`                       |
+| `DELETE /connections/:connectionId/secrets/:secretId`   | `removeConnectionSecret({ connectionId, secretId })`                    |
+| `GET /connections/:connectionId/received-events`        | `listConnectionEvents({ connectionId, status })`, a page at a time      |
 | `GET /received-events/:receivedEventId`                 | `getReceivedEvent({ receivedEventId })`, with what was sent             |
 | `PATCH /received-events/:receivedEventId`               | `updateReceivedEvent({ receivedEventId, status: "pending" })`           |
 
-- **A destination that someone can't manage answers 404**, as if it weren't there, and so does everything in its log.
+- **A destination or connection that someone can't manage answers 404**, as if it weren't there, and so does everything
+  in its log.
 - **`update` with `status`** turns a destination on or off: `enabled`, `paused` or `disabled`. While it's paused, its
   events wait. While it's disabled, it gets none, and what waited becomes `failed`.
-- **`rotateSecret` lets the earlier secrets count for another 24 hours**, so a receiver can change over. After a leak,
-  pass `keepPreviousHours: 0`.
+- **`rotateSecret` and `addConnectionSecret` let the earlier secrets count for another 24 hours**, so the other side can
+  change over. After a leak, pass `keepPreviousHours: 0`.
 - **`updateReceivedEvent` handles something once more** and waits for how it goes. When the app's code fails again, it
   answers with the `error`.
 - `removeOrganization({ orgId })`, `removeUser({ userId })` and `receive({ source, id, type, payload })` are for server
@@ -230,8 +279,8 @@ Each answers at an address under `/api/apps/webhooks`:
   It says whose destinations it means with `orgId`, or with `allOrgs: true` for one that hears from every organization.
   Browsers can send neither.
 - Errors are `WebhooksError`s: `UNAUTHENTICATED`, `FORBIDDEN`, `NOT_FOUND`, `INVALID_INPUT`, `CONFLICT` and
-  `LIMIT_EXCEEDED`. A sender can also get `MISSING_HEADERS`, `WRONG_SIGNATURE`, `TOO_OLD`, `INVALID_BODY` and
-  `PAYLOAD_TOO_LARGE`.
+  `LIMIT_EXCEEDED`. A sender can also get `MISSING_HEADERS`, `WRONG_SIGNATURE`, `TOO_OLD`, `INVALID_BODY`,
+  `PAYLOAD_TOO_LARGE`, `NO_SECRET` and `RATE_LIMITED`.
 
 ## Checking a webhook
 
@@ -254,7 +303,8 @@ example in Express.
 
 ## Events
 
-Webhooks tells the app what happened, so the app can write to whoever added a destination, or to its own team:
+Webhooks tells the app what happened, so the app can write to whoever added a destination or connected a system, or to
+its own team:
 
 | Event                                                               | When                                             |
 | ------------------------------------------------------------------- | ------------------------------------------------ |
@@ -264,17 +314,20 @@ Webhooks tells the app what happened, so the app can write to whoever added a de
 | `destination.disabled`                                              | It answered `410 Gone`                           |
 | `secret.rotated`, `secret.removed`                                  | Someone made a new secret, or removed an old one |
 | `delivery.failed`                                                   | One event ran out of tries                       |
+| `connection.created`, `connection.updated`, `connection.removed`    | Someone connected, changed or removed a system   |
+| `connection.limited`                                                | It sent more in an hour than it may              |
 | `receivedEvent.failed`                                              | The app's code couldn't handle what came in      |
 
-`receivedEvent.failed` has the `receivedEvent`, without what was sent. The others have the `destination`, and none has a
-secret. An address can hold a secret of its own, as Zapier's do, so keep it out of your logs. Webhooks never sends these
-to a destination. An event about a try made right after a change reaches the app's handlers with the next
-`deliverEvents()`.
+`receivedEvent.failed` has the `receivedEvent`, without what was sent. Those about a connection have the `connection`,
+and the others the `destination`. None has a secret. An address can hold a secret of its own, as Zapier's do, so keep it
+out of your logs. Webhooks never sends these to a destination. An event about a try made right after a change reaches
+the app's handlers with the next `deliverEvents()`.
 
 ## Tables
 
 - `webhookDestination` has one row for each address, with its status, and `webhookSubscription` the events it chose.
-- `webhookSecret` has the secrets, encrypted and each tied to its destination.
+- `webhookConnection` has one row for each system that an organization connected.
+- `webhookSecret` has the secrets, encrypted and each tied to its destination or connection.
 - `webhookEvent` has each event once, as it's sent, `webhookDelivery` one row for each destination that gets it, and
   `webhookAttempt` one for each try.
 - `webhookReceivedEvent` has each event that came in, with what was sent and how handling it went.

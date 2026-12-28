@@ -1,6 +1,6 @@
 // Saving something that came in, and taking it to handle. Each step is one write that says what it expects, so of two
 // that do the same at the same moment, one does it.
-import type { DatabaseAdapter, WriteOperation } from "better-apps"
+import type { DatabaseAdapter, Where, WriteOperation } from "better-apps"
 import type { HandlingTools } from "./context.js"
 import type { ReceivedEvent } from "./records.js"
 import { receivedEventModel, type ReceivedRow } from "./schema.js"
@@ -21,6 +21,7 @@ export const waitsMs: readonly number[] = [
 const receivedFields = [
   "id",
   "source",
+  "connectionId",
   "orgId",
   "externalId",
   "type",
@@ -40,9 +41,26 @@ export const toReceivedEvent = ({ payload: _payload, ...event }: ReceivedRow): R
 /** What a request or a call hands over, checked and tidied. */
 export type Message = { externalId: string; type: string; payload: unknown; headers: Record<string, string> }
 
-/** The id of something from a source: the same for the same thing, in a form that fits every database's key. */
-export async function receivedIdOf(source: string, externalId: string): Promise<string> {
-  const content = new TextEncoder().encode(JSON.stringify([source, externalId]))
+/** Who sent something: a service of the app's own, whose organization `getOrgId` finds later, or a connection. */
+export type Sender = Pick<ReceivedEvent, "source" | "connectionId" | "orgId">
+
+/**
+ * The customer that something is from: an organization with all its connections, or a connection in an app without
+ * organizations. `null` for a service of the app's own.
+ */
+export const customerOf = ({ connectionId, orgId }: Omit<Sender, "source">): string | null =>
+  connectionId === null ? null : (orgId ?? connectionId)
+
+/** What a log says about an error. The customer reads that of a connection, and the app's inside isn't for them. */
+export const shownError = ({ connectionId }: Pick<Sender, "connectionId">, message: string): string =>
+  connectionId === null ? message : "The app couldn't handle this."
+
+/**
+ * The id of something from a source or a connection: the same for the same thing, in a form that fits every database's
+ * key. Two customers can send the same thing without getting in each other's way.
+ */
+async function receivedIdOf({ source, connectionId }: Sender, externalId: string): Promise<string> {
+  const content = new TextEncoder().encode(JSON.stringify([connectionId ?? source, externalId]))
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", content)).slice(0, 16)
   const hex = Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("")
   return hex.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, "$1-$2-$3-$4-$5")
@@ -80,12 +98,23 @@ const hasRunOut = ({ status, attemptCount }: ReceivedRow) => status === "failed"
  */
 export async function save(
   db: DatabaseAdapter,
-  source: string,
+  { source, connectionId, orgId }: Sender,
   { externalId, type, payload, headers }: Message,
   isTaken: boolean
 ): Promise<{ id: string; taken: ReceivedRow | null; isRepeat: boolean }> {
-  const id = await receivedIdOf(source, externalId)
-  const row = { id, source, externalId, type, orgId: null, payload, headers, createdAt: new Date(), ...asNew(isTaken) }
+  const id = await receivedIdOf({ source, connectionId, orgId }, externalId)
+  const row = {
+    id,
+    source,
+    connectionId,
+    orgId,
+    externalId,
+    type,
+    payload,
+    headers,
+    createdAt: new Date(),
+    ...asNew(isTaken)
+  }
   try {
     await db.create({ model: receivedEventModel, data: row })
     return { id, taken: isTaken ? row : null, isRepeat: false }
@@ -120,6 +149,11 @@ export async function takeAgain(db: DatabaseAdapter, seen: ReceivedRow, isTaken 
     update
   })
   return changed > 0 && isTaken ? { ...seen, ...update } : null
+}
+
+/** Leaves out what's from a removed connection. A long log goes a part at a time, and nothing in it is handled anymore. */
+export const isStillConnected: Where = {
+  anyOf: [[is("connectionId", null)], [{ field: "connectionId", matches: [is("removedAt", null)] }]]
 }
 
 /** Something that came in, as long as whoever took it still has it. */
@@ -170,13 +204,13 @@ export async function takeDue(tools: HandlingTools, seen: ReceivedEvent): Promis
     const since = after(nextAttemptTime, -holdMs)
     const waitMs = waitsMs[attemptCount - 1]
     if (waitMs === undefined || after(since, waitMs) > new Date()) {
-      await waitOrGiveUp(tools, seen, { error: "The server stopped before this was done.", since })
+      await waitOrGiveUp(tools, seen, { error: shownError(seen, "The server stopped before this was done."), since })
       return null
     }
   }
   return tools.db.incrementOne<ReceivedRow>({
     model: receivedEventModel,
-    where: stillTaken(seen),
+    where: [...stillTaken(seen), isStillConnected],
     increment: { attemptCount: 1 },
     set: { nextAttemptTime: after(new Date(), holdMs), error: null }
   })

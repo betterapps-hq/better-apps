@@ -1,40 +1,29 @@
 import type { DatabaseAdapter } from "better-apps"
-import { readOwner, type Owner } from "./access.js"
+import { readOwner } from "./access.js"
+import { checkCount } from "./checkCount.js"
 import type { Config } from "./config.js"
+import { readConnectionId } from "./connections.js"
 import type { Context } from "./context.js"
 import { toDestination, toSubscriptionWrite } from "./destinations.js"
-import { refuseInput, WebhooksError } from "./errors.js"
+import { refuseInput } from "./errors.js"
 import { checkEvents } from "./eventTypes.js"
 import type { Parsed } from "./inputs.js"
 import { checkMetadata } from "./metadata.js"
 import type { NewWebhookSecret, WebhookDestination } from "./records.js"
-import { destinationModel, secretModel, type DestinationRow } from "./schema.js"
+import { connectionModel, destinationModel, secretModel, type DestinationRow } from "./schema.js"
 import { makeSecret } from "./secrets.js"
 import { findUrlProblem } from "./url.js"
 import { is } from "./where.js"
 
-/** Refuses an address that requests can't go to. */
-export function checkUrl({ allowLocal }: Config, url: string): void {
+/** Refuses an address that requests can't go to, and that of a connection, which would send events round in circles. */
+export async function checkUrl({ allowLocal }: Config, db: DatabaseAdapter, url: string): Promise<void> {
   const problem = findUrlProblem(url, { allowLocal })
   if (problem) {
     refuseInput(problem, ["url"])
   }
-}
-
-/** Refuses one more than an organization can have. Two that are added at the same moment can both get through. */
-async function checkCount(db: DatabaseAdapter, { maxPerOrg }: Config, { orgId, allOrgs }: Owner): Promise<void> {
-  if (allOrgs) {
-    return
-  }
-  const count = await db.count({
-    model: destinationModel,
-    where: [is("orgId", orgId), is("allOrgs", false), is("removedAt", null)]
-  })
-  if (count >= maxPerOrg) {
-    throw new WebhooksError(
-      "LIMIT_EXCEEDED",
-      `An organization can have up to ${maxPerOrg} webhook ${maxPerOrg === 1 ? "destination" : "destinations"}. Remove one to add another.`
-    )
+  const connectionId = readConnectionId(url)
+  if (connectionId !== null && (await db.findOne({ model: connectionModel, where: [is("id", connectionId)] }))) {
+    refuseInput("This is an address where this app gets webhooks itself. Use one of another system.", ["url"])
   }
 }
 
@@ -45,10 +34,13 @@ export async function createDestination(
 ): Promise<{ destination: WebhookDestination; secret: NewWebhookSecret }> {
   const { db, author, now, emit } = context
   const owner = await readOwner(config, context, whose)
-  checkUrl(config, url)
+  await checkUrl(config, db, url)
   checkEvents(config, context, events)
   const kept = await checkMetadata(config.metadata, metadata)
-  await checkCount(db, config, owner)
+  if (!owner.allOrgs) {
+    const where = [is("orgId", owner.orgId), is("allOrgs", false)]
+    await checkCount(db, config, { model: destinationModel, where, name: "destination" })
+  }
   const row: DestinationRow = {
     id: crypto.randomUUID(),
     ...owner,

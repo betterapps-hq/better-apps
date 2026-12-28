@@ -5,12 +5,15 @@ import { fromGithub, fromStripe, githubSecret, stripeEvent, stripeSecret } from 
 import type { SourceOptions } from "./defineSource.js"
 import { NonRetryableError, github, stripe } from "./sources.js"
 
+/** What a service of the app's own takes. */
+type OwnOptions = Extract<SourceOptions, { secret: unknown }>
+
 stopTheClock()
 
 type Handle = NonNullable<SourceOptions["handle"]>
 
 /** An app that gets events from Stripe. */
-const billing = (handle: Handle, options: Partial<SourceOptions> = {}, extra: Parameters<typeof setup>[1] = {}) =>
+const billing = (handle: Handle, options: Partial<OwnOptions> = {}, extra: Parameters<typeof setup>[1] = {}) =>
   setup({ sources: { stripe: stripe({ secret: stripeSecret, handle, ...options }) } }, extra)
 
 const failing: Handle = () => {
@@ -36,6 +39,7 @@ describe("something that comes in", () => {
     expect(row).toEqual({
       id: expect.stringMatching(/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/),
       source: "stripe",
+      connectionId: null,
       externalId: "evt_1",
       type: "invoice.paid",
       orgId: null,

@@ -15,15 +15,17 @@ import type { WebhooksFeature } from "./feature.js"
 import { largestPage, pageSize } from "./limits.js"
 import type {
   EventTypeExample,
+  NewWebhookConnectionSecret,
   NewWebhookSecret,
   OfferedEventType,
   ReceivedEvent,
   ReceivedEventWithPayload,
   WebhookAttempt,
+  WebhookConnection,
+  WebhookConnectionSecret,
   WebhookDelivery,
   WebhookDestination,
-  WebhookSecret,
-  WebhookSource
+  WebhookSecret
 } from "./records.js"
 import type { WebhookEvent } from "./verify.js"
 
@@ -90,6 +92,20 @@ export type ShownEventType<App = BetterApp, Type extends EventName<App> = EventN
 export type SourceName<App = BetterApp> =
   SentInput<App, "listSourceEvents"> extends { source: infer Name extends string } ? Name : never
 
+/** The names of the sources that customers can connect. It's any text for an app typed only as `BetterApp`. */
+export type ConnectableName<App = BetterApp> =
+  SentInput<App, "createConnection"> extends { source: infer Name extends string } ? Name : never
+
+/** What the app gets webhooks from, by the names that the app's code has. */
+export type ShownSource<App = BetterApp> =
+  ApiOf<App> extends { listSources: (...args: never[]) => Promise<{ sources: (infer Source)[] }> } ? Source : never
+
+/** A customer's own system that sends to the app, in a browser. */
+export type ShownConnection<App = BetterApp> = Omit<Serialized<WebhookConnection>, "source"> & {
+  /** The name of its source in the app's code. */
+  source: ConnectableName<App>
+}
+
 /** Something that came in from a source, in a browser. */
 export type ShownReceivedEvent<App = BetterApp> = Omit<Serialized<ReceivedEvent>, "source"> & {
   /** The name of its source in the app's code. */
@@ -117,15 +133,29 @@ type Outputs<App> = {
   getAttempt: { attempt: Serialized<WebhookAttempt> }
   listEventTypes: { eventTypes: (Omit<OfferedEventType, "type"> & { type: EventName<App> })[] }
   getEventType: { eventType: ShownEventType<App> }
-  listSources: { sources: WebhookSource<SourceName<App>>[] }
-  getSource: { source: WebhookSource<SourceName<App>> }
+  listSources: { sources: ShownSource<App>[] }
+  getSource: { source: ShownSource<App> }
   listSourceEvents: Page & { receivedEvents: ShownReceivedEvent<App>[] }
+  listConnections: Page & { connections: ShownConnection<App>[] }
+  getConnection: { connection: ShownConnection<App> }
+  listConnectionSecrets: { secrets: Serialized<WebhookConnectionSecret>[] }
+  getConnectionSecret: { secret: Serialized<WebhookConnectionSecret> }
+  listConnectionEvents: Page & { receivedEvents: ShownReceivedEvent<App>[] }
   getReceivedEvent: { receivedEvent: ShownReceivedEventWithPayload<App> }
   create: { destination: ShownDestination<App>; secret: Serialized<NewWebhookSecret> }
   update: { destination: ShownDestination<App> }
   remove: undefined
   rotateSecret: { secret: Serialized<NewWebhookSecret> }
   removeSecret: undefined
+  createConnection: {
+    connection: ShownConnection<App>
+    /** Null while there's none, since the sender still has to show it. */
+    secret: Serialized<NewWebhookConnectionSecret> | null
+  }
+  updateConnection: { connection: ShownConnection<App> }
+  removeConnection: undefined
+  addConnectionSecret: { secret: Serialized<NewWebhookConnectionSecret> }
+  removeConnectionSecret: undefined
   sendTest: Sent<App>
   resend: Sent<App>
   updateReceivedEvent: { receivedEvent: ShownReceivedEvent<App> }
@@ -170,6 +200,11 @@ const reads = [
   "listSources",
   "getSource",
   "listSourceEvents",
+  "listConnections",
+  "getConnection",
+  "listConnectionSecrets",
+  "getConnectionSecret",
+  "listConnectionEvents",
   "getReceivedEvent"
 ] as const satisfies readonly CallName[]
 
@@ -177,7 +212,13 @@ const reads = [
 export type ReadName = (typeof reads)[number]
 
 /** The lists that come a page at a time. */
-export type PagedName = "list" | "listDeliveries" | "listAttempts" | "listSourceEvents"
+export type PagedName =
+  | "list"
+  | "listDeliveries"
+  | "listAttempts"
+  | "listSourceEvents"
+  | "listConnections"
+  | "listConnectionEvents"
 
 /** The calls that change something, or send something. */
 export type WriteName = Exclude<CallName, ReadName>
@@ -198,7 +239,10 @@ export type Read<Answer = unknown> = {
 export type WebhooksState = {
   /** By `readKey`. */
   reads: Readonly<Record<string, Read>>
-  /** What's being changed, sent or handled now, as the ids of destinations, secrets, deliveries and received events. */
+  /**
+   * What's being changed, sent or handled now, as the ids of destinations, connections, secrets, deliveries and received
+   * events.
+   */
   pending: readonly string[]
   /** Goes up with each `reset()`, when someone else signs in. */
   person: number
@@ -241,7 +285,9 @@ const pagedRows: Partial<Record<ReadName, string>> = {
   list: "destinations",
   listDeliveries: "deliveries",
   listAttempts: "attempts",
-  listSourceEvents: "receivedEvents"
+  listSourceEvents: "receivedEvents",
+  listConnections: "connections",
+  listConnectionEvents: "receivedEvents"
 } satisfies Record<PagedName, string>
 
 /** What a read shows once a change has answered, until it's loaded again. */
@@ -249,6 +295,7 @@ function follow(data: Answer, changed: Answer): Answer {
   const next = { ...data }
   for (const [one, many] of [
     ["destination", "destinations"],
+    ["connection", "connections"],
     ["delivery", "deliveries"],
     ["receivedEvent", "receivedEvents"]
   ] as const) {
@@ -288,9 +335,20 @@ const isRefusal = (error: unknown) => error instanceof BetterAppsClientError && 
 const toError = (error: unknown) => (error instanceof Error ? error : new Error(String(error)))
 
 /** What a change is about, for `pending`. Something new has no id yet, so it goes by the name of its call. */
-function idsOf(name: WriteName, { destinationId, secretId, deliveryId, receivedEventId }: Answer): string[] {
-  const ids = [destinationId, secretId, deliveryId, receivedEventId].filter((id) => typeof id === "string")
+function idsOf(name: WriteName, input: Answer): string[] {
+  const { destinationId, connectionId, secretId, deliveryId, receivedEventId } = input
+  const ids = [destinationId, connectionId, secretId, deliveryId, receivedEventId].filter(
+    (id) => typeof id === "string"
+  )
   return ids.length > 0 ? ids : [name]
+}
+
+/** The calls that remove something, each with the field that has its id. */
+const removals: Partial<Record<WriteName, string>> = {
+  remove: "destinationId",
+  removeSecret: "secretId",
+  removeConnection: "connectionId",
+  removeConnectionSecret: "secretId"
 }
 
 function createClientFor(api: Record<CallName, (input: unknown, options: CallOptions) => Promise<unknown>>) {
@@ -371,10 +429,10 @@ function createClientFor(api: Record<CallName, (input: unknown, options: CallOpt
   }
 
   async function makeChange(name: WriteName, input: Answer): Promise<Answer | undefined> {
-    if (name === "remove" || name === "removeSecret") {
+    const removed = removals[name]
+    if (removed !== undefined) {
       await untilRemoved(send(name, input))
-      const removedId = (name === "remove" ? input.destinationId : input.secretId) as string
-      outdate((data) => without(data, removedId))
+      outdate((data) => without(data, input[removed] as string))
       return undefined
     }
     const answer = await send(name, input)

@@ -1,5 +1,6 @@
 // What people did before a story starts, on top of the app's own sample data.
 import { now } from "../test/now"
+import { payment } from "../test/stripe"
 import { browserOf, call } from "../test/visitor"
 import { setClock } from "./clock"
 
@@ -60,6 +61,11 @@ export const waitToCheck = () => setClock(new Date(Date.now() + 10 * 60_000))
 export async function addWebhook(url: string, events = ["*"]): Promise<string> {
   const { body } = await call("ada", "POST /webhooks/destinations", { url, events })
   return body.destination.id
+}
+
+/** Has a payment come in at the studio's Stripe account. */
+export async function pay(path: string, paid: Parameters<typeof payment>[0]): Promise<void> {
+  await browserOf(null).send(path, await payment(paid))
 }
 
 /** Sends a webhook the example of an event as Ada. */

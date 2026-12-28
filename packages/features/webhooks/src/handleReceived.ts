@@ -3,7 +3,7 @@ import type { Config } from "./config.js"
 import type { HandlingTools } from "./context.js"
 import { NonRetryableError } from "./errors.js"
 import { handleEvent } from "./handleEvent.js"
-import { giveUp, handlingTimeMs, stillTaken, toReceivedEvent, waitOrGiveUp } from "./received.js"
+import { giveUp, handlingTimeMs, shownError, stillTaken, toReceivedEvent, waitOrGiveUp } from "./received.js"
 import { toForwardedType, type Source } from "./resolveSources.js"
 import { receivedEventModel, type ReceivedRow } from "./schema.js"
 import { tidyText } from "./tidy.js"
@@ -59,6 +59,10 @@ export async function handleReceived(
   taken: ReceivedRow
 ): Promise<void> {
   const { db } = tools
+  if (source.hasConnections !== (taken.connectionId !== null)) {
+    // The code for an app's own service isn't written for what customers send, nor the other way around.
+    return giveUp(tools, toReceivedEvent(taken), "This source has changed since this came in.")
+  }
   let row = taken
   try {
     await withinTime(async (signal) => {
@@ -80,7 +84,7 @@ export async function handleReceived(
       return giveUp(tools, seen, messageOf(error))
     }
     tools.reportError(error)
-    return waitOrGiveUp(tools, seen, { error: messageOf(error), since: new Date() })
+    return waitOrGiveUp(tools, seen, { error: shownError(seen, messageOf(error)), since: new Date() })
   }
   await db.updateMany({
     model: receivedEventModel,

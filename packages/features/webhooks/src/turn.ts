@@ -3,8 +3,8 @@ import type { Where } from "better-apps"
 import { takeAndTry, type Outcome } from "./attempt.js"
 import type { Config } from "./config.js"
 import type { HandlingTools, Tools } from "./context.js"
+import { deletePart } from "./deletePart.js"
 import type { Gate } from "./gate.js"
-import { deletePart } from "./removeDestination.js"
 import { findNextTime, isDown, spacingMs, wake } from "./schedule.js"
 import { deliveryModel, destinationModel, type DestinationRow } from "./schema.js"
 import { after, latestOf, secondMs } from "./times.js"
@@ -131,7 +131,7 @@ async function giveUp({ tools: { db }, canStart }: Run, { id }: DestinationRow):
 async function deleteLog({ tools: { db }, canStart }: Run, { id }: DestinationRow): Promise<Next> {
   const turnEnds = after(new Date(), longestTurnMs)
   while (canStart() && new Date() < turnEnds) {
-    if (await deletePart(db, id)) {
+    if (await deletePart(db, destinationModel, id)) {
       return "unknown"
     }
   }

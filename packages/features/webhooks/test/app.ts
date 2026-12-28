@@ -16,7 +16,15 @@ import { afterEach, beforeEach, vi } from "vite-plus/test"
 import type { MaybeSchema } from "../src/data.js"
 import type { SourceDefinitions } from "../src/defineSource.js"
 import { webhooks, webhooksEvents, type WebhooksOptions } from "../src/index.js"
-import type { AttemptRow, DeliveryRow, DestinationRow, EventRow, ReceivedRow, SecretRow } from "../src/schema.js"
+import type {
+  AttemptRow,
+  ConnectionRow,
+  DeliveryRow,
+  DestinationRow,
+  EventRow,
+  ReceivedRow,
+  SecretRow
+} from "../src/schema.js"
 import { openDatabase } from "./databases.js"
 import { createReceivers } from "./receivers.js"
 
@@ -170,6 +178,12 @@ export function setup<
     }
   }
   const db = () => reader!
+  /** Has a sender send something to an address of the app. What the app does with it goes on after the answer. */
+  const postTo = async (
+    path: string,
+    { body, headers }: { body: RequestInit["body"]; headers: Record<string, string> }
+  ) =>
+    app.handler(new Request(`https://app.test${path}`, { method: "POST", headers, body: body ?? null }), { waitUntil })
   return {
     app,
     feature,
@@ -200,16 +214,12 @@ export function setup<
       await settle()
       return response
     },
-    /** Has a sender send something to one of the app's sources. What the app does with it goes on after the answer. */
-    post: async (source: string, { body, headers }: { body: RequestInit["body"]; headers: Record<string, string> }) =>
-      app.handler(
-        new Request(`https://app.test/api/apps/webhooks/sources/${source}/received-events`, {
-          method: "POST",
-          headers,
-          body: body ?? null
-        }),
-        { waitUntil }
-      ),
+    postTo,
+    /** The same for one of the app's own sources. */
+    post: async (source: string, sent: Parameters<typeof postTo>[1]) =>
+      postTo(`/api/apps/webhooks/sources/${source}/received-events`, sent),
+    connectionRows: async () =>
+      db().findMany<ConnectionRow>({ model: "webhookConnection", sortBy: { field: "createdAt", direction: "asc" } }),
     receivedRows: async () =>
       db().findMany<ReceivedRow>({ model: "webhookReceivedEvent", sortBy: { field: "createdAt", direction: "asc" } }),
     destinationRows: async () => db().findMany<DestinationRow>({ model: "webhookDestination" }),

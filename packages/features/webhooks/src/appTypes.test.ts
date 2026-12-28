@@ -8,6 +8,7 @@ import { z } from "zod"
 import { webhooksHttp } from "./http.js"
 import {
   webhooks,
+  type ConnectableSourceName,
   type EventTypeExample,
   type WebhookDestination,
   type WebhookEventOf,
@@ -77,6 +78,13 @@ const withSources = webhooks({
     }),
     plans: stripe<StripeEvent>({
       secret: "s",
+      handle: ({ event }) => void expectTypeOf(event.payload).toEqualTypeOf<StripeEvent>()
+    }),
+    /** What customers connect. */
+    stores: shopify({ connections: true, events: ["orders/paid"], forward: true }),
+    accounts: stripe<StripeEvent>({
+      connections: true,
+      maxPerHour: 100,
       handle: ({ event }) => void expectTypeOf(event.payload).toEqualTypeOf<StripeEvent>()
     })
   }
@@ -230,21 +238,51 @@ describe("the types of an app", () => {
 
   it("know the names of its sources", () => {
     type Api = typeof sourced.api.webhooks
-    type Name = "code" | "shops" | "billing" | "plans"
+    type Own = "code" | "shops" | "billing" | "plans"
+    type Name = Own | "stores" | "accounts"
     expectTypeOf<Parameters<Api["listSourceEvents"]>[0]["source"]>().toEqualTypeOf<Name>()
-    expectTypeOf<Parameters<Api["receive"]>[0]["source"]>().toEqualTypeOf<Name>()
+    expectTypeOf<Parameters<Api["receive"]>[0]["source"]>().toEqualTypeOf<Own | undefined>()
+    expectTypeOf<Parameters<Api["createConnection"]>[0]["source"]>().toEqualTypeOf<"stores" | "accounts">()
+    expectTypeOf<ConnectableSourceName<typeof sourced>>().toEqualTypeOf<"stores" | "accounts">()
+    expectTypeOf<ConnectableSourceName<typeof plain>>().toBeNever()
     expectTypeOf<Awaited<ReturnType<Api["listSources"]>>["sources"][number]["name"]>().toEqualTypeOf<Name>()
     const hooks = createWebhookHooks<typeof sourced>()
     const usePage = () => {
       const { sources } = hooks.useWebhookSources()
       const { receivedEvents, handleAgain } = hooks.useReceivedEvents({ source: "code", status: ["failed"] })
       const { receivedEvent } = hooks.useReceivedEvent("")
+      const { connections, create } = hooks.useWebhookConnections()
+      const { addSecret, connection } = hooks.useWebhookConnection("")
+      expectTypeOf(connections[0]!.source).toEqualTypeOf<"stores" | "accounts">()
+      expectTypeOf(connection!.lastReceivedAt).toEqualTypeOf<string | null>()
+      const [source] = sources
+      if (source!.hasConnections) {
+        expectTypeOf(source.name).toEqualTypeOf<"stores" | "accounts">()
+        expectTypeOf(source.path).toEqualTypeOf<null>()
+      } else {
+        expectTypeOf(source!.name).toEqualTypeOf<Own>()
+        expectTypeOf(source!.path).toEqualTypeOf<string>()
+      }
       expectTypeOf(sources[0]!.name).toEqualTypeOf<Name>()
       expectTypeOf(receivedEvents[0]!.source).toEqualTypeOf<Name>()
       expectTypeOf(receivedEvents[0]!.createdAt).toEqualTypeOf<string>()
       expectTypeOf(receivedEvent!.payload).toEqualTypeOf<JsonValue>()
       return [
         async () => handleAgain(receivedEvents[0]!),
+        async () => create({ source: "stores", description: "Oslo" }),
+        async () => addSecret({ secret: "s", keepPreviousHours: 0 }),
+        async () => addSecret(),
+        () => hooks.useReceivedEvents({ connectionId: "", status: ["pending"] }),
+        // @ts-expect-error Only the app itself uses that one.
+        async () => create({ source: "code" }),
+        // @ts-expect-error Only server code can say whose it is.
+        async () => create({ source: "stores", orgId: "acme" }),
+        // @ts-expect-error A log is of one or the other.
+        () => hooks.useReceivedEvents({ source: "code", connectionId: "" }),
+        // @ts-expect-error Customers connect that one, so the call needs a connection.
+        async () => sourced.api.webhooks.receive({ source: "stores", id: "1", type: "t", payload: {} }),
+        // @ts-expect-error This app has nothing to connect.
+        async () => plain.api.webhooks.createConnection({ source: "stores" }),
         // @ts-expect-error There's no such source.
         () => hooks.useReceivedEvents({ source: "stripe" }),
         // @ts-expect-error A list is of one source.
@@ -267,7 +305,7 @@ describe("the types of an app", () => {
   it("know what its sources hand on, and nothing of what they don't", () => {
     type Chosen = Exclude<WebhookEventType<typeof sourced>, "invoice.paid" | "*">
     expectTypeOf<Exclude<Chosen, `billing.${string}`>>().toEqualTypeOf<
-      "shops.orders.create" | "shops.app.uninstalled"
+      "shops.orders.create" | "shops.app.uninstalled" | "stores.orders.paid"
     >()
     expectTypeOf<Extract<Chosen, `code.${string}`>>().toBeNever()
     type Billed = Extract<WebhookEventOf<typeof sourced>, { type: `billing.${string}` }>
@@ -290,9 +328,15 @@ describe("the types of an app", () => {
       // @ts-expect-error There's no such option.
       () => stripe({ secret: "s", handler: handle }),
       // @ts-expect-error It takes nothing.
-      () => github({ secret: "s", events: [], handle })
+      () => github({ secret: "s", events: [], handle }),
+      // @ts-expect-error Each connection has a secret of its own.
+      () => github({ secret: "s", connections: true, handle }),
+      // @ts-expect-error A connection says whose it is.
+      () => stripe<StripeEvent>({ connections: true, getOrgId: () => null, handle }),
+      // @ts-expect-error Only connections have a limit.
+      () => stripe<StripeEvent>({ secret: "s", maxPerHour: 5, handle })
     ]
-    expect(wrong).toHaveLength(5)
+    expect(wrong).toHaveLength(8)
   })
 
   it("fit a client, which has none of the calls that are for the server", () => {

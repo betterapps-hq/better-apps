@@ -1,6 +1,13 @@
 import { defineFeature, defineRoute, setupFeature, type StandardSchemaV1 } from "better-apps"
 import type { WebhooksCalls } from "./calls.js"
 import { resolveConfig, type Config } from "./config.js"
+import { createConnection, getConnection, listConnections, updateConnection } from "./connectionCalls.js"
+import {
+  addConnectionSecret,
+  getConnectionSecret,
+  listConnectionSecrets,
+  removeConnectionSecret
+} from "./connectionSecrets.js"
 import type { Context } from "./context.js"
 import { createDestination } from "./createDestination.js"
 import type { MaybeSchema } from "./data.js"
@@ -14,7 +21,8 @@ import { runJob } from "./job.js"
 import { getDestination, listDestinations } from "./listDestinations.js"
 import { getAttempt, getDelivery, listAttempts, listDeliveries } from "./log.js"
 import type { WebhooksOptions } from "./options.js"
-import { receiveRequest } from "./receiveRequest.js"
+import { receiveFromConnection, receiveFromSource } from "./receiveRequest.js"
+import { removeConnection } from "./removeConnection.js"
 import { removeDestination } from "./removeDestination.js"
 import { removeOrganization, removeUser } from "./removeOwner.js"
 import { toForwardedType } from "./resolveSources.js"
@@ -24,6 +32,7 @@ import { resend, sendTest } from "./sendNow.js"
 import {
   getReceivedEvent,
   getSource,
+  listConnectionEvents,
   listSourceEvents,
   listSources,
   receive,
@@ -39,9 +48,9 @@ type TransformOf<Sent> = [Sent] extends [never]
     ? (() => Sent) | undefined
     : () => Sent
 
-/** What other code can know of an app's sources: what kind each is, and by its type what it hands on. */
+/** What other code can know of an app's sources: what each is, and by its type what it hands on. */
 type KnownSources<Sources extends SourceDefinitions> = {
-  readonly [Name in keyof Sources]: Pick<Sources[Name], "type" | "sent">
+  readonly [Name in keyof Sources]: Pick<Sources[Name], "type" | "hasConnections" | "sent">
 }
 
 function createFeature<Schema extends MaybeSchema, Sent, Sources extends SourceDefinitions>(
@@ -98,7 +107,7 @@ function createFeature<Schema extends MaybeSchema, Sent, Sources extends SourceD
     options: {
       metadata: options.metadata,
       transform: options.transform,
-      sources: Object.fromEntries(sources.map(({ name, type }) => [name, { type }]))
+      sources: Object.fromEntries(sources.map(({ name, type, hasConnections }) => [name, { type, hasConnections }]))
     } as unknown as { metadata: Schema; transform: TransformOf<Sent>; sources: KnownSources<Sources> },
     onAny: {
       wants: async (asked, context) => wantEvents(config, asked, context),
@@ -115,7 +124,7 @@ function createFeature<Schema extends MaybeSchema, Sent, Sources extends SourceD
        * @throws WRONG_SIGNATURE It isn't signed with the source's secret.
        * @throws TOO_OLD It was signed more than 5 minutes ago.
        * @throws INVALID_BODY The body isn't a JSON object, or has no id or type that fits.
-       * @throws NOT_FOUND There's no such source.
+       * @throws NOT_FOUND There's no such source, or it's one that customers connect.
        * @throws PAYLOAD_TOO_LARGE The body is larger than the source takes.
        */
       receiveEvent: defineRoute({
@@ -126,33 +135,57 @@ function createFeature<Schema extends MaybeSchema, Sent, Sources extends SourceD
           body: { type: "application/json", description: "What the service sends, byte for byte as it was signed." },
           answers: { 200: { description: "It's saved, it was here before, or the app doesn't want its type." } }
         },
-        handler: async (context) => receiveRequest(config, context)
+        handler: async (context) => receiveFromSource(config, context)
+      }),
+      /**
+       * Takes in what a customer's own system sends, such as their shop.
+       *
+       * The system signs it with the connection's secret, so nobody has to be signed in. It's answered once it's saved,
+       * and the app handles it after that. The same one is only saved once.
+       * @throws MISSING_HEADERS It isn't signed.
+       * @throws WRONG_SIGNATURE It isn't signed with a secret of this connection.
+       * @throws TOO_OLD It was signed more than 5 minutes ago.
+       * @throws INVALID_BODY The body isn't a JSON object, or has no id or type that fits.
+       * @throws NO_SECRET The connection has no secret yet.
+       * @throws RATE_LIMITED The connection got more within an hour than it may. `Retry-After` says when to try again.
+       * @throws NOT_FOUND There's no such connection.
+       * @throws PAYLOAD_TOO_LARGE The body is larger than the source takes.
+       */
+      receiveConnectionEvent: defineRoute({
+        path: `${config.path}/connections/:connectionId/received-events`,
+        method: "POST",
+        docs: {
+          params: { connectionId: { description: "The connection's id, which is a part of its address." } },
+          body: { type: "application/json", description: "What the system sends, byte for byte as it was signed." },
+          answers: { 200: { description: "It's saved, it was here before, or the app doesn't want its type." } }
+        },
+        handler: async (context) => receiveFromConnection(config, context)
       })
     },
     actions: {
       /**
        * Lists the events that a destination can choose, each with whether there's an example of it.
        * @throws UNAUTHENTICATED The caller isn't signed in.
-       * @throws FORBIDDEN They can't manage their organization's destinations.
+       * @throws FORBIDDEN They can't manage their organization's webhooks.
        */
       listEventTypes: action("listEventTypes", inputs.nothing, listEventTypes),
       /**
        * Reads an event that a destination can choose, with an example of the `data` that's sent.
        * @throws UNAUTHENTICATED The caller isn't signed in.
-       * @throws FORBIDDEN They can't manage their organization's destinations.
+       * @throws FORBIDDEN They can't manage their organization's webhooks.
        * @throws NOT_FOUND No destination can choose an event with this name.
        */
       getEventType: action("getEventType", inputs.eventType, getEventType),
       /**
        * Lists the destinations of the caller's organization, the oldest first unless it asks otherwise.
        * @throws UNAUTHENTICATED The caller isn't signed in.
-       * @throws FORBIDDEN They can't manage their organization's destinations.
+       * @throws FORBIDDEN They can't manage their organization's webhooks.
        */
       list: action("list", inputs.list, listDestinations),
       /**
        * Adds a destination, which gets events from then on. The answer has its first secret, which is never shown again.
        * @throws UNAUTHENTICATED The caller isn't signed in.
-       * @throws FORBIDDEN They can't manage their organization's destinations.
+       * @throws FORBIDDEN They can't manage their organization's webhooks.
        * @throws LIMIT_EXCEEDED The organization has as many destinations as it can have.
        */
       create: action("create", inputs.create, createDestination),
@@ -248,29 +281,98 @@ function createFeature<Schema extends MaybeSchema, Sent, Sources extends SourceD
        */
       getAttempt: action("getAttempt", inputs.attempt, getAttempt),
       /**
-       * Lists what the app gets webhooks from. For someone who manages only their own organization's webhooks it's empty.
+       * Lists what the app gets webhooks from. Someone who manages only their own organization's webhooks sees those that
+       * they can connect.
        * @throws UNAUTHENTICATED The caller isn't signed in.
-       * @throws FORBIDDEN They can manage neither the app's sources nor their organization's destinations.
+       * @throws FORBIDDEN They can manage neither the app's sources nor their organization's webhooks.
        */
       listSources: action("listSources", inputs.nothing, listSources),
       /**
-       * Reads one of the app's sources, with the address that its sender needs.
+       * Reads one of the app's sources, with the address that its sender needs. One that customers connect has none itself.
        * @throws UNAUTHENTICATED The caller isn't signed in.
-       * @throws FORBIDDEN They can manage neither the app's sources nor their organization's destinations.
-       * @throws NOT_FOUND There's no such source, or they can't manage the app's sources.
+       * @throws FORBIDDEN They can manage neither the app's sources nor their organization's webhooks.
+       * @throws NOT_FOUND There's no such source, or it's the app's own and they can't manage those.
        */
       getSource: action("getSource", inputs.source, getSource),
       /**
-       * Lists what came in from a source, the newest first unless it asks otherwise.
+       * Lists what came in from a source and all its connections, the newest first unless it asks otherwise.
        * @throws UNAUTHENTICATED The caller isn't signed in.
        * @throws FORBIDDEN They can't manage the app's sources.
        * @throws NOT_FOUND There's no such source.
        */
       listSourceEvents: action("listSourceEvents", inputs.listSourceEvents, listSourceEvents),
       /**
+       * Lists the systems that the caller's organization connected, the oldest first unless it asks otherwise.
+       * @throws UNAUTHENTICATED The caller isn't signed in.
+       * @throws FORBIDDEN They can't manage their organization's webhooks.
+       */
+      listConnections: action("listConnections", inputs.listConnections, listConnections),
+      /**
+       * Connects a system of the organization's own. The answer has the address that it sends to.
+       *
+       * `secret` in the answer is null while there's none, since the sender still has to show it. Otherwise it's never
+       * shown again.
+       * @throws UNAUTHENTICATED The caller isn't signed in.
+       * @throws FORBIDDEN They can't manage their organization's webhooks.
+       * @throws LIMIT_EXCEEDED The organization has as many connections as it can have.
+       */
+      createConnection: action("createConnection", inputs.createConnection, createConnection),
+      /**
+       * Reads a connection, with when something last came in and why something was last refused.
+       * @throws UNAUTHENTICATED The caller isn't signed in.
+       * @throws NOT_FOUND It doesn't exist, or the caller can't manage it.
+       */
+      getConnection: action("getConnection", inputs.connection, getConnection),
+      /**
+       * Changes the description of a connection. `null` removes it.
+       * @throws UNAUTHENTICATED The caller isn't signed in.
+       * @throws NOT_FOUND It doesn't exist, or the caller can't manage it.
+       */
+      updateConnection: action("updateConnection", inputs.updateConnection, updateConnection),
+      /**
+       * Removes a connection, with its secrets and its log. Its address takes nothing more.
+       * @throws UNAUTHENTICATED The caller isn't signed in.
+       * @throws NOT_FOUND It doesn't exist, or the caller can't manage it.
+       */
+      removeConnection: action("removeConnection", inputs.connection, removeConnection),
+      /**
+       * Lists the secrets that count for a connection, the newest first, without the secrets themselves.
+       * @throws UNAUTHENTICATED The caller isn't signed in.
+       * @throws NOT_FOUND The connection doesn't exist, or the caller can't manage it.
+       */
+      listConnectionSecrets: action("listConnectionSecrets", inputs.connection, listConnectionSecrets),
+      /**
+       * Adds a secret to a connection, which is never shown again. The earlier ones count too until they run out.
+       *
+       * It's what the sender shows. For a sender that asks for a secret it can be left out, and then webhooks makes one.
+       * @throws UNAUTHENTICATED The caller isn't signed in.
+       * @throws NOT_FOUND The connection doesn't exist, its source is gone, or the caller can't manage it.
+       * @throws LIMIT_EXCEEDED The connection has five secrets that count, and `keepPreviousHours` isn't 0.
+       */
+      addConnectionSecret: action("addConnectionSecret", inputs.addConnectionSecret, addConnectionSecret),
+      /**
+       * Reads until when a secret of a connection counts, without the secret itself.
+       * @throws UNAUTHENTICATED The caller isn't signed in.
+       * @throws NOT_FOUND The secret or its connection doesn't exist, or the caller can't manage it.
+       */
+      getConnectionSecret: action("getConnectionSecret", inputs.connectionSecret, getConnectionSecret),
+      /**
+       * Removes an earlier secret before it runs out, such as one that leaked.
+       * @throws UNAUTHENTICATED The caller isn't signed in.
+       * @throws NOT_FOUND The secret or its connection doesn't exist, or the caller can't manage it.
+       * @throws CONFLICT It's the newest secret. `addConnectionSecret` replaces that one.
+       */
+      removeConnectionSecret: action("removeConnectionSecret", inputs.connectionSecret, removeConnectionSecret),
+      /**
+       * Lists what came in from a connection, the newest first unless it asks otherwise.
+       * @throws UNAUTHENTICATED The caller isn't signed in.
+       * @throws NOT_FOUND The connection doesn't exist, or the caller can't manage it.
+       */
+      listConnectionEvents: action("listConnectionEvents", inputs.listConnectionEvents, listConnectionEvents),
+      /**
        * Reads something that came in, with what was sent.
        * @throws UNAUTHENTICATED The caller isn't signed in.
-       * @throws NOT_FOUND It doesn't exist, or the caller can't manage the app's sources.
+       * @throws NOT_FOUND It doesn't exist, or the caller can manage neither the app's sources nor its connection.
        */
       getReceivedEvent: action("getReceivedEvent", inputs.receivedEvent, getReceivedEvent),
       /**
@@ -279,7 +381,7 @@ function createFeature<Schema extends MaybeSchema, Sent, Sources extends SourceD
        * The answer is a 200 when the app's code fails again too, and `error` says why. It then has all its tries ahead of
        * it. One that's being handled at that moment stays as it is.
        * @throws UNAUTHENTICATED The caller isn't signed in.
-       * @throws NOT_FOUND It doesn't exist, the caller can't manage the app's sources, or its source is gone.
+       * @throws NOT_FOUND It doesn't exist, its source is gone, or the caller can manage neither the app's sources nor its connection.
        */
       updateReceivedEvent: action("updateReceivedEvent", inputs.updateReceivedEvent, updateReceivedEvent),
       receive: serverAction("receive", inputs.receive, receive),
@@ -300,8 +402,8 @@ export type WebhooksFeature<
  * Sends the app's events to addresses that its customers choose, signed as Standard Webhooks describes. It tries again
  * when a receiver is down, and keeps a log of what was sent.
  *
- * It also takes in what the app's own services send, such as Stripe: it checks who sent it, saves it, and runs the app's
- * code until that works.
+ * It also takes in what the app's own services send, such as Stripe, and what customers connect, such as their shop. It
+ * checks who sent it, saves it, and runs the app's code until that works.
  */
 export function webhooks<
   Schema extends MaybeSchema = undefined,

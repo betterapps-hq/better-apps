@@ -7,10 +7,11 @@ import { each } from "./each.js"
 import type { WebhooksEvents } from "./events.js"
 import { createGate, createGateWithin, type Gate } from "./gate.js"
 import { handleReceivedDue } from "./receivedJob.js"
+import { deleteRemovedConnections } from "./removeConnection.js"
 import { destinationModel, type DestinationRow } from "./schema.js"
 import { storeSecretsAgain } from "./storeSecretsAgain.js"
 import { takeTurn, type Run } from "./turn.js"
-import { hasTime, is, isUntil } from "./where.js"
+import { hasTime, is, isNotIn, isUntil } from "./where.js"
 
 /** How many destinations a run reads at a time. */
 const pageSize = 50
@@ -22,11 +23,7 @@ async function takeTurns(run: Run, which: Where, { width, gate }: { width: numbe
   while (run.canStart()) {
     const due = await db.findMany<DestinationRow>({
       model: destinationModel,
-      where: [
-        isUntil("nextSendTime", new Date()),
-        which,
-        ...(broken.length > 0 ? [{ field: "id", operator: "not_in", value: broken } as const] : [])
-      ],
+      where: [isUntil("nextSendTime", new Date()), which, ...(broken.length > 0 ? [isNotIn("id", broken)] : [])],
       sortBy: { field: "nextSendTime", direction: "asc" },
       limit: pageSize
     })
@@ -73,6 +70,7 @@ export async function runJob(
     safely(storeSecretsAgain(run)),
     safely(cleanUp(run)),
     safely(handleReceivedDue(run)),
-    safely(cleanUpReceived(run))
+    safely(cleanUpReceived(run)),
+    safely(deleteRemovedConnections(run))
   ])
 }

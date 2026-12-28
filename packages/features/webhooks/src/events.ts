@@ -1,6 +1,6 @@
 import { defineEvent, type EventDefinition, type OrgEventDefinition, type ReceivedEventData } from "better-apps"
 import type { MaybeSchema, MetadataOf } from "./data.js"
-import type { ReceivedEvent, WebhookDelivery, WebhookDestination } from "./records.js"
+import type { ReceivedEvent, WebhookConnection, WebhookDelivery, WebhookDestination } from "./records.js"
 
 type AboutDestination<Schema extends MaybeSchema> = { destination: WebhookDestination<MetadataOf<Schema>> }
 
@@ -24,6 +24,14 @@ export type WebhooksEvents<Schema extends MaybeSchema = MaybeSchema> = {
   "secret.removed": EventDefinition<AboutDestination<Schema> & { secretId: string }>
   /** One event ran out of tries. */
   "delivery.failed": EventDefinition<AboutDestination<Schema> & { delivery: WebhookDelivery }>
+  /** Someone connected a system of their own. */
+  "connection.created": EventDefinition<{ connection: WebhookConnection }>
+  /** Someone changed its description, or added or removed a secret. `changed` has `description` or `secret`. */
+  "connection.updated": EventDefinition<{ connection: WebhookConnection; changed: string[] }>
+  /** Someone removed it. It's as it was before that. */
+  "connection.removed": EventDefinition<{ connection: WebhookConnection }>
+  /** It sent more in an hour than it may, so it's refused for a while. Sent once, until it stops doing so. */
+  "connection.limited": EventDefinition<{ connection: WebhookConnection }>
   /** The app's code didn't work for 3 days for something that came in, or refused it. It doesn't have the payload. */
   "receivedEvent.failed": EventDefinition<{ receivedEvent: ReceivedEvent }>
 }
@@ -42,6 +50,10 @@ export const webhooksEvents = <Schema extends MaybeSchema = MaybeSchema>(): Webh
   "secret.rotated": defineEvent(),
   "secret.removed": defineEvent(),
   "delivery.failed": defineEvent(),
+  "connection.created": defineEvent(),
+  "connection.updated": defineEvent(),
+  "connection.removed": defineEvent(),
+  "connection.limited": defineEvent(),
   "receivedEvent.failed": defineEvent()
 })
 

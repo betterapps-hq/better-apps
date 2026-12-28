@@ -10,22 +10,29 @@ import { InputIssue } from 'better-apps';
 
 // @public
 export type DefinedSource = {
-    <const Types extends readonly [string, ...string[]] = never, IsForwarded extends boolean = false>(options: Omit<SourceOptions, "events" | "forward"> & {
-        events?: Types | undefined;
-        forward?: IsForwarded | undefined;
-    }): SourceDefinition<SentBy<Types, IsForwarded>>;
-    <Payload>(options: SourceOptions<Payload> & {
+    <const Types extends readonly [string, ...string[]] = never, IsForwarded extends boolean = false>(options: NamedOptions<Types, IsForwarded> & OwnOptions<unknown>): SourceDefinition<SentBy<Types, IsForwarded>, false>;
+    <const Types extends readonly [string, ...string[]] = never, IsForwarded extends boolean = false>(options: NamedOptions<Types, IsForwarded> & ConnectionOptions): SourceDefinition<SentBy<Types, IsForwarded>, true>;
+    <Payload>(options: SharedOptions<Payload> & OwnOptions<Payload> & {
         forward: true;
     }): SourceDefinition<{
         type: string;
         payload: Payload;
-    }>;
-    <Payload>(options: SourceOptions<Payload>): SourceDefinition<never>;
+    }, false>;
+    <Payload>(options: SharedOptions<Payload> & OwnOptions<Payload>): SourceDefinition<never, false>;
+    <Payload>(options: SharedOptions<Payload> & ConnectionOptions & {
+        forward: true;
+    }): SourceDefinition<{
+        type: string;
+        payload: Payload;
+    }, true>;
+    <Payload>(options: SharedOptions<Payload> & ConnectionOptions): SourceDefinition<never, true>;
 };
 
+// Warning: (ae-forgotten-export) The symbol "AboutSecrets" needs to be exported by the entry point sources.d.ts
+//
 // @public
 export function defineSource(type: string, read: ReadSource, input?: {
-    isSecret?: ((secret: string) => boolean) | undefined;
+    [Name in keyof AboutSecrets]?: AboutSecrets[Name] | undefined;
 }): DefinedSource;
 
 // @public
@@ -69,10 +76,11 @@ export type SignatureInput = {
 };
 
 // @public
-export type SourceDefinition<Sent extends Forwarded = Forwarded> = {
+export type SourceDefinition<Sent extends Forwarded = Forwarded, HasConnections extends boolean = boolean> = AboutSecrets & {
     type: string;
     options: SourceOptions;
     read: ReadSource;
+    hasConnections: HasConnections;
     sent?: Sent | undefined;
 };
 
@@ -100,16 +108,7 @@ export type SourceMessage = {
 };
 
 // @public
-export type SourceOptions<Payload = unknown> = {
-    secret: string | readonly [string, ...string[]];
-    events?: readonly [string, ...string[]] | undefined;
-    handle?: ((args: About<Payload> & {
-        signal: AbortSignal;
-    }) => unknown) | undefined;
-    forward?: boolean | undefined;
-    getOrgId?: ((args: About<Payload>) => string | null | Promise<string | null>) | undefined;
-    maxBodySize?: number | undefined;
-};
+export type SourceOptions<Payload = unknown> = SharedOptions<Payload> & (OwnOptions<Payload> | ConnectionOptions);
 
 // @public
 export type SourceRequest = {
@@ -128,8 +127,11 @@ export const stripe: DefinedSource;
 
 // Warnings were encountered during analysis:
 //
-// dist/defineSource.d.ts:40:5 - (ae-forgotten-export) The symbol "About" needs to be exported by the entry point sources.d.ts
-// dist/defineSource.d.ts:74:5 - (ae-forgotten-export) The symbol "SentBy" needs to be exported by the entry point sources.d.ts
+// dist/defineSource.d.ts:103:5 - (ae-forgotten-export) The symbol "NamedOptions" needs to be exported by the entry point sources.d.ts
+// dist/defineSource.d.ts:103:5 - (ae-forgotten-export) The symbol "OwnOptions" needs to be exported by the entry point sources.d.ts
+// dist/defineSource.d.ts:103:5 - (ae-forgotten-export) The symbol "SentBy" needs to be exported by the entry point sources.d.ts
+// dist/defineSource.d.ts:104:5 - (ae-forgotten-export) The symbol "ConnectionOptions" needs to be exported by the entry point sources.d.ts
+// dist/defineSource.d.ts:106:5 - (ae-forgotten-export) The symbol "SharedOptions" needs to be exported by the entry point sources.d.ts
 
 // (No @packageDocumentation comment for this package)
 

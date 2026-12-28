@@ -1,8 +1,7 @@
 # Webhooks tables
 
-Eight tables, of which `webhookConnection` and the columns for queues and connections are
-[planned](spec.md#build-order). This page has the diagram, why each index is there, what a delete does, and what was
-measured.
+Eight tables. The columns for queues are [planned](spec.md#build-order). This page has the diagram, why each index is
+there, what a delete does, and what was measured.
 
 ```mermaid
 erDiagram
@@ -163,7 +162,7 @@ Core's own table for events isn't in the diagram. An event waits there until web
   with. Either `destinationId` or `connectionId` is set. They're encrypted, rotated and stored again with a new key in
   the same way, so one table does it.
 - **`lastReceivedAt` and `lastRefusedAt`** are written once a minute at most, so a busy connection isn't written to for
-  each event.
+  each event. Only the first event after a refusal doesn't wait, so the page says right away that it works again.
 - **A source has no row.** It's in the app's code, with its secret.
 
 A `data` or `queue` that comes back from PostgreSQL or MySQL can have its fields in another order. Each try is signed as

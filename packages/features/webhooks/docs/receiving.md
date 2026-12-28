@@ -8,9 +8,6 @@ works. This page has how, for both ways:
 - **A connection** is a customer's own system, such as Acme's shop. An admin at Acme adds it on a settings page, and
   webhooks keeps its secret.
 
-**Sources work today.** Connections are [planned](spec.md#build-order), with the limits and the errors that are only
-about them.
-
 What the system at the other end has to do when the app _sends_ one is on [another page](receivers.md).
 
 ## The app's own services
@@ -87,6 +84,8 @@ only reach their own organization.
 - **When something's wrong, the page says what**: `lastRefusal` is `WRONG_SIGNATURE`, or `NO_SECRET` while nobody has
   pasted one yet.
 - **One customer can't get in the way of the others.** Each connection has [its own limits](#limits).
+- **Removing a connection stops it at once.** Its address answers 404, and what still waits isn't handled. Only what's
+  being handled at that moment is finished.
 
 ## What happens to a request
 
@@ -113,7 +112,8 @@ The sender gets one of these, with a sentence that says why. Most senders show i
 | 500    | The database can't be reached                                           | No     |
 
 **Refused requests aren't kept.** Anybody can send them, so a list of them could be filled by anyone. A connection keeps
-only when the last one was and why, at most once a minute.
+only when the last one was and why, at most once a minute. What comes in after it counts right away, so the page doesn't
+say that something fails when it works.
 
 ## When the app's code runs
 

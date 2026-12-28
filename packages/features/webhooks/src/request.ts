@@ -36,10 +36,14 @@ export const toPayload = ({ id, type, timestamp, orgId, author, isTest, data }: 
 })
 
 /** The secrets themselves, or `null` when one of them can't be read. */
-async function openSecrets({ keyring }: Config, secrets: readonly SecretRow[]): Promise<string[] | null> {
+async function openSecrets(
+  { keyring }: Config,
+  destinationId: string,
+  secrets: readonly SecretRow[]
+): Promise<string[] | null> {
   try {
     return await Promise.all(
-      secrets.map(async ({ destinationId, encryptedSecret }) => keyring.decrypt(destinationId, encryptedSecret))
+      secrets.map(async ({ encryptedSecret }) => keyring.decrypt(destinationId, encryptedSecret))
     )
   } catch {
     return null
@@ -49,11 +53,11 @@ async function openSecrets({ keyring }: Config, secrets: readonly SecretRow[]): 
 /** Sends an event to a destination once, signed with each of its secrets that count. */
 export async function sendRequest(
   config: Config,
-  { url }: Pick<DestinationRow, "url">,
+  { id, url }: Pick<DestinationRow, "id" | "url">,
   event: EventRow,
   secrets: readonly SecretRow[]
 ): Promise<Answer> {
-  const opened = await openSecrets(config, secrets)
+  const opened = await openSecrets(config, id, secrets)
   if (!opened || opened.length === 0) {
     return noAnswer("UNREADABLE")
   }

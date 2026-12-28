@@ -3,6 +3,9 @@ import { BetterAppsError, type InputIssue } from "better-apps"
 /** Why something that was sent to a source isn't taken in. */
 export type SourceErrorCode = "MISSING_HEADERS" | "WRONG_SIGNATURE" | "TOO_OLD" | "INVALID_BODY"
 
+/** Why a connection didn't take what was sent to it. */
+export type Refusal = SourceErrorCode | "NO_SECRET" | "RATE_LIMITED"
+
 /** The codes webhooks answers with. */
 export type WebhooksErrorCode =
   | "UNAUTHENTICATED"
@@ -12,13 +15,14 @@ export type WebhooksErrorCode =
   | "CONFLICT"
   | "LIMIT_EXCEEDED"
   | "PAYLOAD_TOO_LARGE"
-  | SourceErrorCode
+  | Refusal
 
 /** The statuses of webhooks' own codes. Core knows those of the others, and `INVALID_BODY` is a 400. */
 const statuses: Partial<Record<WebhooksErrorCode, number>> = {
   MISSING_HEADERS: 401,
   WRONG_SIGNATURE: 401,
   TOO_OLD: 401,
+  NO_SECRET: 401,
   PAYLOAD_TOO_LARGE: 413
 }
 
@@ -29,7 +33,7 @@ export class WebhooksError extends BetterAppsError {
   constructor(
     code: WebhooksErrorCode,
     message: string = code,
-    options: { issues?: readonly InputIssue[] | undefined } = {}
+    options: { issues?: readonly InputIssue[] | undefined; retryAfter?: number | undefined } = {}
   ) {
     super(code, message, { ...options, status: statuses[code] })
     this.name = "WebhooksError"
@@ -51,6 +55,15 @@ export class SourceError extends WebhooksError {
     super(code, refusals[code])
     this.name = "SourceError"
   }
+}
+
+/** Why a connection refused something, for its page. Other errors, such as a database that's away, aren't about that. */
+export function refusalOf(error: unknown): Refusal | null {
+  if (error instanceof SourceError) {
+    return error.code
+  }
+  const code = error instanceof WebhooksError ? error.code : null
+  return code === "NO_SECRET" || code === "RATE_LIMITED" ? code : null
 }
 
 /**

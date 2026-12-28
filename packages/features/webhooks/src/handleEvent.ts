@@ -18,7 +18,7 @@ import {
   type DestinationRow,
   type EventRow
 } from "./schema.js"
-import { readSecrets } from "./secrets.js"
+import { readSecrets } from "./storedSecrets.js"
 import { after } from "./times.js"
 import { is, isIn } from "./where.js"
 
@@ -193,7 +193,10 @@ export async function handleEvent(
   waitUntil(
     (async () => {
       try {
-        const secrets = groupBy(await readSecrets(db, [...firstIds]), ({ destinationId }) => destinationId)
+        const secrets = groupBy(
+          await readSecrets(db, "destinationId", [...firstIds]),
+          ({ destinationId }) => destinationId
+        )
         // Read last, so nothing comes between this and the requests.
         const enabled = await readEnabled(db, [...firstIds])
         await Promise.all(

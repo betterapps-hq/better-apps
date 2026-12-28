@@ -106,6 +106,55 @@ export const webhooksHttp: {
             readonly limit: "number";
         };
     };
+    readonly listConnections: {
+        readonly method: "GET";
+        readonly path: "/connections";
+        readonly query: {
+            readonly limit: "number";
+        };
+    };
+    readonly createConnection: {
+        readonly method: "POST";
+        readonly path: "/connections";
+        readonly created: "/connections/:connection.id";
+    };
+    readonly getConnection: {
+        readonly method: "GET";
+        readonly path: "/connections/:connectionId";
+    };
+    readonly updateConnection: {
+        readonly method: "PATCH";
+        readonly path: "/connections/:connectionId";
+    };
+    readonly removeConnection: {
+        readonly method: "DELETE";
+        readonly path: "/connections/:connectionId";
+    };
+    readonly listConnectionSecrets: {
+        readonly method: "GET";
+        readonly path: "/connections/:connectionId/secrets";
+    };
+    readonly addConnectionSecret: {
+        readonly method: "POST";
+        readonly path: "/connections/:connectionId/secrets";
+        readonly created: "/connections/:secret.connectionId/secrets/:secret.id";
+    };
+    readonly getConnectionSecret: {
+        readonly method: "GET";
+        readonly path: "/connections/:connectionId/secrets/:secretId";
+    };
+    readonly removeConnectionSecret: {
+        readonly method: "DELETE";
+        readonly path: "/connections/:connectionId/secrets/:secretId";
+    };
+    readonly listConnectionEvents: {
+        readonly method: "GET";
+        readonly path: "/connections/:connectionId/received-events";
+        readonly query: {
+            readonly status: "list";
+            readonly limit: "number";
+        };
+    };
     readonly getReceivedEvent: {
         readonly method: "GET";
         readonly path: "/received-events/:receivedEventId";

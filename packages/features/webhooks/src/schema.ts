@@ -1,4 +1,5 @@
 import type { Author, FeatureSchema } from "better-apps"
+import type { Refusal } from "./errors.js"
 import type {
   AttemptError,
   DeliveryStatus,
@@ -13,6 +14,7 @@ export const secretModel = "webhookSecret"
 export const eventModel = "webhookEvent"
 export const deliveryModel = "webhookDelivery"
 export const attemptModel = "webhookAttempt"
+export const connectionModel = "webhookConnection"
 export const receivedEventModel = "webhookReceivedEvent"
 
 /** A destination as the table holds it. What it chose is in subscriptions. */
@@ -39,9 +41,11 @@ export type DestinationRow = {
 
 export type SubscriptionRow = { id: string; destinationId: string; eventType: string }
 
+/** What a destination's requests are signed with, or what a connection's are checked with. One of the two ids is set. */
 export type SecretRow = {
   id: string
-  destinationId: string
+  destinationId: string | null
+  connectionId: string | null
   encryptedSecret: string
   createdAt: Date
   /** `null` for the newest. */
@@ -87,8 +91,29 @@ export type AttemptRow = {
   responseBody: string | null
 }
 
+/** A customer's own system that sends to the app. */
+export type ConnectionRow = {
+  /** A part of its address. */
+  id: string
+  /** The name of its source in the app's code. */
+  source: string
+  orgId: string | null
+  description: string | null
+  lastReceivedAt: Date | null
+  lastRefusedAt: Date | null
+  lastRefusal: Refusal | null
+  /** Until when it's refused, since it sent more in an hour than it may. */
+  limitedUntil: Date | null
+  createdBy: string | null
+  createdAt: Date
+  updatedAt: Date
+  /** When it was removed. It's hidden from then on, and the row goes once its log is deleted. */
+  removedAt: Date | null
+}
+
 /**
- * Something that came in. Its `id` is made from its source and the sender's own id, so the same one is never saved twice.
+ * Something that came in. Its `id` is made from the sender's own id and its connection, or its source for one of the
+ * app's own. So the same one is never saved twice.
  *
  * While it's `pending`, `nextAttemptTime` is when it's due, or until when somebody is handling it. `error` is empty while
  * somebody is. So one that's due without an error, after a try, is from a server that stopped halfway.
@@ -96,6 +121,7 @@ export type AttemptRow = {
 export type ReceivedRow = ReceivedEventWithPayload
 
 const destination = { model: destinationModel, field: "id", onDelete: "cascade" } as const
+const connection = { model: connectionModel, field: "id", onDelete: "cascade" } as const
 
 /** What webhooks keeps. `docs/tables.md` says what each index is for. */
 export const webhooksSchema: FeatureSchema = {
@@ -127,12 +153,13 @@ export const webhooksSchema: FeatureSchema = {
   },
   [secretModel]: {
     fields: {
-      destinationId: { type: "string", references: destination },
+      destinationId: { type: "string", required: false, references: destination },
+      connectionId: { type: "string", required: false, references: connection },
       encryptedSecret: { type: "string" },
       createdAt: { type: "date" },
       expiresAt: { type: "date", required: false }
     },
-    indexes: [{ fields: ["destinationId"] }]
+    indexes: [{ fields: ["destinationId"] }, { fields: ["connectionId"] }]
   },
   [eventModel]: {
     fields: {
@@ -174,9 +201,26 @@ export const webhooksSchema: FeatureSchema = {
     },
     indexes: [{ fields: ["deliveryId", "startTime"] }]
   },
+  [connectionModel]: {
+    fields: {
+      source: { type: "string" },
+      orgId: { type: "string", required: false, sortable: true },
+      description: { type: "string", required: false },
+      lastReceivedAt: { type: "date", required: false },
+      lastRefusedAt: { type: "date", required: false },
+      lastRefusal: { type: "string", required: false },
+      limitedUntil: { type: "date", required: false },
+      createdBy: { type: "string", required: false },
+      createdAt: { type: "date" },
+      updatedAt: { type: "date" },
+      removedAt: { type: "date", required: false }
+    },
+    indexes: [{ fields: ["orgId", "createdAt"] }, { fields: ["removedAt"] }]
+  },
   [receivedEventModel]: {
     fields: {
       source: { type: "string", sortable: true },
+      connectionId: { type: "string", required: false, references: connection },
       externalId: { type: "string" },
       type: { type: "string" },
       orgId: { type: "string", required: false, sortable: true },
@@ -190,9 +234,11 @@ export const webhooksSchema: FeatureSchema = {
       handledAt: { type: "date", required: false }
     },
     indexes: [
-      { fields: ["source", "nextAttemptTime"] },
+      { fields: ["source", "nextAttemptTime", "orgId"] },
       { fields: ["source", "createdAt"] },
       { fields: ["source", "status", "createdAt"] },
+      { fields: ["connectionId", "createdAt"] },
+      { fields: ["connectionId", "status", "createdAt"] },
       { fields: ["createdAt"] },
       { fields: ["orgId"] }
     ]

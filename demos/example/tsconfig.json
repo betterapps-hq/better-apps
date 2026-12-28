@@ -15,6 +15,7 @@
     "vitest.config.ts",
     "better-apps.config.ts",
     "drizzle.config.ts",
-    "receiver.ts"
+    "receiver.ts",
+    "pay.ts"
   ]
 }

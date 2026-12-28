@@ -151,6 +151,12 @@ for worktrees.
   which events can be picked. The UI is in `src/webhook-settings.tsx` and `src/webhook-details.tsx`, on
   `useWebhookDestinations` and `useWebhookDestination` from `@better-apps/webhooks/react`.
   [Try a webhook](#try-a-webhook) has a receiver for your own machine.
+- **Payments from Stripe** come in the other way, on the same settings page. An owner connects their own Stripe account,
+  and a payment that has an invoice's number in its metadata marks that invoice as paid. The source is in
+  `src/features.ts`, and `src/stripe-payments.server.ts` compares the amount and says what's wrong, such as "INV-1013 is
+  still a draft." The owner reads that on the connection's page, and tries it again there. The UI is in
+  `src/webhook-connections.tsx` and `src/webhook-connection.tsx`, on `useWebhookConnections`, `useWebhookConnection` and
+  `useReceivedEvents`. [Try a payment](#try-a-payment) has one without Stripe.
 - Node has no cron trigger, so `src/event-delivery.server.ts` calls `app.deliverEvents()` every minute, which runs
   domains' scheduled checks and tries webhooks again that didn't arrive.
 - Pages render on the server with their comments and approvals. Loaders call server functions in
@@ -184,6 +190,18 @@ node receiver.ts whsec_…
 Press **Send a test** on the webhook's page, or mark an invoice as paid. The receiver prints each event once it has
 checked who it's from. Stop it to see what happens when a system is down. The app only sends to `http` and to your own
 machine while its own address ends in `localhost`.
+
+## Try a payment
+
+Press **Connect Stripe** at `/settings/webhooks` as Ada, make up a secret that starts with `whsec_`, and save it. Then
+send a payment with the page's address and that secret, in `demos/example`:
+
+```sh
+node pay.ts <address> whsec_… INV-1009 770.15
+```
+
+INV-1009 is paid now, and the connection's page says so. Try another amount to see a payment that isn't recorded, or
+another secret to see one that's refused.
 
 ## Interface
 

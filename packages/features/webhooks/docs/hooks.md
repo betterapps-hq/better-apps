@@ -3,8 +3,7 @@
 React hooks with no UI, for the pages where an organization manages its destinations and its connections, and where the
 app's own people see what came in.
 
-`useWebhookConnections`, `useWebhookConnection` and everything else about connections and queues is planned, in the
-[build order](spec.md#build-order). The others work today.
+What's said here about queues is planned, in the [build order](spec.md#build-order). Everything else works today.
 
 ## Setting them up
 
@@ -288,7 +287,7 @@ export function ShopConnection({ connectionId }: { connectionId: string }) {
 }
 ```
 
-Both times are up to a minute behind.
+Both times are up to a minute behind, except that what comes in after a refusal counts right away.
 
 **A sender such as GitHub asks for a secret**, so webhooks makes one, and `create` returns it this one time. A page that
 offers both kinds looks at `secretFrom`:

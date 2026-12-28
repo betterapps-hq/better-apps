@@ -4,6 +4,8 @@ import { longestUrl } from "./url.js"
 
 /** The most events that a destination can name. With more, it takes all of them. */
 const mostEvents = 200
+/** The longest secret that somebody can paste, in characters. */
+const longestSecret = 1000
 /** The longest that an earlier secret can still count, in hours. */
 const longestKept = 7 * 24
 export const usuallyKeptHours = 24
@@ -47,6 +49,15 @@ const page = {
   cursor: z.string().max(500).optional(),
   limit: z.int().min(1).max(largestPage).optional()
 }
+const keepPreviousHours = z.number().min(0).max(longestKept).optional()
+/** Which part of a log of what came in. */
+const receivedFilter = {
+  status: z.array(z.enum(["pending", "handled", "failed"])).optional(),
+  from: date.optional(),
+  to: date.optional(),
+  ...page
+}
+const secret = z.string().trim().min(1, "Paste the secret.").max(longestSecret)
 const changes = ["url", "events", "description", "metadata", "status"] as const
 
 /** The checks for what each call takes. */
@@ -73,10 +84,7 @@ export const inputs = {
       status: status.optional()
     })
     .refine((input) => changes.some((name) => input[name] !== undefined), "Change at least one thing."),
-  rotateSecret: z.strictObject({
-    destinationId: id,
-    keepPreviousHours: z.number().min(0).max(longestKept).optional()
-  }),
+  rotateSecret: z.strictObject({ destinationId: id, keepPreviousHours }),
   secret: z.strictObject({ destinationId: id, secretId: id }),
   listDeliveries: z.strictObject({
     destinationId: id,
@@ -90,25 +98,37 @@ export const inputs = {
   listAttempts: z.strictObject({ deliveryId: id, ...page }),
   attempt: z.strictObject({ deliveryId: id, attemptId: id }),
   source: z.strictObject({ source: id }),
-  listSourceEvents: z.strictObject({
+  listSourceEvents: z.strictObject({ source: id, ...receivedFilter }),
+  listConnections: z.strictObject({ ...page, orgId: whose.orgId }).optional(),
+  createConnection: z.strictObject({
     source: id,
-    status: z.array(z.enum(["pending", "handled", "failed"])).optional(),
-    from: date.optional(),
-    to: date.optional(),
-    ...page
+    description: description.optional(),
+    secret: secret.optional(),
+    orgId: whose.orgId
   }),
+  connection: z.strictObject({ connectionId: id }),
+  updateConnection: z.strictObject({ connectionId: id, description: description.nullable() }),
+  addConnectionSecret: z.strictObject({ connectionId: id, secret: secret.optional(), keepPreviousHours }),
+  connectionSecret: z.strictObject({ connectionId: id, secretId: id }),
+  listConnectionEvents: z.strictObject({ connectionId: id, ...receivedFilter }),
   receivedEvent: z.strictObject({ receivedEventId: id }),
   updateReceivedEvent: z.strictObject({
     receivedEventId: id,
     status: z.literal("pending", 'Send `status: "pending"`, which handles it again.')
   }),
-  receive: z.strictObject({
-    source: id,
-    id,
-    type: id,
-    payload: z.unknown(),
-    headers: z.record(z.string(), z.string()).optional()
-  }),
+  receive: z
+    .strictObject({
+      source: id.optional(),
+      connectionId: id.optional(),
+      id,
+      type: id,
+      payload: z.unknown(),
+      headers: z.record(z.string(), z.string()).optional()
+    })
+    .refine(
+      ({ source, connectionId }) => (source === undefined) !== (connectionId === undefined),
+      "Pass a `source` or a `connectionId`, and not both."
+    ),
   organization: z.strictObject({ orgId: id }),
   user: z.strictObject({ userId: id })
 }

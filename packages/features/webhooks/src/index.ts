@@ -1,16 +1,25 @@
-export type { WebhookEventOf, WebhookEventType } from "./appTypes.js"
+export type { ConnectableSourceName, WebhookEventOf, WebhookEventType } from "./appTypes.js"
 export type {
+  AddConnectionSecretInput,
   AttemptPage,
   AttemptRef,
+  ConnectableNameIn,
+  ConnectionPage,
+  ConnectionRef,
+  ConnectionSecretRef,
+  CreateConnectionInput,
   CreateDestinationInput,
   DeliveryPage,
   DeliveryRef,
   DestinationPage,
   DestinationRef,
   ListAttemptsInput,
+  ListConnectionEventsInput,
+  ListConnectionsInput,
   ListDeliveriesInput,
   ListDestinationsInput,
   ListSourceEventsInput,
+  OwnNameIn,
   PageInput,
   ReceivedEventPage,
   ReceivedEventRef,
@@ -21,6 +30,7 @@ export type {
   SendTestInput,
   SourceNameIn,
   SourceRef,
+  UpdateConnectionInput,
   UpdateDestinationInput,
   UpdateReceivedEventInput,
   WebhooksCalls,
@@ -28,7 +38,7 @@ export type {
 } from "./calls.js"
 export { defaultRetryDelays } from "./config.js"
 export type { DataSchema, MaybeSchema, MetadataFilter, MetadataInput, MetadataOf } from "./data.js"
-export { WebhooksError, type WebhooksErrorCode } from "./errors.js"
+export { WebhooksError, type Refusal, type WebhooksErrorCode } from "./errors.js"
 export { webhooksEvents, type WebhooksEventData, type WebhooksEvents } from "./events.js"
 export { webhooks, type WebhooksFeature } from "./feature.js"
 export type { OutgoingEvent, SendResult, SendWebhook, WebhooksOptions } from "./options.js"
@@ -38,13 +48,17 @@ export type {
   DestinationStatus,
   EventTypeExample,
   LastAttempt,
+  NewWebhookConnectionSecret,
   NewWebhookSecret,
   OfferedEventType,
   ReceivedEvent,
   ReceivedEventStatus,
   ReceivedEventWithPayload,
+  SecretFrom,
   StatusReason,
   WebhookAttempt,
+  WebhookConnection,
+  WebhookConnectionSecret,
   WebhookDelivery,
   WebhookDeliveryWithPayload,
   WebhookDestination,

@@ -44,6 +44,25 @@ export const webhooksHttp = {
     path: "/sources/:source/received-events",
     query: { status: "list", limit: "number" }
   },
+  listConnections: { method: "GET", path: "/connections", query: { limit: "number" } },
+  createConnection: { method: "POST", path: "/connections", created: "/connections/:connection.id" },
+  getConnection: { method: "GET", path: "/connections/:connectionId" },
+  updateConnection: { method: "PATCH", path: "/connections/:connectionId" },
+  removeConnection: { method: "DELETE", path: "/connections/:connectionId" },
+  listConnectionSecrets: { method: "GET", path: "/connections/:connectionId/secrets" },
+  addConnectionSecret: {
+    method: "POST",
+    path: "/connections/:connectionId/secrets",
+    created: "/connections/:secret.connectionId/secrets/:secret.id"
+  },
+  getConnectionSecret: { method: "GET", path: "/connections/:connectionId/secrets/:secretId" },
+  removeConnectionSecret: { method: "DELETE", path: "/connections/:connectionId/secrets/:secretId" },
+  // A customer's system `POST`s to the same address.
+  listConnectionEvents: {
+    method: "GET",
+    path: "/connections/:connectionId/received-events",
+    query: { status: "list", limit: "number" }
+  },
   getReceivedEvent: { method: "GET", path: "/received-events/:receivedEventId" },
   updateReceivedEvent: { method: "PATCH", path: "/received-events/:receivedEventId" }
 } as const satisfies FeatureHttp

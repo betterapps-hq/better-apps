@@ -43,6 +43,14 @@ type ForwardedOf<App> =
         }[keyof Sources & string]
     : never
 
+/** The names of the sources that customers can connect, for `createConnection`. Pass `typeof app`. */
+export type ConnectableSourceName<App> =
+  OptionsOf<App> extends { sources: infer Sources }
+    ? {
+        [Name in keyof Sources & string]: Sources[Name] extends { hasConnections: true } ? Name : never
+      }[keyof Sources & string]
+    : never
+
 type OfferedEventOf<App> = EventsOf<FeaturesOf<App>, App> | EventsOf<OwnOf<App>, App> | ForwardedOf<App>
 
 /** Each event an app can send, as a receiver gets it, with the one that only tries an address out. Pass `typeof app`. */

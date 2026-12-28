@@ -8,9 +8,9 @@ import { z } from "zod"
 import { add, receiver, setup, stopTheClock, travel, type TestApp } from "../test/app.js"
 import { browser } from "../test/browser.js"
 import { createLatch } from "../test/receivers.js"
-import { fromStripe, stripeEvent, stripeSecret } from "../test/senders.js"
+import { fromShopify, fromStripe, shopifySecret, stripeEvent, stripeSecret } from "../test/senders.js"
 import { createWebhookHooks } from "./react.js"
-import { stripe } from "./sources.js"
+import { github, shopify, stripe } from "./sources.js"
 
 stopTheClock()
 
@@ -403,7 +403,14 @@ describe("what comes in", () => {
     const { t } = billing()
     const { result } = await page(t, "sam").show(() => sourceHooks.useWebhookSources())
     expect(result.current.sources).toEqual([
-      { name: "stripe", type: "stripe", events: ["*"], path: "/api/apps/webhooks/sources/stripe/received-events" }
+      {
+        name: "stripe",
+        type: "stripe",
+        events: ["*"],
+        secretFrom: "sender",
+        hasConnections: false,
+        path: "/api/apps/webhooks/sources/stripe/received-events"
+      }
     ])
     const { result: other } = await page(t).show(() => sourceHooks.useWebhookSources())
     expect(other.current).toMatchObject({ state: "ready", sources: [], error: null })
@@ -468,5 +475,115 @@ describe("what comes in", () => {
 
     const { result: idle } = await page(t, "sam").show(() => sourceHooks.useReceivedEvent(null))
     expect(idle.current).toMatchObject({ state: "idle", receivedEvent: null })
+  })
+})
+
+describe("customers' own systems", () => {
+  /** An app whose customers connect their shops and their code. */
+  function connecting() {
+    const handle = () => undefined
+    const t = setup({
+      sources: { shops: shopify({ connections: true, handle }), code: github({ connections: true, handle }) }
+    })
+    return t
+  }
+  const connectionHooks = createWebhookHooks<ReturnType<typeof connecting>["app"]>()
+
+  it("are connected, changed and removed, and a page shows each change at once", async () => {
+    const t = connecting()
+    const { show, webhooks, asked } = page(t)
+    const { result: sources } = await show(() => connectionHooks.useWebhookSources())
+    expect(sources.current.sources.map(({ name, secretFrom }) => [name, secretFrom])).toEqual([
+      ["shops", "sender"],
+      ["code", "app"]
+    ])
+    const view = await show(() => connectionHooks.useWebhookConnections())
+    const { result } = view
+    expect(asked()).toEqual(["GET /sources", "GET /connections"])
+    expect(result.current).toMatchObject({ state: "ready", connections: [], canManage: true, hasMore: false })
+
+    const made = await act(async () => result.current.create({ source: "code" }))
+    expect(made?.secret?.value).toMatch(/^whsec_/)
+    expect(JSON.stringify(webhooks.store.getSnapshot())).not.toContain("whsec_")
+    await settled(view)
+    expect(result.current.connections).toEqual([made?.connection])
+
+    const [connection] = result.current.connections
+    const changed = await act(async () => result.current.update(connection!, { description: "Our code" }))
+    expect(changed).toMatchObject({ id: connection!.id, description: "Our code" })
+    expect(result.current.connections).toEqual([changed])
+    await settled(view)
+
+    expect(await act(async () => result.current.remove(connection!))).toBe(true)
+    expect(result.current.connections).toEqual([])
+    // Someone else can have been first.
+    expect(await act(async () => result.current.remove(connection!))).toBe(true)
+    await settled(view)
+  })
+
+  it("say what a new one was refused for, and who can't manage them", async () => {
+    const t = connecting()
+    const view = await page(t).show(() => connectionHooks.useWebhookConnections())
+    const { result } = view
+    expect(await act(async () => result.current.create({ source: "shops", secret: " " }))).toBeNull()
+    expect(result.current.writeError).toMatchObject({ issues: [{ message: "Paste the secret.", path: ["secret"] }] })
+    expect(result.current.isPending()).toBe(false)
+
+    const { result: other } = await page(t, "bob").show(() => connectionHooks.useWebhookConnections())
+    expect(other.current).toMatchObject({ state: "ready", canManage: false, connections: [], error: null })
+  })
+
+  it("say that one is being changed", async () => {
+    const t = connecting()
+    await t.api.createConnection({ source: "shops" }, t.as("alex"))
+    const { show, hold } = page(t)
+    const { result: list } = await show(() => connectionHooks.useWebhookConnections())
+    const [connection] = list.current.connections
+    const release = hold("PATCH /connections/:id")
+    let answer: Promise<unknown> = Promise.resolve()
+    act(() => void (answer = list.current.update(connection!, { description: "Our shop" })))
+    expect([list.current.isPending(), list.current.isPending(connection!.id)]).toEqual([true, true])
+    release()
+    await act(async () => answer)
+    expect(list.current.isPending()).toBe(false)
+  })
+
+  it("show one with its secrets and what came in, and nothing before there's an id", async () => {
+    const t = connecting()
+    const { connection: made } = await t.api.createConnection({ source: "shops" }, t.as("alex"))
+    const { show } = page(t)
+    const view = await show(() => connectionHooks.useWebhookConnection(made.id))
+    const { result } = view
+    expect(result.current).toMatchObject({ connection: { id: made.id, hasSecret: false }, secrets: [] })
+
+    const first = await act(async () => result.current.addSecret({ secret: shopifySecret }))
+    expect(first).toMatchObject({ connectionId: made.id, value: shopifySecret })
+    await settled(view)
+    expect(result.current).toMatchObject({ connection: { hasSecret: true }, secrets: [{ expiresAt: null }] })
+    // A shop shows its secret, so there's nothing to make here.
+    expect(await act(async () => result.current.addSecret())).toBeNull()
+    expect(result.current.writeError?.message).toBe("Paste the secret that the sender shows.")
+    await act(async () => result.current.addSecret({ secret: "shpss_2" }))
+    await settled(view)
+    const [, earlier] = result.current.secrets
+    expect(await act(async () => result.current.removeSecret(earlier!))).toBe(true)
+    expect(result.current.secrets).toHaveLength(1)
+    await settled(view)
+    const changed = await act(async () => result.current.update({ description: "Oslo" }))
+    expect(changed).toMatchObject({ description: "Oslo" })
+
+    await t.postTo(made.path, fromShopify({ secret: "shpss_2" }))
+    await t.settle()
+    const log = await show(() => connectionHooks.useReceivedEvents({ connectionId: made.id }))
+    expect(log.result.current.receivedEvents).toMatchObject([{ connectionId: made.id, status: "handled" }])
+    const again = await act(async () => log.result.current.handleAgain(log.result.current.receivedEvents[0]!))
+    expect(again).toMatchObject({ status: "handled" })
+    await settled(log)
+    expect(await act(async () => result.current.remove())).toBe(true)
+
+    const { result: idle } = await show(() => connectionHooks.useWebhookConnection(null))
+    expect(idle.current).toMatchObject({ state: "idle", connection: null, secrets: [] })
+    const { result: idleLog } = await show(() => connectionHooks.useReceivedEvents(null))
+    expect(idleLog.current).toMatchObject({ state: "idle", receivedEvents: [] })
   })
 })

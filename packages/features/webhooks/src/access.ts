@@ -1,7 +1,14 @@
 import type { Config } from "./config.js"
 import type { Context } from "./context.js"
 import { refuseInput, WebhooksError } from "./errors.js"
-import { deliveryModel, destinationModel, type DeliveryRow, type DestinationRow } from "./schema.js"
+import {
+  connectionModel,
+  deliveryModel,
+  destinationModel,
+  type ConnectionRow,
+  type DeliveryRow,
+  type DestinationRow
+} from "./schema.js"
 import { is } from "./where.js"
 
 type Caller = Pick<Context, "actor" | "trusted">
@@ -13,7 +20,7 @@ export function requireActor({ actor }: Caller) {
   return actor
 }
 
-/** Refuses whoever can't manage the destinations of their own organization. The app's own server code always can. */
+/** Refuses whoever can't manage the webhooks of their own organization. The app's own server code always can. */
 export async function requireManager(config: Config, caller: Caller): Promise<void> {
   if (caller.trusted) {
     return
@@ -22,6 +29,24 @@ export async function requireManager(config: Config, caller: Caller): Promise<vo
   if (!(await config.canManage({ actor, orgId: actor.orgId }))) {
     throw new WebhooksError("FORBIDDEN", "You can't manage this organization's webhooks.")
   }
+}
+
+/** The organization that a call is about. It's the caller's own, unless server code says which. */
+export async function readOrg(
+  config: Config,
+  context: Caller,
+  orgId: string | null | undefined
+): Promise<string | null> {
+  if (context.trusted) {
+    return orgId === undefined
+      ? refuseInput("Pass an `orgId`. In an app without organizations, it's null.", ["orgId"])
+      : orgId
+  }
+  if (orgId !== undefined) {
+    return refuseInput("Leave out `orgId`. It's always the caller's own organization.", ["orgId"])
+  }
+  await requireManager(config, context)
+  return requireActor(context).orgId
 }
 
 /** Whose destinations a list or a new one is about. */
@@ -34,14 +59,10 @@ export async function readOwner(
   { orgId, allOrgs }: { orgId?: string | null | undefined; allOrgs?: boolean | undefined }
 ): Promise<Owner> {
   if (!context.trusted) {
-    if (orgId !== undefined) {
-      return refuseInput("Leave out `orgId`. It's always the caller's own organization.", ["orgId"])
-    }
     if (allOrgs !== undefined) {
       return refuseInput("Leave out `allOrgs`. Only the app's own server code can send it.", ["allOrgs"])
     }
-    await requireManager(config, context)
-    return { orgId: requireActor(context).orgId, allOrgs: false }
+    return { orgId: await readOrg(config, context, orgId), allOrgs: false }
   }
   if (allOrgs) {
     return orgId === undefined || orgId === null
@@ -71,6 +92,24 @@ export async function requireDestination(
     throw notFound()
   }
   return row
+}
+
+/** Reads a connection that the caller can manage. For anyone else it isn't there. */
+export async function requireConnection(config: Config, context: Context, id: string): Promise<ConnectionRow> {
+  if (!context.trusted) {
+    requireActor(context)
+  }
+  const row = await findConnection(config, context, id)
+  if (!row) {
+    throw notFound("connection")
+  }
+  return row
+}
+
+/** A connection, unless it was removed or the caller can't manage it. */
+export async function findConnection(config: Config, context: Context, id: string): Promise<ConnectionRow | null> {
+  const row = await context.db.findOne<ConnectionRow>({ model: connectionModel, where: [is("id", id)] })
+  return row && !row.removedAt && (await canManage(config, context, { ...row, allOrgs: false })) ? row : null
 }
 
 /** Reads a delivery to a destination that the caller can manage, with that destination. */

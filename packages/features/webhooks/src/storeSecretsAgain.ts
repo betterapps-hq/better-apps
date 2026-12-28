@@ -18,17 +18,18 @@ export async function storeSecretsAgain({ config: { keyring }, tools: { db }, ca
     matchAny: prefixes.map((value) => [{ field: "encryptedSecret", operator: "starts_with", value }]),
     limit: storedPerRun
   })
-  for (const { id, destinationId, encryptedSecret } of rows) {
+  for (const { id, destinationId, connectionId, encryptedSecret } of rows) {
+    const owner = destinationId ?? connectionId!
     if (!canStart()) {
       return
     }
     // One that's damaged stays as it is, and doesn't stop the others.
-    const secret = await keyring.decrypt(destinationId, encryptedSecret).catch(() => null)
+    const secret = await keyring.decrypt(owner, encryptedSecret).catch(() => null)
     if (secret !== null) {
       await db.updateMany({
         model: secretModel,
         where: [is("id", id), is("encryptedSecret", encryptedSecret)],
-        update: { encryptedSecret: await keyring.encrypt(destinationId, secret) }
+        update: { encryptedSecret: await keyring.encrypt(owner, secret) }
       })
     }
   }
