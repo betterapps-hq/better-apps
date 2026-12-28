@@ -69,11 +69,12 @@ export async function handleReceived(
       if (source.getOrgId) {
         // Empty text is no organization either, as in every event.
         row = { ...taken, orgId: (await source.getOrgId({ event: taken, db })) || null }
+        // Once the time is over, the next try can start at any moment, so this one does nothing more.
+        signal.throwIfAborted()
       }
       if (source.forward) {
         await forward(config, tools, row)
       }
-      // Once the time is over, the next try can start at any moment.
       signal.throwIfAborted()
       await source.handle?.({ event: row, db, signal })
     })
