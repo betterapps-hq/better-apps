@@ -1,11 +1,10 @@
 // The emails guests get, each from one of scheduling's messages. Hosts see changes in the app.
 import type { SchedulingEventData } from "@better-apps/scheduling"
-import { defineFeature, type BetterAppsEvent, type EventHandlers } from "better-apps"
+import type { BetterAppsEvent, EventHandlers } from "better-apps"
 import { groupBy } from "es-toolkit"
-// With their extensions, because generating the schema loads this file in Node without a bundler.
-import { formatLongDate, formatTime, formatTimes } from "../lib/dates.ts"
-import { describePlaceChange, describePlaces, roomIdsOf } from "../locations/describeRoom.ts"
-import type { ReadRooms } from "./locations.ts"
+import { formatLongDate, formatTime, formatTimes } from "../lib/dates"
+import { describePlaceChange, describePlaces, roomIdsOf } from "../locations/describeRoom"
+import type { ReadRooms } from "./locations"
 
 export interface GuestEmail {
   /** The booking it's about. */
@@ -118,132 +117,116 @@ export function guestEmails(send: SendGuestEmail, readRooms: ReadRooms) {
 
   const titleOf = ({ events }: { events: readonly { title: string }[] }) => events[0]?.title ?? "Your booking"
 
-  return defineFeature({
-    id: "guestEmails",
-    on: {
-      scheduling: {
-        "booking.requested": onBooking((data) => ({
-          subject: `You asked for: ${titleOf(data)}`,
-          lines: [datesOf(data), "We’ll email you once it’s confirmed."]
-        })),
-        "booking.confirmed": onBooking(async (data) => ({
-          subject: `${data.fromWaitlist ? "You have a seat" : "You’re booked"}: ${titleOf(data)}`,
-          lines: [datesOf(data), await placesOf(data)]
-        })),
-        "booking.declined": onBooking((data) => ({
-          subject: `Not confirmed: ${titleOf(data)}`,
-          lines: [datesOf(data), data.reason ?? "We can’t make this time. Pick another one that suits you."]
-        })),
-        "booking.cancelled": onBooking((data) =>
-          isTheirs(data.endedBy)
-            ? null
-            : { subject: `Cancelled: ${titleOf(data)}`, lines: [datesOf(data), data.reason] }
-        ),
-        "booking.rescheduled": onBooking(async (data) => {
-          const [moved] = data.events
-          return !moved || isTheirs(data.rescheduledBy)
-            ? null
-            : {
-                subject: `Moved: ${moved.title}`,
-                lines: [
-                  `From ${when({ ...moved, startTime: moved.previousStartTime, endTime: moved.previousEndTime }, data.booking)}\nTo ${when(moved, data.booking)}`,
-                  await placesOf(data),
-                  data.reason
-                ]
-              }
-        }),
-        "booking.rescheduleRequested": onBooking((data) => {
-          const { answer, comment, proposedTime, booking } = data
-          const [event] = data.events
-          return !event || answer === "yes"
-            ? null
-            : {
-                subject: `Can we move this? ${event.title}`,
-                lines: [
-                  `From ${when(event, booking)}`,
-                  proposedTime && `To ${when({ ...proposedTime, timeZone: event.timeZone }, booking)}`,
-                  comment,
-                  answer === "maybe" ? "It stays where it is until you answer." : "Pick another time that suits you."
-                ]
-              }
-        }),
-        "waitlist.joined": onBooking((data) => ({
-          subject: `You’re on the waitlist: ${titleOf(data)}`,
-          lines: [datesOf(data), "We’ll email you when a seat opens."]
-        })),
-        "waitlist.offered": onBooking((data) => ({
-          subject: `A seat is yours if you want it: ${titleOf(data)}`,
-          lines: [
-            datesOf(data),
-            `Confirm by ${formatTime(data.answerBy, zoneOf(data))}, or it goes to the next person.`
-          ]
-        })),
-        "waitlist.expired": onBooking((data) => ({
-          subject: `No seat this time: ${titleOf(data)}`,
-          lines: [
-            datesOf(data),
-            data.endedBy.rule === "notConfirmed"
-              ? "The seat we held for you went to the next person."
-              : "It starts soon, and no seat came free."
-          ]
-        })),
-        // A cancelled date is on again, or it's in another place. When its time changed too, the message about that says so.
-        "event.updated": async (event) => {
-          const { event: back, people, changed } = event.data
-          const isMoved = changed.includes("startTime") || changed.includes("endTime")
-          if (isMoved) {
-            return
-          }
-          if (!changed.includes("status")) {
-            if (isElsewhere(event.data)) {
-              const everyone = people.map((person) => ({ ...person, eventIds: [back.id] }))
-              await tellPlaces(event, { ...back, dates: [back], people: everyone })
-            }
-            return
-          }
-          for (const person of people) {
-            // In a class that's booked as a whole, people who wait for a seat still do.
-            const kept = person.status === "confirmed" ? "seat" : "place on the waitlist"
-            const lines = [
-              when(back, person),
-              `This date was cancelled. It’s back on, and you still have your ${kept}.`
+  return {
+    "booking.requested": onBooking((data) => ({
+      subject: `You asked for: ${titleOf(data)}`,
+      lines: [datesOf(data), "We’ll email you once it’s confirmed."]
+    })),
+    "booking.confirmed": onBooking(async (data) => ({
+      subject: `${data.fromWaitlist ? "You have a seat" : "You’re booked"}: ${titleOf(data)}`,
+      lines: [datesOf(data), await placesOf(data)]
+    })),
+    "booking.declined": onBooking((data) => ({
+      subject: `Not confirmed: ${titleOf(data)}`,
+      lines: [datesOf(data), data.reason ?? "We can’t make this time. Pick another one that suits you."]
+    })),
+    "booking.cancelled": onBooking((data) =>
+      isTheirs(data.endedBy) ? null : { subject: `Cancelled: ${titleOf(data)}`, lines: [datesOf(data), data.reason] }
+    ),
+    "booking.rescheduled": onBooking(async (data) => {
+      const [moved] = data.events
+      return !moved || isTheirs(data.rescheduledBy)
+        ? null
+        : {
+            subject: `Moved: ${moved.title}`,
+            lines: [
+              `From ${when({ ...moved, startTime: moved.previousStartTime, endTime: moved.previousEndTime }, data.booking)}\nTo ${when(moved, data.booking)}`,
+              await placesOf(data),
+              data.reason
             ]
-            await tell(event, { ...person, orgId: back.orgId, person }, `Back on: ${back.title}`, lines)
           }
-        },
-        // Dates of a class are in another place, and people can be on some of them.
-        "series.updated": async (event) => {
-          const { series, events, people } = event.data
-          await tellPlaces(event, { ...series, dates: events.filter(isElsewhere), people })
-        },
-        // One date of a class moved or was cancelled, for everyone on it.
-        "event.rescheduled": async (event) => {
-          const { event: moved, people, reason } = event.data
-          const before = { ...moved, startTime: moved.previousStartTime, endTime: moved.previousEndTime }
-          const place = describePlaces([moved], await readRooms(moved.resourceIds), moved.timeZone)
-          for (const person of people) {
-            const lines = [`From ${when(before, person)}\nTo ${when(moved, person)}`, place, reason]
-            await tell(event, { ...person, orgId: moved.orgId, person }, `Moved: ${moved.title}`, lines)
+    }),
+    "booking.rescheduleRequested": onBooking((data) => {
+      const { answer, comment, proposedTime, booking } = data
+      const [event] = data.events
+      return !event || answer === "yes"
+        ? null
+        : {
+            subject: `Can we move this? ${event.title}`,
+            lines: [
+              `From ${when(event, booking)}`,
+              proposedTime && `To ${when({ ...proposedTime, timeZone: event.timeZone }, booking)}`,
+              comment,
+              answer === "maybe" ? "It stays where it is until you answer." : "Pick another time that suits you."
+            ]
           }
-        },
-        "event.cancelled": async (event) => {
-          const { event: cancelled, people, reason } = event.data
-          for (const person of people) {
-            const subject = `Cancelled: ${cancelled.title}`
-            await tell(event, { ...person, orgId: cancelled.orgId, person }, subject, [when(cancelled, person), reason])
-          }
-        },
-        "series.cancelled": async (event) => {
-          const { series, people, reason } = event.data
-          for (const person of people) {
-            const subject = `Cancelled: ${series.title}`
-            await tell(event, { ...person, orgId: series.orgId, person }, subject, [
-              "Every date that was left.",
-              reason
-            ])
-          }
+    }),
+    "waitlist.joined": onBooking((data) => ({
+      subject: `You’re on the waitlist: ${titleOf(data)}`,
+      lines: [datesOf(data), "We’ll email you when a seat opens."]
+    })),
+    "waitlist.offered": onBooking((data) => ({
+      subject: `A seat is yours if you want it: ${titleOf(data)}`,
+      lines: [datesOf(data), `Confirm by ${formatTime(data.answerBy, zoneOf(data))}, or it goes to the next person.`]
+    })),
+    "waitlist.expired": onBooking((data) => ({
+      subject: `No seat this time: ${titleOf(data)}`,
+      lines: [
+        datesOf(data),
+        data.endedBy.rule === "notConfirmed"
+          ? "The seat we held for you went to the next person."
+          : "It starts soon, and no seat came free."
+      ]
+    })),
+    // A cancelled date is on again, or it's in another place. When its time changed too, the message about that says so.
+    "event.updated": async (event) => {
+      const { event: back, people, changed } = event.data
+      const isMoved = changed.includes("startTime") || changed.includes("endTime")
+      if (isMoved) {
+        return
+      }
+      if (!changed.includes("status")) {
+        if (isElsewhere(event.data)) {
+          const everyone = people.map((person) => ({ ...person, eventIds: [back.id] }))
+          await tellPlaces(event, { ...back, dates: [back], people: everyone })
         }
-      } satisfies EventHandlers<SchedulingEventData>
+        return
+      }
+      for (const person of people) {
+        // In a class that's booked as a whole, people who wait for a seat still do.
+        const kept = person.status === "confirmed" ? "seat" : "place on the waitlist"
+        const lines = [when(back, person), `This date was cancelled. It’s back on, and you still have your ${kept}.`]
+        await tell(event, { ...person, orgId: back.orgId, person }, `Back on: ${back.title}`, lines)
+      }
+    },
+    // Dates of a class are in another place, and people can be on some of them.
+    "series.updated": async (event) => {
+      const { series, events, people } = event.data
+      await tellPlaces(event, { ...series, dates: events.filter(isElsewhere), people })
+    },
+    // One date of a class moved or was cancelled, for everyone on it.
+    "event.rescheduled": async (event) => {
+      const { event: moved, people, reason } = event.data
+      const before = { ...moved, startTime: moved.previousStartTime, endTime: moved.previousEndTime }
+      const place = describePlaces([moved], await readRooms(moved.resourceIds), moved.timeZone)
+      for (const person of people) {
+        const lines = [`From ${when(before, person)}\nTo ${when(moved, person)}`, place, reason]
+        await tell(event, { ...person, orgId: moved.orgId, person }, `Moved: ${moved.title}`, lines)
+      }
+    },
+    "event.cancelled": async (event) => {
+      const { event: cancelled, people, reason } = event.data
+      for (const person of people) {
+        const subject = `Cancelled: ${cancelled.title}`
+        await tell(event, { ...person, orgId: cancelled.orgId, person }, subject, [when(cancelled, person), reason])
+      }
+    },
+    "series.cancelled": async (event) => {
+      const { series, people, reason } = event.data
+      for (const person of people) {
+        const subject = `Cancelled: ${series.title}`
+        await tell(event, { ...person, orgId: series.orgId, person }, subject, ["Every date that was left.", reason])
+      }
     }
-  })
+  } satisfies EventHandlers<SchedulingEventData>
 }

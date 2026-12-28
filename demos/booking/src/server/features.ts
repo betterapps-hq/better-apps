@@ -14,10 +14,8 @@ import { z } from "zod"
 import { fileLimits } from "../files/fileLimits.ts"
 import { handoutsType } from "../files/handoutsType.ts"
 import { locationType, photoLimits, roomType } from "../locations/photoTypes.ts"
-import { guestEmails, type SendGuestEmail } from "./guestEmails.ts"
 import { linkAddress } from "./linkAddress.ts"
-import { localDns, type ReadDomains } from "./localDns.ts"
-import { locations, type ReadApi, type ReadRooms } from "./locations.ts"
+import { locations, type ReadApi } from "./locations.ts"
 import { bookingScheduling, isManager, type FreeSlug } from "./schedulingRules.ts"
 
 /** What every organization's own data on a link is: where it's shared. */
@@ -43,24 +41,18 @@ export interface FeatureOptions {
   zone: string | null
   /** Serves organizations' own domains. */
   hostnames: HostnameProvider | LocalHostnames
-  /** What the local DNS gets its records from. */
-  readDomains: ReadDomains
   storage: StorageAdapter
   /** Signs download addresses. */
   secret: string
   records: RecordRules
   /** The features that locations ask. */
   readApi: ReadApi
-  /** Where rooms are, for emails about what's in them. */
-  readRooms: ReadRooms
   freeSlug: FreeSlug
-  sendEmail: SendGuestEmail
 }
 
 /** The app's features, and the hosts its short links open on. */
 export function createFeatures(options: FeatureOptions) {
-  const { url, zone, hostnames, readDomains, storage, secret, records, readApi, readRooms, freeSlug, sendEmail } =
-    options
+  const { url, zone, hostnames, storage, secret, records, readApi, freeSlug } = options
   const local = "dns" in hostnames ? hostnames : null
   const links = linkAddress(url)
 
@@ -94,7 +86,6 @@ export function createFeatures(options: FeatureOptions) {
     features: [
       bookingScheduling(freeSlug),
       locations(readApi),
-      guestEmails(sendEmail, readRooms),
       // Anyone can see a public class, and only its people get what the teacher hands out. So that's a record of its own.
       defineFeature({
         id: "handouts",
@@ -105,7 +96,6 @@ export function createFeatures(options: FeatureOptions) {
         custom: { provider: hostnames },
         ...(local ? { dns: local.dns } : {})
       }),
-      ...(local ? [localDns(local, readDomains)] : []),
       shortLinks({
         subjects: {
           [schedulingSubjectTypes.eventType]: page,

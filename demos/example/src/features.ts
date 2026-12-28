@@ -1,31 +1,10 @@
-import {
-  workflows,
-  WorkflowsError,
-  type HookArgs,
-  type RunInfo,
-  type WorkflowsEventData
-} from "@better-apps/approval-workflows"
+import { workflows, WorkflowsError, type HookArgs, type RunInfo } from "@better-apps/approval-workflows"
 import { attachments } from "@better-apps/attachments"
 import { comments, commentSubjectTypes } from "@better-apps/comments"
-import {
-  domainHosts,
-  domainModel,
-  domains,
-  localHostnames,
-  type DnsRecord,
-  type DomainRow,
-  type DomainsEventData
-} from "@better-apps/domains"
+import { domainHosts, domains, localHostnames, type DnsRecord } from "@better-apps/domains"
 import { reactions } from "@better-apps/reactions"
 import { shortLinks } from "@better-apps/short-links"
-import {
-  BetterAppsError,
-  defineAction,
-  defineFeature,
-  type EventHandlers,
-  type SubjectArgs,
-  type SubjectDefinition
-} from "better-apps"
+import { BetterAppsError, defineAction, defineFeature, type SubjectArgs, type SubjectDefinition } from "better-apps"
 import { z } from "zod"
 // With their extensions, because generating the schema loads this file in Node without a bundler.
 import { appUrl } from "./app-url.ts"
@@ -234,20 +213,6 @@ const invoiceApprovals = workflows({
 })
 
 /**
- * Posts why someone asked for changes to an invoice, or rejected it, as a comment for the team. It reacts to the
- * answer's own event, so the answer always counts, and a comment that fails is tried again.
- */
-const approvalReasons = defineFeature({
-  id: "approval-reasons",
-  on: {
-    workflows: {
-      "response.recorded": async ({ data, createdAt }) =>
-        (await import("./approval-reason.server")).postReason(data, createdAt)
-    } satisfies EventHandlers<WorkflowsEventData>
-  }
-})
-
-/**
  * Organizations' subdomains go under it, and their custom domains open in the dev server under it too. In a worktree it's
  * that copy's own name. It has to be under `localhost`, whatever address the app itself has.
  */
@@ -328,22 +293,6 @@ export function publishDemoRecords(records: readonly DnsRecord[]) {
 }
 
 /**
- * Plays the customer in the demo: a custom domain's records go into the local DNS as soon as it's added, so its next
- * check proves the organization owns it, and the one after finds it ready.
- */
-const demoCustomer = defineFeature({
-  id: "demo-customer",
-  on: {
-    domains: {
-      "domain.added": async ({ data: { domain } }, { db }) => {
-        const row = await db.findOne<DomainRow>({ model: domainModel, where: [{ field: "id", value: domain.id }] })
-        publishDemoRecords(row?.records ?? [])
-      }
-    } satisfies EventHandlers<DomainsEventData>
-  }
-})
-
-/**
  * An organization's domains: a subdomain of `better-invoices.localhost` and custom domains. Everyone in it sees them, and
  * its owner manages them.
  */
@@ -360,9 +309,7 @@ export const features = [
   invoiceComments,
   commentReactions,
   invoiceApprovals,
-  approvalReasons,
   invoiceLinks,
   organizationDomains,
-  demoCustomer,
   invoiceFiles
 ] as const

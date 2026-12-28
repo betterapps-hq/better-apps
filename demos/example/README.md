@@ -139,10 +139,10 @@ for worktrees.
   organization a subdomain of `better-invoices.localhost` and domains it owns. Everyone in it sees them, and only an
   owner can change them. Custom domains run on `localHostnames()`, a provider kept in memory with its own DNS, so the
   example never calls Cloudflare. Pending domains show the records to add, with copy buttons, and when they're checked
-  next. A `demo-customer` feature in `src/features.ts` plays the customer: it adds a new domain's records to the local
-  DNS, so the next check proves the organization owns the domain and the one after finds it ready. The provider and its
-  DNS forget everything when the server restarts, so the server puts the domains' records back on start, and the next
-  check registers them again. The UI is in `src/domain-settings.tsx`, on `useDomains` from `@better-apps/domains/react`.
+  next. The app plays the customer, in `src/event-handlers.ts`: it adds a new domain's records to the local DNS, so the
+  next check proves the organization owns the domain and the one after finds it ready. The provider and its DNS forget
+  everything when the server restarts, so the server puts the domains' records back on start, and the next check
+  registers them again. The UI is in `src/domain-settings.tsx`, on `useDomains` from `@better-apps/domains/react`.
 - Node has no cron trigger, so `src/event-delivery.server.ts` calls `app.deliverEvents()` every minute, which runs
   domains' scheduled checks.
 - Pages render on the server with their comments and approvals. Loaders call server functions in
