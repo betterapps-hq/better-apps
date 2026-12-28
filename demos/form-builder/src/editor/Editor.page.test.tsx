@@ -1,6 +1,7 @@
+import { toast } from "@buildkitgg/shadcn"
 import { form, formVersion } from "@schema"
 import { screen, waitFor, within } from "@testing-library/react"
-import { expect, it } from "vite-plus/test"
+import { expect, it, vi } from "vite-plus/test"
 import { db, eq } from "void/db"
 import { addFiles, pdf, photo } from "../../test/files"
 import {
@@ -186,14 +187,17 @@ it("takes as many questions as a form can have", async () => {
 })
 
 it("never brings a question back that makes it too many", async () => {
+  // The message with "Undo" stays, however long a busy computer takes for the rest.
+  const { add } = toast
+  using _stays = vi.spyOn(toast, "add").mockImplementation((message) => add({ ...message, timeout: 0 }))
   const id = await editLong(100)
   await press(/^Part 100/)
   expect((await screen.findByRole<HTMLButtonElement>("button", { name: "Duplicate" })).disabled).toBe(true)
   await press("Delete")
-  await press("Add a question")
-  await user.type(screen.getByLabelText("Question"), "Your car{Enter}")
-  await press("Undo")
+  screen.getByRole("button", { name: "Add a question" }).focus()
+  await user.paste("Your car\nYour bike")
   expect(await isShown("This form has 100 questions, the most it can have.")).toBe(true)
+  await click(screen.getByText("Undo"))
   await waitFor(async () => expect(titles(await draftOf(id)).slice(-2)).toEqual(["Part 99", "Your car"]))
   expect((await draftOf(id)).questions).toHaveLength(100)
 })
