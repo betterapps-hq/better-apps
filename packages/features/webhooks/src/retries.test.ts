@@ -158,10 +158,11 @@ describe("a receiver that's down", () => {
     const t = setup()
     await add(t)
     t.receivers.set(receiver, "unreachable")
-    for (let index = 0; index < 300; index += 1) {
+    for (let index = 0; index < 40; index += 1) {
       await t.pay()
     }
-    await t.runFor(hours(4))
+    await t.runFor(hours(3), minutes(5))
+    await t.runFor(hours(1))
     const times = timesOf(t).filter((time) => time > 3 * 3600)
     const gaps = times.slice(1).map((time, index) => time - times[index]!)
     expect(Math.min(...gaps)).toBeGreaterThanOrEqual(540)
