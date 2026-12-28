@@ -256,15 +256,12 @@ export function reactions<const Options extends ReactionsOptions>(options: Optio
                     subjectType: string;
                     subjectIds: string[];
                 }[];
-                move?: {
-                    fromOrgId: string;
-                    toOrgId: string;
-                    moveEventId: string;
+                move?: (Omit<MoveFinishedData, "subjectType" | "subjectId"> & {
                     subject: {
                         subjectType: string;
                         subjectId: string;
                     };
-                } | undefined;
+                }) | undefined;
             }>, context: EventContext) => Promise<void>;
         };
     } | undefined;
