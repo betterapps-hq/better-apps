@@ -1,6 +1,7 @@
 // A made-up Azure Service Bus with one queue. It checks who's asking the way Azure's documentation says.
 import { createHmac } from "node:crypto"
-import { http, HttpResponse } from "msw"
+import { createApiMock } from "@buildkitgg/api-mocker"
+import { HttpResponse } from "msw"
 import { setupServer } from "msw/node"
 
 export const namespace = "acme-prod"
@@ -33,8 +34,10 @@ const refuse = (code: number, detail: string) =>
 export function createAzure() {
   const calls: Message[][] = []
   let next: Response | null = null
-  const server = setupServer(
-    http.post(`https://${host}/${queueName}/messages`, async ({ request }) => {
+  const server = setupServer()
+  const api = createApiMock(server)
+  const listen = () =>
+    api.post(`https://${host}/${queueName}/messages`, async ({ request }) => {
       if (!isLetIn(request.headers.get("authorization"))) {
         return refuse(401, "InvalidSignature: The token has an invalid signature.")
       }
@@ -47,7 +50,6 @@ export function createAzure() {
       calls.push((await request.json()) as Message[])
       return new HttpResponse(null, { status: 201, headers: { "content-type": "application/xml; charset=utf-8" } })
     })
-  )
   return {
     server,
     /** The messages of each call that Azure took. */
@@ -55,6 +57,8 @@ export function createAzure() {
     /** Has Azure answer this from now on. */
     answer: (response: Response) => void (next = response),
     reset() {
+      api.reset()
+      listen()
       calls.length = 0
       next = null
     }
