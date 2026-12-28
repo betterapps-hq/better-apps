@@ -1,7 +1,0 @@
-{
-  "type": "minor",
-  "comment": "Lets a route and an action share an address when each takes another method",
-  "packageName": "better-apps",
-  "email": "ajcraswell@gmail.com",
-  "dependentChangeType": "patch"
-}

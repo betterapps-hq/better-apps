@@ -1,7 +1,0 @@
-{
-  "type": "minor",
-  "comment": "Adds `waitUntil` to the context of actions and event handlers, for work that goes on after them. A failure of it goes to `onError`",
-  "packageName": "better-apps",
-  "email": "ajcraswell@gmail.com",
-  "dependentChangeType": "patch"
-}
