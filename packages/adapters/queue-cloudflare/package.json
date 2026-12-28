@@ -23,6 +23,12 @@
     "LICENSE",
     "CHANGELOG.md"
   ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "prepack": "pnpm build",
+    "test": "vp test run",
+    "test:coverage": "vp test run --coverage"
+  },
   "peerDependencies": {
     "@better-apps/webhooks": "workspace:*"
   },
