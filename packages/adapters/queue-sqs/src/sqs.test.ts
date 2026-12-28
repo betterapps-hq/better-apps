@@ -155,14 +155,6 @@ describe("a call", () => {
     })
   })
 
-  it("writes the two characters that Amazon doesn't take in another way", async () => {
-    const text = "a\uffff b\ufffe c\ufffd"
-    await send(open(), [JSON.stringify({ text })])
-    const [body] = amazon.calls[0]!.bodies
-    expect(body).not.toMatch(/[\ufffe\uffff]/)
-    expect(JSON.parse(body!)).toEqual({ text })
-  })
-
   it("can go through for some messages only", async () => {
     const Failed = [
       { Id: "3", Code: "InternalError", SenderFault: false },

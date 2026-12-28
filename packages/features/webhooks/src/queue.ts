@@ -6,7 +6,7 @@ import type { QueueAdapter, QueueTarget } from "./queueAdapter.js"
 import { noAnswer, toAnswer, toPayload, userAgent, type Answer } from "./request.js"
 import type { DestinationRow, EventRow, PlaceRow } from "./schema.js"
 import { SendError } from "./sendError.js"
-import { sendWithin } from "./sendFromApp.js"
+import { isTimeout, sendWithin, waitWithin } from "./sendFromApp.js"
 import { secondMs } from "./times.js"
 import { findUrlProblem } from "./url.js"
 
@@ -24,10 +24,13 @@ export function paceOf({ queues }: Pick<Config, "queues">, { queue }: Pick<Desti
 
 /** Has a kind of queue try what somebody filled in, for as long as it can take to send something. */
 async function checkQueue(config: Config, adapter: QueueAdapter, to: OpenQueue["to"]): Promise<void> {
+  const { timeoutMs } = config
   try {
-    await adapter.check?.({ ...to, fetch: createFetch(config), signal: AbortSignal.timeout(config.timeoutMs) })
+    await waitWithin(timeoutMs, async () =>
+      adapter.check?.({ ...to, fetch: createFetch(config), signal: AbortSignal.timeout(timeoutMs) })
+    )
   } catch (error) {
-    if (error instanceof SendError) {
+    if (error instanceof SendError || isTimeout(error)) {
       refuseInput("The service of this queue didn't answer. Try again in a minute.", ["queue"])
     }
     throw error
@@ -82,11 +85,14 @@ export async function openQueue(
   }
 }
 
+/** Two characters that JSON takes as they are, but not every service for queues does. JSON can also have their codes. */
+const writeAsCodes = (json: string): string => json.replaceAll("\ufffe", "\\ufffe").replaceAll("\uffff", "\\uffff")
+
 /** An event as a queue gets it: the same JSON that an address does. */
 export type Message = { event: EventRow; body: string; bytes: number }
 
 export function toMessage(event: EventRow): Message {
-  const body = JSON.stringify(toPayload(event))
+  const body = writeAsCodes(JSON.stringify(toPayload(event)))
   return { event, body, bytes: new TextEncoder().encode(body).length }
 }
 

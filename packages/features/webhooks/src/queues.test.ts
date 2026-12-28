@@ -231,6 +231,19 @@ describe("a queue that its kind tries before it's saved", () => {
       paths: [["queue"]]
     })
   })
+
+  it("isn't saved either when trying it takes too long", async () => {
+    const check = vi
+      .fn<() => Promise<void>>()
+      .mockRejectedValueOnce(new DOMException("", "TimeoutError"))
+      .mockReturnValueOnce(new Promise(() => undefined))
+    const t = open({ queues: [testQueue({ check })], timeoutSeconds: 1 })
+    const refused = { message: "The service of this queue didn't answer. Try again in a minute." }
+    expect(await refusal(addQueue(t))).toMatchObject(refused)
+    expect(await refusal(addQueue(t))).toMatchObject(refused)
+    expect(check).toHaveBeenCalledTimes(2)
+    expect(await t.destinationRows()).toEqual([])
+  })
 })
 
 describe("changing a queue", () => {
@@ -1131,6 +1144,29 @@ describe("a queue without a token", () => {
     await t.run()
     expect(t.receivers.to(queueUrl("orders"))).toHaveLength(1)
     expect(await t.deliveryRows()).toMatchObject([{ status: "delivered" }])
+  })
+})
+
+describe("characters that not every service takes", () => {
+  it("are written as their codes, and count as those", async () => {
+    const bodies: string[] = []
+    const send = async (messages: readonly { body: string }[]) => {
+      bodies.push(...messages.map(({ body }) => body))
+      return messages.map(() => ({ statusCode: 200, body: "", retryAfter: null }))
+    }
+    const text = "a\uffff b\ufffe c\ufffd"
+    let count = 1
+    const t = open({ queues: [testQueue({ send })], transform: () => ({ text: text.repeat(count) }) as never })
+    const { id } = await addQueue(t)
+    await t.api.sendTest({ destinationId: id, type: "invoice.paid" }, t.as("alex"))
+    expect(bodies[0]).not.toMatch(/[\ufffe\uffff]/)
+    expect(JSON.parse(bodies[0]!)).toMatchObject({ data: { text } })
+
+    // It's 1,500 bytes with the characters themselves, and more than the queue's 2,000 without.
+    count = 100
+    const { attempt } = await t.api.sendTest({ destinationId: id, type: "invoice.paid" }, t.as("alex"))
+    expect(attempt).toMatchObject({ error: "TOO_LARGE" })
+    expect(bodies).toHaveLength(1)
   })
 })
 
