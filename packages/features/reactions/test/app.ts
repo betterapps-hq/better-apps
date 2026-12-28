@@ -1,8 +1,15 @@
 // A test app with reactions on invoices, where each invoice belongs to an organization and may be locked, and on public
-// pages anyone can read. A `feed` feature records every reactions event it's delivered, and a `shares` feature lets a
-// request see the invoices its `x-share` header lists, the way a share link does.
+// pages anyone can read. A `feed` feature records every reactions event it's delivered, and what it hears of those that
+// say which organization they're about. A `shares` feature lets a request see the invoices its `x-share` header lists,
+// the way a share link does.
 import { createTestApp, type TestUser } from "@better-apps/testing"
-import { defineFeature, type BetterAppsEvent, type EventHandler, type SubjectDefinition } from "better-apps"
+import {
+  defineFeature,
+  type BetterAppsEvent,
+  type EventHandler,
+  type OrgEvent,
+  type SubjectDefinition
+} from "better-apps"
 import { reactionEvents, reactions, type ReactionsOptions } from "../src/index.js"
 
 export const users = [
@@ -14,9 +21,11 @@ export const users = [
 
 export type UserId = (typeof users)[number]["id"]
 
-export const invoices = new Map<string, { orgId: string; locked?: boolean }>([
+export const invoices = new Map<string, { orgId: string; locked?: boolean; confidential?: boolean }>([
   ["inv-1", { orgId: "acme" }],
   ["inv-2", { orgId: "acme" }],
+  // Only some people at Acme may know of it, so what happens to it isn't for everyone there.
+  ["inv-salaries", { orgId: "acme", confidential: true }],
   ["inv-locked", { orgId: "acme", locked: true }],
   ["inv-globex", { orgId: "globex" }]
 ])
@@ -26,7 +35,8 @@ const orgOfInvoice = (subjectId: string) => invoices.get(subjectId)?.orgId ?? nu
 export const subjects = {
   invoice: {
     getOrgId: ({ subjectId }) => orgOfInvoice(subjectId),
-    canView: ({ actor, subjectId }) => actor.orgId !== null && actor.orgId === orgOfInvoice(subjectId)
+    canView: ({ actor, subjectId }) => actor.orgId !== null && actor.orgId === orgOfInvoice(subjectId),
+    isRestricted: ({ subjectId }) => invoices.get(subjectId)?.confidential === true
   },
   page: { publicRead: true, canView: () => true, getOrgId: () => null }
 } satisfies Record<string, SubjectDefinition>
@@ -58,10 +68,15 @@ const shares = defineFeature({
 /** Creates the app. `extra` changes the reactions options. */
 export function setup(extra: Partial<ReactionsOptions> = {}) {
   const delivered: BetterAppsEvent[] = []
+  const heard: (OrgEvent & { isRestricted: boolean })[] = []
   const record: EventHandler = (event) => void delivered.push(event)
   const feed = defineFeature({
     id: "feed",
-    on: { reactions: Object.fromEntries(Object.keys(reactionEvents).map((type) => [type, record])) }
+    on: { reactions: Object.fromEntries(Object.keys(reactionEvents).map((type) => [type, record])) },
+    onAny: {
+      wants: async (events) => events.map(() => true),
+      handle: (event) => void heard.push(event)
+    }
   })
   const feature = reactions({ ...options, ...extra } as typeof options)
   const { app, database, identity } = createTestApp({ subjects, features: [feature, feed, shares], users })
@@ -74,7 +89,7 @@ export function setup(extra: Partial<ReactionsOptions> = {}) {
       })
     )
   const events = (type?: string) => delivered.filter((event) => type === undefined || event.type === type)
-  return { app, database, identity, api: app.api.reactions, as, send, events }
+  return { app, feature, database, identity, api: app.api.reactions, as, send, events, heard }
 }
 
 /** Expects a call to fail with a reactions error code. */

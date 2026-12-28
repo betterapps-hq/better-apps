@@ -1,0 +1,7 @@
+{
+  "type": "minor",
+  "comment": "Events about a thread or a comment say which organization they're about, so a feature with `onAny` hears them, without what a comment said before, and have an example. Those of a thread for some people, or on a record the app restricts, are restricted, and what's attached to such a thread or comment can tell",
+  "packageName": "@better-apps/comments",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}

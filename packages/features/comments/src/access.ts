@@ -58,6 +58,17 @@ export async function visibleTo(rules: CommentRules, args: SubjectArgs): Promise
 }
 
 /**
+ * Whether only some people in its organization see a thread: it's for some of them, such as staff, or the app says so of
+ * its record.
+ */
+export async function isThreadRestricted(
+  { visibility, subjectType, subjectId }: Pick<CommentThread, "visibility" | "subjectType" | "subjectId">,
+  subjects: Pick<Subjects, "isRestricted">
+): Promise<boolean> {
+  return visibility !== "default" || subjects.isRestricted({ subjectType, subjectId })
+}
+
+/**
  * What a caller may do with the threads of a subject in one visibility, and who their comments belong to. The app's
  * rules for its users come first. Where they don't already allow everything, whatever was shared through the request,
  * such as a link its sender opened, lets them read the subject's default threads, and comment on them when the app's

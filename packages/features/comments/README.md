@@ -408,3 +408,17 @@ of them in one call. Pass each connection's request, since two guests see the sa
 reactions, can clean up or move along. `removeSubject` emits `thread.deleted` for each thread it deletes, and
 `moveSubject` emits `thread.moved`, with `fromOrgId`, for each thread it moves. `person.removed` carries the person's
 `id`, any `orgId`, and the `commentIds` erased in that step, so a feature that copied their words can erase them too.
+
+Every `thread.*` and `comment.*` event says
+[which organization it's about](../../core/better-apps/README.md#which-organization-an-event-is-about), so a feature
+that [hears every event](../../core/better-apps/README.md#hearing-every-event) gets it:
+
+- **Restricted**: everything in a thread that only some people see, such as one for staff, and in one on a record that
+  the app says is restricted. So is the update that opens a thread to everyone, since `previous` can have what only
+  staff saw until then.
+- **Left out**: what a comment said before it was edited or deleted, in `previousFormat`, `previousBody` and
+  `previousText`, and `fromOrgId`.
+- **Stays inside**: `subject.moved`, `subject.removed`, `user.removed` and `person.removed`.
+
+`comments.thread` and `comments.comment` answer `isRestricted` by the same rule, and for one that's gone, so what other
+features attach to them, such as reactions, follows it too.

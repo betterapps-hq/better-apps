@@ -555,12 +555,12 @@ types them.
 | `run.unblocked`                                                             | The `step`, which someone can answer again                                                       |
 | `run.moved`                                                                 | `fromOrgId`, the organization it was in before its record moved                                  |
 | `step.opened`                                                               | The `step`, with the `people`, `roles` and `checks` it's waiting on                              |
-| `step.dueSoon`, `step.overdue`                                              | The `step`, with who and what it's still waiting on                                              |
+| `step.dueSoon`, `step.overdue`                                              | The `step`, with who and what it's still waiting on, and whether its vote is `closed`            |
 | `step.overridden`                                                           | The `step` an admin decided, the `decision`, where they sent the run `to`, and their `note`      |
 | `step.ended`                                                                | How the `step` ended, where it led and its `votes`                                               |
 | `response.recorded`, `response.retracted`                                   | The `step` and the `response`                                                                    |
 | `assignment.added`, `assignment.removed`                                    | The `step`, the `requirement`, the `person`, and a `reason`: `reassigned` or `left`              |
-| `assignment.reminded`                                                       | The `step`, with who and what it's still waiting on                                              |
+| `assignment.reminded`                                                       | The `step`, with who and what it's still waiting on, and whether its vote is `closed`            |
 | `run.removed`                                                               | Nothing more. It's sent for each run that goes with its record or organization                   |
 | `flow.created`, `flow.updated`, `flow.removed`                              | The organization's `flow`, without its steps, and no run                                         |
 | `subject.removed`, `user.removed`, `person.removed`, `organization.removed` | What was removed, and no run                                                                     |
@@ -578,3 +578,20 @@ Workflows send no notifications. The app sends them from `step.opened`, `step.du
 **In a [closed vote](docs/flows.md#votes), no event names who voted.** There's no event for a vote, and the events that
 follow from one have no actor or author. A reminder still names whoever hasn't voted, so the app can ask them again.
 Anyone the same step asks for something else has events as usual.
+
+### Features that hear every event
+
+Those about a run, except `run.removed`, and those about a flow say
+[which organization they're about](../../core/better-apps/README.md#which-organization-an-event-is-about), so a feature
+that [hears every event](../../core/better-apps/README.md#hearing-every-event) gets them:
+
+- **Restricted**: everything about a run on a record that the app says is restricted. Reminders of a step with a closed
+  vote, which name who hasn't voted yet. And in an app with `canSeeStep`, every `step.*`, `response.*` and
+  `assignment.*` event, since only that function knows who may see them. A flow's events never are.
+- **Left out**: `fromOrgId` of `run.moved`. In an app with `canSeeStep`, also the `step`, `response`, `votes` and
+  `blockedBy` of a run's events, so they say what became of a run and not at which step.
+- **Stays inside**: `run.removed`, `subject.removed`, `user.removed`, `person.removed`, `organization.removed` and the
+  events that workflows send themselves.
+
+`workflows.run` answers `isRestricted` by the same rule for its record, and for a run that's gone, so what other
+features attach to a run follows it too.

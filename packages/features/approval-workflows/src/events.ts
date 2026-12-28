@@ -1,4 +1,6 @@
-import { defineEvent, type SubjectRef } from "better-apps"
+import { defineEvent, type SubjectRef, type Subjects } from "better-apps"
+import { exampleFlow, exampleResponse, exampleRun, exampleStep, exampleVotes, exampleWaiting } from "./examples.js"
+import type { WorkflowsOptions } from "./options.js"
 import type { EventPerson } from "./people.js"
 import type { BlockedBy, Decision, RunState, StepState, VoteTotals } from "./schema.js"
 
@@ -54,6 +56,12 @@ export type WaitingEventData = {
   run: EventRun
   step: EventStep & { people: EventPerson[]; roles: string[]; checks: string[] }
 }
+
+/**
+ * Who and what an open step is still waiting on. In a `closed` vote that says who hasn't voted yet, so it's for asking
+ * them again and not for everyone.
+ */
+export type RemainingEventData = WaitingEventData & { closed: boolean }
 
 /** When an approval ends, as an ISO string. */
 export type ValidityEventData = { run: EventRun; validUntil: string }
@@ -132,8 +140,8 @@ export type WorkflowsEventData = {
   /** A step that opened, with the people, roles and checks it's waiting on. */
   "step.opened": WaitingEventData
   /** A step whose deadline is near, or has passed while it stays open, with who it's still waiting on. */
-  "step.dueSoon": WaitingEventData
-  "step.overdue": WaitingEventData
+  "step.dueSoon": RemainingEventData
+  "step.overdue": RemainingEventData
   /**
    * An admin decided a step in place of the people who were asked, or sent a run on from one that was stuck. It has what
    * they said: `decision` is `null` for a step that was decided already, and `to` is `null` unless they chose where the
@@ -153,7 +161,7 @@ export type WorkflowsEventData = {
   "assignment.added": AssignmentEventData
   "assignment.removed": AssignmentEventData
   /** An admin's reminder, with who the step is still waiting on. */
-  "assignment.reminded": WaitingEventData
+  "assignment.reminded": RemainingEventData
   /** A run that was removed with its record or organization, so what's attached to it can be too. */
   "run.removed": { run: EventRun }
   "flow.created": { flow: EventFlow }
@@ -178,40 +186,146 @@ export type WorkflowsEventData = {
 
 export type WorkflowsEventType = keyof WorkflowsEventData
 
-/** The events workflows emit. */
-export const workflowsEvents = {
-  "run.started": defineEvent<WorkflowsEventData["run.started"]>(),
-  "run.updated": defineEvent<WorkflowsEventData["run.updated"]>(),
-  "run.approved": defineEvent<WorkflowsEventData["run.approved"]>(),
-  "run.rejected": defineEvent<WorkflowsEventData["run.rejected"]>(),
-  "run.cancelled": defineEvent<WorkflowsEventData["run.cancelled"]>(),
-  "run.lapsing": defineEvent<WorkflowsEventData["run.lapsing"]>(),
-  "run.lapsed": defineEvent<WorkflowsEventData["run.lapsed"]>(),
-  "run.extended": defineEvent<WorkflowsEventData["run.extended"]>(),
-  "run.blocked": defineEvent<WorkflowsEventData["run.blocked"]>(),
-  "run.unblocked": defineEvent<WorkflowsEventData["run.unblocked"]>(),
-  "run.moved": defineEvent<WorkflowsEventData["run.moved"]>(),
-  "step.opened": defineEvent<WorkflowsEventData["step.opened"]>(),
-  "step.dueSoon": defineEvent<WorkflowsEventData["step.dueSoon"]>(),
-  "step.overdue": defineEvent<WorkflowsEventData["step.overdue"]>(),
-  "step.overridden": defineEvent<WorkflowsEventData["step.overridden"]>(),
-  "step.ended": defineEvent<WorkflowsEventData["step.ended"]>(),
-  "response.recorded": defineEvent<WorkflowsEventData["response.recorded"]>(),
-  "response.retracted": defineEvent<WorkflowsEventData["response.retracted"]>(),
-  "assignment.added": defineEvent<WorkflowsEventData["assignment.added"]>(),
-  "assignment.removed": defineEvent<WorkflowsEventData["assignment.removed"]>(),
-  "assignment.reminded": defineEvent<WorkflowsEventData["assignment.reminded"]>(),
-  "run.removed": defineEvent<WorkflowsEventData["run.removed"]>(),
-  "flow.created": defineEvent<WorkflowsEventData["flow.created"]>(),
-  "flow.updated": defineEvent<WorkflowsEventData["flow.updated"]>(),
-  "flow.removed": defineEvent<WorkflowsEventData["flow.removed"]>(),
-  "subject.removed": defineEvent<WorkflowsEventData["subject.removed"]>(),
-  "user.removed": defineEvent<WorkflowsEventData["user.removed"]>(),
-  "person.removed": defineEvent<WorkflowsEventData["person.removed"]>(),
-  "organization.removed": defineEvent<WorkflowsEventData["organization.removed"]>(),
-  "run.check": defineEvent<WorkflowsEventData["run.check"]>(),
-  "step.due": defineEvent<WorkflowsEventData["step.due"]>(),
-  "run.lapse": defineEvent<WorkflowsEventData["run.lapse"]>(),
-  "person.forget": defineEvent<WorkflowsEventData["person.forget"]>(),
-  "comments.follow": defineEvent<WorkflowsEventData["comments.follow"]>()
+/**
+ * The events workflows emit, in an app with these options. Those about a run or a flow say which organization it's in.
+ * Where the app says who sees a step, only the app's own code hears of steps, and what a run's events say of one stays
+ * there too.
+ */
+export function eventsFor({ canSeeStep }: Pick<WorkflowsOptions, "canSeeStep">) {
+  const hidesSteps = canSeeStep !== undefined
+  const ofRun = {
+    getOrgId: ({ run }: { run: Pick<EventRun, "orgId"> }) => run.orgId,
+    isRestricted: async (
+      { run: { subjectType, subjectId } }: { run: Pick<EventRun, "subjectType" | "subjectId"> },
+      { subjects }: { subjects: Subjects }
+    ) => subjects.isRestricted({ subjectType, subjectId })
+  }
+  const ofStep = {
+    ...ofRun,
+    isRestricted: async (
+      data: { run: Pick<EventRun, "subjectType" | "subjectId">; closed?: boolean },
+      context: { subjects: Subjects }
+    ) => hidesSteps || data.closed === true || ofRun.isRestricted(data, context)
+  }
+  const ofFlow = { getOrgId: ({ flow }: { flow: Pick<EventFlow, "orgId"> }) => flow.orgId }
+  const run = exampleRun
+  const step = exampleStep
+  const ended = { run, step: { ...step, state: "approved" }, response: exampleResponse, votes: [] } as const
+  const validity = { run: { ...run, state: "approved" }, validUntil: "2028-01-05T14:00:00.000Z" } as const
+  return {
+    "run.started": defineEvent<WorkflowsEventData["run.started"]>({
+      ...ofRun,
+      example: { run, starter: { userId: "user_2_example", id: null, name: "Sam Lee", email: null }, renews: null }
+    }),
+    "run.updated": defineEvent<WorkflowsEventData["run.updated"]>({
+      ...ofRun,
+      example: { run, changed: ["version"], title: "Website copy", data: null, wentBack: true }
+    }),
+    "run.approved": defineEvent<WorkflowsEventData["run.approved"]>({
+      ...ofRun,
+      omit: hidesSteps ? ["step", "response", "votes"] : [],
+      example: { ...ended, ...validity, votes: [] }
+    }),
+    "run.rejected": defineEvent<WorkflowsEventData["run.rejected"]>({
+      ...ofRun,
+      omit: hidesSteps ? ["step", "response", "votes"] : [],
+      example: {
+        run: { ...run, state: "rejected" },
+        step: { ...step, state: "rejected" },
+        response: { ...exampleResponse, decision: "reject", note: "The prices are out of date." },
+        votes: []
+      }
+    }),
+    "run.cancelled": defineEvent<WorkflowsEventData["run.cancelled"]>({
+      ...ofRun,
+      omit: hidesSteps ? ["step", "response", "votes"] : [],
+      example: {
+        run: { ...run, state: "cancelled" },
+        step: { ...step, state: "cancelled" },
+        response: null,
+        votes: [],
+        note: "We're starting over."
+      }
+    }),
+    "run.lapsing": defineEvent<WorkflowsEventData["run.lapsing"]>({ ...ofRun, example: validity }),
+    "run.lapsed": defineEvent<WorkflowsEventData["run.lapsed"]>({
+      ...ofRun,
+      example: { ...validity, run: { ...run, state: "lapsed" } }
+    }),
+    "run.extended": defineEvent<WorkflowsEventData["run.extended"]>({ ...ofRun, example: validity }),
+    "run.blocked": defineEvent<WorkflowsEventData["run.blocked"]>({
+      ...ofRun,
+      omit: hidesSteps ? ["step", "blockedBy"] : [],
+      example: { run, step: { ...step, dueAt: null }, blockedBy: { requirements: ["legal"] } }
+    }),
+    "run.unblocked": defineEvent<WorkflowsEventData["run.unblocked"]>({
+      ...ofRun,
+      omit: hidesSteps ? ["step"] : [],
+      example: { run, step }
+    }),
+    "run.moved": defineEvent<WorkflowsEventData["run.moved"]>({
+      ...ofRun,
+      omit: ["fromOrgId"],
+      example: { run, fromOrgId: "org_2_example" }
+    }),
+    "step.opened": defineEvent<WorkflowsEventData["step.opened"]>({
+      ...ofStep,
+      example: { run, step: exampleWaiting }
+    }),
+    "step.dueSoon": defineEvent<WorkflowsEventData["step.dueSoon"]>({
+      ...ofStep,
+      example: { run, step: exampleWaiting, closed: false }
+    }),
+    "step.overdue": defineEvent<WorkflowsEventData["step.overdue"]>({
+      ...ofStep,
+      example: { run, step: exampleWaiting, closed: false }
+    }),
+    "step.overridden": defineEvent<WorkflowsEventData["step.overridden"]>({
+      ...ofStep,
+      example: { run, step, decision: "approve", to: null, note: "Legal agreed by phone." }
+    }),
+    "step.ended": defineEvent<WorkflowsEventData["step.ended"]>({
+      ...ofStep,
+      example: { run, step: ended.step, to: "approved", votes: exampleVotes }
+    }),
+    "response.recorded": defineEvent<WorkflowsEventData["response.recorded"]>({
+      ...ofStep,
+      example: { run, step, response: exampleResponse }
+    }),
+    "response.retracted": defineEvent<WorkflowsEventData["response.retracted"]>({
+      ...ofStep,
+      example: { run, step, response: exampleResponse }
+    }),
+    "assignment.added": defineEvent<WorkflowsEventData["assignment.added"]>({
+      ...ofStep,
+      example: { run, step, requirement: "legal", person: exampleResponse.person, reason: "reassigned" }
+    }),
+    "assignment.removed": defineEvent<WorkflowsEventData["assignment.removed"]>({
+      ...ofStep,
+      example: { run, step, requirement: "legal", person: exampleResponse.person, reason: "left" }
+    }),
+    "assignment.reminded": defineEvent<WorkflowsEventData["assignment.reminded"]>({
+      ...ofStep,
+      example: { run, step: exampleWaiting, closed: false }
+    }),
+    "run.removed": defineEvent<WorkflowsEventData["run.removed"]>(),
+    "flow.created": defineEvent<WorkflowsEventData["flow.created"]>({ ...ofFlow, example: { flow: exampleFlow } }),
+    "flow.updated": defineEvent<WorkflowsEventData["flow.updated"]>({
+      ...ofFlow,
+      example: { flow: { ...exampleFlow, version: 2 } }
+    }),
+    "flow.removed": defineEvent<WorkflowsEventData["flow.removed"]>({ ...ofFlow, example: { flow: exampleFlow } }),
+    "subject.removed": defineEvent<WorkflowsEventData["subject.removed"]>(),
+    "user.removed": defineEvent<WorkflowsEventData["user.removed"]>(),
+    "person.removed": defineEvent<WorkflowsEventData["person.removed"]>(),
+    "organization.removed": defineEvent<WorkflowsEventData["organization.removed"]>(),
+    "run.check": defineEvent<WorkflowsEventData["run.check"]>(),
+    "step.due": defineEvent<WorkflowsEventData["step.due"]>(),
+    "run.lapse": defineEvent<WorkflowsEventData["run.lapse"]>(),
+    "person.forget": defineEvent<WorkflowsEventData["person.forget"]>(),
+    "comments.follow": defineEvent<WorkflowsEventData["comments.follow"]>()
+  }
 }
+
+/** The events workflows emit, as an app has them without `canSeeStep`. */
+export const workflowsEvents = eventsFor({})

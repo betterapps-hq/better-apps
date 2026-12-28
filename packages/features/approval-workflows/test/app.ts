@@ -1,12 +1,14 @@
 // A test app with approvals on an agency's designs, a homeowners' association's applications, bookings a host accepts,
-// and public pages. An `audit` feature records every event it's delivered, and a `links` feature lets a request open the
-// links its `x-links` header lists, the way a short link does.
+// and public pages. An `audit` feature records every event it's delivered, and what it hears of those that say which
+// organization they're about. A `links` feature lets a request open the links its `x-links` header lists, the way a short
+// link does.
 import { createTestApp, type TestDatabase, type TestUser } from "@better-apps/testing"
 import {
   defineFeature,
   type Author,
   type BetterAppsEvent,
   type EventHandler,
+  type OrgEvent,
   type SubjectDefinition
 } from "better-apps"
 import { afterEach, beforeEach, vi } from "vite-plus/test"
@@ -48,13 +50,17 @@ export type UserId = (typeof users)[number]["id"]
 
 export const sam = { name: "Sam Client", email: "sam@client.test" } as const
 
-/** The app's records. Each belongs to the organization its id starts with, until it's in `moved`. */
+/**
+ * The app's records. Each belongs to the organization its id starts with, until it's in `moved`. Only some people there
+ * may know of one whose id ends in `-secret`.
+ */
 function recordTypes(moved: ReadonlyMap<string, string>) {
   const orgOf = (subjectId: string) =>
     moved.get(subjectId) ?? (subjectId.startsWith("solo-") ? null : (subjectId.split("-")[0] ?? null))
   const inOrg: SubjectDefinition = {
     getOrgId: ({ subjectId }) => orgOf(subjectId),
-    canView: ({ actor, subjectId }) => actor.orgId === orgOf(subjectId)
+    canView: ({ actor, subjectId }) => actor.orgId === orgOf(subjectId),
+    isRestricted: ({ subjectId }) => subjectId.endsWith("-secret")
   }
   return {
     design: inOrg,
@@ -167,11 +173,16 @@ export function setup<
   const given = answers()
   const moved = new Map<string, string>()
   const delivered: BetterAppsEvent[] = []
+  const heard: (OrgEvent & { isRestricted: boolean })[] = []
   const errors: unknown[] = []
   const record: EventHandler = (event) => void delivered.push(event)
   const audit = defineFeature({
     id: "audit",
-    on: { workflows: Object.fromEntries(audited.map((type) => [type, record])) }
+    on: { workflows: Object.fromEntries(audited.map((type) => [type, record])) },
+    onAny: {
+      wants: async (events) => events.map(({ type }) => audited.includes(type)),
+      handle: (event) => void heard.push(event)
+    }
   })
   const rules = {
     flows: Object.keys(appFlows),
@@ -218,6 +229,7 @@ export function setup<
   }
   return {
     app,
+    feature,
     api: app.api.workflows,
     database,
     identity,
@@ -226,6 +238,7 @@ export function setup<
     events,
     errors,
     delivered,
+    heard,
     as,
     from,
     send,

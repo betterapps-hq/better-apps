@@ -1,4 +1,5 @@
-import { defineEvent, type ReceivedEventData } from "better-apps"
+import { defineEvent, type ReceivedEventData, type Subjects } from "better-apps"
+import { exampleReaction } from "./examples.js"
 
 /** What both reaction events carry, so a subscriber never needs to query back. */
 export interface ReactionEventData {
@@ -53,33 +54,57 @@ export interface MoveFinishedData {
   moveEventId: string
 }
 
-/** The events reactions emit. Browsers get them through `toClientEvent`, which checks the viewer can see the record. */
-export const reactionEvents = {
-  "reaction.added": defineEvent<ReactionEventData>(),
-  "reaction.removed": defineEvent<ReactionRemovedData>(),
-  "subject.moved": defineEvent<{ subjectType: string; subjectId: string; toOrgId: string }>(),
-  /** Many of a record's reactions changed at once, such as when a moderator removed them. */
-  "subject.changed": defineEvent<{ subjectType: string; subjectId: string }>(),
-  "subject.removed": defineEvent<{ subjectType: string; subjectId: string }>(),
-  /** A person's reactions were removed, in one organization, or in all of them when `orgId` is `null`. */
-  "user.removed": defineEvent<{ userId: string; orgId: string | null }>(),
-  /**
-   * Reactions finished moving after a record that moved to another organization, such as a comments' thread: the
-   * reactions on it, and on the records its move event listed, are in the new organization. Browsers never get it.
-   */
-  "move.finished": defineEvent<MoveFinishedData>(),
-  /**
-   * Reactions' own: what's left of cleaning up after records that went away or moved, such as comments' threads, which
-   * reactions continue in the next `app.deliverEvents()` run. Browsers never get it.
-   */
-  "cleanup.continued": defineEvent<{
-    records: { subjectType: string; subjectIds: string[] }[]
-    /** For a move, the record it follows, such as a thread for its comments, and what `move.finished` reports. */
-    move?:
-      | (Omit<MoveFinishedData, "subjectType" | "subjectId"> & { subject: { subjectType: string; subjectId: string } })
-      | undefined
-  }>()
+/**
+ * The events reactions emit, in an app where `hidesReactors` says on which types of records only moderators see who
+ * reacted. The two about a reaction say which organization it's in.
+ */
+export function eventsFor(hidesReactors: (subjectType: string) => boolean) {
+  const ofReaction = {
+    getOrgId: ({ orgId }: ReactionEventData) => orgId,
+    isRestricted: async ({ subjectType, subjectId }: ReactionEventData, { subjects }: { subjects: Subjects }) =>
+      hidesReactors(subjectType) || subjects.isRestricted({ subjectType, subjectId })
+  }
+  return {
+    "reaction.added": defineEvent<ReactionEventData>({ ...ofReaction, example: { ...exampleReaction, count: 3 } }),
+    "reaction.removed": defineEvent<ReactionRemovedData>({
+      ...ofReaction,
+      // What goes with something bigger is said once, by whoever removes that.
+      isRestricted: async (data, context) =>
+        data.reason === "subjectRemoved" || data.reason === "userRemoved" || ofReaction.isRestricted(data, context),
+      example: { ...exampleReaction, count: 2, reason: "unreacted" }
+    }),
+    "subject.moved": defineEvent<{ subjectType: string; subjectId: string; toOrgId: string }>(),
+    /** Many of a record's reactions changed at once, such as when a moderator removed them. */
+    "subject.changed": defineEvent<{ subjectType: string; subjectId: string }>(),
+    "subject.removed": defineEvent<{ subjectType: string; subjectId: string }>(),
+    /** A person's reactions were removed, in one organization, or in all of them when `orgId` is `null`. */
+    "user.removed": defineEvent<{ userId: string; orgId: string | null }>(),
+    /**
+     * Reactions finished moving after a record that moved to another organization, such as a comments' thread: the
+     * reactions on it, and on the records its move event listed, are in the new organization. Browsers never get it.
+     */
+    "move.finished": defineEvent<MoveFinishedData>(),
+    /**
+     * Reactions' own: what's left of cleaning up after records that went away or moved, such as comments' threads, which
+     * reactions continue in the next `app.deliverEvents()` run. Browsers never get it.
+     */
+    "cleanup.continued": defineEvent<{
+      records: { subjectType: string; subjectIds: string[] }[]
+      /** For a move, the record it follows, such as a thread for its comments, and what `move.finished` reports. */
+      move?:
+        | (Omit<MoveFinishedData, "subjectType" | "subjectId"> & {
+            subject: { subjectType: string; subjectId: string }
+          })
+        | undefined
+    }>()
+  }
 }
+
+/**
+ * The events reactions emit, as an app has them where everyone who sees a record may see who reacted. Browsers get them
+ * through `toClientEvent`, which checks the viewer can see the record.
+ */
+export const reactionEvents = eventsFor(() => false)
 
 /** The data of each reactions event as handlers get it, by type. Dates are ISO text. */
 export type ReactionsEventData = ReceivedEventData<typeof reactionEvents>

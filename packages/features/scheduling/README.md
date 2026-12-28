@@ -471,6 +471,12 @@ export const bookingEmails = defineFeature({
   `startTime` or `endTime`.
 - When a series has very many people in it, its message comes in parts, each with some of the `people`.
 
+Those about a booking, an event, a series or an event type say
+[which organization they're about](../../core/better-apps/README.md#which-organization-an-event-is-about), so a feature
+that [hears every event](../../core/better-apps/README.md#hearing-every-event) gets them, with everything in them.
+**None is restricted**, so each has people's names, addresses and answers for everyone who may hear of the organization.
+The `schedule.*` and `*.removed` messages stay inside.
+
 ## A RESTful API
 
 Every call has a method and a path under `/api/apps/scheduling`, such as `GET /events/:eventId` and

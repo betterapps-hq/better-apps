@@ -1,7 +1,7 @@
 // A test app with domains for two organizations, Acme and Globex, on the local provider. A `feed` feature records
-// every domains event it's delivered.
+// every domains event it's delivered, and what it hears of those that say which organization they're about.
 import { createTestApp, type TestUser } from "@better-apps/testing"
-import { defineFeature, type BetterAppsEvent, type EventHandler } from "better-apps"
+import { defineFeature, type BetterAppsEvent, type EventHandler, type OrgEvent } from "better-apps"
 import {
   domainEvents,
   domains,
@@ -23,6 +23,7 @@ export type UserId = (typeof users)[number]["id"]
 export function setup(extra: Partial<DomainsOptions> = {}, local: LocalHostnamesOptions = {}) {
   const provider = localHostnames({ target: "customers.yourapp.com", ...local })
   const delivered: BetterAppsEvent[] = []
+  const heard: (OrgEvent & { isRestricted: boolean })[] = []
   const record: EventHandler = (event) => void delivered.push(event)
   const feed = defineFeature({
     id: "feed",
@@ -32,6 +33,10 @@ export function setup(extra: Partial<DomainsOptions> = {}, local: LocalHostnames
           .filter((type) => type !== "check.scheduled")
           .map((type) => [type, record])
       )
+    },
+    onAny: {
+      wants: async (events) => events.map(() => true),
+      handle: (event) => void heard.push(event)
     }
   })
   const feature = domains({
@@ -76,6 +81,7 @@ export function setup(extra: Partial<DomainsOptions> = {}, local: LocalHostnames
   const route = (hostname: string) => provider.dns.publish(hostname, "CNAME", provider.target)
   return {
     app,
+    feature,
     database,
     identity,
     provider,
@@ -83,6 +89,7 @@ export function setup(extra: Partial<DomainsOptions> = {}, local: LocalHostnames
     as,
     send,
     events,
+    heard,
     scheduled,
     recordOf,
     prove,

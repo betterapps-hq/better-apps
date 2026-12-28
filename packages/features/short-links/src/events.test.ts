@@ -353,6 +353,74 @@ describe("link.expired", () => {
   })
 })
 
+describe("a feature that hears every event", () => {
+  /** What it hears, with the first milestone left out, since it comes with every first open. */
+  const heardBy = (t: ReturnType<typeof setup>) =>
+    t.heard
+      .splice(0)
+      .filter(({ type }) => type !== "link.milestone")
+      .map(({ type, orgId, isRestricted }) => ({ type, orgId, isRestricted }))
+
+  it("hears which organization a link is of", async () => {
+    const t = setup({ hosts, baseUrl: "https://app.test" })
+    const { link } = await t.api.create({ target: inv1 }, t.as("ada"))
+    await openOn(t, "links.acme.test", link.code)
+    await openOn(t, "links.globex.test", "missing1")
+    await t.api.create({ target: docs }, t.as("solo"))
+    expect(heardBy(t)).toEqual([
+      { type: "link.created", orgId: "acme", isRestricted: false },
+      { type: "link.clicked", orgId: "acme", isRestricted: false },
+      { type: "link.notFound", orgId: "globex", isRestricted: false },
+      { type: "link.created", orgId: null, isRestricted: false }
+    ])
+  })
+
+  it("hears that a link is restricted while it lets people see its record, and never who it let in", async () => {
+    const t = setup()
+    const { link } = await t.api.create({ target: inv1, grantsView: true }, t.as("ada"))
+    await openOn(t, "app.test", link.code)
+    await t.api.update({ linkId: link.id, enabled: false }, t.as("ada"))
+    expect(t.heard.find(({ type }) => type === "link.milestone")).toMatchObject({ isRestricted: true })
+    expect(heardBy(t)).toEqual([
+      { type: "link.created", orgId: "acme", isRestricted: true },
+      { type: "link.clicked", orgId: "acme", isRestricted: true },
+      { type: "link.updated", orgId: "acme", isRestricted: true }
+    ])
+    // Somebody who listens for it by name still gets it.
+    expect(t.events("link.granted")).toHaveLength(1)
+
+    await t.api.update({ linkId: link.id, grantsView: false }, t.as("ada"))
+    expect(heardBy(t)).toEqual([{ type: "link.updated", orgId: "acme", isRestricted: false }])
+  })
+
+  it("hears that a link made for one person is restricted, also once it lets nobody in", async () => {
+    const t = setup()
+    const person = { email: "alex@client.example", name: "Alex Kim" }
+    const { link } = await t.api.create({ target: inv1, grantsView: true, signIn: true, for: person }, t.as("ada"))
+    await t.api.update({ linkId: link.id, grantsView: false }, t.as("ada"))
+    expect(t.heard.at(-1)?.data).toMatchObject({ link: { grantsView: false, for: person } })
+    expect(heardBy(t)).toEqual([
+      { type: "link.created", orgId: "acme", isRestricted: true },
+      { type: "link.updated", orgId: "acme", isRestricted: true }
+    ])
+  })
+
+  it("hears that a link is restricted when the app says so of its record", async () => {
+    const t = setup()
+    const { link } = await t.api.create({ target: { subjectType: "invoice", subjectId: "inv-salaries" } }, t.as("ada"))
+    await openOn(t, "app.test", link.code)
+    expect(heardBy(t)).toEqual([
+      { type: "link.created", orgId: "acme", isRestricted: true },
+      { type: "link.clicked", orgId: "acme", isRestricted: true }
+    ])
+  })
+
+  it("has an example of each", () => {
+    const without = Object.entries(setup().feature.events).filter(([, event]) => event.getOrgId && !event.example)
+    expect(without).toEqual([])
+  })
+})
+
 describe("the types of the events' data", () => {
   it("says that dates arrive as text", () => {
     expectTypeOf<ShortLinksEventData["link.clicked"]["clickedAt"]>().toEqualTypeOf<string>()

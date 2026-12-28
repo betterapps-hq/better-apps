@@ -20,6 +20,7 @@ import { FeatureSchema } from 'better-apps';
 import type { InferSchemaInput } from 'better-apps';
 import { InputIssue } from 'better-apps';
 import { JsonValue } from 'better-apps/client';
+import { OrgEventDefinition } from 'better-apps';
 import { RouteDefinition } from 'better-apps';
 import type { Share as Share_2 } from 'better-apps';
 import { StandardSchemaV1 } from 'better-apps';
