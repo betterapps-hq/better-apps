@@ -265,7 +265,8 @@ since roles only count in someone's own organization.
   code to act on. One with `retryAfter`, in seconds, also sends `Retry-After`. Any other error returns 500
   `INTERNAL_ERROR` without details and goes to `onError`, which logs it with `console.error` by default.
 - An error of a failed query reaches `onError` without the values it had, so what people saved doesn't end up in a log.
-  Call `hideQueryValues(error)` before you log one of your own.
+  In the database's own message, everything quoted is left out, except names such as a column's or a key's. Call
+  `hideQueryValues(error)` before you log one of your own.
 
 ### RESTful calls
 

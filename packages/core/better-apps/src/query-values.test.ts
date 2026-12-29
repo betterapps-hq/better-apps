@@ -58,6 +58,48 @@ describe("hideQueryValues", () => {
     expect(MySQL.message).toBe("Duplicate entry … for key 'user.email'")
   })
 
+  it.each([
+    [`Truncated incorrect DOUBLE value: '${address}'`, "Truncated incorrect DOUBLE value: …"],
+    [
+      `Incorrect integer value: '${address}' for column 'age' at row 1`,
+      "Incorrect integer value: … for column 'age' at row 1"
+    ],
+    [`Invalid utf8mb4 character string: '${address}'`, "Invalid utf8mb4 character string: …"],
+    [`BIGINT value is out of range in '(${address} - 1)'`, "BIGINT value is out of range in …"],
+    [`You have an error near '${address}' at line 1`, "You have an error near … at line 1"],
+    [`date/time field value out of range: "${address}"`, "date/time field value out of range: …"],
+    [`value "${address}" is out of range for type integer`, "value … is out of range for type integer"],
+    [`invalid value for parameter "TimeZone": "${address}"`, 'invalid value for parameter "TimeZone": …'],
+    // Values have quotes of their own, which databases don't escape.
+    [`Duplicate entry 'Sam's ${address}' for key 'user.name'`, "Duplicate entry … for key 'user.name'"],
+    [`Duplicate entry 'x' for key 'y' ${address}' for key 'user.name'`, "Duplicate entry … for key 'user.name'"],
+    [`Truncated incorrect DOUBLE value: 'Sam's "${address}"'`, "Truncated incorrect DOUBLE value: …"],
+    [`Truncated incorrect DOUBLE value: '${address}`, "Truncated incorrect DOUBLE value: …"],
+    [
+      `Duplicate entry '${address}' for key 'user.email' (errno 1062): Sql: "insert", BindVars: {v1: "${address}"}`,
+      "Duplicate entry … for key 'user.email' (errno 1062): Sql: …}"
+    ]
+  ])("hides what's quoted in %s", (message, hidden) => {
+    const error = Object.assign(new Error(message), { sqlState: "22007" })
+    hideQueryValues(error)
+    expect(error.message).toBe(hidden)
+    expect(inspect(error)).not.toContain(address)
+  })
+
+  it.each([
+    'null value in column "email" of relation "user" violates not-null constraint',
+    'new row for relation "user" violates check constraint "user_age_check"',
+    'insert or update on table "note" violates foreign key constraint "note_user_id_fkey"',
+    "Table 'app.user' doesn't exist",
+    "Field 'email' doesn't have a default value",
+    "Cannot add or update a child row: a foreign key constraint fails (`app`.`note`, CONSTRAINT `note_user_id_fkey`)",
+    "UNIQUE constraint failed: user.email"
+  ])("keeps the names in %s", (message) => {
+    const error = Object.assign(new Error(message), { sqlState: "HY000" })
+    hideQueryValues(error)
+    expect(error.message).toBe(message)
+  })
+
   it("finds one that another error was thrown for, and leaves every other error as it is", () => {
     const failed = new QueryError("select ?", [address], new Error("The disk is full"))
     const wrapper = new BetterAppsError("CONFLICT", `Try again, ${address}.`, { cause: failed })
