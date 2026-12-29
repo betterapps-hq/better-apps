@@ -16,6 +16,7 @@ import type { Config } from "./config.js"
 import type { Tools } from "./context.js"
 import { toFailed } from "./delivery.js"
 import { readDestination } from "./destinations.js"
+import { isKept } from "./eraseEvents.js"
 import { QueueSetupError } from "./errors.js"
 import type { Gate } from "./gate.js"
 import { groupBy } from "./groupBy.js"
@@ -73,7 +74,8 @@ async function readDue({ db }: Tools, destination: DestinationRow, most: number)
       isIn(
         "id",
         deliveries.map(({ eventId }) => eventId)
-      )
+      ),
+      isKept
     ]
   })
   const messages = new Map(events.map((event) => [event.id, toMessage(event)]))

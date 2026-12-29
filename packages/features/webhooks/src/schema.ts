@@ -67,6 +67,7 @@ export type SecretRow = {
 export type EventRow = {
   /** The event's own id, so the same one is never saved twice. */
   id: string
+  /** Empty once the event is erased. Then only its id and times are left. */
   type: string
   orgId: string | null
   author: Author | null

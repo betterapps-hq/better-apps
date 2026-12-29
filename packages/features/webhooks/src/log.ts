@@ -5,6 +5,7 @@ import type { Config } from "./config.js"
 import type { Context } from "./context.js"
 import { toPage, toPageQuery } from "./cursor.js"
 import { toAttempt, toDeliveries } from "./delivery.js"
+import { isKept } from "./eraseEvents.js"
 import type { Parsed } from "./inputs.js"
 import { pageSize } from "./limits.js"
 import type { WebhookAttempt, WebhookDeliveryWithPayload } from "./records.js"
@@ -45,7 +46,7 @@ export async function getDelivery(
   const { db } = context
   const { delivery, destination } = await requireDelivery(config, context, deliveryId)
   const [event, [shown]] = await Promise.all([
-    db.findOne<EventRow>({ model: eventModel, where: [is("id", delivery.eventId)] }),
+    db.findOne<EventRow>({ model: eventModel, where: [is("id", delivery.eventId), isKept] }),
     toDeliveries(db, [delivery], [destination])
   ])
   if (!event || !shown) {

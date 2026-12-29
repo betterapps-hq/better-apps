@@ -28,6 +28,8 @@ export type {
   ReceivedEventRef,
   ReceiveInput,
   RemovalStep,
+  RemoveOrganizationInput,
+  RemoveSubjectInput,
   RotateSecretInput,
   SecretRef,
   SendTestInput,

@@ -23,7 +23,7 @@ import { RouteDefinition } from 'better-apps';
 import { ScheduledContext } from 'better-apps';
 import type { Serialized } from 'better-apps/client';
 import { StandardSchemaV1 } from 'better-apps';
-import { SubjectRef } from 'better-apps';
+import type { SubjectRef } from 'better-apps';
 
 // @public
 export type AddConnectionSecretInput = ConnectionRef & {
@@ -353,6 +353,16 @@ export type RemovalStep = {
     done: boolean;
 };
 
+// Warning: (ae-forgotten-export) The symbol "ErasingInput" needs to be exported by the entry point index.d.ts
+//
+// @public
+export type RemoveOrganizationInput = {
+    orgId: string;
+} & ErasingInput;
+
+// @public
+export type RemoveSubjectInput = SubjectRef & ErasingInput;
+
 // @public
 export type RotateSecretInput = DestinationRef & {
     keepPreviousHours?: number | undefined;
@@ -619,10 +629,8 @@ export type WebhooksCalls<Schema extends MaybeSchema = MaybeSchema, Sources exte
         receivedEvent: ReceivedEvent<SourceNameIn<Sources>> | null;
         isRepeat: boolean;
     }>;
-    removeSubject: Call<SubjectRef, RemovalStep>;
-    removeOrganization: Call<{
-        orgId: string;
-    }, RemovalStep>;
+    removeSubject: Call<RemoveSubjectInput, RemovalStep>;
+    removeOrganization: Call<RemoveOrganizationInput, RemovalStep>;
     removeUser: Call<{
         userId: string;
     }, RemovalStep>;
@@ -774,9 +782,9 @@ export type WhoseInput = {
 
 // Warnings were encountered during analysis:
 //
-// dist/calls.d.ts:249:5 - (ae-forgotten-export) The symbol "Call" needs to be exported by the entry point index.d.ts
-// dist/calls.d.ts:265:9 - (ae-forgotten-export) The symbol "Destination" needs to be exported by the entry point index.d.ts
-// dist/calls.d.ts:272:5 - (ae-forgotten-export) The symbol "MetadataChange" needs to be exported by the entry point index.d.ts
+// dist/calls.d.ts:262:5 - (ae-forgotten-export) The symbol "Call" needs to be exported by the entry point index.d.ts
+// dist/calls.d.ts:278:9 - (ae-forgotten-export) The symbol "Destination" needs to be exported by the entry point index.d.ts
+// dist/calls.d.ts:285:5 - (ae-forgotten-export) The symbol "MetadataChange" needs to be exported by the entry point index.d.ts
 // dist/events.d.ts:11:5 - (ae-forgotten-export) The symbol "AboutDestination" needs to be exported by the entry point index.d.ts
 // dist/records.d.ts:128:5 - (ae-forgotten-export) The symbol "WebhookEvent" needs to be exported by the entry point index.d.ts
 

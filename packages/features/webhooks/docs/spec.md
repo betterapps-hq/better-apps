@@ -669,13 +669,19 @@ would otherwise make the next one.
   was sent and what came back. For a form, that's also everything about its answers, when those name their form.
   - **What still waits goes too, and is never sent.** Otherwise somebody's answer could reach another company days after
     it was deleted.
+  - **Core can hand over an event once more**, when another of its handlers failed. So an erased event leaves a row with
+    only its id and times, and webhooks sees that it had that one. The row goes with the rest of the log.
+  - **An event that webhooks didn't have yet is still sent**, since nothing says that it's about a deleted record. That
+    takes a change that was saved just before, and that core couldn't hand over in the meantime.
   - **The other systems still hear that it's gone.** The app makes this call while it handles its own event for that, as
-    below. Its handlers run before webhooks saves an event, so this one is saved after the others are gone.
+    below. Its handlers run before webhooks saves an event, so this one is saved after the others are gone. The app can
+    get its event more than once too, so it passes that one's id as `exceptEventId`. Without it, the second time erases
+    this event as well, and a system that was down never hears of it.
   - **That last event stays in the log**, so it should only have ids. The same goes for what a feature says when the app
     removes a record there, such as `thread.deleted`.
 - **An organization**: the app calls `removeOrganization({ orgId })` until it says `done`. Its destinations, connections
   and their logs go, and so do its events in the logs of destinations for all organizations, and what the app's own
-  sources got for it.
+  sources got for it. The same goes for its events here, with the same `exceptEventId`.
 - **A person**: `removeUser({ userId })` takes their id off the destinations and connections they added. Those stay,
   since they belong to the organization. Events that name the person go after `retentionDays`, and one that waits for a
   paused destination can still be sent until then. A customer's own copy is out of the app's reach. An app that has to
@@ -687,8 +693,8 @@ Deleting an answer everywhere, in the app's own handler:
 ```ts
 on: {
   app: {
-    "response.deleted": async ({ data: { responseId } }) => {
-      const answer = { subjectType: "formResponse", subjectId: responseId }
+    "response.deleted": async ({ id, data: { responseId } }) => {
+      const answer = { subjectType: "formResponse", subjectId: responseId, exceptEventId: id }
       while (!(await app.api.webhooks.removeSubject(answer)).done);
     }
   }

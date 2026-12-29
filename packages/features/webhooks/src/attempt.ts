@@ -6,6 +6,7 @@ import type { Tools } from "./context.js"
 import { toFailed } from "./delivery.js"
 import { readDestination } from "./destinations.js"
 import { markOf } from "./encryption.js"
+import { isKept } from "./eraseEvents.js"
 import { paceOf, sendToQueue } from "./queue.js"
 import type { AttemptError } from "./records.js"
 import { isAccepted, sendRequest, type Answer, type NotMade } from "./request.js"
@@ -73,7 +74,7 @@ export async function takeAndTry(
     return "missed"
   }
   const [event, secrets] = await Promise.all([
-    db.findOne<EventRow>({ model: eventModel, where: [is("id", delivery.eventId)] }),
+    db.findOne<EventRow>({ model: eventModel, where: [is("id", delivery.eventId), isKept] }),
     readSecrets(db, "destinationId", [destination.id])
   ])
   if (!event) {

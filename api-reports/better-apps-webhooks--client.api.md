@@ -23,7 +23,7 @@ import { ScheduledContext } from 'better-apps';
 import { Serialized } from 'better-apps/client';
 import { StandardSchemaV1 } from 'better-apps';
 import { Store } from 'better-apps/client';
-import { SubjectRef } from 'better-apps';
+import type { SubjectRef } from 'better-apps';
 
 // @public
 export type ChosenEvent<App = BetterApp> = EventName<App> | "*";

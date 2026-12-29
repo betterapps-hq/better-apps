@@ -114,11 +114,12 @@ When somebody deletes a record, `removeSubject` deletes the events about it from
 sent:
 
 ```ts
-while (!(await app.api.webhooks.removeSubject({ subjectType: "formResponse", subjectId })).done);
+const answer = { subjectType: "formResponse", subjectId: responseId, exceptEventId: event.id }
+while (!(await app.api.webhooks.removeSubject(answer)).done);
 ```
 
-Make this call while the app handles its own event for the deletion. That event still goes out, and stays in the log. So
-give it only ids, and [nothing else](docs/spec.md#removing-things).
+Make this call while the app handles its own event for the deletion, and pass that event's id as `exceptEventId`. It
+still goes out, and stays in the log. So give it only ids, and [nothing else](docs/spec.md#removing-things).
 
 ## What comes in
 
@@ -299,8 +300,8 @@ Each answers at an address under `/api/apps/webhooks`:
   change over. After a leak, pass `keepPreviousHours: 0`.
 - **`updateReceivedEvent` handles something once more** and waits for how it goes. When the app's code fails again, it
   answers with the `error`.
-- `removeSubject({ subjectType, subjectId })`, `removeOrganization({ orgId })`, `removeUser({ userId })` and
-  `receive({ source, id, type, payload })` are for server code only. `receive` takes in
+- `removeSubject({ subjectType, subjectId, exceptEventId? })`, `removeOrganization({ orgId, exceptEventId? })`,
+  `removeUser({ userId })` and `receive({ source, id, type, payload })` are for server code only. `receive` takes in
   [an event that never came](docs/receiving.md#events-that-never-came).
 - Server code that passes neither an actor nor a request is [trusted](../../core/better-apps/README.md#trusted-calls).
   It says whose destinations it means with `orgId`, or with `allOrgs: true` for one that hears from every organization.

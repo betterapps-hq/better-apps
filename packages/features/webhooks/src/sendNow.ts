@@ -5,6 +5,7 @@ import { makeAttempt, toBack, toDelivered } from "./attempt.js"
 import type { Config } from "./config.js"
 import type { Context } from "./context.js"
 import { toAttempt, toDeliveries, toDelivery } from "./delivery.js"
+import { isKept } from "./eraseEvents.js"
 import { WebhooksError } from "./errors.js"
 import { makeExample } from "./eventTypes.js"
 import type { Parsed } from "./inputs.js"
@@ -95,7 +96,7 @@ export async function sendTest(
 export async function resend(config: Config, context: Context, { deliveryId }: Parsed<"delivery">): Promise<Sent> {
   const { db } = context
   const { delivery, destination } = await requireDelivery(config, context, deliveryId)
-  const event = await db.findOne<EventRow>({ model: eventModel, where: [is("id", delivery.eventId)] })
+  const event = await db.findOne<EventRow>({ model: eventModel, where: [is("id", delivery.eventId), isKept] })
   if (!event) {
     throw notFound("delivery")
   }

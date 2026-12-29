@@ -1,5 +1,6 @@
+import { setupFeature } from "better-apps"
 import { describe, expect, it, vi } from "vite-plus/test"
-import { add, minutes, receiver, setup, stopTheClock, type TestApp } from "../test/app.js"
+import { add, hours, minutes, receiver, setup, stopTheClock, type TestApp } from "../test/app.js"
 import { createLatch } from "../test/receivers.js"
 import { fromStripe, stripeEvent, stripeSecret } from "../test/senders.js"
 import { stripe } from "./sources.js"
@@ -100,11 +101,41 @@ describe("removeOrganization", () => {
       [other.destination.id, all.destination.id].sort()
     )
     // Its events are also gone from the log of a destination that hears from every organization.
-    expect((await t.eventRows()).map(({ orgId }) => orgId)).toEqual(["globex"])
+    const kept = (await t.eventRows()).filter(({ type }) => type !== "")
+    expect(kept.map(({ orgId }) => orgId)).toEqual(["globex"])
     expect(await t.deliveryRows()).toHaveLength(2)
     expect(t.events("destination.removed")).toHaveLength(2)
     expect(await t.api.removeOrganization({ orgId: "acme" })).toEqual({ done: true })
     expect(t.errors).toEqual([])
+  })
+
+  it("never sends its events again, and keeps the one that says it's gone", async () => {
+    let isBroken = true
+    const ledger = setupFeature({ events: {} }).defineFeature({
+      id: "ledger",
+      on: {
+        app: {
+          "invoice.paid": () => {
+            if (isBroken) {
+              throw new Error("The ledger is away.")
+            }
+          }
+        }
+      }
+    })
+    const t = setup({}, { features: [ledger] })
+    await t.api.create({ url: receiver, events: ["*"], allOrgs: true })
+    await t.pay({ id: "erased" })
+    await t.pay({ id: "kept" })
+    const kept = (await t.eventRows()).find(({ data }) => JSON.stringify(data).includes('"kept"'))!
+    expect(await t.api.removeOrganization({ orgId: "acme", exceptEventId: kept.id })).toEqual({ done: true })
+    expect(await t.deliveryRows()).toMatchObject([{ eventId: kept.id }])
+    isBroken = false
+    await t.runFor(hours(1))
+    expect(t.receivers.requests).toHaveLength(2)
+    expect((await t.eventRows()).filter(({ type }) => type !== "")).toMatchObject([{ id: kept.id }])
+    expect(await t.api.removeOrganization({ orgId: "acme" })).toEqual({ done: true })
+    expect(await t.deliveryRows()).toEqual([])
   })
 
   it("removes what came in about it too", async () => {

@@ -281,6 +281,55 @@ describe("what an event is about", () => {
   })
 })
 
+/** What an event still says once it's erased, next to its id and times. */
+const erased = { type: "", orgId: null, author: null, data: null }
+
+/** A feature of the app that can't handle a paid invoice until it's repaired. */
+function createBroken() {
+  let isBroken = true
+  const feature = setupFeature({ events: {} }).defineFeature({
+    id: "ledger",
+    on: {
+      app: {
+        "invoice.paid": () => {
+          if (isBroken) {
+            throw new Error("The ledger is away.")
+          }
+        }
+      }
+    }
+  })
+  return { feature, repair: () => void (isBroken = false) }
+}
+
+/** An app that deletes customers, and gets the id of its own event for that, to do the rest. */
+function createCustomers(handle: (eventId: string) => Promise<void>) {
+  const customers = setupFeature({
+    events: {
+      "customer.deleted": defineEvent<{ customerId: string }>({
+        getOrgId: () => "acme",
+        getSubjects: ({ customerId }) => [{ subjectType: "customer", subjectId: customerId }]
+      })
+    }
+  })
+  const remove = customers.defineAction({
+    serverOnly: true,
+    handler: ({ emit }) => emit("customer.deleted", { customerId: "north" })
+  })
+  const feature = customers.defineFeature({
+    id: "customers",
+    actions: { remove },
+    on: { customers: { "customer.deleted": async ({ id }) => handle(id) } }
+  })
+  const t: TestApp = setup({}, { features: [feature] })
+  const { api } = t.app as unknown as { api: { customers: { remove(i?: undefined, o?: object): Promise<void> } } }
+  const removeCustomer = async () => {
+    await api.customers.remove(undefined, { waitUntil: t.waitUntil })
+    await t.settle()
+  }
+  return Object.assign(t, { removeCustomer })
+}
+
 describe("removeSubject", () => {
   it("erases what was sent about a record everywhere, and never sends what waits", async () => {
     const t = setup()
@@ -293,7 +342,9 @@ describe("removeSubject", () => {
     await t.pay({ customerId: "south" })
     const sent = t.receivers.requests.length
     expect(await t.api.removeSubject(north)).toEqual({ done: true })
-    expect((await t.eventRows()).map(({ orgId }) => orgId)).toEqual(["acme"])
+    const rows = await t.eventRows()
+    expect(rows.filter(({ type }) => type !== "").map(({ orgId }) => orgId)).toEqual(["acme"])
+    expect(rows.filter(({ type }) => type === "")).toMatchObject([erased, erased])
     expect(await t.deliveryRows()).toHaveLength(2)
     expect(await t.attemptRows()).toHaveLength(2)
     expect(await t.db.count({ model: "webhookEventSubject" })).toBe(2)
@@ -311,49 +362,98 @@ describe("removeSubject", () => {
     await makeBusy(t)
     const steps = [await t.api.removeSubject(north), await t.api.removeSubject(north), await t.api.removeSubject(north)]
     expect(steps.map(({ done }) => done)).toEqual([false, false, true])
-    expect(await t.eventRows()).toEqual([])
+    expect(await t.db.count({ model: "webhookEvent", where: [{ field: "type", operator: "ne", value: "" }] })).toBe(0)
+    expect(await t.db.count({ model: "webhookEventSubject" })).toBe(0)
   })
 
-  it("still lets the others hear that the record is gone, when the app calls it as it hears that itself", async () => {
-    const customers = setupFeature({
-      events: {
-        "customer.deleted": defineEvent<{ customerId: string }>({
-          getOrgId: () => "acme",
-          getSubjects: ({ customerId }) => [{ subjectType: "customer", subjectId: customerId }]
-        })
-      }
-    })
-    const remove = customers.defineAction({
-      serverOnly: true,
-      handler: ({ emit }) => emit("customer.deleted", { customerId: "north" })
-    })
+  it("never sends what it erased, when core hands that over once more", async () => {
+    const { feature, repair } = createBroken()
+    const t = setup({ retentionDays: 4 }, { features: [feature] })
+    await add(t)
+    await add(t, { url: other })
+    t.receivers.set(other, 500)
+    // Webhooks has it, and another handler of the same event fails.
+    await t.pay({ customerId: "north" })
+    expect(t.errors).toHaveLength(1)
+    const sent = t.receivers.requests.length
+    expect(await t.api.removeSubject(north)).toEqual({ done: true })
+    repair()
+    t.receivers.set(other, 200)
+    await t.runFor(hours(1))
+    expect(t.receivers.requests).toHaveLength(sent)
+    expect(await t.eventRows()).toMatchObject([erased])
+    expect(await t.deliveryRows()).toEqual([])
+    // What's left of it goes when the log is cleaned up.
+    travel(days(4))
+    await t.run()
+    expect(await t.eventRows()).toEqual([])
+    expect(t.errors).toHaveLength(1)
+  })
+
+  it.each([
+    ["is due", "findOne", async (t: TestApp) => t.runFor(minutes(5))],
+    ["is sent again", "findOne", async (t: TestApp, deliveryId: string) => t.api.resend({ deliveryId }, t.as("alex"))],
+    ["is shown", "findOne", async (t: TestApp, deliveryId: string) => t.api.getDelivery({ deliveryId }, t.as("alex"))],
+    ["is listed", "findMany", async (t: TestApp) => t.api.listSubjectDeliveries(north, t.as("alex"))]
+  ] as const)("neither sends nor shows an empty event when it %s at that very moment", async (_, method, use) => {
+    let isNext = false
     const t: TestApp = setup(
       {},
       {
-        features: [
-          customers.defineFeature({
-            id: "customers",
-            actions: { remove },
-            on: {
-              customers: {
-                "customer.deleted": async () => {
-                  await t.api.removeSubject(north)
-                }
-              }
-            }
-          })
-        ]
+        onQuery: async (name, [query]) => {
+          if (isNext && name === method && (query as { model: string }).model === "webhookEvent") {
+            isNext = false
+            await t.api.removeSubject(north)
+          }
+        }
       }
     )
+    await add(t)
+    t.receivers.set(receiver, 500)
+    await t.pay({ customerId: "north" })
+    const [delivery] = await t.deliveryRows()
+    isNext = true
+    const found = await use(t, delivery!.id).catch((error: unknown) => (error as { code: string }).code)
+    expect(isNext).toBe(false)
+    expect([undefined, "NOT_FOUND", { deliveries: [], cursor: null }]).toContainEqual(found)
+    expect(t.receivers.requests).toHaveLength(1)
+    expect(t.errors).toEqual([])
+  })
+
+  it("still lets the others hear that the record is gone, when the app calls it as it hears that itself", async () => {
+    const t = createCustomers(async (id) => {
+      await t.api.removeSubject({ ...north, exceptEventId: id })
+    })
     const { destination } = await add(t)
     await t.pay({ customerId: "north" })
-    const { api } = t.app as unknown as { api: { customers: { remove(i?: undefined, o?: object): Promise<void> } } }
-    await api.customers.remove(undefined, { waitUntil: t.waitUntil })
-    await t.settle()
+    await t.removeCustomer()
     expect(t.receivers.requests.map(({ event }) => event.type)).toEqual(["invoice.paid", "customer.deleted"])
     const { deliveries } = await t.api.listDeliveries({ destinationId: destination.id }, t.as("alex"))
     expect(deliveries).toMatchObject([{ status: "delivered", event: { type: "customer.deleted", subjects: [north] } }])
     expect(t.errors).toEqual([])
+  })
+
+  it("keeps that last event while it waits, also when the app has to handle it once more", async () => {
+    let failures = 1
+    const t = createCustomers(async (id) => {
+      expect(await t.api.removeSubject({ ...north, exceptEventId: id })).toEqual({ done: true })
+      if (failures > 0) {
+        failures -= 1
+        throw new Error("The rest of the app's own work failed.")
+      }
+    })
+    await add(t)
+    t.receivers.set(receiver, 500)
+    await t.pay({ customerId: "north" })
+    await t.removeCustomer()
+    expect(t.errors).toHaveLength(1)
+    t.receivers.set(receiver, 200)
+    t.receivers.requests.length = 0
+    await t.runFor(hours(1))
+    expect(t.receivers.requests.map(({ event }) => event.type)).toEqual(["customer.deleted"])
+    expect(await t.deliveryRows()).toMatchObject([{ status: "delivered" }])
+    expect(failures).toBe(0)
+    expect(t.errors).toHaveLength(1)
   })
 
   it("is only for the app's own server", async () => {

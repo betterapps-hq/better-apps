@@ -92,8 +92,8 @@ These are for server code only:
 | Call                                                               | Does                                                                                                                      | Returns                       |
 | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
 | `receive({ source or connectionId, id, type, payload, headers? })` | Takes in an event [that never came](receiving.md#events-that-never-came), or one of a test, and waits until it's handled  | `{ receivedEvent, isRepeat }` |
-| `removeSubject({ subjectType, subjectId })`                        | Deletes the events [about a record](spec.md#removing-things) from every log, a part at a time, also those that still wait | `{ done }`                    |
-| `removeOrganization({ orgId })`                                    | Removes its destinations, connections and events, a part at a time                                                        | `{ done }`                    |
+| `removeSubject({ subjectType, subjectId, exceptEventId? })`        | Deletes the events [about a record](spec.md#removing-things) from every log, a part at a time, also those that still wait | `{ done }`                    |
+| `removeOrganization({ orgId, exceptEventId? })`                    | Removes its destinations, connections and events, a part at a time                                                        | `{ done }`                    |
 | `removeUser({ userId })`                                           | Takes someone's id off the destinations and connections they added                                                        | `{ done }`                    |
 
 ## What each call takes

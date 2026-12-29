@@ -265,6 +265,20 @@ export type AttemptPage = {
   cursor: string | null
 }
 
+type ErasingInput = {
+  /**
+   * The event that the app makes this call for, such as its own `response.deleted`. Pass its id, so that one stays and
+   * the others still hear of it when the app gets it once more.
+   */
+  exceptEventId?: string | undefined
+}
+
+/** The record that the app deleted. */
+export type RemoveSubjectInput = SubjectRef & ErasingInput
+
+/** The organization that the app deleted. */
+export type RemoveOrganizationInput = { orgId: string } & ErasingInput
+
 /** Whether a removal is done. While it isn't, the app calls again for the next part. */
 export type RemovalStep = { done: boolean }
 
@@ -365,7 +379,7 @@ export type WebhooksCalls<
       isRepeat: boolean
     }
   >
-  removeSubject: Call<SubjectRef, RemovalStep>
-  removeOrganization: Call<{ orgId: string }, RemovalStep>
+  removeSubject: Call<RemoveSubjectInput, RemovalStep>
+  removeOrganization: Call<RemoveOrganizationInput, RemovalStep>
   removeUser: Call<{ userId: string }, RemovalStep>
 }

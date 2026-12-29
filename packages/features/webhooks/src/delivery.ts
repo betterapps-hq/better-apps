@@ -1,5 +1,6 @@
 // A delivery and its attempts as calls give them back, with what's read from the other tables for that.
 import type { DatabaseAdapter, SubjectRef } from "better-apps"
+import { isKept } from "./eraseEvents.js"
 import { groupBy } from "./groupBy.js"
 import type { WebhookAttempt, WebhookDelivery } from "./records.js"
 import { isAccepted } from "./request.js"
@@ -125,7 +126,7 @@ export async function toDeliveries(
   const [events, subjects, attempts, counts] = await Promise.all([
     db.findMany<EventSummary>({
       model: eventModel,
-      where: [isIn("id", eventIds)],
+      where: [isIn("id", eventIds), isKept],
       select: ["id", "type", "timestamp", "isTest"]
     }),
     readSubjects(db, eventIds),
@@ -137,7 +138,7 @@ export async function toDeliveries(
   const destinationById = new Map(destinations.map((destination) => [destination.id, destination]))
   return rows.flatMap((row) => {
     const destination = destinationById.get(row.destinationId)
-    // The event of one that was deleted a moment ago is gone, and then so is the delivery.
+    // The event of one that was deleted or erased a moment ago is gone, and then so is the delivery.
     const event = eventById.get(row.eventId)
     if (!event || !destination) {
       return []
