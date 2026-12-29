@@ -1,4 +1,4 @@
-# @better-apps/queue-service-bus
+# @better-apps/queue-azure
 
 Lets an app's customers have [webhooks](../../features/webhooks/README.md) put in an
 [Azure Service Bus](https://learn.microsoft.com/azure/service-bus-messaging/) queue of their own instead of sent to an
@@ -7,7 +7,7 @@ address. The app needs no Azure account for it, and doesn't have to run there.
 ## Usage
 
 ```ts
-import { azureServiceBus } from "@better-apps/queue-service-bus"
+import { azureServiceBus } from "@better-apps/queue-azure"
 import { webhooks } from "@better-apps/webhooks"
 
 webhooks({ encryptionKey: env.WEBHOOKS_KEY, queues: [azureServiceBus()] })

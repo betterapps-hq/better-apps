@@ -1,8 +1,8 @@
 // What the form for a webhook asks about a queue, for each service where it can be.
+import type { AmazonSqsInput, AmazonSqsSetup } from "@better-apps/queue-aws"
+import { describeRole } from "@better-apps/queue-aws/client"
+import type { AzureServiceBusInput } from "@better-apps/queue-azure"
 import type { CloudflareQueueInput } from "@better-apps/queue-cloudflare"
-import type { AzureServiceBusInput } from "@better-apps/queue-service-bus"
-import type { AmazonSqsInput, AmazonSqsSetup } from "@better-apps/queue-sqs"
-import { describeRole } from "@better-apps/queue-sqs/client"
 import type { ShownDestination, ShownQueueType } from "@better-apps/webhooks/client"
 import {
   Button,

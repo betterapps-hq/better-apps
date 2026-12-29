@@ -1,5 +1,5 @@
 {
-  "name": "@better-apps/queue-service-bus",
+  "name": "@better-apps/queue-azure",
   "version": "0.0.0",
   "private": true,
   "description": "Azure Service Bus as a place for Better Apps webhooks to send a customer's events.",
@@ -48,9 +48,9 @@
   "repository": {
     "type": "git",
     "url": "git+https://github.com/betterapps-hq/better-apps.git",
-    "directory": "packages/adapters/queue-service-bus"
+    "directory": "packages/adapters/queue-azure"
   },
-  "homepage": "https://github.com/betterapps-hq/better-apps/tree/main/packages/adapters/queue-service-bus#readme",
+  "homepage": "https://github.com/betterapps-hq/better-apps/tree/main/packages/adapters/queue-azure#readme",
   "bugs": {
     "url": "https://github.com/betterapps-hq/better-apps/issues"
   },

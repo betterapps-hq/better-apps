@@ -146,7 +146,7 @@ for worktrees.
 - **Webhooks** from [`@better-apps/webhooks`](../../packages/features/webhooks/README.md), at `/settings/webhooks`, tell
   an organization's own systems what happens to its invoices. Its owner adds an address, picks the events and gets a
   secret to check requests with. Instead of an address it can be a queue of theirs at Azure, through
-  [`@better-apps/queue-service-bus`](../../packages/adapters/queue-service-bus/README.md), at Cloudflare, through
+  [`@better-apps/queue-azure`](../../packages/adapters/queue-azure/README.md), at Cloudflare, through
   [`@better-apps/queue-cloudflare`](../../packages/adapters/queue-cloudflare/README.md), or
   [at Amazon](#offer-queues-at-amazon). A webhook's page has what was sent and what came back, sends a test, sends
   something again, pauses the webhook and creates a new secret. When nothing arrives, it says so, and why when a queue's
@@ -197,7 +197,7 @@ machine while its own address ends in `localhost`.
 
 ## Offer queues at Amazon
 
-The page offers queues at Amazon through [`@better-apps/queue-sqs`](../../packages/adapters/queue-sqs/README.md) once
+The page offers queues at Amazon through [`@better-apps/queue-aws`](../../packages/adapters/queue-aws/README.md) once
 the app has an AWS account of its own. Set these before `pnpm dev`:
 
 - **`AWS_ACCOUNT_ID`** has the account's 12 digits. Without it there are only Azure and Cloudflare to choose.
@@ -206,7 +206,7 @@ the app has an AWS account of its own. Set these before `pnpm dev`:
 - **`AWS_ROLE_TEMPLATE_URL`** is where a copy of the package's `role-template.json` is in S3. Without it, the page has
   the steps to make the role by hand.
 
-[Setting it up](../../packages/adapters/queue-sqs/README.md#setting-it-up) has how to get each.
+[Setting it up](../../packages/adapters/queue-aws/README.md#setting-it-up) has how to get each.
 
 ## Try a payment
 
