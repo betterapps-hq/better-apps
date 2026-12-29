@@ -3060,6 +3060,10 @@ code {
   text-transform: none;
 }
 
+.webhook-missing {
+  display: block;
+}
+
 @container webhooks (min-width: 44rem) {
   .webhook-columns,
   .webhook-row {
@@ -3367,7 +3371,8 @@ code {
   }
 
   .segments a {
-    flex: 1;
+    flex: auto;
+    padding-inline: 0.375rem;
     text-align: center;
   }
 }
@@ -3401,6 +3406,12 @@ code {
 
 .webhook-delivery .delivery-what {
   grid-area: what;
+}
+
+/* Which invoice it's about, or that it's a test. */
+.delivery-about {
+  margin-left: 0.125rem;
+  color: var(--muted-foreground);
 }
 
 .delivery-progress {

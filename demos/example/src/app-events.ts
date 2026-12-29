@@ -36,6 +36,7 @@ export const toEventInvoice = (invoice: Invoice): EventInvoice => ({
 const invoiceEvent = (example: Pick<EventInvoice, "status" | "paidOn">) =>
   defineEvent<{ invoice: EventInvoice }>({
     getOrgId: ({ invoice }) => invoice.orgId,
+    getSubjects: ({ invoice }) => [{ subjectType: "invoice", subjectId: invoice.id }],
     example: {
       invoice: {
         id: "inv_example",

@@ -32,7 +32,7 @@ export const app = createBetterApps({
 - Run `better-apps generate` from [`@better-apps/cli`](../../tooling/cli/README.md) to add the [tables](#tables) to your
   schema.
 - Call `app.api.webhooks.removeOrganization({ orgId })` until it answers `done: true` when an organization is deleted,
-  and `removeUser({ userId })` when a person is.
+  `removeUser({ userId })` when a person is, and [`removeSubject`](#erasing-what-was-sent) when a record is.
 
 An admin of an organization then adds a destination, and gets the secret that its requests are signed with:
 
@@ -92,6 +92,12 @@ const { delivery } = await client.webhooks.getDelivery({ deliveryId: deliveries[
 showBody(delivery.payload)
 ```
 
+- **`delivery.event.subjects` says which records it's about**, such as an answer and its form, when the event
+  [names them](docs/spec.md#what-an-event-is-about). The app looks up what they're called.
+- **`listSubjectDeliveries({ subjectType, subjectId })`** has what was sent about one record, to every destination of
+  the organization. `listDeliveries` takes those two as well.
+- **Each destination has a `pendingCount`, a `failedCount` and a `nextAttemptTime`**, without tests. So a page reads the
+  log only when something is missing.
 - **`resend` sends one delivery once more**, whatever its status, and waits for the answer. It uses up none of its
   tries.
 - **`sendTest` sends a made-up event once**, with `isTest: true` in it. It's an example of the `type` you pass, or an
@@ -101,6 +107,19 @@ showBody(delivery.payload)
 - **A receiver that refuses isn't an error.** `attempt.status` says how it went, and nothing else changes. When it
   accepts, one that was down gets everything that waits.
 - **Limit how often someone can call these two**, as with other calls that make requests.
+
+### Erasing what was sent
+
+When somebody deletes a record, `removeSubject` deletes the events about it from every log. What still waits is never
+sent:
+
+```ts
+const answer = { subjectType: "formResponse", subjectId: responseId, exceptEventId: event.id }
+while (!(await app.api.webhooks.removeSubject(answer)).done);
+```
+
+Make this call while the app handles its own event for the deletion, and pass that event's id as `exceptEventId`. It
+still goes out, and stays in the log. So give it only ids, and [nothing else](docs/spec.md#removing-things).
 
 ## What comes in
 
@@ -235,42 +254,43 @@ function Destinations() {
 
 Each answers at an address under `/api/apps/webhooks`:
 
-| Method and path                                         | Call                                                                    |
-| ------------------------------------------------------- | ----------------------------------------------------------------------- |
-| `GET /event-types`                                      | `listEventTypes()`                                                      |
-| `GET /event-types/:type`                                | `getEventType({ type })`, with an example                               |
-| `GET /queue-types`                                      | `listQueueTypes()`                                                      |
-| `GET /queue-types/:type`                                | `getQueueType({ type })`                                                |
-| `GET /destinations`                                     | `list({ status, metadata })`, a page at a time                          |
-| `POST /destinations`                                    | `create({ url, events, description, metadata })`                        |
-| `GET /destinations/:destinationId`                      | `get({ destinationId })`                                                |
-| `PATCH /destinations/:destinationId`                    | `update({ destinationId, status })` and the rest                        |
-| `DELETE /destinations/:destinationId`                   | `remove({ destinationId })`                                             |
-| `GET /destinations/:destinationId/secrets`              | `listSecrets({ destinationId })`                                        |
-| `POST /destinations/:destinationId/secrets`             | `rotateSecret({ destinationId })`                                       |
-| `GET /destinations/:destinationId/secrets/:secretId`    | `getSecret({ destinationId, secretId })`                                |
-| `DELETE /destinations/:destinationId/secrets/:secretId` | `removeSecret({ destinationId, secretId })`                             |
-| `GET /destinations/:destinationId/deliveries`           | `listDeliveries({ destinationId, status, from, to })`, a page at a time |
-| `POST /destinations/:destinationId/deliveries`          | `sendTest({ destinationId, type })`                                     |
-| `GET /deliveries/:deliveryId`                           | `getDelivery({ deliveryId })`, with what's sent                         |
-| `GET /deliveries/:deliveryId/attempts`                  | `listAttempts({ deliveryId })`, a page at a time                        |
-| `POST /deliveries/:deliveryId/attempts`                 | `resend({ deliveryId })`                                                |
-| `GET /deliveries/:deliveryId/attempts/:attemptId`       | `getAttempt({ deliveryId, attemptId })`                                 |
-| `GET /sources`                                          | `listSources()`                                                         |
-| `GET /sources/:source`                                  | `getSource({ source })`                                                 |
-| `GET /sources/:source/received-events`                  | `listSourceEvents({ source, status, from, to })`, a page at a time      |
-| `GET /connections`                                      | `listConnections()`, a page at a time                                   |
-| `POST /connections`                                     | `createConnection({ source, description, secret })`                     |
-| `GET /connections/:connectionId`                        | `getConnection({ connectionId })`                                       |
-| `PATCH /connections/:connectionId`                      | `updateConnection({ connectionId, description })`                       |
-| `DELETE /connections/:connectionId`                     | `removeConnection({ connectionId })`, with its log                      |
-| `GET /connections/:connectionId/secrets`                | `listConnectionSecrets({ connectionId })`                               |
-| `POST /connections/:connectionId/secrets`               | `addConnectionSecret({ connectionId, secret })`                         |
-| `GET /connections/:connectionId/secrets/:secretId`      | `getConnectionSecret({ connectionId, secretId })`                       |
-| `DELETE /connections/:connectionId/secrets/:secretId`   | `removeConnectionSecret({ connectionId, secretId })`                    |
-| `GET /connections/:connectionId/received-events`        | `listConnectionEvents({ connectionId, status })`, a page at a time      |
-| `GET /received-events/:receivedEventId`                 | `getReceivedEvent({ receivedEventId })`, with what was sent             |
-| `PATCH /received-events/:receivedEventId`               | `updateReceivedEvent({ receivedEventId, status: "pending" })`           |
+| Method and path                                         | Call                                                                          |
+| ------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `GET /event-types`                                      | `listEventTypes()`                                                            |
+| `GET /event-types/:type`                                | `getEventType({ type })`, with an example                                     |
+| `GET /queue-types`                                      | `listQueueTypes()`                                                            |
+| `GET /queue-types/:type`                                | `getQueueType({ type })`                                                      |
+| `GET /destinations`                                     | `list({ status, metadata })`, a page at a time                                |
+| `POST /destinations`                                    | `create({ url, events, description, metadata })`                              |
+| `GET /destinations/:destinationId`                      | `get({ destinationId })`                                                      |
+| `PATCH /destinations/:destinationId`                    | `update({ destinationId, status })` and the rest                              |
+| `DELETE /destinations/:destinationId`                   | `remove({ destinationId })`                                                   |
+| `GET /destinations/:destinationId/secrets`              | `listSecrets({ destinationId })`                                              |
+| `POST /destinations/:destinationId/secrets`             | `rotateSecret({ destinationId })`                                             |
+| `GET /destinations/:destinationId/secrets/:secretId`    | `getSecret({ destinationId, secretId })`                                      |
+| `DELETE /destinations/:destinationId/secrets/:secretId` | `removeSecret({ destinationId, secretId })`                                   |
+| `GET /destinations/:destinationId/deliveries`           | `listDeliveries({ destinationId, status, from, to })`, a page at a time       |
+| `POST /destinations/:destinationId/deliveries`          | `sendTest({ destinationId, type })`                                           |
+| `GET /deliveries`                                       | `listSubjectDeliveries({ subjectType, subjectId, status })`, a page at a time |
+| `GET /deliveries/:deliveryId`                           | `getDelivery({ deliveryId })`, with what's sent                               |
+| `GET /deliveries/:deliveryId/attempts`                  | `listAttempts({ deliveryId })`, a page at a time                              |
+| `POST /deliveries/:deliveryId/attempts`                 | `resend({ deliveryId })`                                                      |
+| `GET /deliveries/:deliveryId/attempts/:attemptId`       | `getAttempt({ deliveryId, attemptId })`                                       |
+| `GET /sources`                                          | `listSources()`                                                               |
+| `GET /sources/:source`                                  | `getSource({ source })`                                                       |
+| `GET /sources/:source/received-events`                  | `listSourceEvents({ source, status, from, to })`, a page at a time            |
+| `GET /connections`                                      | `listConnections()`, a page at a time                                         |
+| `POST /connections`                                     | `createConnection({ source, description, secret })`                           |
+| `GET /connections/:connectionId`                        | `getConnection({ connectionId })`                                             |
+| `PATCH /connections/:connectionId`                      | `updateConnection({ connectionId, description })`                             |
+| `DELETE /connections/:connectionId`                     | `removeConnection({ connectionId })`, with its log                            |
+| `GET /connections/:connectionId/secrets`                | `listConnectionSecrets({ connectionId })`                                     |
+| `POST /connections/:connectionId/secrets`               | `addConnectionSecret({ connectionId, secret })`                               |
+| `GET /connections/:connectionId/secrets/:secretId`      | `getConnectionSecret({ connectionId, secretId })`                             |
+| `DELETE /connections/:connectionId/secrets/:secretId`   | `removeConnectionSecret({ connectionId, secretId })`                          |
+| `GET /connections/:connectionId/received-events`        | `listConnectionEvents({ connectionId, status })`, a page at a time            |
+| `GET /received-events/:receivedEventId`                 | `getReceivedEvent({ receivedEventId })`, with what was sent                   |
+| `PATCH /received-events/:receivedEventId`               | `updateReceivedEvent({ receivedEventId, status: "pending" })`                 |
 
 - **A destination or connection that someone can't manage answers 404**, as if it weren't there, and so does everything
   in its log.
@@ -280,8 +300,9 @@ Each answers at an address under `/api/apps/webhooks`:
   change over. After a leak, pass `keepPreviousHours: 0`.
 - **`updateReceivedEvent` handles something once more** and waits for how it goes. When the app's code fails again, it
   answers with the `error`.
-- `removeOrganization({ orgId })`, `removeUser({ userId })` and `receive({ source, id, type, payload })` are for server
-  code only. `receive` takes in [an event that never came](docs/receiving.md#events-that-never-came).
+- `removeSubject({ subjectType, subjectId, exceptEventId? })`, `removeOrganization({ orgId, exceptEventId? })`,
+  `removeUser({ userId })` and `receive({ source, id, type, payload })` are for server code only. `receive` takes in
+  [an event that never came](docs/receiving.md#events-that-never-came).
 - Server code that passes neither an actor nor a request is [trusted](../../core/better-apps/README.md#trusted-calls).
   It says whose destinations it means with `orgId`, or with `allOrgs: true` for one that hears from every organization.
   Browsers can send neither.
@@ -336,8 +357,8 @@ the app's handlers with the next `deliverEvents()`.
   chose.
 - `webhookConnection` has one row for each system that an organization connected.
 - `webhookSecret` has the secrets, encrypted and each tied to its destination or connection.
-- `webhookEvent` has each event once, as it's sent, `webhookDelivery` one row for each destination that gets it, and
-  `webhookAttempt` one for each try.
+- `webhookEvent` has each event once, as it's sent, `webhookEventSubject` the records it's about, `webhookDelivery` one
+  row for each destination that gets it, and `webhookAttempt` one for each try.
 - `webhookReceivedEvent` has each event that came in, with what was sent and how handling it went.
 
 An event is deleted with its deliveries and attempts after `retentionDays`, and so is what came in.

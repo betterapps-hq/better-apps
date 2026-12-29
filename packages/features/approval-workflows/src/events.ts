@@ -195,6 +195,9 @@ export function eventsFor({ canSeeStep }: Pick<WorkflowsOptions, "canSeeStep">) 
   const hidesSteps = canSeeStep !== undefined
   const ofRun = {
     getOrgId: ({ run }: { run: Pick<EventRun, "orgId"> }) => run.orgId,
+    getSubjects: ({ run: { subjectType, subjectId } }: { run: Pick<EventRun, "subjectType" | "subjectId"> }) => [
+      { subjectType, subjectId }
+    ],
     isRestricted: async (
       { run: { subjectType, subjectId } }: { run: Pick<EventRun, "subjectType" | "subjectId"> },
       { subjects }: { subjects: Subjects }

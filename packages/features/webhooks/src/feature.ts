@@ -27,6 +27,7 @@ import { receiveFromConnection, receiveFromSource } from "./receiveRequest.js"
 import { removeConnection } from "./removeConnection.js"
 import { removeDestination } from "./removeDestination.js"
 import { removeOrganization, removeUser } from "./removeOwner.js"
+import { removeSubject } from "./removeSubject.js"
 import { toForwardedType } from "./resolveSources.js"
 import { webhooksSchema } from "./schema.js"
 import { getSecret, listSecrets, removeSecret, rotateSecret } from "./secrets.js"
@@ -40,6 +41,7 @@ import {
   receive,
   updateReceivedEvent
 } from "./sourceCalls.js"
+import { listSubjectDeliveries } from "./subjectLog.js"
 import { updateDestination } from "./updateDestination.js"
 import { wantEvents } from "./wantEvents.js"
 
@@ -265,11 +267,19 @@ function createFeature<
        */
       removeSecret: action("removeSecret", inputs.secret, removeSecret),
       /**
-       * Lists what was sent to a destination and what still waits, the newest first unless it asks otherwise.
+       * Lists what was sent to a destination and what still waits, the newest first unless it asks otherwise. With a
+       * `subjectType` and `subjectId`, it's only what's about that record.
        * @throws UNAUTHENTICATED The caller isn't signed in.
        * @throws NOT_FOUND The destination doesn't exist, or the caller can't manage it.
        */
       listDeliveries: action("listDeliveries", inputs.listDeliveries, listDeliveries),
+      /**
+       * Lists what was sent about a record and what still waits, to every destination of the organization. The newest come
+       * first unless it asks otherwise.
+       * @throws UNAUTHENTICATED The caller isn't signed in.
+       * @throws FORBIDDEN They can't manage their organization's webhooks.
+       */
+      listSubjectDeliveries: action("listSubjectDeliveries", inputs.listSubjectDeliveries, listSubjectDeliveries),
       /**
        * Sends a made-up event to a destination once, and waits for the answer.
        *
@@ -413,6 +423,7 @@ function createFeature<
        */
       updateReceivedEvent: action("updateReceivedEvent", inputs.updateReceivedEvent, updateReceivedEvent),
       receive: serverAction("receive", inputs.receive, receive),
+      removeSubject: serverAction("removeSubject", inputs.subject, removeSubject),
       removeOrganization: serverAction("removeOrganization", inputs.organization, removeOrganization),
       removeUser: serverAction("removeUser", inputs.user, removeUser)
     }

@@ -4,11 +4,11 @@ import type { DestinationPage } from "./calls.js"
 import type { Config } from "./config.js"
 import type { Context } from "./context.js"
 import { toPage, toPageQuery } from "./cursor.js"
-import { readDestination, toDestinations } from "./destinations.js"
+import { toDestinationsWithCounts } from "./destinations.js"
 import { refuseInput } from "./errors.js"
 import type { Parsed } from "./inputs.js"
 import { pageSize } from "./limits.js"
-import type { WebhookDestination } from "./records.js"
+import type { WebhookDestinationWithCounts } from "./records.js"
 import { destinationModel, type DestinationRow } from "./schema.js"
 import { is, isIn } from "./where.js"
 
@@ -38,14 +38,15 @@ export async function listDestinations(
     ...toPageQuery("createdAt", { direction, cursor, limit })
   })
   const { page, cursor: next } = toPage("createdAt", rows, limit)
-  return { destinations: await toDestinations(context.db, page), cursor: next }
+  return { destinations: await toDestinationsWithCounts(context.db, page), cursor: next }
 }
 
 export async function getDestination(
   config: Config,
   context: Context,
   { destinationId }: Parsed<"destination">
-): Promise<{ destination: WebhookDestination }> {
+): Promise<{ destination: WebhookDestinationWithCounts }> {
   const row = await requireDestination(config, context, destinationId)
-  return { destination: await readDestination(context.db, row) }
+  const [destination] = await toDestinationsWithCounts(context.db, [row])
+  return { destination: destination! }
 }

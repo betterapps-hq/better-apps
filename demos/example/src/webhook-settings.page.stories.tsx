@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite"
 import { expect, screen, waitFor, within } from "storybook/test"
 import { api } from "../.storybook/network"
 import { page, type PageArgs } from "../.storybook/page"
-import { addRefusedQueue, addWebhook, sendTestTo } from "../.storybook/samples"
+import { addFailingWebhook, addRefusedQueue, addWebhook, sendTestTo } from "../.storybook/samples"
 import { openRole } from "../test/amazon"
 import { connectionStringOf } from "../test/azure"
 import { call } from "../test/visitor"
@@ -143,6 +143,19 @@ export const ShowsWhatWasSent: Story = {
     expect(await canvas.findByText(/"type": "invoice.paid"/)).toBeVisible()
     expect(within(canvas.getByRole("list", { name: /^Tries/ })).getByText(/^Answered 200/)).toBeVisible()
     expect(delivery).toHaveFocus()
+  }
+}
+
+export const ShowsWhatASystemMisses: Story = {
+  args: { before: async () => addFailingWebhook("Accounting") },
+  play: async ({ canvas, userEvent }) => {
+    expect(await canvas.findByText("2 waiting")).toBeVisible()
+    await userEvent.click(canvas.getByRole("link", { name: "Accounting" }))
+    expect(await canvas.findByText(/, and 2 events are waiting\. Next try: /)).toBeVisible()
+    await userEvent.click(canvas.getByRole("link", { name: "Waiting 2" }))
+    expect(await canvas.findByRole("button", { name: /Someone writes a comment INV-1010/ })).toBeVisible()
+    await userEvent.click(canvas.getByRole("button", { name: /An invoice is paid INV-1009/ }))
+    expect(await canvas.findByRole("link", { name: "Open INV-1009" })).toBeVisible()
   }
 }
 

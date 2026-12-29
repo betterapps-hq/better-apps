@@ -1,4 +1,5 @@
 // What the calls and webhooks' own events give back.
+import type { SubjectRef } from "better-apps"
 import type { Refusal } from "./errors.js"
 import type { WebhookQueue } from "./queueAdapter.js"
 import type { WebhookEvent } from "./verify.js"
@@ -55,6 +56,19 @@ export type WebhookDestination<
   createdBy: string | null
   createdAt: Date
   updatedAt: Date
+}
+
+/** A destination with what waits and what failed, as calls answer it. Tests don't count. */
+export type WebhookDestinationWithCounts<
+  Metadata = Record<string, unknown> | null,
+  Queue = WebhookQueue
+> = WebhookDestination<Metadata, Queue> & {
+  /** How many deliveries still wait for a try. */
+  pendingCount: number
+  /** How many in the log have no tries left. One that arrives when it's sent again no longer counts. */
+  failedCount: number
+  /** When it's sent something again, or null when nothing waits or it isn't enabled. */
+  nextAttemptTime: Date | null
 }
 
 /** What a destination's requests are signed with, without the secret itself. */
@@ -115,8 +129,18 @@ export type LastAttempt = Pick<WebhookAttempt, "status" | "startTime" | "duratio
 export type WebhookDelivery = {
   id: string
   destinationId: string
-  event: { id: string; type: string; timestamp: Date }
+  event: {
+    id: string
+    type: string
+    timestamp: Date
+    /** Whether it was made up, to try the destination out. */
+    isTest: boolean
+    /** The records it's about, the most specific first. Empty for a test, and when the event names none. */
+    subjects: SubjectRef[]
+  }
   status: DeliveryStatus
+  /** How many times it was tried, also when somebody asked for it. */
+  attemptCount: number
   /** Null when nothing is planned: it's over, the destination is off, or it waits for the destination to answer. */
   nextAttemptTime: Date | null
   /** How the last try went, or null before the first. */

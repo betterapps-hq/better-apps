@@ -53,7 +53,7 @@ import {
 } from "./records.js"
 import { filesById, type BulkStep } from "./removals.js"
 import { download, upload } from "./routes.js"
-import { attachmentsSchema } from "./schema.js"
+import { attachmentsSchema, fileSubjectType } from "./schema.js"
 import { completeUpload, createUpload, type CompleteUploadResult, type CreateUploadResult } from "./uploads.js"
 
 const { defineAction, defineFeature } = setupFeature({ events: attachmentEvents })
@@ -68,9 +68,6 @@ export interface ClientAttachmentEvent {
   subjectType: string
   subjectId: string
 }
-
-/** The subject type attachments declares for files, so other features can attach to one, such as comments on it. */
-export const fileSubjectType = "attachments.file"
 
 const subjectType = z.string().min(1).max(255)
 const subjectId = z.string().min(1).max(255)

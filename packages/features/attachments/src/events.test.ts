@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vite-plus/test"
 import { inv1, setup } from "../test/app.js"
+import { fileSubjectType } from "./index.js"
 
 const salaries = { subjectType: "invoice", subjectId: "inv-salaries" } as const
 
@@ -42,6 +43,26 @@ describe("a feature that hears every event", () => {
     expect(heardBy(t).filter(({ type }) => type.startsWith("attachment"))).toEqual([
       { type: "attachment.added", orgId: "acme", isRestricted: true },
       { type: "attachment.removed", orgId: "acme", isRestricted: true, reason: "detached" }
+    ])
+  })
+
+  it("hears which file and which record it's about", async () => {
+    const t = setup()
+    const { file } = await t.upload("ada", { owner: "org" })
+    await t.api.attach({ ...inv1, fileIds: [file.id] }, t.as("bob"))
+    const { file: second } = await t.upload("bob", inv1)
+    await t.api.reorder({ ...inv1, fileIds: [second.id, file.id] }, t.as("bob"))
+    await t.api.deleteFile({ fileId: file.id }, t.as("ada"))
+    const first = { subjectType: fileSubjectType, subjectId: file.id }
+    const other = { subjectType: fileSubjectType, subjectId: second.id }
+    expect(t.heard.map(({ type, subjects }) => [type, subjects])).toEqual([
+      ["file.uploaded", [first]],
+      ["attachment.added", [first, inv1]],
+      ["attachment.added", [other, inv1]],
+      ["file.uploaded", [other]],
+      ["attachments.reordered", [inv1]],
+      ["attachment.removed", [first, inv1]],
+      ["file.deleted", [first]]
     ])
   })
 

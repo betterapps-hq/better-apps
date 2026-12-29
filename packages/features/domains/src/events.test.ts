@@ -16,6 +16,13 @@ describe("a feature that hears every event", () => {
       { type: "domain.primary.changed", orgId: "acme", isRestricted: false }
     ])
     expect(heard.at(-1)?.data).toEqual({ orgId: "acme", domain: null })
+    const about = [{ subjectType: "domains.domain", subjectId: domain.id }]
+    expect(heard.filter(({ orgId }) => orgId === "acme").map(({ subjects }) => subjects)).toEqual([
+      about,
+      about,
+      about,
+      []
+    ])
   })
 
   it("has an example of each", () => {

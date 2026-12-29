@@ -4,13 +4,13 @@ import { checkCount } from "./checkCount.js"
 import type { Config } from "./config.js"
 import { readConnectionId } from "./connections.js"
 import type { Context } from "./context.js"
-import { toDestination, toSubscriptionWrite } from "./destinations.js"
+import { noCounts, toDestination, toSubscriptionWrite, withCounts } from "./destinations.js"
 import { refuseInput } from "./errors.js"
 import { checkEvents } from "./eventTypes.js"
 import type { Parsed } from "./inputs.js"
 import { checkMetadata } from "./metadata.js"
 import { readQueue } from "./queue.js"
-import type { NewWebhookSecret, WebhookDestination } from "./records.js"
+import type { NewWebhookSecret, WebhookDestinationWithCounts } from "./records.js"
 import { connectionModel, destinationModel, secretModel, type DestinationRow, type PlaceRow } from "./schema.js"
 import { makeSecret } from "./secrets.js"
 import { findUrlProblem } from "./url.js"
@@ -37,7 +37,7 @@ export async function createDestination(
   config: Config,
   context: Context,
   { url, queue, events, description, metadata, ...whose }: Parsed<"create">
-): Promise<{ destination: WebhookDestination; secret: NewWebhookSecret | null }> {
+): Promise<{ destination: WebhookDestinationWithCounts; secret: NewWebhookSecret | null }> {
   const { db, author, now, emit } = context
   const owner = await readOwner(config, context, whose)
   const id = crypto.randomUUID()
@@ -73,5 +73,8 @@ export async function createDestination(
     toSubscriptionWrite(id, events),
     ...(secret ? [{ type: "create", model: secretModel, data: secret.row } as const] : [])
   ])
-  return { destination, secret: secret && secret.shown }
+  return {
+    destination: withCounts(destination, row, noCounts),
+    secret: secret && secret.shown
+  }
 }

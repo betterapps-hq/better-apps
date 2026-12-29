@@ -1,4 +1,4 @@
-import { defineEvent, type ReceivedEventData, type Subjects } from "better-apps"
+import { defineEvent, type ReceivedEventData, type SubjectRef, type Subjects } from "better-apps"
 import { isThreadRestricted } from "./access.js"
 import { aboutComment, aboutThread, exampleComment, exampleLater, exampleThread } from "./examples.js"
 import type { Comment, CommentThread } from "./schema.js"
@@ -43,9 +43,10 @@ export interface StoredAnchor {
   version: string | null
 }
 
-/** Whose the events about a thread and its comments are. */
+/** Whose the events about a thread and its comments are, and the record it's on. */
 const ofThread = {
   getOrgId: ({ orgId }: { orgId: string }) => orgId,
+  getSubjects: ({ subjectType, subjectId }: SubjectRef) => [{ subjectType, subjectId }],
   isRestricted: async (
     { thread }: { thread: Pick<CommentThread, "visibility" | "subjectType" | "subjectId"> },
     { subjects }: { subjects: Subjects }

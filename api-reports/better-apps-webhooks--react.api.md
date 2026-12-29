@@ -9,7 +9,6 @@ import type { Actor } from 'better-apps';
 import type { Author } from 'better-apps';
 import type { BetterApp } from 'better-apps';
 import { BetterAppsClient } from 'better-apps/client';
-import type { BetterAppsEvent } from 'better-apps';
 import { CallOptions } from 'better-apps/client';
 import { DatabaseAdapter } from 'better-apps';
 import { EventContext } from 'better-apps';
@@ -23,6 +22,7 @@ import { RouteDefinition } from 'better-apps';
 import { ScheduledContext } from 'better-apps';
 import { Serialized } from 'better-apps/client';
 import { StandardSchemaV1 } from 'better-apps';
+import type { SubjectRef } from 'better-apps';
 
 // @public
 export type ConnectionChanges = {
@@ -34,6 +34,11 @@ export function createWebhookHooks<App = BetterApp>(): WebhookHooks<App>;
 
 // Warning: (ae-forgotten-export) The symbol "InputOf" needs to be exported by the entry point react.d.ts
 //
+// @public
+export type DeliveriesFilter<App = BetterApp> = InputOf<App, "listDeliveries"> | (InputOf<App, "listSubjectDeliveries"> & {
+    destinationId?: undefined;
+});
+
 // @public
 export type DestinationChanges<App = BetterApp> = Omit<InputOf<App, "update">, "destinationId">;
 
@@ -76,7 +81,7 @@ export type WebhookHooks<App = BetterApp> = {
         removeSecret(secret: Listed): Promise<boolean>;
         sendTest(options?: Omit<InputOf<App, "sendTest">, "destinationId">): Promise<Sent<App> | null>;
     };
-    useWebhookDeliveries(filter: InputOf<App, "listDeliveries"> | null): PagedResult & WriteResult & {
+    useWebhookDeliveries(filter: DeliveriesFilter<App> | null): PagedResult & WriteResult & {
         deliveries: ShownDelivery<App>[];
         resend(delivery: Listed): Promise<Sent<App> | null>;
     };
@@ -132,23 +137,23 @@ export type WriteResult = {
 
 // Warnings were encountered during analysis:
 //
-// dist/react.d.ts:52:9 - (ae-forgotten-export) The symbol "ShownDestination" needs to be exported by the entry point react.d.ts
-// dist/react.d.ts:56:9 - (ae-forgotten-export) The symbol "OutputOf" needs to be exported by the entry point react.d.ts
-// dist/react.d.ts:57:9 - (ae-forgotten-export) The symbol "Listed" needs to be exported by the entry point react.d.ts
-// dist/react.d.ts:65:9 - (ae-forgotten-export) The symbol "WebhookSecret" needs to be exported by the entry point react.d.ts
-// dist/react.d.ts:70:9 - (ae-forgotten-export) The symbol "NewWebhookSecret" needs to be exported by the entry point react.d.ts
-// dist/react.d.ts:74:9 - (ae-forgotten-export) The symbol "Sent" needs to be exported by the entry point react.d.ts
-// dist/react.d.ts:78:9 - (ae-forgotten-export) The symbol "ShownDelivery" needs to be exported by the entry point react.d.ts
-// dist/react.d.ts:84:9 - (ae-forgotten-export) The symbol "ShownDeliveryWithPayload" needs to be exported by the entry point react.d.ts
-// dist/react.d.ts:85:9 - (ae-forgotten-export) The symbol "WebhookAttempt" needs to be exported by the entry point react.d.ts
-// dist/react.d.ts:98:5 - (ae-forgotten-export) The symbol "EventName" needs to be exported by the entry point react.d.ts
-// dist/react.d.ts:99:9 - (ae-forgotten-export) The symbol "ShownEventType" needs to be exported by the entry point react.d.ts
-// dist/react.d.ts:107:9 - (ae-forgotten-export) The symbol "ShownConnection" needs to be exported by the entry point react.d.ts
-// dist/react.d.ts:115:13 - (ae-forgotten-export) The symbol "ConnectableName" needs to be exported by the entry point react.d.ts
-// dist/react.d.ts:125:9 - (ae-forgotten-export) The symbol "WebhookConnectionSecret" needs to be exported by the entry point react.d.ts
-// dist/react.d.ts:130:9 - (ae-forgotten-export) The symbol "NewWebhookConnectionSecret" needs to be exported by the entry point react.d.ts
-// dist/react.d.ts:136:9 - (ae-forgotten-export) The symbol "ShownReceivedEvent" needs to be exported by the entry point react.d.ts
-// dist/react.d.ts:142:9 - (ae-forgotten-export) The symbol "ShownReceivedEventWithPayload" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:56:9 - (ae-forgotten-export) The symbol "ShownDestination" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:60:9 - (ae-forgotten-export) The symbol "OutputOf" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:61:9 - (ae-forgotten-export) The symbol "Listed" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:69:9 - (ae-forgotten-export) The symbol "WebhookSecret" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:74:9 - (ae-forgotten-export) The symbol "NewWebhookSecret" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:78:9 - (ae-forgotten-export) The symbol "Sent" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:82:9 - (ae-forgotten-export) The symbol "ShownDelivery" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:88:9 - (ae-forgotten-export) The symbol "ShownDeliveryWithPayload" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:89:9 - (ae-forgotten-export) The symbol "WebhookAttempt" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:102:5 - (ae-forgotten-export) The symbol "EventName" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:103:9 - (ae-forgotten-export) The symbol "ShownEventType" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:111:9 - (ae-forgotten-export) The symbol "ShownConnection" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:119:13 - (ae-forgotten-export) The symbol "ConnectableName" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:129:9 - (ae-forgotten-export) The symbol "WebhookConnectionSecret" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:134:9 - (ae-forgotten-export) The symbol "NewWebhookConnectionSecret" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:140:9 - (ae-forgotten-export) The symbol "ShownReceivedEvent" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:146:9 - (ae-forgotten-export) The symbol "ShownReceivedEventWithPayload" needs to be exported by the entry point react.d.ts
 
 // (No @packageDocumentation comment for this package)
 

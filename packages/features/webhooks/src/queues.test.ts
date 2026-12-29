@@ -50,7 +50,18 @@ const emit = async (t: App, id: string) =>
 /** Hands over every event again, as core does when something went wrong after they were saved. */
 async function repeatAll(t: App) {
   for (const { id, type, data, createdAt } of await t.eventRows()) {
-    const event = { id, type, data, createdAt, orgId: "acme", feature: "app", actor: null, author: null, silent: false }
+    const event = {
+      id,
+      type,
+      data,
+      createdAt,
+      orgId: "acme",
+      feature: "app",
+      actor: null,
+      author: null,
+      silent: false,
+      subjects: []
+    }
     await t.feature.onAny!.handle({ ...event, isRestricted: false }, { db: t.db } as never)
   }
 }

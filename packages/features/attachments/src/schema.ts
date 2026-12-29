@@ -12,6 +12,9 @@ export const removalModel = "attachmentRemoval"
 /** The model of the table that holds where attachments expect each record whose moves they follow to be. */
 export const moveModel = "attachmentMove"
 
+/** The subject type attachments declares for files, so other features can attach to one, such as comments on it. */
+export const fileSubjectType = "attachments.file"
+
 /** Where a file stands: uploading, stored, or on its way out while its bytes are deleted. */
 export type FileStatus = "pending" | "ready" | "deleted"
 

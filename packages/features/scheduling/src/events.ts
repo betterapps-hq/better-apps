@@ -1,4 +1,4 @@
-import { defineEvent, type EventDefinition, type OrgEventDefinition } from "better-apps"
+import { defineEvent, type EventDefinition, type OrgEventDefinition, type SubjectRef } from "better-apps"
 import type { Serialized } from "better-apps/client"
 import type { DataOf, MaybeSchema } from "./data.js"
 import { examples } from "./examples.js"
@@ -20,6 +20,7 @@ import type {
   ScheduledEvent
 } from "./records.js"
 import type { Reach } from "./seriesPeople.js"
+import { schedulingSubjectTypes } from "./subjectTypes.js"
 
 type Before = { previousStatus: BookingStatus | null }
 
@@ -184,11 +185,41 @@ export type SchedulingEvents<TypeData extends MaybeSchema, Data extends MaybeSch
 }
 
 /** Whose a message is: the organization of what it's about. Everyone who works there may know of it. */
-type InOrg = { orgId: string | null }
-const ofBooking = { getOrgId: ({ booking }: { booking: InOrg }) => booking.orgId }
-const ofEvent = { getOrgId: ({ event }: { event: InOrg }) => event.orgId }
-const ofSeries = { getOrgId: ({ series }: { series: InOrg }) => series.orgId }
-const ofEventType = { getOrgId: ({ eventType }: { eventType: InOrg }) => eventType.orgId }
+type InOrg = { id: string; orgId: string | null }
+
+const toSubject = (kind: keyof typeof schedulingSubjectTypes, subjectId: string): SubjectRef => ({
+  subjectType: schedulingSubjectTypes[kind],
+  subjectId
+})
+const ofBooking = {
+  getOrgId: ({ booking }: { booking: InOrg }) => booking.orgId,
+  /** The booking and its event. One of many dates names their series and not each date, as a series' messages do. */
+  getSubjects: ({
+    booking,
+    events
+  }: {
+    booking: InOrg
+    events: readonly { id: string; seriesId: string | null }[]
+  }) => {
+    const seriesId = events.length > 1 ? events[0]?.seriesId : null
+    return [
+      toSubject("booking", booking.id),
+      ...(seriesId ? [toSubject("series", seriesId)] : events.map(({ id }) => toSubject("event", id)))
+    ]
+  }
+}
+const ofEvent = {
+  getOrgId: ({ event }: { event: InOrg }) => event.orgId,
+  getSubjects: ({ event }: { event: InOrg }) => [toSubject("event", event.id)]
+}
+const ofSeries = {
+  getOrgId: ({ series }: { series: InOrg }) => series.orgId,
+  getSubjects: ({ series }: { series: InOrg }) => [toSubject("series", series.id)]
+}
+const ofEventType = {
+  getOrgId: ({ eventType }: { eventType: InOrg }) => eventType.orgId,
+  getSubjects: ({ eventType }: { eventType: InOrg }) => [toSubject("eventType", eventType.id)]
+}
 
 /** Every message, for an app whose own data isn't known. By name, so one that's missing here doesn't compile. */
 const messages: SchedulingEvents<MaybeSchema, MaybeSchema, MaybeSchema> = {

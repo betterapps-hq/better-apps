@@ -1,4 +1,5 @@
 // What each call takes and answers, typed by the app's own schema.
+import type { SubjectRef } from "better-apps"
 import type { MaybeSchema, MetadataFilter, MetadataInput, MetadataOf } from "./data.js"
 import type { SourceDefinitions } from "./defineSource.js"
 import type { QueueAdapters, QueueIn, QueueInputIn, QueueTypeIn, WebhookQueue } from "./queueAdapter.js"
@@ -17,7 +18,7 @@ import type {
   WebhookConnectionSecret,
   WebhookDelivery,
   WebhookDeliveryWithPayload,
-  WebhookDestination,
+  WebhookDestinationWithCounts,
   WebhookSecret,
   WebhookSource
 } from "./records.js"
@@ -115,16 +116,23 @@ export type RotateSecretInput = DestinationRef & {
 /** One secret of a destination. */
 export type SecretRef = DestinationRef & { secretId: string }
 
-/** Which of a destination's deliveries to list. The newest come first unless `direction` says otherwise. */
+/** Which part of what was sent to list. The newest come first unless `direction` says otherwise. */
+type DeliveriesInput = PageInput & {
+  /** Only those with one of these statuses. */
+  status?: readonly DeliveryStatus[] | undefined
+  /** Only those from this moment on. */
+  from?: Date | string | undefined
+  /** Only those before this moment. */
+  to?: Date | string | undefined
+}
+
+/** Which of a destination's deliveries to list, all of them or only those about one record. */
 export type ListDeliveriesInput = DestinationRef &
-  PageInput & {
-    /** Only those with one of these statuses. */
-    status?: readonly DeliveryStatus[] | undefined
-    /** Only those from this moment on. */
-    from?: Date | string | undefined
-    /** Only those before this moment. */
-    to?: Date | string | undefined
-  }
+  DeliveriesInput &
+  (SubjectRef | { subjectType?: undefined; subjectId?: undefined })
+
+/** Which of the deliveries about one record to list. They're those to every destination of the organization. */
+export type ListSubjectDeliveriesInput = SubjectRef & DeliveriesInput & WhoseInput
 
 /** What to try a destination out with. */
 export type SendTestInput = DestinationRef & {
@@ -238,12 +246,12 @@ export type ReceivedEventPage<Name extends string = string> = {
 
 /** A page of destinations. */
 export type DestinationPage<Metadata = Record<string, unknown> | null, Queue = WebhookQueue> = {
-  destinations: WebhookDestination<Metadata, Queue>[]
+  destinations: WebhookDestinationWithCounts<Metadata, Queue>[]
   /** Where the next page starts, or null on the last one. */
   cursor: string | null
 }
 
-/** A page of a destination's log. */
+/** A page of what was sent, to a destination or about a record. */
 export type DeliveryPage = {
   deliveries: WebhookDelivery[]
   /** Where the next page starts, or null on the last one. */
@@ -257,11 +265,25 @@ export type AttemptPage = {
   cursor: string | null
 }
 
+type ErasingInput = {
+  /**
+   * The event that the app makes this call for, such as its own `response.deleted`. Pass its id, so that one stays and
+   * the others still hear of it when the app gets it once more.
+   */
+  exceptEventId?: string | undefined
+}
+
+/** The record that the app deleted. */
+export type RemoveSubjectInput = SubjectRef & ErasingInput
+
+/** The organization that the app deleted. */
+export type RemoveOrganizationInput = { orgId: string } & ErasingInput
+
 /** Whether a removal is done. While it isn't, the app calls again for the next part. */
 export type RemovalStep = { done: boolean }
 
 type Call<Input, Output> = { input: Input; output: Output }
-type Destination<Schema extends MaybeSchema, Queues extends QueueAdapters> = WebhookDestination<
+type Destination<Schema extends MaybeSchema, Queues extends QueueAdapters> = WebhookDestinationWithCounts<
   MetadataOf<Schema>,
   QueueIn<Queues>
 >
@@ -314,6 +336,7 @@ export type WebhooksCalls<
   getSecret: Call<SecretRef, { secret: WebhookSecret }>
   removeSecret: Call<SecretRef, void>
   listDeliveries: Call<ListDeliveriesInput, DeliveryPage>
+  listSubjectDeliveries: Call<ListSubjectDeliveriesInput, DeliveryPage>
   sendTest: Call<SendTestInput, { delivery: WebhookDelivery; attempt: WebhookAttempt }>
   getDelivery: Call<DeliveryRef, { delivery: WebhookDeliveryWithPayload }>
   listAttempts: Call<ListAttemptsInput, AttemptPage>
@@ -356,6 +379,7 @@ export type WebhooksCalls<
       isRepeat: boolean
     }
   >
-  removeOrganization: Call<{ orgId: string }, RemovalStep>
+  removeSubject: Call<RemoveSubjectInput, RemovalStep>
+  removeOrganization: Call<RemoveOrganizationInput, RemovalStep>
   removeUser: Call<{ userId: string }, RemovalStep>
 }

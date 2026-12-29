@@ -13,6 +13,7 @@ export const destinationModel = "webhookDestination"
 export const subscriptionModel = "webhookSubscription"
 export const secretModel = "webhookSecret"
 export const eventModel = "webhookEvent"
+export const eventSubjectModel = "webhookEventSubject"
 export const deliveryModel = "webhookDelivery"
 export const attemptModel = "webhookAttempt"
 export const connectionModel = "webhookConnection"
@@ -66,6 +67,7 @@ export type SecretRow = {
 export type EventRow = {
   /** The event's own id, so the same one is never saved twice. */
   id: string
+  /** Empty once the event is erased. Then only its id and times are left. */
   type: string
   orgId: string | null
   author: Author | null
@@ -75,6 +77,16 @@ export type EventRow = {
   /** When it happened. */
   timestamp: Date
   /** When it was saved here, or when core last handed it over again. */
+  createdAt: Date
+}
+
+/** A record that an event is about. The ids of an event's rows keep the order that it named them in. */
+export type EventSubjectRow = {
+  id: string
+  eventId: string
+  subjectType: string
+  subjectId: string
+  /** The same as its deliveries', so the newest about a record are found without looking at those. */
   createdAt: Date
 }
 
@@ -132,6 +144,7 @@ export type ConnectionRow = {
 export type ReceivedRow = ReceivedEventWithPayload
 
 const destination = { model: destinationModel, field: "id", onDelete: "cascade" } as const
+const event = { model: eventModel, field: "id", onDelete: "cascade" } as const
 const connection = { model: connectionModel, field: "id", onDelete: "cascade" } as const
 
 /** What webhooks keeps. `docs/tables.md` says what each index is for. */
@@ -186,9 +199,18 @@ export const webhooksSchema: FeatureSchema = {
     },
     indexes: [{ fields: ["createdAt"] }, { fields: ["orgId"] }]
   },
+  [eventSubjectModel]: {
+    fields: {
+      eventId: { type: "string", references: event },
+      subjectType: { type: "string" },
+      subjectId: { type: "string" },
+      createdAt: { type: "date" }
+    },
+    indexes: [{ fields: ["subjectId", "subjectType", "createdAt"] }, { fields: ["eventId"] }]
+  },
   [deliveryModel]: {
     fields: {
-      eventId: { type: "string", references: { model: eventModel, field: "id", onDelete: "cascade" } },
+      eventId: { type: "string", references: event },
       destinationId: { type: "string", references: destination },
       status: { type: "string", sortable: true },
       attemptCount: { type: "number", defaultValue: 0 },

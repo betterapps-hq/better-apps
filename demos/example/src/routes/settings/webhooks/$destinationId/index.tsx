@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router"
+import { listInvoiceNumbers } from "../../../../invoices.functions"
 import { requireOrganization } from "../../../../require-organization"
 import { isDeliveryStatus, type DeliveryFilter } from "../../../../webhook-deliveries"
 import { WebhookDetails } from "../../../../webhook-details"
@@ -14,6 +15,7 @@ export const Route = createFileRoute("/settings/webhooks/$destinationId/")({
   }),
   loader: async ({ parentMatchPromise, location }) => {
     await requireOrganization({ parentMatchPromise, location })
+    return { invoiceNumbers: await listInvoiceNumbers() }
   },
   head: () => ({ meta: [{ title: "Webhook – Better Invoices" }] }),
   component: Webhook
@@ -22,5 +24,8 @@ export const Route = createFileRoute("/settings/webhooks/$destinationId/")({
 function Webhook() {
   const { destinationId } = Route.useParams()
   const { status } = Route.useSearch()
-  return <WebhookDetails key={destinationId} webhookId={destinationId} filter={status} />
+  const { invoiceNumbers } = Route.useLoaderData()
+  return (
+    <WebhookDetails key={destinationId} webhookId={destinationId} filter={status} invoiceNumbers={invoiceNumbers} />
+  )
 }

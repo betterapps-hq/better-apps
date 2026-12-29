@@ -30,6 +30,7 @@ describe("a feature that hears every event", () => {
     const next = await api.respond({ decision: "approve", stepId, note: "Fine by me" }, as("lea"))
     await api.respond({ decision: "approve", stepId: stepOf(next) }, as("max"))
     expect(new Set(heard.map(({ orgId }) => orgId))).toEqual(new Set(["acme"]))
+    expect(heard.map(({ subjects }) => subjects)).toEqual(heard.map(() => [site]))
     expect(heard.find(({ type }) => type === "step.dueSoon")?.data).toMatchObject({ closed: false })
     expect(heard.find(({ type }) => type === "run.approved")?.data).toMatchObject({
       run: { state: "approved" },

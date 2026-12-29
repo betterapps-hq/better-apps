@@ -84,7 +84,11 @@ export type WebhooksOptions = {
 }
 
 /** An event, as `canReceive` and `transform` get it: without the fields that never leave the app. */
-export type OutgoingEvent = BetterAppsEvent & { orgId: string | null }
+export type OutgoingEvent = BetterAppsEvent & {
+  orgId: string | null
+  /** The records it's about, such as an answer and its form. */
+  subjects: readonly { subjectType: string; subjectId: string }[]
+}
 
 /** What came back. `retryAfter` is in seconds. */
 export type SendResult = { statusCode: number; body: string; retryAfter: number | null }

@@ -46,7 +46,8 @@ const forward = async (config: Config, tools: HandlingTools, { id, source, type,
       silent: false,
       isRestricted: false,
       createdAt: row.createdAt,
-      orgId: row.orgId
+      orgId: row.orgId,
+      subjects: []
     },
     tools
   )

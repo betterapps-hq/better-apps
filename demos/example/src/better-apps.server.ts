@@ -25,8 +25,8 @@ export const app = createBetterApps({
 // Short links open on organizations' domains, which the domains feature knows.
 linkHosts.connect(app.api.domains)
 
-// Node has no waitUntil, so responses wait for event delivery. A Worker would pass its waitUntil here.
-export const { api, handlers, client } = createStartBindings(app)
+// Nobody waits for what an answer sets off, such as webhooks. A Worker would pass its own waitUntil here.
+export const { api, handlers, client } = createStartBindings(app, { waitUntil: () => keepWorking })
 
 deliverEveryMinute(async () => app.deliverEvents({ waitUntil: keepWorking }))
 

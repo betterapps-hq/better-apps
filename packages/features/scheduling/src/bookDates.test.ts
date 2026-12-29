@@ -16,6 +16,7 @@ import {
   type TestApp
 } from "../test/app.js"
 import { checkEverything } from "../test/check.js"
+import { schedulingSubjectTypes } from "./index.js"
 
 stopTheClock()
 
@@ -70,6 +71,11 @@ describe("booking an appointment several times", () => {
     expect(new Set(booked.events.map(({ seriesId }) => seriesId)).size).toBe(1)
     const sent = await test.sent()
     expect(sent.map(({ type }) => type)).toEqual(["booking.confirmed"])
+    // Its dates are one series, so that's what it names next to the booking.
+    expect(test.heard.at(-1)?.subjects).toEqual([
+      { subjectType: schedulingSubjectTypes.booking, subjectId: booked.booking.id },
+      { subjectType: schedulingSubjectTypes.series, subjectId: booked.events[0]!.seriesId }
+    ])
     expect((sent[0]!.data as Pick<Booked, "events">).events).toHaveLength(4)
     const { series } = await test.api.getSeries({ seriesId: booked.events[0]!.seriesId! }, maya)
     expect(series).toMatchObject({ title: "Therapy", bookedAsWhole: false })

@@ -5,21 +5,27 @@ import { refuseInput } from "./errors.js"
 /** What a list sorts by, before the id. */
 type TimeField = "createdAt" | "startTime"
 
-function encodeCursor(time: Date, id: string): string {
-  return btoa(JSON.stringify([time.toISOString(), id]))
+export function encodeCursor(time: Date, ...ids: readonly string[]): string {
+  return btoa(JSON.stringify([time.toISOString(), ...ids]))
     .replace(/\+/g, "-")
     .replace(/\//g, "_")
     .replace(/=+$/, "")
 }
 
-function decodeCursor(cursor: string): { time: Date; id: string } {
+/** Where a page starts: after the row with this time and id. A second id is for a page that ends inside a row's own list. */
+export type Start = { time: Date; id: string; innerId?: string | undefined }
+
+/** Reads a cursor. One that has a second id is refused unless `canHaveInner` says that this list makes them. */
+export function decodeCursor(cursor: string, { canHaveInner = false } = {}): Start {
   try {
     const parts: unknown = JSON.parse(atob(cursor.replace(/-/g, "+").replace(/_/g, "/")))
     if (Array.isArray(parts)) {
-      const [text, id]: unknown[] = parts
+      const [text, id, innerId]: unknown[] = parts
       const time = new Date(String(text))
-      if (typeof text === "string" && typeof id === "string" && !Number.isNaN(time.getTime())) {
-        return { time, id }
+      const hasInner = canHaveInner && parts.length === 3 && typeof innerId === "string"
+      const isWhole = typeof text === "string" && typeof id === "string" && (parts.length === 2 || hasInner)
+      if (isWhole && !Number.isNaN(time.getTime())) {
+        return { time, id, ...(hasInner && { innerId }) }
       }
     }
   } catch {

@@ -462,6 +462,7 @@ between its feature and the handlers that name it.
 export const noteEvents = {
   "note.edited": defineEvent<{ noteId: string; orgId: string | null; previousText: string }>({
     getOrgId: ({ orgId }) => orgId,
+    getSubjects: ({ noteId }) => [{ subjectType: "notes.note", subjectId: noteId }],
     isRestricted: ({ noteId }, { subjects }) => subjects.isRestricted({ subjectType: "notes.note", subjectId: noteId }),
     omit: ["previousText"],
     example: { noteId: "note_example", orgId: "org_example", previousText: "Call Alex" }
@@ -471,6 +472,9 @@ export const noteEvents = {
 
 - `getOrgId` gives the organization, or `null` for an event outside any. Empty text counts as `null`. It's asked about
   the data as it's sent, and again as it was kept, when dates are text.
+- `getSubjects` names the records the event is about, the most specific first, such as an answer and then its form. It's
+  asked about the same data as `getOrgId`. Webhooks finds what it sent about a record by them. Without it, the event
+  names none.
 - `isRestricted` says whether only some people in the organization may see what the event is about. It's asked when the
   event is delivered, and can read the app's [subjects](#subjects). When it throws, the event is tried again later.
   Without it, everyone in the organization may.
@@ -537,8 +541,10 @@ const activity = defineFeature({
   [sent in one](docs/app-events.md#in-a-transaction-of-the-apps-own), so another connection could wait for it forever.
   On PostgreSQL a query that fails there undoes the whole transaction, so `wants` keeps to queries that no event's data
   can make fail.
-- `handle` gets each event with its `orgId` and `isRestricted`, and without the fields in `omit`. It also gets events
-  this feature didn't want, when somebody else listens to them, so it checks again what matters.
+- `handle` gets each event with its `orgId`, `subjects` and `isRestricted`, and without the fields in `omit`. It also
+  gets events this feature didn't want, when somebody else listens to them, so it checks again what matters.
+- The handlers in `on` that name an event have had it before `handle` gets it, those of the app too. So an app that
+  erases what other features keep about a record, while it handles that the record is gone, doesn't erase that event.
 - With such a feature in the app, two events that say which organization they're about can't have the same name.
   Otherwise the app doesn't start, and the error names both features.
 

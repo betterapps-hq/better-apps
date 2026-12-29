@@ -1,8 +1,9 @@
 // What was sent to a webhook and what still waits, each with its body and every try.
 import type { DeliveryStatus } from "@better-apps/webhooks"
-import type { ShownDelivery } from "@better-apps/webhooks/client"
+import type { ShownDelivery, ShownDestination } from "@better-apps/webhooks/client"
 import {
   Button,
+  buttonVariants,
   Card,
   CardAction,
   CardContent,
@@ -20,7 +21,7 @@ import {
   EmptyTitle
 } from "@buildkitgg/shadcn"
 import { Link } from "@tanstack/react-router"
-import { ChevronDownIcon, CopyIcon, SendIcon } from "lucide-react"
+import { ChevronDownIcon, CopyIcon, FileTextIcon, SendIcon } from "lucide-react"
 import { useState } from "react"
 import type { App } from "./app-types"
 import { copy } from "./copy"
@@ -45,11 +46,15 @@ export const isDeliveryStatus = (status: unknown): status is DeliveryStatus =>
   typeof status === "string" && Object.hasOwn(statusLabels, status)
 
 interface WebhookDeliveriesProps {
-  webhookId: string
+  webhook: ShownDestination<App>
   filter: DeliveryFilter
+  /** What each invoice is called, by its id. */
+  invoiceNumbers: Record<string, string>
 }
 
-export function WebhookDeliveries({ webhookId, filter }: WebhookDeliveriesProps) {
+export function WebhookDeliveries({ webhook, filter, invoiceNumbers }: WebhookDeliveriesProps) {
+  const { id: webhookId, pendingCount, failedCount } = webhook
+  const counts: Partial<Record<DeliveryStatus, number>> = { pending: pendingCount, failed: failedCount }
   const { deliveries, state, error, refresh, hasMore, loadMore } = useWebhookDeliveries({
     destinationId: webhookId,
     ...(filter ? { status: [filter] } : {})
@@ -75,6 +80,7 @@ export function WebhookDeliveries({ webhookId, filter }: WebhookDeliveriesProps)
                 aria-current={status === filter ? "page" : undefined}
               >
                 {label}
+                {status && counts[status] ? <> {counts[status]}</> : null}
               </Link>
             ))}
           </nav>
@@ -95,7 +101,7 @@ export function WebhookDeliveries({ webhookId, filter }: WebhookDeliveriesProps)
         <ul>
           {deliveries.map((delivery) => (
             <li key={delivery.id}>
-              <DeliveryItem delivery={delivery} />
+              <DeliveryItem delivery={delivery} invoice={findInvoice(delivery, invoiceNumbers)} />
             </li>
           ))}
         </ul>
@@ -125,41 +131,65 @@ function NoDeliveries({ filter }: { filter: DeliveryFilter }) {
 }
 
 /** How far a delivery is: how its last try went, and when the next one is. */
-function describeProgress({ status, lastAttempt, nextAttemptTime }: ShownDelivery<App>): string {
+function describeProgress({ status, lastAttempt, attemptCount, nextAttemptTime }: ShownDelivery<App>): string {
   if (!lastAttempt) {
     return "Not tried yet"
   }
   if (lastAttempt.status === "delivered") {
     return `Accepted in ${lastAttempt.durationMs} ms`
   }
-  const tried = describeAttempt(lastAttempt)
+  const answer = describeAttempt(lastAttempt)
   if (status === "delivered") {
-    return `Sent again. ${tried}`
+    return `Sent again. ${answer}`
   }
+  const tried = attemptCount > 1 ? `${answer}. Tried ${attemptCount} times` : answer
   return nextAttemptTime ? `${tried}. Next try: ${formatMoment(new Date(nextAttemptTime))}` : tried
 }
 
+type AboutInvoice = { id: string; number: string }
+
+/** The invoice that a delivery is about. A test is about none. */
+function findInvoice({ event }: ShownDelivery<App>, invoiceNumbers: Record<string, string>): AboutInvoice | null {
+  const id = event.subjects.find(({ subjectType }) => subjectType === "invoice")?.subjectId
+  const number = id === undefined ? undefined : invoiceNumbers[id]
+  return id === undefined || number === undefined ? null : { id, number }
+}
+
+interface DeliveryItemProps {
+  delivery: ShownDelivery<App>
+  invoice: AboutInvoice | null
+}
+
 /** One delivery. Opening it loads what was sent, and every try. */
-function DeliveryItem({ delivery }: { delivery: ShownDelivery<App> }) {
+function DeliveryItem({ delivery, invoice }: DeliveryItemProps) {
   const [isOpen, setIsOpen] = useState(false)
   const { event, status } = delivery
+  const about = invoice?.number ?? (event.isTest && event.type !== "webhook.test" ? "Test" : null)
   return (
     <Collapsible open={isOpen} onOpenChange={setIsOpen}>
       <CollapsibleTrigger className="webhook-delivery">
         <span className={`status delivery-${status}`}>{statusLabels[status]}</span>
-        <span className="delivery-what">{describeEvent(event.type)}</span>
+        <span className="delivery-what">
+          {describeEvent(event.type)}
+          {about && (
+            <>
+              {" "}
+              <span className="delivery-about">{about}</span>
+            </>
+          )}
+        </span>
         <span className="delivery-progress">{describeProgress(delivery)}</span>
         <Ago time={event.timestamp} />
         <ChevronDownIcon aria-hidden="true" />
       </CollapsibleTrigger>
       <CollapsibleContent>
-        <DeliveryDetails deliveryId={delivery.id} />
+        <DeliveryDetails deliveryId={delivery.id} invoice={invoice} />
       </CollapsibleContent>
     </Collapsible>
   )
 }
 
-function DeliveryDetails({ deliveryId }: { deliveryId: string }) {
+function DeliveryDetails({ deliveryId, invoice }: { deliveryId: string; invoice: AboutInvoice | null }) {
   const { delivery, attempts, state, error, refresh, hasMore, loadMore, resend, isPending, writeError } =
     useWebhookDelivery(deliveryId)
   if (state === "loading") {
@@ -195,6 +225,16 @@ function DeliveryDetails({ deliveryId }: { deliveryId: string }) {
           <CopyIcon />
           Copy
         </Button>
+        {invoice && (
+          <Link
+            to="/invoices/$invoiceId"
+            params={{ invoiceId: invoice.id }}
+            className={buttonVariants({ variant: "ghost" })}
+          >
+            <FileTextIcon />
+            Open {invoice.number}
+          </Link>
+        )}
         {hasMore && (
           <Button variant="ghost" onClick={() => void loadMore()}>
             Show earlier tries

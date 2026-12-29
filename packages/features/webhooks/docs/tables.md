@@ -1,6 +1,6 @@
 # Webhooks tables
 
-Eight tables. This page has the diagram, why each index is there, what a delete does, and what was measured.
+This page has the diagram, why each index is there, what a delete does, and what was measured.
 
 ```mermaid
 erDiagram
@@ -8,6 +8,7 @@ erDiagram
   webhookDestination ||--o{ webhookSecret : "is signed for with"
   webhookDestination ||--o{ webhookDelivery : "gets"
   webhookEvent ||--|{ webhookDelivery : "goes out as"
+  webhookEvent ||--o{ webhookEventSubject : "is about"
   webhookDelivery ||--o{ webhookAttempt : "was tried in"
   webhookConnection ||--o{ webhookSecret : "is checked with"
   webhookConnection |o--o{ webhookReceivedEvent : "got"
@@ -46,13 +47,20 @@ erDiagram
   }
   webhookEvent {
     string id PK "the event's own id"
-    string type
+    string type "empty once it's erased"
     string orgId
     json author
     json data
     boolean isTest
     date timestamp "when it happened"
     date createdAt "when it was saved here, or handed over again"
+  }
+  webhookEventSubject {
+    string id PK
+    string eventId FK
+    string subjectType "such as formResponse"
+    string subjectId
+    date createdAt "the event's"
   }
   webhookDelivery {
     string id PK
@@ -105,7 +113,7 @@ erDiagram
   }
 ```
 
-The upper six are for what's sent, and the last two for what comes in.
+`webhookConnection` and `webhookReceivedEvent` are for what comes in, and the others for what's sent.
 
 Core's own table for events isn't in the diagram. An event waits there until webhooks has saved its deliveries.
 
@@ -138,6 +146,9 @@ Core's own table for events isn't in the diagram. An event waits there until web
 - **Each time core hands over the same event again, its `createdAt` moves to now.** Core does that every hour for as
   long as another feature's handler fails. Without it, the row would go after 30 days, and the next time the event would
   look new and be sent again.
+- **`webhookEventSubject` has one row for each record that an event names**, in the order it names them. None is made
+  for a test, or for what a source hands on. Its `createdAt` is the event's own, there twice on purpose: without it, the
+  newest events about a busy form can't be found without reading all of them.
 - **`nextAttemptTime` in [the API](api.md#what-comes-back)** is also `null` when the destination isn't on or is being
   waited for. The column still has a time then.
 - **`attemptCount` is counted when a try starts**, so a server that stops halfway doesn't try forever: when the last try
@@ -169,47 +180,68 @@ it's sent, so its signature always fits.
 
 ## Indexes
 
-| Table                  | Index                              | For                                                                         |
-| ---------------------- | ---------------------------------- | --------------------------------------------------------------------------- |
-| `webhookDestination`   | `orgId, createdAt`                 | The destinations of an organization: for an event, and on the settings page |
-| `webhookDestination`   | `nextSendTime`                     | A run: which destinations have something to send, or to delete              |
-| `webhookSubscription`  | `destinationId, eventType`, unique | Whether a destination chose an event, and what it chose                     |
-| `webhookSecret`        | `destinationId`                    | The secrets to sign with                                                    |
-| `webhookSecret`        | `connectionId`                     | The secrets to check with                                                   |
-| `webhookEvent`         | `createdAt`                        | Cleaning up: what's older than the log is kept                              |
-| `webhookEvent`         | `orgId`                            | `removeOrganization`                                                        |
-| `webhookDelivery`      | `eventId, destinationId`, unique   | One delivery for each destination, and what goes when an event is deleted   |
-| `webhookDelivery`      | `destinationId, nextAttemptTime`   | A run: what's due for one destination, and when the next one is             |
-| `webhookDelivery`      | `destinationId, createdAt`         | The log of a destination, newest first, and between two dates               |
-| `webhookDelivery`      | `destinationId, status, createdAt` | The same for one status, such as the 3 that failed among 100,000            |
-| `webhookAttempt`       | `deliveryId, startTime`            | The attempts of a delivery, newest first, and what goes with it             |
-| `webhookConnection`    | `orgId, createdAt`                 | The connections of an organization                                          |
-| `webhookConnection`    | `removedAt`                        | A run: which ones to delete the log of                                      |
-| `webhookReceivedEvent` | `source, nextAttemptTime, orgId`   | A run: what's due for one source, without the customers that are busy       |
-| `webhookReceivedEvent` | `source, createdAt`                | The log of a source, newest first                                           |
-| `webhookReceivedEvent` | `source, status, createdAt`        | The same for one status                                                     |
-| `webhookReceivedEvent` | `connectionId, createdAt`          | The log of a connection, its last hour, and what goes when it's deleted     |
-| `webhookReceivedEvent` | `connectionId, status, createdAt`  | The same for one status                                                     |
-| `webhookReceivedEvent` | `createdAt`                        | Cleaning up                                                                 |
-| `webhookReceivedEvent` | `orgId`                            | `removeOrganization`                                                        |
+| Table                  | Index                               | For                                                                                |
+| ---------------------- | ----------------------------------- | ---------------------------------------------------------------------------------- |
+| `webhookDestination`   | `orgId, createdAt`                  | The destinations of an organization: for an event, and on the settings page        |
+| `webhookDestination`   | `nextSendTime`                      | A run: which destinations have something to send, or to delete                     |
+| `webhookSubscription`  | `destinationId, eventType`, unique  | Whether a destination chose an event, and what it chose                            |
+| `webhookSecret`        | `destinationId`                     | The secrets to sign with                                                           |
+| `webhookSecret`        | `connectionId`                      | The secrets to check with                                                          |
+| `webhookEvent`         | `createdAt`                         | Cleaning up: what's older than the log is kept                                     |
+| `webhookEvent`         | `orgId`                             | `removeOrganization`                                                               |
+| `webhookEventSubject`  | `subjectId, subjectType, createdAt` | What was sent about a record, newest first, and what goes when it's removed        |
+| `webhookEventSubject`  | `eventId`                           | What an event is about, and what goes with it                                      |
+| `webhookDelivery`      | `eventId, destinationId`, unique    | One delivery for each destination, and what goes when an event is deleted          |
+| `webhookDelivery`      | `destinationId, nextAttemptTime`    | A run: what's due for one destination, and when the next one is. And how many wait |
+| `webhookDelivery`      | `destinationId, createdAt`          | The log of a destination, newest first, and between two dates                      |
+| `webhookDelivery`      | `destinationId, status, createdAt`  | The same for one status, such as the 3 that failed among 100,000. And how many did |
+| `webhookAttempt`       | `deliveryId, startTime`             | The attempts of a delivery, newest first, and what goes with it                    |
+| `webhookConnection`    | `orgId, createdAt`                  | The connections of an organization                                                 |
+| `webhookConnection`    | `removedAt`                         | A run: which ones to delete the log of                                             |
+| `webhookReceivedEvent` | `source, nextAttemptTime, orgId`    | A run: what's due for one source, without the customers that are busy              |
+| `webhookReceivedEvent` | `source, createdAt`                 | The log of a source, newest first                                                  |
+| `webhookReceivedEvent` | `source, status, createdAt`         | The same for one status                                                            |
+| `webhookReceivedEvent` | `connectionId, createdAt`           | The log of a connection, its last hour, and what goes when it's deleted            |
+| `webhookReceivedEvent` | `connectionId, status, createdAt`   | The same for one status                                                            |
+| `webhookReceivedEvent` | `createdAt`                         | Cleaning up                                                                        |
+| `webhookReceivedEvent` | `orgId`                             | `removeOrganization`                                                               |
 
 - **An event's own id is its key in `webhookEvent`.** Core can hand webhooks the same event twice, and the second time
   the row is already there, so nothing goes out twice.
+- **An event that's erased keeps its row**, with only its id and times. Core can hand it over again later, and without
+  the row it would go out once more, with everything that was erased. The row goes when it's older than the log.
 - **A destination for all organizations has an empty `orgId`**, so the first index finds those too. There are only a
   few.
 - **`removeUser` and storing secrets again with a new key** read all destinations or secrets. Both are rare, and those
   tables are small.
 
+### The log of one record
+
+What was sent about a record can be found from two sides: from the events about it, or from what a destination got. The
+long side takes seconds when only a few rows match, and a database can't tell which one that is. So webhooks looks
+first, with two small queries that stop after 1,000 rows:
+
+1. When the record has at most 1,000 events, it starts from those.
+2. Otherwise it starts from the deliveries when only what's missing was asked for, since most of what's sent arrives, or
+   when the destinations got at most 1,000 in that time.
+3. When both sides are long, it starts from the events.
+
+Both sides find the same. Every page of a list starts from the same side as its first one.
+
+**What stays slow** is a very busy record at a destination that got more than 1,000 other events and only a few about
+this record. That reads all of the record's events within the time that was asked for.
+
 ## What a delete does
 
-| Deleted                                        | Goes with it                                                                                                       |
-| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| A destination                                  | Its subscriptions, secrets and token at once, then its deliveries and attempts, 500 at a time                      |
-| An event, once it's older than the log         | Its deliveries and attempts, also those that still wait. 100 at a time, and 2,000 in one run                       |
-| A connection                                   | Its secrets at once, then what it got, 500 at a time                                                               |
-| A received event, once it's older than the log | Nothing. 100 at a time, and 2,000 in one run. One that still waits goes 4 days later                               |
-| An organization, with `removeOrganization`     | Its destinations and connections as above, and its events and received events, 500 at a time, until it says `done` |
-| A person, with `removeUser`                    | Nothing. `createdBy` becomes `null` on the destinations and connections they added                                 |
+| Deleted                                        | Goes with it                                                                                                                                   |
+| ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| A destination                                  | Its subscriptions, secrets and token at once, then its deliveries and attempts, 500 at a time                                                  |
+| An event, once it's older than the log         | Its deliveries, attempts and what it's about, also when it still waits. 100 at a time, and 2,000 in one run                                    |
+| A record, with `removeSubject`                 | The deliveries and attempts of the events about it, 500 events at a time, until it says `done`. Of those events, only their ids and times stay |
+| A connection                                   | Its secrets at once, then what it got, 500 at a time                                                                                           |
+| A received event, once it's older than the log | Nothing. 100 at a time, and 2,000 in one run. One that still waits goes 4 days later                                                           |
+| An organization, with `removeOrganization`     | Its destinations and connections as above, its events as with a record, and its received events, 500 at a time, until it says `done`           |
+| A person, with `removeUser`                    | Nothing. `createdBy` becomes `null` on the destinations and connections they added                                                             |
 
 - **A destination's log goes in parts** because all of it at once stops everyone else's writes on D1 and SQLite. With
   100,000 deliveries that was up to 1.7 seconds in the prototype. The call deletes the first 500, and runs do the rest.
@@ -285,13 +317,30 @@ And D1, where each statement is a trip to the database:
 | One that comes in for a source                                  | 1 before the answer, 1 after it                           |
 | One that comes in for a connection                              | 3 before the answer, 1 after it, and 2 more once a minute |
 
+The log of one record was measured on D1 too, with 100,000 events about two records each, an answer and its form. Nearly
+all are about one busy form, and 50 about a quiet one. One destination got all of them, a second half of them, and the
+other eight nothing:
+
+| What                                                             | Time  | Rows read |
+| ---------------------------------------------------------------- | ----- | --------- |
+| What was sent about one answer                                   | 43 ms | 75        |
+| The newest 50 about a busy form                                  | 43 ms | 2,956     |
+| The newest 50 about a quiet form                                 | 46 ms | 958       |
+| The same for a busy form at the busiest destination              | 51 ms | 3,064     |
+| The same for a busy form at a destination that got nothing       | 22 ms | 1,005     |
+| What a destination that misses 15,000 has not got of a busy form | 33 ms | 1,962     |
+| The same of a quiet form                                         | 27 ms | 398       |
+| The 10 destinations with their counts                            | 90 ms | 20,101    |
+
 - **In one statement**, those 100,000 took 0.7 to 1.7 seconds, in which nobody else could write.
 - **Space.** A million events of 1 KB with one delivery each take 2.2 GB, and 3.4 GB when every receiver answers with 1
-  KB.
+  KB. Two records for each event add about a third to that, and one adds half as much.
+- **Counting what failed** took 42 ms on SQLite for a destination with 10,000 that failed. Counting what arrived reads
+  its whole log, so [that isn't there](spec.md#left-out).
 - **A million that came in**, of 1 KB each, take about 1.7 GB. D1 counts 13 written rows for each, since every index is
   one too.
 - **What didn't work.** Asking for the destinations with a subscription to an event read the subscriptions of every
   organization. It now looks at the organization's destinations first. Filtering the log by event type took up to 0.7
   seconds, so it [isn't there](spec.md#left-out).
 
-The build tests all of this on PostgreSQL and MySQL as well.
+The feature's tests make all of these queries on PostgreSQL and MySQL too. How long they take there wasn't measured.

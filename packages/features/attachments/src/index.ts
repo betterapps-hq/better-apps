@@ -10,7 +10,7 @@ export {
   type FileDeletedReason,
   type RecordData
 } from "./events.js"
-export { attachments, fileSubjectType, type AttachmentsFeature, type ClientAttachmentEvent } from "./feature.js"
+export { attachments, type AttachmentsFeature, type ClientAttachmentEvent } from "./feature.js"
 export type {
   AttachInput,
   AttachmentRules,
@@ -35,6 +35,7 @@ export type { AttachedFile, FileInfo, FileOwner } from "./present.js"
 export type { AttachmentSettings, AttachResult, GetFileResult, ListFilesResult, ListOwnFilesResult } from "./records.js"
 export type { BulkStep } from "./removals.js"
 export {
+  fileSubjectType,
   attachmentModel,
   attachmentsSchema,
   fileModel,

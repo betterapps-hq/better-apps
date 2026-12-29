@@ -24,7 +24,7 @@ import type {
   WebhookConnection,
   WebhookConnectionSecret,
   WebhookDelivery,
-  WebhookDestination,
+  WebhookDestinationWithCounts,
   WebhookSecret,
   WebhookTarget
 } from "./records.js"
@@ -63,7 +63,7 @@ type QueueOf<App> =
 
 /** A destination in a browser, where each date is ISO text. */
 export type ShownDestination<App = BetterApp> = WebhookTarget<QueueOf<App>> &
-  Omit<Serialized<WebhookDestination<null, never>>, "url" | "queue" | "metadata" | "events"> & {
+  Omit<Serialized<WebhookDestinationWithCounts<null, never>>, "url" | "queue" | "metadata" | "events"> & {
     /** The app's own data, with the type of its schema. Null without one. */
     metadata: MetadataIn<App>
     /** The events it chose, by name, or only `*` for all of them. */
@@ -72,7 +72,7 @@ export type ShownDestination<App = BetterApp> = WebhookTarget<QueueOf<App>> &
 
 /** A delivery in a browser. */
 export type ShownDelivery<App = BetterApp> = Omit<Serialized<WebhookDelivery>, "event"> & {
-  event: { id: string; type: EventName<App> | "webhook.test"; timestamp: string }
+  event: Omit<Serialized<WebhookDelivery>["event"], "type"> & { type: EventName<App> | "webhook.test" }
 }
 
 /** A delivery with what's sent, which is one of the app's events or a test. */
@@ -141,6 +141,7 @@ type Outputs<App> = {
   listSecrets: { secrets: Serialized<WebhookSecret>[] }
   getSecret: { secret: Serialized<WebhookSecret> }
   listDeliveries: Page & { deliveries: ShownDelivery<App>[] }
+  listSubjectDeliveries: Page & { deliveries: ShownDelivery<App>[] }
   getDelivery: { delivery: ShownDeliveryWithPayload<App> }
   listAttempts: Page & { attempts: Serialized<WebhookAttempt>[] }
   getAttempt: { attempt: Serialized<WebhookAttempt> }
@@ -203,7 +204,7 @@ type NarrowedInputs<App> = {
 /** What a call takes in a browser. The store asks for the pages of a list, each with `limit` rows. */
 export type InputOf<App, Name extends CallName> = Name extends keyof NarrowedInputs<App>
   ? NarrowedInputs<App>[Name]
-  : Omit<SentInput<App, Name>, "cursor" | "orgId" | "allOrgs">
+  : Without<SentInput<App, Name>, "cursor" | "orgId" | "allOrgs">
 
 /** What a call answers in a browser. */
 export type OutputOf<App, Name extends CallName> = Outputs<App>[Name]
@@ -214,6 +215,7 @@ const reads = [
   "listSecrets",
   "getSecret",
   "listDeliveries",
+  "listSubjectDeliveries",
   "getDelivery",
   "listAttempts",
   "getAttempt",
@@ -239,6 +241,7 @@ export type ReadName = (typeof reads)[number]
 export type PagedName =
   | "list"
   | "listDeliveries"
+  | "listSubjectDeliveries"
   | "listAttempts"
   | "listSourceEvents"
   | "listConnections"
@@ -308,6 +311,7 @@ type Row = { id: string }
 const pagedRows: Partial<Record<ReadName, string>> = {
   list: "destinations",
   listDeliveries: "deliveries",
+  listSubjectDeliveries: "deliveries",
   listAttempts: "attempts",
   listSourceEvents: "receivedEvents",
   listConnections: "connections",
@@ -340,16 +344,33 @@ function follow(data: Answer, changed: Answer): Answer {
   return next
 }
 
-/** What a read shows once something was removed. */
-const without = (data: Answer, removedId: string): Answer =>
+/** What a read shows once some things were removed. */
+const without = (data: Answer, removed: ReadonlySet<unknown>): Answer =>
   Object.fromEntries(
     Object.entries(data).map(([name, value]) => [
       name,
-      Array.isArray(value) ? (value as Partial<Row>[]).filter(({ id }) => id !== removedId) : value
+      Array.isArray(value) ? (value as Partial<Row>[]).filter(({ id }) => !removed.has(id)) : value
     ])
   )
 
+/** The ids of the deliveries to a destination, among those that a read has. They go with it. */
+function deliveriesTo(destinationId: string, data: Answer | null): string[] {
+  const { delivery, deliveries = [] } = (data ?? {}) as { delivery?: WebhookDelivery; deliveries?: WebhookDelivery[] }
+  return [...(delivery ? [delivery] : []), ...deliveries]
+    .filter((each) => each.destinationId === destinationId)
+    .map(({ id }) => id)
+}
+
 const missing: Read = { state: "loading", data: null, error: null, isLoading: false, isStale: true }
+
+/** A read of something that was removed here. It's what the server would say, so nobody has to ask. */
+const gone: Read = {
+  state: "error",
+  data: null,
+  error: new BetterAppsClientError("NOT_FOUND", "It was removed.", { status: 404 }),
+  isLoading: false,
+  isStale: false
+}
 
 const refusals: readonly string[] = ["UNAUTHENTICATED", "FORBIDDEN", "NOT_FOUND"]
 
@@ -382,6 +403,8 @@ function createClientFor(api: Record<CallName, (input: unknown, options: CallOpt
   /** The latest call for each read. The answer of any other is out of date. */
   const latest = new Map<string, Promise<void>>()
   const shown = new Map<string, number>()
+  /** The ids of what was removed here. */
+  const removedIds = new Set<unknown>()
   const writes = new Map<string, Promise<Answer | undefined>>()
 
   const readAt = (key: string) => store.getSnapshot().reads[key]
@@ -429,8 +452,18 @@ function createClientFor(api: Record<CallName, (input: unknown, options: CallOpt
     await call
   }
 
+  /** Whether a read is about something that was removed here. */
+  const isGone = (key: string) => {
+    const [, input] = JSON.parse(key) as [ReadName, Answer]
+    return Object.values(input).some((value) => removedIds.has(value))
+  }
+
   /** Loads it unless the store has it, or has asked for it. */
   const ensure = (key: string) => {
+    if (isGone(key)) {
+      put(key, gone)
+      return
+    }
     const read = readAt(key)
     if (!latest.has(key) && (!read || read.isStale)) {
       void loadKey(key)
@@ -455,8 +488,17 @@ function createClientFor(api: Record<CallName, (input: unknown, options: CallOpt
   async function makeChange(name: WriteName, input: Answer): Promise<Answer | undefined> {
     const removed = removals[name]
     if (removed !== undefined) {
+      const { signal } = calls
       await untilRemoved(send(name, input))
-      outdate((data) => without(data, input[removed] as string))
+      // After a reset, it's someone else who looks.
+      if (!signal.aborted) {
+        const id = input[removed] as string
+        const { reads: held } = store.getSnapshot()
+        const deliveryIds =
+          name === "remove" ? Object.values(held).flatMap(({ data }) => deliveriesTo(id, data as Answer | null)) : []
+        ;[id, ...deliveryIds].forEach((each) => removedIds.add(each))
+        outdate((data) => without(data, removedIds))
+      }
       return undefined
     }
     const answer = await send(name, input)
@@ -534,7 +576,7 @@ function createClientFor(api: Record<CallName, (input: unknown, options: CallOpt
     },
     refresh() {
       for (const key of shown.keys()) {
-        if (!latest.has(key)) {
+        if (!latest.has(key) && !isGone(key)) {
           void loadKey(key)
         }
       }
@@ -544,6 +586,7 @@ function createClientFor(api: Record<CallName, (input: unknown, options: CallOpt
       calls = new AbortController()
       latest.clear()
       writes.clear()
+      removedIds.clear()
       store.setState(({ person }) => ({ reads: {}, pending: [], person: person + 1 }))
       Array.from(shown.keys()).forEach(ensure)
     }

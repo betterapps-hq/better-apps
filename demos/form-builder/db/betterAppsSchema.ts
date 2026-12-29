@@ -237,6 +237,27 @@ export const webhookEvent = sqliteTable(
   (table) => [index("webhookEvent_createdAt_idx").on(table.createdAt), index("webhookEvent_orgId_idx").on(table.orgId)]
 )
 
+export const webhookEventSubject = sqliteTable(
+  "webhook_event_subject",
+  {
+    id: text("id").primaryKey(),
+    eventId: text("event_id")
+      .notNull()
+      .references(() => webhookEvent.id, { onDelete: "cascade" }),
+    subjectType: text("subject_type").notNull(),
+    subjectId: text("subject_id").notNull(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull()
+  },
+  (table) => [
+    index("webhookEventSubject_subjectId_subjectType_createdAt_idx").on(
+      table.subjectId,
+      table.subjectType,
+      table.createdAt
+    ),
+    index("webhookEventSubject_eventId_idx").on(table.eventId)
+  ]
+)
+
 export const webhookDelivery = sqliteTable(
   "webhook_delivery",
   {
@@ -399,7 +420,15 @@ export const webhookSecretRelations = relations(webhookSecret, ({ one }) => ({
 }))
 
 export const webhookEventRelations = relations(webhookEvent, ({ many }) => ({
+  webhookEventSubjects: many(webhookEventSubject),
   webhookDeliverys: many(webhookDelivery)
+}))
+
+export const webhookEventSubjectRelations = relations(webhookEventSubject, ({ one }) => ({
+  webhookEvent: one(webhookEvent, {
+    fields: [webhookEventSubject.eventId],
+    references: [webhookEvent.id]
+  })
 }))
 
 export const webhookDeliveryRelations = relations(webhookDelivery, ({ one, many }) => ({

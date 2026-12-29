@@ -2,7 +2,7 @@ import type { Serialized } from "./client.js"
 import type { DatabaseAdapter } from "./database.js"
 import type { Actor, Author, Identity } from "./identity.js"
 import type { FeatureSchema } from "./schema.js"
-import type { Subjects } from "./subjects.js"
+import type { SubjectRef, Subjects } from "./subjects.js"
 
 /** An event as subscribers receive it. */
 export interface BetterAppsEvent<Data = unknown> {
@@ -26,6 +26,7 @@ export interface EventDefinition<Data = unknown> {
   // The options of `defineEvent`, which types them by the event's data. Here they take `never`, so events with any data
   // fit in one list, and `EventData` reads the type from `~data` alone.
   readonly getOrgId?: ((data: never) => string | null) | undefined
+  readonly getSubjects?: ((data: never) => readonly SubjectRef[]) | undefined
   readonly isRestricted?: ((data: never, context: { subjects: Subjects }) => boolean | Promise<boolean>) | undefined
   readonly omit?: readonly string[] | undefined
   readonly example?: unknown
@@ -43,6 +44,11 @@ export interface OrgEventOptions<Data> {
    * the data as it's sent, and again as it was kept, when dates are text.
    */
   getOrgId: (data: Data | Serialized<Data>) => string | null
+  /**
+   * The records the event is about, the most specific first, such as an answer and then its form. Webhooks finds what it
+   * sent by them. It's asked about the same data as `getOrgId`. Without it, the event names none.
+   */
+  getSubjects?: ((data: Data | Serialized<Data>) => readonly SubjectRef[]) | undefined
   /**
    * Whether only some people in the organization may see what it's about. It's asked when the event is delivered, and one
    * that throws is asked again later. The default is that everyone may.
@@ -77,6 +83,8 @@ export function defineEvent(options: EventDefinition = {}): EventDefinition {
 export interface OrgEvent<Data = unknown> extends BetterAppsEvent<Data> {
   /** The organization it's about, or `null` for one outside any. */
   orgId: string | null
+  /** The records it's about, the most specific first. Empty when its declaration names none. */
+  subjects: readonly SubjectRef[]
 }
 
 /** A type of event that says which organization it's about, as `context.eventTypes` lists them. */

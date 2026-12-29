@@ -1738,8 +1738,9 @@ canViewBooking: async ({ actor }) => {
   is gone.
 - **A message about a booking, an event, a series or an event type says which organization it's in**, with core's
   [`getOrgId`](../../../core/better-apps/README.md#which-organization-an-event-is-about), so a feature that hears every
-  event gets it whole. None is restricted, since an organization's bookings are for everyone who works there. Hours
-  aren't in it, as a person's count in every organization they're in, and neither is anything `removed`.
+  event gets it whole. It also names the records it's about: a booking and its event, or its series when it has many
+  dates. None is restricted, since an organization's bookings are for everyone who works there. Hours aren't in it, as a
+  person's count in every organization they're in, and neither is anything `removed`.
 - A change to many dates is about the `series`, not each date, so nobody gets 16 emails about one new room.
 - **The app can write an email from the message alone.** [The API page](api.md#in-a-message) has every field. `people`
   is everyone to tell besides the hosts. Each has what they answered in `additionalFields`, such as a number to text,

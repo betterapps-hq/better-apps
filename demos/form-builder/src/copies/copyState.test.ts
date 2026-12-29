@@ -10,6 +10,15 @@ const app = { description: "Café job board", status: "enabled", failingSince: n
 const off = { ...app, status: "paused" } as CopyApp
 const ago = (hours: number) => subHours(now, hours).toISOString()
 
+/** What happened an hour ago, as a copy says it. */
+const eventOf = (type: Copy["event"]["type"]): Copy["event"] => ({
+  id: "1",
+  type,
+  timestamp: ago(1),
+  isTest: false,
+  subjects: []
+})
+
 /** A copy that was sent an hour ago, unless something else is said. */
 const copy = (changes: Partial<Copy> = {}) =>
   ({
@@ -17,7 +26,7 @@ const copy = (changes: Partial<Copy> = {}) =>
     lastAttempt: null,
     nextAttemptTime: null,
     createdAt: ago(1),
-    event: { id: "1", type: "response.created", timestamp: ago(1) },
+    event: eventOf("response.created"),
     ...changes
   }) as Copy
 
@@ -88,8 +97,8 @@ it("calls a copy by what it’s of", () => {
     title: "Red bicycle",
     photoUrl: null
   }
-  const updated = copy({ event: { id: "1", type: "response.updated", timestamp: ago(1) } })
-  const closed = copy({ event: { id: "1", type: "form.closed", timestamp: ago(1) } })
+  const updated = copy({ event: eventOf("response.updated") })
+  const closed = copy({ event: eventOf("form.closed") })
   const ofForm = { ...note, number: null, responseId: null, title: "What’s broken?" }
   expect(describeCopy(copy(), note)).toEqual({ title: "Red bicycle", about: "Answer 34" })
   expect(describeCopy(updated, note)).toEqual({ title: "Red bicycle", about: "Answer 34, changed" })

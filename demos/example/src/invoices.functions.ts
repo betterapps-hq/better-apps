@@ -42,6 +42,21 @@ export const listInvoices = createServerFn({ method: "GET" }).handler(async (): 
   return invoices.map((found) => ({ ...found, daysToDue: daysUntil(found.dueOn) }))
 })
 
+/** What each invoice of the organization that someone's in is called, by its id. */
+export const listInvoiceNumbers = createServerFn({ method: "GET" }).handler(
+  async (): Promise<Record<string, string>> => {
+    const actor = await identity.getActor(getRequest())
+    if (!actor?.orgId) {
+      return {}
+    }
+    const invoices = await db
+      .select({ id: invoice.id, number: invoice.number })
+      .from(invoice)
+      .where(eq(invoice.orgId, actor.orgId))
+    return Object.fromEntries(invoices.map(({ id, number }) => [id, number]))
+  }
+)
+
 const nobody: Approvers = { accountant: [], owner: [] }
 
 /**

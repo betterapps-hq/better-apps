@@ -146,6 +146,8 @@ These say [which organization they're about](../../core/better-apps/README.md#wh
 a feature that [hears every event](../../core/better-apps/README.md#hearing-every-event) gets them, with everything in
 them:
 
+- **About**: the file, as `attachments.file`, and the record it's on for `attachment.added` and `attachment.removed`.
+  `attachments.reordered` only names the record.
 - **Restricted**: a file that isn't the organization's own, such as a draft, somebody's own file or one that a record
   keeps, whose `attachment.added` tells about it. A file on a record that's restricted, such as a comments' thread for
   staff. And what goes with a record or a person that's removed.

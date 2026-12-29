@@ -72,6 +72,47 @@ describe("a change", () => {
     release()
   })
 
+  it("asks for nothing about a destination that it removed, although its page is still there", async () => {
+    const t = setup()
+    const { destination } = await add(t)
+    await t.pay({ customerId: "north" })
+    const { webhooks, asked } = browser(t)
+    const one = { destinationId: destination.id }
+    const record = { subjectType: "customer", subjectId: "north" }
+    const { deliveries } = await t.api.listDeliveries(one, t.as("alex"))
+    const sent = { deliveryId: deliveries[0]!.id }
+    webhooks.show("get", one)
+    webhooks.show("listDeliveries", one)
+    webhooks.show("getDelivery", sent)
+    webhooks.show("listSubjectDeliveries", record)
+    await Promise.all([
+      webhooks.load("get", one),
+      webhooks.load("listDeliveries", one),
+      webhooks.load("getDelivery", sent),
+      webhooks.load("listSubjectDeliveries", record)
+    ])
+    expect(webhooks.find("listSubjectDeliveries", record)?.data?.deliveries).toHaveLength(1)
+    asked()
+    await webhooks.write("remove", one)
+    expect(webhooks.find("listSubjectDeliveries", record)?.data?.deliveries).toEqual([])
+    await expect.poll(() => webhooks.find("listSubjectDeliveries", record)?.isLoading).toBe(false)
+    // Only the log of the record can still have something else.
+    expect(asked()).toEqual(["DELETE /destinations/:id", "GET /deliveries"])
+    webhooks.refresh()
+    await expect.poll(asked).toEqual(["GET /deliveries"])
+    expect(webhooks.find("get", one)).toMatchObject({ error: { code: "NOT_FOUND" } })
+
+    // Whoever signs in next starts over.
+    webhooks.reset()
+    await expect.poll(() => webhooks.find("get", one)?.state).toBe("error")
+    expect(asked().sort()).toEqual([
+      "GET /deliveries",
+      "GET /deliveries/:id",
+      "GET /destinations/:id",
+      "GET /destinations/:id/deliveries"
+    ])
+  })
+
   it("has what's on screen load again when it was refused, since that's often why", async () => {
     const t = setup()
     const { destination } = await add(t)

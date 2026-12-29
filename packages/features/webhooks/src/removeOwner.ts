@@ -2,8 +2,9 @@ import type { RemovalStep } from "./calls.js"
 import type { Config } from "./config.js"
 import { toConnections } from "./connections.js"
 import type { Context } from "./context.js"
-import { deletePart, deleteSome } from "./deletePart.js"
+import { deletedAtOnce, deletePart, deleteSome } from "./deletePart.js"
 import { toDestinations } from "./destinations.js"
+import { eraseEvents } from "./eraseEvents.js"
 import type { Parsed } from "./inputs.js"
 import { toConnectionRemovalWrites } from "./removeConnection.js"
 import { toRemovalWrites } from "./removeDestination.js"
@@ -15,7 +16,7 @@ import {
   type ConnectionRow,
   type DestinationRow
 } from "./schema.js"
-import { is } from "./where.js"
+import { is, isNot } from "./where.js"
 
 /** The most destinations or connections that are taken away in one part. */
 const removedAtOnce = 100
@@ -28,7 +29,7 @@ const removedAtOnce = 100
 export async function removeOrganization(
   config: Config,
   { db, emit }: Context,
-  { orgId }: Parsed<"organization">
+  { orgId, exceptEventId }: Parsed<"organization">
 ): Promise<RemovalStep> {
   const isTheirs = is("orgId", orgId)
   const present = { where: [isTheirs, is("removedAt", null)], limit: removedAtOnce }
@@ -53,7 +54,17 @@ export async function removeOrganization(
       return { done: false }
     }
   }
-  const done = (await deleteSome(db, eventModel, [isTheirs])) && (await deleteSome(db, receivedEventModel, [isTheirs]))
+  const events = await db.findMany<{ id: string }>({
+    model: eventModel,
+    where: [isTheirs, ...(exceptEventId === undefined ? [] : [isNot("id", exceptEventId)])],
+    limit: deletedAtOnce,
+    select: ["id"]
+  })
+  await eraseEvents(
+    db,
+    events.map(({ id }) => id)
+  )
+  const done = events.length < deletedAtOnce && (await deleteSome(db, receivedEventModel, [isTheirs]))
   return { done }
 }
 

@@ -28,7 +28,10 @@ describe("create", () => {
         failingSince: null,
         createdBy: "alex",
         createdAt: start,
-        updatedAt: start
+        updatedAt: start,
+        pendingCount: 0,
+        failedCount: 0,
+        nextAttemptTime: null
       },
       secret: {
         id: expect.any(String),

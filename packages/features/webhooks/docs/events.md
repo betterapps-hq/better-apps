@@ -2,8 +2,8 @@
 
 Customers will build on the features' events, so each one has to be there, go to the right organization, and say what
 happened. Every action, server call and timer of the features was followed in the source to see which event it sends.
-Each README says which of its events can leave the app, and which are [restricted](spec.md#restricted-events). This page
-has what was looked at and stays as it is.
+Each README says which of its events can leave the app, [what they're about](spec.md#what-an-event-is-about) and which
+are [restricted](spec.md#restricted-events). This page has what was looked at and stays as it is.
 
 ## Saved right after the change
 

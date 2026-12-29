@@ -2,16 +2,17 @@ import { notFound, requireDestination } from "./access.js"
 import type { Config } from "./config.js"
 import type { Context } from "./context.js"
 import { checkUrl } from "./createDestination.js"
-import { readDestination, toDestination, toSubscriptionWrite } from "./destinations.js"
+import { readCounts, readDestination, toDestination, toSubscriptionWrite, withCounts } from "./destinations.js"
 import { refuseInput } from "./errors.js"
 import { checkEvents } from "./eventTypes.js"
 import type { Parsed } from "./inputs.js"
 import { isSameJson } from "./json.js"
 import { checkMetadata } from "./metadata.js"
 import { paceOf, readQueue } from "./queue.js"
-import type { WebhookDestination } from "./records.js"
+import type { WebhookDestination, WebhookDestinationWithCounts } from "./records.js"
 import { deliveryModel, destinationModel, subscriptionModel, type DestinationRow, type PlaceRow } from "./schema.js"
 import { after } from "./times.js"
+import { takePlannedTurn } from "./turn.js"
 import { is, isAfter } from "./where.js"
 
 type Changes = Partial<Pick<DestinationRow, "description" | "metadata" | "status">> & {
@@ -65,26 +66,26 @@ async function findChanges(
   }
 }
 
-/** What a new status, address or queue means for what waits. */
+/** What a new status, address or queue means for what waits. It's sent from `startsAt` on, when it starts afresh. */
 function toSchedule(
   config: Config,
   row: DestinationRow,
   { place, status }: Changes
-): { startsAfresh: boolean; fields: object } {
+): { startsAt: Date | null; fields: Partial<DestinationRow> } {
   const now = new Date()
   const isOn = (status ?? row.status) === "enabled"
   if (isOn && (status !== undefined || place)) {
     const nextSendTime = after(now, paceOf(config, row))
-    return { startsAfresh: true, fields: { failingSince: null, warnedAt: null, nextSendTime } }
+    return { startsAt: nextSendTime, fields: { failingSince: null, warnedAt: null, nextSendTime } }
   }
   switch (status) {
     case "disabled":
       // The next run gives up on what waits.
-      return { startsAfresh: false, fields: { nextSendTime: now } }
+      return { startsAt: null, fields: { nextSendTime: now } }
     case "paused":
-      return { startsAfresh: false, fields: { nextSendTime: null } }
+      return { startsAt: null, fields: { nextSendTime: null } }
     default:
-      return { startsAfresh: false, fields: {} }
+      return { startsAt: null, fields: {} }
   }
 }
 
@@ -92,15 +93,19 @@ export async function updateDestination(
   config: Config,
   context: Context,
   input: Parsed<"update">
-): Promise<{ destination: WebhookDestination }> {
-  const { db, emit, now } = context
+): Promise<{ destination: WebhookDestinationWithCounts }> {
+  const { db, emit, now, waitUntil, reportError } = context
   const row = await requireDestination(config, context, input.destinationId)
   const before = await readDestination(db, row)
   const changes = await findChanges(config, context, before, input)
   const placeName = row.queue ? "queue" : "url"
   const changed = Object.keys(changes).map((name) => (name === "place" ? placeName : name))
+  const answer = async (destination: WebhookDestination, current: DestinationRow) => {
+    const [counts] = await readCounts(db, [row.id])
+    return { destination: withCounts(destination, current, counts!) }
+  }
   if (changed.length === 0) {
-    return { destination: before }
+    return answer(before, row)
   }
   const { events = before.events, place, ...fields } = changes
   const schedule = toSchedule(config, row, changes)
@@ -112,7 +117,8 @@ export async function updateDestination(
     ...schedule.fields,
     updatedAt: now
   }
-  const destination = toDestination({ ...row, ...update } as DestinationRow, events)
+  const updated = { ...row, ...update } as DestinationRow
+  const destination = toDestination(updated, events)
   emit("destination.updated", { destination, changed })
   const isUpdated = await db.batchWith({
     queries: [],
@@ -125,7 +131,7 @@ export async function updateDestination(
             toSubscriptionWrite(row.id, events)
           ]
         : []),
-      ...(schedule.startsAfresh
+      ...(schedule.startsAt
         ? [
             {
               type: "updateMany",
@@ -146,5 +152,10 @@ export async function updateDestination(
     // Somebody removed it at the same moment.
     throw notFound()
   }
-  return { destination }
+  const answered = await answer(destination, updated)
+  if (waitUntil && schedule.startsAt && answered.destination.pendingCount > 0) {
+    // What waits doesn't have to wait for the next run. When this process can't get to it, that run does it.
+    waitUntil(takePlannedTurn(config, { db, emit, reportError, waitUntil }, updated, schedule.startsAt))
+  }
+  return answered
 }

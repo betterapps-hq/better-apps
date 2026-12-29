@@ -275,6 +275,36 @@ describe("a webhook's page", () => {
     expect(await receiver.read(secret)).toMatchObject([
       { type: "invoice.paid", isTest: true, data: { invoice: { number: "INV-1001" } } }
     ])
+    // Its invoice is made up, so there's none to open.
+    const [sent] = await deliveries()
+    expect(textOf(sent!)).toMatch(/^DeliveredAn invoice is paid TestAccepted in/)
+    await click(sent!)
+    await screen.findByRole("button", { name: "Send again" })
+    expect(screen.queryByRole("link", { name: /^Open INV/ })).toBeNull()
+  })
+
+  it("says which invoice each event is about, and leads to it", async () => {
+    const { page } = await addWebhook()
+    await move("inv-1009", "paid")
+    await received(1)
+    await call("grace", "POST /comments/threads", {
+      subjectType: "invoice",
+      subjectId: "inv-1009",
+      comment: { body: "Thank you!" }
+    })
+    await deliver()
+    await received(3)
+    await openPage(page, "ada")
+    await waitFor(async () =>
+      expect((await deliveries()).map((each) => textOf(each).replace(/Accepted.*/, "")).sort()).toEqual([
+        "DeliveredAn invoice is paid INV-1009",
+        "DeliveredSomeone starts a conversation INV-1009",
+        "DeliveredSomeone writes a comment INV-1009"
+      ])
+    )
+    await click((await deliveries())[0]!)
+    await click(await screen.findByRole("link", { name: "Open INV-1009" }))
+    await waitFor(() => expect(window.location.pathname).toBe("/invoices/inv-1009"))
   })
 
   it("says what its system doesn't accept, and when it's tried again", async () => {
@@ -284,17 +314,38 @@ describe("a webhook's page", () => {
     await received(1)
     await openPage(page, "ada")
     expect(await screen.findByText("Your system isn’t accepting events")).toBeDefined()
-    expect(screen.getByText(/^Nothing has arrived since \d+:\d\d [AP]M UTC\. We’ll keep trying/)).toBeDefined()
+    expect(
+      screen.getByText(
+        /^Nothing has arrived since \S+ [AP]M UTC, and 1 event is waiting\. Next try: \S+ [AP]M UTC\. We’ll pause/
+      )
+    ).toBeDefined()
     expect(screen.getByText("Failing")).toBeDefined()
     expect(await screen.findByText(/^Answered 503 in \d+ ms\. Next try: \d+:\d\d [AP]M UTC$/)).toBeDefined()
 
     await click(screen.getByRole("link", { name: "Delivered" }))
     expect(await screen.findByRole("heading", { name: "Nothing delivered yet" })).toBeDefined()
     expect(window.location.search).toBe("?status=delivered")
-    await click(screen.getByRole("link", { name: "Waiting" }))
+    await click(screen.getByRole("link", { name: "Waiting 1" }))
     expect(await deliveries()).toHaveLength(1)
-    await click(screen.getByRole("link", { name: "All webhooks" }))
-    expect(await row(place())).toMatch(/Last delivery: none since \d+:\d\d [AP]M UTCFailing$/)
+    await press("Send test")
+    await received(2)
+    // A test isn't something that the system misses.
+    expect(await screen.findByRole("link", { name: "Failed" })).toBeDefined()
+
+    vi.setSystemTime(Date.now() + 2 * 60_000)
+    await deliver()
+    await received(3)
+    await openPage(page, "ada")
+    expect(
+      await screen.findByText(/^Answered 503 in \d+ ms\. Tried 2 times\. Next try: \d+:\d\d [AP]M UTC$/)
+    ).toBeDefined()
+    await db.update(webhookDelivery).set({ status: "failed", nextAttemptTime: null })
+    await move("inv-1009", "sent")
+    await deliver()
+    await load("/settings/webhooks")
+    await waitFor(async () =>
+      expect(await row(place())).toMatch(/Last delivery: none since \d+:\d\d [AP]M UTC1 waiting, 1 failedFailing$/)
+    )
   })
 
   it("says when Cloudflare refuses the token of a queue, and leads to where a new one goes", async () => {
@@ -341,10 +392,12 @@ describe("a webhook's page", () => {
     await move("inv-1009", "paid")
     await deliver()
     expect(receiver.requests).toEqual([])
+    await openPage(page, "ada")
+    expect(await screen.findByText(/^1 event is waiting, and new ones wait too\./)).toBeDefined()
 
+    // It goes out right away, and not when the app next looks at what's due.
     await press("Turn on")
     await screen.findByRole("button", { name: "Pause" })
-    await deliver()
     await received(1)
     expect(await typesOf(secret)).toEqual(["invoice.paid"])
 

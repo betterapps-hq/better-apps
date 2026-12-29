@@ -137,9 +137,10 @@ events of a check that ran by itself, and those about a domain another organizat
 
 All of these say
 [which organization they're about](../../core/better-apps/README.md#which-organization-an-event-is-about), so a feature
-that [hears every event](../../core/better-apps/README.md#hearing-every-event) gets them, with everything in them. None
-is restricted, since everyone in an organization can see its domains. Domains' own `check.scheduled`, for its schedule
-of checks, stays inside.
+that [hears every event](../../core/better-apps/README.md#hearing-every-event) gets them, with everything in them. Each
+names its domain, as `domains.domain`, unless a primary domain changed and there's none now. None is restricted, since
+everyone in an organization can see its domains. Domains' own `check.scheduled`, for its schedule of checks, stays
+inside.
 
 ## In the browser
 

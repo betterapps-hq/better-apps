@@ -3,11 +3,12 @@
 import type { WriteOperation } from "better-apps"
 import type { Config } from "./config.js"
 import type { Tools } from "./context.js"
-import { toDelivery } from "./delivery.js"
+import { toFailed } from "./delivery.js"
 import { readDestination } from "./destinations.js"
 import { markOf } from "./encryption.js"
+import { isKept } from "./eraseEvents.js"
 import { paceOf, sendToQueue } from "./queue.js"
-import type { AttemptError, WebhookDelivery } from "./records.js"
+import type { AttemptError } from "./records.js"
 import { isAccepted, sendRequest, type Answer, type NotMade } from "./request.js"
 import { isDown, spacingMs, wake } from "./schedule.js"
 import {
@@ -73,7 +74,7 @@ export async function takeAndTry(
     return "missed"
   }
   const [event, secrets] = await Promise.all([
-    db.findOne<EventRow>({ model: eventModel, where: [is("id", delivery.eventId)] }),
+    db.findOne<EventRow>({ model: eventModel, where: [is("id", delivery.eventId), isKept] }),
     readSecrets(db, "destinationId", [destination.id])
   ])
   if (!event) {
@@ -104,11 +105,8 @@ export async function giveUp(
     limit: 1
   })
   const about = await readDestination(db, destination)
-  emit(
-    "delivery.failed",
-    { destination: about, delivery: toFailed({ delivery, destination, event }, last) },
-    { author: null }
-  )
+  const failed = await toFailed(db, { delivery, destination, event }, last)
+  emit("delivery.failed", { destination: about, delivery: failed }, { author: null })
   await db.batchWith({
     queries: [],
     operations: [
@@ -448,11 +446,8 @@ export async function saveRefusal(
   if (isOutOfTries) {
     const about = await readDestination(db, { ...failing, ...(isChanged && change.field) })
     for (const { attempt: last, ...one } of tries) {
-      emit(
-        "delivery.failed",
-        { destination: about, delivery: toFailed({ ...one, destination }, last) },
-        { author: null }
-      )
+      const failed = await toFailed(db, { ...one, destination }, last)
+      emit("delivery.failed", { destination: about, delivery: failed }, { author: null })
     }
   }
   const isOver = isOutOfTries || isGone
@@ -510,9 +505,3 @@ const holdOff = (destination: DestinationRow, until: Date): WriteOperation => ({
   where: [...atSamePlace(destination), is("status", "enabled")],
   update: { nextSendTime: until }
 })
-
-/** A delivery that ran out of tries, for the app to hear of. */
-export const toFailed = (
-  { delivery, destination, event }: Omit<Taken, "secrets">,
-  last: AttemptRow | null
-): WebhookDelivery => toDelivery({ ...delivery, status: "failed", nextAttemptTime: null }, { event, last, destination })

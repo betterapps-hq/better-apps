@@ -18,7 +18,12 @@ export interface DomainSummary {
   error: string | null
 }
 
-const getOrgId = ({ domain }: { domain: DomainSummary }) => domain.orgId
+/** Whose the events about a domain are, and that domain. */
+const ofDomain = {
+  getOrgId: ({ domain }: { domain: DomainSummary }) => domain.orgId,
+  getSubjects: ({ domain }: { domain: DomainSummary | null }) =>
+    domain ? [{ subjectType: "domains.domain", subjectId: domain.id }] : []
+}
 
 /**
  * The events domains emits. One from a check that ran by itself, or about a domain that another organization's proof
@@ -26,14 +31,14 @@ const getOrgId = ({ domain }: { domain: DomainSummary }) => domain.orgId
  */
 export const domainEvents = {
   "domain.added": defineEvent<{ domain: DomainSummary }>({
-    getOrgId,
+    ...ofDomain,
     example: { domain: { ...exampleDomain, status: "pending", primary: false } }
   }),
   /** A custom domain became `active`. */
-  "domain.verified": defineEvent<{ domain: DomainSummary }>({ getOrgId, example: { domain: exampleDomain } }),
+  "domain.verified": defineEvent<{ domain: DomainSummary }>({ ...ofDomain, example: { domain: exampleDomain } }),
   /** A domain's status changed, such as to `failed` when another organization proved it owns the hostname. */
   "domain.status.changed": defineEvent<{ domain: DomainSummary; from: DomainStatus }>({
-    getOrgId,
+    ...ofDomain,
     example: { domain: exampleDomain, from: "pending" }
   }),
   /**
@@ -41,13 +46,14 @@ export const domainEvents = {
    * again. The current certificate still serves until it expires, so there's time to fix it.
    */
   "domain.certificate.renewalFailed": defineEvent<{ domain: DomainSummary; error: string }>({
-    getOrgId,
+    ...ofDomain,
     example: { domain: { ...exampleDomain, error: exampleRenewalError }, error: exampleRenewalError }
   }),
   /** A domain was removed. */
-  "domain.removed": defineEvent<{ domain: DomainSummary }>({ getOrgId, example: { domain: exampleDomain } }),
+  "domain.removed": defineEvent<{ domain: DomainSummary }>({ ...ofDomain, example: { domain: exampleDomain } }),
   /** An organization's primary domain changed, or it has none when `domain` is `null`. */
   "domain.primary.changed": defineEvent<{ orgId: string | null; domain: DomainSummary | null }>({
+    ...ofDomain,
     getOrgId: ({ orgId }) => orgId,
     example: { orgId: exampleOrgId, domain: exampleDomain }
   }),

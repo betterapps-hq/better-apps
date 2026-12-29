@@ -16,7 +16,7 @@ const routes = [
   ["/s/", Links]
 ] as const
 
-type Handler = (route: { request: Request }) => Promise<Response>
+type Handler = (route: { request: Request; context: object }) => Promise<Response>
 
 // The app's server answers a request through the route at its address.
 connect(async (request) => {
@@ -27,7 +27,7 @@ connect(async (request) => {
   if (!handler) {
     throw new Error(`Nothing answers ${request.method} ${request.url}.`)
   }
-  return handler({ request })
+  return handler({ request, context: {} })
 })
 
 // The reasons for the sample approvals' answers are posted once the app has started.

@@ -27,7 +27,7 @@ import {
 } from "lucide-react"
 import { useRef, useState, type ReactNode } from "react"
 import type { App } from "./app-types"
-import { dayOf, formatDate, formatMoment } from "./format"
+import { dayOf, formatDate, formatMoment, plural } from "./format"
 import { describeQueue, queueServices } from "./queue-services"
 import { modals } from "./ui"
 import { WebhookDeliveries, type DeliveryFilter } from "./webhook-deliveries"
@@ -54,10 +54,12 @@ type Webhook = ShownDestination<App>
 interface WebhookDetailsProps {
   webhookId: string
   filter: DeliveryFilter
+  /** What each invoice is called, by its id. */
+  invoiceNumbers: Record<string, string>
 }
 
 /** The page for a signed-in person. */
-export function WebhookDetails({ webhookId, filter }: WebhookDetailsProps) {
+export function WebhookDetails({ webhookId, filter, invoiceNumbers }: WebhookDetailsProps) {
   useLiveWebhooks()
   const { destination, state, error, refresh } = useWebhookDestination(webhookId)
   const [isRemoved, setIsRemoved] = useState(false)
@@ -95,7 +97,7 @@ export function WebhookDetails({ webhookId, filter }: WebhookDetailsProps) {
         <div className="webhook-sections">
           <Notice webhook={destination} />
           <div className="webhook-page">
-            <WebhookDeliveries webhookId={webhookId} filter={filter} />
+            <WebhookDeliveries webhook={destination} filter={filter} invoiceNumbers={invoiceNumbers} />
             <div className="webhook-side">
               <SendTest webhookId={webhookId} />
               <Details webhook={destination} />
@@ -191,11 +193,16 @@ function useIsLockedOut({ id, queue, failingSince }: Webhook): boolean {
 
 /** What someone should know about a webhook that isn't simply on. */
 function Notice({ webhook }: { webhook: Webhook }) {
-  const { queue, status, statusReason, failingSince } = webhook
+  const { queue, status, statusReason, failingSince, pendingCount, nextAttemptTime } = webhook
   const isLockedOut = useIsLockedOut(webhook)
   const service = queue && queueServices[queue.type]
   const receiver = queue ? "queue" : "system"
-  const waits = "New events wait until you turn it on."
+  const waiting = plural(pendingCount, "event is", "events are")
+  const waits =
+    pendingCount > 0
+      ? `${waiting} waiting, and new ones wait too. They go out when you turn it on.`
+      : "New events wait until you turn it on."
+  const nextTry = nextAttemptTime ? `Next try: ${formatMoment(new Date(nextAttemptTime))}. ` : ""
   const refusal = isLockedOut ? service?.refusal : undefined
   if (status === "enabled" && !failingSince) {
     return null
@@ -237,7 +244,7 @@ function Notice({ webhook }: { webhook: Webhook }) {
     >
       {status === "paused"
         ? `We paused this webhook because nothing arrived for 3 days. ${waits}`
-        : `Nothing has arrived since ${formatMoment(new Date(failingSince ?? 0))}. We’ll keep trying, and pause this webhook after 3 days.`}
+        : `Nothing has arrived since ${formatMoment(new Date(failingSince ?? 0))}${pendingCount > 0 ? `, and ${waiting} waiting` : ""}. ${nextTry}We’ll pause this webhook if nothing arrives for 3 days.`}
     </Problem>
   )
 }

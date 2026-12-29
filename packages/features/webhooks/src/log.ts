@@ -1,75 +1,29 @@
 // Reading what was sent to a destination, and how each try went.
-import type { DatabaseAdapter } from "better-apps"
 import { notFound, requireDelivery, requireDestination } from "./access.js"
 import type { AttemptPage, DeliveryPage } from "./calls.js"
 import type { Config } from "./config.js"
 import type { Context } from "./context.js"
 import { toPage, toPageQuery } from "./cursor.js"
-import { lastAttemptFields, toAttempt, toDelivery } from "./delivery.js"
+import { toAttempt, toDeliveries } from "./delivery.js"
+import { isKept } from "./eraseEvents.js"
 import type { Parsed } from "./inputs.js"
 import { pageSize } from "./limits.js"
-import type { WebhookAttempt, WebhookDelivery, WebhookDeliveryWithPayload } from "./records.js"
+import type { WebhookAttempt, WebhookDeliveryWithPayload } from "./records.js"
 import { toPayload } from "./request.js"
-import {
-  attemptModel,
-  deliveryModel,
-  eventModel,
-  type AttemptRow,
-  type DeliveryRow,
-  type DestinationRow,
-  type EventRow
-} from "./schema.js"
+import { attemptModel, deliveryModel, eventModel, type AttemptRow, type DeliveryRow, type EventRow } from "./schema.js"
+import { readSubjectLog } from "./subjectLog.js"
 import { is, isBefore, isFrom, isIn } from "./where.js"
-
-type EventSummary = Pick<EventRow, "id" | "type" | "timestamp">
-type LastRow = Pick<AttemptRow, (typeof lastAttemptFields)[number]>
-
-/** The last try of each of these deliveries, for those that have one. */
-const readLastAttempts = async (db: DatabaseAdapter, deliveryIds: readonly string[]): Promise<LastRow[]> =>
-  db.findMany<LastRow>({
-    model: attemptModel,
-    where: [isIn("deliveryId", deliveryIds)],
-    distinct: "deliveryId",
-    sortBy: [
-      { field: "startTime", direction: "desc" },
-      { field: "id", direction: "desc" }
-    ],
-    select: lastAttemptFields
-  })
-
-/** Deliveries to one destination, each with its event and how the last try went. */
-export async function toDeliveries(
-  db: DatabaseAdapter,
-  rows: readonly DeliveryRow[],
-  destination: DestinationRow
-): Promise<WebhookDelivery[]> {
-  if (rows.length === 0) {
-    return []
-  }
-  const ids = rows.map(({ id }) => id)
-  const [events, attempts] = await Promise.all([
-    db.findMany<EventSummary>({
-      model: eventModel,
-      where: [isIn("id", [...new Set(rows.map(({ eventId }) => eventId))])],
-      select: ["id", "type", "timestamp"]
-    }),
-    readLastAttempts(db, ids)
-  ])
-  const eventById = new Map(events.map((event) => [event.id, event]))
-  const lastByDelivery = new Map(attempts.map((attempt) => [attempt.deliveryId, attempt]))
-  return rows.flatMap((row) => {
-    // The event of one that was deleted a moment ago is gone, and then so is the delivery.
-    const event = eventById.get(row.eventId)
-    return event ? [toDelivery(row, { event, last: lastByDelivery.get(row.id) ?? null, destination })] : []
-  })
-}
 
 export async function listDeliveries(
   config: Config,
   context: Context,
-  { destinationId, status, from, to, direction = "desc", cursor, limit = pageSize }: Parsed<"listDeliveries">
+  { destinationId, subjectType, subjectId, ...filter }: Parsed<"listDeliveries">
 ): Promise<DeliveryPage> {
   const destination = await requireDestination(config, context, destinationId)
+  if (subjectType !== undefined && subjectId !== undefined) {
+    return readSubjectLog(context.db, [destination], { subjectType, subjectId, ...filter })
+  }
+  const { status, from, to, direction = "desc", cursor, limit = pageSize } = filter
   const rows = await context.db.findMany<DeliveryRow>({
     model: deliveryModel,
     where: [
@@ -81,7 +35,7 @@ export async function listDeliveries(
     ...toPageQuery("createdAt", { direction, cursor, limit })
   })
   const { page, cursor: next } = toPage("createdAt", rows, limit)
-  return { deliveries: await toDeliveries(context.db, page, destination), cursor: next }
+  return { deliveries: await toDeliveries(context.db, page, [destination]), cursor: next }
 }
 
 export async function getDelivery(
@@ -91,14 +45,14 @@ export async function getDelivery(
 ): Promise<{ delivery: WebhookDeliveryWithPayload }> {
   const { db } = context
   const { delivery, destination } = await requireDelivery(config, context, deliveryId)
-  const [event, [last = null]] = await Promise.all([
-    db.findOne<EventRow>({ model: eventModel, where: [is("id", delivery.eventId)] }),
-    readLastAttempts(db, [deliveryId])
+  const [event, [shown]] = await Promise.all([
+    db.findOne<EventRow>({ model: eventModel, where: [is("id", delivery.eventId), isKept] }),
+    toDeliveries(db, [delivery], [destination])
   ])
-  if (!event) {
+  if (!event || !shown) {
     throw notFound("delivery")
   }
-  return { delivery: { ...toDelivery(delivery, { event, last, destination }), payload: toPayload(event) } }
+  return { delivery: { ...shown, payload: toPayload(event) } }
 }
 
 export async function listAttempts(

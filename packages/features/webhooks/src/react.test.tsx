@@ -339,6 +339,43 @@ describe("the log", () => {
     expect(asked()).toHaveLength(1)
   })
 
+  it("is of a record at every destination, of one destination, or of a record there", async () => {
+    const t = setup({ retryDelays: [] })
+    const { destination } = await add(t)
+    await add(t, { url: "https://other.example.com/hooks" })
+    await t.pay({ customerId: "south" })
+    t.receivers.set(receiver, 500)
+    await t.pay({ customerId: "north" })
+    const { show, asked } = page(t)
+    const record = { subjectType: "customer", subjectId: "north" }
+    const { id: destinationId } = destination
+    const ofRecord = await show(() => hooks.useWebhookDeliveries(record))
+    expect(asked()).toEqual(["GET /deliveries"])
+    expect(ofRecord.result.current.deliveries).toHaveLength(2)
+    expect(ofRecord.result.current.deliveries[0]!.event.subjects).toContainEqual(record)
+
+    const both = await show(() => hooks.useWebhookDeliveries({ ...record, destinationId, status: ["failed"] }))
+    expect(asked()).toEqual(["GET /destinations/:id/deliveries"])
+    const [failed] = both.result.current.deliveries
+    expect(both.result.current.deliveries).toMatchObject([{ destinationId, status: "failed", attemptCount: 1 }])
+    const all = await show(() => hooks.useWebhookDeliveries({ destinationId }))
+    expect(all.result.current.deliveries).toHaveLength(2)
+
+    // What's sent again from one of them is right in the others.
+    t.receivers.set(receiver, 200)
+    await act(async () => both.result.current.resend(failed!))
+    await settled(ofRecord)
+    await settled(both)
+    const statuses = ofRecord.result.current.deliveries.map(({ status, attemptCount }) => [status, attemptCount])
+    expect(statuses.sort()).toEqual([
+      ["delivered", 1],
+      ["delivered", 2]
+    ])
+    expect(both.result.current.deliveries).toEqual([])
+    const { result: idle } = await show(() => hooks.useWebhookDeliveries(null))
+    expect(idle.current).toMatchObject({ state: "idle", deliveries: [] })
+  })
+
   it("sends one again, and says which one is on its way", async () => {
     const t = setup({ retryDelays: [] })
     const { destination } = await add(t)

@@ -94,8 +94,15 @@ describe("listDeliveries", () => {
     expect(await newest(t, destination.id)).toEqual({
       id: (await t.deliveryRows())[0]!.id,
       destinationId: destination.id,
-      event: { id: event!.id, type: "invoice.paid", timestamp: start },
+      event: {
+        id: event!.id,
+        type: "invoice.paid",
+        timestamp: start,
+        isTest: false,
+        subjects: [{ subjectType: "invoice", subjectId: "invoice_1" }]
+      },
       status: "pending",
+      attemptCount: 2,
       nextAttemptTime: (await t.deliveryRows())[0]!.nextAttemptTime,
       lastAttempt: {
         status: "failed",

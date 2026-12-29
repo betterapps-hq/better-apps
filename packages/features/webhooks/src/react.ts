@@ -79,6 +79,11 @@ export type ReceivedEventsFilter<App = BetterApp> =
   | (InputOf<App, "listSourceEvents"> & { connectionId?: undefined })
   | (InputOf<App, "listConnectionEvents"> & { source?: undefined })
 
+/** Which part of a log to read: that of one destination, what was sent about one record everywhere, or both. */
+export type DeliveriesFilter<App = BetterApp> =
+  | InputOf<App, "listDeliveries">
+  | (InputOf<App, "listSubjectDeliveries"> & { destinationId?: undefined })
+
 export type WebhookHooks<App = BetterApp> = {
   /** The destinations of the organization that the caller is acting in, the oldest first. */
   useWebhookDestinations(filter?: InputOf<App, "list"> | null): PagedResult &
@@ -110,8 +115,8 @@ export type WebhookHooks<App = BetterApp> = {
       /** Sends an example of an event, or an empty one, and waits up to 15 seconds for the receiver. */
       sendTest(options?: Omit<InputOf<App, "sendTest">, "destinationId">): Promise<Sent<App> | null>
     }
-  /** What was sent to a destination and what still waits, the newest first. */
-  useWebhookDeliveries(filter: InputOf<App, "listDeliveries"> | null): PagedResult &
+  /** What was sent to a destination or about a record, and what still waits, the newest first. */
+  useWebhookDeliveries(filter: DeliveriesFilter<App> | null): PagedResult &
     WriteResult & {
       deliveries: ShownDelivery<App>[]
       /** Sends one once more now, and waits up to 15 seconds for the receiver. */
@@ -327,8 +332,11 @@ function useWebhookDestination(destinationId: string | null) {
   }
 }
 
-function useWebhookDeliveries(filter: InputOf<BetterApp, "listDeliveries"> | null) {
-  const { webhooks, about, data, result } = usePages("listDeliveries", filter)
+function useWebhookDeliveries(filter: DeliveriesFilter | null) {
+  const { webhooks, about, data, result } = usePages(
+    filter?.destinationId === undefined ? "listSubjectDeliveries" : "listDeliveries",
+    filter as InputOf<BetterApp, "listDeliveries"> | InputOf<BetterApp, "listSubjectDeliveries"> | null
+  )
   const deliveries = data?.deliveries ?? none
   const { write, writes } = useWrites(
     webhooks,

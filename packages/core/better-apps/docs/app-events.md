@@ -82,6 +82,7 @@ An event of the app's own can say which organization it's about, so features tha
 events: {
   "invoice.paid": defineEvent<{ invoice: Invoice; cardFingerprint: string }>({
     getOrgId: ({ invoice }) => invoice.orgId,
+    getSubjects: ({ invoice }) => [{ subjectType: "invoice", subjectId: invoice.id }],
     isRestricted: ({ invoice }, { subjects }) =>
       subjects.isRestricted({ subjectType: "invoice", subjectId: invoice.id }),
     omit: ["cardFingerprint"],

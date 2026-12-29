@@ -1,4 +1,4 @@
-import { defineEvent, type ReceivedEventData, type Subjects } from "better-apps"
+import { defineEvent, type ReceivedEventData, type SubjectRef, type Subjects } from "better-apps"
 import { exampleClick, exampleLink } from "./examples.js"
 import type { LinkOwner, ShortLink } from "./link.js"
 import type { LinkPerson, LinkSubject, OwnerType, UpdateLinkInput } from "./options.js"
@@ -73,9 +73,17 @@ export interface LinkNotFound {
 /** Something about a link that `update` can change, by its name there. */
 export type LinkField = Exclude<keyof UpdateLinkInput, "linkId">
 
-/** Whose the events about a link are. */
+/** The link that an event is about, and the record it belongs to, if any. */
+const toSubjects = (linkId: string, record: SubjectRef | null): SubjectRef[] => [
+  { subjectType: "shortLinks.link", subjectId: linkId },
+  ...(record ? [{ subjectType: record.subjectType, subjectId: record.subjectId }] : [])
+]
+
+/** Whose the events about a link are, and what they're about. */
 const ofLink = {
   getOrgId: ({ link }: { link: Pick<ShortLink, "orgId"> }) => link.orgId,
+  getSubjects: ({ link }: { link: Pick<ShortLink, "id" | "target"> }) =>
+    toSubjects(link.id, link.target.type === "subject" ? link.target : null),
   /**
    * A link that lets people see its record stays with those who manage it, also one that's off or asks to sign in. So
    * does one made for one person, which still names them once it lets nobody in.
@@ -108,6 +116,7 @@ export const shortLinkEvents = {
   /** A link was opened, sampled by `events.clickRate`. */
   "link.clicked": defineEvent<LinkClick>({
     getOrgId: ({ orgId }) => orgId,
+    getSubjects: ({ linkId, subject }) => toSubjects(linkId, subject),
     // Only a link that lets people see its record is ever `granted` or `hopped`, and it never is just `opened`.
     isRestricted: async ({ outcome, subject }, { subjects }) =>
       outcome !== "opened" || (subject !== null && (await subjects.isRestricted(subject))),

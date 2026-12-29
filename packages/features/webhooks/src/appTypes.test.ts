@@ -19,7 +19,7 @@ import {
   type WebhooksEvents,
   type WebhooksFeature
 } from "./index.js"
-import { createWebhookHooks } from "./react.js"
+import { createWebhookHooks, type DeliveriesFilter } from "./react.js"
 import { github, shopify, stripe } from "./sources.js"
 import { verifyWebhook } from "./verify.js"
 
@@ -136,6 +136,22 @@ describe("the types of an app", () => {
     // @ts-expect-error A test is sent when somebody asks for it.
     const test: WebhookEventType<typeof plain> = "webhook.test"
     expect([wrong, inside, own, test]).toHaveLength(4)
+  })
+
+  it("know which log to read", () => {
+    type Filter = DeliveriesFilter<typeof plain>
+    const record = { subjectType: "invoice", subjectId: "i1" }
+    const right = [
+      record,
+      { destinationId: "d1" },
+      { ...record, destinationId: "d1", status: ["failed"], limit: 5 }
+    ] satisfies Filter[]
+    expect(right).toHaveLength(3)
+    // @ts-expect-error It's of a destination, or of a record.
+    const all: Filter = { status: ["failed"] }
+    // @ts-expect-error A record has a type too.
+    const half: Filter = { subjectId: "i1" }
+    expect([all, half]).toHaveLength(2)
   })
 
   it("know what a transform sends", () => {
@@ -302,8 +318,10 @@ describe("the types of an app", () => {
         () => deliveries[0]!.event.type === "invoice.lost",
         // @ts-expect-error There's no such status.
         () => hooks.useWebhookDeliveries({ destinationId: "", status: ["sent"] }),
-        // @ts-expect-error A list is of one destination.
+        // @ts-expect-error A list is of a destination or a record.
         () => hooks.useWebhookDeliveries({}),
+        // @ts-expect-error A record has an id too.
+        () => hooks.useWebhookDeliveries({ subjectType: "form" }),
         // @ts-expect-error There's no such event.
         () => hooks.useWebhookEventType("comment.create")
       ]

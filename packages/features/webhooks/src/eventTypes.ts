@@ -31,7 +31,7 @@ async function toSentExample(
   if (!config.transform) {
     return data
   }
-  const event = { id, feature, type, data, actor, author, silent: false, createdAt: now, orgId }
+  const event = { id, feature, type, data, actor, author, silent: false, createdAt: now, orgId, subjects: [] }
   return toJson(await config.transform({ event }))
 }
 

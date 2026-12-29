@@ -42,18 +42,25 @@ export type UserId = (typeof users)[number]["id"]
 
 export const encryptionKey = "the key of the tests, which is long enough"
 
-export type Invoice = { id: string; orgId: string | null; paidAt: Date; isPrivate?: boolean }
+export type Invoice = { id: string; orgId: string | null; paidAt: Date; isPrivate?: boolean; customerId?: string }
 
 const example: Invoice = { id: "invoice_1", orgId: "acme", paidAt: new Date("2027-01-04T07:00:00.000Z") }
+
+/** An invoice, and the customer that it's for. */
+const getSubjects = ({ invoice: { id, customerId } }: { invoice: { id: string; customerId?: string } }) => [
+  { subjectType: "invoice", subjectId: id },
+  ...(customerId ? [{ subjectType: "customer", subjectId: customerId }] : [])
+]
 
 export const appEvents = {
   "invoice.paid": defineEvent<{ invoice: Invoice; cardFingerprint?: string }>({
     getOrgId: ({ invoice }) => invoice.orgId,
+    getSubjects,
     isRestricted: ({ invoice }) => invoice.isPrivate === true,
     omit: ["cardFingerprint"],
     example: { invoice: example }
   }),
-  "invoice.sent": defineEvent<{ invoice: Invoice }>({ getOrgId: ({ invoice }) => invoice.orgId }),
+  "invoice.sent": defineEvent<{ invoice: Invoice }>({ getOrgId: ({ invoice }) => invoice.orgId, getSubjects }),
   // It doesn't say which organization it's about, so it stays inside.
   "report.made": defineEvent<{ rows: number }>()
 }

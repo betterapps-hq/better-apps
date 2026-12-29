@@ -51,25 +51,27 @@ export const {
 
 ## The hooks
 
-| Hook                                                                             | Reads                                                               | Does                                                           |
-| -------------------------------------------------------------------------------- | ------------------------------------------------------------------- | -------------------------------------------------------------- |
-| `useWebhookDestinations({ status?, metadata?, direction? })`                     | `destinations`, a page at a time, and `canManage`                   | `create`, `update`, `remove`                                   |
-| `useWebhookDestination(destinationId)`                                           | `destination` and its `secrets`                                     | `update`, `remove`, `rotateSecret`, `removeSecret`, `sendTest` |
-| `useWebhookDeliveries({ destinationId, status?, from?, to?, direction? })`       | `deliveries`, a page at a time                                      | `resend`                                                       |
-| `useWebhookDelivery(deliveryId)`                                                 | `delivery` with its `payload`, and its `attempts`, a page at a time | `resend`                                                       |
-| `useWebhookEventTypes()`                                                         | `eventTypes`                                                        |                                                                |
-| `useWebhookEventType(type)`                                                      | `eventType` with its `example`                                      |                                                                |
-| `useWebhookQueueTypes()`                                                         | `queueTypes`                                                        |                                                                |
-| `useWebhookSources()`                                                            | `sources`                                                           |                                                                |
-| `useWebhookConnections({ direction? })`                                          | `connections`, a page at a time, and `canManage`                    | `create`, `update`, `remove`                                   |
-| `useWebhookConnection(connectionId)`                                             | `connection` and its `secrets`                                      | `update`, `remove`, `addSecret`, `removeSecret`                |
-| `useReceivedEvents({ source or connectionId, status?, from?, to?, direction? })` | `receivedEvents`, a page at a time                                  | `handleAgain`                                                  |
-| `useReceivedEvent(receivedEventId)`                                              | `receivedEvent` with its `payload`                                  | `handleAgain`                                                  |
+| Hook                                                                                                        | Reads                                                               | Does                                                           |
+| ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- | -------------------------------------------------------------- |
+| `useWebhookDestinations({ status?, metadata?, direction? })`                                                | `destinations`, a page at a time, and `canManage`                   | `create`, `update`, `remove`                                   |
+| `useWebhookDestination(destinationId)`                                                                      | `destination` and its `secrets`                                     | `update`, `remove`, `rotateSecret`, `removeSecret`, `sendTest` |
+| `useWebhookDeliveries({ destinationId and/or subjectType and subjectId, status?, from?, to?, direction? })` | `deliveries`, a page at a time                                      | `resend`                                                       |
+| `useWebhookDelivery(deliveryId)`                                                                            | `delivery` with its `payload`, and its `attempts`, a page at a time | `resend`                                                       |
+| `useWebhookEventTypes()`                                                                                    | `eventTypes`                                                        |                                                                |
+| `useWebhookEventType(type)`                                                                                 | `eventType` with its `example`                                      |                                                                |
+| `useWebhookQueueTypes()`                                                                                    | `queueTypes`                                                        |                                                                |
+| `useWebhookSources()`                                                                                       | `sources`                                                           |                                                                |
+| `useWebhookConnections({ direction? })`                                                                     | `connections`, a page at a time, and `canManage`                    | `create`, `update`, `remove`                                   |
+| `useWebhookConnection(connectionId)`                                                                        | `connection` and its `secrets`                                      | `update`, `remove`, `addSecret`, `removeSecret`                |
+| `useReceivedEvents({ source or connectionId, status?, from?, to?, direction? })`                            | `receivedEvents`, a page at a time                                  | `handleAgain`                                                  |
+| `useReceivedEvent(receivedEventId)`                                                                         | `receivedEvent` with its `payload`                                  | `handleAgain`                                                  |
 
 - **Reading** gives `state` (`idle`, `loading`, `ready` or `error`), `error`, `refresh` and `isRefreshing`. Lists add
   `hasMore` and `loadMore`. Passing `null` waits, such as until someone picks a destination.
 - **Every list takes a `limit`**, which is how many rows a page has. It's 50 unless you say otherwise, and at most 100.
   `useWebhookDeliveries({ destinationId, status: ["delivered"], limit: 1 })` loads only the newest one that arrived.
+- **`useWebhookDeliveries` takes a destination, a record, or both**: a destination's own log, what was sent about
+  [one record](#what-was-sent-about-one-record) everywhere, or what one destination got about it.
 - **`canManage` says whether to show the page at all.** It's `null` until it's known. For someone who can't manage
   destinations it's `false`, with an empty list and no error.
 - **Doing** takes what [its call](api.md#what-each-call-takes) takes, without the ids the hook was given. In a list, the
@@ -81,7 +83,8 @@ export const {
   "Send again" waits for the receiver, so that can take 15 seconds.
 - **A new secret is only in what `create`, `rotateSecret` and `addSecret` return.** The hooks don't keep it, so it's
   gone when the page that shows it is closed.
-- **What was changed is loaded again everywhere.** After `sendTest`, the log on the same page has the test in it.
+- **What was changed is loaded again everywhere.** After `sendTest`, the log on the same page has the test in it. What
+  was removed isn't asked for again: a hook that still has its id gives the error `NOT_FOUND`.
 - **Nothing loads by itself.** A page that wants to see deliveries arrive calls `refresh`, such as every 10 seconds.
 
 ## Examples
@@ -188,7 +191,13 @@ export function Destination({ destinationId }: { destinationId: string }) {
       )}
       {destination.status === "enabled" && destination.failingSince && (
         <p>
-          Nothing accepted since <Time value={destination.failingSince} />
+          Nothing accepted since <Time value={destination.failingSince} />, and {destination.pendingCount} wait.
+          {destination.nextAttemptTime && (
+            <>
+              {" "}
+              Next try: <Time value={destination.nextAttemptTime} />
+            </>
+          )}
         </p>
       )}
       <button disabled={isPending()} onClick={test}>
@@ -228,6 +237,35 @@ export function FailedDeliveries({ destinationId }: { destinationId: string }) {
   )
 }
 ```
+
+### What was sent about one record
+
+On the page of one answer, for whoever manages the webhooks: did the job board get it?
+
+```tsx
+import { useWebhookDeliveries, useWebhookDestinations } from "./webhook-hooks"
+
+export function SentTo({ responseId }: { responseId: string }) {
+  const { destinations } = useWebhookDestinations()
+  const { deliveries } = useWebhookDeliveries({ subjectType: "formResponse", subjectId: responseId })
+  return (
+    <ul>
+      {deliveries.map((delivery) => {
+        const destination = destinations.find(({ id }) => id === delivery.destinationId)
+        return (
+          <li key={delivery.id}>
+            {destination?.description ?? destination?.url}: {delivery.event.type}, {delivery.status}
+            {delivery.attemptCount > 1 && `, tried ${delivery.attemptCount} times`}
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+```
+
+In a destination's log, `delivery.event.subjects` has the ids of what each event is about. The app looks up what that's
+called now, so the log keeps no names.
 
 ### Connecting a customer's own system
 
@@ -438,6 +476,7 @@ A receiver without the app's code gets `data` as `unknown`, and checks it with a
 - A source without a `secret`, with one that can be `undefined`, or with both a `secret` and `connections`.
 - An `example` that doesn't fit its event.
 - `useReceivedEvents` without a source or a connection.
+- `useWebhookDeliveries` without a destination or a record, or with only half of a record.
 - An event whose `getOrgId` can return `undefined`.
 - An app's own event without a `getOrgId`, when a receiver expects it.
 
