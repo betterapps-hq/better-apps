@@ -115,9 +115,10 @@ These are for server code only:
 
 - **`url`** is up to 2,048 characters, and one that [requests can go to](spec.md#where-requests-can-go).
 - **`queue`** has the `type` of the queue and what that type asks for, such as
-  `{ type: "cloudflareQueues", accountId, queueId, apiToken }` or `{ type: "amazonSqs", queueUrl, roleArn }`. An app
-  that offers [no queues](queues.md) refuses it. A kind that can try it does so first, and nothing is saved when it
-  doesn't work. `issues` says which field is wrong, such as `["queue", "roleArn"]`.
+  `{ type: "cloudflareQueues", accountId, queueId, apiToken }`, `{ type: "amazonSqs", queueUrl, roleArn }` or
+  `{ type: "azureServiceBus", connectionString }`. An app that offers [no queues](queues.md) refuses it. A kind that can
+  try it does so first, and nothing is saved when it doesn't work. `issues` says which field is wrong, such as
+  `["queue", "roleArn"]`.
 - **`queue` in `update` replaces all of it.** The token can be left out when nothing else in it changes, so what `get`
   answers can be sent back. A new account or queue needs a token again.
 - **`url` is only for an address, and `queue` only for a queue.** Changing either

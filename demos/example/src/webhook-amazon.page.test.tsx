@@ -55,7 +55,7 @@ const readSetup = () => [...document.querySelectorAll("dl.queue-setup > div")].m
 describe("a queue at Amazon", () => {
   it("is added with a role, which gets everything it needs", async () => {
     await openPage("/settings/webhooks/new", "ada")
-    expect(await screen.findByText(/^We put each event in your queue at Amazon or Cloudflare\./)).toBeDefined()
+    expect(await screen.findByText(/^We put each event in your queue at Amazon, Azure, or Cloudflare\./)).toBeDefined()
     await click(screen.getByRole("radio", { name: "A queue" }))
     expect(screen.getByRole("radio", { name: "Amazon SQS" }).getAttribute("aria-checked")).toBe("true")
     await press("Add webhook")

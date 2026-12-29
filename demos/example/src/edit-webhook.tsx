@@ -1,11 +1,21 @@
 // The page that changes a webhook's name, where its events go and which ones it gets.
+import type { ShownDestination } from "@better-apps/webhooks/client"
 import type { DestinationChanges } from "@better-apps/webhooks/react"
 import { buttonVariants } from "@buildkitgg/shadcn"
 import { Link, useNavigate } from "@tanstack/react-router"
 import type { App } from "./app-types"
+import type { QueueInput } from "./queue-fields"
 import { WebhookForm, type WebhookInput } from "./webhook-form"
 import { useWebhookDestination, useWebhookQueueTypes } from "./webhook-hooks"
 import { done, focusHeading, LoadError, Loading, NoWebhook, webhookHeadingId } from "./webhook-parts"
+
+/** Whether nobody entered another queue, or another token or connection string. Those we have aren't in the form. */
+function isSameQueue(queue: QueueInput, now: ShownDestination<App>["queue"]): boolean {
+  if (queue.type === "cloudflareQueues" && now?.type === "cloudflareQueues") {
+    return queue.apiToken === "" && queue.accountId === now.accountId && queue.queueId === now.queueId
+  }
+  return queue.type === "azureServiceBus" && queue.connectionString === ""
+}
 
 interface EditWebhookProps {
   webhookId: string
@@ -33,17 +43,10 @@ export function EditWebhook({ webhookId, isForAccess }: EditWebhookProps) {
   const now = destination.queue
 
   async function save({ name, queue, ...input }: WebhookInput) {
-    // Without a token, a queue at Cloudflare that's still the same keeps the one it has.
-    const isSame =
-      queue?.type === "cloudflareQueues" &&
-      now?.type === "cloudflareQueues" &&
-      queue.apiToken === "" &&
-      queue.accountId === now.accountId &&
-      queue.queueId === now.queueId
     const changes: DestinationChanges<App> = {
       ...input,
       description: name || null,
-      ...(queue && !isSame && { queue })
+      ...(queue && !isSameQueue(queue, now) && { queue })
     }
     if (await update(changes)) {
       await navigate({ to: "/settings/webhooks/$destinationId", params: { destinationId: webhookId } })

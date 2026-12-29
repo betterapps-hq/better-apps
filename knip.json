@@ -60,6 +60,9 @@
     "packages/adapters/hostnames-cloudflare": {
       "entry": ["src/index.ts"]
     },
+    "packages/adapters/queue-service-bus": {
+      "entry": ["src/index.ts"]
+    },
     "packages/adapters/queue-sqs": {
       "entry": ["src/index.ts", "src/client.ts"]
     },

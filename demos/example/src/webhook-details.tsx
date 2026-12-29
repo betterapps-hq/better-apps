@@ -126,10 +126,10 @@ function Actions({ webhook, onRemoved }: ActionsProps) {
   async function removeWebhook() {
     const { url, queue } = webhook
     const place = queue ? "this queue" : url
-    const what =
-      queue?.type === "cloudflareQueues"
-        ? `stop sending events to ${place}, forget its API token, and delete its deliveries`
-        : `stop sending events to ${place} and delete its deliveries`
+    const secret = queue && queueServices[queue.type].secret
+    const what = secret
+      ? `stop sending events to ${place}, forget its ${secret}, and delete its deliveries`
+      : `stop sending events to ${place} and delete its deliveries`
     const isSure = await modals.confirm({
       title: "Remove this webhook?",
       description: `We’ll ${what}. You can’t undo this.`,
@@ -185,8 +185,8 @@ function useIsLockedOut({ id, queue, failingSince }: Webhook): boolean {
   const { deliveries } = useWebhookDeliveries(
     queue && failingSince ? { destinationId: id, status: ["pending"], to: failingSince, direction: "asc" } : null
   )
-  const tried = deliveries.findLast(({ lastAttempt }) => lastAttempt)?.lastAttempt
-  return tried?.statusCode === 401 || tried?.statusCode === 403
+  const statusCode = deliveries.findLast(({ lastAttempt }) => lastAttempt)?.lastAttempt?.statusCode
+  return !!queue && !!statusCode && queueServices[queue.type].refusal.statusCodes.includes(statusCode)
 }
 
 /** What someone should know about a webhook that isn't simply on. */
