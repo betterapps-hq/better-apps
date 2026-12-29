@@ -10,7 +10,8 @@ const settings = {
   FORMS_ZONE: "btap.app",
   TURNSTILE_SECRET_KEY: "a-secret",
   BETTER_AUTH_SECRET: "a-long-enough-secret-for-sessions-in-tests",
-  ATTACHMENTS_SECRET: "a-long-enough-secret-for-downloads-in-tests"
+  ATTACHMENTS_SECRET: "a-long-enough-secret-for-downloads-in-tests",
+  WEBHOOKS_KEY: "a-long-enough-key-for-webhooks-in-tests"
 }
 
 vi.mock("@better-apps/hostnames-cloudflare", async (original) => {

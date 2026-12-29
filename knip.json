@@ -125,6 +125,7 @@
         "env.ts",
         "better-apps.config.ts",
         "crons/*.ts",
+        "receiver.ts",
         "db/schema.ts",
         "test/standIns/*.ts",
         ".storybook/vitest.config.ts",

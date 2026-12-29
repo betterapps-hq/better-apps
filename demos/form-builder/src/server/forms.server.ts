@@ -48,6 +48,9 @@ async function versionOf({ versionId }: Pick<FormRow, "versionId">) {
   return found ?? null
 }
 
+/** What a form's events say about it. */
+const aboutForm = ({ id, orgId, draft }: FormRow) => ({ orgId, form: { id, name: draft.name || "Untitled form" } })
+
 /** A form in the list on the home page. */
 export interface FormSummary {
   id: string
@@ -282,30 +285,26 @@ export async function publishForm(member: Member, formId: string): Promise<void>
   const slug = row.slug ?? (await freeSlug(member.orgId, row.draft.name))
   const now = new Date()
   const versionId = crypto.randomUUID()
-  const isPublished = await app.emit(
-    "form.published",
-    { orgId: member.orgId, formId },
-    {
-      batch: [
-        db
-          .update(form)
-          .set({ versionId, status: row.status === "closed" ? "closed" : "open", ...(row.slug ? {} : { slug }) })
-          .where(isAsRead(row)),
-        db.insert(formVersion).values({
-          id: versionId,
-          formId,
-          number: (last?.number ?? 0) + 1,
-          content: row.draft,
-          publishedAt: now,
-          publishedBy: member.userId
-        }),
-        // If another form took the address meanwhile, nothing is saved, so an address never opens the wrong form.
-        ...(row.slug ? [] : [db.insert(formAddress).values({ orgId: member.orgId, slug, formId })])
-      ],
-      actor: member,
-      waitUntil
-    }
-  )
+  const isPublished = await app.emit("form.published", aboutForm(row), {
+    batch: [
+      db
+        .update(form)
+        .set({ versionId, status: row.status === "closed" ? "closed" : "open", ...(row.slug ? {} : { slug }) })
+        .where(isAsRead(row)),
+      db.insert(formVersion).values({
+        id: versionId,
+        formId,
+        number: (last?.number ?? 0) + 1,
+        content: row.draft,
+        publishedAt: now,
+        publishedBy: member.userId
+      }),
+      // If another form took the address meanwhile, nothing is saved, so an address never opens the wrong form.
+      ...(row.slug ? [] : [db.insert(formAddress).values({ orgId: member.orgId, slug, formId })])
+    ],
+    actor: member,
+    waitUntil
+  })
   if (!isPublished) {
     throw new Refused(changedMeanwhile)
   }
@@ -334,21 +333,17 @@ export async function dropChanges(member: Member, formId: string): Promise<void>
 
 /** Stops taking answers. People read `words` instead of the form. */
 export async function closeForm(member: Member, formId: string, words: string): Promise<void> {
-  await ownForm(member, formId)
-  await app.emit(
-    "form.closed",
-    { orgId: member.orgId, formId },
-    {
-      batch: [
-        db
-          .update(form)
-          .set({ status: "closed", closedAt: new Date(), closedWords: words })
-          .where(and(eq(form.id, formId), eq(form.status, "open")))
-      ],
-      actor: member,
-      waitUntil
-    }
-  )
+  const row = await ownForm(member, formId)
+  await app.emit("form.closed", aboutForm(row), {
+    batch: [
+      db
+        .update(form)
+        .set({ status: "closed", closedAt: new Date(), closedWords: words })
+        .where(and(eq(form.id, formId), eq(form.status, "open")))
+    ],
+    actor: member,
+    waitUntil
+  })
 }
 
 export async function openForm(member: Member, formId: string): Promise<void> {
@@ -386,11 +381,11 @@ export async function changeAddress(member: Member, formId: string, slug: string
 
 /** Deletes a form with its answers. Their photos and private links go right after. */
 export async function deleteForm(member: Member, formId: string): Promise<void> {
-  await ownForm(member, formId)
+  const row = await ownForm(member, formId)
   const responses = await db.select({ id: formResponse.id }).from(formResponse).where(eq(formResponse.formId, formId))
   await app.emit(
     "form.deleted",
-    { orgId: member.orgId, formId, responseIds: responses.map(({ id }) => id) },
+    { ...aboutForm(row), responseIds: responses.map(({ id }) => id) },
     { batch: [db.delete(form).where(eq(form.id, formId))], actor: member, waitUntil }
   )
 }

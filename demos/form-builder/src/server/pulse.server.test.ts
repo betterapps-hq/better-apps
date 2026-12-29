@@ -47,7 +47,8 @@ it("changes with everything a teammate does to a form, and with every answer", a
 it("changes for the list of forms with any of them, and only for the organization that has them", async () => {
   const { id, orgId } = await sampleForm("whats-broken")
   const owner = { userId: "alex", orgId, roles: ["owner"] }
-  const others = await readPulse({ orgId: "another" })
+  const another = { orgId: "another", roles: ["owner"] }
+  const others = await readPulse(another)
   const seen = [await readPulse(owner)]
   const copy = await duplicateForm(owner, id)
   seen.push(await readPulse(owner))
@@ -56,5 +57,5 @@ it("changes for the list of forms with any of them, and only for the organizatio
   await deleteForm(owner, copy)
   seen.push(await readPulse(owner))
   expect(new Set(seen).size).toBe(4)
-  expect(await readPulse({ orgId: "another" })).toBe(others)
+  expect(await readPulse(another)).toBe(others)
 })

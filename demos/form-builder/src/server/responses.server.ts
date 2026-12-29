@@ -22,6 +22,7 @@ import { linkNames } from "./links.server"
 import type { Member } from "./member.server"
 import { responseType } from "./recordTypes"
 import { maySend } from "./sendingLimit.server"
+import { sentResponse } from "./sentResponse"
 
 const isFile = ({ kind }: Question) => kind === "file"
 
@@ -159,6 +160,17 @@ function toRows(
   )
 }
 
+/** What someone answered to each question, from the rows that save it. */
+function answersIn(
+  rows: readonly Pick<ReturnType<typeof toRows>[number], "questionId" | "value" | "words">[]
+): Answers {
+  const answers: Answers = {}
+  for (const { questionId, value, words } of rows) {
+    answers[questionId] = [...(answers[questionId] ?? []), { value, words }]
+  }
+  return answers
+}
+
 export interface SentAnswer {
   formId: string
   versionId: string
@@ -231,7 +243,6 @@ export async function sendAnswer(answer: SentAnswer, request: Request): Promise<
   if (!(await maySend(request))) {
     return { state: "busy" }
   }
-  const orgId = found.form.orgId
   // From the form while it's open, so one that closed since it was read takes nothing.
   const response = db
     .select({
@@ -245,9 +256,14 @@ export async function sendAnswer(answer: SentAnswer, request: Request): Promise<
     })
     .from(form)
     .where(and(eq(form.id, formId), eq(form.status, "open")))
+  const rows = toRows({ id, formId }, questions, values, files)
   await app.emit(
     "response.created",
-    { orgId, formId, responseId: id },
+    {
+      orgId: found.form.orgId,
+      form: { id: formId, name: content.name },
+      response: sentResponse({ id, via }, { questions }, answersIn(rows))
+    },
     {
       batch: [
         db.insert(formResponse).select(response).onConflictDoNothing({ target: formResponse.id }),
@@ -255,7 +271,7 @@ export async function sendAnswer(answer: SentAnswer, request: Request): Promise<
           .update(form)
           .set({ lastNumber: sql`${form.lastNumber} + 1` })
           .where(eq(form.id, formId)),
-        ...toRows({ id, formId }, questions, values, files).map((row) => db.insert(formAnswer).values(row))
+        ...rows.map((row) => db.insert(formAnswer).values(row))
       ],
       author: null,
       waitUntil
@@ -321,12 +337,7 @@ async function withDetails(
     if (!content) {
       return []
     }
-    const given: Answers = {}
-    for (const { responseId, questionId, value, words } of answers) {
-      if (responseId === row.id) {
-        given[questionId] = [...(given[questionId] ?? []), { value, words }]
-      }
-    }
+    const given = answersIn(answers.filter(({ responseId }) => responseId === row.id))
     const last = new Map(
       changes.filter(({ responseId }) => responseId === row.id).map((change) => [change.questionId, change])
     )
@@ -455,6 +466,21 @@ export async function newestAnswer(member: Member, formId: string): Promise<Resp
   return newest ?? null
 }
 
+/** The photo that each of these answers is told apart by, for those that are still there and have one. */
+export async function photosOf(responseIds: readonly string[]): Promise<Map<string, string>> {
+  const found = await Promise.all(
+    chunk([...responseIds], pageSize).map(async (ids) =>
+      withDetails(await db.select().from(formResponse).where(inArray(formResponse.id, ids)), new Map())
+    )
+  )
+  return new Map(
+    found.flat().flatMap(({ id, summary, files }) => {
+      const url = summary.photo && files[summary.photo]?.url
+      return url ? [[id, url] as const] : []
+    })
+  )
+}
+
 /** An answer on the home page, with the form it's for. */
 export interface LatestAnswer extends Pick<ResponseDetails, "id" | "number" | "createdAt" | "changedAt" | "summary"> {
   formId: string
@@ -491,9 +517,19 @@ export async function latestAnswers(orgId: string, limit: number): Promise<Lates
 /** Deletes one answer. Its photos and private link go right after. */
 export async function deleteAnswer(member: Member, formId: string, responseId: string): Promise<void> {
   const { orgId } = await ownForm(member, formId)
+  const [row] = await db
+    .select()
+    .from(formResponse)
+    .where(and(eq(formResponse.id, responseId), eq(formResponse.formId, formId)))
+  const [answer] = row ? await withDetails([row], new Map()) : []
+  if (!row || !answer) {
+    // A teammate deleted it already.
+    return
+  }
+  const { content, answers, number } = answer
   await app.emit(
     "response.deleted",
-    { orgId, formId, responseId },
+    { orgId, form: { id: formId, name: content.name }, response: sentResponse(row, content, answers), number },
     {
       batch: [db.delete(formResponse).where(and(eq(formResponse.id, responseId), eq(formResponse.formId, formId)))],
       actor: member,
@@ -508,6 +544,8 @@ export interface OwnAnswer extends Pick<
   "id" | "number" | "createdAt" | "changedAt" | "content" | "answers" | "files"
 > {
   formId: string
+  /** The end of the short link it came by. */
+  via: string | null
   /** Whether it can be changed now: while the form is open, unless the team turned that off. */
   canChange: boolean
   isOpen: boolean
@@ -542,6 +580,7 @@ export async function readOwnAnswer(responseId: string, request: Request): Promi
     answers,
     files,
     formId: row.form.id,
+    via: row.response.via,
     isOpen,
     canChange: isOpen && row.published.thanks.allowsChanges
   }
@@ -591,9 +630,22 @@ export async function changeAnswer(responseId: string, values: AnswerValues, req
     .from(form)
     .where(and(eq(form.id, formId), eq(form.status, "open")))
   const ids = changed.map(({ id }) => id)
+  const rows = toRows({ id: responseId, formId }, changed, values, files)
   const isSaved = await app.emit(
     "response.updated",
-    { orgId: owner!.orgId, formId, responseId },
+    {
+      orgId: owner!.orgId,
+      form: { id: formId, name: own.content.name },
+      response: sentResponse(
+        own,
+        { questions },
+        {
+          ...own.answers,
+          ...Object.fromEntries(ids.map((questionId) => [questionId, []])),
+          ...answersIn(rows)
+        }
+      )
+    },
     {
       batch: [
         db
@@ -601,7 +653,7 @@ export async function changeAnswer(responseId: string, values: AnswerValues, req
           .set({ changedAt })
           .where(and(eq(formResponse.id, responseId), exists(isOpen))),
         db.delete(formAnswer).where(and(eq(formAnswer.responseId, responseId), isAmong(formAnswer.questionId, ids))),
-        ...toRows({ id: responseId, formId }, changed, values, files).map((row) => db.insert(formAnswer).values(row)),
+        ...rows.map((row) => db.insert(formAnswer).values(row)),
         ...ids.map((questionId) =>
           db.insert(formAnswerChange).values({
             id: crypto.randomUUID(),

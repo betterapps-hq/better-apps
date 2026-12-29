@@ -72,7 +72,9 @@ export const auth = betterAuth({
 /** A secret for development, which keeps sessions between restarts. Anywhere else has to set its own. */
 export function localSecret(use: string): string {
   if (!import.meta.env.DEV) {
-    throw new Error("Set BETTER_AUTH_SECRET and ATTACHMENTS_SECRET to at least 32 random characters each.")
+    throw new Error(
+      "Set BETTER_AUTH_SECRET, ATTACHMENTS_SECRET and WEBHOOKS_KEY to at least 32 random characters each."
+    )
   }
   return `better-forms-${use}-only-for-local-development`
 }

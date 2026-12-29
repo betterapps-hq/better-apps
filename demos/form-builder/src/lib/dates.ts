@@ -18,6 +18,13 @@ export function datesIn(timeZone: string) {
     return days > 1 && days < 7 ? write(date, "EEEE") : null
   }
 
+  /** Such as "Today, 8:20 PM", "Thursday, 5:50 PM" or "January 10, 4:12 PM", for a time that was or that's to come. */
+  function when(date: Date, now: Date): string {
+    const days = differenceInCalendarDays(date, now, zone)
+    const word = days === 1 ? "Tomorrow" : (near(date, now) ?? write(date, days > 1 && days < 7 ? "EEEE" : "MMMM d"))
+    return `${word}, ${write(date, "h:mm a")}`
+  }
+
   return {
     timeZone,
     /** Such as "6:42 PM". */
@@ -28,6 +35,9 @@ export function datesIn(timeZone: string) {
     shortDay: (date: Date) => write(date, "MMM d"),
     /** Such as "January 12, 6:42 PM". */
     moment: (date: Date) => write(date, "MMMM d, h:mm a"),
+    when,
+    /** The same inside a sentence, such as "today, 8:20 PM". */
+    until: (date: Date, now: Date) => when(date, now).replace(/^To/, "to"),
     /** Such as "2027-01-12 18:42", which a spreadsheet reads as a date and sorts by. */
     sortable: (date: Date) => write(date, "yyyy-MM-dd HH:mm"),
     /** Such as "2027-01-12", to put answers in days. */
@@ -51,6 +61,10 @@ export function datesIn(timeZone: string) {
       }
       return word === "Yesterday" ? "yesterday" : (word ?? write(date, "MMMM d"))
     },
+    /** How many days a time is after an earlier one, by the calendar. */
+    daysBetween: (earlier: Date, later: Date) => differenceInCalendarDays(later, earlier, zone),
     isSameDay: (one: Date, other: Date) => isSameDay(one, other, zone)
   }
 }
+
+export type DatesIn = ReturnType<typeof datesIn>

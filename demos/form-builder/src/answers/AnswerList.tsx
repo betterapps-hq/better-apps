@@ -1,3 +1,4 @@
+import { useTroubles } from "../copies/useTroubles"
 import { useDates } from "../lib/useDates"
 import { useIsNarrow } from "../lib/useIsNarrow"
 import { useNow } from "../lib/useNow"
@@ -16,6 +17,7 @@ export function AnswerList({ answers, openId }: AnswerListProps) {
   const now = useNow()
   // On a phone the open one takes the list's place, so none of these is.
   const isNarrow = useIsNarrow()
+  const missing = new Set(useTroubles().flatMap((trouble) => trouble.missing.map(({ responseId }) => responseId)))
   const days = Map.groupBy(answers, ({ createdAt }) => dates.dayKey(createdAt))
   return (
     <div className="answer-list card">
@@ -27,7 +29,11 @@ export function AnswerList({ answers, openId }: AnswerListProps) {
           <ul>
             {sent.map((answer) => (
               <li key={answer.id}>
-                <AnswerRow answer={answer} isOpen={!isNarrow && answer.id === openId} />
+                <AnswerRow
+                  answer={answer}
+                  isOpen={!isNarrow && answer.id === openId}
+                  isCopyMissing={missing.has(answer.id)}
+                />
               </li>
             ))}
           </ul>

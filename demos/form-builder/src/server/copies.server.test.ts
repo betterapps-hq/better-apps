@@ -1,0 +1,72 @@
+import { addHours } from "date-fns"
+import { expect, it } from "vite-plus/test"
+import { addApp, askForNews, sayManyCameIn } from "../../test/copies"
+import { replyWith } from "../../test/receiver"
+import { goTo, opening, sampleForm } from "../../test/samples"
+import { workDone } from "../../test/standIns/void"
+import { startWithSamples } from "../../test/startWithSamples"
+import { toEvents, usualMoments } from "../copies/moments"
+import { everyForm } from "../copies/webhookSettings"
+import { app } from "./app.server"
+import { readCopiesOf, readTroubles } from "./copies.server"
+
+startWithSamples()
+
+it("finds the copies of an answer among all that went out at the same moment", async () => {
+  await addApp()
+  const ids = await sayManyCameIn(101)
+  await goTo(addHours(opening, 1))
+  // This one wasn't there yet.
+  await addApp({ description: "Archive" })
+  const { id: formId, orgId } = await sampleForm("whats-broken")
+  const copies = await Promise.all(ids.map((id) => readCopiesOf({ orgId }, formId, id)))
+  expect(copies.map((each) => each.map(({ name, state }) => `${name} ${state}`))).toEqual(
+    ids.map(() => ["Café job board arrived"])
+  )
+})
+
+it("finds the last copy that an app got, also once it doesn’t hear of changes anymore", async () => {
+  const { id: formId, orgId, draft } = await sampleForm("whats-broken")
+  const say = async (type: "response.created" | "response.updated") => {
+    const response = { id: "answer-1", title: "Red bicycle", via: null, answers: [] }
+    await app.emit(type, { orgId, form: { id: formId, name: draft.name }, response })
+    await workDone()
+  }
+  const states = async () =>
+    (await readCopiesOf({ orgId }, formId, "answer-1")).map(({ name, state }) => `${name} ${state}`).sort()
+
+  const { appId } = await addApp()
+  await say("response.created")
+  await goTo(addHours(opening, 1))
+  const { appId: laterId } = await addApp({ description: "Archive" })
+  expect(await states()).toEqual(["Café job board arrived"])
+
+  replyWith(500)
+  await say("response.updated")
+  for (const destinationId of [appId, laterId]) {
+    await app.api.webhooks.update({ destinationId, events: toEvents({ ...usualMoments, updated: false }, false) })
+  }
+  const bothMiss = ["Archive missing", "Café job board missing"]
+  await goTo(addHours(opening, 2))
+  await say("response.updated")
+  expect(await states()).toEqual(bothMiss)
+  // Also behind many of them.
+  for (let hour = 3; hour <= 13; hour++) {
+    await goTo(addHours(opening, hour))
+    await say("response.updated")
+  }
+  expect(await states()).toEqual(bothMiss)
+})
+
+it("knows what one form misses behind a lot that another one does", async () => {
+  await addApp({ metadata: { form: everyForm } })
+  replyWith(500)
+  await askForNews("Lotte Visser")
+  await goTo(addHours(opening, 1))
+  await sayManyCameIn(101)
+  const { id: news, orgId } = await sampleForm("news")
+  const member = { userId: "alex", orgId, roles: ["owner"] }
+  expect(await readTroubles(member, news)).toMatchObject([{ missing: [{ formId: news }], hasMore: false }])
+  const [all] = await readTroubles(member)
+  expect(all?.missing).toHaveLength(102)
+})
