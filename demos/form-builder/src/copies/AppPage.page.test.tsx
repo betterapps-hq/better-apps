@@ -275,6 +275,32 @@ it("reads more copies than fit on a page", async () => {
   await waitFor(() => expect(copies().every((words) => words.startsWith("Thing "))).toBe(true))
 })
 
+it("opens the copy that a link asks for, however old it is", async () => {
+  const { formId, appId } = await addApp()
+  const other = await addApp({ description: "Archive" })
+  await sayManyCameIn(101)
+  await goTo(addHours(opening, 1))
+  /** Opens the page at the first copy that an app got, which isn't among the newest. */
+  async function openFirstOf(destinationId: string, options: { isPhone?: boolean } = {}) {
+    const page = await app.api.webhooks.listDeliveries({ destinationId, direction: "asc", limit: 1 })
+    await openPage(`/forms/${formId}/copies/${appId}?copy=${page.deliveries[0]?.id}`, "Alex", options)
+    await screen.findByRole("complementary", { name: "Open copy" })
+    await openCopy().findByRole("heading", { name: /^Thing \d+$/ })
+  }
+  const isListed = () => document.querySelector(".copy-row[aria-current=true]") !== null
+
+  await openFirstOf(appId)
+  expect(copies()).toHaveLength(100)
+  expect(isListed()).toBe(false)
+  // One of another app isn't shown as if it went here.
+  await openFirstOf(other.appId)
+  expect(isListed()).toBe(true)
+
+  await openFirstOf(appId, { isPhone: true })
+  await press("All copies for Café job board")
+  await waitFor(() => expect(document.activeElement?.id).toBe("main"))
+})
+
 it("tries again when the copies didn’t load", async () => {
   const { formId, appId } = await missOne()
   await openPage(`/forms/${formId}/copies/${appId}`, "Alex", {

@@ -28,16 +28,15 @@ interface AppPageProps {
 /** An app that gets copies, with everything that went there. */
 export function AppPage({ formId, app, openId }: AppPageProps) {
   const { sendTest, update, isPending, writeError } = useWebhookDestination(app.id)
-  const list = useAppCopies(app)
+  const list = useAppCopies(app, openId)
   const navigate = useNavigate({ from: "/forms/$formId/copies/$appId" })
   const isNarrow = useIsNarrow()
   const [isSetting, setSetting] = useState(false)
   const [newSecret, setNewSecret] = useState<string | null>(null)
   useRefusal(writeError)
   const isBusy = isPending(app.id)
-  const { isReady, copies, missing } = list
-  const wanted = copies.find(({ copy }) => copy.id === openId)
-  const open = wanted ?? missing.find(({ copy }) => copies.some((each) => each.copy.id === copy.id)) ?? copies[0]
+  const { isReady, copies, missing, opened } = list
+  const open = opened ?? missing.find(({ copy }) => copies.some((each) => each.copy.id === copy.id)) ?? copies[0]
 
   async function test() {
     const sent = await sendTest({ type: testTypeOf(app) })
@@ -63,12 +62,12 @@ export function AppPage({ formId, app, openId }: AppPageProps) {
   async function close() {
     await navigate({ search: {}, resetScroll: false })
     if (open) {
-      focusSoon(copyRowId(open.copy.id))
+      focusSoon(copies.some(({ copy }) => copy.id === open.copy.id) ? copyRowId(open.copy.id) : "main")
     }
   }
 
   return (
-    <div className={`sides answers ${wanted ? "is-opened" : ""}`}>
+    <div className={`sides answers ${opened ? "is-opened" : ""}`}>
       <main id="main" className="side-work copy-page" tabIndex={-1}>
         <Link to="/forms/$formId/copies" params={{ formId }} className="back-link">
           <ChevronLeftIcon className="icon" />
@@ -110,7 +109,7 @@ export function AppPage({ formId, app, openId }: AppPageProps) {
           key={open.copy.id}
           {...open}
           app={app}
-          isOpened={wanted !== undefined}
+          isOpened={opened !== undefined}
           onClose={() => void close()}
         />
       ) : (
