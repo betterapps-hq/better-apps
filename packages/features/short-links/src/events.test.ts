@@ -375,6 +375,30 @@ describe("a feature that hears every event", () => {
     ])
   })
 
+  it("hears which link and which record it's about", async () => {
+    const t = setup({ hosts, baseUrl: "https://app.test" })
+    const { link } = await t.api.create({ target: inv1 }, t.as("ada"))
+    await openOn(t, "links.acme.test", link.code)
+    await openOn(t, "links.globex.test", "missing1")
+    const { link: own } = await t.api.create({ target: docs }, t.as("solo"))
+    const { subjectType, subjectId } = inv1
+    const about = [
+      { subjectType: "shortLinks.link", subjectId: link.id },
+      { subjectType, subjectId }
+    ]
+    const named = t.heard.map(({ type, subjects }) => [type, subjects])
+    expect(named).toEqual(
+      expect.arrayContaining([
+        ["link.created", about],
+        ["link.clicked", about],
+        ["link.milestone", about],
+        ["link.notFound", []],
+        ["link.created", [{ subjectType: "shortLinks.link", subjectId: own.id }]]
+      ])
+    )
+    expect(named).toHaveLength(5)
+  })
+
   it("hears that a link is restricted while it lets people see its record, and never who it let in", async () => {
     const t = setup()
     const { link } = await t.api.create({ target: inv1, grantsView: true }, t.as("ada"))

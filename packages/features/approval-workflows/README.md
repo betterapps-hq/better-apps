@@ -585,6 +585,7 @@ Those about a run, except `run.removed`, and those about a flow say
 [which organization they're about](../../core/better-apps/README.md#which-organization-an-event-is-about), so a feature
 that [hears every event](../../core/better-apps/README.md#hearing-every-event) gets them:
 
+- **About**: the record that the run is for. A flow's events name none.
 - **Restricted**: everything about a run on a record that the app says is restricted. Reminders of a step with a closed
   vote, which name who hasn't voted yet. And in an app with `canSeeStep`, every `step.*`, `response.*` and
   `assignment.*` event, since only that function knows who may see them. A flow's events never are.

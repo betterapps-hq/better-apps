@@ -413,6 +413,7 @@ Every `thread.*` and `comment.*` event says
 [which organization it's about](../../core/better-apps/README.md#which-organization-an-event-is-about), so a feature
 that [hears every event](../../core/better-apps/README.md#hearing-every-event) gets it:
 
+- **About**: the record that the thread is on.
 - **Restricted**: everything in a thread that only some people see, such as one for staff, and in one on a record that
   the app says is restricted. So is the update that opens a thread to everyone, since `previous` can have what only
   staff saw until then.

@@ -1,6 +1,6 @@
 # Webhooks API
 
-32 calls a browser can make, as a RESTful API, and two addresses that other systems send to. Pages use the
+The calls a browser can make, as a RESTful API, and two addresses that other systems send to. Pages use the
 [hooks](hooks.md) or `client.webhooks`, and server code uses `app.api.webhooks`. All of them reach the same calls.
 
 ## The calls
@@ -10,27 +10,28 @@ Paths start at `/api/apps/webhooks`. Unless it says otherwise, they're for whoev
 
 ### What's sent
 
-| Method and path                                         | Call             | Does                                                                    | Answers                        |
-| ------------------------------------------------------- | ---------------- | ----------------------------------------------------------------------- | ------------------------------ |
-| `GET /event-types`                                      | `listEventTypes` | Which events a destination can choose                                   | `eventTypes`                   |
-| `GET /event-types/:type`                                | `getEventType`   | One of them, with an example                                            | `eventType`                    |
-| `GET /queue-types`                                      | `listQueueTypes` | Which kinds of queue a destination can be                               | `queueTypes`                   |
-| `GET /queue-types/:type`                                | `getQueueType`   | One of them                                                             | `queueType`                    |
-| `GET /destinations`                                     | `list`           | The organization's destinations                                         | `destinations`, `cursor`       |
-| `POST /destinations`                                    | `create`         | Adds one, and makes its secret                                          | 201, `destination`, `secret`   |
-| `GET /destinations/:destinationId`                      | `get`            | One of them                                                             | `destination`                  |
-| `PATCH /destinations/:destinationId`                    | `update`         | Changes its address or queue, events, description, `metadata` or status | `destination`                  |
-| `DELETE /destinations/:destinationId`                   | `remove`         | Removes it, with its secrets and its log                                | 204                            |
-| `GET /destinations/:destinationId/secrets`              | `listSecrets`    | Which secrets it's signed with, without the secrets                     | `secrets`                      |
-| `POST /destinations/:destinationId/secrets`             | `rotateSecret`   | Makes a new one, and lets the earlier ones run out                      | 201, `secret` with its `value` |
-| `GET /destinations/:destinationId/secrets/:secretId`    | `getSecret`      | When it was made and when it runs out                                   | `secret`                       |
-| `DELETE /destinations/:destinationId/secrets/:secretId` | `removeSecret`   | Stops signing with it now                                               | 204                            |
-| `GET /destinations/:destinationId/deliveries`           | `listDeliveries` | The destination's log                                                   | `deliveries`, `cursor`         |
-| `POST /destinations/:destinationId/deliveries`          | `sendTest`       | Sends a test, and waits for the answer                                  | 201, `delivery`, `attempt`     |
-| `GET /deliveries/:deliveryId`                           | `getDelivery`    | One delivery, with what's sent                                          | `delivery`                     |
-| `GET /deliveries/:deliveryId/attempts`                  | `listAttempts`   | Every try of it                                                         | `attempts`, `cursor`           |
-| `POST /deliveries/:deliveryId/attempts`                 | `resend`         | Tries it once more now, and waits for the answer                        | 201, `delivery`, `attempt`     |
-| `GET /deliveries/:deliveryId/attempts/:attemptId`       | `getAttempt`     | One try, with what came back                                            | `attempt`                      |
+| Method and path                                         | Call                    | Does                                                                      | Answers                        |
+| ------------------------------------------------------- | ----------------------- | ------------------------------------------------------------------------- | ------------------------------ |
+| `GET /event-types`                                      | `listEventTypes`        | Which events a destination can choose                                     | `eventTypes`                   |
+| `GET /event-types/:type`                                | `getEventType`          | One of them, with an example                                              | `eventType`                    |
+| `GET /queue-types`                                      | `listQueueTypes`        | Which kinds of queue a destination can be                                 | `queueTypes`                   |
+| `GET /queue-types/:type`                                | `getQueueType`          | One of them                                                               | `queueType`                    |
+| `GET /destinations`                                     | `list`                  | The organization's destinations                                           | `destinations`, `cursor`       |
+| `POST /destinations`                                    | `create`                | Adds one, and makes its secret                                            | 201, `destination`, `secret`   |
+| `GET /destinations/:destinationId`                      | `get`                   | One of them                                                               | `destination`                  |
+| `PATCH /destinations/:destinationId`                    | `update`                | Changes its address or queue, events, description, `metadata` or status   | `destination`                  |
+| `DELETE /destinations/:destinationId`                   | `remove`                | Removes it, with its secrets and its log                                  | 204                            |
+| `GET /destinations/:destinationId/secrets`              | `listSecrets`           | Which secrets it's signed with, without the secrets                       | `secrets`                      |
+| `POST /destinations/:destinationId/secrets`             | `rotateSecret`          | Makes a new one, and lets the earlier ones run out                        | 201, `secret` with its `value` |
+| `GET /destinations/:destinationId/secrets/:secretId`    | `getSecret`             | When it was made and when it runs out                                     | `secret`                       |
+| `DELETE /destinations/:destinationId/secrets/:secretId` | `removeSecret`          | Stops signing with it now                                                 | 204                            |
+| `GET /destinations/:destinationId/deliveries`           | `listDeliveries`        | The destination's log                                                     | `deliveries`, `cursor`         |
+| `POST /destinations/:destinationId/deliveries`          | `sendTest`              | Sends a test, and waits for the answer                                    | 201, `delivery`, `attempt`     |
+| `GET /deliveries?subjectType=…&subjectId=…`             | `listSubjectDeliveries` | What was sent about one record, to all of the organization's destinations | `deliveries`, `cursor`         |
+| `GET /deliveries/:deliveryId`                           | `getDelivery`           | One delivery, with what's sent                                            | `delivery`                     |
+| `GET /deliveries/:deliveryId/attempts`                  | `listAttempts`          | Every try of it                                                           | `attempts`, `cursor`           |
+| `POST /deliveries/:deliveryId/attempts`                 | `resend`                | Tries it once more now, and waits for the answer                          | 201, `delivery`, `attempt`     |
+| `GET /deliveries/:deliveryId/attempts/:attemptId`       | `getAttempt`            | One try, with what came back                                              | `attempt`                      |
 
 ### What comes in
 
@@ -77,7 +78,8 @@ Two of these addresses also take what other systems send, with a `POST`. They ta
 - **A `POST` that makes something answers 201 with a `Location`**, which is where a `GET` finds it. A sender gets a
   plain 200, since it can't read anything here.
 - **201 says the attempt was made, not that the receiver accepted it.** `attempt.status` says that.
-- **A delivery's address doesn't repeat its destination**, since its own id is enough to find it.
+- **A delivery's address doesn't repeat its destination**, since its own id is enough to find it. `GET /deliveries`
+  needs a record, since a list of everything that was sent anywhere is of no use to anybody.
 - **Repeating a call:** a second `DELETE` answers 404 and changes nothing. A `PATCH` with what's already there emits
   nothing and starts nothing again. A second `POST` makes another.
 - **A received event with `status: "pending"` is handled right away**, also when it was waiting for its next try. The
@@ -87,31 +89,33 @@ Two of these addresses also take what other systems send, with a `POST`. They ta
 
 These are for server code only:
 
-| Call                                                               | Does                                                                                                                     | Returns                       |
-| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ | ----------------------------- |
-| `receive({ source or connectionId, id, type, payload, headers? })` | Takes in an event [that never came](receiving.md#events-that-never-came), or one of a test, and waits until it's handled | `{ receivedEvent, isRepeat }` |
-| `removeOrganization({ orgId })`                                    | Removes its destinations, connections and events, a part at a time                                                       | `{ done }`                    |
-| `removeUser({ userId })`                                           | Takes someone's id off the destinations and connections they added                                                       | `{ done }`                    |
+| Call                                                               | Does                                                                                                                      | Returns                       |
+| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
+| `receive({ source or connectionId, id, type, payload, headers? })` | Takes in an event [that never came](receiving.md#events-that-never-came), or one of a test, and waits until it's handled  | `{ receivedEvent, isRepeat }` |
+| `removeSubject({ subjectType, subjectId })`                        | Deletes the events [about a record](spec.md#removing-things) from every log, a part at a time, also those that still wait | `{ done }`                    |
+| `removeOrganization({ orgId })`                                    | Removes its destinations, connections and events, a part at a time                                                        | `{ done }`                    |
+| `removeUser({ userId })`                                           | Takes someone's id off the destinations and connections they added                                                        | `{ done }`                    |
 
 ## What each call takes
 
-| Call                   | Input                                                                                                                                                            |
-| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `list`                 | `{ status?, metadata?, direction?, cursor?, limit? }`                                                                                                            |
-| `create`               | `{ url, events, description?, metadata? }` or `{ queue, events, description?, metadata? }`                                                                       |
-| `update`               | `{ destinationId, url?, queue?, events?, description?, metadata?, status? }`, with at least one to change. `events` and `metadata` replace all of what was there |
-| `rotateSecret`         | `{ destinationId, keepPreviousHours? }`, from 0 to 168. It's 24 unless it says otherwise                                                                         |
-| `listDeliveries`       | `{ destinationId, status?, from?, to?, direction?, cursor?, limit? }`                                                                                            |
-| `listAttempts`         | `{ deliveryId, direction?, cursor?, limit? }`                                                                                                                    |
-| `sendTest`             | `{ destinationId, type? }`. It's `webhook.test` without one                                                                                                      |
-| `listConnections`      | `{ direction?, cursor?, limit? }`                                                                                                                                |
-| `createConnection`     | `{ source, description?, secret? }`                                                                                                                              |
-| `updateConnection`     | `{ connectionId, description }`                                                                                                                                  |
-| `addConnectionSecret`  | `{ connectionId, secret?, keepPreviousHours? }`                                                                                                                  |
-| `listSourceEvents`     | `{ source, status?, from?, to?, direction?, cursor?, limit? }`                                                                                                   |
-| `listConnectionEvents` | `{ connectionId, status?, from?, to?, direction?, cursor?, limit? }`                                                                                             |
-| `updateReceivedEvent`  | `{ receivedEventId, status: "pending" }`                                                                                                                         |
-| The others             | The ids in the path                                                                                                                                              |
+| Call                    | Input                                                                                                                                                            |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `list`                  | `{ status?, metadata?, direction?, cursor?, limit? }`                                                                                                            |
+| `create`                | `{ url, events, description?, metadata? }` or `{ queue, events, description?, metadata? }`                                                                       |
+| `update`                | `{ destinationId, url?, queue?, events?, description?, metadata?, status? }`, with at least one to change. `events` and `metadata` replace all of what was there |
+| `rotateSecret`          | `{ destinationId, keepPreviousHours? }`, from 0 to 168. It's 24 unless it says otherwise                                                                         |
+| `listDeliveries`        | `{ destinationId, subjectType?, subjectId?, status?, from?, to?, direction?, cursor?, limit? }`                                                                  |
+| `listSubjectDeliveries` | `{ subjectType, subjectId, status?, from?, to?, direction?, cursor?, limit? }`                                                                                   |
+| `listAttempts`          | `{ deliveryId, direction?, cursor?, limit? }`                                                                                                                    |
+| `sendTest`              | `{ destinationId, type? }`. It's `webhook.test` without one                                                                                                      |
+| `listConnections`       | `{ direction?, cursor?, limit? }`                                                                                                                                |
+| `createConnection`      | `{ source, description?, secret? }`                                                                                                                              |
+| `updateConnection`      | `{ connectionId, description }`                                                                                                                                  |
+| `addConnectionSecret`   | `{ connectionId, secret?, keepPreviousHours? }`                                                                                                                  |
+| `listSourceEvents`      | `{ source, status?, from?, to?, direction?, cursor?, limit? }`                                                                                                   |
+| `listConnectionEvents`  | `{ connectionId, status?, from?, to?, direction?, cursor?, limit? }`                                                                                             |
+| `updateReceivedEvent`   | `{ receivedEventId, status: "pending" }`                                                                                                                         |
+| The others              | The ids in the path                                                                                                                                              |
 
 - **`url`** is up to 2,048 characters, and one that [requests can go to](spec.md#where-requests-can-go).
 - **`queue`** has the `type` of the queue and what that type asks for, such as
@@ -129,6 +133,9 @@ These are for server code only:
 - **`description`** is up to 500 characters, and `null` removes it.
 - **`metadata`** is what [the app's schema](options.md#metadata) takes. It's only optional when the schema can do
   without. In `list` it's a filter: `?metadata={"formId":"form_3"}`, URL-encoded.
+- **`subjectType` and `subjectId`** are a record that events are [about](spec.md#what-an-event-is-about), such as
+  `formResponse` and `r_34`. `listDeliveries` takes both or neither, and also together with a `status`, such as for what
+  one destination misses of a form.
 - **`status`** is one value in `update`. In a filter it's a list, and a query repeats it:
   `?status=failed&status=pending`.
 - **`keepPreviousHours`** is the longest that any earlier secret still counts. With `0`, all of them end now.
@@ -144,10 +151,10 @@ These are for server code only:
 
 Server code can pass more. From a browser, these are `INVALID_INPUT`:
 
-| Input           | In                                                      | For                                                                            |
-| --------------- | ------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| `orgId`         | `list`, `create`, `listConnections`, `createConnection` | One of an organization that nobody is acting in, such as when a job sets it up |
-| `allOrgs: true` | `list`, `create`                                        | A destination that hears from every organization                               |
+| Input           | In                                                                               | For                                                                            |
+| --------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| `orgId`         | `list`, `create`, `listSubjectDeliveries`, `listConnections`, `createConnection` | One of an organization that nobody is acting in, such as when a job sets it up |
+| `allOrgs: true` | `list`, `create`, `listSubjectDeliveries`                                        | A destination that hears from every organization                               |
 
 **Without a `request` or an `actor`, one of these two is needed.** Otherwise a setup script would make a destination
 that belongs to nobody and never hears anything. In an app without organizations, that's `orgId: null`. Such a call
@@ -157,14 +164,14 @@ isn't checked by `canManage`, as in every feature.
 
 - Lists come 50 at a time, or as many as `limit` says, up to 100. `cursor` is what the next call takes, and `null` on
   the last page. One that doesn't belong to the list is `INVALID_INPUT`.
-- `list` and `listConnections` start with the oldest. `listDeliveries`, `listAttempts` and both lists of received events
-  start with the newest. `direction` as `asc` or `desc` changes that. Each is sorted by when it was made, then by `id`,
-  and nothing else.
+- `list` and `listConnections` start with the oldest. Both lists of deliveries, `listAttempts` and both lists of
+  received events start with the newest. `direction` as `asc` or `desc` changes that. Each is sorted by when it was
+  made, then by `id`, and nothing else.
 - `listEventTypes`, `listQueueTypes`, `listSources` and both lists of secrets always return everything. A destination or
   a connection has at most 5 secrets, and a queue none.
 - A delivery that arrives while someone pages through the log doesn't move the others.
-- **To see how many events wait**, a page asks for `?status=pending`. There's no count, since counting 100,000 rows on
-  every page is slow.
+- **To see how many events wait or failed**, a page reads the counts of [the destination](#what-comes-back). There's no
+  count of what arrived, since that reads a busy destination's whole log each time.
 
 ## What comes back
 
@@ -186,6 +193,12 @@ type WebhookDestination = {
   statusReason: "failing" | "gone" | null
   /** Since when it has accepted nothing, or null while it does. */
   failingSince: Date | null
+  /** How many events still wait for it, also while it's paused. */
+  pendingCount: number
+  /** How many ran out of tries. Tests aren't in it. */
+  failedCount: number
+  /** When the first of those that wait goes out, or null when none does or it isn't on. */
+  nextAttemptTime: Date | null
   createdBy: string | null
   createdAt: Date
   updatedAt: Date
@@ -202,8 +215,17 @@ type WebhookSecret = {
 type WebhookDelivery = {
   id: string
   destinationId: string
-  event: { id: string; type: string; timestamp: Date }
+  event: {
+    id: string
+    type: string
+    timestamp: Date
+    isTest: boolean
+    /** The records it's about, the most specific first. Empty when it names none. */
+    subjects: { subjectType: string; subjectId: string }[]
+  }
   status: "pending" | "delivered" | "failed"
+  /** How often it was tried, "Send again" included. */
+  attemptCount: number
   /** Null when nothing is planned: it's over, the destination is off, or it waits for the destination to answer. */
   nextAttemptTime: Date | null
   /**
@@ -298,6 +320,7 @@ type ReceivedEvent = {
 - **A connection's secret** is the same, with a `connectionId` instead of a `destinationId`. `createConnection` answers
   `null` for it when nobody gave one and the sender has to show it.
 - **`getReceivedEvent` adds `payload`**, as the sender sent it.
+- **The app's `destination.*` events have a destination without the counts**, and so does `canReceive`.
 - **`getDelivery` adds `payload`**, the [body](spec.md#whats-sent) that's sent, after the app's `transform`.
 - `eventTypes` is a list of `{ feature, type, hasExample }`, such as
   `{ feature: "scheduling", type: "booking.confirmed", hasExample: true }`, in the order of the app's features. The
@@ -337,6 +360,9 @@ Location: /api/apps/webhooks/destinations/wd_41
     "status": "enabled",
     "statusReason": null,
     "failingSince": null,
+    "pendingCount": 0,
+    "failedCount": 0,
+    "nextAttemptTime": null,
     "createdBy": "u_alex",
     "createdAt": "2026-12-26T10:00:00.000Z",
     "updatedAt": "2026-12-26T10:00:00.000Z"

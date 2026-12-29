@@ -141,10 +141,20 @@ function WebhookRow({ webhook }: { webhook: Webhook }) {
       <span className="webhook-last">
         <span className="webhook-label">Last delivery: </span>
         <LastDelivery webhook={webhook} />
+        <Missing webhook={webhook} />
       </span>
       <WebhookStatus webhook={webhook} />
     </li>
   )
+}
+
+/** How many events its system still misses, when there are any. */
+function Missing({ webhook: { pendingCount, failedCount } }: { webhook: Webhook }) {
+  const missing = [
+    ...(pendingCount > 0 ? [`${pendingCount} waiting`] : []),
+    ...(failedCount > 0 ? [`${failedCount} failed`] : [])
+  ]
+  return missing.length > 0 && <span className="webhook-missing">{missing.join(", ")}</span>
 }
 
 /** When the newest event that arrived happened, as in the webhook's own list, or since when nothing arrives. */

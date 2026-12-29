@@ -30,6 +30,7 @@ export const webhooksHttp = {
     path: "/destinations/:destinationId/deliveries",
     created: "/deliveries/:delivery.id"
   },
+  listSubjectDeliveries: { method: "GET", path: "/deliveries", query: { status: "list", limit: "number" } },
   getDelivery: { method: "GET", path: "/deliveries/:deliveryId" },
   listAttempts: { method: "GET", path: "/deliveries/:deliveryId/attempts", query: { limit: "number" } },
   resend: {

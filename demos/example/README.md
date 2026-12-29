@@ -148,12 +148,13 @@ for worktrees.
   secret to check requests with. Instead of an address it can be a queue of theirs at Azure, through
   [`@better-apps/queue-azure`](../../packages/adapters/queue-azure/README.md), at Cloudflare, through
   [`@better-apps/queue-cloudflare`](../../packages/adapters/queue-cloudflare/README.md), or
-  [at Amazon](#offer-queues-at-amazon). A webhook's page has what was sent and what came back, sends a test, sends
-  something again, pauses the webhook and creates a new secret. When nothing arrives, it says so, and why when a queue's
-  service no longer lets the app in. `src/app-events.ts` has the app's own events, such as `invoice.paid`, and
-  `src/invoices.functions.ts` saves each with the change it's about. `src/webhook-events.ts` says which events can be
-  picked. The UI is in `src/webhook-settings.tsx`, `src/webhook-form.tsx`, `src/queue-fields.tsx` and
-  `src/webhook-details.tsx`, on `useWebhookDestinations` and `useWebhookDestination` from `@better-apps/webhooks/react`.
+  [at Amazon](#offer-queues-at-amazon). A webhook's page has what was sent, about which invoice, and what came back,
+  sends a test, sends something again, pauses the webhook and creates a new secret. The list and the page say how many
+  events wait or failed. When nothing arrives, the page says so, and why when a queue's service no longer lets the app
+  in. `src/app-events.ts` has the app's own events, such as `invoice.paid`, and `src/invoices.functions.ts` saves each
+  with the change it's about. `src/webhook-events.ts` says which events can be picked. The UI is in
+  `src/webhook-settings.tsx`, `src/webhook-form.tsx`, `src/queue-fields.tsx` and `src/webhook-details.tsx`, on
+  `useWebhookDestinations` and `useWebhookDestination` from `@better-apps/webhooks/react`.
   [Try a webhook](#try-a-webhook) has a receiver for your own machine.
 - **Payments from Stripe** come in the other way, on the same settings page. An owner connects their own Stripe account,
   and a payment that has an invoice's number in its metadata marks that invoice as paid. The source is in

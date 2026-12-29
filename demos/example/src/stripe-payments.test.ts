@@ -18,8 +18,13 @@ beforeEach(async () => {
   connection = await connectStripe(stripeSecret)
 })
 
-const pay = async (paid: Partial<Parameters<typeof payment>[0]> = {}) =>
-  (await browserOf(null).send(connection.path, await payment({ invoice: "INV-1009", amount, ...paid }))).status
+/** Sends a payment as Stripe does, and waits until the app has handled it, which is after its answer. */
+async function pay(paid: Partial<Parameters<typeof payment>[0]> = {}) {
+  const sent = await payment({ invoice: "INV-1009", amount, ...paid })
+  const { status } = await browserOf(null).send(connection.path, sent)
+  await vi.waitFor(async () => expect(await received()).not.toContainEqual(["pending", null]))
+  return status
+}
 
 const find = async (id = "inv-1009") => (await db.select().from(invoice).where(eq(invoice.id, id)))[0]!
 const move = async (status: InvoiceStatus) =>
@@ -62,8 +67,10 @@ it("never reaches the invoices of another organization", async () => {
   const theirs = await payment({ invoice: "INV-1009", amount }, "whsec_of_quartz")
   expect((await browserOf(null).send(body.connection.path, theirs)).status).toBe(200)
   expect((await browserOf(null).send(connection.path, theirs)).status).toBe(401)
-  const log = await call(visitor, `GET /webhooks/connections/${body.connection.id}/received-events`)
-  expect(log.body.receivedEvents).toMatchObject([{ status: "failed", error: "You have no invoice INV-1009." }])
+  await vi.waitFor(async () => {
+    const log = await call(visitor, `GET /webhooks/connections/${body.connection.id}/received-events`)
+    expect(log.body.receivedEvents).toMatchObject([{ status: "failed", error: "You have no invoice INV-1009." }])
+  })
   expect(await received()).toEqual([])
   expect((await find()).status).toBe("sent")
 })

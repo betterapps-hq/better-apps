@@ -1,11 +1,11 @@
-import type { Actor, BetterAppsEvent } from "better-apps"
+import type { Actor, OrgEvent } from "better-apps"
 import type { DataSchema, MaybeSchema, MetadataOf } from "./data.js"
 import type { SourceDefinitions } from "./defineSource.js"
 import type { QueueAdapters, QueueIn } from "./queueAdapter.js"
 import type { WebhookDestination } from "./records.js"
 
 /** An event, as `canReceive` and `transform` get it: without the fields that never leave the app. */
-export type OutgoingEvent = BetterAppsEvent & { orgId: string | null }
+export type OutgoingEvent = OrgEvent
 
 /** What came back. `retryAfter` is in seconds. */
 export type SendResult = { statusCode: number; body: string; retryAfter: number | null }

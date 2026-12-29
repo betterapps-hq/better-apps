@@ -52,6 +52,15 @@ const page = {
   cursor: z.string().max(500).optional(),
   limit: z.int().min(1).max(largestPage).optional()
 }
+/** Which part of a log of what was sent. */
+const deliveryFilter = {
+  status: z.array(z.enum(["pending", "delivered", "failed"])).optional(),
+  from: date.optional(),
+  to: date.optional(),
+  ...page
+}
+/** The record that events are about. */
+const subject = { subjectType: id, subjectId: id }
 const keepPreviousHours = z.number().min(0).max(longestKept).optional()
 /** Which part of a log of what came in. */
 const receivedFilter = {
@@ -104,13 +113,18 @@ export const inputs = {
     .refine((input) => changes.some((name) => input[name] !== undefined), "Change at least one thing."),
   rotateSecret: z.strictObject({ destinationId: id, keepPreviousHours }),
   secret: z.strictObject({ destinationId: id, secretId: id }),
-  listDeliveries: z.strictObject({
-    destinationId: id,
-    status: z.array(z.enum(["pending", "delivered", "failed"])).optional(),
-    from: date.optional(),
-    to: date.optional(),
-    ...page
-  }),
+  listDeliveries: z
+    .strictObject({
+      destinationId: id,
+      subjectType: subject.subjectType.optional(),
+      subjectId: subject.subjectId.optional(),
+      ...deliveryFilter
+    })
+    .refine(({ subjectType, subjectId }) => (subjectType === undefined) === (subjectId === undefined), {
+      message: "Pass both `subjectType` and `subjectId`, or neither.",
+      path: ["subjectId"]
+    }),
+  listSubjectDeliveries: z.strictObject({ ...subject, ...deliveryFilter, ...whose }),
   sendTest: z.strictObject({ destinationId: id, type: eventType.optional() }),
   delivery: z.strictObject({ deliveryId: id }),
   listAttempts: z.strictObject({ deliveryId: id, ...page }),
@@ -147,6 +161,7 @@ export const inputs = {
       ({ source, connectionId }) => (source === undefined) !== (connectionId === undefined),
       "Pass a `source` or a `connectionId`, and not both."
     ),
+  subject: z.strictObject(subject),
   organization: z.strictObject({ orgId: id }),
   user: z.strictObject({ userId: id })
 }

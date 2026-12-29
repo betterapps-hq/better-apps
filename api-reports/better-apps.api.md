@@ -409,6 +409,8 @@ export interface EventDefinition<Data = unknown> {
     // (undocumented)
     readonly getOrgId?: ((data: never) => string | null) | undefined;
     // (undocumented)
+    readonly getSubjects?: ((data: never) => readonly SubjectRef[]) | undefined;
+    // (undocumented)
     readonly isRestricted?: ((data: never, context: {
         subjects: Subjects;
     }) => boolean | Promise<boolean>) | undefined;
@@ -661,6 +663,7 @@ export interface OnAny<Events = NoEvents> {
 // @public
 export interface OrgEvent<Data = unknown> extends BetterAppsEvent<Data> {
     orgId: string | null;
+    subjects: readonly SubjectRef[];
 }
 
 // @public
@@ -674,6 +677,7 @@ export interface OrgEventOptions<Data> {
     example?: Data | undefined;
     // Warning: (ae-forgotten-export) The symbol "Serialized" needs to be exported by the entry point index.d.ts
     getOrgId: (data: Data | Serialized<Data>) => string | null;
+    getSubjects?: ((data: Data | Serialized<Data>) => readonly SubjectRef[]) | undefined;
     isRestricted?: ((data: Serialized<Data>, context: {
         subjects: Subjects;
     }) => boolean | Promise<boolean>) | undefined;

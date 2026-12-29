@@ -10,11 +10,11 @@ import {
   saveSuccess,
   stillTaken,
   toAttemptRow,
-  toFailed,
   type Try
 } from "./attempt.js"
 import type { Config } from "./config.js"
 import type { Tools } from "./context.js"
+import { toFailed } from "./delivery.js"
 import { readDestination } from "./destinations.js"
 import { QueueSetupError } from "./errors.js"
 import type { Gate } from "./gate.js"
@@ -143,11 +143,8 @@ async function refuseLarge(tools: Tools, destination: DestinationRow, taken: rea
     const answer = noAnswer("TOO_LARGE")
     const details = { deliveryId: delivery.id, isManual: false, startTime: new Date(), error: "TOO_LARGE" } as const
     const attempt = toAttemptRow(answer, details)
-    tools.emit(
-      "delivery.failed",
-      { destination: about, delivery: toFailed({ delivery, destination, event: message.event }, attempt) },
-      { author: null }
-    )
+    const failed = await toFailed(tools.db, { delivery, destination, event: message.event }, attempt)
+    tools.emit("delivery.failed", { destination: about, delivery: failed }, { author: null })
     await save(tools, [attempt], [], {
       type: "updateMany",
       model: deliveryModel,

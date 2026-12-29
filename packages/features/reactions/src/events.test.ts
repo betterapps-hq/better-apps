@@ -11,6 +11,13 @@ describe("a feature that hears every event", () => {
       return { type, orgId, isRestricted, subjectId, ...(reason === undefined ? {} : { reason }) }
     })
 
+  it("hears which record a reaction is on", async () => {
+    const t = setup()
+    await t.api.react({ ...onInvoice, emoji: "👍" }, t.as("bob"))
+    await t.api.unreact({ ...onInvoice, emoji: "👍" }, t.as("bob"))
+    expect(t.heard.map(({ subjects }) => subjects)).toEqual([[onInvoice], [onInvoice]])
+  })
+
   it("hears which organization a reaction is in, unless the app says that the record is restricted", async () => {
     const t = setup()
     await t.api.react({ ...onInvoice, emoji: "👍" }, t.as("bob"))

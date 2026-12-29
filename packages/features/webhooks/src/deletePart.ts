@@ -4,7 +4,7 @@ import { connectionModel, deliveryModel, destinationModel, receivedEventModel } 
 import { is, isIn } from "./where.js"
 
 /** The most rows that go in one write, since D1 and SQLite let nobody else write meanwhile. */
-const deletedAtOnce = 500
+export const deletedAtOnce = 500
 
 /** Deletes up to 500 rows that match. Returns whether those were all of them. */
 export async function deleteSome(db: DatabaseAdapter, model: string, where: readonly Where[]): Promise<boolean> {

@@ -4,11 +4,10 @@ import { notFound, requireDelivery, requireDestination } from "./access.js"
 import { makeAttempt, toBack, toDelivered } from "./attempt.js"
 import type { Config } from "./config.js"
 import type { Context } from "./context.js"
-import { toAttempt, toDelivery } from "./delivery.js"
+import { toAttempt, toDeliveries, toDelivery } from "./delivery.js"
 import { WebhooksError } from "./errors.js"
 import { makeExample } from "./eventTypes.js"
 import type { Parsed } from "./inputs.js"
-import { toDeliveries } from "./log.js"
 import type { WebhookAttempt, WebhookDelivery } from "./records.js"
 import { isAccepted } from "./request.js"
 import {
@@ -87,7 +86,10 @@ export async function sendTest(
   }
   // Somebody can have removed the destination while its receiver answered. Then this goes with the rest of its log.
   await requireDestination(config, context, destinationId)
-  return { delivery: toDelivery(delivery, { event, last: attempt, destination }), attempt: toAttempt(attempt) }
+  return {
+    delivery: toDelivery(delivery, { event, subjects: [], attemptCount: 1, last: attempt, destination }),
+    attempt: toAttempt(attempt)
+  }
 }
 
 export async function resend(config: Config, context: Context, { deliveryId }: Parsed<"delivery">): Promise<Sent> {
@@ -109,7 +111,7 @@ export async function resend(config: Config, context: Context, { deliveryId }: P
   }
   // A run can have tried it too meanwhile, so it's read again.
   const current = await requireDelivery(config, context, deliveryId)
-  const [saved] = await toDeliveries(db, [current.delivery], current.destination)
+  const [saved] = await toDeliveries(db, [current.delivery], [current.destination])
   if (!saved) {
     throw notFound("delivery")
   }

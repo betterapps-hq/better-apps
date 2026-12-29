@@ -1,7 +1,7 @@
 import { defineEvent, type ReceivedEventData, type Subjects } from "better-apps"
 import { isOrgFile } from "./access.js"
 import { exampleAttachment, exampleFile, exampleRecord } from "./examples.js"
-import type { Attachment, AttachmentFile } from "./schema.js"
+import { fileSubjectType, type Attachment, type AttachmentFile } from "./schema.js"
 
 /** A file as events carry it, without the token hash and what only the storage needs. */
 export type EventFile = Omit<AttachmentFile, "uploadTokenHash" | "storageKey" | "etag">
@@ -38,17 +38,30 @@ export interface RecordData {
   subjectId: string
 }
 
+const toFileSubject = ({ id }: { id: string }) => ({ subjectType: fileSubjectType, subjectId: id })
+
 /** Whose the events about a file are. Only a file its organization keeps on its own is for everyone there. */
 const ofFile = {
   getOrgId: ({ file }: { file: Pick<EventFile, "orgId"> }) => file.orgId,
+  getSubjects: ({ file }: { file: Pick<EventFile, "id"> }) => [toFileSubject(file)],
   isRestricted: ({ file }: { file: Pick<EventFile, "owner" | "orgId"> }) => !isOrgFile(file)
 }
 
-/** Whose the events about a record's files are. */
+/** Whose the events about a record's files are, and that record. */
 const ofRecord = {
   getOrgId: ({ orgId }: { orgId: string }) => orgId,
+  getSubjects: ({ subjectType, subjectId }: RecordData) => [{ subjectType, subjectId }],
   isRestricted: async ({ subjectType, subjectId }: RecordData, { subjects }: { subjects: Subjects }) =>
     subjects.isRestricted({ subjectType, subjectId })
+}
+
+/** Those about one of its files name that too. */
+const ofAttachment = {
+  ...ofRecord,
+  getSubjects: ({ file, ...record }: RecordData & { file: Pick<EventFile, "id"> }) => [
+    toFileSubject(file),
+    ...ofRecord.getSubjects(record)
+  ]
 }
 
 const attached: AttachmentEventData = {
@@ -68,9 +81,9 @@ export const attachmentEvents = {
     ...ofFile,
     example: { file: exampleFile, reason: "deleted" }
   }),
-  "attachment.added": defineEvent<AttachmentEventData>({ ...ofRecord, example: attached }),
+  "attachment.added": defineEvent<AttachmentEventData>({ ...ofAttachment, example: attached }),
   "attachment.removed": defineEvent<AttachmentRemovedData>({
-    ...ofRecord,
+    ...ofAttachment,
     // What goes with something bigger is said once, by whoever removes that.
     isRestricted: async (data, context) =>
       data.reason === "subjectRemoved" || data.reason === "userRemoved" || ofRecord.isRestricted(data, context),

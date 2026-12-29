@@ -262,6 +262,7 @@ export const app = createBetterApps({
   events: {
     "invoice.paid": defineEvent<{ invoice: Invoice; cardFingerprint: string }>({
       getOrgId: ({ invoice }) => invoice.orgId,
+      getSubjects: ({ invoice }) => [{ subjectType: "invoice", subjectId: invoice.id }],
       isRestricted: ({ invoice }) => invoice.isConfidential,
       omit: ["cardFingerprint"]
     })
@@ -278,34 +279,66 @@ await app.emit("invoice.paid", { invoice, cardFingerprint }, { batch: [markAsPai
 ```
 
 **`getOrgId` is what lets an event leave.** Once it's there, customers can choose the event, and every destination with
-`["*"]` gets it. An event without it stays inside.
+`["*"]` gets it. An event without it stays inside. `getSubjects` says [what it's about](#what-an-event-is-about), for
+the log.
 
 ### A webhook for one form
 
 In a form builder, every form sends the same `response.created`. A customer who wants the answers to one form in their
 help desk would get those to all their forms there, with names and files in them. So the app keeps the form with the
-destination, and its own rule compares:
+destination, and its own rule compares it with [what the event is about](#what-an-event-is-about):
 
 ```ts
 webhooks({
   encryptionKey: env.WEBHOOKS_KEY,
   metadata: z.object({ formId: z.string().optional() }),
-  canReceive: ({ destination: { metadata }, event }) =>
-    metadata?.formId === undefined || metadata.formId === formIdOf(event),
+  canReceive: ({ destination: { metadata }, event: { subjects } }) =>
+    metadata?.formId === undefined ||
+    subjects.some(({ subjectType, subjectId }) => subjectType === "form" && subjectId === metadata.formId),
   maxPerOrg: 200
 })
 ```
 
-- **`formIdOf` is the app's own**, and gives `null` for an event that isn't about a form. A destination without a
-  `formId` hears from all of them.
+- **Every event about an answer also names its form.** One that names no form only goes to destinations without a
+  `formId`, which hear from all of them.
 - **The form is saved together with the destination**, so there's no moment in which it gets the others' answers.
 - **The form's page shows only its own webhooks**, with `useWebhookDestinations({ metadata: { formId } })`.
 - **Somebody who made the form but isn't an admin** can have webhooks too. The app's server code checks that it's their
   form, and makes the call for them.
 - **When a form is removed, the app removes its destinations**: it lists them by `formId`. Until then they get nothing,
-  since the form sends nothing.
+  since the form sends nothing. [`removeSubject`](#removing-things) takes what the others got about it out of their
+  logs.
 
 The same goes for a project, a shop or a location. [`metadata`](options.md#metadata) has the rules.
+
+## What an event is about
+
+An event can name [the records it's about](../../../core/better-apps/README.md#which-organization-an-event-is-about), so
+the log can say which answer didn't arrive, and what was sent about one:
+
+```ts
+"response.created": defineEvent<ResponseEvent>({
+  getOrgId: ({ orgId }) => orgId,
+  getSubjects: ({ form, response }) => [
+    { subjectType: "formResponse", subjectId: response.id },
+    { subjectType: "form", subjectId: form.id }
+  ]
+})
+```
+
+| Events of                      | Name                                                                               |
+| ------------------------------ | ---------------------------------------------------------------------------------- |
+| Comments, reactions, approvals | The record they're on                                                              |
+| Attachments                    | The file, and the record it's on                                                   |
+| Scheduling                     | The booking and its event, or its series when it has many dates. Or the event type |
+| Short links                    | The link, and the record it belongs to                                             |
+| Domains                        | The domain                                                                         |
+| The app's own                  | What the app says                                                                  |
+
+- **A name is a type and an id**, as comments and files have for the record they're on. The app looks up what it's
+  called now, so webhooks keeps no names.
+- **A test names no record**, and neither does an event that a [source](receiving.md) hands on.
+- **Receivers don't get the list.** They have the event's `data`.
 
 ## What's sent
 
@@ -389,7 +422,8 @@ one arrives, everything that waits is sent. So a dead receiver with 10,000 event
 
 - **`statusReason` says why**: `failing` or `gone` when webhooks did it, and `null` when a person did.
 - **Turning a paused destination on again starts afresh.** What waits is sent right away, with all 8 tries ahead of it.
-  When the receiver is still down, the app hears so again after an hour, and it's paused again after 3 days.
+  When the receiver is still down, the app hears so again after an hour, and it's paused again after 3 days. Where the
+  platform has no `waitUntil`, the scheduled job sends it, within a minute.
 - **Changing the address or queue starts afresh too.** What waits goes to the new one, right away or once a paused
   destination is turned on.
 - **Choosing fewer events** is about new ones, and so is changing the `metadata`. What already waits is still sent.
@@ -425,6 +459,12 @@ anything is paused. When the receiver answers again and breaks again, it comes a
 Every delivery is in the log for 30 days, with the data that was sent. Every attempt has when it was, how long it took,
 and the status and the first 1 KB of what came back, or why nothing did.
 
+- **Each entry says what it's about**, with the [records](#what-an-event-is-about) that its event names, whether it's a
+  test, and how often it was tried.
+- **What was sent about one record** has a list of its own, over all destinations of the organization: "Did the job
+  board get this answer?" The log of one destination takes a record too: "What does the job board miss of this form?"
+- **Each destination says how many events wait and how many failed**, and when the next try is. Tests don't count. So a
+  page reads a log only when there's something to show.
 - **"Send again" sends one delivery now**, whatever its status, and shows the result. It doesn't use up a try. When it
   works, the delivery is `delivered`.
 - **"Send a test" sends one made-up event**, as [below](#sending-a-test). It's tried once.
@@ -624,6 +664,15 @@ would otherwise make the next one.
   it, a part at a time when it's long.
 - **A connection** is gone at once too, with its secrets. Its address answers 404 from then on, and what still waits
   isn't handled. Its log goes a part at a time.
+- **A record of the app's**, such as an answer that somebody deletes: the app calls
+  `removeSubject({ subjectType, subjectId })` until it says `done`. The events that name it go from every log, with what
+  was sent and what came back. For a form, that's also everything about its answers, when those name their form.
+  - **What still waits goes too, and is never sent.** Otherwise somebody's answer could reach another company days after
+    it was deleted.
+  - **The other systems still hear that it's gone.** The app makes this call while it handles its own event for that, as
+    below. Its handlers run before webhooks saves an event, so this one is saved after the others are gone.
+  - **That last event stays in the log**, so it should only have ids. The same goes for what a feature says when the app
+    removes a record there, such as `thread.deleted`.
 - **An organization**: the app calls `removeOrganization({ orgId })` until it says `done`. Its destinations, connections
   and their logs go, and so do its events in the logs of destinations for all organizations, and what the app's own
   sources got for it.
@@ -632,6 +681,19 @@ would otherwise make the next one.
   paused destination can still be sent until then. A customer's own copy is out of the app's reach. An app that has to
   tell them sends an [event of its own](#an-apps-own-events), such as `person.removed`, since only the app knows that
   somebody is removed everywhere.
+
+Deleting an answer everywhere, in the app's own handler:
+
+```ts
+on: {
+  app: {
+    "response.deleted": async ({ data: { responseId } }) => {
+      const answer = { subjectType: "formResponse", subjectId: responseId }
+      while (!(await app.api.webhooks.removeSubject(answer)).done);
+    }
+  }
+}
+```
 
 ## Load and failure
 
@@ -677,7 +739,7 @@ An app that comes near D1's limit keeps a shorter log with `retentionDays`.
 
 ## What core needs
 
-Seven changes, each for any feature and not only for this one. They're built, and core's own
+Each of these is for any feature and not only for this one. They're built, and core's own
 [documentation](../../../core/better-apps/README.md#hearing-every-event) says how to use them:
 
 1. **An event says which organization it's about**, whether it's restricted, and which fields stay inside. That goes for
@@ -763,6 +825,10 @@ With these, each feature says of its [events](#which-events) which organization 
 **A queue isn't used to do the sending.** Core's own table and a job every minute are enough for that, and they work on
 every platform.
 
+8. **An event names the records it's about**, with `getSubjects`, and `onAny` gets them as `subjects`. The handlers that
+   name an event run before `onAny` gets it, so an app can [erase what was sent](#removing-things) about a record and
+   still say that it's gone.
+
 ## Compared with others
 
 | What                   | Here                                              | [Svix][svix]                                | [Hookdeck Outpost][outpost]                                        | [Shopify][shopify]                          | [Stripe][stripe]                     |
@@ -790,14 +856,16 @@ every platform.
 
 **What Svix taught us.** It offers webhooks as a service, so its documentation was held next to this spec:
 
-| Taken over                                                          | Because                                                                                                         |
-| ------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| An example of each event, and a test with it                        | A customer tries out their code before the first real event                                                     |
-| A page of all events and what they look like                        | The same examples do it                                                                                         |
-| Both secrets count for a day                                        | Changing one takes no downtime                                                                                  |
-| Sources with the check built in, for what comes in                  | Every sender signs in its own way, and that's where mistakes are made                                           |
-| [`metadata`](options.md#metadata) of the app's own on a destination | A webhook can be for one form or project. [Stripe][stripe-metadata] and [Outpost][outpost-metadata] have it too |
-| What a sender repeats is handled again if it failed                 | A fix and "resend" at the sender work together                                                                  |
+| Taken over                                                          | Because                                                                                                                         |
+| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| An example of each event, and a test with it                        | A customer tries out their code before the first real event                                                                     |
+| A page of all events and what they look like                        | The same examples do it                                                                                                         |
+| Both secrets count for a day                                        | Changing one takes no downtime                                                                                                  |
+| Sources with the check built in, for what comes in                  | Every sender signs in its own way, and that's where mistakes are made                                                           |
+| [`metadata`](options.md#metadata) of the app's own on a destination | A webhook can be for one form or project. [Stripe][stripe-metadata] and [Outpost][outpost-metadata] have it too                 |
+| What a sender repeats is handled again if it failed                 | A fix and "resend" at the sender work together                                                                                  |
+| What was sent about one thing, and counts for each destination      | A customer asks about one answer, and not about a log. Svix has free tags for that, and here it's the app's own records         |
+| Erasing what was sent                                               | Somebody's data has to go when they ask. Svix empties the line in the log, and here the line goes too, as in the other features |
 
 | Left out                                                | Because                                                                                                                  |
 | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
@@ -807,7 +875,7 @@ every platform.
 | [Channels][svix-channels], such as one for each project | An event would have to name its channels. With `metadata` and `canReceive`, the app compares what's in the event already |
 | Code that a customer writes to change what they get     | It runs strangers' code in the app. `transform` is the app's own                                                         |
 | A page for customers that's ready to use                | The hooks are for a page in the app's own look, and the example app has one                                              |
-| Deleting an event's data once it has arrived            | The log and "Send again" need it. `retentionDays` keeps it short                                                         |
+| Deleting an event's data once it has arrived            | The log and "Send again" need it. `retentionDays` keeps it short, and `removeSubject` erases what's about one record     |
 | Sending everything again since a time                   | Events for a receiver that was down wait, so they aren't `failed`. It's [below](#left-out) for later                     |
 
 An app that sends hundreds of events a second, or that needs a page for its customers without building one, is better
@@ -823,6 +891,10 @@ off with Svix or Outpost.
 - [The app's own queue](queues.md#the-apps-own-queue). One line in the app's own code writes to it.
 - Order. It would make every event wait for the slowest one before it.
 - A list of incoming requests that were refused. Anybody could fill it, and the sender's own page shows our answer.
+
+- An event each time something arrives. That's as many events again as are sent, and asking for the counts every few
+  seconds is one small call.
+- A count of what arrived. For a busy destination that reads its whole log each time.
 
 **Later, when someone needs it:**
 
@@ -852,8 +924,8 @@ Small choices, made while this was written:
   moment can end up with 11, which harms nothing.
 - **A destination holds up to 5 secrets at a time**, when someone rotates it again and again within a day.
 - **The app's own data on a destination is one field, `metadata`**, with a schema and a filter as in scheduling. A
-  destination could also be tied to a record, as comments are. But then each event has to say which record it's about,
-  and that doesn't fit a booking at one location or an answer in one form.
+  destination could also be tied to a record, as comments are. But what a webhook is for isn't always a record that its
+  events name, such as one location's bookings.
 - **`app.deliverEvents()` does everything unless it's told not to.** The scheduled job is what every app needs, so
   that's the short call, and `scheduled: false` is for right after a transaction.
 - **An address can't become a queue.** That's a new destination, so the log of one never mixes both.
@@ -886,12 +958,17 @@ By the user, on 2026-12-27:
 - **The compiler checks the names of sources and events**, and knows what each kind of queue shows.
 - **The spec as a whole is approved.**
 
+By the user, on 2026-12-28:
+
+- **The log says what each event is about**, with a list for one record, counts for each destination and a call that
+  erases what was sent about a record. An app with webhooks for each form had to keep a table of its own for that.
+
 ## Build order
 
 Each part can be merged by itself. The calls and addresses that a part adds also get their OpenAPI description in it,
 for the developer docs: one sentence for each, and the [errors](api.md#errors) it can give.
 
-1. **Core, and who each event belongs to.** The seven changes above, and what each [feature](#which-events) says of its
+1. **Core, and who each event belongs to.** The changes above, and what each [feature](#which-events) says of its
    events. This is built.
 2. **The features' events.** What was wrong or missing in them is fixed, and each that can leave has an
    [example](#sending-a-test). This is built.
@@ -906,6 +983,9 @@ for the developer docs: one sentence for each, and the [errors](api.md#errors) i
    [`@better-apps/queue-cloudflare`](../../../adapters/queue-cloudflare/README.md),
    [`@better-apps/queue-aws`](../../../adapters/queue-aws/README.md), and
    [`@better-apps/queue-azure`](../../../adapters/queue-azure/README.md). This is built.
+
+9. **What each event is about.** The records in the log, the log of one record, the counts and `removeSubject`, with the
+   hooks and the example app. This is built.
 
 Receiving needs only parts 1 and 3, so it can also come before the browser part.
 

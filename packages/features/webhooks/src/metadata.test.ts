@@ -89,8 +89,11 @@ describe("what an app keeps with a destination", () => {
       metadata: z.object({ invoiceId: z.string().optional() }),
       canReceive: ({ destination, event }) => {
         asked.push({ url: destination.url, events: destination.events, orgId: event.orgId })
-        const { invoice } = event.data as { invoice: { id: string } }
-        return destination.metadata?.invoiceId === undefined || destination.metadata.invoiceId === invoice.id
+        const invoiceId = destination.metadata?.invoiceId
+        return (
+          invoiceId === undefined ||
+          event.subjects.some(({ subjectType, subjectId }) => subjectType === "invoice" && subjectId === invoiceId)
+        )
       }
     })
     await t.api.create({ url: receiver, events: ["*"], metadata: { invoiceId: "invoice_a" } }, t.as("alex"))

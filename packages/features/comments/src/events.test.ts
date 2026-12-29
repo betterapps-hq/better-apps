@@ -48,6 +48,16 @@ describe("a feature that hears every event", () => {
     ])
   })
 
+  it("hears which record it's about, also once that's all there is", async () => {
+    const t = setup()
+    const { thread, comment } = await t.api.createThread({ ...onInvoice, comment: { body: "Hi" } }, t.as("bob"))
+    await t.api.editComment({ commentId: comment.id, body: "Hello" }, t.as("bob"))
+    await t.api.deleteThread({ threadId: thread.id }, t.as("ada"))
+    expect(t.heard.map(({ type, subjects }) => [type, subjects])).toEqual(
+      ["thread.created", "comment.created", "comment.edited", "thread.deleted"].map((type) => [type, [onInvoice]])
+    )
+  })
+
   it("hears that a thread is restricted when the app says so of its record", async () => {
     const t = setup()
     await t.api.createThread(

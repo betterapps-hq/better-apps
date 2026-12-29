@@ -15,10 +15,12 @@ import {
   deliveryModel,
   destinationModel,
   eventModel,
+  eventSubjectModel,
   subscriptionModel,
   type DeliveryRow,
   type DestinationRow,
-  type EventRow
+  type EventRow,
+  type EventSubjectRow
 } from "./schema.js"
 import { readSecrets } from "./storedSecrets.js"
 import { after } from "./times.js"
@@ -60,6 +62,21 @@ async function findReceivers(
   const destinations = await toDestinations(db, rows)
   const answers = await Promise.all(destinations.map(async (destination) => canReceive({ destination, event })))
   return rows.filter((_, index) => answers[index] === true)
+}
+
+/** A row for each record that an event names. One that it names twice counts once. */
+function toSubjectRows({ id: eventId, subjects }: OrgEvent, createdAt: Date): EventSubjectRow[] {
+  const named = new Map(
+    subjects.map(({ subjectType, subjectId }) => [JSON.stringify([subjectType, subjectId]), { subjectType, subjectId }])
+  )
+  // Their order is in the last four characters, since MySQL has room for 36.
+  const shared = crypto.randomUUID().slice(0, -4)
+  return [...named.values()].map((subject, index) => ({
+    id: `${shared}${String(index).padStart(4, "0")}`,
+    eventId,
+    ...subject,
+    createdAt
+  }))
 }
 
 const isSaved = async (db: DatabaseAdapter, id: string): Promise<boolean> =>
@@ -201,6 +218,7 @@ export async function handleEvent(
     }
     return { delivery, destination }
   })
+  const subjects = toSubjectRows(event, now)
   const isReady = (destination: DestinationRow) =>
     destination.status === "enabled" && !destination.queue && !isDown(destination)
   const first = waitUntil
@@ -217,6 +235,7 @@ export async function handleEvent(
   try {
     await db.batch([
       { type: "create", model: eventModel, data: row },
+      ...(subjects.length > 0 ? [{ type: "createMany", model: eventSubjectModel, data: subjects } as const] : []),
       { type: "createMany", model: deliveryModel, data: deliveries }
     ])
   } catch (error) {

@@ -178,6 +178,7 @@ refused viewers' requests carry, which each granting feature answers for all of 
 [which organization they're about](../../core/better-apps/README.md#which-organization-an-event-is-about), so a feature
 that [hears every event](../../core/better-apps/README.md#hearing-every-event) gets them, with everything in them:
 
+- **About**: the record they're on, such as a comment.
 - **Restricted**: reactions on a type of record whose `reactorVisibility` is `hidden`, since they say who reacted, and
   on a record that's restricted, such as a comment in a thread for staff. So are those that went with their record or
   their person, with the reason `subjectRemoved` or `userRemoved`.

@@ -78,6 +78,14 @@ export const webhooksHttp: {
         readonly path: "/destinations/:destinationId/deliveries";
         readonly created: "/deliveries/:delivery.id";
     };
+    readonly listSubjectDeliveries: {
+        readonly method: "GET";
+        readonly path: "/deliveries";
+        readonly query: {
+            readonly status: "list";
+            readonly limit: "number";
+        };
+    };
     readonly getDelivery: {
         readonly method: "GET";
         readonly path: "/deliveries/:deliveryId";

@@ -57,7 +57,8 @@ function withoutOmitted(data: unknown, { omit = [] }: OrgEventDefinition): unkno
 function toOrgEvent(event: BetterAppsEvent, definition: OrgEventDefinition): OrgEvent {
   // Some features keep "no organization" as empty text.
   const orgId = definition.getOrgId(event.data as never) || null
-  return { ...event, data: withoutOmitted(event.data, definition), orgId }
+  const subjects = definition.getSubjects?.(event.data as never) ?? []
+  return { ...event, data: withoutOmitted(event.data, definition), orgId, subjects }
 }
 
 /** Who hears which event: the features' and the app's handlers in `on`, and the features that hear every event. */

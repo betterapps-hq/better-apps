@@ -66,6 +66,19 @@ export async function addWebhook(url: string, events = ["*"]): Promise<string> {
   return body.destination.id
 }
 
+/** Adds a webhook to a system that's down, which misses that an invoice was paid and what someone said about it. */
+export async function addFailingWebhook(description: string): Promise<void> {
+  const id = await addWebhook("https://down.example.com/webhooks", ["invoice.paid", "comment.created"])
+  await call("ada", `PATCH /webhooks/destinations/${id}`, { description })
+  await as("ada", async () => setInvoiceStatus({ data: { id: "inv-1009", status: "paid" } }))
+  await call("grace", "POST /comments/threads", {
+    subjectType: "invoice",
+    subjectId: "inv-1010",
+    comment: { body: "They asked for a copy." }
+  })
+  await app.deliverEvents()
+}
+
 /** Adds a queue at a Cloudflare account that stopped taking its token, and has an event for it. */
 export async function addRefusedQueue(description: string): Promise<void> {
   await call("ada", "POST /webhooks/destinations", {

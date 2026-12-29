@@ -61,6 +61,7 @@ export interface MoveFinishedData {
 export function eventsFor(hidesReactors: (subjectType: string) => boolean) {
   const ofReaction = {
     getOrgId: ({ orgId }: ReactionEventData) => orgId,
+    getSubjects: ({ subjectType, subjectId }: ReactionEventData) => [{ subjectType, subjectId }],
     isRestricted: async ({ subjectType, subjectId }: ReactionEventData, { subjects }: { subjects: Subjects }) =>
       hidesReactors(subjectType) || subjects.isRestricted({ subjectType, subjectId })
   }

@@ -1,6 +1,7 @@
 // What a feature that hears every event gets of scheduling's messages.
 import { describe, expect, it } from "vite-plus/test"
 import { at, guest, openForBooking, setup, stopTheClock, visitor } from "../test/app.js"
+import { schedulingSubjectTypes } from "./index.js"
 
 stopTheClock()
 
@@ -27,6 +28,21 @@ describe("a feature that hears every event", () => {
       ["event.created", "acme", false],
       ["event.updated", "acme", false],
       ["series.created", "acme", false]
+    ])
+    const { events } = test.heard[1]!.data as { events: { id: string }[] }
+    const { series } = test.heard[5]!.data as { series: { id: string } }
+    const toSubject = (kind: keyof typeof schedulingSubjectTypes, subjectId: string) => ({
+      subjectType: schedulingSubjectTypes[kind],
+      subjectId
+    })
+    const ofBooking = [toSubject("booking", booking.id), toSubject("event", events[0]!.id)]
+    expect(test.heard.map(({ subjects }) => subjects)).toEqual([
+      [toSubject("eventType", eventTypeId)],
+      ofBooking,
+      ofBooking,
+      [toSubject("event", event.id)],
+      [toSubject("event", event.id)],
+      [toSubject("series", series.id)]
     ])
     // It gets everything that a handler for the message does.
     expect(test.heard[1]?.data).toEqual(test.delivered.find(({ type }) => type === "booking.confirmed")?.data)

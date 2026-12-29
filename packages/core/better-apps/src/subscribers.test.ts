@@ -66,6 +66,10 @@ const notes = noted.defineFeature({
 const events = {
   "invoice.paid": defineEvent<{ invoiceId: string; orgId: string; card: string }>({
     getOrgId: ({ orgId }) => orgId,
+    getSubjects: ({ invoiceId, card }) => [
+      { subjectType: "invoice", subjectId: invoiceId },
+      { subjectType: "card", subjectId: card }
+    ],
     omit: ["card"]
   }),
   "invoice.viewed": defineEvent<{ invoiceId: string }>()
@@ -133,6 +137,7 @@ describe("a feature that hears every event", () => {
         type: "note.added",
         data: { noteId: "n1", orgId: "acme", addedAt: new Date(0) },
         orgId: "acme",
+        subjects: [],
         isRestricted: false,
         actor: alex,
         author: { type: "user", userId: "alex" },
@@ -144,9 +149,40 @@ describe("a feature that hears every event", () => {
         feature: "app",
         type: "invoice.paid",
         data: { invoiceId: "i1", orgId: "acme" },
+        // They can come from what stays inside, which `data` no longer has.
+        subjects: [
+          { subjectType: "invoice", subjectId: "i1" },
+          { subjectType: "card", subjectId: "4242" }
+        ],
         isRestricted: false
       })
     ])
+  })
+
+  it("gets an event after everyone who names it, so what they remove is gone by then", async () => {
+    const order: string[] = []
+    const app = createBetterApps({
+      database: memoryDatabase().database,
+      identity: { getActor: async () => alex, getActorsFor: async () => [] },
+      features: [
+        defineFeature({
+          id: "webhooks",
+          onAny: { wants: async (about) => about.map(() => true), handle: () => void order.push("webhooks") }
+        }),
+        defineFeature({ id: "files", on: { app: { "invoice.paid": () => void order.push("files") } } })
+      ],
+      events,
+      on: {
+        app: {
+          "invoice.paid": async () => {
+            await new Promise((resolve) => setTimeout(resolve, 5))
+            order.push("the app")
+          }
+        }
+      }
+    })
+    await app.emit("invoice.paid", paid)
+    expect(order).toEqual(["files", "the app", "webhooks"])
   })
 
   it("gets no organization for an event that names it as empty text", async () => {

@@ -9,7 +9,6 @@ import type { Actor } from 'better-apps';
 import type { Author } from 'better-apps';
 import type { BetterApp } from 'better-apps';
 import { BetterAppsClient } from 'better-apps/client';
-import type { BetterAppsEvent } from 'better-apps';
 import { CallOptions } from 'better-apps/client';
 import { DatabaseAdapter } from 'better-apps';
 import { EventContext } from 'better-apps';
@@ -24,6 +23,7 @@ import { ScheduledContext } from 'better-apps';
 import { Serialized } from 'better-apps/client';
 import { StandardSchemaV1 } from 'better-apps';
 import { Store } from 'better-apps/client';
+import { SubjectRef } from 'better-apps';
 
 // @public
 export type ChosenEvent<App = BetterApp> = EventName<App> | "*";
@@ -45,9 +45,10 @@ export type EventName<App = BetterApp> = [OwnName<App>] extends [never] ? string
 
 // Warning: (ae-forgotten-export) The symbol "CallName" needs to be exported by the entry point client.d.ts
 // Warning: (ae-forgotten-export) The symbol "NarrowedInputs" needs to be exported by the entry point client.d.ts
+// Warning: (ae-forgotten-export) The symbol "Without" needs to be exported by the entry point client.d.ts
 //
 // @public
-export type InputOf<App, Name extends CallName> = Name extends keyof NarrowedInputs<App> ? NarrowedInputs<App>[Name] : Omit<SentInput<App, Name>, "cursor" | "orgId" | "allOrgs">;
+export type InputOf<App, Name extends CallName> = Name extends keyof NarrowedInputs<App> ? NarrowedInputs<App>[Name] : Without<SentInput<App, Name>, "cursor" | "orgId" | "allOrgs">;
 
 // Warning: (ae-forgotten-export) The symbol "Outputs" needs to be exported by the entry point client.d.ts
 //
@@ -55,7 +56,7 @@ export type InputOf<App, Name extends CallName> = Name extends keyof NarrowedInp
 export type OutputOf<App, Name extends CallName> = Outputs<App>[Name];
 
 // @public
-export type PagedName = "list" | "listDeliveries" | "listAttempts" | "listSourceEvents" | "listConnections" | "listConnectionEvents";
+export type PagedName = "list" | "listDeliveries" | "listSubjectDeliveries" | "listAttempts" | "listSourceEvents" | "listConnections" | "listConnectionEvents";
 
 // @public
 export type Read<Answer = unknown> = {
@@ -91,10 +92,8 @@ export type ShownConnection<App = BetterApp> = Omit<Serialized<WebhookConnection
 //
 // @public
 export type ShownDelivery<App = BetterApp> = Omit<Serialized<WebhookDelivery>, "event"> & {
-    event: {
-        id: string;
+    event: Omit<Serialized<WebhookDelivery>["event"], "type"> & {
         type: EventName<App> | "webhook.test";
-        timestamp: string;
     };
 };
 
@@ -105,10 +104,10 @@ export type ShownDeliveryWithPayload<App = BetterApp> = ShownDelivery<App> & {
 
 // Warning: (ae-forgotten-export) The symbol "WebhookTarget" needs to be exported by the entry point client.d.ts
 // Warning: (ae-forgotten-export) The symbol "QueueOf" needs to be exported by the entry point client.d.ts
-// Warning: (ae-forgotten-export) The symbol "WebhookDestination" needs to be exported by the entry point client.d.ts
+// Warning: (ae-forgotten-export) The symbol "WebhookDestinationWithCounts" needs to be exported by the entry point client.d.ts
 //
 // @public
-export type ShownDestination<App = BetterApp> = WebhookTarget<QueueOf<App>> & Omit<Serialized<WebhookDestination<null, never>>, "url" | "queue" | "metadata" | "events"> & {
+export type ShownDestination<App = BetterApp> = WebhookTarget<QueueOf<App>> & Omit<Serialized<WebhookDestinationWithCounts<null, never>>, "url" | "queue" | "metadata" | "events"> & {
     metadata: MetadataIn<App>;
     events: ChosenEvent<App>[];
 };
@@ -181,9 +180,9 @@ export type WriteName = Exclude<CallName, ReadName>;
 // Warnings were encountered during analysis:
 //
 // dist/client.d.ts:38:5 - (ae-forgotten-export) The symbol "MetadataIn" needs to be exported by the entry point client.d.ts
-// dist/client.d.ts:53:5 - (ae-forgotten-export) The symbol "WebhookEvent" needs to be exported by the entry point client.d.ts
-// dist/client.d.ts:53:5 - (ae-forgotten-export) The symbol "WebhookEventOf" needs to be exported by the entry point client.d.ts
-// dist/client.d.ts:98:5 - (ae-forgotten-export) The symbol "WebhookAttempt" needs to be exported by the entry point client.d.ts
+// dist/client.d.ts:51:5 - (ae-forgotten-export) The symbol "WebhookEvent" needs to be exported by the entry point client.d.ts
+// dist/client.d.ts:51:5 - (ae-forgotten-export) The symbol "WebhookEventOf" needs to be exported by the entry point client.d.ts
+// dist/client.d.ts:96:5 - (ae-forgotten-export) The symbol "WebhookAttempt" needs to be exported by the entry point client.d.ts
 
 // (No @packageDocumentation comment for this package)
 

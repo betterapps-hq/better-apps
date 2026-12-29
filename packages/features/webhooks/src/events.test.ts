@@ -168,6 +168,7 @@ describe("an event that core hands over again", () => {
       type: "invoice.paid",
       data: { invoice: { id: "invoice_1" } },
       orgId: "acme",
+      subjects: [],
       actor: null,
       author: null,
       silent: false,

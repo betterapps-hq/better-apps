@@ -477,6 +477,10 @@ that [hears every event](../../core/better-apps/README.md#hearing-every-event) g
 **None is restricted**, so each has people's names, addresses and answers for everyone who may hear of the organization.
 The `schedule.*` and `*.removed` messages stay inside.
 
+Each names what it's about with the [types](#with-the-other-features) that comments on a booking use too. A booking's
+messages name the `scheduling.booking` and its `scheduling.event`. When a booking has many dates, they name its
+`scheduling.series` and not each date.
+
 ## A RESTful API
 
 Every call has a method and a path under `/api/apps/scheduling`, such as `GET /events/:eventId` and

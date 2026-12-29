@@ -20,6 +20,7 @@ export type {
   ListDestinationsInput,
   ListQueueTypesInput,
   ListSourceEventsInput,
+  ListSubjectDeliveriesInput,
   OwnNameIn,
   PageInput,
   QueueTypeRef,
@@ -75,6 +76,7 @@ export type {
   WebhookDelivery,
   WebhookDeliveryWithPayload,
   WebhookDestination,
+  WebhookDestinationWithCounts,
   WebhookSecret,
   WebhookSource,
   WebhookTarget

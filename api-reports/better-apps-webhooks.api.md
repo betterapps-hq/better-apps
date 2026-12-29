@@ -9,7 +9,6 @@ import type { Actor } from 'better-apps';
 import type { Author } from 'better-apps';
 import type { BetterApp } from 'better-apps';
 import { BetterAppsError } from 'better-apps';
-import type { BetterAppsEvent } from 'better-apps';
 import { DatabaseAdapter } from 'better-apps';
 import { EventContext } from 'better-apps';
 import { EventDefinition } from 'better-apps';
@@ -24,6 +23,7 @@ import { RouteDefinition } from 'better-apps';
 import { ScheduledContext } from 'better-apps';
 import type { Serialized } from 'better-apps/client';
 import { StandardSchemaV1 } from 'better-apps';
+import { SubjectRef } from 'better-apps';
 
 // @public
 export type AddConnectionSecretInput = ConnectionRef & {
@@ -117,7 +117,7 @@ export type DeliveryStatus = "pending" | "delivered" | "failed";
 
 // @public
 export type DestinationPage<Metadata = Record<string, unknown> | null, Queue = WebhookQueue> = {
-    destinations: WebhookDestination<Metadata, Queue>[];
+    destinations: WebhookDestinationWithCounts<Metadata, Queue>[];
     cursor: string | null;
 };
 
@@ -150,12 +150,13 @@ export type ListConnectionEventsInput = ConnectionRef & ReceivedEventsInput;
 // @public
 export type ListConnectionsInput = Pick<WhoseInput, "orgId"> & PageInput;
 
+// Warning: (ae-forgotten-export) The symbol "DeliveriesInput" needs to be exported by the entry point index.d.ts
+//
 // @public
-export type ListDeliveriesInput = DestinationRef & PageInput & {
-    status?: readonly DeliveryStatus[] | undefined;
-    from?: Date | string | undefined;
-    to?: Date | string | undefined;
-};
+export type ListDeliveriesInput = DestinationRef & DeliveriesInput & (SubjectRef | {
+    subjectType?: undefined;
+    subjectId?: undefined;
+});
 
 // @public
 export type ListDestinationsInput<Filter = Readonly<Record<string, unknown>>> = WhoseInput & PageInput & {
@@ -168,6 +169,9 @@ export type ListQueueTypesInput = Pick<WhoseInput, "orgId">;
 
 // @public
 export type ListSourceEventsInput<Name extends string = string> = SourceRef<Name> & ReceivedEventsInput;
+
+// @public
+export type ListSubjectDeliveriesInput = SubjectRef & DeliveriesInput & WhoseInput;
 
 // @public
 export type MaybeSchema = DataSchema | undefined;
@@ -212,9 +216,7 @@ export type OfferedEventType = {
 };
 
 // @public
-export type OutgoingEvent = BetterAppsEvent & {
-    orgId: string | null;
-};
+export type OutgoingEvent = OrgEvent;
 
 // @public
 export type OwnNameIn<Sources extends SourceDefinitions> = NamesWhere<Sources, false>;
@@ -463,8 +465,11 @@ export type WebhookDelivery = {
         id: string;
         type: string;
         timestamp: Date;
+        isTest: boolean;
+        subjects: SubjectRef[];
     };
     status: DeliveryStatus;
+    attemptCount: number;
     nextAttemptTime: Date | null;
     lastAttempt: LastAttempt | null;
     createdAt: Date;
@@ -489,6 +494,13 @@ export type WebhookDestination<Metadata = Record<string, unknown> | null, Queue 
     createdBy: string | null;
     createdAt: Date;
     updatedAt: Date;
+};
+
+// @public
+export type WebhookDestinationWithCounts<Metadata = Record<string, unknown> | null, Queue = WebhookQueue> = WebhookDestination<Metadata, Queue> & {
+    pendingCount: number;
+    failedCount: number;
+    nextAttemptTime: Date | null;
 };
 
 // Warning: (ae-forgotten-export) The symbol "OfferedEventOf" needs to be exported by the entry point index.d.ts
@@ -551,6 +563,7 @@ export type WebhooksCalls<Schema extends MaybeSchema = MaybeSchema, Sources exte
     }>;
     removeSecret: Call<SecretRef, void>;
     listDeliveries: Call<ListDeliveriesInput, DeliveryPage>;
+    listSubjectDeliveries: Call<ListSubjectDeliveriesInput, DeliveryPage>;
     sendTest: Call<SendTestInput, {
         delivery: WebhookDelivery;
         attempt: WebhookAttempt;
@@ -606,6 +619,7 @@ export type WebhooksCalls<Schema extends MaybeSchema = MaybeSchema, Sources exte
         receivedEvent: ReceivedEvent<SourceNameIn<Sources>> | null;
         isRepeat: boolean;
     }>;
+    removeSubject: Call<SubjectRef, RemovalStep>;
     removeOrganization: Call<{
         orgId: string;
     }, RemovalStep>;
@@ -760,11 +774,11 @@ export type WhoseInput = {
 
 // Warnings were encountered during analysis:
 //
-// dist/calls.d.ts:241:5 - (ae-forgotten-export) The symbol "Call" needs to be exported by the entry point index.d.ts
-// dist/calls.d.ts:257:9 - (ae-forgotten-export) The symbol "Destination" needs to be exported by the entry point index.d.ts
-// dist/calls.d.ts:264:5 - (ae-forgotten-export) The symbol "MetadataChange" needs to be exported by the entry point index.d.ts
+// dist/calls.d.ts:249:5 - (ae-forgotten-export) The symbol "Call" needs to be exported by the entry point index.d.ts
+// dist/calls.d.ts:265:9 - (ae-forgotten-export) The symbol "Destination" needs to be exported by the entry point index.d.ts
+// dist/calls.d.ts:272:5 - (ae-forgotten-export) The symbol "MetadataChange" needs to be exported by the entry point index.d.ts
 // dist/events.d.ts:11:5 - (ae-forgotten-export) The symbol "AboutDestination" needs to be exported by the entry point index.d.ts
-// dist/records.d.ts:112:5 - (ae-forgotten-export) The symbol "WebhookEvent" needs to be exported by the entry point index.d.ts
+// dist/records.d.ts:128:5 - (ae-forgotten-export) The symbol "WebhookEvent" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
 
