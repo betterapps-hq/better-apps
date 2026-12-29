@@ -13,8 +13,8 @@ import { accountantRole } from "./roles"
 /** Email and password sign-in, with sessions, organizations and their members in the app's SQLite database. */
 export const auth = betterAuth({
   baseURL: appUrl.origin,
-  // A fixed secret keeps sessions valid across restarts on your machine. Set BETTER_AUTH_SECRET anywhere else.
-  secret: process.env.BETTER_AUTH_SECRET ?? "better-apps-example-secret-for-local-use-only",
+  // A fixed secret keeps sessions valid across restarts. The app only runs on your machine, so it's no secret itself.
+  secret: "better-apps-example-secret-for-local-use-only",
   database: drizzleAdapter(db, { provider: "sqlite", schema: authTables }),
   emailAndPassword: { enabled: true },
   plugins: [

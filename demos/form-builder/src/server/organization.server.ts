@@ -104,14 +104,11 @@ export async function readTeam(headers: Headers): Promise<{ people: TeamPerson[]
   }
 }
 
-/** Deletes an organization with everything in it. Photos and private links go right after. */
-export async function deleteOrganization(asking: Member, headers: Headers): Promise<void> {
-  const { orgId } = asking
-  if (!asking.roles.includes("owner")) {
-    throw new Refused("Only an owner can delete an organization.")
-  }
+/** Deletes everything in an organization. Photos and private links go right after. */
+export async function eraseOrganization(owner: Member): Promise<void> {
+  const { orgId } = owner
   for (const { id } of await db.select({ id: form.id }).from(form).where(eq(form.orgId, orgId))) {
-    await deleteForm(asking, id)
+    await deleteForm(owner, id)
   }
   await app.api.domains.removeAll({ orgId })
   while (!(await app.api.webhooks.removeOrganization({ orgId })).done) {
@@ -122,7 +119,14 @@ export async function deleteOrganization(asking: Member, headers: Headers): Prom
     isDone = (await app.api.attachments.removeSubject({ subjectType: brandType, subjectId: orgId })).done
   }
   await db.delete(brand).where(eq(brand.orgId, orgId))
-  await auth.api.deleteOrganization({ headers, body: { organizationId: orgId } })
+}
+
+/** Deletes an organization, which erases everything in it first. */
+export async function deleteOrganization(asking: Member, headers: Headers): Promise<void> {
+  if (!asking.roles.includes("owner")) {
+    throw new Refused("Only an owner can delete an organization.")
+  }
+  await auth.api.deleteOrganization({ headers, body: { organizationId: asking.orgId } })
   // They go on in another organization of theirs, if they have one.
   const [next] = await db
     .select({ id: member.organizationId })

@@ -1,0 +1,7 @@
+{
+  "type": "patch",
+  "comment": "A hostname that Cloudflare refuses gets a message for the customer, with Cloudflare's own words only in the error's `cause`",
+  "packageName": "@better-apps/hostnames-cloudflare",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}

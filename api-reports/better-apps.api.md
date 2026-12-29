@@ -568,6 +568,9 @@ export type HeaderField = string | {
 };
 
 // @public
+export function hideQueryValues(error: unknown): void;
+
+// @public
 export interface Identity {
     getActor(request: Request): Promise<Actor | null>;
     getActorsFor(userIds: readonly string[], orgId: string | null): Promise<Actor[]>;
@@ -609,6 +612,12 @@ export interface InputIssue {
     path?: (string | number)[] | undefined;
     reason?: string | undefined;
 }
+
+// @public
+export const isInOwningOrg: (actor: Pick<Actor, "orgId">, orgId: string | null) => boolean;
+
+// @public
+export const isOrgAdmin: (input: Pick<Actor, "roles">) => boolean;
 
 // @public
 export type JsonScalar = string | number | boolean;

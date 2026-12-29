@@ -136,8 +136,21 @@ describe("create", () => {
     expect(link.target).toEqual({ type: "url", url: "https://docs.test/a%20b" })
   })
 
-  it("allows any URL but unsafe schemes without validateUrl", async () => {
-    const { api, as } = setup()
+  it("lets nobody link to a web address from a browser until the app says which are fine", async () => {
+    const { api, as, send } = setup({ validateUrl: undefined })
+    const elsewhere = { target: { url: "https://evil.test/sign-in" } }
+    expect((await send("POST", "", elsewhere, "ada")).status).toBe(403)
+    expect((await send("POST", "", elsewhere, "anon")).status).toBe(403)
+    expect((await send("POST", "", { target: inv1 }, "ada")).status).toBe(201)
+    // The app's own code chose the address, so it can. Nobody changes where that link goes.
+    const { link } = await api.create({ target: docs }, as("ada"))
+    expect((await send("PATCH", `/${link.id}`, elsewhere, "ada")).status).toBe(403)
+    expect((await send("PATCH", `/${link.id}`, { enabled: false }, "ada")).status).toBe(200)
+    expect((await api.get({ linkId: link.id })).link.target).toEqual({ type: "url", ...docs })
+  })
+
+  it("allows server code any URL but unsafe schemes without validateUrl", async () => {
+    const { api, as } = setup({ validateUrl: undefined })
     for (const url of ["mailto:ada@acme.test", "myapp://open/inv-1", "ftp://files.test/a"]) {
       expect((await api.create({ target: { url } }, as("ada"))).link.target).toEqual({ type: "url", url })
     }
@@ -673,6 +686,30 @@ describe("managing links", () => {
     await expectCode(api.remove({ linkId: own.id }, cyLeft), "NOT_FOUND")
     await api.remove({ linkId: own.id }, as("bob"))
     await expectCode(api.get({ linkId: own.id }, as("bob")), "NOT_FOUND")
+  })
+
+  it("is managed by its maker, and by owners and admins unless the app says who", async () => {
+    const { api, as, identity } = setup({ canManage: undefined })
+    const { link } = await api.create({ target: inv1 }, as("cy"))
+    await expectCode(api.get({ linkId: link.id }, as("bob")), "NOT_FOUND")
+    expect((await api.list({}, as("bob"))).links).toEqual([])
+    expect((await api.get({ linkId: link.id }, as("cy"))).link.id).toBe(link.id)
+    expect((await api.get({ linkId: link.id }, as("ada"))).link.id).toBe(link.id)
+    const owner = { actor: { ...identity.actor("bob"), roles: ["owner"] } }
+    expect((await api.list({}, owner)).links.map(({ id }) => id)).toEqual([link.id])
+  })
+
+  it("can have managers for one record's links and not for another's", async () => {
+    const { api, as } = setup({ canManage: ({ subject }) => subject?.subjectId === "inv-1" })
+    const { link: open } = await api.create({ target: inv1 }, as("ada"))
+    const { link: closed } = await api.create({ target: { ...inv1, subjectId: "inv-2" } }, as("ada"))
+    expect((await api.list({ ...inv1 }, as("cy"))).links.map(({ id }) => id)).toEqual([open.id])
+    expect((await api.update({ linkId: open.id, enabled: false }, as("cy"))).link.enabled).toBe(false)
+    expect((await api.list({ ...inv1, subjectId: "inv-2" }, as("cy"))).links).toEqual([])
+    await expectCode(api.update({ linkId: closed.id, enabled: false }, as("cy")), "NOT_FOUND")
+    // Managing one record's links isn't managing them all, or making the organization's links to other sites.
+    expect((await api.list({}, as("cy"))).links).toEqual([])
+    await expectCode(api.create({ target: docs, owner: "org" }, as("cy")), "FORBIDDEN")
   })
 
   it("changes a link's URL, state and expiry, and turns access off, checking each like create", async () => {

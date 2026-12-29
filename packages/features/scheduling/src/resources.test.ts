@@ -34,6 +34,9 @@ const justNotOpen = {
   reasons: undefined
 }
 
+/** Whoever sees the event can be told where it is, so what's in the way has its name. */
+const placed = { isLocationPublic: true }
+
 const inOrder = (...ids: string[]) => [...ids].sort()
 
 describe("a resource", () => {
@@ -263,7 +266,7 @@ describe("an event's resources", () => {
 
   it("can be used twice when a host says so, and the answer says what's in the way", async () => {
     const { test, hallA, hallB, make, free } = await openClub()
-    const { event: first } = await make("2027-01-05T21:00", [hallA])
+    const { event: first } = await make("2027-01-05T21:00", [hallA], placed)
     const more = { allowConflicts: true, durationMinutes: 120, title: "Social" }
     const { event, overlaps } = await make("2027-01-05T20:30", [hallA, hallB], more, test.as("theo"))
     const about = { userId: null, forEventId: event.id }
@@ -284,7 +287,7 @@ describe("an event's resources", () => {
   it("come along when it moves, and can be changed on their own", async () => {
     const { test, api, maya, theo, hallA, hallB, make, uses, free } = await openClub()
     const { event } = await make("2027-01-05T10:00", [hallA])
-    const { event: other } = await make("2027-01-05T14:00", [hallA], {}, theo)
+    const { event: other } = await make("2027-01-05T14:00", [hallA], placed, theo)
     const update = async (input: object) => api.updateEvent({ eventId: event.id, ...input }, maya)
     // Its own old time isn't in the way.
     await update({ startTime: at("2027-01-05T10:30") })
@@ -573,8 +576,8 @@ describe("a series with a hall", () => {
 
   it("is refused with each date and hall that's taken, or goes ahead and says which", async () => {
     const { test, api, theo, hallA, hallB, make, ids, dates, update } = await openSeries()
-    const { event: a } = await make("2027-02-09T10:30", [hallA], {}, theo)
-    const { event: b } = await make("2027-02-16T09:30", [hallB], {}, theo)
+    const { event: a } = await make("2027-02-09T10:30", [hallA], placed, theo)
+    const { event: b } = await make("2027-02-16T09:30", [hallB], placed, theo)
     const weekly = { recurrence: "FREQ=WEEKLY;COUNT=4", title: "Foil" }
     const refused = await whyNot(make("2027-02-02T10:00", [hallA, hallB], weekly))
     expect(refused).toEqual({
@@ -594,7 +597,7 @@ describe("a series with a hall", () => {
       { resourceId: hallB, eventId: b.id, forEventId: foil[2]!.id }
     ])
     // Moving the first series there is refused as well, by its own dates.
-    const { event: inTheWay } = await make("2027-01-14T12:30", [hallA], {}, theo)
+    const { event: inTheWay } = await make("2027-01-14T12:30", [hallA], placed, theo)
     const twelve = { startTime: at("2027-01-05T12:00") }
     expect(await whyNot(update(twelve))).toMatchObject({ code: "TAKEN", paths: [[ids[3], hallA]] })
     expect((await dates())[0]?.startTime).toEqual(at("2027-01-05T10:00"))
@@ -810,7 +813,7 @@ describe("booking a time with a room", () => {
 
   it("goes over a room that's taken or closed when a host says so", async () => {
     const { test, theo, maya, hallA, make, book } = await openLessons()
-    const { event: other } = await make("2027-01-05T10:00", [hallA], {}, theo)
+    const { event: other } = await make("2027-01-05T10:00", [hallA], placed, theo)
     const over = { ...forSam, allowConflicts: true }
     const { events, overlaps } = await book("2027-01-05T10:30", over, maya)
     expect(overlaps).toEqual([

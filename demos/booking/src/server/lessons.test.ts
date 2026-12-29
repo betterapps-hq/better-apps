@@ -234,6 +234,39 @@ describe("a host who needs another time", () => {
   })
 })
 
+describe("a booking with another address", () => {
+  it("sends the new one a link of its own, and turns off the one that went to the old one", async () => {
+    const studio = await openStudio()
+    const { id: eventTypeId } = await studio.addLesson()
+    const { booking } = await studio.scheduling.book({ eventTypeId, startTime: monday, ...robin }, studio.as(null))
+    await studio.readEmails()
+    const opens = async (link: string | null) =>
+      (await studio.app.handler(new Request(link!, { redirect: "manual" })))?.headers.get("location") ?? null
+    const before = await studio.linkOf(booking.id)
+    expect(await opens(before)).toContain(`/bookings/${booking.id}`)
+
+    await studio.scheduling.updateBooking({ bookingId: booking.id, email: "vale@example.com" }, studio.as("ada"))
+    expect(await studio.readEmails()).toEqual([
+      {
+        to: "vale@example.com",
+        subject: "Your booking: Piano lesson",
+        lines: [
+          "Monday, January 11, 9:00 to 9:45 AM (Europe/London)",
+          "We’ll send anything new about it to this address."
+        ]
+      }
+    ])
+    expect(await opens(before)).toBeNull()
+    const after = await studio.linkOf(booking.id)
+    expect(await opens(after)).toContain(await studio.keyOf(booking.id))
+
+    // Another name leaves the link alone.
+    await studio.scheduling.updateBooking({ bookingId: booking.id, name: "Robin V" }, studio.as("ada"))
+    expect(await studio.readEmails()).toEqual([])
+    expect(await studio.linkOf(booking.id)).toBe(after)
+  })
+})
+
 describe("a call that hosts take turns with", () => {
   it("goes to whoever is free, and to someone else once they’re booked", async () => {
     const studio = await openStudio()

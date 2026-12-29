@@ -1,4 +1,4 @@
-import type { Actor, StandardSchemaV1, SubjectArgs } from "better-apps"
+import type { Actor, StandardSchemaV1, SubjectArgs, SubjectRef } from "better-apps"
 
 /** What a subject type's `url` receives: the record a link points to. */
 export interface LinkTargetArgs {
@@ -59,7 +59,10 @@ export interface LinkRules {
 /** What `validateUrl` receives. */
 export interface ValidateUrlArgs {
   url: URL
-  /** Who's making or changing the link, or `null` for trusted server code. */
+  /**
+   * Who's making or changing the link, or `null` for trusted server code. Someone from an anonymous sign-in is
+   * `anonymous`, and anyone can be one.
+   */
   actor: Actor | null
   /** The organization the link would belong to, or `null` outside any. */
   orgId: string | null
@@ -69,6 +72,11 @@ export interface ValidateUrlArgs {
 export interface ManageArgs {
   actor: Actor
   orgId: string
+  /**
+   * The record the links open, so a rule can differ by kind of record. `null` for a link to a web address, and when
+   * they list all of the organization's links, so answer `true` for `null` only when they manage every one.
+   */
+  subject: SubjectRef | null
 }
 
 /** What `notFound` receives. */
@@ -183,13 +191,15 @@ export interface ShortLinksOptions {
   /** The subject types links can point to, keyed by name. The app or a feature declares each one. */
   subjects?: Readonly<Record<string, LinkRules>> | undefined
   /**
-   * Checks a URL a link would point to: `true` allows it, and `false` or a message refuses it. Without it, any URL is
-   * allowed but `javascript:`, `data:`, `vbscript:` and `file:` ones.
+   * Checks a web address a link would go to: `true` allows it, and `false` or a message refuses it. Without it, only the
+   * app's server code makes links to web addresses, since anyone with an account could send people to any site under the
+   * app's name. No link goes to a `javascript:`, `data:`, `vbscript:` or `file:` URL.
    */
   validateUrl?: ((args: ValidateUrlArgs) => boolean | string | Promise<boolean | string>) | undefined
   /**
    * Who manages an organization's links: the ones it owns, and the ones its members made in it, and makes its URL links.
-   * Every member, by default. Members who may share a record make the organization's links to it either way.
+   * People with the `owner` or `admin` role, by default. Members who may share a record make the organization's links to
+   * it either way, and everyone manages the links they made.
    */
   canManage?: ((args: ManageArgs) => boolean | Promise<boolean>) | undefined
   /** Where links open, `/s` by default, so a link is `/s/{code}`. */

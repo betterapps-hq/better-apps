@@ -59,6 +59,7 @@ import {
   written,
   type Dialect
 } from "./query-builders.js"
+import { withoutValuesInErrors } from "./query-errors.js"
 
 /** A Drizzle database for PostgreSQL, MySQL or SQLite, including Cloudflare D1. */
 export interface DrizzleDatabase {
@@ -1292,18 +1293,20 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
         return isJsonField(field.type) ? fromDriverJson(value, getTableColumns(getTable(table))[column]) : value
       }
     },
-    isTransaction
-      ? driver
-      : {
-          ...driver,
-          create: untilSaved(driver.create),
-          createMany: untilSaved(driver.createMany),
-          update: untilSaved(driver.update),
-          updateMany: untilSaved(driver.updateMany),
-          incrementOne: untilSaved(driver.incrementOne),
-          deleteMany: untilSaved(driver.deleteMany),
-          batch: untilSaved(driver.batch),
-          batchWith: untilSaved(driver.batchWith)
-        }
+    withoutValuesInErrors(
+      isTransaction
+        ? driver
+        : {
+            ...driver,
+            create: untilSaved(driver.create),
+            createMany: untilSaved(driver.createMany),
+            update: untilSaved(driver.update),
+            updateMany: untilSaved(driver.updateMany),
+            incrementOne: untilSaved(driver.incrementOne),
+            deleteMany: untilSaved(driver.deleteMany),
+            batch: untilSaved(driver.batch),
+            batchWith: untilSaved(driver.batchWith)
+          }
+    )
   )
 }

@@ -46,7 +46,8 @@ Certificates: Edit** on the zone. The Worker and the zone must be in the same Cl
 - `refresh` edits the hostname with the same `ssl`, which restarts Cloudflare's validation.
 - `get` returns `null` and `remove` succeeds for a hostname Cloudflare doesn't have.
 - Connection failures, rate limits and 5xx answers throw `UNAVAILABLE`; Cloudflare's quota error, 1405, throws
-  `QUOTA_EXCEEDED`; a hostname Cloudflare refuses with 400, 409 or 422 throws `INVALID_HOSTNAME` with its message. Other
-  errors, such as a token without permission, are thrown as the SDK's `APIError`, so they reach the app's `onError`.
+  `QUOTA_EXCEEDED`; a hostname Cloudflare refuses with 400, 409 or 422 throws `INVALID_HOSTNAME`, with Cloudflare's own
+  words only in its `cause`. Other errors, such as a token without permission, are thrown as the SDK's `APIError`, so
+  they reach the app's `onError`.
 - Pass `client` instead of `apiToken` to share a `Cloudflare` client. The SDK retries rate limits and server errors
   twice by default.

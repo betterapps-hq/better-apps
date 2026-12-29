@@ -152,9 +152,10 @@ attachments({
 
 - `subjects` lists the subject types files can be attached to. The app or a feature must declare each one. For each:
   - `canUpload(args)` says who can add files to a record, reorder them, and take off the ones they attached. Everyone
-    who can see it, by default.
-  - `canModerate(args)` says who can take anyone's files off a record. Nobody, by default. Anyone who can see the record
-    can take off the files they attached.
+    who can see it, by default, and for a public record, only people acting in its organization.
+  - `canModerate(args)` says who can take anyone's files off a record. Nobody, by default, and only ever people acting
+    in the record's organization, since a role from another one says nothing about it. Anyone who can see the record can
+    take off the files they attached.
   - `contentTypes` lists the media types allowed, exactly or as `type/*`. Any, by default.
   - `maxSize` is the largest file in bytes. `maxFiles` is how many files one record holds, from 1 to 30: 10 by default.
 - `standalone` allows files on their own, with no record. It's off without it.

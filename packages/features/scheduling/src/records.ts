@@ -585,9 +585,12 @@ export type Overlap = {
   startTime: Date
   /** When it ends. */
   endTime: Date
-  /** `null` when it came from the app's `getBusyTimes`, and when a resource is closed then. */
+  /**
+   * `null` when it came from the app's `getBusyTimes`, when a resource is closed then, and when the caller can't be told
+   * what it is.
+   */
   eventId: string | null
-  /** What it's called, when it's an event. */
+  /** What it's called, when there's an `eventId`. */
   title: string | null
   /** The event it's in the way of. */
   forEventId: string

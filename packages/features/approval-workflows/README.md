@@ -45,6 +45,7 @@ export const app = createBetterApps({
       subjects: {
         design: {
           flows: ["design-approval"],
+          getVersion: ({ subjectId }) => designs.latestRevision(subjectId),
           canStart: ({ actor, subjectId }) => designs.canEdit(actor, subjectId),
           canApproveWhenShared: ({ share }) => share.metadata?.canApprove === true
         }
@@ -60,7 +61,6 @@ const { run } = await app.api.workflows.start(
   {
     ...design,
     flow: "design-approval",
-    version: "rev_8",
     approvers: { client: [{ name: "Sam Reyes", email: "sam@client.example" }] }
   },
   { request }
@@ -70,7 +70,7 @@ const { run } = await app.api.workflows.start(
 await app.api.workflows.respond({ stepId, decision: "approve" }, { request })
 
 // Before publishing.
-await app.api.workflows.requireApproval({ ...design, flow: "design-approval", version: "rev_8" })
+await app.api.workflows.requireApproval({ ...design, flow: "design-approval" })
 ```
 
 Read from the top, the flow says that the designer who started it signs off first. Then legal and the client review at
@@ -137,8 +137,8 @@ allows, of those who can see the record by the app's own rules. **Without `canSt
 
 - A record has one open run for each flow, and for each [`spot`](#spots-in-a-record). Starting another returns
   `CONFLICT`.
-- `version` is the app's name for what's being approved, such as a revision's id. A run without one approves the record
-  however it changes later.
+- `version` is the app's name for what's being approved, such as a revision's id. With `getVersion` on the record type,
+  the app says what it is, and [an approval never covers more than that](#versions).
 - `approvers` has the people for each `chosen` word the flow uses, and `data` the facts its `data` schema takes, up to
   16 KB. Both are typed from the flow. A run keeps what the schema returns as JSON, so the app's code always sees a date
   as text. It also saves the `data` as it was given, with anything the schema leaves out, to
@@ -153,8 +153,31 @@ allows, of those who can see the record by the app's own rules. **Without `canSt
   several people could have responded there, it can't say which, so it still lists them all.
 - Server code can name the `starter` to start a run for someone else, and set `validUntil`, when its approval runs out.
 
-**A run started in a browser has the `data` and `approvers` that browser sent.** Check them in `hooks.before.start`. A
-condition that guards money is safer reading the app's own record.
+**A run started in a browser has the `title`, `data` and `approvers` that browser sent**, and the `version`, without
+`getVersion`. Check them in `hooks.before.start`. A condition that guards money is safer reading the app's own record.
+
+## Versions
+
+When a record can change after it's approved, give its type a `getVersion`, which returns the version there is now, such
+as the id of its latest revision:
+
+```ts
+subjects: {
+  design: {
+    flows: ["design-approval"],
+    getVersion: ({ subjectId }) => designs.latestRevision(subjectId)
+  }
+}
+```
+
+- **Every run then starts with that version.** A browser that sends another gets `CONFLICT`, since its page is from
+  before the record changed. Only server code can start a run for another one. A renewal is for the version there is
+  now.
+- **`requireApproval` and `status` ask about that version** when a call names none, so changing a record takes away its
+  approval until someone approves it again. A list asks `getVersion` about each of its records.
+- **A run approves only the version it has.** One without a version approves the record as a whole, however it changes,
+  and never counts when a version is asked about.
+- Return `null` for a record that has no version. Without `getVersion`, a run has the `version` its starter sent.
 
 ## Responding
 
@@ -287,9 +310,9 @@ Nothing is locked. The app asks before it does what needs approval:
   to 50.
 - Events say when to act, such as confirming a booking on `run.approved`.
 
-The answer comes from the last run of that flow to be decided for that version. A run that's still open or was cancelled
-changes nothing, so asking again doesn't take an approval away, and a rejection does. When the run has a `version`,
-`requireApproval` refuses a call that leaves it out.
+The answer comes from the last run of that flow to be decided for that [version](#versions). A run that's still open or
+was cancelled changes nothing, so asking again doesn't take an approval away, and a rejection does. When the run has a
+`version` and nobody says which one must be approved, `requireApproval` refuses the call.
 
 ## Reading
 
@@ -317,9 +340,10 @@ A moment, such as `from` or `validUntil`, is a `Date` or ISO text with a time an
 | Admins, for the organization they're acting in, and server code | Everything, with why a run is blocked and the addresses of people without an account |
 | Anyone signed in whom the app's rules let see the record        | The title, `data`, steps, names, responses and history                               |
 | Whoever started it and people a step asks, when that isn't them | Its title and state, the steps that have waited on them, and their own responses     |
-| Anyone else who can see the record                              | `status`, and nothing about who or why                                               |
+| Anyone else who can see the record                              | Nothing. `getLatest` and `status` answer as they do for a record without a run       |
 
-- A public record doesn't make its approvals public, so the second row then covers only its organization's members.
+- A public record doesn't make its approvals public, so the second row then covers only its organization's members. To
+  show everyone a badge, server code asks `status` and passes on what they may know.
 - **Being asked lets a signed-in person see the record** while the run is open, as a
   [share](../../core/better-apps/README.md#access-grants) with the metadata `{ runId }`. `approversCanView: false` on a
   record type turns that off.
@@ -407,7 +431,7 @@ const { entries } = useRunHistory(run)
 
 // Badges on a page of designs.
 const { statuses } = useRunStatuses(designs.map(({ id }) => ({ subjectType: "design", subjectId: id, flow })))
-const { approved } = useRunStatus({ subjectType: "design", subjectId, flow, version })
+const { approved } = useRunStatus({ subjectType: "design", subjectId, flow })
 
 // Who would be asked, before anyone is. `null` until there's something to preview.
 const { preview } = useFlowPreview(client ? { ...design, flow: "design-approval", approvers: { client } } : null)
@@ -468,6 +492,7 @@ hooks render.
 | Rule                    | On            | Receives                                             | Decides                                                                         | By default      |
 | ----------------------- | ------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------- | --------------- |
 | `canStart`              | a record type | `actor`, the record, `spot`, `flow`                  | Who can start or renew a run                                                    | Only the server |
+| `getVersion`            | a record type | the record, `spot`, `flow`                           | Which [version](#versions) there is to approve now                              | Whoever starts  |
 | `canApproveWhenShared`  | a record type | `share`, `run`, `step`                               | Whether a share lets its named person respond                                   | Nobody          |
 | `orgFlows`              | a record type | nothing, since it's `true` or `false`                | Whether admins can make [flows of their own](docs/organization-flows.md) for it | They can't      |
 | `canManage`             | the feature   | `actor`, `orgId`                                     | Who sees all of an organization's runs, puts them right and makes its flows     | Only the server |

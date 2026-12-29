@@ -1,9 +1,12 @@
-import { describe, expect, it } from "vite-plus/test"
+import { shortLink } from "@schema"
+import { describe, expect, it, vi } from "vite-plus/test"
+import { db, eq } from "void/db"
 import { Browser } from "../../test/browser"
-import { day as oneDay, now } from "../../test/clock"
+import { day as oneDay, now, setTime } from "../../test/clock"
 import { addPage, changeLinks, joinAsGuest, linksOf, signUp } from "../../test/openDay"
 import { setUpOpenDay } from "../../test/setUpOpenDay"
 import { emails, failEmails } from "../../test/site"
+import { spaceSubject } from "../subjects"
 import type { InvitedRole } from "./roles"
 import {
   createSpace,
@@ -13,6 +16,7 @@ import {
   joinSpace,
   openSpace,
   removePerson,
+  renewLink,
   setRole
 } from "./spaces.functions"
 
@@ -31,12 +35,24 @@ async function spaceOf(browser: Browser) {
 const rolesIn = async (browser: Browser) =>
   Object.fromEntries((await spaceOf(browser)).people.map(({ name, role }) => [name.split(" ")[0], role]))
 
+/** Opens an invite link and joins, and returns why that didn't work, if it didn't. */
+async function joinWith(browser: Browser, link: string, name?: string) {
+  await browser.fetch(link)
+  return browser.ask(() => joinSpace({ data: { spaceId: day.spaceId, name } }))
+}
+
 describe("the space someone has open", () => {
   it("has its people in the order they joined, with a guest's address left out", async () => {
     const { name, viewer, people } = await spaceOf(day.grace)
 
     expect(name).toBe("Open day")
-    expect(viewer).toEqual({ id: day.grace.id, name: "Grace Hopper", email: "grace@example.com", role: "writer" })
+    expect(viewer).toEqual({
+      id: day.grace.id,
+      name: "Grace Hopper",
+      isGuest: false,
+      email: "grace@example.com",
+      role: "writer"
+    })
     expect(people.map((person) => [person.name, person.email, person.role])).toEqual([
       ["Ada Lovelace", "ada@example.com", "owner"],
       ["Grace Hopper", "grace@example.com", "writer"],
@@ -44,6 +60,18 @@ describe("the space someone has open", () => {
       ["Katherine Johnson", "katherine@example.com", "viewer"],
       ["Dorothy Vaughan", null, "writer"]
     ])
+  })
+
+  it.each([
+    ["only comments", "alan"],
+    ["only looks", "katherine"],
+    ["writes as a guest", "dorothy"]
+  ] as const)("keeps everyone's address from someone who %s", async (_, who) => {
+    const { people, viewer } = await spaceOf(day[who])
+
+    const known = people.flatMap(({ id, email }) => (email && id !== day[who].id ? [email] : []))
+    expect(known).toEqual([])
+    expect(viewer.email).toBe(who === "dorothy" ? null : day[who].email)
   })
 
   it("lists the page that changed last first", async () => {
@@ -189,11 +217,6 @@ describe("the page behind an invite link", () => {
 })
 
 describe("joining", () => {
-  const joinWith = async (browser: Browser, link: string, name?: string) => {
-    await browser.fetch(link)
-    return browser.ask(() => joinSpace({ data: { spaceId: day.spaceId, name } }))
-  }
-
   it.each<InvitedRole>(["writer", "commenter", "viewer"])("gives someone the role of a link for a %s", async (role) => {
     expect(await joinWith(day.noor, day.links[role])).toBeNull()
 
@@ -206,6 +229,7 @@ describe("joining", () => {
     expect((await spaceOf(guest)).viewer).toEqual({
       id: guest.id,
       name: "Mary Jackson",
+      isGuest: true,
       email: null,
       role: "commenter"
     })
@@ -247,6 +271,7 @@ describe("joining", () => {
     expect((await spaceOf(account)).viewer).toEqual({
       id: account.id,
       name: "Dorothy Vaughan",
+      isGuest: false,
       email: "dorothy@example.com",
       role: "writer"
     })
@@ -268,6 +293,76 @@ describe("what people may do", () => {
 
     expect(await rolesIn(day.ada)).toEqual({ Ada: "owner", Grace: "viewer", Katherine: "viewer", Dorothy: "writer" })
     expect(await day.alan.ask(() => getSpace())).toEqual({ state: "nowhere" })
+  })
+
+  it("ends the links that someone who's taken out came in with", async () => {
+    await day.alan.fetch(day.links.commenter)
+    await day.dorothy.fetch(day.links.writer)
+    await changeLinks({ metadata: { role: "writer", guests: false } }, day.links.writer)
+    const changed = await db.select().from(shortLink).where(eq(shortLink.subjectId, day.spaceId))
+
+    await day.ada.ask(() => removePerson({ data: { userId: day.alan.id } }))
+
+    const ended = "This link doesn’t work anymore. Ask for a new one."
+    expect(await day.alan.ask(() => joinSpace({ data: { spaceId: day.spaceId } }))).toBe(ended)
+    expect(await joinWith(day.alan, day.links.commenter)).toBe(ended)
+    // Everyone else gets in with the new ones, which keep what was chosen for the old ones.
+    const links = await linksOf(day.ada, day.spaceId)
+    expect(Object.keys(links).toSorted()).toEqual(["commenter", "viewer", "writer"])
+    expect(await joinWith(day.noor, links.commenter)).toBeNull()
+    const rows = await db.select().from(shortLink).where(eq(shortLink.subjectId, day.spaceId))
+    expect(rows).toHaveLength(3)
+    expect(rows.map(({ metadata }) => metadata)).toEqual(
+      expect.arrayContaining(changed.map(({ metadata }) => metadata))
+    )
+  })
+
+  it("takes someone out when the space has a link that nobody chose a role for", async () => {
+    const made = await day.ada.fetch("/api/apps/short-links", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ target: spaceSubject(day.spaceId), owner: "org" })
+    })
+    expect(made.ok).toBe(true)
+
+    await day.ada.ask(() => removePerson({ data: { userId: day.alan.id } }))
+
+    expect(await rolesIn(day.ada)).not.toHaveProperty("Alan")
+  })
+
+  it("ends the links that give more than someone may do from now on, and no others", async () => {
+    await day.ada.ask(() => setRole({ data: { userId: day.grace.id, role: "commenter" } }))
+
+    expect(await joinWith(day.grace, day.links.writer)).toBe("This link doesn’t work anymore. Ask for a new one.")
+    expect(await rolesIn(day.ada)).toMatchObject({ Grace: "commenter" })
+    const links = await linksOf(day.ada, day.spaceId)
+    expect(links).toMatchObject({ commenter: day.links.commenter, viewer: day.links.viewer })
+
+    await day.ada.ask(() => setRole({ data: { userId: day.grace.id, role: "writer" } }))
+    expect(await linksOf(day.ada, day.spaceId)).toEqual(links)
+  })
+
+  it("ends one link on its own, also when it has expired", async () => {
+    await changeLinks({ expiresAt: now })
+
+    await day.grace.ask(() => renewLink({ data: { role: "viewer" } }))
+
+    const { viewer, writer } = await linksOf(day.ada, day.spaceId)
+    expect(viewer).not.toBe(day.links.viewer)
+    expect(writer).toBe(day.links.writer)
+    setTime(now.getTime() + 2000)
+    expect(await joinWith(day.noor, viewer)).toBe("This link doesn’t work anymore. Ask for a new one.")
+    expect(await day.alan.ask(() => renewLink({ data: { role: "viewer" } }))).toMatchObject({ ok: false })
+  })
+
+  it("has every page ask again who may open it, also those that nobody seems to have open", async () => {
+    const { rooms } = await import("../server/app.server")
+    const pageId = await addPage({ title: "Plan" })
+    const recheck = vi.spyOn(rooms, "recheck")
+
+    await day.ada.ask(() => removePerson({ data: { userId: day.alan.id } }))
+
+    expect(recheck).toHaveBeenCalledWith(pageId)
   })
 
   it("can't be changed by anyone else", async () => {

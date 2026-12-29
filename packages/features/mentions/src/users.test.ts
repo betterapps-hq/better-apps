@@ -6,7 +6,7 @@ import { checkMentions, mentionToken, parseMentions, replaceMentions, suggestMen
 const identity = testIdentity([
   { id: "ada", name: "Ada Lovelace", orgId: "acme" },
   { id: "amy", name: "Amy Admin", orgId: "acme" },
-  { id: "bob", name: "Bob Babbage", orgId: "acme" },
+  { id: "bob", name: "Bob Babbage", email: "B.Babbage@acme.test", orgId: "acme" },
   { id: "gus", name: "Gus Globex", orgId: "globex" }
 ])
 
@@ -46,5 +46,15 @@ describe("suggestMentions", () => {
     expect((await suggestMentions(scope, "a")).map((user) => user.id)).toEqual(["ada", "bob"])
     expect((await suggestMentions(scope, "a", 1)).map((user) => user.id)).toEqual(["ada"])
     expect(await suggestMentions({ ...scope, identity: { ...identity, searchUsers: undefined } }, "a")).toEqual([])
+  })
+
+  it("finds someone by their email address only when it's typed in full, and never answers it", async () => {
+    const bob = { id: "bob", name: "Bob Babbage", image: null }
+    expect(await suggestMentions(scope, "b.babbage@acme.tes")).toEqual([])
+    expect(await suggestMentions(scope, "acme.test")).toEqual([])
+    expect(await suggestMentions(scope, " b.babbage@acme.test ")).toEqual([bob])
+    // A part of the name still finds them, even when their address has it too.
+    expect(await suggestMentions(scope, "babbage")).toEqual([bob])
+    expect((await suggestMentions(scope, "")).map((user) => user.id)).toEqual(["ada", "bob"])
   })
 })

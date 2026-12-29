@@ -1,6 +1,6 @@
 // How Better Booking sets up the scheduling feature: what it keeps with each record, and who does what.
 import { scheduling } from "@better-apps/scheduling"
-import type { Actor } from "better-apps"
+import { isOrgAdmin } from "better-apps"
 import { z } from "zod"
 
 /** The last part of the address of a booking page, which the server gives it. */
@@ -17,8 +17,7 @@ const bookingFields = z.object({
 })
 
 /** Whether someone runs the organization they're in. */
-export const isManager = (actor: Pick<Actor, "roles">) =>
-  actor.roles.some((role) => role === "owner" || role === "admin")
+export const isManager = isOrgAdmin
 
 /** Makes an address for something from its title that nothing else in the organization has. */
 export type FreeSlug = (orgId: string, title: string) => Promise<string>
@@ -30,8 +29,9 @@ export function bookingScheduling(freeSlug: FreeSlug) {
     additionalFields: bookingFields,
     canManage: ({ actor, hosts }) =>
       isManager(actor) || (!actor.anonymous && hosts.length === 1 && hosts[0] === actor.userId),
-    // It's only asked about the organization's own people, who all see the whole calendar.
-    canViewBooking: () => true,
+    // Everyone in the organization sees who booked a lesson or a call. Who's in a class is for its host, and for whoever
+    // runs the organization.
+    canViewBooking: ({ actor }) => isManager(actor) || { hasEventType: true },
     // A link that opens a private event type is there to book it with.
     canBookWhenShared: () => true,
     canViewSchedules: ({ actor }) => actor.orgId !== null,

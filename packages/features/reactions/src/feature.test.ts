@@ -9,7 +9,7 @@ import {
   type SubjectDefinition
 } from "better-apps"
 import { describe, expect, it, vi } from "vite-plus/test"
-import { expectCode, invoices, setup, subjects, users } from "../test/app.js"
+import { acmePage, expectCode, invoices, setup, subjects, users } from "../test/app.js"
 import { isEmoji, moveModel, normalizeEmoji, reactionEvents, reactionModel, reactions } from "./index.js"
 
 const inv1 = { subjectType: "invoice", subjectId: "inv-1" } as const
@@ -365,6 +365,21 @@ describe("react and unreact", () => {
     await expectCode(api.removeUserReactions({ ...inv1, userId: "bob" }, as("cy")), "FORBIDDEN")
     expect(await api.removeUserReactions({ ...inv1, userId: "bob" }, as("ada"))).toEqual({ removed: 2, done: true })
     expect(await api.removeReactions(inv1)).toEqual({ removed: 1, done: true })
+  })
+
+  it("let nobody moderate a public record of another organization, whatever their role in their own", async () => {
+    const { api, as, events, identity } = setup({
+      reactorVisibility: "hidden",
+      subjects: { page: { canModerate: ({ actor }) => actor.roles.includes("admin") } }
+    })
+    await api.react({ ...acmePage, emoji: "👍" }, as("bob"))
+    const target = { ...acmePage, emoji: "👍" }
+    await expectCode(api.removeReactions(acmePage, as("gus")), "FORBIDDEN")
+    await expectCode(api.listReactors(target, as("gus")), "FORBIDDEN")
+    const event = events("reaction.added")[0] as BetterAppsEvent
+    expect(await api.toClientEvent({ event, viewer: identity.actor("gus") })).toMatchObject({ userId: null })
+    expect(await api.toClientEvent({ event, viewer: identity.actor("ada") })).toMatchObject({ userId: "bob" })
+    expect(await api.removeReactions(acmePage, as("ada"))).toEqual({ removed: 1, done: true })
   })
 
   it("remove many reactions a page at a time, reporting each", async () => {

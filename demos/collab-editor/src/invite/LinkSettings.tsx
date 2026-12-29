@@ -16,12 +16,15 @@ import { ChevronDownIcon, CopyIcon, LinkIcon } from "lucide-react"
 import { useId } from "react"
 import type { LinkSubjectType } from "../appTypes"
 import { copyText } from "../lib/copyText"
+import { useAction } from "../lib/useAction"
 import type { Invitation } from "../server/features"
 import { invitedRoles, roleNames, type InvitedRole } from "../spaces/roles"
-import { alerts } from "../ui"
+import { renewLink } from "../spaces/spaces.functions"
+import { alerts, modals } from "../ui"
 import { EmailInvite } from "./EmailInvite"
 import { daysFromNow, expiryLabel, linkDays } from "./linkExpiry"
 import { shownAddress } from "./shownAddress"
+import { useReloadLinks } from "./useReloadLinks"
 
 interface LinkSettingsProps {
   link: ShortLink
@@ -34,9 +37,11 @@ type LinkChanges = Omit<Parameters<LinkSettingsProps["client"]["update"]>[0], "l
 
 const roleItems = invitedRoles.map((value) => ({ value, label: roleNames[value] }))
 
-/** The link for one role: ways to send it, whether it takes guests, and until when it works. */
+/** The link for one role: ways to send it, whether it takes guests, until when it works, and a new one in its place. */
 export function LinkSettings({ link, client, onPick }: LinkSettingsProps) {
   const switchId = useId()
+  const { run, isBusy } = useAction()
+  const reloadLinks = useReloadLinks()
   const { role, guests } = link.metadata as Invitation
   const address = link.shortUrl ?? ""
 
@@ -47,6 +52,18 @@ export function LinkSettings({ link, client, onPick }: LinkSettingsProps) {
     } catch (error) {
       console.error(error)
       alerts.error({ id: "change", title: "The link didn’t change. Check your connection and try again." })
+    }
+  }
+
+  async function reset() {
+    const isSure = await modals.confirm({
+      title: "Reset this link?",
+      description:
+        "The old link stops working, so send the new one to anyone who hasn’t joined yet. People in this space stay.",
+      confirmLabel: "Reset link"
+    })
+    if (isSure && (await run(async () => renewLink({ data: { role } }), { done: "Link reset" }))) {
+      await reloadLinks()
     }
   }
 
@@ -112,6 +129,12 @@ export function LinkSettings({ link, client, onPick }: LinkSettingsProps) {
             <DropdownMenuItem onClick={() => void change({ expiresAt: null })}>Never</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
+      </div>
+      <div className="link-option">
+        <span>Sent to the wrong person?</span>
+        <button type="button" className="plain-choice" disabled={isBusy} onClick={() => void reset()}>
+          Reset link
+        </button>
       </div>
     </section>
   )

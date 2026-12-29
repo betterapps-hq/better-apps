@@ -337,6 +337,9 @@ Put it after a `#`, which browsers don't send to a server or keep in its logs. A
 new key, so a link that went to a wrong address stops working. Someone who signs in with the same address, verified by
 their provider, doesn't need it.
 
+A short link to a booking looks its key up each time, so it still opens for whoever got it first. Turn it off when a
+`booking.updated` has `email` in `changed`, and send the new address another one.
+
 ## In the browser
 
 `@better-apps/scheduling/react` has hooks with no UI. Make them once, from the app's type:
@@ -503,6 +506,6 @@ while (!(await app.api.scheduling.removeUser({ userId })).done);
 ```
 
 Their coming bookings are cancelled, and their name, address and what they typed are cleared. The emptied rows stay, so
-other people's bookings are right. The last call leaves the rest to `app.deliverEvents()`, and `user.removed` says when
-that's done. `moveUser({ fromUserId, toUserId })` moves an anonymous account's bookings to the one they sign up with, a
-part at a time too.
+other people's bookings are right, but no `key` opens them any more. The last call leaves the rest to
+`app.deliverEvents()`, and `user.removed` says when that's done. `moveUser({ fromUserId, toUserId })` moves an anonymous
+account's bookings to the one they sign up with, a part at a time too.

@@ -325,7 +325,7 @@
             }
           },
           "403": {
-            "description": "`FORBIDDEN`: The caller can't share the record that way, or can't make links to URLs for their organization. Or they sent what only the app's server can: `metadata` the app has no schema for, or `for` without `signIn`.",
+            "description": "`FORBIDDEN`: The caller can't share the record that way, or can't make links to URLs for their organization. Or they sent what only the app's server can: a URL in an app that doesn't check them, `metadata` the app has no schema for, or `for` without `signIn`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -555,7 +555,7 @@
             }
           },
           "403": {
-            "description": "`FORBIDDEN`: The caller can't share the record that way. Or only the app's server can make the change: to `metadata` the app has no schema for, or to a link made `for` someone who doesn't sign in, besides `enabled`.",
+            "description": "`FORBIDDEN`: The caller can't share the record that way. Or only the app's server can make the change: to another URL in an app that doesn't check them, to `metadata` the app has no schema for, or to a link made `for` someone who doesn't sign in, besides `enabled`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1344,7 +1344,7 @@
               "string",
               "null"
             ],
-            "description": "The code in its address. `null` for a link made for a person who doesn't sign in, whose code is all it takes to be them. Only the server code that makes such a link, and trusted calls, get it."
+            "description": "The code in its address. `null` when only the server may have it. For a link made for a person who doesn't sign in, whose code is all it takes to be them, that's always. For one the server made for itself that lets people see a record, it's for everyone whom `canShare` wouldn't let make it. Whoever makes a link, and trusted calls, get it."
           },
           "shortUrl": {
             "type": [

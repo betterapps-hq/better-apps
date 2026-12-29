@@ -124,6 +124,17 @@ describe("a role, before it's saved", () => {
     expect(await messageOf()).toMatch(/^This role also works without the external ID/)
   })
 
+  it("can't be in the app's own account, unless the queue is the app's own too", async () => {
+    const ours = `arn:aws:iam::${accountId}:role/of-the-app`
+    amazon.roles.set(ours, "org:acme")
+    const check = async (orgId: string | null) =>
+      open().check!({ ...target(orgId), settings: { queueUrl, roleArn: ours } })
+    await expect(check("acme")).rejects.toThrow("This role is in our AWS account. Create one in yours")
+    expect(amazon.asked).toEqual([])
+    amazon.roles.set(ours, "app")
+    await expect(check(null)).resolves.toBeUndefined()
+  })
+
   it.each([
     [400, "Throttling"],
     [503, "ServiceUnavailable"]
@@ -195,6 +206,27 @@ describe("a call", () => {
 })
 
 describe("what a role gives", () => {
+  it("is only for sending to that queue, whatever the role can do", async () => {
+    const adapter = open()
+    await send(adapter)
+    const other = { queueUrl: "https://sqs.eu-north-1.amazonaws.com/111122223333/refunds", roleArn }
+    await adapter.send([{ id: "event", body: "{}" }], { ...target(), settings: other })
+    const policies = amazon.asked.map((given) => JSON.parse(given.get("Policy")!) as unknown)
+    const only = (region: string, name: string) => ({
+      Version: "2012-10-17",
+      Statement: [
+        { Effect: "Allow", Action: "sqs:SendMessage", Resource: `arn:aws:sqs:${region}:111122223333:${name}` },
+        {
+          Effect: "Allow",
+          Action: ["kms:GenerateDataKey", "kms:Decrypt"],
+          Resource: "*",
+          Condition: { StringEquals: { "kms:ViaService": `sqs.${region}.amazonaws.com` } }
+        }
+      ]
+    })
+    expect(policies).toEqual([only("eu-west-1", "paid-invoices"), only("eu-north-1", "refunds")])
+  })
+
   it("is used until it ends, by the organization it's for", async () => {
     vi.useFakeTimers({ toFake: ["Date"] })
     amazon.roles.set("arn:aws:iam::111122223333:role/of-globex", "org:globex")

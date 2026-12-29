@@ -1,0 +1,7 @@
+{
+  "type": "minor",
+  "comment": "`isOrgAdmin` says whether someone has the `owner` or `admin` role, and `isInOwningOrg` whether they're acting in the organization a record belongs to. `hideQueryValues` takes the saved values out of a failed query's error, which the app does before `onError` hears of one",
+  "packageName": "better-apps",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}

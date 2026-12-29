@@ -3,23 +3,15 @@ import type { Actor } from "better-apps"
 import { and, db, eq } from "void/db"
 import { sendEmail } from "void/email"
 import { RefusedError } from "../lib/outcome"
+import { listPages } from "../pages/pages.server"
 import { app, rooms } from "../server/app.server"
 import { auth } from "../server/auth.server"
 import type { Invitation } from "../server/features"
+import type { SpaceActor } from "../session/actor.server"
 import { spaceSubject } from "../subjects"
+import { addLink, resetLinks, slugOf } from "./links.server"
 import { addMember, findSpace, type SpaceSummary } from "./members.server"
-import { invitedRoles, type InvitedRole } from "./roles"
-
-/** A space's name as the start of its link, such as `open-day`, with the accents taken off its letters. */
-const slugOf = (name: string) =>
-  name
-    .normalize("NFKD")
-    .replace(/\p{Mark}+/gu, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 40)
-    .replace(/-+$/, "") || "space"
+import { givesMore, invitedRoles, type InvitedRole } from "./roles"
 
 /** Starts a space with its owner and an invite link for each role, and returns its id. */
 export async function addSpace(name: string, ownerId: string): Promise<string> {
@@ -28,11 +20,7 @@ export async function addSpace(name: string, ownerId: string): Promise<string> {
   await addMember(id, ownerId, "owner")
   const owner: Actor = { userId: ownerId, orgId: id, roles: ["owner"] }
   for (const role of invitedRoles) {
-    const metadata: Invitation = { role, guests: true }
-    await app.api.shortLinks.create(
-      { code: slugOf(name), target: spaceSubject(id), owner: "org", grantsView: true, metadata },
-      { actor: owner }
-    )
+    await addLink(owner, { id, name }, role)
   }
   return id
 }
@@ -64,18 +52,48 @@ export async function findInvitation(
   return space && invitation ? { ...invitation, space } : null
 }
 
+const isPerson = (orgId: string, userId: string) => and(eq(member.organizationId, orgId), eq(member.userId, userId))
+
 /** Changes what someone may do. The tabs they have open ask again, and learn of it. */
 export async function changeRole(orgId: string, userId: string, role: InvitedRole): Promise<void> {
-  await db
-    .update(member)
-    .set({ role })
-    .where(and(eq(member.organizationId, orgId), eq(member.userId, userId)))
+  await db.update(member).set({ role }).where(isPerson(orgId, userId))
   await askAgain(orgId, userId)
 }
 
-export async function removeMember(orgId: string, userId: string): Promise<void> {
-  await db.delete(member).where(and(eq(member.organizationId, orgId), eq(member.userId, userId)))
-  await askAgain(orgId, userId)
+/**
+ * Changes what someone else in the owner's space may do. When it's less, the links that give more get new addresses,
+ * since whoever came in with one could use it again.
+ */
+export async function setRoleOf(owner: SpaceActor, userId: string, role: InvitedRole): Promise<void> {
+  const [found] = await db.select({ role: member.role }).from(member).where(isPerson(owner.orgId, userId))
+  const isLess = found !== undefined && invitedRoles.some((each) => each === found.role && givesMore(each, role))
+  if (isLess) {
+    await renewLinks(
+      owner,
+      invitedRoles.filter((each) => givesMore(each, role))
+    )
+  }
+  await changeRole(owner.orgId, userId, role)
+}
+
+/** Takes someone out of the owner's space. Every link gets a new address first, so theirs doesn't let them back in. */
+export async function removeMember(owner: SpaceActor, userId: string): Promise<void> {
+  await renewLinks(owner, invitedRoles)
+  await db.delete(member).where(isPerson(owner.orgId, userId))
+  await askAgain(owner.orgId, userId)
+}
+
+/** Gives a role's link a new address. Whoever was looking at a page with the old one can't anymore. */
+export async function resetLink(writer: SpaceActor, role: InvitedRole): Promise<void> {
+  await renewLinks(writer, [role])
+  await recheckPages(writer.orgId)
+}
+
+async function renewLinks(actor: SpaceActor, roles: readonly InvitedRole[]): Promise<void> {
+  const space = await findSpace(actor.orgId)
+  if (space) {
+    await resetLinks(actor, space, roles)
+  }
 }
 
 /** Everyone who has a space open, with the page each of them is on. */
@@ -95,11 +113,18 @@ async function askAgain(orgId: string, userId: string): Promise<void> {
   const pageIds = new Set(here.flatMap((person) => (person.userId === userId && person.pageId) || []))
   await Promise.all([
     presence.disconnect({ ...spaceSubject(orgId), userId }),
-    ...[...pageIds].flatMap((pageId) => [
-      presence.disconnect({ subjectType: "page", subjectId: pageId, userId }),
-      rooms.recheck(pageId)
-    ])
+    ...[...pageIds].map(async (pageId) => presence.disconnect({ subjectType: "page", subjectId: pageId, userId })),
+    recheckPages(orgId)
   ])
+}
+
+/**
+ * Has every tab with one of a space's pages open ask again whether it may. All of its pages, since a tab can read one
+ * without showing up in the space.
+ */
+async function recheckPages(orgId: string): Promise<void> {
+  const pages = await listPages(orgId)
+  await Promise.all(pages.map(async ({ id }) => rooms.recheck(id)))
 }
 
 interface InviteEmail {

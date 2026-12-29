@@ -5,9 +5,9 @@ import { decodeCursor, encodeCursor } from "./cursor.js"
 import { WorkflowsError, refuseInput } from "./errors.js"
 import { canUseFlows, requirePossible } from "./findFlow.js"
 import { limits } from "./limits.js"
-import { findIn, findRun, isAbout, isDecided, type Context } from "./loadRun.js"
+import { findIn, findRun, isDecided, type Context } from "./loadRun.js"
 import type { PageInput, RecordInput, RunInput } from "./options.js"
-import { canManage, canStart, refuseOrgId, requireViewer, unseen } from "./rules.js"
+import { canManage, canSeeData, canStart, refuseOrgId, requireViewer, unseen, versionNow } from "./rules.js"
 import { assignmentModel, runModel, type AssignmentRow, type RunRow, type RunState } from "./schema.js"
 import { findLatest, runKey } from "./startRun.js"
 import { notFound } from "./updateRun.js"
@@ -224,7 +224,7 @@ export async function list(config: Config, context: Context, input: ListInput): 
 export type StatusInput = RecordInput & {
   /** The flow's key. */
   flow: string
-  /** What must be approved. Needed when the run has one. */
+  /** What must be approved. What `getVersion` says, by default. Without either, only a run that has none counts. */
   version?: string | undefined
 }
 
@@ -232,7 +232,7 @@ export type StatusInput = RecordInput & {
 export type RunStatus = {
   /** Whether an approval of the record, for this version, still stands. */
   approved: boolean
-  /** The newest run, or `null` when there's none. */
+  /** The newest run, or `null` when there's none the caller may know of. */
   latest: { id: string; state: RunState; version: string | null } | null
 }
 
@@ -245,14 +245,23 @@ async function orgsOf({ subjects, actor }: Context, refs: readonly SubjectRef[])
   return orgIds.map((orgId) => orgId ?? "")
 }
 
+/** A record and the version to look up: `null` for a record that has none, and `undefined` when nobody has said. */
+type Target = Omit<StatusInput, "version"> & { version: string | null | undefined }
+
+/** The records with the version each is about: the one that was named, or else the one the app says there is now. */
+async function targetsOf(config: Config, records: readonly StatusInput[]): Promise<Target[]> {
+  return Promise.all(
+    records.map(async (record) => ({ ...record, version: record.version ?? (await versionNow(config, record)) }))
+  )
+}
+
 type Decided = { run: RunRow | null; needsVersion: boolean }
 
-/** The last run of each flow to be decided for its version, which is the one that counts, in the same order. */
-async function findDecided(
-  { db }: Context,
-  records: readonly StatusInput[],
-  orgIds: readonly string[]
-): Promise<Decided[]> {
+/**
+ * The last run of each flow to be decided for its version, which is the one that counts, in the same order. A run without
+ * a version says nothing about any version, since nobody was shown which one they were approving.
+ */
+async function findDecided({ db }: Context, records: readonly Target[], orgIds: readonly string[]): Promise<Decided[]> {
   const types = [...new Set(records.map(({ subjectType }) => subjectType))]
   const found = await Promise.all(
     types.map(async (subjectType) =>
@@ -274,7 +283,7 @@ async function findDecided(
         one.spot === spot &&
         one.flow === flow &&
         one.orgId === orgIds[index] &&
-        (version === undefined || isAbout(one, version))
+        (version === undefined || one.version === version)
     )
     return { run: run ?? null, needsVersion: version === undefined && (run?.version ?? null) !== null }
   })
@@ -284,21 +293,49 @@ function isApproved({ run, needsVersion }: Decided, now: Date): boolean {
   return run !== null && !needsVersion && stateNow(run, now) === "approved"
 }
 
-async function statusesOf(context: Context, records: readonly StatusInput[]): Promise<RunStatus[]> {
-  const orgIds = await orgsOf(context, records)
+/**
+ * The ids of the runs whose outcome the caller may know. Reading a record because it's public, or through its link, isn't
+ * enough, unless the run is one they started or that asks them.
+ */
+async function knownRuns(config: Config, context: Context, runs: readonly RunRow[]): Promise<ReadonlySet<string>> {
+  const { actor, subjects, trusted } = context
+  const shown = trusted
+    ? runs.map(() => true)
+    : await canSeeData(
+        subjects,
+        runs.map((run) => ({ actor, run }))
+      )
+  const others = await seeRuns(
+    config,
+    context,
+    runs.filter((_, index) => !shown[index])
+  )
+  return new Set([
+    ...runs.filter((_, index) => shown[index]).map(({ id }) => id),
+    ...others.filter(({ level }) => level !== "none").map(({ run }) => run.id)
+  ])
+}
+
+async function statusesOf(config: Config, context: Context, records: readonly StatusInput[]): Promise<RunStatus[]> {
+  const [orgIds, targets] = await Promise.all([orgsOf(context, records), targetsOf(config, records)])
   const keys = await Promise.all(
     records.map(async (record, index) => runKey(orgIds[index] ?? "", { ...record, spot: record.spot ?? "" }))
   )
   const [decided, newest] = await Promise.all([
-    findDecided(context, records, orgIds),
+    findDecided(context, targets, orgIds),
     findIn<RunRow>(context.db, runModel, "latestKey", keys)
   ])
   const byKey = new Map(newest.map((run) => [run.latestKey, run]))
+  const byId = new Map([...decided.flatMap(({ run }) => run ?? []), ...newest].map((run) => [run.id, run]))
+  const known = await knownRuns(config, context, [...byId.values()])
   return decided.map((one, index) => {
     const latest = byKey.get(keys[index] ?? "")
     return {
-      approved: isApproved(one, context.now),
-      latest: latest ? { id: latest.id, state: stateNow(latest, context.now), version: latest.version } : null
+      approved: one.run !== null && known.has(one.run.id) && isApproved(one, context.now),
+      latest:
+        latest && known.has(latest.id)
+          ? { id: latest.id, state: stateNow(latest, context.now), version: latest.version }
+          : null
     }
   })
 }
@@ -306,7 +343,7 @@ async function statusesOf(context: Context, records: readonly StatusInput[]): Pr
 export async function status(config: Config, context: Context, input: StatusInput): Promise<RunStatus> {
   rulesFor(config, input.subjectType)
   await requireViewer(context, { subjectType: input.subjectType, subjectId: input.subjectId })
-  const [found = { approved: false, latest: null }] = await statusesOf(context, [input])
+  const [found = { approved: false, latest: null }] = await statusesOf(config, context, [input])
   if (!found.latest) {
     requirePossible(config, input)
   }
@@ -330,14 +367,18 @@ export async function statusMany(
       )
   const seen = records.filter((_, index) => visible[index])
   const found = new Map(
-    (await statusesOf(context, seen)).map((one, index): [StatusInput | undefined, RunStatus] => [seen[index], one])
+    (await statusesOf(config, context, seen)).map((one, index): [StatusInput | undefined, RunStatus] => [
+      seen[index],
+      one
+    ])
   )
   return { statuses: records.map((record) => found.get(record) ?? null) }
 }
 
 export async function requireApproval(config: Config, context: Context, input: StatusInput) {
   rulesFor(config, input.subjectType)
-  const [decided] = await findDecided(context, [input], await orgsOf(context, [input]))
+  const [orgIds, targets] = await Promise.all([orgsOf(context, [input]), targetsOf(config, [input])])
+  const [decided] = await findDecided(context, targets, orgIds)
   if (decided?.needsVersion) {
     refuseInput("Say which `version` must be approved, since this record's runs have one.")
   }

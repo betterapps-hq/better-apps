@@ -27,9 +27,15 @@ export interface CommentRules {
    * already allow it, once for each share, and one yes is enough. It only ever reaches default threads.
    */
   canCommentWhenShared?: Check<SharedArgs> | undefined
-  /** Whether the actor can delete any comment or thread, move any anchor and change a thread's visibility. Nobody, by default. */
+  /**
+   * Whether the actor can delete any comment or thread, move any anchor and change a thread's visibility. Nobody, by
+   * default. Only people acting in the subject's organization ever can.
+   */
   canModerate?: Check<SubjectArgs> | undefined
-  /** Extra visibilities, such as `staff`, each with a check saying who can see threads in it. */
+  /**
+   * Extra visibilities, such as `staff`, each with a check saying who can see threads in it. On a public subject, only
+   * people acting in its organization ever can.
+   */
   visibility?: Readonly<Record<string, Check<SubjectArgs>>> | undefined
   /**
    * A schema that lets clients write a thread's `metadata`. Without one, only server code writes it. People only a share

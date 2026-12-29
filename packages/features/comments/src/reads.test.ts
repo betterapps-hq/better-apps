@@ -1,7 +1,7 @@
 import { mentionToken } from "@better-apps/mentions"
 import type { BetterAppsEvent } from "better-apps"
 import { describe, expect, it } from "vite-plus/test"
-import { expectCode, invoices, setup } from "../test/app.js"
+import { acmePage, expectCode, invoices, setup } from "../test/app.js"
 import type { CommentThread, ShownComment, ShownThread, ThreadPage } from "./index.js"
 
 const onInvoice = { subjectType: "invoice", subjectId: "inv-1" } as const
@@ -241,6 +241,40 @@ describe("suggestMentions", () => {
       api.suggestMentionsForNewThread({ subjectType: "invoice", subjectId: "inv-locked", query: "" }, as("bob")),
       "FORBIDDEN"
     )
+  })
+})
+
+describe("a public record of another organization", () => {
+  it("gives someone's role in their own organization no say, and hides who works there", async () => {
+    const isAdmin = ({ actor }: { actor: { roles: readonly string[] } }) => actor.roles.includes("admin")
+    const { api, as, app } = setup({
+      subjects: { page: { canComment: () => true, canModerate: isAdmin, visibility: { staff: isAdmin } } }
+    })
+    const { thread } = await api.createThread({ ...acmePage, comment: { body: "Welcome" } }, as("bob"))
+    const staff = await api.createThread(
+      { ...acmePage, visibility: "staff", comment: { body: "Hide this soon" } },
+      as("ada")
+    )
+    // Gus is an admin too, at Globex.
+    const seen = await api.listThreads(acmePage, as("gus"))
+    expect(seen.threads.map(({ id }) => id)).toEqual([thread.id])
+    expect(seen.viewer).toMatchObject({ canComment: true, canModerate: false })
+    await expectCode(api.getThread({ threadId: staff.thread.id }, as("gus")), "NOT_FOUND")
+    await expectCode(
+      api.createThread({ ...acmePage, visibility: "staff", comment: { body: "Hi" } }, as("gus")),
+      "NOT_FOUND"
+    )
+    const subject = { subjectType: "comments.thread", subjectId: staff.thread.id }
+    expect(await app.subjects.canView(as("gus").actor, subject)).toBe(false)
+    expect(await app.subjects.canView(as("ada").actor, subject)).toBe(true)
+    const { subjectType, subjectId } = acmePage
+    const counted = async (user: "ada" | "gus") =>
+      (await api.countThreads({ subjectType, subjectIds: [subjectId] }, as(user))).counts[subjectId]?.total
+    expect([await counted("gus"), await counted("ada")]).toEqual([1, 2])
+    await expectCode(api.deleteThread({ threadId: thread.id }, as("gus")), "FORBIDDEN")
+    await expectCode(api.suggestMentions({ threadId: thread.id, query: "a" }, as("gus")), "FORBIDDEN")
+    await expectCode(api.suggestMentionsForNewThread({ ...acmePage, query: "a" }, as("gus")), "FORBIDDEN")
+    expect((await api.suggestMentions({ threadId: thread.id, query: "bob" }, as("ada"))).users).toHaveLength(1)
   })
 })
 

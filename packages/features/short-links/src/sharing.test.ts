@@ -1,5 +1,5 @@
 // Who a link lets in, the app's own data on it, links for one person, and links the server makes for itself.
-import { describe, expect, it, vi } from "vite-plus/test"
+import { afterEach, describe, expect, it, vi } from "vite-plus/test"
 import { cookiesOf, documents, expectCode, invoices, options, setup, type UserId } from "../test/app.js"
 import type { LinkHosts, LinkRules, ShortLink } from "./index.js"
 
@@ -31,6 +31,10 @@ const visiting = async (t: App, request: Request, userId?: UserId) =>
   t.app.subjects.getVisitor(inv1, { actor: userId ? t.as(userId).actor : null, request })
 
 const linkFrom = async (response: Response) => ((await response.json()) as { link: ShortLink }).link
+
+afterEach(() => {
+  vi.useRealTimers()
+})
 
 describe("who can share", () => {
   it("hears what a link would let people do, and refuses by it", async () => {
@@ -407,6 +411,51 @@ describe("a link the server makes for itself", () => {
     expect((await t.api.update({ linkId: link.id, enabled: false }, t.as("ada"))).link.enabled).toBe(false)
     expect((await visiting(t, await opened(t, link))).shares).toEqual([])
     await expectCode(t.api.create({ target: inv1, owner: "org" }), "INVALID_INPUT")
+  })
+
+  it("keeps the code of one that lets people in from everyone who couldn't share the record that way", async () => {
+    const canShare = vi.fn<NonNullable<LinkRules["canShare"]>>(() => false)
+    const invoice = { ...options.subjects.invoice, canShare }
+    const t = setup({ subjects: { ...options.subjects, invoice } })
+    const { link } = await t.api.create({ target: inv1, grantsView: true })
+    const secret = { code: null, shortUrl: null }
+    // Ada manages Acme's links, so she sees this one and turns it off, and never where it is.
+    expect((await t.api.list({ ...inv1 }, t.as("ada"))).links).toMatchObject([{ id: link.id, ...secret }])
+    expect((await t.api.get({ linkId: link.id }, t.as("ada"))).link).toMatchObject(secret)
+    expect((await t.api.update({ linkId: link.id, enabled: false }, t.as("ada"))).link).toMatchObject(secret)
+    expect([...t.events("link.created"), ...t.events("link.updated")].map(({ data }) => data)).toMatchObject([
+      { link: secret },
+      { link: secret }
+    ])
+    expect((await t.api.get({ linkId: link.id })).link.code).toBe(link.code)
+    // Someone who could make the same link learns nothing new from it.
+    canShare.mockReturnValue(true)
+    expect((await t.api.get({ linkId: link.id }, t.as("ada"))).link).toMatchObject({
+      code: link.code,
+      shortUrl: link.shortUrl
+    })
+    // One that lets nobody in is no secret.
+    canShare.mockReturnValue(false)
+    const { link: plain } = await t.api.create({ target: inv1 })
+    expect((await t.api.get({ linkId: plain.id }, t.as("ada"))).link.code).toBe(plain.code)
+  })
+
+  it("says nothing about one someone can't list, not even in a cursor", async () => {
+    const canShare: LinkRules["canShare"] = ({ link }) => link.metadata?.isPrivate !== true
+    const t = setup({ subjects: { ...options.subjects, document: { ...options.subjects.document, canShare } } })
+    const made: string[] = []
+    vi.useFakeTimers({ toFake: ["Date"] })
+    for (const isPrivate of [false, true, true, true, false]) {
+      vi.advanceTimersByTime(1000)
+      made.push((await t.api.create({ target: doc1, metadata: { isPrivate } })).link.id)
+    }
+    const page = async (cursor?: string) => t.api.list({ ...doc1, limit: 1, cursor }, t.as("solo"))
+    const first = await page()
+    expect(first.links.map(({ id }) => id)).toEqual([made[4]])
+    expect(atob(first.cursor ?? "")).toContain(made[4])
+    // The next page reads past the ones Solo can't list.
+    const second = await page(first.cursor ?? "")
+    expect(second).toMatchObject({ links: [{ id: made[0] }], cursor: null })
   })
 
   it("works in an app without organizations, managed by whoever canShare allows", async () => {

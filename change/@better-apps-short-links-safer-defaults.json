@@ -1,0 +1,7 @@
+{
+  "type": "minor",
+  "comment": "Owners and admins manage an organization's links by default, and `canManage` hears which record a link opens. Browsers only make links to web addresses that `validateUrl` allows. The code of a link the server made for itself that lets people in is only shown to someone who could make it.",
+  "packageName": "@better-apps/short-links",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}

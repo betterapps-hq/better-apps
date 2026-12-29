@@ -1,5 +1,5 @@
 import type { AnchorKind } from "@better-apps/anchors"
-import type { Actor, Author, InferSchemaInput, Share, StandardSchemaV1, SubjectArgs } from "better-apps"
+import type { Actor, Author, InferSchemaInput, Share, StandardSchemaV1, SubjectArgs, SubjectRef } from "better-apps"
 import type { Flow, Outcome, Person } from "./flow.js"
 import type { Decision, Definition } from "./schema.js"
 
@@ -78,6 +78,14 @@ export type SubjectRules = {
   approversCanView?: boolean | undefined
   /** Whether someone who can see the record can start or renew a run on it. */
   canStart?: Check<SubjectArgs & { spot: string | null; flow: string }> | undefined
+  /**
+   * What there is to approve now, such as the id of a record's latest revision, or `null` when it has none. Every run
+   * then starts with it, and nobody starts one for another version from a browser. It's also the version `status` and
+   * `requireApproval` ask about when a call names none. Without it, a run has the version its starter sent.
+   */
+  getVersion?:
+    | ((args: SubjectRef & { spot: string | null; flow: string }) => string | null | Promise<string | null>)
+    | undefined
   /** Whether a share, such as a link, lets the person it was made for respond. Nobody, by default. */
   canApproveWhenShared?: Check<{ share: Share; run: RunInfo; step: StepInfo }> | undefined
 }
@@ -315,7 +323,7 @@ export type StartInput = RecordInput & {
   flow: string
   /** Where to draw the `spot`. Its `version` is the run's, unless it says. Up to 4 KB as JSON. */
   anchor?: AnchorInput | undefined
-  /** The app's name for what's being approved, such as a revision's id. */
+  /** The app's name for what's being approved, such as a revision's id. What `getVersion` says, by default. */
   version?: string | undefined
   /** What people see the run called. */
   title?: string | undefined

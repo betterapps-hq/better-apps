@@ -17,6 +17,14 @@ export interface GuestEmail {
 }
 
 export type SendGuestEmail = (email: GuestEmail) => Promise<void>
+export type CloseGuestLinks = (bookingId: string) => Promise<void>
+
+export interface GuestEmailOptions {
+  send: SendGuestEmail
+  /** Turns off the links in a booking's earlier emails. */
+  closeLinks: CloseGuestLinks
+  readRooms: ReadRooms
+}
 
 /** What an event in a message has that an email says. */
 type Told = { title: string; startTime: string; endTime: string; timeZone: string }
@@ -53,7 +61,7 @@ interface MovedDates extends Pick<Told, "title" | "timeZone"> {
 type Written = { subject: string; lines: (string | null)[] } | null
 
 /** Emails guests about their bookings, with where they go. */
-export function guestEmails(send: SendGuestEmail, readRooms: ReadRooms) {
+export function guestEmails({ send, closeLinks, readRooms }: GuestEmailOptions) {
   /** Tells one person, unless nobody knows their address or the change was marked silent. */
   async function tell(
     { silent }: BetterAppsEvent,
@@ -117,7 +125,23 @@ export function guestEmails(send: SendGuestEmail, readRooms: ReadRooms) {
 
   const titleOf = ({ events }: { events: readonly { title: string }[] }) => events[0]?.title ?? "Your booking"
 
+  const onNewAddress = onBooking((data) =>
+    data.events.length === 0
+      ? null
+      : {
+          subject: `Your booking: ${titleOf(data)}`,
+          lines: [datesOf(data), "We’ll send anything new about it to this address."]
+        }
+  )
+
   return {
+    // The earlier emails went to another address, maybe someone else's, and their link would still open the booking.
+    "booking.updated": async (event) => {
+      if (event.data.changed.includes("email")) {
+        await closeLinks(event.data.booking.id)
+        await onNewAddress(event)
+      }
+    },
     "booking.requested": onBooking((data) => ({
       subject: `You asked for: ${titleOf(data)}`,
       lines: [datesOf(data), "We’ll email you once it’s confirmed."]

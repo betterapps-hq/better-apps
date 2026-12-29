@@ -32,13 +32,20 @@ export const invoices = new Map<string, { orgId: string; locked?: boolean; confi
 
 const orgOfInvoice = (subjectId: string) => invoices.get(subjectId)?.orgId ?? null
 
+/** A public page of Acme's. Every other page is outside organizations. */
+export const acmePage = { subjectType: "page", subjectId: "/acme" } as const
+
 export const subjects = {
   invoice: {
     getOrgId: ({ subjectId }) => orgOfInvoice(subjectId),
     canView: ({ actor, subjectId }) => actor.orgId !== null && actor.orgId === orgOfInvoice(subjectId),
     isRestricted: ({ subjectId }) => invoices.get(subjectId)?.confidential === true
   },
-  page: { publicRead: true, canView: () => true, getOrgId: () => null }
+  page: {
+    publicRead: true,
+    canView: () => true,
+    getOrgId: ({ subjectId }) => (subjectId === acmePage.subjectId ? "acme" : null)
+  }
 } satisfies Record<string, SubjectDefinition>
 
 export const options = {

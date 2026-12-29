@@ -1,0 +1,7 @@
+{
+  "type": "patch",
+  "comment": "What the app gets from a customer's role can only send to that customer's queue, whatever else the role can do. A role in the app's own account is refused",
+  "packageName": "@better-apps/queue-aws",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}

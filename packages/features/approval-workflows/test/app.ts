@@ -246,6 +246,13 @@ export function setup<
   }
 }
 
+/** Creates an app that says which version of a design there is to approve. A test changes that through `now`. */
+export function setupVersioned<const Flows extends Record<string, Flow>>(appFlows: Flows, version: string | null) {
+  const now = { version }
+  const design: SubjectRules = { flows: Object.keys(appFlows), canStart: () => true, getVersion: () => now.version }
+  return { ...setup(appFlows, { subjects: { design } }), now }
+}
+
 /**
  * Refuses the queries a request makes past the 50 that Cloudflare D1 allows on its free plan. Only what runs through the
  * function it returns is limited, each time as a request of its own.

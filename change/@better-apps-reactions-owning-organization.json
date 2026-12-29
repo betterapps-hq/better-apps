@@ -1,0 +1,7 @@
+{
+  "type": "patch",
+  "comment": "Someone removes other people's reactions only from records of the organization they're acting in",
+  "packageName": "@better-apps/reactions",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}

@@ -15,11 +15,11 @@ const month = 30 * 24 * 60 * 60
 export const auth = betterAuth({
   baseURL: appUrl.origin,
   secret: env.BETTER_AUTH_SECRET ?? localSecret("better-auth"),
-  // An organization's own domain can sign its guests in. It serves only pages of that organization. A proxy that takes
-  // HTTPS can hand requests on as HTTP, so the protocol is the app's own.
+  // An organization's own domain can give its guests a session, and nothing else. Accounts and passwords stay on the
+  // app's own address. A proxy that takes HTTPS can hand requests on as HTTP, so the protocol is the app's own.
   trustedOrigins: async (request) => {
     const url = request && new URL(request.url)
-    if (!url || url.hostname === appUrl.hostname) {
+    if (!url || url.hostname === appUrl.hostname || !url.pathname.endsWith("/sign-in/anonymous")) {
       return []
     }
     const { linkHosts } = await import("./app.server")
@@ -29,7 +29,12 @@ export const auth = betterAuth({
   emailAndPassword: { enabled: true },
   session: { expiresIn: month },
   plugins: [
-    organization(),
+    organization({
+      // A guest's session is for what they booked.
+      allowUserToCreateOrganization: (user) => !user.isAnonymous,
+      // The app has no way to take everything of an organization with it, such as who booked and their files.
+      disableOrganizationDeletion: true
+    }),
     // Someone who booked as a guest and then makes an account keeps their bookings and files.
     anonymous({
       onLinkAccount: async ({ anonymousUser, newUser }) => {

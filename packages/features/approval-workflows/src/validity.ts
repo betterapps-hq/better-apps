@@ -2,7 +2,7 @@ import type { Config } from "./config.js"
 import { WorkflowsError, refuseInput } from "./errors.js"
 import type { WorkflowsEventData } from "./events.js"
 import { inputs } from "./inputs.js"
-import { engineOf, findRun, isAbout, isDecided, loadAround, type Context, type Engine } from "./loadRun.js"
+import { engineOf, findRun, isDecided, loadAround, type Context, type Engine } from "./loadRun.js"
 import type { ExtendInput } from "./options.js"
 import { requireManager, runHook } from "./rules.js"
 import { changeOnce, lapseEvents, schedule } from "./schedule.js"
@@ -10,10 +10,12 @@ import { logModel, runModel, type LogRow, type RunRow } from "./schema.js"
 import { note, notFound, tell, updateRun } from "./updateRun.js"
 import { stateNow, viewRun, type RunAndViewer } from "./viewRuns.js"
 
-/** Whether an approval says nothing about its record any more, since a newer run was decided for all it covers. */
+/** Whether an approval says nothing about its record any more, since a newer run was decided for the same version. */
 async function isReplaced({ db }: Engine, run: RunRow): Promise<boolean> {
   const { orgId, subjectType, subjectId, spot, flow, number, version } = run
   const newer = await db.findMany<RunRow>({
+    select: ["id"],
+    limit: 1,
     model: runModel,
     where: [
       { field: "subjectType", value: subjectType },
@@ -22,10 +24,11 @@ async function isReplaced({ db }: Engine, run: RunRow): Promise<boolean> {
       { field: "number", operator: "gt", value: number },
       { field: "spot", value: spot },
       { field: "orgId", value: orgId },
+      { field: "version", value: version },
       isDecided
     ]
   })
-  return newer.some((one) => isAbout(one, version))
+  return newer.length > 0
 }
 
 /**

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vite-plus/test"
-import { bookAcme, bookGlobex, inv1, invoices, moving, secret, setup, vanishing } from "../test/app.js"
+import { acmePage, bookAcme, bookGlobex, inv1, invoices, moving, secret, setup, vanishing } from "../test/app.js"
 import { attachmentModel, attachments, fileModel, memoryStorage } from "./index.js"
 
 /** A call from a signed-out visitor: a request with no sign-in, rather than trusted server code. */
@@ -1061,6 +1061,19 @@ describe("taking files off and reordering", () => {
     expect(count(fileModel)).toBe(0)
     expect(events("attachment.removed")[0]?.data).toMatchObject({ reason: "detached" })
     expect(events("file.deleted")[0]?.data).toMatchObject({ reason: "detached" })
+  })
+
+  it("lets only a public record's own organization add files to it by default, or moderate them", async () => {
+    const { api, as, upload } = setup({
+      subjects: { page: { canModerate: ({ actor }) => actor.roles.includes("admin") } }
+    })
+    await expect(upload("gus", acmePage)).rejects.toMatchObject({ code: "FORBIDDEN" })
+    await expect(upload("solo", acmePage)).rejects.toMatchObject({ code: "FORBIDDEN" })
+    const { file } = await upload("bob", acmePage)
+    await expect(api.detach({ ...acmePage, fileId: file.id }, as("gus"))).rejects.toMatchObject({ code: "FORBIDDEN" })
+    await api.detach({ ...acmePage, fileId: file.id }, as("ada"))
+    // A page outside organizations belongs to nobody in particular.
+    expect((await upload("gus", { subjectType: "page", subjectId: "home" })).file.status).toBe("ready")
   })
 
   it("lets moderators and trusted server code take anyone's off", async () => {

@@ -2,8 +2,14 @@ import { describe, expect, it } from "vite-plus/test"
 import type { Member } from "../spaces/members.server"
 import { placeIn } from "./placeIn"
 
-const grace: Member = { id: "grace", name: "Grace Hopper", email: "grace@example.com", role: "writer" }
-const guest: Member = { ...grace, email: null }
+const grace: Member = {
+  id: "grace",
+  name: "Grace Hopper",
+  isGuest: false,
+  email: "grace@example.com",
+  role: "writer"
+}
+const guest: Member = { ...grace, isGuest: true, email: null }
 const caret = { anchor: {}, head: {}, at: 0, since: 0 }
 const titleOf = () => "Running order"
 
@@ -26,5 +32,9 @@ describe("placeIn", () => {
 
   it("gives the address of whoever isn't here", () => {
     expect(placeIn(grace, undefined, titleOf)).toBe("grace@example.com")
+  })
+
+  it("only says that someone isn't here to those who can't see the address", () => {
+    expect(placeIn({ ...grace, email: null }, undefined, titleOf)).toBe("Not here now")
   })
 })

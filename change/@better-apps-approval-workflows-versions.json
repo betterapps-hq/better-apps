@@ -1,0 +1,7 @@
+{
+  "type": "minor",
+  "comment": "`getVersion` on a record type says which version of a record there is to approve. Runs start with it, and an approval stops counting once the record changes",
+  "packageName": "@better-apps/approval-workflows",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}

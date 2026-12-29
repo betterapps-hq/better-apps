@@ -30,7 +30,10 @@ export interface ReactionRules {
    * back their own.
    */
   canReact?: ((args: SubjectArgs) => boolean | Promise<boolean>) | undefined
-  /** Whether the actor can remove anyone's reactions, such as an admin. Nobody, by default. */
+  /**
+   * Whether the actor can remove anyone's reactions, such as an admin. Nobody, by default. Only people acting in the
+   * record's organization ever can.
+   */
   canModerate?: ((args: SubjectArgs) => boolean | Promise<boolean>) | undefined
   /** The reactions allowed on this subject type. The app's `emojis` by default. */
   emojis?: EmojiList | undefined

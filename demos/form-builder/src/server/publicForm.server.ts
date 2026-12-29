@@ -16,6 +16,7 @@ export interface PublicForm {
   versionId: string
   slug: string
   isOpen: boolean
+  /** Without its questions while it's closed, since nobody can answer them. */
   content: FormContent
   coverUrl: string | null
   brand: FormBrand
@@ -64,13 +65,14 @@ export async function readPublicForm(site: string, slug: string): Promise<Public
     return null
   }
   const { id, versionId, slug: current, status, closedWords } = found.form
+  const isOpen = status === "open"
   const [brand, files] = await Promise.all([readBrand(owner.id), filesOf(formType, [id])])
   return {
     id,
     versionId: versionId!,
     slug: current ?? slug,
-    isOpen: status === "open",
-    content: found.content,
+    isOpen,
+    content: isOpen ? found.content : { ...found.content, questions: [] },
     coverUrl: files.get(id)?.find((file) => file.id === found.content.coverFileId)?.url ?? null,
     brand: shownBrand(brand),
     closedWords

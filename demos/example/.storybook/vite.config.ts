@@ -25,9 +25,6 @@ export default defineConfig({
   define: {
     "process.env.FILES_FOLDER": JSON.stringify(""),
     "process.env.BETTER_AUTH_URL": JSON.stringify("https://better-invoices.localhost"),
-    // Nobody else can reach a story's server, so this keeps nothing secret.
-    "process.env.BETTER_AUTH_SECRET": JSON.stringify("the secret of a server that only lives in a story"),
-    "process.env.WEBHOOKS_KEY": JSON.stringify("the key of a server that only lives in a story"),
     // Amazon's own sample account. Nothing in a story reaches Amazon.
     "process.env.AWS_ACCOUNT_ID": JSON.stringify("444455556666"),
     "process.env.AWS_ACCESS_KEY_ID": JSON.stringify("AKIAIOSFODNN7EXAMPLE"),

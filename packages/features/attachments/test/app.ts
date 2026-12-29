@@ -79,6 +79,9 @@ function stillVisible(subjectId: string): boolean {
   return left > 0
 }
 
+/** A public page of Acme's. Every other page is outside organizations. */
+export const acmePage = { subjectType: "page", subjectId: "/acme" } as const
+
 export const subjects = {
   invoice: {
     getOrgId: ({ subjectId }) => orgOfInvoice(subjectId),
@@ -90,7 +93,11 @@ export const subjects = {
     getOrgId: ({ subjectId }) => orgOfBooking(subjectId),
     canView: ({ subjectId }) => viewBooking(subjectId)
   },
-  page: { publicRead: true, canView: () => true, getOrgId: () => null }
+  page: {
+    publicRead: true,
+    canView: () => true,
+    getOrgId: ({ subjectId }) => (subjectId === acmePage.subjectId ? "acme" : null)
+  }
 } satisfies Record<string, SubjectDefinition>
 
 export const secret = "a test secret that is long enough to sign"

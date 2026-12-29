@@ -18,6 +18,7 @@ import { StandardSchemaIssue } from 'better-apps';
 import { StandardSchemaV1 } from 'better-apps';
 import type { SubjectArgs } from 'better-apps';
 import { SubjectGrants } from 'better-apps';
+import type { SubjectRef } from 'better-apps';
 
 // @public
 export type ClickDimension = "host" | "country" | "referrer" | "outcome";
@@ -304,6 +305,7 @@ export interface ManageArgs {
     actor: Actor;
     // (undocumented)
     orgId: string;
+    subject: SubjectRef | null;
 }
 
 // @public

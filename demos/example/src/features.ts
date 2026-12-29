@@ -334,8 +334,8 @@ const amazonQueues = process.env.AWS_ACCOUNT_ID
  * that comes in there marks the invoice as paid.
  */
 const organizationWebhooks = webhooks({
-  // A fixed key keeps secrets readable across restarts on your machine. Set WEBHOOKS_KEY anywhere else.
-  encryptionKey: process.env.WEBHOOKS_KEY ?? "better-apps-example-webhooks-key-for-local-use-only",
+  // A fixed key keeps secrets readable across restarts. The app only runs on your machine, so it's no secret itself.
+  encryptionKey: "better-apps-example-webhooks-key-for-local-use-only",
   canManage: ({ actor }) => isOwner(actor),
   isOffered: ({ type }) => isWebhookEvent(type),
   sources: {
@@ -350,7 +350,7 @@ const organizationWebhooks = webhooks({
     })
   },
   queues: [...amazonQueues, azureServiceBus(), cloudflareQueues()],
-  allowLocalAddresses: /(^|\.)localhost$/.test(appUrl.hostname),
+  allowLocalAddresses: true,
   send: sendWebhook
 })
 

@@ -201,6 +201,24 @@ describe("removePerson", () => {
     })
     expect(await test.sent("person.removed")).toMatchObject([{ data: { id: "vic@client.test" } }])
   })
+
+  it("stops the keys they still have, for what's over as well", async () => {
+    const test = setup()
+    const { id: eventTypeId } = await openForBooking(test)
+    const over = await test.api.book({ eventTypeId, startTime: dayAt(5), ...visitor }, guest)
+    const ahead = await test.api.book({ eventTypeId, startTime: dayAt(8), ...visitor }, guest)
+    const { booking: others, key: othersKey } = await test.api.book(
+      { eventTypeId, startTime: dayAt(11), name: "Lee", email: "lee@client.test" },
+      guest
+    )
+    await test.goTo(dayAt(6))
+    await finish(test, async () => test.api.removePerson({ id: visitor.email }))
+    for (const { booking, key } of [over, ahead]) {
+      expect(await refusal(test.api.getBooking({ bookingId: booking.id, key: key! }, guest))).toBe("NOT_FOUND")
+    }
+    const kept = await test.api.getBooking({ bookingId: others.id, key: othersKey! }, guest)
+    expect(kept.booking.name).toBe("Lee")
+  })
 })
 
 describe("removeOrganization", () => {

@@ -75,7 +75,7 @@ export async function requireOrgManager(
  */
 export async function canSeeData(
   subjects: Subjects,
-  checks: readonly { actor: Actor | null; run: RunRow }[]
+  checks: readonly { actor: Actor | null; run: Pick<RunRow, "subjectType" | "subjectId" | "orgId"> }[]
 ): Promise<boolean[]> {
   const refs = checks.map(({ run: { subjectType, subjectId } }) => ({ subjectType, subjectId }))
   const [viewable, isPublic] = await Promise.all([
@@ -91,6 +91,14 @@ export async function canSeeData(
 }
 
 type StartRef = SubjectRef & { spot: string; flow: string }
+
+/** What there is to approve now, as the app says, or `null` when it has no version. `undefined` when it doesn't say. */
+export async function versionNow(
+  config: Config,
+  { subjectType, subjectId, spot = "", flow }: SubjectRef & { spot?: string | undefined; flow: string }
+): Promise<string | null | undefined> {
+  return rulesFor(config, subjectType).getVersion?.({ subjectType, subjectId, spot: spot || null, flow })
+}
 
 /** Whether the caller can start a run here, by the app's rules. What a share lets someone see doesn't count. */
 export async function canStart(config: Config, context: Context, { spot, flow, ...ref }: StartRef): Promise<boolean> {

@@ -38,6 +38,16 @@ it("shows people a form’s cover, and not the one its team is trying", async ()
   expect(await listed(formType, id)).toBe(2)
 })
 
+it("gives nobody the questions of a form that’s closed", async () => {
+  const { orgId } = await sampleForm("how-did-it-go")
+  const [owner] = await db.select().from(organization).where(eq(organization.id, orgId))
+  const closed = await readPublicForm(owner!.slug, "how-did-it-go")
+  const open = await readPublicForm(owner!.slug, "whats-broken")
+  expect(closed).toMatchObject({ isOpen: false, content: { questions: [] } })
+  expect(closed!.content.name).not.toBe("")
+  expect(open!.content.questions.length).toBeGreaterThan(0)
+})
+
 it("takes away the logo that another replaced, and never brings it back", async () => {
   const { orgId } = await sampleForm("whats-broken")
   const owner = { userId: "alex", orgId, roles: ["owner"] }

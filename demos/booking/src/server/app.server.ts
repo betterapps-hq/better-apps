@@ -14,7 +14,7 @@ import { createEventHandlers } from "./eventHandlers"
 import { createFeatures } from "./features"
 import { publishRecords } from "./localDns"
 import { freeSlug, records } from "./records.server"
-import { sendGuestEmail } from "./sendGuestEmail.server"
+import { guestLinks, sendGuestEmail } from "./sendGuestEmail.server"
 import { appUrl } from "./url"
 
 /** Who requests act for: the person signed in with Better Auth, in their active organization. */
@@ -46,6 +46,7 @@ const { features, linkHosts } = createFeatures({
 
 const on = createEventHandlers({
   sendEmail: sendGuestEmail,
+  closeLinks: guestLinks.close,
   readRooms: async (roomIds) => (await app.api.locations.findRooms({ roomIds })).rooms,
   hostnames,
   readDomains

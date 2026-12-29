@@ -1,0 +1,7 @@
+{
+  "type": "minor",
+  "comment": "`overlaps` has no `eventId` or `title` for an event that the caller can't see. The key of a booking whose guest was removed stops opening it",
+  "packageName": "@better-apps/scheduling",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}

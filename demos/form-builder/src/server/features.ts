@@ -82,6 +82,8 @@ export function createFeatures({ url, servedZone, hostnames, storage, secret, re
           // The private link someone changes their answer with. Only the app's server makes one.
           [responseType]: { url: records.urlOf, canShare: () => false }
         },
+        // Every member looks after a form's links. The private link to an answer is only for whoever sent it.
+        canManage: ({ actor, subject }) => isManager(actor) || subject?.subjectType === formType,
         baseUrl,
         ...(cookie ? { cookie } : {}),
         // Every link is on `btap.app`, and one that gives access goes on to the organization's domain.

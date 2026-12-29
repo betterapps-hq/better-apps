@@ -131,7 +131,8 @@ and prints on one page.
 
 A form can get another address. The ones it had keep working.
 
-**A closed form** says so in the organization's words and takes no answers. Its links keep working.
+**A closed form** says so in the organization's words and takes no answers. Its links keep working, and nobody gets its
+questions anymore.
 
 ## Domains
 

@@ -4,14 +4,16 @@ import { inputs } from "./inputs.js"
 import { findRun, loadAround, type Context } from "./loadRun.js"
 import type { RunInput, StartInput } from "./options.js"
 import { starterOf, toPerson } from "./people.js"
-import { requireStarter, runHook, unseen } from "./rules.js"
+import { requireStarter, runHook, unseen, versionNow } from "./rules.js"
 import type { RunRow } from "./schema.js"
 import { startOne } from "./startRun.js"
 import { seeRuns, stateNow, type RunAndViewer } from "./viewRuns.js"
 
-/** What a run was started with, for starting one like it. */
-function startAgain({ author, trusted }: Context, run: RunRow): StartInput {
-  const { subjectType, subjectId, spot, flow, version, title, givenData, approvers } = run
+/** What a run was started with, for starting one like it. It's about the record as it is now, when the app says so. */
+async function startAgain(config: Config, { author, trusted }: Context, run: RunRow): Promise<StartInput> {
+  const { subjectType, subjectId, spot, flow, title, givenData, approvers } = run
+  const current = await versionNow(config, run)
+  const version = current === undefined ? run.version : current
   // Server code that names nobody renews it for whoever started it.
   const starter = trusted && !author && !run.starterLeft ? toPerson(starterOf(run)) : null
   return {
@@ -48,5 +50,5 @@ export async function renew(config: Config, context: Context, input: RunInput): 
     { input, author: context.author, context, loaded: await loadAround(context.db, run) },
     inputs.run
   )
-  return startOne(config, context, startAgain(context, run), { renews: run })
+  return startOne(config, context, await startAgain(config, context, run), { renews: run })
 }

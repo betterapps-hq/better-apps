@@ -101,6 +101,7 @@ places it in its own copy of the text, and `createGlide` moves it like a mouse c
 - The app's `texts` feature lets a tab in by the same rules as presence, and says whether it may write. It returns a
   ticket that works once, within a minute. The room closes each connection after 15 minutes, and the tab asks again.
 - Whoever can't write, or watches from an invite link, gets a ticket to read. The room drops any changes they send.
+- When someone is taken out of the space or may do less, every page's room has its tabs ask again right away.
 - "Saved" means the room has confirmed it. A change made without a connection is sent later, even if whoever wrote it
   has left the page for another part of the app. Until then, the browser asks before closing the tab.
 - A connection can die without the tab hearing of it. A tab checks every 10 seconds, after it writes, and when someone
@@ -112,6 +113,11 @@ lists and search find them.
 **The space** has a presence room too. It knows which page each person has open and where they write, which is how Home
 shows a page as it's being written. When someone changes what the lists show, a number in that room goes up, and
 everyone else reads the lists again.
+
+**The invite links**, one for each role, are how people come in, so they're also how someone could come back. Taking
+someone out resets all of them, and letting someone do less resets the ones that give more. **Reset link** does it for
+one. Whoever looked at a page with an old link loses it. Only people who write and have an account see everyone's email
+address, which the invite shows.
 
 ## The look
 

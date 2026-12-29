@@ -15,11 +15,11 @@ const [minute, day] = [60, 24 * 60 * 60]
 export const auth = betterAuth({
   baseURL: appUrl.origin,
   secret: env.BETTER_AUTH_SECRET ?? localSecret("better-auth"),
-  // Someone who answers can get a session on an organization's own domain, which serves only that organization's forms.
-  // A proxy that takes HTTPS can hand requests on as HTTP, so the protocol is the app's own.
+  // Someone who answers can get a session on an organization's own domain, and nothing else. Accounts and passwords stay
+  // on the app's own address. A proxy that takes HTTPS can hand requests on as HTTP, so the protocol is the app's own.
   trustedOrigins: async (request) => {
     const url = request && new URL(request.url)
-    if (!url || url.hostname === appUrl.hostname) {
+    if (!url || url.hostname === appUrl.hostname || !url.pathname.endsWith("/sign-in/anonymous")) {
       return []
     }
     const { linkHosts } = await import("./app.server")
@@ -33,7 +33,18 @@ export const auth = betterAuth({
     customRules: { "/sign-in/anonymous": { window: 10 * minute, max: 60 } }
   },
   plugins: [
-    organization({ invitationExpiresIn: 7 * day }),
+    organization({
+      invitationExpiresIn: 7 * day,
+      // Someone who only answers a form has a session too.
+      allowUserToCreateOrganization: (user) => !user.isAnonymous,
+      organizationHooks: {
+        // Whoever deletes one is its owner by now, whether they asked the app or Better Auth itself.
+        beforeDeleteOrganization: async ({ organization: { id: orgId }, user }) => {
+          const { eraseOrganization } = await import("./organization.server")
+          await eraseOrganization({ userId: user.id, orgId, roles: ["owner"] })
+        }
+      }
+    }),
     ...(env.TURNSTILE_SECRET_KEY
       ? [
           captcha({

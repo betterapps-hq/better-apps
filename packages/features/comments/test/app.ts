@@ -34,6 +34,9 @@ export const invoices = new Map<string, { orgId: string; locked?: boolean; confi
 
 const orgOfInvoice = (subjectId: string) => invoices.get(subjectId)?.orgId ?? null
 
+/** A public page of Acme's. Every other page is outside organizations. */
+export const acmePage = { subjectType: "page", subjectId: "/acme" } as const
+
 /** The app's subject types: invoices, seen within their organization, and public pages. */
 export const subjects = {
   invoice: {
@@ -44,7 +47,7 @@ export const subjects = {
   page: {
     publicRead: true,
     canView: () => true,
-    getOrgId: () => null
+    getOrgId: ({ subjectId }) => (subjectId === acmePage.subjectId ? "acme" : null)
   }
 } satisfies Record<string, SubjectDefinition>
 

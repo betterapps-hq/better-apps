@@ -23,8 +23,9 @@ export type LinkOwner = { type: OwnerType; id: string } | { type: "app"; id: nul
 export interface ShortLink {
   id: string
   /**
-   * The code in its address. `null` for a link made for a person who doesn't sign in, whose code is all it takes to be
-   * them. Only the server code that makes such a link, and trusted calls, get it.
+   * The code in its address. `null` when only the server may have it. For a link made for a person who doesn't sign in,
+   * whose code is all it takes to be them, that's always. For one the server made for itself that lets people see a
+   * record, it's for everyone whom `canShare` wouldn't let make it. Whoever makes a link, and trusted calls, get it.
    */
   code: string | null
   /**
@@ -102,11 +103,19 @@ export function isPersonalKey(row: Pick<LinkRow, "forEmail" | "signIn">): boolea
 }
 
 /**
+ * Whether the server made a link for itself that lets people see a record. Nobody chose to share the record, so its code
+ * is only for whom the server gives it to, and for people who may share the record that way themselves.
+ */
+export const isServersGrant = (row: Pick<LinkRow, "createdBy" | "grantsView">): boolean =>
+  serverMade(row) && row.grantsView
+
+/**
  * A row as actions return it, with its short URL under `prefix`, such as `https://app.example/s`, or none for `null`.
- * The code of a personal key is left out unless `reveal` says the caller may have it.
+ * The code of a personal key, and of the server's own link that lets people in, is left out unless `reveal` says the
+ * caller may have it.
  */
 export function toLink(row: LinkRow, prefix: string | null, reveal: boolean): ShortLink {
-  const hidden = isPersonalKey(row) && !reveal
+  const hidden = (isPersonalKey(row) || isServersGrant(row)) && !reveal
   const target: ShortLinkTarget =
     row.url !== null
       ? { type: "url", url: row.url }

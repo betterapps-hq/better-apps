@@ -240,9 +240,9 @@ describe("cloudflareHostnames", () => {
     await expectError(envelope(null, 503, [{ code: 1500, message: "Internal" }]), "UNAVAILABLE")
     await expectError(envelope(null, 403, [{ code: 1405, message: "Quota exceeded." }]), "QUOTA_EXCEEDED")
     await expectError(
-      envelope(null, 400, [{ code: 1411, message: "Hostname is not allowed." }]),
+      envelope(null, 400, [{ code: 1411, message: "The zone yourapp.com can't take it." }]),
       "INVALID_HOSTNAME",
-      "Hostname is not allowed."
+      "Cloudflare doesn't accept this domain. Check its spelling, or whether another service already uses it."
     )
   })
 

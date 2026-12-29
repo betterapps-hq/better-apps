@@ -1,0 +1,7 @@
+{
+  "type": "patch",
+  "comment": "Webhooks can't be sent to the address that Azure answers its own machines on",
+  "packageName": "@better-apps/webhooks",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}
