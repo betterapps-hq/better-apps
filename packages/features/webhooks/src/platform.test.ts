@@ -6,7 +6,7 @@ import { createCustomSend } from "./sendFromApp.js"
 import { createWorkersSend } from "./sendFromWorkers.js"
 
 const encryptionKey = "a key that's long enough to start with"
-const request = { url: "https://example.com/", headers: {}, body: "{}", timeoutMs: 1000 }
+const request = { url: "https://example.com/", headers: {}, body: "{}", timeoutMs: 1000, maxAnswerBytes: 1024 }
 
 afterEach(() => void vi.unstubAllGlobals())
 

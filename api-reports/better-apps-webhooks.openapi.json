@@ -22,6 +22,9 @@
       "name": "Event types"
     },
     {
+      "name": "Queue types"
+    },
+    {
       "name": "Destinations"
     },
     {
@@ -159,6 +162,141 @@
           },
           "404": {
             "description": "`NOT_FOUND`: No destination can choose an event with this name.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/UnexpectedError"
+          }
+        }
+      }
+    },
+    "/api/apps/webhooks/queue-types": {
+      "get": {
+        "operationId": "listQueueTypes",
+        "tags": [
+          "Queue types"
+        ],
+        "summary": "Lists the kinds of queue that a destination can be, each with what the caller's organization needs to know to let the app in, such as the app's account at that cloud.",
+        "responses": {
+          "200": {
+            "description": "What was asked for.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "queueTypes": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/WebhookQueueType"
+                      }
+                    }
+                  },
+                  "required": [
+                    "queueTypes"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidInput"
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`: The caller isn't signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN`: They can't manage their organization's webhooks.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/UnexpectedError"
+          }
+        }
+      }
+    },
+    "/api/apps/webhooks/queue-types/{type}": {
+      "get": {
+        "operationId": "getQueueType",
+        "tags": [
+          "Queue types"
+        ],
+        "summary": "Reads one of the kinds of queue that a destination can be.",
+        "parameters": [
+          {
+            "name": "type",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What was asked for.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "queueType": {
+                      "$ref": "#/components/schemas/WebhookQueueType"
+                    }
+                  },
+                  "required": [
+                    "queueType"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidInput"
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`: The caller isn't signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN`: They can't manage their organization's webhooks.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: The app doesn't offer this kind of queue.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4763,6 +4901,24 @@
           "isTest",
           "data"
         ]
+      },
+      "WebhookQueueType": {
+        "description": "A kind of queue that an app offers, with what an organization needs to know to let the app in.",
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "additionalProperties": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
       },
       "WebhookSecret": {
         "description": "What a destination's requests are signed with, without the secret itself.",

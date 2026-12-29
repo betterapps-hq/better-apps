@@ -4,7 +4,7 @@ import { refusal } from "../test/errors.js"
 import { messagesOf, queueUrl, testQueue } from "../test/queues.js"
 import { createLatch } from "../test/receivers.js"
 import { holdSleep } from "../test/sleep.js"
-import { webhooks, type WebhooksOptions } from "./index.js"
+import { QueueSetupError, webhooks, WebhooksError, type WebhooksOptions } from "./index.js"
 import { deliveryModel } from "./schema.js"
 import { SendError } from "./sendError.js"
 
@@ -152,6 +152,97 @@ describe("a queue as a destination", () => {
 
   it("can be of each kind once", () => {
     expect(() => webhooks({ encryptionKey, queues: [testQueue(), testQueue()] })).toThrow("same kind of queue twice")
+  })
+})
+
+describe("the kinds of queue to choose from", () => {
+  const getSetup = ({ orgId }: { orgId: string | null }) => ({ account: "4242", customer: orgId ?? "nobody" })
+
+  it("each have what an organization needs to know to let the app in", async () => {
+    const t = open({ queues: [testQueue({ getSetup })] })
+    const queueType = { type: "testQueue", account: "4242", customer: "acme" }
+    expect(await t.api.listQueueTypes(undefined, t.as("alex"))).toEqual({ queueTypes: [queueType] })
+    const response = await t.fetch("GET", "/queue-types/testQueue", { userId: "gus" })
+    expect(await response.json()).toEqual({ queueType: { ...queueType, customer: "globex" } })
+    expect(await t.api.getQueueType({ type: "testQueue" }, t.as("sol"))).toMatchObject({
+      queueType: { customer: "nobody" }
+    })
+    // Server code says for whom, and nobody else can.
+    expect(await t.api.listQueueTypes({ orgId: "initech" })).toMatchObject({ queueTypes: [{ customer: "initech" }] })
+    expect(await refusal(t.api.listQueueTypes())).toMatchObject({ code: "INVALID_INPUT", paths: [["orgId"]] })
+    expect((await t.fetch("GET", "/queue-types?orgId=globex", { userId: "alex" })).status).toBe(400)
+  })
+
+  it("are only those that the app offers", async () => {
+    const t = open()
+    expect(await t.api.listQueueTypes(undefined, t.as("alex"))).toEqual({ queueTypes: [{ type: "testQueue" }] })
+    expect((await t.fetch("GET", "/queue-types/carrierPigeons", { userId: "alex" })).status).toBe(404)
+    const without = setup()
+    expect(await without.api.listQueueTypes(undefined, without.as("alex"))).toEqual({ queueTypes: [] })
+  })
+})
+
+describe("a queue that its kind tries before it's saved", () => {
+  it("isn't saved when that fails", async () => {
+    const tried: unknown[] = []
+    const t = open({
+      queues: [
+        testQueue({
+          check: async ({ settings, credentials, orgId, destinationId, fetch }) => {
+            tried.push({ name: settings.name, credentials, orgId, destinationId })
+            const { status } = await fetch(bookings, { method: "POST", body: "{}" })
+            if (status !== 200) {
+              const issues = [{ message: "It doesn't open.", path: ["queue", "token"] }]
+              throw new WebhooksError("INVALID_INPUT", "It doesn't open.", { issues })
+            }
+          }
+        })
+      ]
+    })
+    t.receivers.set(bookings, 403)
+    const refused = { code: "INVALID_INPUT", message: "It doesn't open.", paths: [["queue", "token"]] }
+    expect(await refusal(addQueue(t))).toMatchObject(refused)
+    expect(await t.destinationRows()).toEqual([])
+
+    t.receivers.set(bookings, 200)
+    const { id } = await addQueue(t)
+    expect(tried).toMatchObject([
+      { name: "bookings", credentials: token, orgId: "acme" },
+      { orgId: "acme", destinationId: id }
+    ])
+
+    t.receivers.set(bookings, 403)
+    const change = async (changes: object) => t.api.update({ destinationId: id, ...changes }, t.as("alex"))
+    expect(await refusal(change({ queue }))).toMatchObject(refused)
+    // What stays the same isn't tried again.
+    await change({ queue: { type: "testQueue", name: "bookings" }, description: "Ours" })
+    expect(tried).toHaveLength(3)
+  })
+
+  it("isn't saved either when its service doesn't answer", async () => {
+    const check = async ({ fetch }: { fetch: typeof globalThis.fetch }) => {
+      await fetch(bookings, { method: "POST", body: "{}" })
+    }
+    const t = open({ queues: [testQueue({ check })] })
+    t.receivers.set(bookings, "timeout")
+    expect(await refusal(addQueue(t))).toEqual({
+      code: "INVALID_INPUT",
+      message: "The service of this queue didn't answer. Try again in a minute.",
+      paths: [["queue"]]
+    })
+  })
+
+  it("isn't saved either when trying it takes too long", async () => {
+    const check = vi
+      .fn<() => Promise<void>>()
+      .mockRejectedValueOnce(new DOMException("", "TimeoutError"))
+      .mockReturnValueOnce(new Promise(() => undefined))
+    const t = open({ queues: [testQueue({ check })], timeoutSeconds: 1 })
+    const refused = { message: "The service of this queue didn't answer. Try again in a minute." }
+    expect(await refusal(addQueue(t))).toMatchObject(refused)
+    expect(await refusal(addQueue(t))).toMatchObject(refused)
+    expect(check).toHaveBeenCalledTimes(2)
+    expect(await t.destinationRows()).toEqual([])
   })
 })
 
@@ -881,6 +972,25 @@ describe("the requests of a kind of queue", () => {
     expect(await t.attemptRows()).toMatchObject([{ error: "UNREACHABLE" }])
   })
 
+  it("have more of an answer than what the log keeps", async () => {
+    let heard = 0
+    const t = sendsWith(async (fetch) => {
+      const response = await fetch(bookings, { method: "POST", body: "{}" })
+      heard = (await response.text()).length
+      return response
+    })
+    t.receivers.set(bookings, ({ maxAnswerBytes }) => ({ body: "x".repeat(maxAnswerBytes) }))
+    await addQueue(t)
+    await t.pay()
+    expect(heard).toBe(64 * 1024)
+
+    const usual = open()
+    usual.receivers.set(bookings, () => ({ body: "x".repeat(5000) }))
+    await addQueue(usual)
+    await usual.pay()
+    expect(await usual.attemptRows()).toMatchObject([{ responseBody: "x".repeat(1024) }])
+  })
+
   it("can have an answer without a body", async () => {
     const t = sendsWith(async (fetch) => fetch(bookings, { method: "POST", body: "{}" }))
     t.receivers.set(bookings, 204)
@@ -969,6 +1079,94 @@ describe("a queue that can't be sent to", () => {
     travel(minutes(2))
     await t.run()
     expect(t.receivers.requests).toHaveLength(1)
+  })
+})
+
+describe("a kind of queue that the app itself can't send to", () => {
+  it("keeps its events, and only the app hears of it", async () => {
+    let isBroken = true
+    const usual = testQueue()
+    const t = open({
+      queues: [
+        testQueue({
+          send: async (messages, to) => {
+            if (isBroken) {
+              throw new QueueSetupError("The key of this app doesn't work.")
+            }
+            return usual.send(messages, to)
+          }
+        })
+      ]
+    })
+    const { id } = await addQueue(t)
+    await t.api.create({ url: "https://hooks.example.com/acme", events: ["*"] }, t.as("alex"))
+    await payMany(t, 2)
+    await t.runFor(days(4), hours(1))
+    // The others go on as usual.
+    expect(t.receivers.to("https://hooks.example.com/acme")).toHaveLength(2)
+    expect(await reads(t, id)).toMatchObject({ status: "enabled", failingSince: null })
+    const waiting = (await t.deliveryRows()).filter(({ destinationId }) => destinationId === id)
+    expect(waiting).toMatchObject([
+      { status: "pending", attemptCount: 0 },
+      { status: "pending", attemptCount: 0 }
+    ])
+    expect(t.errors.length).toBeGreaterThan(1)
+    expect(new Set(t.errors.map(String))).toEqual(new Set(["QueueSetupError: The key of this app doesn't work."]))
+
+    const response = await t.fetch("POST", `/destinations/${id}/deliveries`, { body: {}, userId: "alex" })
+    expect(response.status).toBe(500)
+    expect(await response.text()).not.toContain("key")
+
+    isBroken = false
+    travel(minutes(2))
+    await t.run()
+    expect(t.receivers.to(bookings).flatMap(messagesOf)).toHaveLength(2)
+  })
+})
+
+describe("a queue without a token", () => {
+  it("isn't held to what another queue answered before it was changed", async () => {
+    const send: ReturnType<typeof testQueue>["send"] = async (messages, { settings, fetch }) => {
+      const { status } = await fetch(queueUrl(settings.name), { method: "POST", body: "{}" })
+      return messages.map(() => ({ statusCode: status, body: "", retryAfter: null }))
+    }
+    const parse = ({ name }: { name: string }) => ({ settings: { name }, credentials: null })
+    const t = open({ queues: [testQueue({ parse, send })] })
+    const { id } = await addQueue(t)
+    t.receivers.set(bookings, async () => {
+      travel(1000)
+      await t.api.update({ destinationId: id, queue: { ...queue, name: "orders" } }, t.as("alex"))
+      return 403
+    })
+    await t.pay()
+    expect(await reads(t, id)).toMatchObject({ failingSince: null, queue: { name: "orders" } })
+    travel(minutes(1))
+    await t.run()
+    expect(t.receivers.to(queueUrl("orders"))).toHaveLength(1)
+    expect(await t.deliveryRows()).toMatchObject([{ status: "delivered" }])
+  })
+})
+
+describe("characters that not every service takes", () => {
+  it("are written as their codes, and count as those", async () => {
+    const bodies: string[] = []
+    const send = async (messages: readonly { body: string }[]) => {
+      bodies.push(...messages.map(({ body }) => body))
+      return messages.map(() => ({ statusCode: 200, body: "", retryAfter: null }))
+    }
+    const text = "a\uffff b\ufffe c\ufffd"
+    let count = 1
+    const t = open({ queues: [testQueue({ send })], transform: () => ({ text: text.repeat(count) }) as never })
+    const { id } = await addQueue(t)
+    await t.api.sendTest({ destinationId: id, type: "invoice.paid" }, t.as("alex"))
+    expect(bodies[0]).not.toMatch(/[\ufffe\uffff]/)
+    expect(JSON.parse(bodies[0]!)).toMatchObject({ data: { text } })
+
+    // It's 1,500 bytes with the characters themselves, and more than the queue's 2,000 without.
+    count = 100
+    const { attempt } = await t.api.sendTest({ destinationId: id, type: "invoice.paid" }, t.as("alex"))
+    expect(attempt).toMatchObject({ error: "TOO_LARGE" })
+    expect(bodies).toHaveLength(1)
   })
 })
 

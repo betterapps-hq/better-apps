@@ -3,6 +3,7 @@ import { expect, screen, waitFor, within } from "storybook/test"
 import { api } from "../.storybook/network"
 import { page, type PageArgs } from "../.storybook/page"
 import { addRefusedQueue, addWebhook, sendTestTo } from "../.storybook/samples"
+import { openRole } from "../test/amazon"
 import { call } from "../test/visitor"
 
 const shop = "https://shop.example.com/webhooks"
@@ -60,6 +61,7 @@ export const AddsACloudflareQueue: Story = {
   args: { at: "/settings/webhooks/new" },
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(await canvas.findByRole("radio", { name: "A queue" }))
+    await userEvent.click(await canvas.findByRole("radio", { name: "Cloudflare Queues" }))
     await userEvent.type(canvas.getByRole("textbox", { name: /^Account ID/ }), "0123456789abcdef0123456789abcdef")
     await userEvent.type(canvas.getByRole("textbox", { name: /^Queue ID/ }), "fedcba9876543210fedcba9876543210")
     await userEvent.type(canvas.getByLabelText(/^API token/), "a-token-for-this-story-only{Enter}")
@@ -67,6 +69,45 @@ export const AddsACloudflareQueue: Story = {
     await userEvent.click(await canvas.findByRole("button", { name: "Send test" }))
     expect(await canvas.findByText(/^Answered 200 in \d+ ms$/, { selector: "output" })).toBeVisible()
     expect(canvas.queryByRole("heading", { name: "Secret" })).toBeNull()
+  }
+}
+
+export const AddsAnAmazonQueue: Story = {
+  args: { at: "/settings/webhooks/new" },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("radio", { name: "A queue" }))
+    const role = canvas.getByRole("textbox", { name: /^Role ARN/ })
+    await userEvent.type(
+      canvas.getByRole("textbox", { name: /^Queue URL/ }),
+      "https://sqs.eu-west-1.amazonaws.com/111122223333/paid-invoices"
+    )
+    expect(await canvas.findByRole("link", { name: "Create the role at Amazon" })).toBeVisible()
+    await userEvent.type(role, `${openRole}{Enter}`)
+    expect(await canvas.findByText(/^This role also works without the external ID/)).toBeVisible()
+    await waitFor(() => expect(role).toHaveFocus())
+
+    await userEvent.clear(role)
+    await userEvent.type(role, "arn:aws:iam::111122223333:role/paid-invoices{Enter}")
+    expect(await canvas.findByRole("heading", { name: "Amazon SQS, queue paid-invoices" })).toBeVisible()
+    await userEvent.click(await canvas.findByRole("button", { name: "Send test" }))
+    expect(await canvas.findByText(/^Answered 200 in \d+ ms$/, { selector: "output" })).toBeVisible()
+  }
+}
+
+export const AddsAnAmazonQueueByHand: Story = {
+  args: { at: "/settings/webhooks/new" },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("radio", { name: "A queue" }))
+    const queue = canvas.getByRole("textbox", { name: /^Queue URL/ })
+    await userEvent.click(canvas.getByRole("button", { name: "Create the role at Amazon" }))
+    expect(await canvas.findByText("Enter the URL of a standard queue first.")).toBeVisible()
+    await waitFor(() => expect(queue).toHaveFocus())
+    await userEvent.type(queue, "https://sqs.eu-west-1.amazonaws.com/111122223333/paid-invoices")
+
+    await userEvent.click(canvas.getByRole("button", { name: "Set it up yourself" }))
+    await userEvent.click(await canvas.findByRole("button", { name: "Copy Permission policy" }))
+    expect(await screen.findByText("Permission policy copied")).toBeVisible()
+    expect(await navigator.clipboard.readText()).toContain("arn:aws:sqs:eu-west-1:111122223333:paid-invoices")
   }
 }
 

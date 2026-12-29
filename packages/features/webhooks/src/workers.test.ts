@@ -79,6 +79,8 @@ describe("on Cloudflare Workers", () => {
   it("only reads the first kilobyte of an answer that never ends", async () => {
     const answer = await worker.call("send", { url: url("/endless") })
     expect(answer).toEqual({ result: { statusCode: 500, body: "x".repeat(1024), retryAfter: null } })
+    const longer = await worker.call("send", { url: url("/endless"), maxAnswerBytes: 5000 })
+    expect(longer).toMatchObject({ result: { body: "x".repeat(5000) } })
   })
 
   it("gives up after the time a receiver has, wherever it stops", async () => {

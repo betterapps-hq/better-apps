@@ -95,6 +95,8 @@ export type SendWebhook = (request: {
   headers: Readonly<Record<string, string>>
   body: string
   timeoutMs: number
+  /** How much of the answer to read. The rest is left out. */
+  maxAnswerBytes: number
 }) => Promise<SendResult>
 ```
 
@@ -271,7 +273,7 @@ to that with `/webhooks` after it, or the addresses it shows are wrong. Attachme
 
 - **Whether a restricted event is sent.** It never is.
 - **The signature and the headers.** Every Standard Webhooks library checks them as they are.
-- **The longest answer that's kept**, which is 1 KB.
+- **The longest answer that's kept**, which is 1 KB. Of a queue's service, webhooks reads 64 KB and still keeps 1 KB.
 - **How old a signed request can be**, which is 5 minutes. Stripe and Standard Webhooks both advise that.
 - **How long and how often `handle` runs again**, which is after up to an hour each time, for 3 days, with 5 minutes for
   each try.

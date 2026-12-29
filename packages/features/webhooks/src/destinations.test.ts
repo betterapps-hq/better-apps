@@ -359,6 +359,8 @@ describe("who can manage destinations", () => {
     for (const [method, path, body] of [
       ["GET", "/event-types"],
       ["GET", "/event-types/invoice.paid"],
+      ["GET", "/queue-types"],
+      ["GET", "/queue-types/testQueue"],
       ["GET", "/destinations"],
       ["POST", "/destinations", { url: receiver, events: ["*"] }]
     ] as const) {

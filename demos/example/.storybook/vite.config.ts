@@ -27,7 +27,15 @@ export default defineConfig({
     "process.env.BETTER_AUTH_URL": JSON.stringify("https://better-invoices.localhost"),
     // Nobody else can reach a story's server, so this keeps nothing secret.
     "process.env.BETTER_AUTH_SECRET": JSON.stringify("the secret of a server that only lives in a story"),
-    "process.env.WEBHOOKS_KEY": JSON.stringify("the key of a server that only lives in a story")
+    "process.env.WEBHOOKS_KEY": JSON.stringify("the key of a server that only lives in a story"),
+    // Amazon's own sample account. Nothing in a story reaches Amazon.
+    "process.env.AWS_ACCOUNT_ID": JSON.stringify("444455556666"),
+    "process.env.AWS_ACCESS_KEY_ID": JSON.stringify("AKIAIOSFODNN7EXAMPLE"),
+    "process.env.AWS_SECRET_ACCESS_KEY": JSON.stringify("the key of an account that only lives in a story"),
+    "process.env.AWS_SESSION_TOKEN": "undefined",
+    "process.env.AWS_ROLE_TEMPLATE_URL": JSON.stringify(
+      "https://better-invoices.s3.eu-west-1.amazonaws.com/role-template.json"
+    )
   },
   // It finds its own `.wasm` file beside it.
   optimizeDeps: { exclude: ["@sqlite.org/sqlite-wasm"] },

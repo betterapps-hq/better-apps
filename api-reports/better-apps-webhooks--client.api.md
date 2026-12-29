@@ -123,6 +123,15 @@ export type ShownEventType<App = BetterApp, Type extends EventName<App> = EventN
     }>["data"]) | null;
 };
 
+// Warning: (ae-forgotten-export) The symbol "ApiOf" needs to be exported by the entry point client.d.ts
+//
+// @public
+export type ShownQueueType<App = BetterApp> = ApiOf<App> extends {
+    listQueueTypes: (...args: never[]) => Promise<{
+        queueTypes: (infer QueueType)[];
+    }>;
+} ? QueueType : never;
+
 // Warning: (ae-forgotten-export) The symbol "ReceivedEvent" needs to be exported by the entry point client.d.ts
 //
 // @public
@@ -135,8 +144,6 @@ export type ShownReceivedEvent<App = BetterApp> = Omit<Serialized<ReceivedEvent>
 // @public
 export type ShownReceivedEventWithPayload<App = BetterApp> = ShownReceivedEvent<App> & Pick<Serialized<ReceivedEventWithPayload>, "payload">;
 
-// Warning: (ae-forgotten-export) The symbol "ApiOf" needs to be exported by the entry point client.d.ts
-//
 // @public
 export type ShownSource<App = BetterApp> = ApiOf<App> extends {
     listSources: (...args: never[]) => Promise<{
@@ -176,7 +183,7 @@ export type WriteName = Exclude<CallName, ReadName>;
 // dist/client.d.ts:38:5 - (ae-forgotten-export) The symbol "MetadataIn" needs to be exported by the entry point client.d.ts
 // dist/client.d.ts:53:5 - (ae-forgotten-export) The symbol "WebhookEvent" needs to be exported by the entry point client.d.ts
 // dist/client.d.ts:53:5 - (ae-forgotten-export) The symbol "WebhookEventOf" needs to be exported by the entry point client.d.ts
-// dist/client.d.ts:92:5 - (ae-forgotten-export) The symbol "WebhookAttempt" needs to be exported by the entry point client.d.ts
+// dist/client.d.ts:98:5 - (ae-forgotten-export) The symbol "WebhookAttempt" needs to be exported by the entry point client.d.ts
 
 // (No @packageDocumentation comment for this package)
 

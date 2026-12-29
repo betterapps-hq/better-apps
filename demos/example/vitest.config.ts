@@ -17,7 +17,15 @@ export default defineConfig({
     testTimeout: 120_000,
     hookTimeout: 120_000,
     // The app as it starts on someone's machine, with a database of its own for each test file.
-    env: { DATABASE_FILE: ":memory:", BETTER_AUTH_URL: "https://better-invoices.localhost" },
+    env: {
+      DATABASE_FILE: ":memory:",
+      BETTER_AUTH_URL: "https://better-invoices.localhost",
+      // Amazon's own sample account, so the app offers queues there. No test reaches Amazon.
+      AWS_ACCOUNT_ID: "444455556666",
+      AWS_ACCESS_KEY_ID: "AKIAIOSFODNN7EXAMPLE",
+      AWS_SECRET_ACCESS_KEY: "the key of an account that only lives in a test",
+      AWS_ROLE_TEMPLATE_URL: "https://better-invoices.s3.eu-west-1.amazonaws.com/role-template.json"
+    },
     setupFiles: "test/setup.ts",
     // Tests leave styles out, so the page's stylesheet has no address, and React says so each time.
     onConsoleLog: (log) => !log.includes("was passed to the href attribute"),

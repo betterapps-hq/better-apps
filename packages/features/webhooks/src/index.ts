@@ -18,9 +18,11 @@ export type {
   ListConnectionsInput,
   ListDeliveriesInput,
   ListDestinationsInput,
+  ListQueueTypesInput,
   ListSourceEventsInput,
   OwnNameIn,
   PageInput,
+  QueueTypeRef,
   ReceivedEventPage,
   ReceivedEventRef,
   ReceiveInput,
@@ -39,11 +41,20 @@ export type {
 } from "./calls.js"
 export { defaultRetryDelays } from "./config.js"
 export type { DataSchema, MaybeSchema, MetadataFilter, MetadataInput, MetadataOf } from "./data.js"
-export { WebhooksError, type Refusal, type WebhooksErrorCode } from "./errors.js"
+export { QueueSetupError, WebhooksError, type Refusal, type WebhooksErrorCode } from "./errors.js"
 export { webhooksEvents, type WebhooksEventData, type WebhooksEvents } from "./events.js"
 export { webhooks, type WebhooksFeature } from "./feature.js"
 export type { OutgoingEvent, SendResult, SendWebhook, WebhooksOptions } from "./options.js"
-export type { QueueAdapter, QueueAdapters, QueueIn, QueueInputIn, WebhookQueue } from "./queueAdapter.js"
+export type {
+  QueueAdapter,
+  QueueAdapters,
+  QueueIn,
+  QueueInputIn,
+  QueueTarget,
+  QueueTypeIn,
+  WebhookQueue,
+  WebhookQueueType
+} from "./queueAdapter.js"
 export type {
   AttemptError,
   DeliveryStatus,

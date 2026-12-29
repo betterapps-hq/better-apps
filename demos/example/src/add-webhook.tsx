@@ -2,14 +2,15 @@
 import { buttonVariants } from "@buildkitgg/shadcn"
 import { Link, useNavigate } from "@tanstack/react-router"
 import { WebhookForm, type WebhookInput } from "./webhook-form"
-import { useWebhookDestinations } from "./webhook-hooks"
+import { useWebhookDestinations, useWebhookQueueTypes } from "./webhook-hooks"
 import { done, focusHeading, LoadError, Loading, OnlyOwners, showSecret, webhookHeadingId } from "./webhook-parts"
 
 /** The page's content for a signed-in person. */
 export function AddWebhook() {
   const { create, canManage, state, error, refresh, writeError } = useWebhookDestinations()
+  const queues = useWebhookQueueTypes()
   const navigate = useNavigate()
-  if (state === "loading") {
+  if (state === "loading" || queues.state === "loading") {
     return <Loading what="the form" />
   }
   if (canManage === false) {
@@ -17,6 +18,9 @@ export function AddWebhook() {
   }
   if (state === "error" && canManage === null) {
     return <LoadError error={error} onRetry={() => void refresh()} />
+  }
+  if (queues.state === "error" && queues.queueTypes.length === 0) {
+    return <LoadError error={queues.error} onRetry={() => void queues.refresh()} />
   }
 
   async function add({ name, ...input }: WebhookInput) {
@@ -35,6 +39,7 @@ export function AddWebhook() {
 
   return (
     <WebhookForm
+      queueTypes={queues.queueTypes}
       save={add}
       error={writeError}
       submit="Add webhook"

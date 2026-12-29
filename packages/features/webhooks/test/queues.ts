@@ -10,9 +10,9 @@ const refuse = (message: string, field: string): never => {
 }
 
 /** A queue that takes 5 messages and 5,000 bytes in a call, once a second, and messages of 2,000 bytes. */
-export const testQueue = (
-  changes: Partial<QueueAdapter<TestQueueInput, { name: string }>> = {}
-): QueueAdapter<TestQueueInput, { name: string }> => ({
+export const testQueue = <Setup extends Record<string, string | null>>(
+  changes: Partial<QueueAdapter<TestQueueInput, { name: string }, Setup>> = {}
+): QueueAdapter<TestQueueInput, { name: string }, Setup> => ({
   type: "testQueue",
   limits: { messageBytes: 2000, batchMessages: 5, batchBytes: 5000, callsPerSecond: 1 },
   parse: ({ name, token }) => {

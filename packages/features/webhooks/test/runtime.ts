@@ -40,7 +40,10 @@ export async function startWorker(contents: string, compatibilityFlags: string[]
   })
   await miniflare.ready
   return {
-    call: async (call: string, input: { url?: string; timeoutMs?: number } = {}): Promise<unknown> => {
+    call: async (
+      call: string,
+      input: { url?: string; timeoutMs?: number; maxAnswerBytes?: number } = {}
+    ): Promise<unknown> => {
       const body = JSON.stringify({ call, url: "https://example.com/", timeoutMs: 5000, ...input })
       return (await miniflare.dispatchFetch("http://localhost/", { method: "POST", body })).json()
     },

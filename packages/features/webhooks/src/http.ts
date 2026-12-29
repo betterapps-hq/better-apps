@@ -5,6 +5,8 @@ import type { FeatureHttp } from "better-apps"
 export const webhooksHttp = {
   listEventTypes: { method: "GET", path: "/event-types" },
   getEventType: { method: "GET", path: "/event-types/:type" },
+  listQueueTypes: { method: "GET", path: "/queue-types" },
+  getQueueType: { method: "GET", path: "/queue-types/:type" },
   list: { method: "GET", path: "/destinations", query: { status: "list", metadata: "json", limit: "number" } },
   create: { method: "POST", path: "/destinations", created: "/destinations/:destination.id" },
   get: { method: "GET", path: "/destinations/:destinationId" },

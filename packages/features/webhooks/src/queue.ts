@@ -1,11 +1,12 @@
 // Customers' own queues: what they fill in, and the calls that put events in them.
+import { longestQueueAnswer } from "./answer.js"
 import type { Config } from "./config.js"
 import { refuseInput } from "./errors.js"
-import type { QueueAdapter } from "./queueAdapter.js"
+import type { QueueAdapter, QueueTarget } from "./queueAdapter.js"
 import { noAnswer, toAnswer, toPayload, userAgent, type Answer } from "./request.js"
 import type { DestinationRow, EventRow, PlaceRow } from "./schema.js"
 import { SendError } from "./sendError.js"
-import { sendWithin } from "./sendFromApp.js"
+import { isTimeout, sendWithin, waitWithin } from "./sendFromApp.js"
 import { secondMs } from "./times.js"
 import { findUrlProblem } from "./url.js"
 
@@ -21,12 +22,28 @@ export function paceOf({ queues }: Pick<Config, "queues">, { queue }: Pick<Desti
   return adapter ? paceMs(adapter) : 0
 }
 
+/** Has a kind of queue try what somebody filled in, for as long as it can take to send something. */
+async function checkQueue(config: Config, adapter: QueueAdapter, to: OpenQueue["to"]): Promise<void> {
+  const { timeoutMs } = config
+  try {
+    await waitWithin(timeoutMs, async () =>
+      adapter.check?.({ ...to, fetch: createFetch(config), signal: AbortSignal.timeout(timeoutMs) })
+    )
+  } catch (error) {
+    if (error instanceof SendError || isTimeout(error)) {
+      refuseInput("The service of this queue didn't answer. Try again in a minute.", ["queue"])
+    }
+    throw error
+  }
+}
+
 /** Checks what somebody filled in for a queue, and encrypts its token for its destination. */
 export async function readQueue(
-  { queues, keyring }: Config,
-  destinationId: string,
+  config: Config,
+  { id, orgId }: Pick<DestinationRow, "id" | "orgId">,
   input: { type: string }
 ): Promise<Extract<PlaceRow, { url: null }>> {
+  const { queues, keyring } = config
   const adapter = queues.get(input.type)
   if (!adapter) {
     return refuseInput(
@@ -37,17 +54,18 @@ export async function readQueue(
     )
   }
   const { settings, credentials } = adapter.parse(input)
+  await checkQueue(config, adapter, { settings, credentials, orgId, destinationId: id })
   return {
     url: null,
     queue: { ...settings, type: adapter.type },
-    encryptedCredentials: credentials === null ? null : await keyring.encrypt(destinationId, credentials)
+    encryptedCredentials: credentials === null ? null : await keyring.encrypt(id, credentials)
   }
 }
 
 /** A queue that's ready to be sent to. */
 export type OpenQueue = {
   adapter: QueueAdapter
-  to: Pick<Parameters<QueueAdapter["send"]>[1], "settings" | "credentials" | "orgId" | "destinationId">
+  to: Omit<QueueTarget, "fetch" | "signal">
 }
 
 /** Finds a queue's kind and reads its token, or says why it can't be sent to. */
@@ -67,11 +85,14 @@ export async function openQueue(
   }
 }
 
+/** Two characters that JSON takes as they are, but not every service for queues does. JSON can also have their codes. */
+const writeAsCodes = (json: string): string => json.replaceAll("\ufffe", "\\ufffe").replaceAll("\uffff", "\\uffff")
+
 /** An event as a queue gets it: the same JSON that an address does. */
 export type Message = { event: EventRow; body: string; bytes: number }
 
 export function toMessage(event: EventRow): Message {
-  const body = JSON.stringify(toPayload(event))
+  const body = writeAsCodes(JSON.stringify(toPayload(event)))
   return { event, body, bytes: new TextEncoder().encode(body).length }
 }
 
@@ -93,7 +114,8 @@ const createFetch =
       url: request.url,
       headers: { "user-agent": userAgent, ...Object.fromEntries(request.headers) },
       body: await request.text(),
-      timeoutMs: config.timeoutMs
+      timeoutMs: config.timeoutMs,
+      maxAnswerBytes: longestQueueAnswer
     })
     return new Response(withoutBody.includes(statusCode) ? null : body, {
       status: statusCode,
@@ -101,7 +123,7 @@ const createFetch =
     })
   }
 
-/** Makes one call, and says what it came to for each event, in the same order. */
+/** Makes one call, and says what it came to for each event, in the same order. It throws a `QueueSetupError` as it is. */
 export async function callQueue(
   config: Config,
   { adapter, to }: OpenQueue,

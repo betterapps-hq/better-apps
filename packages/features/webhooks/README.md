@@ -45,9 +45,9 @@ const { destination, secret } = await client.webhooks.create({
 showSecret(secret.value)
 ```
 
-A customer who prefers a queue can have events put in [one of their own](docs/queues.md) at Cloudflare, once the app
-offers that with `queues: [cloudflareQueues()]` from
-[`@better-apps/queue-cloudflare`](../../adapters/queue-cloudflare/README.md).
+A customer who prefers a queue can have events put in [one of their own](docs/queues.md), once the app offers that with
+`queues`. [`@better-apps/queue-sqs`](../../adapters/queue-sqs/README.md) has those at Amazon, and
+[`@better-apps/queue-cloudflare`](../../adapters/queue-cloudflare/README.md) those at Cloudflare.
 
 The calls have addresses of their own, so the app's client gets their list once:
 `createBetterAppsClient<typeof app>({ http: { webhooks: webhooksHttp } })`, with `webhooksHttp` from
@@ -238,6 +238,8 @@ Each answers at an address under `/api/apps/webhooks`:
 | ------------------------------------------------------- | ----------------------------------------------------------------------- |
 | `GET /event-types`                                      | `listEventTypes()`                                                      |
 | `GET /event-types/:type`                                | `getEventType({ type })`, with an example                               |
+| `GET /queue-types`                                      | `listQueueTypes()`                                                      |
+| `GET /queue-types/:type`                                | `getQueueType({ type })`                                                |
 | `GET /destinations`                                     | `list({ status, metadata })`, a page at a time                          |
 | `POST /destinations`                                    | `create({ url, events, description, metadata })`                        |
 | `GET /destinations/:destinationId`                      | `get({ destinationId })`                                                |

@@ -127,6 +127,8 @@ export type WebhookHooks<App = BetterApp> = {
     }
   /** The events that a destination can choose. */
   useWebhookEventTypes(): ReadResult & { eventTypes: OutputOf<App, "listEventTypes">["eventTypes"] }
+  /** The kinds of queue that a destination can be, each with what someone needs to know to let the app in. */
+  useWebhookQueueTypes(): ReadResult & { queueTypes: OutputOf<App, "listQueueTypes">["queueTypes"] }
   /** One of them, with an example of what's sent. */
   useWebhookEventType<Type extends EventName<App>>(
     type: Type | null
@@ -364,6 +366,11 @@ function useWebhookEventTypes() {
   return { eventTypes: data?.eventTypes ?? none, ...result }
 }
 
+function useWebhookQueueTypes() {
+  const { data, result } = useRead("listQueueTypes", everything)
+  return { queueTypes: data?.queueTypes ?? none, ...result }
+}
+
 function useWebhookEventType(type: string | null) {
   const { data, result } = useRead("getEventType", type === null ? null : { type })
   return { eventType: data?.eventType ?? null, ...result }
@@ -468,6 +475,7 @@ const hooks: WebhookHooks = {
   useWebhookDeliveries,
   useWebhookDelivery,
   useWebhookEventTypes,
+  useWebhookQueueTypes,
   useWebhookEventType: useWebhookEventType as WebhookHooks["useWebhookEventType"],
   useWebhookSources,
   useWebhookConnections,

@@ -4,18 +4,19 @@ import { buttonVariants } from "@buildkitgg/shadcn"
 import { Link, useNavigate } from "@tanstack/react-router"
 import type { App } from "./app-types"
 import { WebhookForm, type WebhookInput } from "./webhook-form"
-import { useWebhookDestination } from "./webhook-hooks"
-import { done, focusHeading, Loading, NoWebhook, webhookHeadingId } from "./webhook-parts"
+import { useWebhookDestination, useWebhookQueueTypes } from "./webhook-hooks"
+import { done, focusHeading, LoadError, Loading, NoWebhook, webhookHeadingId } from "./webhook-parts"
 
 interface EditWebhookProps {
   webhookId: string
-  /** Whether someone came to enter a new token. */
-  isForToken: boolean
+  /** Whether someone came because its queue stopped letting us in. */
+  isForAccess: boolean
 }
 
 /** The page's content for a signed-in person. */
-export function EditWebhook({ webhookId, isForToken }: EditWebhookProps) {
+export function EditWebhook({ webhookId, isForAccess }: EditWebhookProps) {
   const { destination, state, error, refresh, update, writeError } = useWebhookDestination(webhookId)
+  const queues = useWebhookQueueTypes()
   const navigate = useNavigate()
   if (state === "loading") {
     return <Loading what="this webhook" />
@@ -23,11 +24,22 @@ export function EditWebhook({ webhookId, isForToken }: EditWebhookProps) {
   if (!destination) {
     return <NoWebhook error={error} onRetry={() => void refresh()} />
   }
+  if (queues.state === "loading") {
+    return <Loading what="this webhook" />
+  }
+  if (queues.state === "error" && queues.queueTypes.length === 0) {
+    return <LoadError error={queues.error} onRetry={() => void queues.refresh()} />
+  }
   const now = destination.queue
 
   async function save({ name, queue, ...input }: WebhookInput) {
-    // Without a token, a queue that's still the same keeps the one it has.
-    const isSame = queue?.apiToken === "" && queue.accountId === now?.accountId && queue.queueId === now.queueId
+    // Without a token, a queue at Cloudflare that's still the same keeps the one it has.
+    const isSame =
+      queue?.type === "cloudflareQueues" &&
+      now?.type === "cloudflareQueues" &&
+      queue.apiToken === "" &&
+      queue.accountId === now.accountId &&
+      queue.queueId === now.queueId
     const changes: DestinationChanges<App> = {
       ...input,
       description: name || null,
@@ -43,9 +55,10 @@ export function EditWebhook({ webhookId, isForToken }: EditWebhookProps) {
   return (
     <WebhookForm
       webhook={destination}
+      queueTypes={queues.queueTypes}
       save={save}
       error={writeError}
-      isForToken={isForToken}
+      isForAccess={isForAccess}
       submit="Save changes"
       busy="Saving changes"
       cancel={

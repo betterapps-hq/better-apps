@@ -5,9 +5,9 @@ import { BetterAppsClientError } from "better-apps/client"
 import { CopyIcon, LinkIcon, Trash2Icon } from "lucide-react"
 import type { ReactNode } from "react"
 import type { App } from "./app-types"
-import { CloudflareLogo } from "./cloudflare-logo"
 import { copy } from "./copy"
 import { formatAgo, formatTime } from "./format"
+import { describeQueue, queueServices } from "./queue-services"
 import { modals } from "./ui"
 
 type Webhook = ShownDestination<App>
@@ -49,7 +49,7 @@ export function problemWith(error: Error | null, field: string): string | null {
 
 /** Where a webhook's events go, in a few words. */
 const placeOf = ({ url, queue }: Webhook): string =>
-  queue ? `Cloudflare Queues, queue ID ends in ${queue.queueId.slice(-4)}` : url.replace(/^https?:\/\/|\/$/g, "")
+  queue ? describeQueue(queue).place : url.replace(/^https?:\/\/|\/$/g, "")
 
 /** What a webhook is called: the name it was given, or where its events go. */
 export const nameOf = (webhook: Webhook): string => webhook.description || placeOf(webhook)
@@ -58,7 +58,7 @@ export const nameOf = (webhook: Webhook): string => webhook.description || place
 export function WebhookPlace({ webhook }: { webhook: Webhook }) {
   return (
     <span className="webhook-place">
-      {webhook.queue ? <CloudflareLogo /> : <LinkIcon aria-hidden="true" />}
+      {webhook.queue ? queueServices[webhook.queue.type].logo : <LinkIcon aria-hidden="true" />}
       <span>{placeOf(webhook)}</span>
     </span>
   )

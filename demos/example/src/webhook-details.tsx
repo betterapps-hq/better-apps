@@ -28,6 +28,7 @@ import {
 import { useRef, useState, type ReactNode } from "react"
 import type { App } from "./app-types"
 import { dayOf, formatDate, formatMoment } from "./format"
+import { describeQueue, queueServices } from "./queue-services"
 import { modals } from "./ui"
 import { WebhookDeliveries, type DeliveryFilter } from "./webhook-deliveries"
 import { describeEvent } from "./webhook-events"
@@ -123,9 +124,12 @@ function Actions({ webhook, onRemoved }: ActionsProps) {
   }
 
   async function removeWebhook() {
-    const what = webhook.queue
-      ? "stop sending events to this queue, forget its API token, and delete its deliveries"
-      : `stop sending events to ${webhook.url} and delete its deliveries`
+    const { url, queue } = webhook
+    const place = queue ? "this queue" : url
+    const what =
+      queue?.type === "cloudflareQueues"
+        ? `stop sending events to ${place}, forget its API token, and delete its deliveries`
+        : `stop sending events to ${place} and delete its deliveries`
     const isSure = await modals.confirm({
       title: "Remove this webhook?",
       description: `We’ll ${what}. You can’t undo this.`,
@@ -174,8 +178,8 @@ function Actions({ webhook, onRemoved }: ActionsProps) {
   )
 }
 
-/** Whether Cloudflare refused the token when events stopped arriving, as when someone deleted it there. */
-function useIsTokenRefused({ id, queue, failingSince }: Webhook): boolean {
+/** Whether a queue's service didn't let us in when events stopped arriving, as when someone deleted the token there. */
+function useIsLockedOut({ id, queue, failingSince }: Webhook): boolean {
   // What was tried back then is still waiting. The oldest go out first, so it's among the first of these, however many
   // wait behind it without a try.
   const { deliveries } = useWebhookDeliveries(
@@ -188,10 +192,11 @@ function useIsTokenRefused({ id, queue, failingSince }: Webhook): boolean {
 /** What someone should know about a webhook that isn't simply on. */
 function Notice({ webhook }: { webhook: Webhook }) {
   const { queue, status, statusReason, failingSince } = webhook
-  const isTokenRefused = useIsTokenRefused(webhook)
+  const isLockedOut = useIsLockedOut(webhook)
+  const service = queue && queueServices[queue.type]
   const receiver = queue ? "queue" : "system"
   const waits = "New events wait until you turn it on."
-  const refused = isTokenRefused && "Cloudflare no longer accepts the API token"
+  const refusal = isLockedOut ? service?.refusal : undefined
   if (status === "enabled" && !failingSince) {
     return null
   }
@@ -208,7 +213,7 @@ function Notice({ webhook }: { webhook: Webhook }) {
     return (
       <Problem title="This webhook is off">
         {statusReason === "gone"
-          ? `We turned it off because ${queue ? "Cloudflare says this queue" : "your system says this address"} is gone. `
+          ? `We turned it off because ${service ? `${service.company} says this queue` : "your system says this address"} is gone. `
           : ""}
         Events aren’t kept while it’s off.
       </Problem>
@@ -216,16 +221,16 @@ function Notice({ webhook }: { webhook: Webhook }) {
   }
   return (
     <Problem
-      title={refused || `Your ${receiver} isn’t accepting events`}
+      title={refusal?.title ?? `Your ${receiver} isn’t accepting events`}
       action={
-        refused && (
+        refusal && (
           <Link
             to="/settings/webhooks/$destinationId/edit"
             params={{ destinationId: webhook.id }}
-            search={{ field: "token" }}
+            search={{ field: "access" }}
             className={buttonVariants()}
           >
-            Enter a new one
+            {refusal.action}
           </Link>
         )
       }
@@ -265,10 +270,11 @@ function Details({ webhook: { url, queue, events, createdAt } }: { webhook: Webh
       <CardContent>
         <dl className="webhook-facts">
           {queue ? (
-            <>
-              <Fact label="Account ID">{queue.accountId}</Fact>
-              <Fact label="Queue ID">{queue.queueId}</Fact>
-            </>
+            describeQueue(queue).facts.map(({ label, value }) => (
+              <Fact key={label} label={label}>
+                {value}
+              </Fact>
+            ))
           ) : (
             <Fact label="Address">{url}</Fact>
           )}

@@ -16,6 +16,7 @@ import {
 import type { Config } from "./config.js"
 import type { Tools } from "./context.js"
 import { readDestination } from "./destinations.js"
+import { QueueSetupError } from "./errors.js"
 import type { Gate } from "./gate.js"
 import { groupBy } from "./groupBy.js"
 import { callQueue, openQueue, paceMs, toMessage, type Message, type OpenQueue } from "./queue.js"
@@ -31,8 +32,11 @@ import { is, isIn, isUntil } from "./where.js"
 /** A delivery that's due, with what's sent for it. */
 type Due = { delivery: DeliveryRow; message: Message }
 
-/** How a call went: `accepted` when something got through, or there was nothing to send. */
-type Outcome = "accepted" | "refused" | "held" | "unsent"
+/**
+ * How a call went: `accepted` when something got through, or there was nothing to send, and `notSetUp` when the app itself
+ * can't send to this kind of queue.
+ */
+type Outcome = "accepted" | "refused" | "held" | "unsent" | "notSetUp"
 
 /** What fits in one call, what's too big for any, and whether something is left for the next one. */
 function pick(due: readonly Due[], { messageBytes, batchBytes }: QueueAdapter["limits"]) {
@@ -216,21 +220,29 @@ async function sendCall(
   if (sent.length === 0) {
     return { outcome: "accepted", startTime: new Date(), isMore }
   }
+  const deliveries = sent.map(({ delivery }) => delivery)
   const startTime = new Date()
-  const answers = await callQueue(
-    config,
-    queue,
-    sent.map(({ message }) => message)
-  )
+  let answers
+  try {
+    answers = await callQueue(
+      config,
+      queue,
+      sent.map(({ message }) => message)
+    )
+  } catch (error) {
+    if (!(error instanceof QueueSetupError)) {
+      throw error
+    }
+    await giveBack(tools, deliveries)
+    tools.reportError(error)
+    return { outcome: "notSetUp", startTime, isMore }
+  }
   const tries: (Try & { answer: Answer })[] = []
   for (const [index, { delivery, message }] of sent.entries()) {
     const answer = answers[index]!
     const { error } = answer
     if (error === "NOT_SENT" || error === "UNREADABLE" || error === "NOT_OFFERED") {
-      await giveBack(
-        tools,
-        sent.map((one) => one.delivery)
-      )
+      await giveBack(tools, deliveries)
       return { outcome: "unsent", startTime, isMore }
     }
     const attempt = toAttemptRow(answer, { deliveryId: delivery.id, isManual: false, startTime, error })
@@ -277,6 +289,7 @@ export async function sendCalls(run: Run, destinationId: string, claim: Date, ga
       case "held":
         return "unknown"
       case "refused":
+      case "notSetUp":
         return after(new Date(), spacingMs(destination))
       case "accepted":
         break

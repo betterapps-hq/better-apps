@@ -7,6 +7,7 @@ import { describe, expect, it } from "vite-plus/test"
 import { z } from "zod"
 import { add, receiver, setup, stopTheClock, travel, type TestApp } from "../test/app.js"
 import { browser } from "../test/browser.js"
+import { testQueue } from "../test/queues.js"
 import { createLatch } from "../test/receivers.js"
 import { fromShopify, fromStripe, shopifySecret, stripeEvent, stripeSecret } from "../test/senders.js"
 import { createWebhookHooks } from "./react.js"
@@ -397,6 +398,15 @@ describe("the events to choose from", () => {
     expect(one.result.current.eventType).toMatchObject({ type: "invoice.paid", example: { invoice: {} } })
     const nothing = await show(() => hooks.useWebhookEventType(null))
     expect(nothing.result.current).toMatchObject({ state: "idle", eventType: null })
+  })
+})
+
+describe("the kinds of queue to choose from", () => {
+  it("are listed, each with what lets the app in", async () => {
+    const t = setup({ queues: [testQueue({ getSetup: ({ orgId }) => ({ account: `for ${orgId}` }) })] })
+    const { show } = page(t)
+    const { result } = await show(() => hooks.useWebhookQueueTypes())
+    expect(result.current.queueTypes).toEqual([{ type: "testQueue", account: "for acme" }])
   })
 })
 
