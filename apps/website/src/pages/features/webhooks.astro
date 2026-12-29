@@ -81,7 +81,7 @@ const tries = [
 
   <Panel
     title="Every delivery, on the record"
-    label="The delivery log for a billing service. Four events arrived, and one failed with a 503 and has a Retry button."
+    label="The delivery log for a billing service. Four events arrived, and one failed with a 503 and has a “Send again” button."
   >
     <Fragment slot="text">
       See what was sent, what came back and how long it took. Fix the other end, then send it again with one click.
@@ -99,9 +99,9 @@ const tries = [
           {time ? (
             <span class="time">{time}</span>
           ) : (
-            <span class="retry">
+            <span class="again">
               <RotateCw size={15} />
-              Retry
+              Send again
             </span>
           )}
         </div>
@@ -242,14 +242,14 @@ const tries = [
   }
 
   .time,
-  .retry {
-    width: 92px;
+  .again {
+    width: 120px;
     color: var(--body);
     font-size: 16px;
     text-align: right;
   }
 
-  .retry {
+  .again {
     display: flex;
     gap: 7px;
     align-items: center;
@@ -395,9 +395,14 @@ const tries = [
       font-size: 14px;
     }
 
-    .retry {
+    .again {
       width: 82px;
       margin-right: -4px;
+      font-size: 13px;
+    }
+
+    .again > :global(svg) {
+      display: none;
     }
 
     .retries {
