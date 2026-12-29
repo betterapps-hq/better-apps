@@ -18,7 +18,8 @@ import {
   type AttemptRow,
   type DeliveryRow,
   type DestinationRow,
-  type EventRow
+  type EventRow,
+  type SecretRow
 } from "./schema.js"
 import { readSecrets } from "./storedSecrets.js"
 import { is } from "./where.js"
@@ -42,10 +43,9 @@ function toProblem(made: "UNREADABLE" | "NOT_OFFERED", { queue }: DestinationRow
 async function request(
   config: Config,
   context: Context,
-  about: { delivery: Pick<DeliveryRow, "id">; destination: DestinationRow; event: EventRow }
+  about: { delivery: Pick<DeliveryRow, "id">; destination: DestinationRow; event: EventRow; secrets: SecretRow[] }
 ): Promise<AttemptRow> {
-  const secrets = await readSecrets(context.db, "destinationId", [about.destination.id])
-  const made = await makeAttempt(config, { ...about, secrets }, { isManual: true })
+  const made = await makeAttempt(config, about, { isManual: true })
   if (made === "NOT_SENT") {
     throw new Error("This platform allows no more requests in one call, so webhooks couldn't send anything.")
   }
@@ -70,7 +70,8 @@ export async function sendTest(
   const event: EventRow = { id, type, orgId, author, data, isTest: true, timestamp: now, createdAt: now }
   const planned = { id: crypto.randomUUID(), eventId: id, destinationId, attemptCount: 0, createdAt: now }
 
-  const attempt = await request(config, context, { delivery: planned, destination, event })
+  const secrets = await readSecrets(db, "destinationId", [destinationId])
+  const attempt = await request(config, context, { delivery: planned, destination, event, secrets })
   const isBack = isAccepted(attempt)
   const delivery: DeliveryRow = { ...planned, status: isBack ? "delivered" : "failed", nextAttemptTime: null }
   try {
@@ -96,11 +97,15 @@ export async function sendTest(
 export async function resend(config: Config, context: Context, { deliveryId }: Parsed<"delivery">): Promise<Sent> {
   const { db } = context
   const { delivery, destination } = await requireDelivery(config, context, deliveryId)
-  const event = await db.findOne<EventRow>({ model: eventModel, where: [is("id", delivery.eventId), isKept] })
+  // Read last, so nothing comes between this and the request.
+  const [event, secrets] = await Promise.all([
+    db.findOne<EventRow>({ model: eventModel, where: [is("id", delivery.eventId), isKept] }),
+    readSecrets(db, "destinationId", [destination.id])
+  ])
   if (!event) {
     throw notFound("delivery")
   }
-  const attempt = await request(config, context, { delivery, destination, event })
+  const attempt = await request(config, context, { delivery, destination, event, secrets })
   try {
     await db.batch([
       { type: "create", model: attemptModel, data: attempt },
