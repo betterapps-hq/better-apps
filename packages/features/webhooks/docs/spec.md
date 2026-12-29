@@ -668,7 +668,7 @@ would otherwise make the next one.
   `removeSubject({ subjectType, subjectId })` until it says `done`. The events that name it go from every log, with what
   was sent and what came back. For a form, that's also everything about its answers, when those name their form.
   - **What still waits goes too, and is never sent.** Otherwise somebody's answer could reach another company days after
-    it was deleted.
+    it was deleted. So the app makes this call before anything that can fail, such as removing files.
   - **Core can hand over an event once more**, when another of its handlers failed. So an erased event leaves a row with
     only its id and times, and webhooks sees that it had that one. The row goes with the rest of the log.
   - **An event that webhooks didn't have yet is still sent**, since nothing says that it's about a deleted record. That
