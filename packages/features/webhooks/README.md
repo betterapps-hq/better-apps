@@ -46,8 +46,8 @@ showSecret(secret.value)
 ```
 
 A customer who prefers a queue can have events put in [one of their own](docs/queues.md), once the app offers that with
-`queues`. [`@better-apps/queue-sqs`](../../adapters/queue-sqs/README.md) has those at Amazon,
-[`@better-apps/queue-service-bus`](../../adapters/queue-service-bus/README.md) those at Azure, and
+`queues`. [`@better-apps/queue-aws`](../../adapters/queue-aws/README.md) has those at Amazon,
+[`@better-apps/queue-azure`](../../adapters/queue-azure/README.md) those at Azure, and
 [`@better-apps/queue-cloudflare`](../../adapters/queue-cloudflare/README.md) those at Cloudflare.
 
 The calls have addresses of their own, so the app's client gets their list once:

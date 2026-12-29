@@ -1,4 +1,4 @@
-# @better-apps/queue-sqs
+# @better-apps/queue-aws
 
 Lets an app's customers have [webhooks](../../features/webhooks/README.md) put in an
 [Amazon SQS](https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/welcome.html) queue of their own
@@ -8,7 +8,7 @@ gives the app a key. The app needs an AWS account for it, and doesn't have to ru
 ## Usage
 
 ```ts
-import { amazonSqs } from "@better-apps/queue-sqs"
+import { amazonSqs } from "@better-apps/queue-aws"
 import { webhooks } from "@better-apps/webhooks"
 
 webhooks({
@@ -67,7 +67,7 @@ The role has to be right in three places: which account it trusts, which externa
 for. `useWebhookQueueTypes` has the first two, and `describeRole` makes the rest. It runs in a browser.
 
 ```tsx
-import { describeRole } from "@better-apps/queue-sqs/client"
+import { describeRole } from "@better-apps/queue-aws/client"
 
 const { queueTypes } = useWebhookQueueTypes()
 const setup = queueTypes.find((queueType) => queueType.type === "amazonSqs")

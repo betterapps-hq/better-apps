@@ -477,9 +477,9 @@ one that looks like the real thing:
 A destination can be a queue of the customer's instead of an address. The app says which kinds its customers can choose:
 
 ```ts
+import { amazonSqs } from "@better-apps/queue-aws"
+import { azureServiceBus } from "@better-apps/queue-azure"
 import { cloudflareQueues } from "@better-apps/queue-cloudflare"
-import { azureServiceBus } from "@better-apps/queue-service-bus"
-import { amazonSqs } from "@better-apps/queue-sqs"
 
 webhooks({
   encryptionKey: env.WEBHOOKS_KEY,
@@ -904,8 +904,8 @@ for the developer docs: one sentence for each, and the [errors](api.md#errors) i
 7. **Customers' connections.** Their table, secrets, calls and hooks, and a part of the settings page. This is built.
 8. **Queues.** The columns a queue needs, the calls and the hooks for it,
    [`@better-apps/queue-cloudflare`](../../../adapters/queue-cloudflare/README.md),
-   [`@better-apps/queue-sqs`](../../../adapters/queue-sqs/README.md), and
-   [`@better-apps/queue-service-bus`](../../../adapters/queue-service-bus/README.md). This is built.
+   [`@better-apps/queue-aws`](../../../adapters/queue-aws/README.md), and
+   [`@better-apps/queue-azure`](../../../adapters/queue-azure/README.md). This is built.
 
 Receiving needs only parts 1 and 3, so it can also come before the browser part.
 

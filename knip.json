@@ -60,11 +60,11 @@
     "packages/adapters/hostnames-cloudflare": {
       "entry": ["src/index.ts"]
     },
-    "packages/adapters/queue-service-bus": {
-      "entry": ["src/index.ts"]
-    },
-    "packages/adapters/queue-sqs": {
+    "packages/adapters/queue-aws": {
       "entry": ["src/index.ts", "src/client.ts"]
+    },
+    "packages/adapters/queue-azure": {
+      "entry": ["src/index.ts"]
     },
     "packages/adapters/queue-cloudflare": {
       "entry": ["src/index.ts"]

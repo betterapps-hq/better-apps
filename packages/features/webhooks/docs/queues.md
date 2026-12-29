@@ -12,9 +12,9 @@ that.
 The app says which kinds its customers can choose. Without any, there are only addresses.
 
 ```ts
+import { amazonSqs } from "@better-apps/queue-aws"
+import { azureServiceBus } from "@better-apps/queue-azure"
 import { cloudflareQueues } from "@better-apps/queue-cloudflare"
-import { azureServiceBus } from "@better-apps/queue-service-bus"
-import { amazonSqs } from "@better-apps/queue-sqs"
 
 webhooks({
   encryptionKey: env.WEBHOOKS_KEY,
@@ -22,11 +22,11 @@ webhooks({
 })
 ```
 
-| Kind              | Package                                                                           | What the app needs                                                    | What a customer gives             |
-| ----------------- | --------------------------------------------------------------------------------- | --------------------------------------------------------------------- | --------------------------------- |
-| Amazon SQS        | [`@better-apps/queue-sqs`](../../../adapters/queue-sqs/README.md)                 | [An AWS account](../../../adapters/queue-sqs/README.md#setting-it-up) | A role for one queue              |
-| Azure Service Bus | [`@better-apps/queue-service-bus`](../../../adapters/queue-service-bus/README.md) | Nothing                                                               | A connection string for one queue |
-| Cloudflare Queues | [`@better-apps/queue-cloudflare`](../../../adapters/queue-cloudflare/README.md)   | Nothing                                                               | An API token                      |
+| Kind              | Package                                                                         | What the app needs                                                    | What a customer gives             |
+| ----------------- | ------------------------------------------------------------------------------- | --------------------------------------------------------------------- | --------------------------------- |
+| Amazon SQS        | [`@better-apps/queue-aws`](../../../adapters/queue-aws/README.md)               | [An AWS account](../../../adapters/queue-aws/README.md#setting-it-up) | A role for one queue              |
+| Azure Service Bus | [`@better-apps/queue-azure`](../../../adapters/queue-azure/README.md)           | Nothing                                                               | A connection string for one queue |
+| Cloudflare Queues | [`@better-apps/queue-cloudflare`](../../../adapters/queue-cloudflare/README.md) | Nothing                                                               | An API token                      |
 
 The app doesn't have to run at any of them.
 
@@ -338,8 +338,8 @@ The prototype sent to a made-up queue with Cloudflare's limits, and a clock that
 
 The feature's own tests use a made-up queue too. Those of
 [`@better-apps/queue-cloudflare`](../../../adapters/queue-cloudflare/README.md) imitate Cloudflare's API, those of
-[`@better-apps/queue-sqs`](../../../adapters/queue-sqs/README.md) Amazon's, with its signatures, and those of
-[`@better-apps/queue-service-bus`](../../../adapters/queue-service-bus/README.md) Azure's, with its tokens.
+[`@better-apps/queue-aws`](../../../adapters/queue-aws/README.md) Amazon's, with its signatures, and those of
+[`@better-apps/queue-azure`](../../../adapters/queue-azure/README.md) Azure's, with its tokens.
 
 On 2026-12-28 the example app, on a computer, sent a test and an `invoice.paid` to a real Cloudflare queue, one after
 the other. Both were in the queue as JSON. Many events at once, and what happens when a real queue is deleted, are still
