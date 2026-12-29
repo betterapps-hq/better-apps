@@ -27,7 +27,7 @@ Each app in [`demos`](demos) runs the features that fit it:
 - [Better Booking](demos/booking/README.md): one-on-one meetings and classes that guests book on an organization's own
   domain, with scheduling, short links and attachments, on Cloudflare Workers.
 - [Better Forms](demos/form-builder/README.md): forms that people answer without an account, on an organization's own
-  domain, with short links and attachments, on Cloudflare Workers.
+  domain, with short links, attachments and webhooks, on Cloudflare Workers.
 
 ## Website
 

@@ -13,8 +13,12 @@ function Privacy() {
       <h2>When you answer a form</h2>
       <p>
         We keep what you answered and the files you added, for whoever made the form. Their team can read, download and
-        delete it. We don’t read it, sell it or use it for anything else. Ask whoever made the form to change or delete
-        your answer.
+        delete it, and have a copy of what you answered sent to other apps they use. We don’t read it, sell it or use it
+        for anything else. Ask whoever made the form to change or delete your answer.
+      </p>
+      <p>
+        We remember what we sent to other apps for 30 days, even if your answer is deleted in the meantime. What those
+        apps do with it is up to whoever made the form.
       </p>
       <p>
         Until you send an answer, it’s only in your browser. If you add a file, a cookie remembers that the file is
@@ -28,7 +32,7 @@ function Privacy() {
       <h2>Short links</h2>
       <p>We count how often a link is opened each day. We don’t keep who opened it.</p>
       <h2>Where it’s kept</h2>
-      <p>Everything is kept on Cloudflare, which runs the app for us.</p>
+      <p>Everything we keep is on Cloudflare, which runs the app for us.</p>
     </PlainPage>
   )
 }

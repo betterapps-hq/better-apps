@@ -10,10 +10,20 @@ const inTheBar = () =>
     })
     .sort((one, other) => one.left - other.left)
 
-/** Checks that a page fits its window: nobody has to scroll sideways, and nothing in its bar covers something else. */
+/** How much of the name in the bar has to be there, in pixels, unless it's shorter. */
+const leastOfName = 80
+
+/**
+ * Checks that a page fits its window: nobody has to scroll sideways, nothing in its bar covers something else, and the
+ * name there can be read.
+ */
 export async function fits(): Promise<void> {
   const { scrollWidth, clientWidth } = document.documentElement
   await expect(scrollWidth, "The page is wider than its window").toBeLessThanOrEqual(clientWidth)
   const covered = inTheBar().filter(({ right }, at, parts) => right > (parts[at + 1]?.left ?? clientWidth) + 1)
   await expect(covered, "Something in the bar is covered").toEqual([])
+  const squeezed = [...document.querySelectorAll(".top-name")]
+    .filter((name) => name.checkVisibility() && name.clientWidth < Math.min(name.scrollWidth, leastOfName))
+    .map((name) => ({ words: name.textContent, width: name.clientWidth }))
+  await expect(squeezed, "The name in the bar has no room").toEqual([])
 }

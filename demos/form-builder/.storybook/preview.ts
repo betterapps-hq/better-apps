@@ -21,7 +21,9 @@ export default definePreview({
       options: {
         phone: { name: "Phone", styles: { width: "390px", height: "844px" }, type: "mobile" },
         tablet: { name: "Tablet", styles: { width: "768px", height: "1024px" }, type: "tablet" },
-        laptop: { name: "Small laptop", styles: { width: "1024px", height: "768px" }, type: "desktop" }
+        laptop: { name: "Small laptop", styles: { width: "1024px", height: "768px" }, type: "desktop" },
+        computer: { name: "Computer", styles: { width: "1280px", height: "800px" }, type: "desktop" },
+        wide: { name: "Wide computer", styles: { width: "1440px", height: "900px" }, type: "desktop" }
       }
     }
   },

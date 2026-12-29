@@ -1,6 +1,7 @@
 import { Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@buildkitgg/shadcn"
 import { ChevronDownIcon, ChevronLeftIcon, ChevronUpIcon, EllipsisIcon, Trash2Icon } from "lucide-react"
 import { useEffect, useRef } from "react"
+import { CopiesUnder } from "../copies/CopiesUnder"
 import { useDates } from "../lib/useDates"
 import { useIsNarrow } from "../lib/useIsNarrow"
 import { Ticket } from "../publicForm/Ticket"
@@ -122,6 +123,7 @@ export function AnswerStage({ formId, answer, isOpened, newer, older, onOlder }:
               ])
             )}
           />
+          {isManager && <CopiesUnder formId={formId} answer={answer} />}
         </section>
       </div>
     </aside>

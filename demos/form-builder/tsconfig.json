@@ -16,6 +16,7 @@
     "db",
     "crons",
     "env.ts",
+    "receiver.ts",
     "vite.config.ts",
     "void.config.ts",
     "better-apps.config.ts",

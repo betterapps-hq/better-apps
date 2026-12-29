@@ -10,6 +10,7 @@ const packages = new Map([
   ["void/db", here("voidDb.ts")],
   ["void/env", here("voidEnv.ts")],
   ["void/storage", here("voidStorage.ts")],
+  ["@better-apps/webhooks", here("webhooks.ts")],
   ["@schema", here("../../db/schema.ts")]
 ])
 
@@ -20,5 +21,9 @@ const packages = new Map([
 export const standIns = (): Plugin => ({
   name: "form-builder-stand-ins",
   enforce: "pre",
-  resolveId: (source) => packages.get(source)
+  resolveId: (source, importer) => {
+    const standIn = packages.get(source)
+    // One that adds to what it stands in for gets the real one.
+    return standIn === importer ? undefined : standIn
+  }
 })

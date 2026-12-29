@@ -30,11 +30,14 @@ import { Route as FormsFormIdPhotosDotzipRouteImport } from "./routes/forms/$for
 import { Route as AppHomeManageBrandRouteImport } from "./routes/_app/_home/_manage/brand"
 import { Route as AppHomeManageSettingsRouteImport } from "./routes/_app/_home/_manage/settings"
 import { Route as AppFormsFormIdAnswersRouteImport } from "./routes/_app/forms/$formId/answers"
+import { Route as AppFormsFormIdCopiesRouteImport } from "./routes/_app/forms/$formId/copies"
 import { Route as AppFormsFormIdQuestionsRouteImport } from "./routes/_app/forms/$formId/questions"
 import { Route as AppFormsFormIdShareRouteImport } from "./routes/_app/forms/$formId/share"
 import { Route as FSiteSlugIndexRouteImport } from "./routes/f/$site/$slug/index"
 import { Route as AppHomeManageDomainsIndexRouteImport } from "./routes/_app/_home/_manage/domains.index"
 import { Route as AppHomeManageDomainsDomainIdRouteImport } from "./routes/_app/_home/_manage/domains.$domainId"
+import { Route as AppFormsFormIdCopiesIndexRouteImport } from "./routes/_app/forms/$formId/copies.index"
+import { Route as AppFormsFormIdCopiesAppIdRouteImport } from "./routes/_app/forms/$formId/copies.$appId"
 import { Route as FSiteSlugAnswersResponseIdRouteImport } from "./routes/f/$site/$slug/answers/$responseId"
 
 const AppRoute = AppRouteImport.update({
@@ -140,6 +143,11 @@ const AppFormsFormIdAnswersRoute = AppFormsFormIdAnswersRouteImport.update({
   path: "/answers",
   getParentRoute: () => AppFormsFormIdRoute,
 } as any)
+const AppFormsFormIdCopiesRoute = AppFormsFormIdCopiesRouteImport.update({
+  id: "/copies",
+  path: "/copies",
+  getParentRoute: () => AppFormsFormIdRoute,
+} as any)
 const AppFormsFormIdQuestionsRoute = AppFormsFormIdQuestionsRouteImport.update({
   id: "/questions",
   path: "/questions",
@@ -167,6 +175,18 @@ const AppHomeManageDomainsDomainIdRoute =
     path: "/domains/$domainId",
     getParentRoute: () => AppHomeManageRoute,
   } as any)
+const AppFormsFormIdCopiesIndexRoute =
+  AppFormsFormIdCopiesIndexRouteImport.update({
+    id: "/",
+    path: "/",
+    getParentRoute: () => AppFormsFormIdCopiesRoute,
+  } as any)
+const AppFormsFormIdCopiesAppIdRoute =
+  AppFormsFormIdCopiesAppIdRouteImport.update({
+    id: "/$appId",
+    path: "/$appId",
+    getParentRoute: () => AppFormsFormIdCopiesRoute,
+  } as any)
 const FSiteSlugAnswersResponseIdRoute =
   FSiteSlugAnswersResponseIdRouteImport.update({
     id: "/f/$site/$slug/answers/$responseId",
@@ -193,12 +213,15 @@ export interface FileRoutesByFullPath {
   "/brand": typeof AppHomeManageBrandRoute
   "/settings": typeof AppHomeManageSettingsRoute
   "/forms/$formId/answers": typeof AppFormsFormIdAnswersRoute
+  "/forms/$formId/copies": typeof AppFormsFormIdCopiesRouteWithChildren
   "/forms/$formId/questions": typeof AppFormsFormIdQuestionsRoute
   "/forms/$formId/share": typeof AppFormsFormIdShareRoute
   "/f/$site/$slug/": typeof FSiteSlugIndexRoute
   "/domains/$domainId": typeof AppHomeManageDomainsDomainIdRoute
+  "/forms/$formId/copies/$appId": typeof AppFormsFormIdCopiesAppIdRoute
   "/f/$site/$slug/answers/$responseId": typeof FSiteSlugAnswersResponseIdRoute
   "/domains/": typeof AppHomeManageDomainsIndexRoute
+  "/forms/$formId/copies/": typeof AppFormsFormIdCopiesIndexRoute
 }
 export interface FileRoutesByTo {
   "/": typeof AppHomeIndexRoute
@@ -223,8 +246,10 @@ export interface FileRoutesByTo {
   "/forms/$formId/share": typeof AppFormsFormIdShareRoute
   "/f/$site/$slug": typeof FSiteSlugIndexRoute
   "/domains/$domainId": typeof AppHomeManageDomainsDomainIdRoute
+  "/forms/$formId/copies/$appId": typeof AppFormsFormIdCopiesAppIdRoute
   "/f/$site/$slug/answers/$responseId": typeof FSiteSlugAnswersResponseIdRoute
   "/domains": typeof AppHomeManageDomainsIndexRoute
+  "/forms/$formId/copies": typeof AppFormsFormIdCopiesIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -249,12 +274,15 @@ export interface FileRoutesById {
   "/_app/_home/_manage/brand": typeof AppHomeManageBrandRoute
   "/_app/_home/_manage/settings": typeof AppHomeManageSettingsRoute
   "/_app/forms/$formId/answers": typeof AppFormsFormIdAnswersRoute
+  "/_app/forms/$formId/copies": typeof AppFormsFormIdCopiesRouteWithChildren
   "/_app/forms/$formId/questions": typeof AppFormsFormIdQuestionsRoute
   "/_app/forms/$formId/share": typeof AppFormsFormIdShareRoute
   "/f/$site/$slug/": typeof FSiteSlugIndexRoute
   "/_app/_home/_manage/domains/$domainId": typeof AppHomeManageDomainsDomainIdRoute
+  "/_app/forms/$formId/copies/$appId": typeof AppFormsFormIdCopiesAppIdRoute
   "/f/$site/$slug/answers/$responseId": typeof FSiteSlugAnswersResponseIdRoute
   "/_app/_home/_manage/domains/": typeof AppHomeManageDomainsIndexRoute
+  "/_app/forms/$formId/copies/": typeof AppFormsFormIdCopiesIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -277,12 +305,15 @@ export interface FileRouteTypes {
     | "/brand"
     | "/settings"
     | "/forms/$formId/answers"
+    | "/forms/$formId/copies"
     | "/forms/$formId/questions"
     | "/forms/$formId/share"
     | "/f/$site/$slug/"
     | "/domains/$domainId"
+    | "/forms/$formId/copies/$appId"
     | "/f/$site/$slug/answers/$responseId"
     | "/domains/"
+    | "/forms/$formId/copies/"
   fileRoutesByTo: FileRoutesByTo
   to:
     | "/"
@@ -307,8 +338,10 @@ export interface FileRouteTypes {
     | "/forms/$formId/share"
     | "/f/$site/$slug"
     | "/domains/$domainId"
+    | "/forms/$formId/copies/$appId"
     | "/f/$site/$slug/answers/$responseId"
     | "/domains"
+    | "/forms/$formId/copies"
   id:
     | "__root__"
     | "/_app"
@@ -332,12 +365,15 @@ export interface FileRouteTypes {
     | "/_app/_home/_manage/brand"
     | "/_app/_home/_manage/settings"
     | "/_app/forms/$formId/answers"
+    | "/_app/forms/$formId/copies"
     | "/_app/forms/$formId/questions"
     | "/_app/forms/$formId/share"
     | "/f/$site/$slug/"
     | "/_app/_home/_manage/domains/$domainId"
+    | "/_app/forms/$formId/copies/$appId"
     | "/f/$site/$slug/answers/$responseId"
     | "/_app/_home/_manage/domains/"
+    | "/_app/forms/$formId/copies/"
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -506,6 +542,13 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof AppFormsFormIdAnswersRouteImport
       parentRoute: typeof AppFormsFormIdRoute
     }
+    "/_app/forms/$formId/copies": {
+      id: "/_app/forms/$formId/copies"
+      path: "/copies"
+      fullPath: "/forms/$formId/copies"
+      preLoaderRoute: typeof AppFormsFormIdCopiesRouteImport
+      parentRoute: typeof AppFormsFormIdRoute
+    }
     "/_app/forms/$formId/questions": {
       id: "/_app/forms/$formId/questions"
       path: "/questions"
@@ -540,6 +583,20 @@ declare module "@tanstack/react-router" {
       fullPath: "/domains/$domainId"
       preLoaderRoute: typeof AppHomeManageDomainsDomainIdRouteImport
       parentRoute: typeof AppHomeManageRoute
+    }
+    "/_app/forms/$formId/copies/": {
+      id: "/_app/forms/$formId/copies/"
+      path: "/"
+      fullPath: "/forms/$formId/copies/"
+      preLoaderRoute: typeof AppFormsFormIdCopiesIndexRouteImport
+      parentRoute: typeof AppFormsFormIdCopiesRoute
+    }
+    "/_app/forms/$formId/copies/$appId": {
+      id: "/_app/forms/$formId/copies/$appId"
+      path: "/$appId"
+      fullPath: "/forms/$formId/copies/$appId"
+      preLoaderRoute: typeof AppFormsFormIdCopiesAppIdRouteImport
+      parentRoute: typeof AppFormsFormIdCopiesRoute
     }
     "/f/$site/$slug/answers/$responseId": {
       id: "/f/$site/$slug/answers/$responseId"
@@ -586,14 +643,29 @@ const AppHomeRouteChildren: AppHomeRouteChildren = {
 const AppHomeRouteWithChildren =
   AppHomeRoute._addFileChildren(AppHomeRouteChildren)
 
+interface AppFormsFormIdCopiesRouteChildren {
+  AppFormsFormIdCopiesAppIdRoute: typeof AppFormsFormIdCopiesAppIdRoute
+  AppFormsFormIdCopiesIndexRoute: typeof AppFormsFormIdCopiesIndexRoute
+}
+
+const AppFormsFormIdCopiesRouteChildren: AppFormsFormIdCopiesRouteChildren = {
+  AppFormsFormIdCopiesAppIdRoute: AppFormsFormIdCopiesAppIdRoute,
+  AppFormsFormIdCopiesIndexRoute: AppFormsFormIdCopiesIndexRoute,
+}
+
+const AppFormsFormIdCopiesRouteWithChildren =
+  AppFormsFormIdCopiesRoute._addFileChildren(AppFormsFormIdCopiesRouteChildren)
+
 interface AppFormsFormIdRouteChildren {
   AppFormsFormIdAnswersRoute: typeof AppFormsFormIdAnswersRoute
+  AppFormsFormIdCopiesRoute: typeof AppFormsFormIdCopiesRouteWithChildren
   AppFormsFormIdQuestionsRoute: typeof AppFormsFormIdQuestionsRoute
   AppFormsFormIdShareRoute: typeof AppFormsFormIdShareRoute
 }
 
 const AppFormsFormIdRouteChildren: AppFormsFormIdRouteChildren = {
   AppFormsFormIdAnswersRoute: AppFormsFormIdAnswersRoute,
+  AppFormsFormIdCopiesRoute: AppFormsFormIdCopiesRouteWithChildren,
   AppFormsFormIdQuestionsRoute: AppFormsFormIdQuestionsRoute,
   AppFormsFormIdShareRoute: AppFormsFormIdShareRoute,
 }

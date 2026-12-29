@@ -37,7 +37,7 @@ export function FormBar() {
         <>
           {isEditing && <SaveNote />}
           {isReading && (
-            <a className="see-form" href={`/forms/${form.id}/answers.csv`} download>
+            <a className="see-form is-long" href={`/forms/${form.id}/answers.csv`} download>
               <DownloadIcon className="icon" />
               <span className="see-form-words">
                 {reading.search.search ? `Download all ${form.answers}` : "Download spreadsheet"}

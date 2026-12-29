@@ -1,4 +1,4 @@
-import { MessagesSquareIcon, PencilIcon } from "lucide-react"
+import { PencilIcon, WebhookIcon } from "lucide-react"
 import type { ReactNode } from "react"
 import { BrandMark } from "../components/BrandMark"
 import radio from "../demo/photos/radio.webp"
@@ -21,8 +21,8 @@ export function StartFrame({ title, about, children }: StartFrameProps) {
         <p className="start-claim">One answer. Everyone who needs it sees it.</p>
         <div className="start-pad" aria-hidden="true">
           <div className="start-slip is-pink">
-            <MessagesSquareIcon className="icon" />
-            Your whole team sees it
+            <WebhookIcon className="icon" />
+            A copy for your other apps
           </div>
           <div className="start-slip is-yellow">
             <PencilIcon className="icon" />

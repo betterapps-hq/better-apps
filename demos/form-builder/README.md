@@ -10,6 +10,8 @@ together. It's a [TanStack Start](https://tanstack.com/start) app on Cloudflare 
 - [`@better-apps/domains`](../../packages/features/domains/README.md) puts an organization's forms on its own domain.
 - [`@better-apps/attachments`](../../packages/features/attachments/README.md) keeps the photos and documents in answers,
   the forms' cover photos and the logos.
+- [`@better-apps/webhooks`](../../packages/features/webhooks/README.md) sends a copy of each answer to other apps, or to
+  a queue at Cloudflare with [`@better-apps/queue-cloudflare`](../../packages/adapters/queue-cloudflare/README.md).
 
 Forms, questions and answers are the app's own code. The [spec](docs/spec.md) describes what the app does, and
 [lists what's missing](docs/spec.md#not-in-the-app).
@@ -51,8 +53,25 @@ worktrees:
 6. In **Your brand**, add a logo and pick one of its colors. Every form follows.
 7. In **Domains**, add a domain of your own. The app plays its DNS provider, so the records are found by themselves. One
    that starts with `soon.` stays waiting.
-8. Sign in as Theo, a member, to see the app without what only owners and admins can do.
-9. Switch to Dockside Choir from the menu at the top for a brand with another look.
+8. In a form's **Copies**, [send its answers to another app](#send-copies-to-another-app).
+9. Sign in as Theo, a member, to see the app without what only owners and admins can do.
+10. Switch to Dockside Choir from the menu at the top for a brand with another look.
+
+## Send copies to another app
+
+`receiver.ts` plays an app that gets copies of answers. As Alex, open **What's broken?**, then **Copies**, and press
+**Add an app**. Enter `http://localhost:4100` and a name, pick **All forms** if it should get the answers to every form,
+and add it. Copy the secret, and start the receiver with it in `demos/form-builder`:
+
+```sh
+node receiver.ts whsec_…
+```
+
+Press **Send a test**, or answer the form. The receiver prints each copy once it has checked who it's from. To see what
+happens when an app has trouble, type `500` in the receiver and answer the form again. Type `200` to have it take copies
+again.
+
+The app only sends to `http` and to your own computer in development. Once it's built, an address has to be public.
 
 ## Start over
 
@@ -70,7 +89,8 @@ for a migration.
 `pnpm --filter @better-apps/form-builder test` applies every migration to your local database, then runs the tests.
 
 Most tests run the whole app in one process, on a database in memory with the sample café in it. Only what TanStack
-Start and Void bring has [stand-ins](test/standIns). Two kinds have an ending of their own:
+Start and Void bring has [stand-ins](test/standIns), and webhooks go to a [pretend app](test/receiver.ts) in place of
+the internet. Two kinds have an ending of their own:
 
 - `.page.test.tsx` opens whole pages with [`openPage`](test/page.tsx), and clicks and types through them.
 - `.d1.test.ts` runs on a real local D1 database through Void, which is slower.
@@ -98,12 +118,12 @@ opens a page, and [`.storybook/section.tsx`](.storybook/section.tsx) gives a par
 
 The app's jobs are in [`crons`](crons):
 
-| Job                 | How often        | What it does                                                                               |
-| ------------------- | ---------------- | ------------------------------------------------------------------------------------------ |
-| `deliver-events`    | Every minute     | Does what waits for its time, such as checking domains and removing a deleted form's files |
-| `forget-networks`   | Every hour       | Forgets which networks sent answers                                                        |
-| `optimize-database` | Every day        | Runs `PRAGMA optimize` on D1                                                               |
-| `sweep-files`       | Every 15 minutes | Removes uploads that never finished                                                        |
+| Job                 | How often        | What it does                                                                    |
+| ------------------- | ---------------- | ------------------------------------------------------------------------------- |
+| `deliver-events`    | Every minute     | Does what waits for its time, such as checking domains and sending copies again |
+| `forget-networks`   | Every hour       | Forgets which networks sent answers                                             |
+| `optimize-database` | Every day        | Runs `PRAGMA optimize` on D1                                                    |
+| `sweep-files`       | Every 15 minutes | Removes uploads that never finished                                             |
 
 On your machine, Void only runs a job when it's asked to. `dev` asks for `deliver-events` each minute. To run another
 one, use the command that `dev` prints when it starts.
@@ -113,15 +133,15 @@ one, use the command that `dev` prints when it starts.
 `pnpm --filter @better-apps/form-builder exec void deploy --platform cloudflare` puts the app on your Cloudflare
 account, with D1 for data and R2 for files. Set these first:
 
-| Setting                                           | What it's for                                                                                                                                       |
-| ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `VITE_FORMS_URL`                                  | Where the app answers, such as its `workers.dev` address. The build needs it too.                                                                   |
-| `BETTER_AUTH_SECRET`, `ATTACHMENTS_SECRET`        | At least 32 random characters each                                                                                                                  |
-| `FORMS_ZONE`                                      | The zone on Cloudflare for short links and free addresses, such as `btap.app`. The build needs it too.                                              |
-| `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ZONE_ID`      | Serve custom domains on that zone, as the [adapter](../../packages/adapters/hostnames-cloudflare/README.md) describes                               |
-| `FORMS_CNAME_TARGET`                              | Where custom domains point. `customers.` and the zone when left out.                                                                                |
-| `VITE_TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | Check that whoever makes an account is a person, with [Turnstile](https://developers.cloudflare.com/turnstile/). The build needs the first one too. |
-| `FORMS_DEMO`                                      | `true` adds the sample café and offers its accounts to anyone                                                                                       |
+| Setting                                                    | What it's for                                                                                                                                       |
+| ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `VITE_FORMS_URL`                                           | Where the app answers, such as its `workers.dev` address. The build needs it too.                                                                   |
+| `BETTER_AUTH_SECRET`, `ATTACHMENTS_SECRET`, `WEBHOOKS_KEY` | At least 32 random characters each. The last one encrypts the secrets of webhooks, so keep it: with another one, nobody can read them.              |
+| `FORMS_ZONE`                                               | The zone on Cloudflare for short links and free addresses, such as `btap.app`. The build needs it too.                                              |
+| `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ZONE_ID`               | Serve custom domains on that zone, as the [adapter](../../packages/adapters/hostnames-cloudflare/README.md) describes                               |
+| `FORMS_CNAME_TARGET`                                       | Where custom domains point. `customers.` and the zone when left out.                                                                                |
+| `VITE_TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`          | Check that whoever makes an account is a person, with [Turnstile](https://developers.cloudflare.com/turnstile/). The build needs the first one too. |
+| `FORMS_DEMO`                                               | `true` adds the sample café and offers its accounts to anyone                                                                                       |
 
 Without `FORMS_ZONE`, short links open on the app's own address, and free addresses and custom domains don't work. The
 app adds the zone's routes itself, including `*/*`, which catches every custom domain and everything else in the zone.

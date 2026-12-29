@@ -1,6 +1,16 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import { expect, screen, waitFor } from "storybook/test"
-import { ofForm, onLaptop, onPhone, onTablet, page, type PageArgs } from "../../.storybook/page"
+import {
+  ofForm,
+  onComputer,
+  onLaptop,
+  onPhone,
+  onTablet,
+  onWideComputer,
+  page,
+  type PageArgs
+} from "../../.storybook/page"
+import { missOne } from "../../test/copies"
 
 const meta = {
   title: "Pages/Answers",
@@ -18,6 +28,23 @@ export const ListOnAPhone: Story = { globals: onPhone }
 export const ListOnATablet: Story = { globals: onTablet }
 
 export const ListOnASmallLaptop: Story = { globals: onLaptop }
+
+/** The bar is fullest here: every tab, their counts and the longest button. */
+export const OneIsMissingOnAComputer: Story = {
+  args: {
+    address: async () => {
+      await missOne()
+      return ofForm("whats-broken", "answers")()
+    }
+  },
+  globals: onComputer,
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole("link", { name: /^Copies.*1 hasn’t arrived/ })).toBeVisible()
+    await expect(canvas.getByRole("link", { name: "Download spreadsheet" })).toBeVisible()
+  }
+}
+
+export const OneIsMissingOnAWideComputer: Story = { ...OneIsMissingOnAComputer, globals: onWideComputer }
 
 export const ListInTheDark: Story = { globals: { theme: "dark" } }
 

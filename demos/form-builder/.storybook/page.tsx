@@ -51,6 +51,12 @@ export const onTablet = { viewport: { value: "tablet", isRotated: false } }
 /** As large as the smallest window with both sides of a page. */
 export const onLaptop = { viewport: { value: "laptop", isRotated: false } }
 
+/** Where most buttons in the bar over a form start to have words. */
+export const onComputer = { viewport: { value: "computer", isRotated: false } }
+
+/** Where the longest ones have them too. */
+export const onWideComputer = { viewport: { value: "wide", isRotated: false } }
+
 /** What the stories of a whole page share. */
 export const page = {
   parameters: { layout: "fullscreen", controls: { disable: true } },
