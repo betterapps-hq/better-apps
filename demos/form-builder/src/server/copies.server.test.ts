@@ -1,5 +1,5 @@
 import { addHours } from "date-fns"
-import { expect, it } from "vite-plus/test"
+import { expect, it, vi } from "vite-plus/test"
 import { addApp, askForNews, manyComeIn } from "../../test/copies"
 import { everythingReceived, replyWith } from "../../test/receiver"
 import { goTo, opening, sampleForm } from "../../test/samples"
@@ -83,4 +83,27 @@ it("tells an app once that an answer is deleted, also when two people delete it"
   await goTo(addHours(opening, 1))
   // The answer itself hadn't gone out yet, so the app never gets it.
   expect(everythingReceived().map(({ body }) => JSON.parse(body).type)).toEqual(["response.deleted"])
+})
+
+it("still tells an app that an answer is deleted when its photos couldn’t be removed at first", async () => {
+  await addApp()
+  const { id: formId, orgId } = await sampleForm("whats-broken")
+  const [answer] = await manyComeIn(1)
+  // The app is away too, so what it should hear is still waiting when the rest is tried again.
+  replyWith(500)
+  const removing = vi.spyOn(app.api.attachments, "removeSubject").mockRejectedValue(new Error("The storage is away."))
+  const reported = vi.spyOn(console, "error").mockImplementation(() => undefined)
+  await deleteAnswer({ userId: "alex", orgId, roles: ["owner"] }, formId, answer!)
+  await workDone()
+  expect(removing).toHaveBeenCalledOnce()
+  expect(reported).toHaveBeenCalledOnce()
+  removing.mockRestore()
+  reported.mockRestore()
+  const refused = everythingReceived().length
+  replyWith(200)
+  await goTo(addHours(opening, 1))
+  const arrived = everythingReceived().slice(refused)
+  expect(arrived.map(({ body }) => JSON.parse(body))).toMatchObject([
+    { type: "response.deleted", data: { response: { id: answer } } }
+  ])
 })

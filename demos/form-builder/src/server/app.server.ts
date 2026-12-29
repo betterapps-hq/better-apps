@@ -59,14 +59,14 @@ export const app = createBetterApps({
       }
     },
     app: {
-      "response.deleted": async ({ data: { response } }) => {
+      "response.deleted": async ({ id, data: { response } }) => {
         await removeRecords(responseType, [response.id])
-        await eraseCopies(responseType, response.id)
+        await eraseCopies(responseType, response.id, id)
       },
-      "form.deleted": async ({ data }, { emit }) => {
+      "form.deleted": async ({ id, data }, { emit }) => {
         await removeRecords(formType, [data.form.id])
         // Every copy of its answers is about the form too.
-        await eraseCopies(formType, data.form.id)
+        await eraseCopies(formType, data.form.id, id)
         await removeWebhooks(data.orgId, data.form.id)
         if (data.responseIds.length > 0) {
           await emit("responses.remaining", { responseIds: data.responseIds })
@@ -93,11 +93,11 @@ export const { api, handlers } = createStartBindings(app, { waitUntil: () => wai
 type RecordType = typeof formType | typeof responseType
 
 /**
- * Forgets what was sent about a record that was deleted, and doesn't send what still waits. That it was deleted goes out
- * after this.
+ * Forgets what was sent about a record that was deleted, and doesn't send what still waits. Only the event that says it
+ * was deleted stays, since that goes out after this.
  */
-async function eraseCopies(subjectType: RecordType, subjectId: string) {
-  while (!(await app.api.webhooks.removeSubject({ subjectType, subjectId })).done) {
+async function eraseCopies(subjectType: RecordType, subjectId: string, exceptEventId: string) {
+  while (!(await app.api.webhooks.removeSubject({ subjectType, subjectId, exceptEventId })).done) {
     // It takes a part at a time.
   }
 }
