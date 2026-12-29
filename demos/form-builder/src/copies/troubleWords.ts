@@ -2,7 +2,7 @@ import { joinNames } from "../lib/words"
 import type { CopyTrouble } from "../server/copies.server"
 import { everyForm } from "./webhookSettings"
 
-/** How many copies are missing at some apps, such as "3", or "100+" when they weren't all counted. */
+/** How many copies are missing at some apps, such as "3", or "1,000+" when they weren't all counted. */
 export function countMissing(troubles: readonly Pick<CopyTrouble, "missing" | "hasMore">[]): {
   amount: number
   words: string

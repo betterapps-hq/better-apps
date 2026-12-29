@@ -12,8 +12,11 @@ type Destination = Awaited<ReturnType<typeof app.api.webhooks.list>>["destinatio
 type Delivery = Awaited<ReturnType<typeof app.api.webhooks.listDeliveries>>["deliveries"][number]
 type Note = typeof formEvent.$inferSelect
 
-/** How many of an app's copies are looked at. With more, there are at least this many. */
-const mostCounted = 100
+/** How many of an app's copies are read at a time. */
+const pageSize = 100
+
+/** How many pages of them are looked through at most, so a busy app never takes too long. */
+const mostPages = 10
 
 /** What an app without a name of its own is called. */
 const nameOf = ({ description, url }: Pick<Destination, "description" | "url">) =>
@@ -25,22 +28,30 @@ async function appsOf(orgId: string, formId?: string): Promise<Destination[]> {
   const found: Destination[] = []
   let cursor: string | null | undefined
   do {
-    const page = await app.api.webhooks.list({ orgId, ...metadata, limit: mostCounted, ...(cursor ? { cursor } : {}) })
+    const page = await app.api.webhooks.list({ orgId, ...metadata, limit: pageSize, ...(cursor ? { cursor } : {}) })
     found.push(...page.destinations)
     cursor = page.cursor
   } while (cursor)
   return found
 }
 
-/** What apps don't have yet, whether it's on its way or was refused. */
-const notArrivedAt = (apps: readonly Destination[]) =>
+/** What apps don't have yet, newest first, whether it's on its way or was refused. */
+const notArrivedAt = (apps: readonly Destination[], pages: number) =>
   Promise.all(
     apps.map(async (destination) => {
-      const { deliveries, cursor } = await app.api.webhooks.listDeliveries({
-        destinationId: destination.id,
-        status: ["pending", "failed"],
-        limit: mostCounted
-      })
+      const deliveries: Delivery[] = []
+      let cursor: string | null = null
+      for (let page = 0; page < pages && (page === 0 || cursor); page++) {
+        const found: Awaited<ReturnType<typeof app.api.webhooks.listDeliveries>> =
+          await app.api.webhooks.listDeliveries({
+            destinationId: destination.id,
+            status: ["pending", "failed"],
+            limit: pageSize,
+            ...(cursor ? { cursor } : {})
+          })
+        deliveries.push(...found.deliveries)
+        ;({ cursor } = found)
+      }
       return { destination, deliveries, hasMore: cursor !== null }
     })
   )
@@ -80,7 +91,8 @@ export async function readTroubles(member: Member, formId?: string): Promise<Cop
   if (!isManager(member)) {
     return []
   }
-  const late = (await notArrivedAt(await appsOf(member.orgId, formId))).map((each) => ({
+  // What one form misses can be behind a lot that others do.
+  const late = (await notArrivedAt(await appsOf(member.orgId, formId), mostPages)).map((each) => ({
     ...each,
     deliveries: each.deliveries.filter((delivery) => isLate(each.destination, delivery))
   }))
@@ -111,9 +123,12 @@ export async function readTroubles(member: Member, formId?: string): Promise<Cop
   })
 }
 
-/** What's different once someone changes an app, or a copy arrives or doesn't. */
+/**
+ * What's different once someone changes an app, or a copy arrives or doesn't. Open pages ask for it all the time, so it
+ * only has the newest of what's missing.
+ */
 export async function readCopiesPulse(orgId: string, formId?: string): Promise<unknown> {
-  return (await notArrivedAt(await appsOf(orgId, formId))).map(({ destination, deliveries }) => [
+  return (await notArrivedAt(await appsOf(orgId, formId), 1)).map(({ destination, deliveries }) => [
     destination.id,
     destination.updatedAt,
     destination.status,
@@ -131,9 +146,6 @@ export interface AnswerCopy {
   arrivedAt: Date | null
 }
 
-/** How many pages of an app's copies are looked through for one of them, so a busy app never takes too long. */
-const mostPages = 10
-
 /** An app's copy of one event. The log can't be asked for it, so this looks from when the event happened. */
 async function findCopy(destination: Destination, { id, createdAt }: Note): Promise<Delivery | null> {
   // An app only gets what happens once it's there.
@@ -146,7 +158,7 @@ async function findCopy(destination: Destination, { id, createdAt }: Note): Prom
       destinationId: destination.id,
       from: createdAt,
       direction: "asc",
-      limit: mostCounted,
+      limit: pageSize,
       ...(cursor ? { cursor } : {})
     })
     const copy = found.deliveries.find(({ event }) => event.id === id)
