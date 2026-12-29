@@ -1,3 +1,4 @@
+import { schedulingSubjectTypes } from "@better-apps/scheduling"
 import { describe, expect, it } from "vite-plus/test"
 import { refusalOf } from "../../test/refusals"
 import { stopTheClock } from "../../test/stopTheClock"
@@ -234,14 +235,17 @@ describe("a host who needs another time", () => {
   })
 })
 
+/** Opens a link, and returns where it goes, or `null` when it doesn't work. */
+const openerOf = (studio: Studio) => async (link: string | null) =>
+  (await studio.app.handler(new Request(link!, { redirect: "manual" })))?.headers.get("location") ?? null
+
 describe("a booking with another address", () => {
   it("sends the new one a link of its own, and turns off the one that went to the old one", async () => {
     const studio = await openStudio()
     const { id: eventTypeId } = await studio.addLesson()
     const { booking } = await studio.scheduling.book({ eventTypeId, startTime: monday, ...robin }, studio.as(null))
     await studio.readEmails()
-    const opens = async (link: string | null) =>
-      (await studio.app.handler(new Request(link!, { redirect: "manual" })))?.headers.get("location") ?? null
+    const opens = openerOf(studio)
     const before = await studio.linkOf(booking.id)
     expect(await opens(before)).toContain(`/bookings/${booking.id}`)
 
@@ -264,6 +268,25 @@ describe("a booking with another address", () => {
     await studio.scheduling.updateBooking({ bookingId: booking.id, name: "Robin V" }, studio.as("ada"))
     expect(await studio.readEmails()).toEqual([])
     expect(await studio.linkOf(booking.id)).toBe(after)
+  })
+
+  it("turns off every link it has, however many there are", async () => {
+    const studio = await openStudio()
+    const { id: eventTypeId } = await studio.addLesson()
+    const { booking } = await studio.scheduling.book({ eventTypeId, startTime: monday, ...robin }, studio.as(null))
+    await studio.readEmails()
+    const target = { subjectType: schedulingSubjectTypes.booking, subjectId: booking.id }
+    const links = [await studio.linkOf(booking.id)]
+    // A list has 50 at most.
+    for (let made = 0; made < 50; made += 1) {
+      links.push((await studio.app.api.shortLinks.create({ target, grantsView: true })).link.shortUrl)
+    }
+
+    await studio.scheduling.updateBooking({ bookingId: booking.id, email: "vale@example.com" }, studio.as("ada"))
+    await studio.readEmails()
+
+    const opened = await Promise.all(links.map(openerOf(studio)))
+    expect(opened.filter((address) => address !== null)).toEqual([])
   })
 })
 

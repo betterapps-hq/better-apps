@@ -1,13 +1,15 @@
 // The links guests open and change their bookings with, on any device. Whoever has one can do the same.
 import { schedulingSubjectTypes } from "@better-apps/scheduling"
+import { everyPage } from "./everyPage"
 import type { BookingApp } from "./records"
 
 export function createGuestLinks(readApp: () => Promise<BookingApp>) {
   const targetOf = (bookingId: string) => ({ subjectType: schedulingSubjectTypes.booking, subjectId: bookingId })
 
   async function findOpen(bookingId: string) {
-    const { links } = await (await readApp()).api.shortLinks.list(targetOf(bookingId))
-    return links.filter((link) => link.grantsView && link.enabled)
+    const { shortLinks } = (await readApp()).api
+    const pages = await everyPage((cursor) => shortLinks.list({ ...targetOf(bookingId), limit: 50, cursor }))
+    return pages.flatMap(({ links }) => links).filter((link) => link.grantsView && link.enabled)
   }
 
   return {
