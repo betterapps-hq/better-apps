@@ -6,6 +6,8 @@ export default defineEnv({
   /** At least 32 characters each. Development has its own when they're left out. */
   BETTER_AUTH_SECRET: string().optional(),
   ATTACHMENTS_SECRET: string().optional(),
+  /** What the secrets of webhooks are encrypted with in the database. */
+  WEBHOOKS_KEY: string().optional(),
   /** Checks that whoever makes an account is a person, with Cloudflare Turnstile. Without them, nobody's checked. */
   VITE_TURNSTILE_SITE_KEY: string().optional(),
   TURNSTILE_SECRET_KEY: string().optional(),

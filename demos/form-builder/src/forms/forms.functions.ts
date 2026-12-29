@@ -1,6 +1,7 @@
 import { notFound } from "@tanstack/react-router"
 import { createServerFn } from "@tanstack/react-start"
 import { z } from "zod"
+import { readTroubles } from "../server/copies.server"
 import {
   changeAddress,
   closeForm,
@@ -21,15 +22,18 @@ import { formContentSchema } from "./formContent"
 const formId = z.string().max(100)
 const words = z.string().trim().min(1).max(300)
 
-/** A form for its team. One that's deleted, or another organization's, isn't there. */
+/** A form for its team, with the copies that didn't arrive. One that's deleted, or another organization's, isn't there. */
 export const getForm = createServerFn({ method: "GET" })
   .middleware([memberMiddleware])
   .validator(z.object({ formId }))
-  .handler(({ context: { member }, data }) =>
-    readForm(member, data.formId).catch((error: unknown) => {
+  .handler(async ({ context: { member }, data }) => {
+    try {
+      const [form, troubles] = await Promise.all([readForm(member, data.formId), readTroubles(member, data.formId)])
+      return { ...form, troubles }
+    } catch (error) {
       throw error instanceof Refused ? notFound() : error
-    })
-  )
+    }
+  })
 
 /** Makes a form, and gives back its id. */
 export const makeForm = createServerFn({ method: "POST" })

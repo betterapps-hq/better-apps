@@ -11,7 +11,9 @@ import { db } from "void/db"
 import { env } from "void/env"
 import { storage } from "void/storage"
 import { auth, localSecret } from "./auth.server"
-import { createFeatures, events } from "./features"
+import { events } from "./events"
+import { createFeatures } from "./features"
+import { noteEvent } from "./formEvents.server"
 import { localDns, publishRecords } from "./localDns"
 import { records } from "./records.server"
 import { formType, responseType } from "./recordTypes"
@@ -35,6 +37,10 @@ const { features, subjects, linkHosts } = createFeatures({
   hostnames: localDomains ?? cloudflareHostnames({ apiToken: apiToken!, zoneId: zoneId!, zone: zone!, target }),
   storage: r2Storage({ bucket: storage }),
   secret: env.ATTACHMENTS_SECRET ?? localSecret("attachments"),
+  webhooks: {
+    encryptionKey: env.WEBHOOKS_KEY ?? localSecret("webhooks"),
+    allowLocalAddresses: import.meta.env.DEV
+  },
   records
 })
 
@@ -54,11 +60,19 @@ export const app = createBetterApps({
       }
     },
     app: {
-      "response.deleted": async ({ data }) => {
-        await removeRecords(responseType, [data.responseId])
+      "form.published": noteEvent,
+      "form.closed": noteEvent,
+      "response.created": noteEvent,
+      "response.updated": noteEvent,
+      "response.deleted": async (event) => {
+        await noteEvent(event)
+        await removeRecords(responseType, [event.data.response.id])
       },
-      "form.deleted": async ({ data }, { emit }) => {
-        await removeRecords(formType, [data.formId])
+      "form.deleted": async (event, { emit }) => {
+        const { data } = event
+        await noteEvent(event)
+        await removeRecords(formType, [data.form.id])
+        await removeWebhooks(data.orgId, data.form.id)
         if (data.responseIds.length > 0) {
           await emit("responses.remaining", { responseIds: data.responseIds })
         }
@@ -89,6 +103,20 @@ async function removeRecords(subjectType: typeof formType | typeof responseType,
       isDone = (await app.api.attachments.removeSubject({ subjectType, subjectId })).done
     }
     await app.api.shortLinks.removeSubject({ subjectType, subjectId })
+  }
+}
+
+/** Removes the webhooks that were only for one form. */
+async function removeWebhooks(orgId: string, formId: string) {
+  const { webhooks } = app.api
+  for (;;) {
+    const { destinations } = await webhooks.list({ orgId, metadata: { form: formId } })
+    if (destinations.length === 0) {
+      return
+    }
+    for (const { id } of destinations) {
+      await webhooks.remove({ destinationId: id })
+    }
   }
 }
 

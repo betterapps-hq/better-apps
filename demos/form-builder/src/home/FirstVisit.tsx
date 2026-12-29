@@ -1,4 +1,4 @@
-import { ChevronRightIcon, MessagesSquareIcon, PencilIcon } from "lucide-react"
+import { ChevronRightIcon, PencilIcon, WebhookIcon } from "lucide-react"
 import { MiniForm } from "../components/MiniForm"
 import { useNewForm } from "../forms/useNewForm"
 import { useViewer } from "../session/useViewer"
@@ -48,8 +48,8 @@ function SamplePad() {
   return (
     <div className="sample-pad">
       <div className="start-slip is-pink">
-        <MessagesSquareIcon className="icon" />
-        Your whole team sees it
+        <WebhookIcon className="icon" />
+        A copy for your other apps
       </div>
       <div className="start-slip is-yellow">
         <PencilIcon className="icon" />

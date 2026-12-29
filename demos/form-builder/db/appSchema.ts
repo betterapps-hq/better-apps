@@ -126,6 +126,31 @@ export const formAnswerChange = sqliteTable(
   (table) => [index("form_answer_change_response_idx").on(table.responseId, table.changedAt)]
 )
 
+/**
+ * What an event was about, by the event's own id. The log of copies has only that id, so this is how a page says which
+ * answer a copy is of, also after someone changed or deleted it.
+ */
+export const formEvent = sqliteTable(
+  "form_event",
+  {
+    id: text("id").primaryKey(),
+    orgId: text("org_id").notNull(),
+    /** The form it was about, which can be gone. */
+    formId: text("form_id").notNull(),
+    /** The answer it was about, which can be gone too, or `null` for the form itself. */
+    responseId: text("response_id"),
+    /** That answer's number. */
+    number: integer("number"),
+    /** What the answer or the form was called then. */
+    title: text("title").notNull(),
+    createdAt: moment("created_at").notNull()
+  },
+  (table) => [
+    index("form_event_org_idx").on(table.orgId, table.createdAt),
+    index("form_event_response_idx").on(table.responseId, table.createdAt)
+  ]
+)
+
 /** How many answers a network sent lately. The key is a hash, so no address is kept. */
 export const sendingLimit = sqliteTable("sending_limit", {
   key: text("key").primaryKey(),

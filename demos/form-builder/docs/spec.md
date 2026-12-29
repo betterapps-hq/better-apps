@@ -15,20 +15,21 @@ simple forms, with all questions on one page.
 | Domains                              | The domains feature, with a pretend DNS provider on your machine           |
 | Photos, documents, covers and logos  | The attachments feature, in R2                                             |
 | Emails                               | None yet. The app says so by leaving out what needs them.                  |
-| Webhooks                             | None yet. The app says what happens, and nothing sends it anywhere.        |
+| Copies of answers for other apps     | The webhooks feature                                                       |
 
 ## People and roles
 
 People belong to organizations, and every form belongs to one. Someone in several switches between them from the menu at
 the top, and makes another there. Someone new names their organization when they create an account, and owns it.
 
-| Who             | Can                                                                                                                       |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| Member          | Make, change, publish and close forms, share them, and read the answers                                                   |
-| Owner and admin | Also delete forms and answers, and manage the brand, domains, people and settings. Only an owner deletes the organization |
-| Whoever answers | See a form that's open, without an account, and their own answer                                                          |
+| Who             | Can                                                                                                                                              |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Member          | Make, change, publish and close forms, share them, and read the answers                                                                          |
+| Owner and admin | Also delete forms and answers, and manage the brand, domains, people, settings and which apps get copies. Only an owner deletes the organization |
+| Whoever answers | See a form that's open, without an account, and their own answer                                                                                 |
 
-Members don't see what they can't use: the Domains tab, the brand and the settings, and any way to delete.
+Members don't see what they can't use: the Domains tab, the brand and the settings, copies for other apps, and any way
+to delete.
 
 Invitations are links to copy and send. Each one only works for the address it was made for, for 7 days. Whoever opens
 it makes an account there and goes straight to the team.
@@ -41,6 +42,7 @@ it makes an account there and goes straight to the team.
 | `/new`                                   | The templates                                        |
 | `/brand`, `/settings`                    | The organization's brand and settings                |
 | `/forms/{id}/questions`                  | The editor, with `/share` and `/answers` beside it   |
+| `/forms/{id}/copies`, `/copies/{app}`    | Who gets copies of answers, and one app's copies     |
 | `/forms/{id}/answers.csv`, `/photos.zip` | Downloads                                            |
 | `/sign-in`, `/sign-up`, `/join/{id}`     | For the team                                         |
 | `/f/{organization}/{form}`               | A form, for whoever answers                          |
@@ -118,6 +120,8 @@ The page keeps itself up to date: while it's open, it asks every 5 seconds wheth
 has a column for each question, and all photos can be saved at once. Deleting an answer deletes its files. Deleting a
 form or an organization asks for its name first.
 
+A pink slip under an answer says which apps have a copy of it, for owners and admins.
+
 ## Sharing
 
 Publishing gives a form an address, a short link and a QR code. Each poster or newsletter can have a link of its own,
@@ -147,27 +151,70 @@ posters follow as soon as they're saved. A form can have a color of its own and 
 Any color works: writing on a light one turns dark, and buttons use a deeper shade of it. Without a logo, people see the
 organization's name. In dark mode the paper stays light.
 
-## Webhooks
+## Copies for other apps
 
-The app's code says when these happen, and in which organization:
+A form can send its answers to other apps, such as a job board or a calendar. Each app is a webhook, and the page calls
+what it gets a copy. **Every answer stays in Better Forms**, whatever happens to its copies.
 
-| Event              | When                                                      |
-| ------------------ | --------------------------------------------------------- |
-| `form.published`   | A form or its changes are published                       |
-| `form.closed`      | A form stops taking answers                               |
-| `form.deleted`     | A form is deleted. Its answers' files and links go next.  |
-| `response.created` | An answer comes in                                        |
-| `response.updated` | Someone changes their answer                              |
-| `response.deleted` | An answer is deleted. Its files and private link go next. |
+### Adding an app
 
-**Nothing sends them to other apps yet.** That waits for the webhooks feature, which hears each event that says its
-organization. Until then the app has no page or button for it.
+An app has a name, and either a web address or a queue at Cloudflare. It hears of new, changed and deleted answers, and
+of the form being published or closed when someone picks that.
+
+- Its secret is shown once. The other app checks with it that a copy really comes from Better Forms. An app with a queue
+  has none, since only the token gets into the queue.
+- A test sends an example. When it doesn't arrive, the page says what the app answered and what's likely wrong, such as
+  the end of the address or a missing secret, and tests again once that's changed.
+- A new secret leaves the old one working for 24 hours. The page shows the new one the same way.
+
+An app added on a form's page is for that form. In the webhook's `metadata`, `form` is the form's id, or `all` for every
+form of the organization. The page of each form shows both, and nothing in the app adds one for all forms yet. An
+organization can have 200 apps.
+
+### What's sent
+
+| Event              | When                                                     | What's in it        |
+| ------------------ | -------------------------------------------------------- | ------------------- |
+| `response.created` | An answer comes in                                       | The form and answer |
+| `response.updated` | Someone changes their answer                             | The form and answer |
+| `response.deleted` | An answer is deleted. Its files and private link go next | The form and answer |
+| `form.published`   | A form or its changes are published                      | The form            |
+| `form.closed`      | A form stops taking answers                              | The form            |
+| `form.deleted`     | A form is deleted. Its answers' files and links go next  | The form            |
+
+A form has its id and name. An answer has its id, what the team sees it called, the ending of the link it came by, and
+the questions that have an answer, each with its words. A file is only its name. A form's webhooks go when it's deleted,
+so only an app for all forms could hear of that.
+
+[`src/server/events.ts`](../src/server/events.ts) has each event with an example. The
+[webhooks feature](../../../packages/features/webhooks/docs/receivers.md) describes the requests and how to check them.
+
+### When a copy doesn't arrive
+
+- **It's sent again by itself for 3 days.** Its page has every try, with what the app answered, and what was sent. "Send
+  again" doesn't wait for the next try.
+- **An app that takes nothing for 3 days is paused**, and so is one that says it's gone. New copies wait until someone
+  turns it on. The page then shows how what was missing gets there. What an app missed when it said that it's gone isn't
+  sent by itself, only with "Send again".
+- Missing copies show in red on the Copies tab, on the form in the list of forms, and on the answer. A test that didn't
+  arrive isn't counted.
+
+The pages show copies of the last 30 days, also of answers that were deleted since. They look every 5 seconds for what's
+new.
+
+### What the app adds to the feature
+
+The log of webhooks knows an event by its id and type. The app's own `form_event` table remembers which answer or form
+each was about, for as long as the log goes back. That's how the page can say "Red bicycle, answer 34".
 
 ## Sample data
 
 The sample organization is Harbor Repair Café, with Alex as owner, Nadia as admin and Theo as member. It has five forms:
 one with changes to publish, one that's closed and one that's still a draft. Alex and Theo are also in Dockside Choir,
 which has another brand.
+
+None of the sample forms sends copies, since there's no app to send them to. The README has a
+[receiver to try it with](../README.md#send-copies-to-another-app).
 
 The samples load once, into an empty database, in development or when `FORMS_DEMO` is `true`. They're in
 [`src/demo`](../src/demo).
@@ -186,8 +233,6 @@ Waiting for the email feature:
 - a news list, and emails to it
 - "Report this form"
 
-Waiting for the webhooks feature: sending answers to other apps.
-
 What the features don't have yet:
 
 - **A short link can't be right behind a domain.** It's `btap.app/s/library`, and never `btap.app/library`.
@@ -195,3 +240,8 @@ What the features don't have yet:
 - **The Better Auth adapter's types refuse `user.changeEmail`.** The app doesn't need it until it sends emails.
 - **File limits are for every answer.** That one question only takes photos is checked by the app once the answer is
   sent.
+- **The log of webhooks doesn't say what an event was about**, how many copies arrived, or which ones are tests. So the
+  app keeps a table of its own, and reads the log of each app to count what's missing.
+- **The log only says when the next try is while the app takes other copies.** Otherwise the page says "Later".
+- **Webhooks doesn't tell the app when a copy arrives.** The pages ask every 5 seconds instead.
+- **Past events can't be added to the log**, so the samples have no copies.

@@ -11,6 +11,7 @@ const { features } = createFeatures({
   hostnames: localHostnames(),
   storage: memoryStorage(),
   secret: "only-for-generating-the-schema-0000",
+  webhooks: { encryptionKey: "only-for-generating-the-schema-0000" },
   records: {
     orgOf: async () => null,
     urlOf: async () => ""

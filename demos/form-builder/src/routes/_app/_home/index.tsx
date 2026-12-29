@@ -2,6 +2,7 @@ import { buttonVariants, InputGroup, InputGroupAddon, InputGroupInput } from "@b
 import { createFileRoute, Link } from "@tanstack/react-router"
 import { PlusIcon, SearchIcon } from "lucide-react"
 import { useState } from "react"
+import { troublesOf } from "../../../copies/troubleWords"
 import { FirstVisit } from "../../../home/FirstVisit"
 import { FormRow } from "../../../home/FormRow"
 import { getHome } from "../../../home/home.functions"
@@ -18,7 +19,7 @@ export const Route = createFileRoute("/_app/_home/")({
 const worthSearching = 4
 
 function Home() {
-  const { pulse, forms, latest } = Route.useLoaderData()
+  const { pulse, forms, latest, troubles } = Route.useLoaderData()
   const [search, setSearch] = useState("")
   useFreshData(pulse)
 
@@ -56,7 +57,7 @@ function Home() {
         {found.length > 0 ? (
           <ul className="form-rows">
             {found.map((form) => (
-              <FormRow key={form.id} form={form} />
+              <FormRow key={form.id} form={form} troubles={troublesOf(troubles, form.id)} />
             ))}
           </ul>
         ) : (

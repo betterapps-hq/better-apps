@@ -7,6 +7,7 @@ import { app } from "../src/server/app.server"
 import { answer } from "./answer"
 import { restoreAll, saveAll } from "./bindings"
 import { setClock } from "./clock"
+import { emptyReceiver } from "./receiver"
 import { workDone } from "./standIns/void"
 
 /** When a test or a story starts. London's clocks show UTC in the winter. */
@@ -25,6 +26,7 @@ export async function addSamples(): Promise<void> {
 /** Puts the samples and the clock back to how they were. */
 export function startOver(): void {
   restoreAll()
+  emptyReceiver()
   setClock(opening)
 }
 

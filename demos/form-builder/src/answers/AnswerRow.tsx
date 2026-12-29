@@ -8,10 +8,12 @@ import { answerRowId, useOpenAnswer } from "./useOpenAnswer"
 interface AnswerRowProps {
   answer: ResponseDetails
   isOpen: boolean
+  /** Whether an app should have a copy of it by now, and doesn't. */
+  isCopyMissing: boolean
 }
 
 /** One answer in short, which opens it. */
-export function AnswerRow({ answer, isOpen }: AnswerRowProps) {
+export function AnswerRow({ answer, isOpen, isCopyMissing }: AnswerRowProps) {
   const { id, summary, createdAt, changedAt } = answer
   const dates = useDates()
   const { linkOptions } = useOpenAnswer()
@@ -30,6 +32,7 @@ export function AnswerRow({ answer, isOpen }: AnswerRowProps) {
         <span className="answer-row-title">
           <span className="in-pen one-line">{summary.title}</span>
           {changedAt && <span className="pill is-yellow">Changed</span>}
+          {isCopyMissing && <span className="pill is-bad">Copy hasn’t arrived</span>}
         </span>
         {summary.preview && <span className="muted one-line">{summary.preview}</span>}
       </span>
