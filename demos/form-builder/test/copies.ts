@@ -114,6 +114,15 @@ export async function sayManyCameIn(amount: number): Promise<string[]> {
 /** What people brought while the other app was down. */
 export const missedThings = ["Red bicycle", "Record player", "Doll’s pram", "Blender", "Umbrella", "Sewing machine"]
 
+/** Lets time go by until nothing goes to an app anymore, since it took nothing for days. */
+export async function waitUntilPaused(destinationId: string): Promise<void> {
+  const isOn = async () => (await app.api.webhooks.get({ destinationId })).destination.status === "enabled"
+  // It's paused at the first try after three days, and the later tries of an answer are many hours apart.
+  while (await isOn()) {
+    await goTo(addHours(new Date(), 1))
+  }
+}
+
 /** The other app stops working, and three days later nothing goes there anymore. */
 export async function pauseApp() {
   const added = await addApp()
@@ -124,11 +133,7 @@ export async function pauseApp() {
     await passUntil(addHours(opening, 3 + at * 12))
     await bring(thing)
   }
-  const isOn = async () => (await app.api.webhooks.get({ destinationId: added.appId })).destination.status === "enabled"
-  // It's paused at the first try after three days, and the later tries of an answer are many hours apart.
-  while (await isOn()) {
-    await goTo(addHours(new Date(), 1))
-  }
+  await waitUntilPaused(added.appId)
   return added
 }
 

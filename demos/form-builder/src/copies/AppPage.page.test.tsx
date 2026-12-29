@@ -8,8 +8,10 @@ import {
   missedThings,
   missOne,
   missSomeOfAll,
+  passUntil,
   pauseApp,
-  sayManyCameIn
+  sayManyCameIn,
+  waitUntilPaused
 } from "../../test/copies"
 import { allow, click, follow, isShown, openPage, press, refuse, type, user, wordsIn } from "../../test/page"
 import { everythingReceived, replyWith } from "../../test/receiver"
@@ -145,6 +147,27 @@ it("knows that what was missing arrived, however much came in after it", async (
   await screen.findByText("Everything that was missing arrived.")
   expect(copies()).toHaveLength(6)
   expect(copies().every((words) => words.endsWith("Arrived"))).toBe(true)
+})
+
+it("doesn’t say that everything arrived while something waits that wasn’t read yet", async () => {
+  const added = await addApp()
+  replyWith(500)
+  await sayManyCameIn(105)
+  await waitUntilPaused(added.appId)
+  await openApp(added)
+  expect(await isShown("Turn it on when the app works again. We’ll send the 100+ that are missing.")).toBe(true)
+  await screen.findByRole("heading", { name: "100+ haven’t arrived" })
+  const read = new Set([...document.querySelectorAll(".copy-row strong")].map(({ textContent }) => textContent))
+  expect(read.size).toBe(100)
+
+  // The app takes those, but not the 5 that the page doesn't have yet.
+  replyWith(({ body }) => (read.has(JSON.parse(body).data.response.title) ? 200 : 500))
+  await press("Turn it on")
+  await screen.findByText("It’s on again")
+  await passUntil(addHours(new Date(), 36))
+  await screen.findByRole("heading", { name: "5 to go" }, { timeout: 12_000 })
+  expect(await isShown("We’re sending the 5 that were missing.")).toBe(true)
+  expect(copies()).toHaveLength(105)
 })
 
 it("says that an app isn’t there anymore", async () => {

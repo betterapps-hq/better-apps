@@ -2,6 +2,9 @@ import { joinNames } from "../lib/words"
 import type { CopyTrouble } from "../server/copies.server"
 import { everyForm } from "./webhookSettings"
 
+/** An amount, such as "3", or "100+" when there are more than were counted. */
+export const withMore = (amount: number, hasMore: boolean) => `${amount.toLocaleString("en-US")}${hasMore ? "+" : ""}`
+
 /** How many copies are missing at some apps, such as "3", or "1,000+" when they weren't all counted. */
 export function countMissing(troubles: readonly Pick<CopyTrouble, "missing" | "hasMore">[]): {
   amount: number
@@ -9,7 +12,7 @@ export function countMissing(troubles: readonly Pick<CopyTrouble, "missing" | "h
 } {
   const amount = troubles.reduce((sum, { missing }) => sum + missing.length, 0)
   const hasMore = troubles.some((trouble) => trouble.hasMore)
-  return { amount, words: `${amount.toLocaleString("en-US")}${hasMore ? "+" : ""}` }
+  return { amount, words: withMore(amount, hasMore) }
 }
 
 /** Such as "1 hasn’t arrived" or "6 haven’t arrived". */

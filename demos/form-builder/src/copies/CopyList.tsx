@@ -1,6 +1,6 @@
 import { Button } from "@buildkitgg/shadcn"
 import { CopyRow } from "./CopyRow"
-import { notArrived } from "./troubleWords"
+import { notArrived, withMore } from "./troubleWords"
 import type { AppCopies } from "./useAppCopies"
 import type { CopyApp } from "./webhooks"
 import { daysOfCopies } from "./webhookSettings"
@@ -11,16 +11,14 @@ interface CopyListProps {
   openId: string | undefined
 }
 
-const withMore = (amount: number, hasMore: boolean) => `${amount.toLocaleString("en-US")}${hasMore ? "+" : ""}`
-
 /** Every copy an app got, or should have. */
 export function CopyList({ app, list, openId }: CopyListProps) {
-  const { copies, only, hasOthers, arrived, toGo, hasMoreArrived, hasMoreMissing, loadMore, state } = list
+  const { copies, only, hasOthers, arrived, toGo, hasMoreToGo, hasMoreArrived, hasMoreMissing, loadMore, state } = list
   const missing = list.missing.length
   const allArrived = `${withMore(arrived, hasMoreArrived)} arrived`
   const missingWords = withMore(missing, hasMoreMissing)
   const heading = {
-    resumed: toGo > 0 ? `${toGo} to go` : "Everything arrived",
+    resumed: toGo > 0 ? `${withMore(toGo, hasMoreToGo)} to go` : "Everything arrived",
     missing: notArrived({ amount: missing, words: missingWords })
   }
   return (

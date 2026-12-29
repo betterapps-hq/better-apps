@@ -1,3 +1,4 @@
+import { isBefore } from "date-fns"
 import { useState } from "react"
 import type { CopyNote } from "../server/copies.server"
 import { stateOf, type CopyState } from "./copyState"
@@ -15,6 +16,18 @@ export interface ListedCopy {
   note: CopyNote | null | undefined
 }
 
+/** What waited when someone turned an app on. */
+interface Resumed {
+  at: Date
+  copies: readonly Copy[]
+  /** Whether more waited than was read by then. */
+  hasMore: boolean
+}
+
+/** Whether a copy waited for an app that was turned on, going by how it is now. */
+const hasWaited = ({ createdAt, status, lastAttempt }: Copy, { at }: Resumed) =>
+  isBefore(createdAt, at) && (status === "pending" || (lastAttempt !== null && isBefore(at, lastAttempt.startTime)))
+
 /**
  * An app's copies, newest first, and how many of them arrived. While the app is off, the list has only what's missing,
  * and once someone turns it on, only what was missing then. The copy that someone opened can be older than what's listed.
@@ -25,7 +38,15 @@ export function useAppCopies(app: CopyApp, openId: string | undefined) {
   const asked = useWebhookDelivery(openId ?? null)
   const [isShowingAll, setShowingAll] = useState(false)
   /** What waited when someone turned the app on, until they leave the page. */
-  const [resumed, setResumed] = useState<{ at: Date; copies: readonly Copy[] } | null>(null)
+  const [resumed, setResumed] = useState<Resumed | null>(null)
+  if (resumed?.hasMore) {
+    // The rest joins once it's read, which is when some of the others arrived.
+    const known = new Set(resumed.copies.map(({ id }) => id))
+    const rest = late.deliveries.filter((copy) => !known.has(copy.id) && hasWaited(copy, resumed))
+    if (rest.length > 0) {
+      setResumed({ ...resumed, copies: [...resumed.copies, ...rest] })
+    }
+  }
 
   const own = asked.delivery?.destinationId === app.id ? [asked.delivery] : []
   const latest = new Map<string, Copy>([...own, ...late.deliveries, ...all.deliveries].map((copy) => [copy.id, copy]))
@@ -52,6 +73,7 @@ export function useAppCopies(app: CopyApp, openId: string | undefined) {
   const asItIs = (copy: Copy): Copy =>
     latest.get(copy.id) ?? (late.hasMore ? copy : { ...copy, status: "delivered", lastAttempt: null })
   const waited = (resumed?.copies ?? []).map((copy) => toListed(asItIs(copy)))
+  const hasMoreToGo = resumed?.hasMore === true && late.hasMore
   const isOff = app.status !== "enabled"
   const some = isOff ? missing : waited
   const isShort = some.length > 0 && !isShowingAll
@@ -70,7 +92,8 @@ export function useAppCopies(app: CopyApp, openId: string | undefined) {
     /** How many go out by themselves once the app is on. */
     waiting: missing.filter(({ copy }) => copy.status === "pending").length,
     /** How many of those that waited still have to arrive. */
-    toGo: waited.filter(({ state }) => state !== "arrived").length,
+    toGo: Math.max(waited.filter(({ state }) => state !== "arrived").length, hasMoreToGo ? 1 : 0),
+    hasMoreToGo,
     /** Whether there are more that arrived, or that are missing, than were counted. */
     hasMoreArrived: all.hasMore,
     hasMoreMissing: late.hasMore,
@@ -78,7 +101,8 @@ export function useAppCopies(app: CopyApp, openId: string | undefined) {
     resume: () =>
       setResumed({
         at: new Date(),
-        copies: missing.filter(({ copy }) => copy.status === "pending").map(({ copy }) => copy)
+        copies: missing.filter(({ copy }) => copy.status === "pending").map(({ copy }) => copy),
+        hasMore: late.hasMore
       }),
     showAll: () => setShowingAll(true),
     loadMore: !isShort && all.hasMore ? all.loadMore : null,

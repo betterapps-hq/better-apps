@@ -2,6 +2,7 @@ import { Button } from "@buildkitgg/shadcn"
 import { CirclePauseIcon, RefreshCwIcon } from "lucide-react"
 import { useDates } from "../lib/useDates"
 import { useNow } from "../lib/useNow"
+import { withMore } from "./troubleWords"
 import type { AppCopies } from "./useAppCopies"
 import type { CopyApp } from "./webhooks"
 
@@ -16,8 +17,9 @@ interface PausedNoteProps {
 export function PausedNote({ app, list, isBusy, onTurnOn }: PausedNoteProps) {
   const dates = useDates()
   const now = useNow()
-  const { waiting, toGo, isResumed } = list
-  const them = (amount: number) => (amount === 1 ? "the one" : `the ${amount.toLocaleString("en-US")}`)
+  const { waiting, hasMoreMissing, toGo, hasMoreToGo, isResumed } = list
+  const them = (amount: number, hasMore: boolean, [one, more]: [string, string]) =>
+    amount === 1 && !hasMore ? `the one that ${one} missing` : `the ${withMore(amount, hasMore)} that ${more} missing`
   if (app.status !== "enabled") {
     const since = app.failingSince && dates.ago(new Date(app.failingSince), now)
     const why = {
@@ -33,7 +35,7 @@ export function PausedNote({ app, list, isBusy, onTurnOn }: PausedNoteProps) {
           <strong>{app.statusReason ? why[app.statusReason] : "Paused"}</strong>
           <span>
             Turn it on when the app works again.
-            {waiting > 0 && ` We’ll send ${them(waiting)} that ${waiting === 1 ? "is" : "are"} missing.`}
+            {waiting > 0 && ` We’ll send ${them(waiting, hasMoreMissing, ["is", "are"])}.`}
           </span>
         </div>
         <Button aria-disabled={isBusy} onClick={onTurnOn}>
@@ -50,7 +52,7 @@ export function PausedNote({ app, list, isBusy, onTurnOn }: PausedNoteProps) {
           <strong>It’s on again</strong>
           <span>
             {toGo > 0
-              ? `We’re sending ${them(toGo)} that ${toGo === 1 ? "was" : "were"} missing.`
+              ? `We’re sending ${them(toGo, hasMoreToGo, ["was", "were"])}.`
               : "Everything that was missing arrived."}
           </span>
         </span>
