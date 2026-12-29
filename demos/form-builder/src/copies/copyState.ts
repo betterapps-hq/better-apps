@@ -34,6 +34,26 @@ export function stateOf(
   return app.failingSince === null ? "sending" : "waiting"
 }
 
+/** How many copies are missing, and whether there can be more. */
+export interface MissingCount {
+  missingCount: number
+  hasMoreMissing: boolean
+}
+
+/**
+ * How many copies an app misses when only some of what it doesn't have was `read`, and `missing` of those are. The rest
+ * is only counted. While the app takes what it gets, what waits there can just be on its way, so nobody knows about that.
+ */
+export function countAllMissing(app: CopyApp, read: readonly Copy[], missing: number): MissingCount {
+  // The app's own counts leave tests out.
+  const countUnread = (status: Copy["status"], all: number) =>
+    Math.max(all - read.filter((copy) => copy.status === status && !copy.event.isTest).length, 0)
+  const failed = countUnread("failed", app.failedCount)
+  const waiting = countUnread("pending", app.pendingCount)
+  const isTaking = app.status === "enabled" && app.failingSince === null
+  return { missingCount: missing + failed + (isTaking ? 0 : waiting), hasMoreMissing: isTaking && waiting > 0 }
+}
+
 /** When something arrived, or was refused. */
 export const endOf = ({ startTime, durationMs }: NonNullable<Copy["lastAttempt"]>): Date =>
   addMilliseconds(startTime, durationMs)

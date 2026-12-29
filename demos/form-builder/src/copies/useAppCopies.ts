@@ -1,7 +1,7 @@
 import { isBefore } from "date-fns"
 import { useState } from "react"
 import { formOf, responseOf } from "./aboutCopy"
-import { stateOf, type CopyState, type CopySubjects } from "./copyState"
+import { countAllMissing, stateOf, type CopyState, type CopySubjects } from "./copyState"
 import { useCopyNotes } from "./useCopyNotes"
 import { useWebhookDeliveries, useWebhookDelivery, type Copy, type CopyApp } from "./webhooks"
 
@@ -79,7 +79,6 @@ export function useAppCopies(app: CopyApp, openId: string | undefined) {
   const waited = (resumed?.copies ?? []).map((copy) => toListed(asItIs(copy)))
   const hasMoreToGo = resumed?.hasMore === true && late.hasMore
   const isOff = app.status !== "enabled"
-  const onTheirWay = late.deliveries.map(toListed).filter((each) => isCounted(each) && each.state === "sending").length
   const some = isOff ? missing : waited
   const isShort = some.length > 0 && !isShowingAll
   const why = isOff ? ("missing" as const) : ("resumed" as const)
@@ -95,7 +94,9 @@ export function useAppCopies(app: CopyApp, openId: string | undefined) {
     arrived: listed.filter((each) => isCounted(each) && each.state === "arrived").length,
     missing,
     /** How many are missing, also when `missing` doesn't have all of them. */
-    missingCount: late.hasMore ? app.pendingCount + app.failedCount - onTheirWay : missing.length,
+    ...(late.hasMore
+      ? countAllMissing(app, late.deliveries, missing.length)
+      : { missingCount: missing.length, hasMoreMissing: false }),
     /** How many of those that waited still have to arrive. */
     toGo: Math.max(waited.filter(({ state }) => state !== "arrived").length, hasMoreToGo ? 1 : 0),
     hasMoreToGo,

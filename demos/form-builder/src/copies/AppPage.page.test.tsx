@@ -177,6 +177,32 @@ it("doesn’t say that everything arrived while something waits that wasn’t re
   expect(copies()).toHaveLength(105)
 })
 
+it("doesn’t say that copies haven’t arrived while they’re only on their way", async () => {
+  const added = await addApp()
+  const destinationId = added.appId
+  await app.api.webhooks.update({ destinationId, status: "paused" })
+  await manyComeIn(105)
+  // The app takes its time, so none of them has an answer yet.
+  let answer = () => undefined as void
+  const answered = new Promise<number>((resolve) => {
+    answer = () => resolve(200)
+  })
+  replyWith(() => answered)
+  await app.api.webhooks.update({ destinationId, status: "enabled" })
+  await openApp(added)
+  await screen.findByRole("heading", { name: "Last 30 days" })
+  expect(copies()).toHaveLength(100)
+  expect(screen.queryByText(/ha(s|ve)n’t/)).toBeNull()
+  await press("Settings")
+  await press("Remove")
+  await screen.findByText("It stops getting answers. Everything it already has stays there.")
+
+  answer()
+  await workDone()
+  await goTo(addHours(new Date(), 1))
+  expect((await app.api.webhooks.get({ destinationId })).destination.pendingCount).toBe(0)
+})
+
 it("only says that an answer is deleted once it is", async () => {
   const added = await addApp()
   await bring("Kitchen radio")

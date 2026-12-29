@@ -158,6 +158,20 @@ export async function readCopiesOf(
     }
     ;({ cursor } = found)
   }
+  if (cursor !== null) {
+    // An app that hears of less can be behind more copies than were looked through, so it's asked for its own last one.
+    await Promise.all(
+      apps
+        .filter(({ id }) => !last.has(id))
+        .map(async ({ id: destinationId }) => {
+          const own = { destinationId, subjectType: responseType, subjectId: responseId, limit: 1 }
+          const [latest] = (await app.api.webhooks.listDeliveries(own)).deliveries
+          if (latest) {
+            last.set(destinationId, latest)
+          }
+        })
+    )
+  }
   return apps.flatMap((destination) => {
     const delivery = last.get(destination.id)
     if (!delivery) {

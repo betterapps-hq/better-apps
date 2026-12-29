@@ -1,6 +1,6 @@
 import { Button } from "@buildkitgg/shadcn"
 import { CopyRow } from "./CopyRow"
-import { notArrived, withMore } from "./troubleWords"
+import { hasOrHave, notArrived, withMore } from "./troubleWords"
 import type { AppCopies } from "./useAppCopies"
 import type { CopyApp } from "./webhooks"
 import { daysOfCopies } from "./webhookSettings"
@@ -13,12 +13,13 @@ interface CopyListProps {
 
 /** Every copy an app got, or should have. */
 export function CopyList({ app, list, openId }: CopyListProps) {
-  const { copies, only, hasOthers, arrived, missingCount, toGo, hasMoreToGo, hasMoreArrived, loadMore, state } = list
+  const { copies, only, hasOthers, arrived, missingCount, hasMoreMissing, toGo, hasMoreToGo, hasMoreArrived } = list
+  const { loadMore, state } = list
   const allArrived = `${withMore(arrived, hasMoreArrived)} arrived`
-  const missingWords = withMore(missingCount, false)
+  const missingWords = withMore(missingCount, hasMoreMissing)
   const heading = {
     resumed: toGo > 0 ? `${withMore(toGo, hasMoreToGo)} to go` : "Everything arrived",
-    missing: notArrived({ amount: missingCount, words: missingWords })
+    missing: notArrived(missingWords)
   }
   return (
     <section className="card copy-list" aria-labelledby="copies">
@@ -26,14 +27,12 @@ export function CopyList({ app, list, openId }: CopyListProps) {
         <h2 id="copies">{only ? heading[only] : `Last ${daysOfCopies} days`}</h2>
         {hasOthers && (
           <Button variant="link" className="text-link" onClick={list.showAll}>
-            Show all {withMore(arrived + missingCount, hasMoreArrived)}
+            Show all {withMore(arrived + missingCount, hasMoreArrived || hasMoreMissing)}
           </Button>
         )}
         {!only && arrived + missingCount > 0 && (
           <span className="muted">
-            {missingCount > 0
-              ? `${allArrived}, ${missingWords} ${missingCount === 1 ? "hasn’t" : "haven’t"}`
-              : allArrived}
+            {missingCount > 0 ? `${allArrived}, ${missingWords} ${hasOrHave(missingWords)}` : allArrived}
           </span>
         )}
       </header>

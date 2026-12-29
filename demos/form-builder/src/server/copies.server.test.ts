@@ -59,6 +59,32 @@ it("finds the last copy that an app got, also once it doesn’t hear of changes 
   expect(await states()).toEqual(bothMiss)
 })
 
+it("finds the last copy of an app behind more than are looked through", async () => {
+  const { id: formId, orgId, draft } = await sampleForm("whats-broken")
+  const say = async (type: "response.created" | "response.updated") => {
+    const response = { id: "answer-1", title: "Red bicycle", via: null, answers: [] }
+    await app.emit(type, { orgId, form: { id: formId, name: draft.name }, response })
+    await workDone()
+  }
+  await addApp({ events: ["response.created"] })
+  replyWith(500)
+  await say("response.created")
+  // Nobody ever sent this one anything about the answer.
+  await addApp({ description: "Archive", events: ["response.deleted"] })
+  // Theirs only wait, and are newer.
+  for (let number = 1; number <= 50; number++) {
+    const { appId } = await addApp({ description: `Board ${number}`, events: ["response.updated"] })
+    await app.api.webhooks.update({ destinationId: appId, status: "paused" })
+  }
+  for (let change = 1; change <= 21; change++) {
+    await goTo(addHours(opening, change))
+    await say("response.updated")
+  }
+  const copies = await readCopiesOf({ orgId }, formId, "answer-1")
+  expect(copies).toHaveLength(51)
+  expect(copies.find(({ name }) => name === "Café job board")).toMatchObject({ state: "missing" })
+})
+
 it("knows what one form misses behind a lot that another one does", async () => {
   await addApp({ metadata: { form: everyForm } })
   replyWith(500)

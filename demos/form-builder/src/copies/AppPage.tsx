@@ -125,8 +125,7 @@ export function AppPage({ formId, app, openId }: AppPageProps) {
       {isSetting && (
         <AppSettingsDialog
           app={app}
-          missing={missing}
-          missingCount={list.missingCount}
+          list={list}
           onNewSecret={(secret) => {
             setSetting(false)
             setNewSecret(secret)

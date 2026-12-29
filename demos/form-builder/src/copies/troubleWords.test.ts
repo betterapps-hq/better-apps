@@ -16,9 +16,11 @@ const trouble = (changes: Partial<CopyTrouble>): CopyTrouble => ({
 })
 
 it("counts what’s missing", () => {
-  expect(notArrived(countMissing([trouble({})]))).toBe("1 hasn’t arrived")
-  expect(notArrived(countMissing([trouble({}), trouble({ missing: missing("repairs", 5) })]))).toBe("6 haven’t arrived")
-  expect(notArrived(countMissing([trouble({ missing: missing("repairs", 100), hasMore: true })]))).toBe(
+  expect(notArrived(countMissing([trouble({})]).words)).toBe("1 hasn’t arrived")
+  expect(notArrived(countMissing([trouble({}), trouble({ missing: missing("repairs", 5) })]).words)).toBe(
+    "6 haven’t arrived"
+  )
+  expect(notArrived(countMissing([trouble({ missing: missing("repairs", 100), hasMore: true })]).words)).toBe(
     "100+ haven’t arrived"
   )
 })

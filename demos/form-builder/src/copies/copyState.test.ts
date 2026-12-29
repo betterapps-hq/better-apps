@@ -1,7 +1,7 @@
 import { addSeconds, subHours, subSeconds } from "date-fns"
 import { expect, it } from "vite-plus/test"
 import { datesIn } from "../lib/dates"
-import { describeCopy, isJustThere, ordinal, stateOf, triedUntil } from "./copyState"
+import { countAllMissing, describeCopy, isJustThere, ordinal, stateOf, triedUntil } from "./copyState"
 import { copyWords } from "./copyWords"
 import type { Copy, CopyApp } from "./webhooks"
 
@@ -64,6 +64,23 @@ it("knows which copies still wait once an app is on again", () => {
   expect(stateOf(app, copy(failed), now)).toBe("waiting")
   expect(stateOf(app, copy({ ...failed, nextAttemptTime: addSeconds(now, 60).toISOString() }), now)).toBe("sending")
   expect(stateOf(app, copy({ lastAttempt: tried("failed", addSeconds(now, 5).toISOString()) }), now)).toBe("missing")
+})
+
+it("counts what surely misses, also when only some of it was read", () => {
+  const counted = { ...app, pendingCount: 105, failedCount: 5 }
+  const failed = copy({ status: "failed", lastAttempt: tried("failed", ago(1)) })
+  const read = [
+    ...Array.from({ length: 97 }, () => copy()),
+    ...Array.from({ length: 2 }, () => failed),
+    { ...failed, event: eventOf("response.created", true) }
+  ]
+  // The app takes what it gets, so the 8 that wait and weren't read can be on their way too.
+  expect(countAllMissing(counted, read, 2)).toEqual({ missingCount: 5, hasMoreMissing: true })
+  expect(countAllMissing({ ...counted, pendingCount: 97 }, read, 2)).toEqual({ missingCount: 5, hasMoreMissing: false })
+  // Nothing is on its way to one that's down or paused.
+  const all = { missingCount: 110, hasMoreMissing: false }
+  expect(countAllMissing({ ...counted, failingSince: ago(2) }, read, 99)).toEqual(all)
+  expect(countAllMissing({ ...counted, status: "paused" }, read, 99)).toEqual(all)
 })
 
 it("only calls something new when it was late and just arrived", () => {
