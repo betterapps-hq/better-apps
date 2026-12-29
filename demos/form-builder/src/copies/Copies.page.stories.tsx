@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import { expect, screen, within } from "storybook/test"
-import { ofForm, onLaptop, onPhone, onTablet, page, type PageArgs } from "../../.storybook/page"
+import { ofForm, onComputer, onLaptop, onPhone, onTablet, page, type PageArgs } from "../../.storybook/page"
 import { addApp, jobBoard, loseApp, missOne, missSomeOfAll } from "../../test/copies"
 import { replyWith } from "../../test/receiver"
 
@@ -42,6 +42,8 @@ export const OneIsMissingOnAPhone: Story = { ...OneIsMissing, globals: onPhone }
 export const OneIsMissingOnATablet: Story = { ...OneIsMissing, globals: onTablet }
 
 export const OneIsMissingOnASmallLaptop: Story = { ...OneIsMissing, globals: onLaptop }
+
+export const OneIsMissingOnAComputer: Story = { ...OneIsMissing, globals: onComputer }
 
 /** Two apps, one of which gets the answers to every form. */
 export const OneForAllForms: Story = {

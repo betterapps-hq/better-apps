@@ -6,12 +6,13 @@
   min-height: 100dvh;
 }
 
+/* The tabs are in the middle, unless what's at the end needs more room. A long name gets shorter first. */
 .top-bar {
   position: sticky;
   top: 0;
   z-index: 20;
   display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  grid-template-columns: minmax(0, 1fr) auto minmax(max-content, 1fr);
   align-items: center;
   gap: 0.875rem;
   height: 4.25rem;
@@ -220,7 +221,23 @@
   }
 }
 
-/* Its picture says it where the words would cover the tabs. They're still read out. */
+/* Its picture says it where the words would push the tabs aside. They're still read out. */
+@media (max-width: 89.99rem) {
+  .see-form.is-long {
+    justify-content: center;
+    width: 2.625rem;
+    padding: 0;
+  }
+
+  .is-long .see-form-words {
+    position: absolute;
+    overflow: hidden;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+  }
+}
+
 @media (max-width: 79.99rem) {
   .see-form {
     justify-content: center;
