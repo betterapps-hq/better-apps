@@ -10,6 +10,8 @@ interface AboutCopy {
   state: CopyState
   /** Every try that was read, the latest first. */
   attempts: readonly { status: "delivered" | "failed"; startTime: string; statusCode: number | null }[]
+  /** Whether there were earlier ones, which aren't read yet. */
+  hasEarlier: boolean
   isTest: boolean
   /** Whether it has the whole page, with the button to send it again right under these words. */
   isAlone: boolean
@@ -29,13 +31,30 @@ export interface CopyWords {
 const joinSentences = (...sentences: (string | null)[]) => sentences.filter((sentence) => sentence !== null).join(" ")
 
 /** How a copy is getting on, and what helps when it isn't. */
-export function copyWords({ app, copy, state, attempts, isTest, isAlone, dates, now }: AboutCopy): CopyWords {
+export function copyWords({
+  app,
+  copy,
+  state,
+  attempts,
+  hasEarlier,
+  isTest,
+  isAlone,
+  dates,
+  now
+}: AboutCopy): CopyWords {
   const name = nameOf(app)
-  const tries = attempts.length
+  const tries = hasEarlier ? `${attempts.length}+ tries` : count(attempts.length, "try", "tries")
   const [last] = attempts
   if (state === "arrived") {
+    if (hasEarlier) {
+      return {
+        stage: isJustThere(copy, now) ? "It arrived just now" : "Arrived",
+        heading: `${name} has it now`,
+        help: "There’s nothing else to do."
+      }
+    }
     // Someone can send it again once it's there, so the first of those that arrived is what counts.
-    const nth = tries - attempts.findLastIndex(({ status }) => status === "delivered")
+    const nth = attempts.length - attempts.findLastIndex(({ status }) => status === "delivered")
     if (nth <= 1) {
       return { stage: "Arrived on the first try", heading: `${name} got it`, help: null }
     }
@@ -56,14 +75,14 @@ export function copyWords({ app, copy, state, attempts, isTest, isAlone, dates, 
   const keepTrying = isBefore(now, until) ? `We keep trying until ${dates.until(until, now)}.` : null
   if (state === "waiting") {
     return {
-      stage: tries > 0 ? `${count(tries, "try", "tries")} so far` : "Waiting for its turn",
+      stage: last ? `${tries} so far` : "Waiting for its turn",
       heading: `It’s waiting for ${name}`,
       help: app.failingSince ? joinSentences("Nothing arrives there right now.", keepTrying) : null
     }
   }
   if (state === "missing") {
     return {
-      stage: `${count(tries, "try", "tries")} so far`,
+      stage: `${tries} so far`,
       heading: couldNot,
       help: joinSentences(`Ask whoever runs it to take a look${isAlone ? ", then send it again" : ""}.`, keepTrying)
     }
@@ -75,10 +94,10 @@ export function copyWords({ app, copy, state, attempts, isTest, isAlone, dates, 
       help: "It was only a test, so we don’t try it again by ourselves."
     }
   }
-  const from = attempts.at(-1)
+  const from = hasEarlier ? undefined : attempts.at(-1)
   const days = from && last ? dates.daysBetween(new Date(from.startTime), new Date(last.startTime)) : 0
   const stage = last
-    ? `${count(tries, "try", "tries")}${days > 0 ? ` in ${count(days, "day")}` : ""}, until ${dates.ago(new Date(last.startTime), now)}`
+    ? `${tries}${days > 0 ? ` in ${count(days, "day")}` : ""}, until ${dates.ago(new Date(last.startTime), now)}`
     : "Not sent yet"
   if (app.status !== "enabled") {
     return {

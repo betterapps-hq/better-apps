@@ -57,7 +57,17 @@ export function CopyStage({ app, copy: listed, state, note, isOpened, onClose }:
   const name = nameOf(app)
   const copy = delivery ?? listed
   const { title } = describeCopy(listed, note)
-  const words = copyWords({ app, copy, state, attempts, isTest: note === null, isAlone: isNarrow, dates, now })
+  const words = copyWords({
+    app,
+    copy,
+    state,
+    attempts,
+    hasEarlier: hasMore,
+    isTest: note === null,
+    isAlone: isNarrow,
+    dates,
+    now
+  })
   // How often it was tried isn't in the list.
   const isKnown = attempts.length > 0 || listed.lastAttempt === null
   const isSending = isPending(listed.id)

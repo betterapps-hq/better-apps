@@ -18,6 +18,9 @@ const pageSize = 100
 /** How many pages of them are looked through at most, so a busy app never takes too long. */
 const mostPages = 10
 
+/** How many changes of an answer are looked at one by one, before the time from when it came in. */
+const mostChanges = 10
+
 /** What an app without a name of its own is called. */
 const nameOf = ({ description, url }: Pick<Destination, "description" | "url">) =>
   description || (url ? new URL(url).host : "Cloudflare queue")
@@ -146,26 +149,46 @@ export interface AnswerCopy {
   arrivedAt: Date | null
 }
 
-/** An app's copy of one event. The log can't be asked for it, so this looks from when the event happened. */
-async function findCopy(destination: Destination, { id, createdAt }: Note): Promise<Delivery | null> {
-  // An app only gets what happens once it's there.
-  if (isBefore(createdAt, destination.createdAt)) {
-    return null
-  }
+/** The last copy of these events that went to an app in a while, by the order they're in. */
+async function findCopy(
+  destination: Destination,
+  notes: readonly Note[],
+  between: { from: Date; to?: Date }
+): Promise<Delivery | null> {
   let cursor: string | null = null
   for (let page = 0; page < mostPages; page++) {
     const found: Awaited<ReturnType<typeof app.api.webhooks.listDeliveries>> = await app.api.webhooks.listDeliveries({
       destinationId: destination.id,
-      from: createdAt,
+      ...between,
       direction: "asc",
       limit: pageSize,
       ...(cursor ? { cursor } : {})
     })
-    const copy = found.deliveries.find(({ event }) => event.id === id)
+    const [copy] = notes.flatMap(({ id }) => found.deliveries.filter(({ event }) => event.id === id))
     if (copy || !found.cursor) {
       return copy ?? null
     }
     ;({ cursor } = found)
+  }
+  return null
+}
+
+/**
+ * An app's last copy of an answer, by what happened to that, newest first. The log can't be asked for it, and which
+ * changes an app hears of can be changed, so this looks from each change until the one after it.
+ */
+async function findLastCopy(destination: Destination, notes: readonly Note[]): Promise<Delivery | null> {
+  const until: { to?: Date } = {}
+  for (const { createdAt } of [...notes.slice(0, mostChanges), ...notes.slice(mostChanges).slice(-1)]) {
+    // An app only gets what happens once it's there.
+    if (isBefore(until.to ?? createdAt, destination.createdAt)) {
+      return null
+    }
+    const copy = await findCopy(destination, notes, { from: createdAt, ...until })
+    if (copy) {
+      return copy
+    }
+    until.to = createdAt
   }
   return null
 }
@@ -184,17 +207,10 @@ export async function readCopiesOf(
       .where(and(eq(formEvent.orgId, orgId), eq(formEvent.responseId, responseId)))
       .orderBy(desc(formEvent.createdAt))
   ])
-  // An app hears of every change or of none, so its last copy is of the last change or of when the answer came in.
-  const sent = [...new Set([notes[0], notes.at(-1)])].filter((note) => note !== undefined)
   const copies = await Promise.all(
     apps.map(async (destination) => {
-      for (const note of sent) {
-        const delivery = await findCopy(destination, note)
-        if (delivery) {
-          return { destination, delivery }
-        }
-      }
-      return null
+      const delivery = await findLastCopy(destination, notes)
+      return delivery && { destination, delivery }
     })
   )
   return copies

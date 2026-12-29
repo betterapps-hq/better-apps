@@ -28,11 +28,21 @@ const tried = (status: "failed" | "delivered", startTime: string, statusCode: nu
 const wordsFor = (
   changes: Partial<Copy>,
   attempts: NonNullable<Copy["lastAttempt"]>[],
-  { of = app, isTest = false }: { of?: CopyApp; isTest?: boolean } = {}
+  { of = app, isTest = false, hasEarlier = false }: { of?: CopyApp; isTest?: boolean; hasEarlier?: boolean } = {}
 ) => {
   const about = copy({ lastAttempt: attempts[0] ?? null, ...changes })
   const state = stateOf(of, about)
-  return copyWords({ app: of, copy: about, state, attempts, isTest, isAlone: false, dates: datesIn("UTC"), now })
+  return copyWords({
+    app: of,
+    copy: about,
+    state,
+    attempts,
+    hasEarlier,
+    isTest,
+    isAlone: false,
+    dates: datesIn("UTC"),
+    now
+  })
 }
 
 it("knows how a copy is getting on", () => {
@@ -125,6 +135,20 @@ it("says how a copy is getting on, and what helps", () => {
     heading: "It’s waiting for Café job board",
     help: "It goes out once you turn the app on."
   })
+})
+
+it("doesn’t count tries that weren’t read yet", () => {
+  const [last, before] = [tried("failed", ago(0)), tried("failed", ago(49))]
+  const words = (changes: Partial<Copy>, attempts: Parameters<typeof wordsFor>[1]) =>
+    wordsFor(changes, attempts, { hasEarlier: true })
+  expect(words({}, [last, before]).stage).toBe("2+ tries so far")
+  expect(words({ status: "failed" }, [last, before]).stage).toBe("2+ tries, until today at 2:30 PM")
+  expect(words({ status: "delivered" }, [tried("delivered", ago(0), 200), before])).toEqual({
+    stage: "It arrived just now",
+    heading: "Café job board has it now",
+    help: "There’s nothing else to do."
+  })
+  expect(words({ status: "delivered" }, [tried("delivered", ago(1), 200)]).stage).toBe("Arrived")
 })
 
 it("says which try it was", () => {
