@@ -1,7 +1,0 @@
-{
-  "type": "minor",
-  "comment": "An event can say which records it is about with `getSubjects`, and `onAny` gets them as `subjects`",
-  "packageName": "better-apps",
-  "email": "ajcraswell@gmail.com",
-  "dependentChangeType": "patch"
-}
