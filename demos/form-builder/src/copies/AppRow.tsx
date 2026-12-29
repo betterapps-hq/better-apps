@@ -30,8 +30,8 @@ export function AppRow({ formId, app, trouble }: AppRowProps) {
         </span>
         <span className="copy-app-marks">
           {isForAllForms(app) && <span className="pill">All forms</span>}
-          {isOff && <span className="pill is-bad has-dot">Paused</span>}
-          {!isOff && missing.amount > 0 && <span className="pill is-bad has-dot">{notArrived(missing)}</span>}
+          {isOff && <span className="pill is-bad has-dot">{app.status === "paused" ? "Paused" : "Turned off"}</span>}
+          {!isOff && missing.amount > 0 && <span className="pill is-bad has-dot">{notArrived(missing.words)}</span>}
         </span>
         <ChevronRightIcon className="icon muted" />
       </Link>

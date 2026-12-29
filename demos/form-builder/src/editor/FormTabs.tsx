@@ -41,7 +41,7 @@ export function FormTabs() {
           {missing.amount > 0 && (
             <span className="tab-missing">
               <span aria-hidden="true">{missing.words}</span>
-              <span className="visually-hidden">{notArrived(missing)}</span>
+              <span className="visually-hidden">{notArrived(missing.words)}</span>
             </span>
           )}
         </Link>

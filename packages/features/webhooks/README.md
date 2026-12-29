@@ -121,6 +121,8 @@ while (!(await app.api.webhooks.removeSubject(answer)).done);
 Make this call while the app handles its own event for the deletion, and pass that event's id as `exceptEventId`. It
 still goes out, and stays in the log. So give it only ids, and [nothing else](docs/spec.md#removing-things).
 
+Make it before anything that can fail, such as removing files. Until then, what waits can still be sent.
+
 ## What comes in
 
 A service that the app uses is a source, with a name, its secret and what to do with an event:

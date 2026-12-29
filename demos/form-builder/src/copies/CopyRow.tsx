@@ -32,17 +32,17 @@ interface CopyRowProps extends ListedCopy {
 }
 
 /** One copy in short, which opens it. */
-export function CopyRow({ app, copy, state, note, isOpen, isResumed }: CopyRowProps) {
+export function CopyRow({ app, copy, state, about: subjects, isOpen, isResumed }: CopyRowProps) {
   const dates = useDates()
   const now = useNow()
   const isNarrow = useIsNarrow()
   const { icon: Icon, words, className } = looks[state]
-  const { title, about } = describeCopy(copy, note, isForAllForms(app))
-  const { timestamp } = copy.event
+  const { title, about } = describeCopy(copy, subjects, isForAllForms(app))
+  const { timestamp, isTest } = copy.event
   const sent = new Date(timestamp)
   const isOff = app.status !== "enabled"
   // A test is never tried again, so it isn't late.
-  const lateWords = note === null ? "Didn’t arrive" : words
+  const lateWords = isTest ? "Didn’t arrive" : words
   const isLate = !isOff && !isResumed && (state === "missing" || state === "stopped")
   const isNews = !isResumed && isJustThere(copy, now)
   const time = dates.isSameDay(sent, now) ? dates.time(sent) : dates.when(sent, now)

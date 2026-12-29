@@ -16,9 +16,11 @@ const trouble = (changes: Partial<CopyTrouble>): CopyTrouble => ({
 })
 
 it("counts what’s missing", () => {
-  expect(notArrived(countMissing([trouble({})]))).toBe("1 hasn’t arrived")
-  expect(notArrived(countMissing([trouble({}), trouble({ missing: missing("repairs", 5) })]))).toBe("6 haven’t arrived")
-  expect(notArrived(countMissing([trouble({ missing: missing("repairs", 100), hasMore: true })]))).toBe(
+  expect(notArrived(countMissing([trouble({})]).words)).toBe("1 hasn’t arrived")
+  expect(notArrived(countMissing([trouble({}), trouble({ missing: missing("repairs", 5) })]).words)).toBe(
+    "6 haven’t arrived"
+  )
+  expect(notArrived(countMissing([trouble({ missing: missing("repairs", 100), hasMore: true })]).words)).toBe(
     "100+ haven’t arrived"
   )
 })
@@ -27,7 +29,7 @@ it("says in one line what’s wrong with a form’s copies", () => {
   expect(describeTroubles([trouble({})])).toBe("1 copy hasn’t arrived")
   expect(describeTroubles([trouble({ missing: missing("repairs", 2) })])).toBe("2 copies haven’t arrived")
   expect(describeTroubles([trouble({}), trouble({ isOff: true, name: "Archive" })])).toBe(
-    "Copies to Archive are paused"
+    "Copies to Archive have stopped"
   )
 })
 

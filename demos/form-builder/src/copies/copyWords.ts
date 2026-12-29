@@ -8,11 +8,8 @@ interface AboutCopy {
   app: CopyApp
   copy: Copy
   state: CopyState
-  /** Every try that was read, the latest first. */
-  attempts: readonly { status: "delivered" | "failed"; startTime: string; statusCode: number | null }[]
-  /** Whether there were earlier ones, which aren't read yet. */
-  hasEarlier: boolean
-  isTest: boolean
+  /** The tries that were read, the latest first. There can be earlier ones. */
+  attempts: readonly { status: "delivered" | "failed"; startTime: string }[]
   /** Whether it has the whole page, with the button to send it again right under these words. */
   isAlone: boolean
   dates: DatesIn
@@ -31,20 +28,11 @@ export interface CopyWords {
 const joinSentences = (...sentences: (string | null)[]) => sentences.filter((sentence) => sentence !== null).join(" ")
 
 /** How a copy is getting on, and what helps when it isn't. */
-export function copyWords({
-  app,
-  copy,
-  state,
-  attempts,
-  hasEarlier,
-  isTest,
-  isAlone,
-  dates,
-  now
-}: AboutCopy): CopyWords {
+export function copyWords({ app, copy, state, attempts, isAlone, dates, now }: AboutCopy): CopyWords {
   const name = nameOf(app)
-  const tries = hasEarlier ? `${attempts.length}+ tries` : count(attempts.length, "try", "tries")
-  const [last] = attempts
+  const { attemptCount, lastAttempt: last } = copy
+  const tries = count(attemptCount, "try", "tries")
+  const hasEarlier = attempts.length > 0 && attempts.length < attemptCount
   if (state === "arrived") {
     if (hasEarlier) {
       return {
@@ -87,7 +75,7 @@ export function copyWords({
       help: joinSentences(`Ask whoever runs it to take a look${isAlone ? ", then send it again" : ""}.`, keepTrying)
     }
   }
-  if (isTest) {
+  if (copy.event.isTest) {
     return {
       stage: "It didn’t arrive",
       heading: couldNot,

@@ -15,18 +15,20 @@ export function countMissing(troubles: readonly Pick<CopyTrouble, "missing" | "h
   return { amount, words: withMore(amount, hasMore) }
 }
 
-/** Such as "1 hasn’t arrived" or "6 haven’t arrived". */
-export const notArrived = ({ amount, words }: ReturnType<typeof countMissing>) =>
-  `${words} ${amount === 1 ? "hasn’t" : "haven’t"} arrived`
+/** What follows how many there are, such as "1 hasn’t", or "1+ haven’t" when there can be more. */
+export const hasOrHave = (words: string) => (words === "1" ? "hasn’t" : "haven’t")
 
-/** Such as "Copies to Volunteer list are paused", or else "1 copy hasn’t arrived". */
+/** Such as "1 hasn’t arrived" or "6 haven’t arrived". */
+export const notArrived = (words: string) => `${words} ${hasOrHave(words)} arrived`
+
+/** Such as "Copies to Volunteer list have stopped", or else "1 copy hasn’t arrived". */
 export function describeTroubles(troubles: readonly CopyTrouble[]): string {
   const off = troubles.filter(({ isOff }) => isOff)
   if (off.length > 0) {
-    return `Copies to ${joinNames(off.map(({ name }) => name))} are paused`
+    return `Copies to ${joinNames(off.map(({ name }) => name))} have stopped`
   }
-  const { amount, words } = countMissing(troubles)
-  return `${words} ${amount === 1 ? "copy hasn’t" : "copies haven’t"} arrived`
+  const { words } = countMissing(troubles)
+  return `${words} ${words === "1" ? "copy" : "copies"} ${hasOrHave(words)} arrived`
 }
 
 /** What's wrong with the copies of one form, out of every app's troubles. */

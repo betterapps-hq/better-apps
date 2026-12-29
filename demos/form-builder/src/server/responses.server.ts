@@ -466,19 +466,22 @@ export async function newestAnswer(member: Member, formId: string): Promise<Resp
   return newest ?? null
 }
 
-/** The photo that each of these answers is told apart by, for those that are still there and have one. */
-export async function photosOf(responseIds: readonly string[]): Promise<Map<string, string>> {
+/** These answers of an organization, for those that are still there. */
+export async function answersAmong(orgId: string, responseIds: readonly string[]): Promise<ResponseDetails[]> {
   const found = await Promise.all(
-    chunk([...responseIds], pageSize).map(async (ids) =>
-      withDetails(await db.select().from(formResponse).where(inArray(formResponse.id, ids)), new Map())
-    )
-  )
-  return new Map(
-    found.flat().flatMap(({ id, summary, files }) => {
-      const url = summary.photo && files[summary.photo]?.url
-      return url ? [[id, url] as const] : []
+    chunk([...responseIds], pageSize).map(async (ids) => {
+      const rows = await db
+        .select({ response: formResponse })
+        .from(formResponse)
+        .innerJoin(form, eq(form.id, formResponse.formId))
+        .where(and(eq(form.orgId, orgId), inArray(formResponse.id, ids)))
+      return withDetails(
+        rows.map(({ response }) => response),
+        new Map()
+      )
     })
   )
+  return found.flat()
 }
 
 /** An answer on the home page, with the form it's for. */
@@ -514,22 +517,13 @@ export async function latestAnswers(orgId: string, limit: number): Promise<Lates
   }))
 }
 
-/** Deletes one answer. Its photos and private link go right after. */
+/** Deletes one answer. Its photos, private link and copies on their way go right after. */
 export async function deleteAnswer(member: Member, formId: string, responseId: string): Promise<void> {
   const { orgId } = await ownForm(member, formId)
-  const [row] = await db
-    .select()
-    .from(formResponse)
-    .where(and(eq(formResponse.id, responseId), eq(formResponse.formId, formId)))
-  const [answer] = row ? await withDetails([row], new Map()) : []
-  if (!row || !answer) {
-    // A teammate deleted it already.
-    return
-  }
-  const { content, answers, number } = answer
+  // When a teammate deleted it already, nothing happens.
   await app.emit(
     "response.deleted",
-    { orgId, form: { id: formId, name: content.name }, response: sentResponse(row, content, answers), number },
+    { orgId, form: { id: formId }, response: { id: responseId } },
     {
       batch: [db.delete(formResponse).where(and(eq(formResponse.id, responseId), eq(formResponse.formId, formId)))],
       actor: member,

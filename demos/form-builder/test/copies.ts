@@ -1,5 +1,7 @@
 // What happens between the café and another app that gets a copy of its answers.
+import { form, formAnswer, formResponse } from "@schema"
 import { addHours, isBefore } from "date-fns"
+import { db, eq } from "void/db"
 import { toEvents, usualMoments } from "../src/copies/moments"
 import { everyForm } from "../src/copies/webhookSettings"
 import { app } from "../src/server/app.server"
@@ -96,19 +98,31 @@ export async function missSomeOfAll() {
   return added
 }
 
-/** Says that this many answers came in at the same moment, without any of them. Gives their ids. */
-export async function sayManyCameIn(amount: number): Promise<string[]> {
-  const { id, orgId, draft } = await sampleForm("whats-broken")
-  const ids = Array.from({ length: amount }, (_, at) => `answer-${at + 1}`)
-  for (const [at, responseId] of ids.entries()) {
-    await app.emit("response.created", {
-      orgId,
-      form: { id, name: draft.name },
-      response: { id: responseId, title: `Thing ${at + 1}`, via: null, answers: [] }
-    })
+/** This many answers come in at the same moment, each with only what someone brings. Gives their ids. */
+export async function manyComeIn(amount: number): Promise<string[]> {
+  const { id: formId, orgId, versionId, draft, lastNumber } = await sampleForm("whats-broken")
+  const things = Array.from({ length: amount }, (_, at) => ({ id: `answer-${at + 1}`, title: `Thing ${at + 1}` }))
+  for (const [at, { id, title }] of things.entries()) {
+    const number = lastNumber + at + 1
+    await app.emit(
+      "response.created",
+      { orgId, form: { id: formId, name: draft.name }, response: { id, title, via: null, answers: [] } },
+      {
+        batch: [
+          db.insert(formResponse).values({ id, formId, versionId: versionId!, number, createdAt: new Date() }),
+          db
+            .insert(formAnswer)
+            .values({ responseId: id, questionId: "q_thing", position: 0, formId, value: title, words: title })
+        ]
+      }
+    )
   }
+  await db
+    .update(form)
+    .set({ lastNumber: lastNumber + amount })
+    .where(eq(form.id, formId))
   await workDone()
-  return ids
+  return things.map(({ id }) => id)
 }
 
 /** What people brought while the other app was down. */

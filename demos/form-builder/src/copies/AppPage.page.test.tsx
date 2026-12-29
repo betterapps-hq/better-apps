@@ -1,6 +1,8 @@
+import { formResponse } from "@schema"
 import { screen, waitFor, within } from "@testing-library/react"
 import { addHours } from "date-fns"
 import { expect, it } from "vite-plus/test"
+import { db, desc, eq } from "void/db"
 import {
   addApp,
   bring,
@@ -10,7 +12,7 @@ import {
   missSomeOfAll,
   passUntil,
   pauseApp,
-  sayManyCameIn,
+  manyComeIn,
   waitUntilPaused
 } from "../../test/copies"
 import { allow, click, follow, isShown, openPage, press, refuse, type, user, wordsIn } from "../../test/page"
@@ -20,6 +22,7 @@ import { workDone } from "../../test/standIns/void"
 import { startWithSamples } from "../../test/startWithSamples"
 import { app } from "../server/app.server"
 import { closeForm, publishForm } from "../server/forms.server"
+import { deleteAnswer } from "../server/responses.server"
 
 startWithSamples()
 
@@ -81,6 +84,10 @@ it("opens what’s missing first, and sends it again", async () => {
   expect(await isShown("Just arrived")).toBe(true)
   expect(await isShown("4 arrived")).toBe(true)
   expect(tries()[0]).toMatch(/^It arrived/)
+  // It stays open once the page has looked again, though it isn't missing anymore and another one came in.
+  await bring("Umbrella")
+  await screen.findByRole("link", { name: /^Umbrella/ }, { timeout: 12_000 })
+  expect(openCopy().getByRole("heading", { name: "Red bicycle" })).toBeTruthy()
 
   await goTo(addHours(opening, 26))
   await follow(/^Kitchen radio/)
@@ -140,7 +147,7 @@ it("knows that what was missing arrived, however much came in after it", async (
   await press("Turn it on")
   await screen.findByText("It’s on again")
   await goTo(addHours(new Date(), 1))
-  await sayManyCameIn(101)
+  await manyComeIn(101)
   await goTo(addHours(new Date(), 1))
   // They're not among the newest copies anymore.
   await screen.findByRole("button", { name: "Show all 100+" }, { timeout: 12_000 })
@@ -152,11 +159,11 @@ it("knows that what was missing arrived, however much came in after it", async (
 it("doesn’t say that everything arrived while something waits that wasn’t read yet", async () => {
   const added = await addApp()
   replyWith(500)
-  await sayManyCameIn(105)
+  await manyComeIn(105)
   await waitUntilPaused(added.appId)
   await openApp(added)
-  expect(await isShown("Turn it on when the app works again. We’ll send the 100+ that are missing.")).toBe(true)
-  await screen.findByRole("heading", { name: "100+ haven’t arrived" })
+  expect(await isShown("Turn it on when the app works again. We’ll send the 105 that are missing.")).toBe(true)
+  await screen.findByRole("heading", { name: "105 haven’t arrived" })
   const read = new Set([...document.querySelectorAll(".copy-row strong")].map(({ textContent }) => textContent))
   expect(read.size).toBe(100)
 
@@ -170,11 +177,79 @@ it("doesn’t say that everything arrived while something waits that wasn’t re
   expect(copies()).toHaveLength(105)
 })
 
+it("doesn’t say that copies haven’t arrived while they’re only on their way", async () => {
+  const added = await addApp()
+  const destinationId = added.appId
+  await app.api.webhooks.update({ destinationId, status: "paused" })
+  await manyComeIn(105)
+  // The app takes its time, so none of them has an answer yet.
+  let answer = () => undefined as void
+  const answered = new Promise<number>((resolve) => {
+    answer = () => resolve(200)
+  })
+  replyWith(() => answered)
+  await app.api.webhooks.update({ destinationId, status: "enabled" })
+  await openApp(added)
+  await screen.findByRole("heading", { name: "Last 30 days" })
+  expect(copies()).toHaveLength(100)
+  expect(screen.queryByText(/ha(s|ve)n’t/)).toBeNull()
+  await press("Settings")
+  await press("Remove")
+  await screen.findByText("It stops getting answers. Everything it already has stays there.")
+
+  answer()
+  await workDone()
+  await goTo(addHours(new Date(), 1))
+  expect((await app.api.webhooks.get({ destinationId })).destination.pendingCount).toBe(0)
+})
+
+it("only says that an answer is deleted once it is", async () => {
+  const added = await addApp()
+  await bring("Kitchen radio")
+  await goTo(addHours(opening, 1))
+  replyWith(500)
+  await bring("Red bicycle")
+  await openApp(added)
+  await screen.findByRole("link", { name: /^Red bicycle/ })
+  const { orgId } = await sampleForm("whats-broken")
+  const [latest] = await db
+    .select({ id: formResponse.id })
+    .from(formResponse)
+    .where(eq(formResponse.formId, added.formId))
+    .orderBy(desc(formResponse.number))
+    .limit(1)
+
+  replyWith(200)
+  await deleteAnswer({ userId: "alex", orgId, roles: ["owner"] }, added.formId, latest!.id)
+  await workDone()
+  await screen.findByRole("link", { name: /^An answer ?Deleted/ }, { timeout: 12_000 })
+  expect(copies().map((words) => /^.+?(?=Answer|Deleted)/.exec(words)?.[0])).toEqual(["An answer", "Kitchen radio"])
+  // The app hears of it, but never gets what still waited.
+  const { type: last, data } = JSON.parse(everythingReceived().at(-1)!.body)
+  expect([last, data]).toEqual(["response.deleted", { form: { id: added.formId }, response: { id: latest!.id } }])
+  await goTo(addHours(opening, 2))
+  expect(JSON.parse(everythingReceived().at(-1)!.body).type).toBe("response.deleted")
+})
+
 it("says that an app isn’t there anymore", async () => {
-  await openApp(await loseApp())
-  await screen.findByText("Paused, because the app said it isn’t there anymore")
-  expect(await isShown("Turn it on when the app works again.")).toBe(true)
+  const added = await loseApp()
+  await bring("Umbrella")
+  await openApp(added)
+  await screen.findByText("Turned off, because the app said it isn’t there anymore")
+  expect(await isShown("Turn it on when the app works again. It won’t get answers that come in before that.")).toBe(
+    true
+  )
   await screen.findByRole("heading", { name: "1 hasn’t arrived" })
+
+  replyWith(200)
+  const before = everythingReceived().length
+  await press("Turn it on")
+  await waitFor(() => expect(screen.queryByText(/^Turned off/)).toBeNull())
+  await bring("Garden shears")
+  const titles = everythingReceived()
+    .slice(before)
+    .map(({ body }) => JSON.parse(body).data.response.title)
+  expect(titles).toEqual(["Garden shears"])
 })
 
 it("changes where an app is and what it hears of", async () => {
@@ -288,7 +363,7 @@ it("has nothing to show for a new app", async () => {
 
 it("reads more copies than fit on a page", async () => {
   const added = await addApp()
-  await sayManyCameIn(101)
+  await manyComeIn(101)
   await goTo(addHours(opening, 1))
   await openApp(added)
   await waitFor(() => expect(copies()).toHaveLength(100))
@@ -301,7 +376,7 @@ it("reads more copies than fit on a page", async () => {
 it("opens the copy that a link asks for, however old it is", async () => {
   const { formId, appId } = await addApp()
   const other = await addApp({ description: "Archive" })
-  await sayManyCameIn(101)
+  await manyComeIn(101)
   await goTo(addHours(opening, 1))
   /** Opens the page at the first copy that an app got, which isn't among the newest. */
   async function openFirstOf(destinationId: string, options: { isPhone?: boolean } = {}) {
@@ -336,18 +411,19 @@ it("tries again when the copies didn’t load", async () => {
   await waitFor(() => expect(copies()).toHaveLength(4))
 })
 
-it("doesn’t guess how often a copy was tried when that didn’t load", async () => {
+it("says how often a copy was tried, also when the tries didn’t load", async () => {
   const { formId, appId } = await missOne()
   await openPage(`/forms/${formId}/copies/${appId}`, "Alex", {
     answerFirst: (request) =>
       request.url.includes("/attempts") ? Response.json({ message: "Later" }, { status: 500 }) : undefined
   })
   await screen.findByText("Its tries didn’t load.")
-  expect(openCopy().queryByText(/tries so far$/)).toBeNull()
+  expect(openCopy().getByText(/^\d+ tries so far$/)).toBeTruthy()
+  expect(tries()).toHaveLength(1)
   allow()
   await press("Try again")
-  await openCopy().findByText(/tries so far$/)
-  expect(openCopy().queryByText("Its tries didn’t load.")).toBeNull()
+  await waitFor(() => expect(openCopy().queryByText("Its tries didn’t load.")).toBeNull())
+  expect(tries().length).toBeGreaterThan(1)
 })
 
 it("says so when there’s no such app", async () => {

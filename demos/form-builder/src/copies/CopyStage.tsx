@@ -9,14 +9,14 @@ import { describeAttempt } from "./attemptWords"
 import { describeCopy } from "./copyState"
 import { copyWords } from "./copyWords"
 import type { ListedCopy } from "./useAppCopies"
-import { nameOf, useWebhookDelivery, type CopyApp } from "./webhooks"
+import { isForAllForms, nameOf, useWebhookDelivery, type CopyApp } from "./webhooks"
 
 /** What stands at the top of a copy, where the answer has its number. */
-function numberOf(note: ListedCopy["note"]): string {
-  if (note === null) {
+function numberOf({ copy, about: { answer } }: ListedCopy): string {
+  if (copy.event.isTest) {
     return "Test"
   }
-  return note?.number ? `No. ${note.number}` : ""
+  return answer ? `No. ${answer.number}` : ""
 }
 
 interface CopyStageProps extends ListedCopy {
@@ -27,7 +27,8 @@ interface CopyStageProps extends ListedCopy {
 }
 
 /** One copy: every time it was tried, and what was sent. */
-export function CopyStage({ app, copy: listed, state, note, isOpened, onClose }: CopyStageProps) {
+export function CopyStage({ app, isOpened, onClose, ...shown }: CopyStageProps) {
+  const { copy: listed, state, about: subjects } = shown
   const {
     delivery,
     attempts,
@@ -56,20 +57,21 @@ export function CopyStage({ app, copy: listed, state, note, isOpened, onClose }:
 
   const name = nameOf(app)
   const copy = delivery ?? listed
-  const { title } = describeCopy(listed, note)
+  const { title } = describeCopy(listed, subjects, isForAllForms(app))
+  const photoUrl = subjects.answer?.photoUrl
   const words = copyWords({
     app,
     copy,
     state,
     attempts,
-    hasEarlier: hasMore,
-    isTest: note === null,
     isAlone: isNarrow,
     dates,
     now
   })
-  // How often it was tried isn't in the list.
-  const isKnown = attempts.length > 0 || listed.lastAttempt === null
+  // On which try it arrived, and over how many days we tried, only the tries themselves say.
+  const isKnown = attempts.length > 0 || copy.attemptCount <= 1 || state === "missing" || state === "waiting"
+  // While nothing arrives at the app, only the app itself says when we try again.
+  const nextTry = state === "missing" ? (copy.nextAttemptTime ?? app.nextAttemptTime) : null
   const isSending = isPending(listed.id)
   const canSend = app.status === "enabled" && state !== "sending"
 
@@ -118,12 +120,12 @@ export function CopyStage({ app, copy: listed, state, note, isOpened, onClose }:
           )}
           <article className="ticket is-pink" aria-label={`Copy for ${name}`}>
             <header className="ticket-top">
-              <span className="ticket-number">{numberOf(note)}</span>
+              <span className="ticket-number">{numberOf(shown)}</span>
               <span className="one-line">Copy for {name}</span>
             </header>
-            {note?.photoUrl && !isNarrow && <img className="ticket-cover" src={note.photoUrl} alt={`From ${title}`} />}
+            {photoUrl && !isNarrow && <img className="ticket-cover" src={photoUrl} alt={`From ${title}`} />}
             <div className="copy-tries">
-              {!isKnown && reading === "error" && (
+              {attempts.length === 0 && copy.attemptCount > 0 && reading === "error" && (
                 <>
                   <p>Its tries didn’t load.</p>
                   <Button variant="link" className="text-link" onClick={() => void refresh()}>
@@ -133,11 +135,10 @@ export function CopyStage({ app, copy: listed, state, note, isOpened, onClose }:
               )}
               {isNarrow ? isKnown && <h3 className="copy-heading">{words.stage}</h3> : about}
               <ol className="tries">
-                {state === "missing" && (
+                {nextTry && (
                   <li className="is-next">
                     <strong>Next try</strong>
-                    {/* While nothing arrives at the app, webhooks doesn't say when. */}
-                    <span>{copy.nextAttemptTime ? dates.when(new Date(copy.nextAttemptTime), now) : "Later"}</span>
+                    <span>{dates.when(new Date(nextTry), now)}</span>
                   </li>
                 )}
                 {attempts.map((attempt) => (

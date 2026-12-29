@@ -180,35 +180,40 @@ In the webhook's `metadata`, `form` is the form's id, or `all`. An organization 
 | ------------------ | -------------------------------------------------------- | ------------------- |
 | `response.created` | An answer comes in                                       | The form and answer |
 | `response.updated` | Someone changes their answer                             | The form and answer |
-| `response.deleted` | An answer is deleted. Its files and private link go next | The form and answer |
+| `response.deleted` | An answer is deleted. Its files and private link go next | Only both ids       |
 | `form.published`   | A form or its changes are published                      | The form            |
 | `form.closed`      | A form stops taking answers                              | The form            |
-| `form.deleted`     | A form is deleted. Its answers' files and links go next  | The form            |
+| `form.deleted`     | A form is deleted. Its answers' files and links go next  | Only its id         |
 
 A form has its id and name. An answer has its id, what the team sees it called, the ending of the link it came by, and
 the questions that have an answer, each with its words. A file is only its name. A form's webhooks go when it's deleted,
 so only an app for all forms hears of that.
+
+**Deleting an answer also erases what was sent about it.** Its copies leave the log, and what still waits is never sent.
+An app that wants to hear of deletions gets only the ids, and one line in the log says that an answer was deleted. The
+same goes for a form with all its answers. What an app already has stays there.
 
 [`src/server/events.ts`](../src/server/events.ts) has each event with an example. The
 [webhooks feature](../../../packages/features/webhooks/docs/receivers.md) describes the requests and how to check them.
 
 ### When a copy doesn't arrive
 
-- **It's sent again by itself for 3 days.** Its page has every try, with what the app answered, and what was sent. "Send
-  again" doesn't wait for the next try.
-- **An app that takes nothing for 3 days is paused**, and so is one that says it's gone. New copies wait until someone
-  turns it on. The page then shows how what was missing gets there. What an app missed when it said that it's gone isn't
-  sent by itself, only with "Send again".
+- **It's sent again by itself for 3 days.** Its page has every try, with what the app answered, what was sent, and when
+  the next try is. "Send again" doesn't wait for that.
+- **An app that takes nothing for 3 days is paused.** New copies wait until someone turns it on. Then they go out right
+  away, and the page shows how what was missing gets there.
+- **An app that says it's gone is turned off.** It never gets the answers that come in before someone turns it on, and
+  the page says so. What it missed when it said that only goes out with "Send again".
 - Missing copies show in red on the Copies tab, on the form in the list of forms, and on the answer. A test that didn't
   arrive isn't counted. An app for all forms counts on each form with what it misses of that one.
 
-The pages show copies of the last 30 days, also of answers that were deleted since. They look every 5 seconds for what's
-new.
+The pages show copies of the last 30 days. They look every 5 seconds for what's new.
 
-### What the app adds to the feature
+### What comes from the feature, and what from the app
 
-The log of webhooks knows an event by its id and type. The app's own `form_event` table remembers which answer or form
-each was about, for as long as the log goes back. That's how the page can say "Red bicycle, answer 34".
+Each event names the answer and the form it's about, so the log of webhooks can be asked for those. The app looks up
+what they're called now, which is how a page can say "Red bicycle, answer 34". Each webhook says how much it misses, so
+only the log of one that misses something is read to say which answers those are.
 
 ## Sample data
 
@@ -243,8 +248,6 @@ What the features don't have yet:
 - **The Better Auth adapter's types refuse `user.changeEmail`.** The app doesn't need it until it sends emails.
 - **File limits are for every answer.** That one question only takes photos is checked by the app once the answer is
   sent.
-- **The log of webhooks doesn't say what an event was about**, how many copies arrived, or which ones are tests. So the
-  app keeps a table of its own, and reads the log of each app to count what's missing.
-- **The log only says when the next try is while the app takes other copies.** Otherwise the page says "Later".
+- **Webhooks doesn't count how many copies arrived.** The page counts those it has read, such as "100+ arrived".
 - **Webhooks doesn't tell the app when a copy arrives.** The pages ask every 5 seconds instead.
 - **Past events can't be added to the log**, so the samples have no copies.
