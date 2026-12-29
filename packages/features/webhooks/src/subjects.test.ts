@@ -420,6 +420,30 @@ describe("removeSubject", () => {
     expect(t.errors).toEqual([])
   })
 
+  it("never sends what it erased just before the first try", async () => {
+    let isNext = false
+    const t: TestApp = setup(
+      {},
+      {
+        onQuery: async (name, [query]) => {
+          // The event is saved by then, and its secrets are read for the request.
+          if (isNext && name === "findMany" && (query as { model: string }).model === "webhookSecret") {
+            isNext = false
+            await t.api.removeSubject(north)
+          }
+        }
+      }
+    )
+    await add(t)
+    isNext = true
+    await t.pay({ customerId: "north" })
+    expect(isNext).toBe(false)
+    await t.pay({ customerId: "south" })
+    await t.runFor(minutes(5))
+    expect(t.receivers.requests.map(({ event }) => event.data)).toMatchObject([{ invoice: { customerId: "south" } }])
+    expect(t.errors).toEqual([])
+  })
+
   it("still lets the others hear that the record is gone, when the app calls it as it hears that itself", async () => {
     const t = createCustomers(async (id) => {
       await t.api.removeSubject({ ...north, exceptEventId: id })

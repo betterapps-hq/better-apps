@@ -177,6 +177,21 @@ async function readEnabled(db: DatabaseAdapter, ids: readonly string[]): Promise
   return new Map(rows.map((row) => [row.id, row]))
 }
 
+/** The ids of those deliveries that are still there. They go when their event is erased. */
+async function findKept(db: DatabaseAdapter, deliveries: readonly Pick<DeliveryRow, "id">[]): Promise<Set<string>> {
+  const rows = await db.findMany<Pick<DeliveryRow, "id">>({
+    model: deliveryModel,
+    where: [
+      isIn(
+        "id",
+        deliveries.map(({ id }) => id)
+      )
+    ],
+    select: ["id"]
+  })
+  return new Set(rows.map(({ id }) => id))
+}
+
 /** Handles one event. It also gets those that nobody chose, when another feature wanted them. */
 export async function handleEvent(
   config: Config,
@@ -274,10 +289,10 @@ export async function handleEvent(
           ({ destinationId }) => destinationId
         )
         // Read last, so nothing comes between this and the requests.
-        const enabled = await readEnabled(db, [...firstIds])
+        const [enabled, kept] = await Promise.all([readEnabled(db, [...firstIds]), findKept(db, first)])
         await Promise.all(
           made
-            .filter(({ destination }) => firstIds.has(destination.id))
+            .filter(({ delivery }) => kept.has(delivery.id))
             .map(async ({ destination: seen, delivery: saved }) => {
               const delivery = { ...saved, ...taken }
               const destination = enabled.get(seen.id)
