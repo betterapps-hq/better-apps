@@ -216,7 +216,7 @@ it("shows on the other pages that something is missing", async () => {
 it("says on the list of forms that an app gets nothing anymore", async () => {
   await loseApp()
   await openPage("/", "Alex")
-  expect(await isShown("Copies to Café job board are paused")).toBe(true)
+  expect(await isShown("Copies to Café job board have stopped")).toBe(true)
 })
 
 it("only lets owners and admins open the page", async () => {
@@ -275,8 +275,15 @@ it("adds an app for all forms, which also hears of one that’s deleted", async 
   expect(everythingReceived().map(({ body }) => JSON.parse(body))).toMatchObject([
     { type: "response.created", data: { form: { name: "Tell me about the next one" } } },
     { type: "response.created", data: { form: { name: "What’s broken?" } } },
-    { type: "form.deleted", data: { form: { name: "Tell me about the next one" } } }
+    { type: "form.deleted" }
   ])
+  // Nothing of a form or its answers is kept once it's deleted, only that it is.
+  expect(JSON.parse(everythingReceived().at(-1)!.body).data).toEqual({ form: { id } })
+  await openCopies()
+  await follow(/^Repair archive/)
+  await screen.findByRole("link", { name: /^A form ?Deleted/ })
+  await screen.findByRole("link", { name: /^Record player/ })
+  expect(screen.queryByRole("link", { name: /^Lotte Visser/ })).toBeNull()
 })
 
 it("only adds what can be chosen for one form", async () => {

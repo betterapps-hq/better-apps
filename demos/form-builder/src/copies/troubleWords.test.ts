@@ -27,7 +27,7 @@ it("says in one line what’s wrong with a form’s copies", () => {
   expect(describeTroubles([trouble({})])).toBe("1 copy hasn’t arrived")
   expect(describeTroubles([trouble({ missing: missing("repairs", 2) })])).toBe("2 copies haven’t arrived")
   expect(describeTroubles([trouble({}), trouble({ isOff: true, name: "Archive" })])).toBe(
-    "Copies to Archive are paused"
+    "Copies to Archive have stopped"
   )
 })
 

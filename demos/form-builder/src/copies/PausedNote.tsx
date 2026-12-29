@@ -13,29 +13,33 @@ interface PausedNoteProps {
   onTurnOn: () => void
 }
 
-/** Says that an app gets nothing until someone turns it on, and then that it's catching up. */
+/**
+ * Says that an app gets nothing until someone turns it on, and then that it's catching up. New answers wait for a paused
+ * one, and one that said it's gone never gets them.
+ */
 export function PausedNote({ app, list, isBusy, onTurnOn }: PausedNoteProps) {
   const dates = useDates()
   const now = useNow()
-  const { waiting, hasMoreMissing, toGo, hasMoreToGo, isResumed } = list
+  const { toGo, hasMoreToGo, isResumed } = list
   const them = (amount: number, hasMore: boolean, [one, more]: [string, string]) =>
     amount === 1 && !hasMore ? `the one that ${one} missing` : `the ${withMore(amount, hasMore)} that ${more} missing`
   if (app.status !== "enabled") {
+    const isPaused = app.status === "paused"
     const since = app.failingSince && dates.ago(new Date(app.failingSince), now)
     const why = {
-      failing: since
-        ? `Paused, because nothing has arrived since ${since}`
-        : "Paused, because nothing arrived for days",
-      gone: "Paused, because the app said it isn’t there anymore"
+      failing: since ? `, because nothing has arrived since ${since}` : ", because nothing arrived for days",
+      gone: ", because the app said it isn’t there anymore"
     }
+    const state = isPaused ? "Paused" : "Turned off"
     return (
       <div className="paused-note is-bad">
         <CirclePauseIcon className="icon" />
         <div className="stack grow">
-          <strong>{app.statusReason ? why[app.statusReason] : "Paused"}</strong>
+          <strong>{`${state}${app.statusReason ? why[app.statusReason] : ""}`}</strong>
           <span>
             Turn it on when the app works again.
-            {waiting > 0 && ` We’ll send ${them(waiting, hasMoreMissing, ["is", "are"])}.`}
+            {!isPaused && " It won’t get answers that come in before that."}
+            {app.pendingCount > 0 && ` We’ll send ${them(app.pendingCount, false, ["is", "are"])}.`}
           </span>
         </div>
         <Button aria-disabled={isBusy} onClick={onTurnOn}>

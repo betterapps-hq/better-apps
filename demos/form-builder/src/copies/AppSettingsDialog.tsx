@@ -5,6 +5,7 @@ import { useAppForm } from "../fields/useAppForm"
 import { announce } from "../lib/announce"
 import { joinNames } from "../lib/words"
 import { modals } from "../ui"
+import { responseOf } from "./aboutCopy"
 import { AddressInput, MomentInputs, NameInput, noQueue, QueueInputs, readAddress } from "./AppFields"
 import { isNoneTicked, toEvents, toTicked } from "./moments"
 import { NewSecretDialog } from "./NewSecretDialog"
@@ -14,8 +15,10 @@ import { isForAllForms, nameOf, useWebhookDestination, type CopyApp } from "./we
 
 interface AppSettingsDialogProps {
   app: CopyApp
-  /** What won't be sent again once it's removed. */
+  /** What won't be sent again once it's removed, as far as it's read. */
   missing: readonly ListedCopy[]
+  /** How many those are in all. */
+  missingCount: number
   onNewSecret: (secret: string) => void
   onRemoved: () => void
   onClose: () => void
@@ -25,22 +28,27 @@ interface AppSettingsDialogProps {
 const mostNamed = 3
 
 /** What removing an app means, also for what it doesn't have yet. */
-function whatIsLost(app: CopyApp, missing: readonly ListedCopy[]): string {
+function whatIsLost({ app, missing, missingCount }: Pick<AppSettingsDialogProps, "app" | "missing" | "missingCount">) {
   const isForAll = isForAllForms(app)
   const stops = isForAll ? "It stops getting answers to all your forms" : "It stops getting answers"
-  const late = new Map(missing.flatMap(({ note }) => (note?.number ? [[note.responseId, note.number]] : [])))
+  const late = new Map(missing.map(({ copy, about }) => [responseOf(copy), about.answer?.number]))
+  // What happened to the form itself isn't an answer.
+  late.delete(null)
   if (late.size === 0) {
     return `${stops}.`
   }
   // Each form counts its own answers, so a number doesn't say which one it is when there are more forms.
-  const isNamed = !isForAll && late.size <= mostNamed
-  const counted = late.size === 1 ? "the one that’s missing" : `the ${late.size} that are missing`
-  const numbers = [...late.values()].sort((one, other) => one - other)
-  return `${stops}, and ${isNamed ? joinNames(numbers.map((n) => `No. ${n}`)) : counted} won’t be sent again.`
+  const numbers = [...late.values()].filter((number) => typeof number === "number")
+  const isNamed = !isForAll && late.size <= mostNamed && numbers.length === late.size
+  const amount = missing.length < missingCount ? missingCount : late.size
+  const counted = amount === 1 ? "the one that’s missing" : `the ${amount.toLocaleString("en-US")} that are missing`
+  const names = numbers.toSorted((one, other) => one - other).map((number) => `No. ${number}`)
+  return `${stops}, and ${isNamed ? joinNames(names) : counted} won’t be sent again.`
 }
 
 /** Changes what an app is called, where it is and what it hears of. */
-export function AppSettingsDialog({ app, missing, onNewSecret, onRemoved, onClose }: AppSettingsDialogProps) {
+export function AppSettingsDialog(props: AppSettingsDialogProps) {
+  const { app, onNewSecret, onRemoved, onClose } = props
   const { update, remove, writeError } = useWebhookDestination(app.id)
   const { queue } = app
   const name = nameOf(app)
@@ -81,7 +89,7 @@ export function AppSettingsDialog({ app, missing, onNewSecret, onRemoved, onClos
   async function askToRemove() {
     const isMeant = await modals.confirm({
       title: `Remove ${name}?`,
-      description: `${whatIsLost(app, missing)} Everything it already has stays there.`,
+      description: `${whatIsLost(props)} Everything it already has stays there.`,
       confirmLabel: "Remove it",
       cancelLabel: "Cancel"
     })

@@ -13,13 +13,12 @@ interface CopyListProps {
 
 /** Every copy an app got, or should have. */
 export function CopyList({ app, list, openId }: CopyListProps) {
-  const { copies, only, hasOthers, arrived, toGo, hasMoreToGo, hasMoreArrived, hasMoreMissing, loadMore, state } = list
-  const missing = list.missing.length
+  const { copies, only, hasOthers, arrived, missingCount, toGo, hasMoreToGo, hasMoreArrived, loadMore, state } = list
   const allArrived = `${withMore(arrived, hasMoreArrived)} arrived`
-  const missingWords = withMore(missing, hasMoreMissing)
+  const missingWords = withMore(missingCount, false)
   const heading = {
     resumed: toGo > 0 ? `${withMore(toGo, hasMoreToGo)} to go` : "Everything arrived",
-    missing: notArrived({ amount: missing, words: missingWords })
+    missing: notArrived({ amount: missingCount, words: missingWords })
   }
   return (
     <section className="card copy-list" aria-labelledby="copies">
@@ -27,12 +26,14 @@ export function CopyList({ app, list, openId }: CopyListProps) {
         <h2 id="copies">{only ? heading[only] : `Last ${daysOfCopies} days`}</h2>
         {hasOthers && (
           <Button variant="link" className="text-link" onClick={list.showAll}>
-            Show all {withMore(arrived + missing, hasMoreArrived || hasMoreMissing)}
+            Show all {withMore(arrived + missingCount, hasMoreArrived)}
           </Button>
         )}
-        {!only && arrived + missing > 0 && (
+        {!only && arrived + missingCount > 0 && (
           <span className="muted">
-            {missing > 0 ? `${allArrived}, ${missingWords} ${missing === 1 ? "hasn’t" : "haven’t"}` : allArrived}
+            {missingCount > 0
+              ? `${allArrived}, ${missingWords} ${missingCount === 1 ? "hasn’t" : "haven’t"}`
+              : allArrived}
           </span>
         )}
       </header>

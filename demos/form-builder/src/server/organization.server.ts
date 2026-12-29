@@ -1,4 +1,4 @@
-import { brand, form, formEvent, member, organization } from "@schema"
+import { brand, form, member, organization } from "@schema"
 import { asc, count, db, eq } from "void/db"
 import { env } from "void/env"
 import { app, linkHosts } from "./app.server"
@@ -121,7 +121,6 @@ export async function deleteOrganization(asking: Member, headers: Headers): Prom
   while (!isDone) {
     isDone = (await app.api.attachments.removeSubject({ subjectType: brandType, subjectId: orgId })).done
   }
-  await db.delete(formEvent).where(eq(formEvent.orgId, orgId))
   await db.delete(brand).where(eq(brand.orgId, orgId))
   await auth.api.deleteOrganization({ headers, body: { organizationId: orgId } })
   // They go on in another organization of theirs, if they have one.

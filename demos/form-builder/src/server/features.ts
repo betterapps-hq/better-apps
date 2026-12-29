@@ -13,7 +13,6 @@ import type { SubjectArgs, SubjectRef } from "better-apps"
 // With their extensions, because generating the schema loads this file in Node without a bundler.
 import { daysOfCopies, daysOfTrying, everyForm, webhookNotes } from "../copies/webhookSettings.ts"
 import { linkNotes } from "../links/linkNotes.ts"
-import type { FormEvent } from "./events.ts"
 import { linkAddress } from "./linkAddress.ts"
 import { answerFiles, brandType, formType, logoTypes, pictureFiles, responseType } from "./recordTypes.ts"
 import { isManager } from "./roles.ts"
@@ -107,7 +106,8 @@ export function createFeatures({ url, servedZone, hostnames, storage, secret, re
         isOffered: ({ feature }) => feature === "app",
         metadata: webhookNotes,
         canReceive: ({ destination: { metadata }, event }) =>
-          metadata?.form === everyForm || metadata?.form === (event.data as Pick<FormEvent, "form">).form.id,
+          metadata?.form === everyForm ||
+          event.subjects.some(({ subjectType, subjectId }) => subjectType === formType && subjectId === metadata?.form),
         queues: [cloudflareQueues()],
         maxPerOrg: mostWebhooks,
         retentionDays: daysOfCopies,

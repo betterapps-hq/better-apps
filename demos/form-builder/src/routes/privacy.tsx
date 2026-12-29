@@ -17,8 +17,8 @@ function Privacy() {
         for anything else. Ask whoever made the form to change or delete your answer.
       </p>
       <p>
-        We remember what we sent to other apps for 30 days, even if your answer is deleted in the meantime. What those
-        apps do with it is up to whoever made the form.
+        We remember what we sent to other apps for 30 days. If your answer is deleted, we forget that right away too.
+        What those apps do with their copy is up to whoever made the form.
       </p>
       <p>
         Until you send an answer, it’s only in your browser. If you add a file, a cookie remembers that the file is

@@ -19,11 +19,11 @@ export function countMissing(troubles: readonly Pick<CopyTrouble, "missing" | "h
 export const notArrived = ({ amount, words }: ReturnType<typeof countMissing>) =>
   `${words} ${amount === 1 ? "hasn’t" : "haven’t"} arrived`
 
-/** Such as "Copies to Volunteer list are paused", or else "1 copy hasn’t arrived". */
+/** Such as "Copies to Volunteer list have stopped", or else "1 copy hasn’t arrived". */
 export function describeTroubles(troubles: readonly CopyTrouble[]): string {
   const off = troubles.filter(({ isOff }) => isOff)
   if (off.length > 0) {
-    return `Copies to ${joinNames(off.map(({ name }) => name))} are paused`
+    return `Copies to ${joinNames(off.map(({ name }) => name))} have stopped`
   }
   const { amount, words } = countMissing(troubles)
   return `${words} ${amount === 1 ? "copy hasn’t" : "copies haven’t"} arrived`

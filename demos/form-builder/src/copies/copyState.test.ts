@@ -11,11 +11,11 @@ const off = { ...app, status: "paused" } as CopyApp
 const ago = (hours: number) => subHours(now, hours).toISOString()
 
 /** What happened an hour ago, as a copy says it. */
-const eventOf = (type: Copy["event"]["type"]): Copy["event"] => ({
+const eventOf = (type: Copy["event"]["type"], isTest = false): Copy["event"] => ({
   id: "1",
   type,
   timestamp: ago(1),
-  isTest: false,
+  isTest,
   subjects: []
 })
 
@@ -23,6 +23,7 @@ const eventOf = (type: Copy["event"]["type"]): Copy["event"] => ({
 const copy = (changes: Partial<Copy> = {}) =>
   ({
     status: "pending",
+    attemptCount: 0,
     lastAttempt: null,
     nextAttemptTime: null,
     createdAt: ago(1),
@@ -34,20 +35,14 @@ const tried = (status: "failed" | "delivered", startTime: string, statusCode: nu
   ({ status, startTime, durationMs: 200, statusCode, error: null }) as NonNullable<Copy["lastAttempt"]>
 
 /** What the page says about a copy, after some tries with the latest first. */
-const wordsFor = (
-  changes: Partial<Copy>,
-  attempts: NonNullable<Copy["lastAttempt"]>[],
-  { of = app, isTest = false, hasEarlier = false }: { of?: CopyApp; isTest?: boolean; hasEarlier?: boolean } = {}
-) => {
-  const about = copy({ lastAttempt: attempts[0] ?? null, ...changes })
+const wordsFor = (changes: Partial<Copy>, attempts: NonNullable<Copy["lastAttempt"]>[], of: CopyApp = app) => {
+  const about = copy({ lastAttempt: attempts[0] ?? null, attemptCount: attempts.length, ...changes })
   const state = stateOf(of, about)
   return copyWords({
     app: of,
     copy: about,
     state,
     attempts,
-    hasEarlier,
-    isTest,
     isAlone: false,
     dates: datesIn("UTC"),
     now
@@ -88,31 +83,33 @@ it("tries for three days, or less when an app took nothing before that", () => {
 })
 
 it("calls a copy by what it’s of", () => {
-  const note = {
-    id: "1",
-    formId: "f",
-    formName: "What’s broken?",
-    responseId: "r",
-    number: 34,
-    title: "Red bicycle",
-    photoUrl: null
-  }
+  const form = { id: "f", name: "What’s broken?", number: null, photoUrl: null }
+  const ofAnswer = { answer: { id: "r", name: "Red bicycle", number: 34, photoUrl: null }, form }
+  const ofForm = { answer: null, form }
+  const unknown = { answer: undefined, form: undefined }
   const updated = copy({ event: eventOf("response.updated") })
+  const deleted = copy({ event: eventOf("response.deleted") })
   const closed = copy({ event: eventOf("form.closed") })
-  const ofForm = { ...note, number: null, responseId: null, title: "What’s broken?" }
-  expect(describeCopy(copy(), note)).toEqual({ title: "Red bicycle", about: "Answer 34" })
-  expect(describeCopy(updated, note)).toEqual({ title: "Red bicycle", about: "Answer 34, changed" })
+  expect(describeCopy(copy(), ofAnswer)).toEqual({ title: "Red bicycle", about: "Answer 34" })
+  expect(describeCopy(updated, ofAnswer)).toEqual({ title: "Red bicycle", about: "Answer 34, changed" })
+  expect(describeCopy(deleted, ofForm)).toEqual({ title: "An answer", about: "Deleted" })
   expect(describeCopy(closed, ofForm)).toEqual({ title: "What’s broken?", about: "Closed" })
-  expect(describeCopy(copy(), { ...note, number: null })).toEqual({ title: "Red bicycle", about: "" })
-  expect(describeCopy(closed, undefined)).toEqual({ title: "The form", about: "Closed" })
-  expect(describeCopy(copy(), undefined)).toEqual({ title: "An answer", about: "" })
-  expect(describeCopy(copy(), null)).toEqual({ title: "Our test", about: "An example, not an answer" })
+  expect(describeCopy(closed, unknown)).toEqual({ title: "The form", about: "Closed" })
+  expect(describeCopy(copy(), unknown)).toEqual({ title: "An answer", about: "" })
+  expect(describeCopy(copy({ event: eventOf("response.created", true) }), { answer: null, form: null })).toEqual({
+    title: "Our test",
+    about: "An example, not an answer"
+  })
 
   // An app for all forms gets answers to different ones.
-  expect(describeCopy(copy(), note, true).about).toBe("Answer 34 in “What’s broken?”")
-  expect(describeCopy(updated, note, true).about).toBe("Answer 34, changed, in “What’s broken?”")
-  expect(describeCopy(copy(), { ...note, formName: null }, true).about).toBe("Answer 34 in a deleted form")
+  expect(describeCopy(copy(), ofAnswer, true).about).toBe("Answer 34 in “What’s broken?”")
+  expect(describeCopy(updated, ofAnswer, true).about).toBe("Answer 34, changed, in “What’s broken?”")
+  expect(describeCopy(deleted, ofForm, true).about).toBe("Deleted from “What’s broken?”")
   expect(describeCopy(closed, ofForm, true)).toEqual({ title: "What’s broken?", about: "Closed" })
+  expect(describeCopy(copy({ event: eventOf("form.deleted") }), { answer: null, form: null }, true)).toEqual({
+    title: "A form",
+    about: "Deleted"
+  })
 })
 
 it("says how a copy is getting on, and what helps", () => {
@@ -128,7 +125,7 @@ it("says how a copy is getting on, and what helps", () => {
   // What's sent again after it arrived is about the first time it did.
   expect(wordsFor({ status: "delivered" }, [arrived, arrived]).stage).toBe("Arrived on the first try")
 
-  const waiting = wordsFor({}, [], { of: { ...app, failingSince: ago(2) } })
+  const waiting = wordsFor({}, [], { ...app, failingSince: ago(2) })
   expect(waiting.stage).toBe("Waiting for its turn")
   expect(waiting.help).toBe("Nothing arrives there right now. We keep trying until Friday, 12:30 PM.")
 
@@ -137,27 +134,33 @@ it("says how a copy is getting on, and what helps", () => {
     heading: "Café job board couldn’t save it",
     help: "We stopped trying. Ask whoever runs it to take a look, then send it again."
   })
-  expect(wordsFor({ status: "failed" }, [last], { isTest: true }).stage).toBe("It didn’t arrive")
-  expect(wordsFor({}, [last], { of: off }).help).toBe("Ask whoever runs it to take a look, then turn it on.")
-  expect(wordsFor({}, [], { of: off })).toEqual({
+  expect(wordsFor({ status: "failed", event: eventOf("response.created", true) }, [last]).stage).toBe(
+    "It didn’t arrive"
+  )
+  expect(wordsFor({}, [last], off).help).toBe("Ask whoever runs it to take a look, then turn it on.")
+  expect(wordsFor({}, [], off)).toEqual({
     stage: "Not sent yet",
     heading: "It’s waiting for Café job board",
     help: "It goes out once you turn the app on."
   })
 })
 
-it("doesn’t count tries that weren’t read yet", () => {
+it("counts every try, also those that weren’t read yet", () => {
   const [last, before] = [tried("failed", ago(0)), tried("failed", ago(49))]
   const words = (changes: Partial<Copy>, attempts: Parameters<typeof wordsFor>[1]) =>
-    wordsFor(changes, attempts, { hasEarlier: true })
-  expect(words({}, [last, before]).stage).toBe("2+ tries so far")
-  expect(words({ status: "failed" }, [last, before]).stage).toBe("2+ tries, until today at 2:30 PM")
+    wordsFor({ attemptCount: 60, ...changes }, attempts)
+  expect(words({}, [last, before]).stage).toBe("60 tries so far")
+  expect(words({ lastAttempt: last }, []).stage).toBe("60 tries so far")
+  expect(words({ status: "failed" }, [last, before]).stage).toBe("60 tries, until today at 2:30 PM")
   expect(words({ status: "delivered" }, [tried("delivered", ago(0), 200), before])).toEqual({
     stage: "It arrived just now",
     heading: "Café job board has it now",
     help: "There’s nothing else to do."
   })
   expect(words({ status: "delivered" }, [tried("delivered", ago(1), 200)]).stage).toBe("Arrived")
+  // With only one, the log has all there is to know.
+  const arrived = { status: "delivered", attemptCount: 1, lastAttempt: tried("delivered", ago(1), 200) } as const
+  expect(words(arrived, []).stage).toBe("Arrived on the first try")
 })
 
 it("says which try it was", () => {

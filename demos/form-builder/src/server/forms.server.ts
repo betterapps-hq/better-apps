@@ -379,13 +379,13 @@ export async function changeAddress(member: Member, formId: string, slug: string
   ])
 }
 
-/** Deletes a form with its answers. Their photos and private links go right after. */
+/** Deletes a form with its answers. Their photos, private links and copies on their way go right after. */
 export async function deleteForm(member: Member, formId: string): Promise<void> {
-  const row = await ownForm(member, formId)
+  const { orgId } = await ownForm(member, formId)
   const responses = await db.select({ id: formResponse.id }).from(formResponse).where(eq(formResponse.formId, formId))
   await app.emit(
     "form.deleted",
-    { ...aboutForm(row), responseIds: responses.map(({ id }) => id) },
+    { orgId, form: { id: formId }, responseIds: responses.map(({ id }) => id) },
     { batch: [db.delete(form).where(eq(form.id, formId))], actor: member, waitUntil }
   )
 }

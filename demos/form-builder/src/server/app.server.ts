@@ -13,7 +13,6 @@ import { storage } from "void/storage"
 import { auth, localSecret } from "./auth.server"
 import { events } from "./events"
 import { createFeatures } from "./features"
-import { noteEvent } from "./formEvents.server"
 import { localDns, publishRecords } from "./localDns"
 import { records } from "./records.server"
 import { formType, responseType } from "./recordTypes"
@@ -60,18 +59,14 @@ export const app = createBetterApps({
       }
     },
     app: {
-      "form.published": noteEvent,
-      "form.closed": noteEvent,
-      "response.created": noteEvent,
-      "response.updated": noteEvent,
-      "response.deleted": async (event) => {
-        await noteEvent(event)
-        await removeRecords(responseType, [event.data.response.id])
+      "response.deleted": async ({ data: { response } }) => {
+        await removeRecords(responseType, [response.id])
+        await eraseCopies(responseType, response.id)
       },
-      "form.deleted": async (event, { emit }) => {
-        const { data } = event
-        await noteEvent(event)
+      "form.deleted": async ({ data }, { emit }) => {
         await removeRecords(formType, [data.form.id])
+        // Every copy of its answers is about the form too.
+        await eraseCopies(formType, data.form.id)
         await removeWebhooks(data.orgId, data.form.id)
         if (data.responseIds.length > 0) {
           await emit("responses.remaining", { responseIds: data.responseIds })
@@ -95,8 +90,20 @@ export { linkHosts }
 
 export const { api, handlers } = createStartBindings(app, { waitUntil: () => waitUntil })
 
+type RecordType = typeof formType | typeof responseType
+
+/**
+ * Forgets what was sent about a record that was deleted, and doesn't send what still waits. That it was deleted goes out
+ * after this.
+ */
+async function eraseCopies(subjectType: RecordType, subjectId: string) {
+  while (!(await app.api.webhooks.removeSubject({ subjectType, subjectId })).done) {
+    // It takes a part at a time.
+  }
+}
+
 /** Removes the files and links of records that were deleted. */
-async function removeRecords(subjectType: typeof formType | typeof responseType, subjectIds: readonly string[]) {
+async function removeRecords(subjectType: RecordType, subjectIds: readonly string[]) {
   for (const subjectId of subjectIds) {
     let isDone = false
     while (!isDone) {

@@ -23,11 +23,13 @@ export const getCopiesOf = createServerFn({ method: "GET" })
   .validator(z.object({ formId, responseId: z.string().max(100) }))
   .handler(({ context: { member }, data }) => readCopiesOf(member, data.formId, data.responseId))
 
-/** The most copies to ask about at once. */
+/** The most answers and forms to ask about at once. */
 export const mostNotes = 200
 
-/** What copies are of. It's a post, since that many ids are too long for an address. */
+const ids = z.array(z.string().max(100)).max(mostNotes)
+
+/** What the answers and forms are called that copies are about. It's a post, since the ids are too long for an address. */
 export const getCopyNotes = createServerFn({ method: "POST" })
   .middleware([managerMiddleware])
-  .validator(z.object({ eventIds: z.array(z.string().max(100)).max(mostNotes) }))
-  .handler(({ context: { member }, data }) => readCopyNotes(member, data.eventIds))
+  .validator(z.object({ responseIds: ids, formIds: ids }))
+  .handler(({ context: { member }, data }) => readCopyNotes(member, data))

@@ -54,40 +54,44 @@ export function isJustThere({ status, lastAttempt, createdAt }: Copy, now: Date)
 export const triedUntil = ({ failingSince }: CopyApp, { createdAt }: Copy): Date =>
   addDays(min([createdAt, failingSince ?? createdAt]), daysOfTrying)
 
-/** What happened to a form or an answer, for the line under a copy's name. */
+/** What happened to a form, for the line under its name. */
 const whatHappened: Record<string, string> = {
-  "response.updated": "changed",
-  "response.deleted": "deleted",
   "form.published": "Published",
   "form.closed": "Closed",
   "form.deleted": "Deleted"
 }
 
+/** What a copy is about: the answer and its form. Each is `null` once it's deleted, and `undefined` while it isn't known. */
+export interface CopySubjects {
+  answer: CopyNote | null | undefined
+  form: CopyNote | null | undefined
+}
+
 /**
- * What a copy is called, and what it's of. `note` is `null` for a test, and `undefined` while it isn't known. An app for
- * all forms gets answers to different ones, so there it also says which.
+ * What a copy is called, and what it's of. An app for all forms gets answers to different ones, so there it also says
+ * which.
  */
 export function describeCopy(
   { event }: Copy,
-  note: CopyNote | null | undefined,
+  { answer, form }: CopySubjects,
   isForAll = false
 ): { title: string; about: string } {
-  if (note === null) {
+  if (event.isTest) {
     return { title: "Our test", about: "An example, not an answer" }
   }
-  const what = whatHappened[event.type]
-  if (!note) {
-    return { title: event.type.startsWith("form.") ? "The form" : "An answer", about: what ?? "" }
+  const happened = whatHappened[event.type]
+  if (happened) {
+    return { title: form?.name ?? (isForAll ? "A form" : "The form"), about: happened }
   }
-  if (note.number === null) {
-    return { title: note.title, about: what ?? "" }
+  const where = isForAll && form ? `“${form.name}”` : null
+  if (!answer) {
+    // Nothing else is kept of one that's deleted.
+    const isDeleted = event.type === "response.deleted"
+    return { title: "An answer", about: isDeleted ? `Deleted${where ? ` from ${where}` : ""}` : "" }
   }
-  const about = what ? `Answer ${note.number}, ${what}` : `Answer ${note.number}`
-  if (!isForAll) {
-    return { title: note.title, about }
-  }
-  const where = note.formName ? `“${note.formName}”` : "a deleted form"
-  return { title: note.title, about: `${about}${what ? "," : ""} in ${where}` }
+  const isChanged = event.type === "response.updated"
+  const about = `Answer ${answer.number}${isChanged ? ", changed" : ""}`
+  return { title: answer.name, about: where ? `${about}${isChanged ? "," : ""} in ${where}` : about }
 }
 
 /** Such as "6th". */

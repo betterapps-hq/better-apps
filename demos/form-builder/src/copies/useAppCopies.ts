@@ -1,7 +1,7 @@
 import { isBefore } from "date-fns"
 import { useState } from "react"
-import type { CopyNote } from "../server/copies.server"
-import { stateOf, type CopyState } from "./copyState"
+import { formOf, responseOf } from "./aboutCopy"
+import { stateOf, type CopyState, type CopySubjects } from "./copyState"
 import { useCopyNotes } from "./useCopyNotes"
 import { useWebhookDeliveries, useWebhookDelivery, type Copy, type CopyApp } from "./webhooks"
 
@@ -12,9 +12,11 @@ const pageSize = 100
 export interface ListedCopy {
   copy: Copy
   state: CopyState
-  /** `null` for a test, and `undefined` while it isn't known. */
-  note: CopyNote | null | undefined
+  about: CopySubjects
 }
+
+// A test says nothing about whether answers arrive.
+const isCounted = ({ copy }: ListedCopy) => !copy.event.isTest
 
 /** What waited when someone turned an app on. */
 interface Resumed {
@@ -50,22 +52,24 @@ export function useAppCopies(app: CopyApp, openId: string | undefined) {
 
   const own = asked.delivery?.destinationId === app.id ? [asked.delivery] : []
   const latest = new Map<string, Copy>([...own, ...late.deliveries, ...all.deliveries].map((copy) => [copy.id, copy]))
-  const { notes, isReading } = useCopyNotes([...latest.values()].map(({ event }) => event.id))
+  const { notes, isReading } = useCopyNotes([...latest.values()])
   // Once everything is here for the first time, so nothing on the page changes its place right after someone opens it.
   const [isReady, setReady] = useState(false)
   if (!isReady && !isReading && [all, late, asked].every(({ state }) => state !== "loading")) {
     setReady(true)
   }
+  const noteOf = (id: string | null) => (id === null ? null : notes.get(id))
   const toListed = (copy: Copy): ListedCopy => ({
     copy,
     state: stateOf(app, copy, resumed?.at),
-    note: notes.get(copy.event.id)
+    about: {
+      answer: copy.event.type === "response.deleted" ? null : noteOf(responseOf(copy)),
+      form: noteOf(formOf(copy))
+    }
   })
-  // A test says nothing about whether answers arrive.
-  const isCounted = ({ note }: ListedCopy) => note !== null
 
   // One that just went out isn't shown until it's known what it's of, a moment later.
-  const isShown = ({ note }: ListedCopy) => note !== undefined || !isReading
+  const isShown = ({ about }: ListedCopy) => (about.answer !== undefined && about.form !== undefined) || !isReading
   const listed = all.deliveries.map(toListed).filter(isShown)
   const opened = openId === undefined ? undefined : latest.get(openId)
   const missing = late.deliveries.map(toListed).filter((each) => isCounted(each) && each.state !== "sending")
@@ -75,6 +79,7 @@ export function useAppCopies(app: CopyApp, openId: string | undefined) {
   const waited = (resumed?.copies ?? []).map((copy) => toListed(asItIs(copy)))
   const hasMoreToGo = resumed?.hasMore === true && late.hasMore
   const isOff = app.status !== "enabled"
+  const onTheirWay = late.deliveries.map(toListed).filter((each) => isCounted(each) && each.state === "sending").length
   const some = isOff ? missing : waited
   const isShort = some.length > 0 && !isShowingAll
   const why = isOff ? ("missing" as const) : ("resumed" as const)
@@ -89,14 +94,13 @@ export function useAppCopies(app: CopyApp, openId: string | undefined) {
     hasOthers: isShort && (listed.length > some.length || all.hasMore),
     arrived: listed.filter((each) => isCounted(each) && each.state === "arrived").length,
     missing,
-    /** How many go out by themselves once the app is on. */
-    waiting: missing.filter(({ copy }) => copy.status === "pending").length,
+    /** How many are missing, also when `missing` doesn't have all of them. */
+    missingCount: late.hasMore ? app.pendingCount + app.failedCount - onTheirWay : missing.length,
     /** How many of those that waited still have to arrive. */
     toGo: Math.max(waited.filter(({ state }) => state !== "arrived").length, hasMoreToGo ? 1 : 0),
     hasMoreToGo,
-    /** Whether there are more that arrived, or that are missing, than were counted. */
+    /** Whether there are more that arrived than were counted. */
     hasMoreArrived: all.hasMore,
-    hasMoreMissing: late.hasMore,
     isResumed: waited.length > 0 && !isOff,
     resume: () =>
       setResumed({

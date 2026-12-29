@@ -1,6 +1,6 @@
-// What the app's own code says happened, and what of it other apps get. Generating the schema loads this in Node without
-// a bundler, so it only imports packages.
+// What the app's own code says happened, and what of it other apps get.
 import { defineEvent } from "better-apps"
+import { formType, responseType } from "./recordTypes"
 
 /** A form, as other apps get it. */
 export interface SentForm {
@@ -30,8 +30,26 @@ export interface ResponseEvent extends FormEvent {
   response: SentResponse
 }
 
+/** A form that's gone. Only its id is left, so nobody finds what it was in what other apps got. */
+export interface DeletedForm {
+  orgId: string
+  form: Pick<SentForm, "id">
+}
+
+/** An answer that's gone, which has only its id too. */
+export interface DeletedResponse extends DeletedForm {
+  response: Pick<SentResponse, "id">
+}
+
 /** Whose event it is, so a feature that hears every event of an organization gets it too. */
-const getOrgId = ({ orgId }: FormEvent) => orgId
+const getOrgId = ({ orgId }: DeletedForm) => orgId
+
+/** What an event is about, so the log of copies knows it, and what was sent can be found and erased. */
+const aboutForm = ({ form: { id } }: Pick<DeletedForm, "form">) => [{ subjectType: formType, subjectId: id }]
+const aboutResponse = ({ form, response: { id } }: Pick<DeletedResponse, "form" | "response">) => [
+  { subjectType: responseType, subjectId: id },
+  ...aboutForm({ form })
+]
 
 const form: SentForm = { id: "3f0c9a52-7d1e-4b86-9c55-2a8e4b7d6f10", name: "What’s broken?" }
 
@@ -51,25 +69,36 @@ const response: SentResponse = {
 /** Examples need every field, also the ones that stay here. */
 const orgId = ""
 
-const formEvent = defineEvent<FormEvent>({ getOrgId, omit: ["orgId"], example: { orgId, form } })
-const responseEvent = defineEvent<ResponseEvent>({ getOrgId, omit: ["orgId"], example: { orgId, form, response } })
+const formEvent = defineEvent<FormEvent>({
+  getOrgId,
+  getSubjects: aboutForm,
+  omit: ["orgId"],
+  example: { orgId, form }
+})
+const responseEvent = defineEvent<ResponseEvent>({
+  getOrgId,
+  getSubjects: aboutResponse,
+  omit: ["orgId"],
+  example: { orgId, form, response }
+})
 
 /** What the app's own code says happened. */
 export const events = {
   "form.published": formEvent,
   "form.closed": formEvent,
-  "form.deleted": defineEvent<FormEvent & { responseIds: string[] }>({
+  "form.deleted": defineEvent<DeletedForm & { responseIds: string[] }>({
     getOrgId,
+    getSubjects: aboutForm,
     omit: ["orgId", "responseIds"],
-    example: { orgId, form, responseIds: [] }
+    example: { orgId, form: { id: form.id }, responseIds: [] }
   }),
   "response.created": responseEvent,
   "response.updated": responseEvent,
-  /** Its number goes along for the app itself, since the answer is gone by then. */
-  "response.deleted": defineEvent<ResponseEvent & { number: number }>({
+  "response.deleted": defineEvent<DeletedResponse>({
     getOrgId,
-    omit: ["orgId", "number"],
-    example: { orgId, form, response, number: 34 }
+    getSubjects: aboutResponse,
+    omit: ["orgId"],
+    example: { orgId, form: { id: form.id }, response: { id: response.id } }
   }),
   /** Only for the app itself: answers of a deleted form whose files and private links still have to go. */
   "responses.remaining": defineEvent<{ responseIds: string[] }>()

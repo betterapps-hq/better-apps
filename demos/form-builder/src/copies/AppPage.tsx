@@ -36,7 +36,14 @@ export function AppPage({ formId, app, openId }: AppPageProps) {
   useRefusal(writeError)
   const isBusy = isPending(app.id)
   const { isReady, copies, missing, opened } = list
-  const open = opened ?? missing.find(({ copy }) => copies.some((each) => each.copy.id === copy.id)) ?? copies[0]
+  /** The copy that's beside the list, which stays there when it arrives or another one comes in. */
+  const [shownId, setShownId] = useState<string | null>(null)
+  const inList = (id: string | null) => copies.find(({ copy }) => copy.id === id)
+  const firstMissing = missing.find(({ copy }) => inList(copy.id))
+  const open = opened ?? inList(shownId) ?? firstMissing ?? copies[0]
+  if (isReady && open && open.copy.id !== shownId) {
+    setShownId(open.copy.id)
+  }
 
   async function test() {
     const sent = await sendTest({ type: testTypeOf(app) })
@@ -119,6 +126,7 @@ export function AppPage({ formId, app, openId }: AppPageProps) {
         <AppSettingsDialog
           app={app}
           missing={missing}
+          missingCount={list.missingCount}
           onNewSecret={(secret) => {
             setSetting(false)
             setNewSecret(secret)

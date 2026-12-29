@@ -1,7 +1,7 @@
 import { addHours } from "date-fns"
 import { expect, it } from "vite-plus/test"
-import { addApp, askForNews, sayManyCameIn } from "../../test/copies"
-import { replyWith } from "../../test/receiver"
+import { addApp, askForNews, manyComeIn } from "../../test/copies"
+import { everythingReceived, replyWith } from "../../test/receiver"
 import { goTo, opening, sampleForm } from "../../test/samples"
 import { workDone } from "../../test/standIns/void"
 import { startWithSamples } from "../../test/startWithSamples"
@@ -9,12 +9,13 @@ import { toEvents, usualMoments } from "../copies/moments"
 import { everyForm } from "../copies/webhookSettings"
 import { app } from "./app.server"
 import { readCopiesOf, readTroubles } from "./copies.server"
+import { deleteAnswer } from "./responses.server"
 
 startWithSamples()
 
 it("finds the copies of an answer among all that went out at the same moment", async () => {
   await addApp()
-  const ids = await sayManyCameIn(101)
+  const ids = await manyComeIn(101)
   await goTo(addHours(opening, 1))
   // This one wasn't there yet.
   await addApp({ description: "Archive" })
@@ -63,10 +64,23 @@ it("knows what one form misses behind a lot that another one does", async () => 
   replyWith(500)
   await askForNews("Lotte Visser")
   await goTo(addHours(opening, 1))
-  await sayManyCameIn(101)
+  await manyComeIn(101)
   const { id: news, orgId } = await sampleForm("news")
   const member = { userId: "alex", orgId, roles: ["owner"] }
   expect(await readTroubles(member, news)).toMatchObject([{ missing: [{ formId: news }], hasMore: false }])
   const [all] = await readTroubles(member)
   expect(all?.missing).toHaveLength(102)
+})
+
+it("tells an app once that an answer is deleted, also when two people delete it", async () => {
+  await addApp()
+  const { id: formId, orgId } = await sampleForm("whats-broken")
+  const [answer] = await manyComeIn(1)
+  const alex = { userId: "alex", orgId, roles: ["owner"] }
+  await deleteAnswer(alex, formId, answer!)
+  await deleteAnswer(alex, formId, answer!)
+  await workDone()
+  await goTo(addHours(opening, 1))
+  // The answer itself hadn't gone out yet, so the app never gets it.
+  expect(everythingReceived().map(({ body }) => JSON.parse(body).type)).toEqual(["response.deleted"])
 })
