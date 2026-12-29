@@ -3,7 +3,7 @@ import { ChevronRightIcon, WebhookIcon } from "lucide-react"
 import { WebName } from "../components/WebName"
 import type { CopyTrouble } from "../server/copies.server"
 import { countMissing, notArrived } from "./troubleWords"
-import { nameOf, whereIs, type CopyApp } from "./webhooks"
+import { isForAllForms, nameOf, whereIs, type CopyApp } from "./webhooks"
 
 interface AppRowProps {
   formId: string
@@ -28,8 +28,11 @@ export function AppRow({ formId, app, trouble }: AppRowProps) {
             <WebName>{whereIs(app)}</WebName>
           </span>
         </span>
-        {isOff && <span className="pill is-bad has-dot">Paused</span>}
-        {!isOff && missing.amount > 0 && <span className="pill is-bad has-dot">{notArrived(missing)}</span>}
+        <span className="copy-app-marks">
+          {isForAllForms(app) && <span className="pill">All forms</span>}
+          {isOff && <span className="pill is-bad has-dot">Paused</span>}
+          {!isOff && missing.amount > 0 && <span className="pill is-bad has-dot">{notArrived(missing)}</span>}
+        </span>
         <ChevronRightIcon className="icon muted" />
       </Link>
     </li>

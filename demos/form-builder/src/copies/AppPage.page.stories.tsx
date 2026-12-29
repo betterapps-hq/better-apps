@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import { expect, screen, waitFor, within } from "storybook/test"
 import { onLaptop, onPhone, onTablet, page, type PageArgs } from "../../.storybook/page"
-import { addApp, loseApp, missOne, pauseApp } from "../../test/copies"
+import { addApp, loseApp, missOne, missSomeOfAll, pauseApp } from "../../test/copies"
 import { replyWith } from "../../test/receiver"
 import { goTo } from "../../test/samples"
 
@@ -54,6 +54,17 @@ export const CopyOnAPhone: Story = {
 }
 
 export const CopyOnAPhoneInTheDark: Story = { ...CopyOnAPhone, globals: { ...onPhone, theme: "dark" } }
+
+export const ForAllForms: Story = {
+  args: { address: after(missSomeOfAll) },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole("link", { name: /^Lotte Visser.*in “Tell me about the next one”/ })
+    ).toBeVisible()
+  }
+}
+
+export const ForAllFormsOnAPhone: Story = { ...ForAllForms, globals: onPhone }
 
 export const ShowsWhatWeSent: Story = {
   play: async ({ canvas, userEvent }) => {

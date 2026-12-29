@@ -16,7 +16,7 @@ import { testTypeOf } from "./moments"
 import { PausedNote } from "./PausedNote"
 import { TestDialog } from "./TestDialog"
 import { useAppCopies } from "./useAppCopies"
-import { nameOf, useWebhookDestination, whereIs, type CopyApp } from "./webhooks"
+import { isForAllForms, nameOf, useWebhookDestination, whereIs, type CopyApp } from "./webhooks"
 
 interface AppPageProps {
   formId: string
@@ -79,7 +79,10 @@ export function AppPage({ formId, app, openId }: AppPageProps) {
             <WebhookIcon />
           </span>
           <div className="stack grow">
-            <h1 className="copy-page-name">{nameOf(app)}</h1>
+            <div className="copy-page-title">
+              <h1 className="copy-page-name">{nameOf(app)}</h1>
+              {isForAllForms(app) && <span className="pill">All forms</span>}
+            </div>
             <p className="muted copy-page-address">
               <WebName>{app.url ? app.url.replace(/^https:\/\//, "") : whereIs(app)}</WebName>
             </p>

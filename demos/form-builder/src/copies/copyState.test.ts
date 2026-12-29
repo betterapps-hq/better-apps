@@ -69,7 +69,15 @@ it("tries for three days, or less when an app took nothing before that", () => {
 })
 
 it("calls a copy by what it’s of", () => {
-  const note = { id: "1", formId: "f", responseId: "r", number: 34, title: "Red bicycle", photoUrl: null }
+  const note = {
+    id: "1",
+    formId: "f",
+    formName: "What’s broken?",
+    responseId: "r",
+    number: 34,
+    title: "Red bicycle",
+    photoUrl: null
+  }
   const updated = copy({ event: { id: "1", type: "response.updated", timestamp: ago(1) } })
   const closed = copy({ event: { id: "1", type: "form.closed", timestamp: ago(1) } })
   const ofForm = { ...note, number: null, responseId: null, title: "What’s broken?" }
@@ -80,6 +88,12 @@ it("calls a copy by what it’s of", () => {
   expect(describeCopy(closed, undefined)).toEqual({ title: "The form", about: "Closed" })
   expect(describeCopy(copy(), undefined)).toEqual({ title: "An answer", about: "" })
   expect(describeCopy(copy(), null)).toEqual({ title: "Our test", about: "An example, not an answer" })
+
+  // An app for all forms gets answers to different ones.
+  expect(describeCopy(copy(), note, true).about).toBe("Answer 34 in “What’s broken?”")
+  expect(describeCopy(updated, note, true).about).toBe("Answer 34, changed, in “What’s broken?”")
+  expect(describeCopy(copy(), { ...note, formName: null }, true).about).toBe("Answer 34 in a deleted form")
+  expect(describeCopy(closed, ofForm, true)).toEqual({ title: "What’s broken?", about: "Closed" })
 })
 
 it("says how a copy is getting on, and what helps", () => {

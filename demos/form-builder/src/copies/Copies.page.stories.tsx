@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import { expect, screen, within } from "storybook/test"
 import { ofForm, onLaptop, onPhone, onTablet, page, type PageArgs } from "../../.storybook/page"
-import { addApp, jobBoard, loseApp, missOne } from "../../test/copies"
+import { addApp, jobBoard, loseApp, missOne, missSomeOfAll } from "../../test/copies"
 import { replyWith } from "../../test/receiver"
 
 /** The page, once something has happened. */
@@ -43,6 +43,23 @@ export const OneIsMissingOnATablet: Story = { ...OneIsMissing, globals: onTablet
 
 export const OneIsMissingOnASmallLaptop: Story = { ...OneIsMissing, globals: onLaptop }
 
+/** Two apps, one of which gets the answers to every form. */
+export const OneForAllForms: Story = {
+  args: {
+    address: after(async () => {
+      await missSomeOfAll()
+      await addApp()
+    })
+  },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole("link", { name: /^Repair archive.*All forms.*1 hasn’t arrived/ })
+    ).toBeVisible()
+  }
+}
+
+export const OneForAllFormsOnAPhone: Story = { ...OneForAllForms, globals: onPhone }
+
 export const Paused: Story = { args: { address: after(loseApp) } }
 
 /** Fills in where the job board is, with the keyboard only. */
@@ -67,6 +84,19 @@ export const AddsAnApp: Story = { play: fillIn }
 export const AddsAnAppInTheDark: Story = { play: fillIn, globals: { theme: "dark" } }
 
 export const AddsAnAppOnAPhone: Story = { play: fillIn, globals: onPhone }
+
+const fillInForAll: Play = async (context) => {
+  await fillIn(context)
+  const adding = await dialog("Send answers to another app")
+  const all = adding.getByRole("button", { name: "All forms" })
+  await context.userEvent.click(all)
+  await expect(all).toHaveAttribute("aria-pressed", "true")
+  await expect(adding.getByRole("checkbox", { name: "A form is deleted" })).not.toBeChecked()
+}
+
+export const AddsAnAppForAllForms: Story = { play: fillInForAll }
+
+export const AddsAnAppForAllFormsOnAPhone: Story = { play: fillInForAll, globals: onPhone }
 
 export const SaysWhatIsMissing: Story = {
   play: async ({ canvas, userEvent }) => {

@@ -1,7 +1,7 @@
 import { FieldError, FieldLegend, FieldSet } from "@buildkitgg/shadcn"
 import { CheckboxField, InputField, type FormWithValues } from "@buildkitgg/shadcn-tanstack-form"
 import { checkGiven } from "../fields/checks"
-import { moments, type Ticked } from "./moments"
+import { momentsOf, type Ticked } from "./moments"
 
 /** An address as someone types it, with `https://` in front when they left that out, or `null` when it isn't one. */
 export function readAddress(typed: string): string | null {
@@ -107,16 +107,18 @@ export function NameInput<TValues extends { name: string }>({ form }: { form: Fo
 
 interface MomentInputsProps<TValues extends Ticked> {
   form: FormWithValues<TValues>
+  /** Whether the app hears from every form. */
+  isForAll: boolean
   /** Whether someone tried to go on without any of them. */
   isMissing: boolean
 }
 
-/** When the app hears from the form. */
-export function MomentInputs<TValues extends Ticked>({ form, isMissing }: MomentInputsProps<TValues>) {
+/** When the app hears from the form, or from any of them. */
+export function MomentInputs<TValues extends Ticked>({ form, isForAll, isMissing }: MomentInputsProps<TValues>) {
   return (
     <FieldSet className="moments">
       <FieldLegend variant="label">Tell the app when</FieldLegend>
-      {moments.map(({ key, label }) => (
+      {momentsOf(isForAll).map(({ key, label }) => (
         <CheckboxField key={key} form={form as unknown as FormWithValues<Ticked>} name={key} label={label} />
       ))}
       {isMissing && <FieldError role="alert">Choose at least one.</FieldError>}

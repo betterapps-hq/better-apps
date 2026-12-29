@@ -167,9 +167,12 @@ of the form being published or closed when someone picks that.
   the end of the address or a missing secret, and tests again once that's changed.
 - A new secret leaves the old one working for 24 hours. The page shows the new one the same way.
 
-An app added on a form's page is for that form. In the webhook's `metadata`, `form` is the form's id, or `all` for every
-form of the organization. The page of each form shows both, and nothing in the app adds one for all forms yet. An
-organization can have 200 apps.
+**An app is for one form or for all of them**, which someone chooses when they add it. "Only this form" is picked at
+first. An app for all forms also gets the answers to forms that are made later. It's on the Copies page of every form,
+marked "All forms", and changing or removing it there does so for all of them. Its own page says which form each answer
+is from, and it can also hear of a form being deleted.
+
+In the webhook's `metadata`, `form` is the form's id, or `all`. An organization can have 200 apps.
 
 ### What's sent
 
@@ -184,7 +187,7 @@ organization can have 200 apps.
 
 A form has its id and name. An answer has its id, what the team sees it called, the ending of the link it came by, and
 the questions that have an answer, each with its words. A file is only its name. A form's webhooks go when it's deleted,
-so only an app for all forms could hear of that.
+so only an app for all forms hears of that.
 
 [`src/server/events.ts`](../src/server/events.ts) has each event with an example. The
 [webhooks feature](../../../packages/features/webhooks/docs/receivers.md) describes the requests and how to check them.
@@ -197,7 +200,7 @@ so only an app for all forms could hear of that.
   turns it on. The page then shows how what was missing gets there. What an app missed when it said that it's gone isn't
   sent by itself, only with "Send again".
 - Missing copies show in red on the Copies tab, on the form in the list of forms, and on the answer. A test that didn't
-  arrive isn't counted.
+  arrive isn't counted. An app for all forms counts on each form with what it misses of that one.
 
 The pages show copies of the last 30 days, also of answers that were deleted since. They look every 5 seconds for what's
 new.

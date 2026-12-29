@@ -1,7 +1,16 @@
 import { screen, waitFor, within } from "@testing-library/react"
 import { addHours } from "date-fns"
 import { expect, it } from "vite-plus/test"
-import { addApp, bring, loseApp, missedThings, missOne, pauseApp } from "../../test/copies"
+import {
+  addApp,
+  bring,
+  loseApp,
+  missedThings,
+  missOne,
+  missSomeOfAll,
+  pauseApp,
+  sayManyCameIn
+} from "../../test/copies"
 import { allow, click, follow, isShown, openPage, press, refuse, type, user, wordsIn } from "../../test/page"
 import { everythingReceived, replyWith } from "../../test/receiver"
 import { goTo, opening, sampleForm } from "../../test/samples"
@@ -122,6 +131,22 @@ it("turns a paused app on, and shows how what’s missing gets there", async () 
   expect(copies()).toHaveLength(missedThings.length + 1)
 })
 
+it("knows that what was missing arrived, however much came in after it", async () => {
+  await openApp(await pauseApp())
+  await screen.findByRole("heading", { name: "6 haven’t arrived" })
+  replyWith(200)
+  await press("Turn it on")
+  await screen.findByText("It’s on again")
+  await goTo(addHours(new Date(), 1))
+  await sayManyCameIn(101)
+  await goTo(addHours(new Date(), 1))
+  // They're not among the newest copies anymore.
+  await screen.findByRole("button", { name: "Show all 100+" }, { timeout: 12_000 })
+  await screen.findByText("Everything that was missing arrived.")
+  expect(copies()).toHaveLength(6)
+  expect(copies().every((words) => words.endsWith("Arrived"))).toBe(true)
+})
+
 it("says that an app isn’t there anymore", async () => {
   await openApp(await loseApp())
   await screen.findByText("Paused, because the app said it isn’t there anymore")
@@ -199,6 +224,25 @@ it("removes an app, and says what that loses", async () => {
   await expect(app.api.webhooks.get({ destinationId: added.appId })).rejects.toThrow("There's no such destination.")
 })
 
+it("says which form each answer of an app for all forms is from", async () => {
+  await openApp(await missSomeOfAll())
+  await screen.findByRole("link", { name: /^Red bicycle ?Answer \d+ in “What’s broken\?”/ })
+  await screen.findByRole("link", { name: /^Lotte Visser ?Answer \d+ in “Tell me about the next one”/ })
+  expect(await isShown("All forms")).toBe(true)
+  await press("Settings")
+  expect(await screen.findByRole("checkbox", { name: "A form is deleted", checked: false })).toBeTruthy()
+  await click(screen.getByRole("checkbox", { name: "A form is deleted" }))
+  await press("Save")
+  expect(await isShown("Changes saved")).toBe(true)
+
+  await press("Settings")
+  expect(await screen.findByRole("checkbox", { name: "A form is deleted", checked: true })).toBeTruthy()
+  await press("Remove")
+  await screen.findByText(
+    "It stops getting answers to all your forms, and the 2 that are missing won’t be sent again. Everything it already has stays there."
+  )
+})
+
 it("shows one copy at a time on a phone", async () => {
   await openApp(await missOne(), { isPhone: true })
   await follow(/^Red bicycle/)
@@ -221,15 +265,7 @@ it("has nothing to show for a new app", async () => {
 
 it("reads more copies than fit on a page", async () => {
   const added = await addApp()
-  const { orgId, draft } = await sampleForm("whats-broken")
-  for (let number = 1; number <= 101; number++) {
-    await app.emit("form.published", { orgId, form: { id: added.formId, name: draft.name } })
-    await app.emit("response.created", {
-      orgId,
-      form: { id: added.formId, name: draft.name },
-      response: { id: `answer-${number}`, title: `Thing ${number}`, via: null, answers: [] }
-    })
-  }
+  await sayManyCameIn(101)
   await goTo(addHours(opening, 1))
   await openApp(added)
   await waitFor(() => expect(copies()).toHaveLength(100))

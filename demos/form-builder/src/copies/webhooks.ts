@@ -19,6 +19,9 @@ export const useWebhooksClient = () => createWebhooksClient(useBetterApps<Better
 /** The apps that get copies of a form's answers, also those that get every form's. */
 export const appsOfForm = (formId: string) => ({ metadata: { form: [formId, everyForm] } })
 
+/** Whether an app gets the answers to every form of the organization. */
+export const isForAllForms = ({ metadata }: Pick<CopyApp, "metadata">): boolean => metadata?.form === everyForm
+
 /** What the team calls an app. One that was added without a name goes by where it is. */
 export const nameOf = (app: CopyApp): string => app.description || whereIs(app)
 

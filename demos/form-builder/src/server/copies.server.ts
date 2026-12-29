@@ -1,6 +1,6 @@
-import { formEvent } from "@schema"
-import { addMilliseconds } from "date-fns"
-import { and, db, desc, eq } from "void/db"
+import { form, formEvent } from "@schema"
+import { addMilliseconds, isBefore } from "date-fns"
+import { and, db, desc, eq, sql } from "void/db"
 import { everyForm } from "../copies/webhookSettings"
 import { app } from "./app.server"
 import { isAmong } from "./isAmong"
@@ -131,8 +131,32 @@ export interface AnswerCopy {
   arrivedAt: Date | null
 }
 
-/** How many copies after an event was sent are looked at for its own, since others can go out at the same moment. */
-const nearby = 20
+/** How many pages of an app's copies are looked through for one of them, so a busy app never takes too long. */
+const mostPages = 10
+
+/** An app's copy of one event. The log can't be asked for it, so this looks from when the event happened. */
+async function findCopy(destination: Destination, { id, createdAt }: Note): Promise<Delivery | null> {
+  // An app only gets what happens once it's there.
+  if (isBefore(createdAt, destination.createdAt)) {
+    return null
+  }
+  let cursor: string | null = null
+  for (let page = 0; page < mostPages; page++) {
+    const found: Awaited<ReturnType<typeof app.api.webhooks.listDeliveries>> = await app.api.webhooks.listDeliveries({
+      destinationId: destination.id,
+      from: createdAt,
+      direction: "asc",
+      limit: mostCounted,
+      ...(cursor ? { cursor } : {})
+    })
+    const copy = found.deliveries.find(({ event }) => event.id === id)
+    if (copy || !found.cursor) {
+      return copy ?? null
+    }
+    ;({ cursor } = found)
+  }
+  return null
+}
 
 /** Whether the apps have an answer as it is now. Those that don't hear of it aren't in here. */
 export async function readCopiesOf(
@@ -152,14 +176,8 @@ export async function readCopiesOf(
   const sent = [...new Set([notes[0], notes.at(-1)])].filter((note) => note !== undefined)
   const copies = await Promise.all(
     apps.map(async (destination) => {
-      for (const { id: eventId, createdAt } of sent) {
-        const { deliveries } = await app.api.webhooks.listDeliveries({
-          destinationId: destination.id,
-          from: createdAt,
-          direction: "asc",
-          limit: nearby
-        })
-        const delivery = deliveries.find(({ event }) => event.id === eventId)
+      for (const note of sent) {
+        const delivery = await findCopy(destination, note)
         if (delivery) {
           return { destination, delivery }
         }
@@ -187,10 +205,24 @@ export interface CopyNote {
   /** The event's id, which the log of copies has. */
   id: string
   formId: string
+  /** What the form is called now, or `null` once it's deleted. */
+  formName: string | null
   responseId: string | null
   number: number | null
   title: string
   photoUrl: string | null
+}
+
+/** What forms are called, for those that are still there. */
+async function namesOf(orgId: string, formIds: readonly string[]): Promise<Map<string, string>> {
+  const rows =
+    formIds.length > 0
+      ? await db
+          .select({ id: form.id, name: sql<string>`json_extract(${form.draft}, '$.name')` })
+          .from(form)
+          .where(and(eq(form.orgId, orgId), isAmong(form.id, formIds)))
+      : []
+  return new Map(rows.map(({ id, name }) => [id, name || "Untitled form"]))
 }
 
 /** What copies are of, by the ids of their events. Tests aren't of anything, so they aren't in here. */
@@ -199,10 +231,14 @@ export async function readCopyNotes(
   eventIds: readonly string[]
 ): Promise<CopyNote[]> {
   const notes = [...(await readNotes(orgId, eventIds)).values()]
-  const photos = await photosOf([...new Set(notes.flatMap(({ responseId }) => responseId ?? []))])
+  const [photos, names] = await Promise.all([
+    photosOf([...new Set(notes.flatMap(({ responseId }) => responseId ?? []))]),
+    namesOf(orgId, [...new Set(notes.map(({ formId }) => formId))])
+  ])
   return notes.map(({ id, formId, responseId, number, title }) => ({
     id,
     formId,
+    formName: names.get(formId) ?? null,
     responseId,
     number,
     title,

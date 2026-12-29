@@ -1,6 +1,7 @@
 // What happens between the café and another app that gets a copy of its answers.
 import { addHours, isBefore } from "date-fns"
 import { toEvents, usualMoments } from "../src/copies/moments"
+import { everyForm } from "../src/copies/webhookSettings"
 import { app } from "../src/server/app.server"
 import { sendAnswer } from "../src/server/responses.server"
 import { replyWith } from "./receiver"
@@ -18,7 +19,7 @@ export async function addApp(details: Partial<NewApp> = {}, slug: SampleForm = "
   const { id: formId, orgId } = await sampleForm(slug)
   const { destination, secret } = await app.api.webhooks.create({
     ...jobBoard,
-    events: toEvents(usualMoments),
+    events: toEvents(usualMoments, false),
     metadata: { form: formId },
     ...details,
     orgId
@@ -29,26 +30,32 @@ export async function addApp(details: Partial<NewApp> = {}, slug: SampleForm = "
 /** What's wrong with everything that people bring here, which the examples in tests don't have. */
 const wrong = "It just stopped one day."
 
+/** Someone answers a form. */
+async function fillIn(slug: SampleForm, values: Record<string, string[]>): Promise<void> {
+  const { id: formId, versionId } = await sampleForm(slug)
+  const sent = await sendAnswer(
+    { formId, versionId: versionId!, secret: crypto.randomUUID(), values, via: null },
+    getRequest()
+  )
+  if (sent.state !== "sent") {
+    throw new Error(`${JSON.stringify(values)} wasn’t taken: ${JSON.stringify(sent)}`)
+  }
+  await workDone()
+}
+
 /** Someone brings this to the café, and says so on “What’s broken?”. */
-export async function bring(thing: string, name = "Sam Okafor"): Promise<void> {
-  const { id: formId, versionId } = await sampleForm("whats-broken")
-  const values = {
+export const bring = (thing: string, name = "Sam Okafor") =>
+  fillIn("whats-broken", {
     q_thing: [thing],
     q_kind: ["o_other"],
     q_wrong: [wrong],
     q_love: ["4"],
     q_name: [name],
     q_email: ["sam@example.com"]
-  }
-  const sent = await sendAnswer(
-    { formId, versionId: versionId!, secret: crypto.randomUUID(), values, via: null },
-    getRequest()
-  )
-  if (sent.state !== "sent") {
-    throw new Error(`“${thing}” wasn’t taken: ${JSON.stringify(sent)}`)
-  }
-  await workDone()
-}
+  })
+
+/** Someone wants to hear of the next repair day, and says so on “Tell me about the next one”. */
+export const askForNews = (name: string) => fillIn("news", { q_name: [name], q_email: ["lotte@example.com"] })
 
 /** Lets time go by until a moment, with everything that's sent by itself meanwhile. */
 export async function passUntil(moment: Date): Promise<void> {
@@ -72,6 +79,36 @@ export async function missOne() {
   await bring("Bear with one ear", "Wendy Marsh")
   await passUntil(addHours(opening, 25))
   return added
+}
+
+/** An app for all forms gets answers to two of them, and misses one of each. */
+export async function missSomeOfAll() {
+  const added = await addApp({ metadata: { form: everyForm }, description: "Repair archive" })
+  replyWith(({ body }) => (/Red bicycle|Lotte Visser/.test(body) ? 500 : 200))
+  await goTo(addHours(opening, 1))
+  await askForNews("Hugo Martins")
+  await bring("Kitchen radio")
+  await goTo(addHours(opening, 2))
+  await askForNews("Lotte Visser")
+  await goTo(addHours(opening, 3))
+  await bring("Red bicycle", "Mei Tanaka")
+  await goTo(addHours(opening, 4))
+  return added
+}
+
+/** Says that this many answers came in at the same moment, without any of them. Gives their ids. */
+export async function sayManyCameIn(amount: number): Promise<string[]> {
+  const { id, orgId, draft } = await sampleForm("whats-broken")
+  const ids = Array.from({ length: amount }, (_, at) => `answer-${at + 1}`)
+  for (const [at, responseId] of ids.entries()) {
+    await app.emit("response.created", {
+      orgId,
+      form: { id, name: draft.name },
+      response: { id: responseId, title: `Thing ${at + 1}`, via: null, answers: [] }
+    })
+  }
+  await workDone()
+  return ids
 }
 
 /** What people brought while the other app was down. */

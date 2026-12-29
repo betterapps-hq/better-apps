@@ -2,7 +2,7 @@ import { verifyWebhook } from "@better-apps/webhooks/verify"
 import { screen, waitFor, within } from "@testing-library/react"
 import { addHours } from "date-fns"
 import { expect, it } from "vite-plus/test"
-import { addApp, bring, jobBoard, loseApp, missOne } from "../../test/copies"
+import { addApp, askForNews, bring, jobBoard, loseApp, missOne, missSomeOfAll } from "../../test/copies"
 import { allow, click, follow, goOffline, isShown, openPage, press, type, user, valueOf } from "../../test/page"
 import { everythingReceived, replyWith } from "../../test/receiver"
 import { goTo, opening, sampleForm, type Person } from "../../test/samples"
@@ -241,6 +241,73 @@ it("shows an app of all forms with each of them, and those of one form only ther
   expect(screen.queryByRole("link", { name: /^Café job board/ })).toBeNull()
   await bring("Record player")
   expect(everythingReceived()).toHaveLength(1)
+})
+
+it("adds an app for all forms, which also hears of one that’s deleted", async () => {
+  await openCopies()
+  await press(/^Add an app/)
+  const adding = await dialog("Send answers to another app")
+  const which = within(adding.getByRole("group", { name: "Which forms" }))
+  const isPicked = (name: string) => which.getByRole("button", { name }).getAttribute("aria-pressed") === "true"
+  expect([isPicked("Only this form"), isPicked("All forms")]).toEqual([true, false])
+  expect(adding.getByRole("checkbox", { name: "The form is closed" })).toBeTruthy()
+  expect(adding.queryByRole("checkbox", { name: "A form is deleted" })).toBeNull()
+
+  await click(which.getByRole("button", { name: "All forms" }))
+  expect([isPicked("Only this form"), isPicked("All forms")]).toEqual([false, true])
+  expect(adding.getByRole("checkbox", { name: "A form is closed" })).toBeTruthy()
+  await click(adding.getByRole("checkbox", { name: "A form is deleted" }))
+  await type("Address", jobBoard.url)
+  await type("Name", "Repair archive")
+  await press("Add the app")
+  await dialog("One more step")
+  await press("Finish without a test")
+  await screen.findByRole("link", { name: /^Repair archive.*All forms$/ })
+
+  // It's with every form, and gets what happens to each.
+  await openCopies("news")
+  await screen.findByRole("link", { name: /^Repair archive.*All forms$/ })
+  await askForNews("Lotte Visser")
+  await bring("Record player")
+  const { id, orgId } = await sampleForm("news")
+  await deleteForm({ userId: "alex", orgId, roles: ["owner"] }, id)
+  await workDone()
+  expect(everythingReceived().map(({ body }) => JSON.parse(body))).toMatchObject([
+    { type: "response.created", data: { form: { name: "Tell me about the next one" } } },
+    { type: "response.created", data: { form: { name: "What’s broken?" } } },
+    { type: "form.deleted", data: { form: { name: "Tell me about the next one" } } }
+  ])
+})
+
+it("only adds what can be chosen for one form", async () => {
+  const formId = await openCopies()
+  await press(/^Add an app/)
+  const adding = await dialog("Send answers to another app")
+  await click(adding.getByRole("button", { name: "All forms" }))
+  await click(adding.getByRole("checkbox", { name: "A form is deleted" }))
+  await click(adding.getByRole("button", { name: "Only this form" }))
+  for (const box of adding.getAllByRole("checkbox", { checked: true })) {
+    await click(box)
+  }
+  await type("Address", jobBoard.url)
+  await type("Name", jobBoard.description)
+  await press("Add the app")
+  expect(await adding.findByText("Choose at least one.")).toBeTruthy()
+  await click(adding.getByRole("checkbox", { name: "The form is closed" }))
+  await press("Add the app")
+  await dialog("One more step")
+  const { orgId } = await sampleForm("whats-broken")
+  const { destinations } = await app.api.webhooks.list({ orgId })
+  expect(destinations).toMatchObject([{ events: ["form.closed"], metadata: { form: formId } }])
+})
+
+it("counts what an app for all forms misses with the form it’s from", async () => {
+  await missSomeOfAll()
+  await openCopies()
+  await screen.findByRole("link", { name: /^Repair archive.*All forms.*1 hasn’t arrived/ })
+  await openCopies("volunteer")
+  const row = await screen.findByRole("link", { name: /^Repair archive/ })
+  expect(row.textContent).not.toMatch(/arrived/)
 })
 
 it("reads more apps than fit on a page", async () => {

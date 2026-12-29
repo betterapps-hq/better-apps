@@ -77,6 +77,16 @@
   font-size: 0.9375rem;
 }
 
+.copy-app-marks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem 0.5rem;
+}
+
+.copy-app-marks:empty {
+  display: none;
+}
+
 .group\/button:is(.copy-add, .copy-more) {
   justify-content: flex-start;
   width: 100%;
@@ -180,6 +190,17 @@
 .copy-page-top .tile svg {
   width: 1.625rem;
   height: 1.625rem;
+}
+
+.copy-page-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+}
+
+.copy-page-title .pill {
+  background: var(--sheet);
 }
 
 .copy-page-name {
@@ -735,7 +756,7 @@
     grid-column: 3;
   }
 
-  .copy-app .pill {
+  .copy-app-marks {
     grid-row: 2;
     grid-column: 2;
     justify-self: start;

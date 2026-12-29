@@ -44,7 +44,10 @@ export function useAppCopies(app: CopyApp) {
   // One that just went out isn't shown until it's known what it's of, a moment later.
   const listed = all.deliveries.map(toListed).filter(({ note }) => note !== undefined || !isReading)
   const missing = late.deliveries.map(toListed).filter((each) => isCounted(each) && each.state !== "sending")
-  const waited = (resumed?.copies ?? []).map((copy) => toListed(latest.get(copy.id) ?? copy))
+  // One that's in neither list anymore has arrived, since the other list has everything that hasn't. When isn't known.
+  const asItIs = (copy: Copy): Copy =>
+    latest.get(copy.id) ?? (late.hasMore ? copy : { ...copy, status: "delivered", lastAttempt: null })
+  const waited = (resumed?.copies ?? []).map((copy) => toListed(asItIs(copy)))
   const isOff = app.status !== "enabled"
   const some = isOff ? missing : waited
   const isShort = some.length > 0 && !isShowingAll

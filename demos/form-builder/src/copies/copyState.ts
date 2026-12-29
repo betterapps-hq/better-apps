@@ -63,8 +63,15 @@ const whatHappened: Record<string, string> = {
   "form.deleted": "Deleted"
 }
 
-/** What a copy is called, and what it's of. `note` is `null` for a test, and `undefined` while it isn't known. */
-export function describeCopy({ event }: Copy, note: CopyNote | null | undefined): { title: string; about: string } {
+/**
+ * What a copy is called, and what it's of. `note` is `null` for a test, and `undefined` while it isn't known. An app for
+ * all forms gets answers to different ones, so there it also says which.
+ */
+export function describeCopy(
+  { event }: Copy,
+  note: CopyNote | null | undefined,
+  isForAll = false
+): { title: string; about: string } {
   if (note === null) {
     return { title: "Our test", about: "An example, not an answer" }
   }
@@ -75,7 +82,12 @@ export function describeCopy({ event }: Copy, note: CopyNote | null | undefined)
   if (note.number === null) {
     return { title: note.title, about: what ?? "" }
   }
-  return { title: note.title, about: what ? `Answer ${note.number}, ${what}` : `Answer ${note.number}` }
+  const about = what ? `Answer ${note.number}, ${what}` : `Answer ${note.number}`
+  if (!isForAll) {
+    return { title: note.title, about }
+  }
+  const where = note.formName ? `“${note.formName}”` : "a deleted form"
+  return { title: note.title, about: `${about}${what ? "," : ""} in ${where}` }
 }
 
 /** Such as "6th". */

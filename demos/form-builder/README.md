@@ -60,8 +60,8 @@ worktrees:
 ## Send copies to another app
 
 `receiver.ts` plays an app that gets copies of answers. As Alex, open **What's broken?**, then **Copies**, and press
-**Add an app**. Enter `http://localhost:4100` and a name, and copy the secret. Then start the receiver with it, in
-`demos/form-builder`:
+**Add an app**. Enter `http://localhost:4100` and a name, pick **All forms** if it should get the answers to every form,
+and add it. Copy the secret, and start the receiver with it in `demos/form-builder`:
 
 ```sh
 node receiver.ts whsec_…

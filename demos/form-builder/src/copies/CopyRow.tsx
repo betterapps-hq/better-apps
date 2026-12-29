@@ -12,7 +12,7 @@ import { useIsNarrow } from "../lib/useIsNarrow"
 import { useNow } from "../lib/useNow"
 import { describeCopy, endOf, isJustThere, type CopyState } from "./copyState"
 import type { ListedCopy } from "./useAppCopies"
-import type { CopyApp } from "./webhooks"
+import { isForAllForms, type CopyApp } from "./webhooks"
 
 const looks: Record<CopyState, { icon: LucideIcon; words: string; className: string }> = {
   arrived: { icon: CircleCheckIcon, words: "Arrived", className: "is-good" },
@@ -37,7 +37,7 @@ export function CopyRow({ app, copy, state, note, isOpen, isResumed }: CopyRowPr
   const now = useNow()
   const isNarrow = useIsNarrow()
   const { icon: Icon, words, className } = looks[state]
-  const { title, about } = describeCopy(copy, note)
+  const { title, about } = describeCopy(copy, note, isForAllForms(app))
   const { timestamp } = copy.event
   const sent = new Date(timestamp)
   const isOff = app.status !== "enabled"
