@@ -560,9 +560,20 @@ const createThread = useCreateThread()`
         { name: "The same event twice", detail: "Every event has an id, so receivers can skip repeats." },
         { name: "Only what they asked for", detail: "Each endpoint picks its events." },
         { name: "A slow receiver", detail: "One bad endpoint never holds up the others." },
-        { name: "Endpoints that stay broken", detail: "They’re paused, and their owner is told." },
-        { name: "Queues too", detail: "Send to a queue instead of an address." },
-        { name: "Customers’ own endpoints", detail: "Let each organization add theirs." }
+        {
+          name: "Endpoints that stay broken",
+          detail: "Your app hears about it, so you can tell the owner. After three days they’re paused."
+        },
+        { name: "Customers’ own endpoints", detail: "Let each organization add theirs." },
+        {
+          name: "Queues too",
+          detail: "Customers can get events in their own queue at Cloudflare, Amazon or Azure."
+        },
+        { name: "A test first", detail: "Send a realistic test event before the first real one." },
+        {
+          name: "Webhooks that come in",
+          detail: "From Stripe, GitHub or a customer’s shop. Each is checked and saved, and retried if your code fails."
+        }
       ]
     },
     steps: [
@@ -572,15 +583,15 @@ const createThread = useCreateThread()`
         file: "app.ts",
         code: `features: [
   comments(commentOptions),
-  webhooks({ canManage: ({ actor }) => actor.roles.includes("admin") })
+  webhooks({ encryptionKey: env.WEBHOOKS_KEY })
 ]`,
         highlight: 3
       },
       {
         name: "Add an endpoint",
-        detail: "Pick the events it should get.",
+        detail: "Pick the events it should get. You get back the secret that signs them.",
         file: "setup.ts",
-        code: `await app.api.webhooks.create({
+        code: `const { secret } = await app.api.webhooks.create({
   url: "https://billing.harbor.example/hooks",
   events: ["run.approved", "booking.confirmed", "file.uploaded"]
 }, { request })`
@@ -589,7 +600,7 @@ const createThread = useCreateThread()`
         name: "Check it on the other side",
         detail: "One function checks the signature and the time.",
         file: "receiver.ts",
-        code: "const event = await verifyWebhook(request, secret)"
+        code: "const event = await verifyWebhook(request, env.WEBHOOK_SECRET)"
       }
     ],
     pairs: [
