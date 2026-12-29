@@ -22,7 +22,7 @@ import { RouteDefinition } from 'better-apps';
 import { ScheduledContext } from 'better-apps';
 import { Serialized } from 'better-apps/client';
 import { StandardSchemaV1 } from 'better-apps';
-import { SubjectRef } from 'better-apps';
+import type { SubjectRef } from 'better-apps';
 
 // @public
 export type ConnectionChanges = {

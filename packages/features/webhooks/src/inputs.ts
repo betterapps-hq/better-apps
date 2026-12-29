@@ -61,6 +61,8 @@ const deliveryFilter = {
 }
 /** The record that events are about. */
 const subject = { subjectType: id, subjectId: id }
+/** An event that's kept while the others about something are erased. */
+const exceptEventId = id.optional()
 const keepPreviousHours = z.number().min(0).max(longestKept).optional()
 /** Which part of a log of what came in. */
 const receivedFilter = {
@@ -161,8 +163,8 @@ export const inputs = {
       ({ source, connectionId }) => (source === undefined) !== (connectionId === undefined),
       "Pass a `source` or a `connectionId`, and not both."
     ),
-  subject: z.strictObject(subject),
-  organization: z.strictObject({ orgId: id }),
+  subject: z.strictObject({ ...subject, exceptEventId }),
+  organization: z.strictObject({ orgId: id, exceptEventId }),
   user: z.strictObject({ userId: id })
 }
 

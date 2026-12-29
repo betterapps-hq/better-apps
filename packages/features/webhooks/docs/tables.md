@@ -47,7 +47,7 @@ erDiagram
   }
   webhookEvent {
     string id PK "the event's own id"
-    string type
+    string type "empty once it's erased"
     string orgId
     json author
     json data
@@ -208,6 +208,8 @@ it's sent, so its signature always fits.
 
 - **An event's own id is its key in `webhookEvent`.** Core can hand webhooks the same event twice, and the second time
   the row is already there, so nothing goes out twice.
+- **An event that's erased keeps its row**, with only its id and times. Core can hand it over again later, and without
+  the row it would go out once more, with everything that was erased. The row goes when it's older than the log.
 - **A destination for all organizations has an empty `orgId`**, so the first index finds those too. There are only a
   few.
 - **`removeUser` and storing secrets again with a new key** read all destinations or secrets. Both are rare, and those
@@ -231,15 +233,15 @@ this record. That reads all of the record's events within the time that was aske
 
 ## What a delete does
 
-| Deleted                                        | Goes with it                                                                                                       |
-| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| A destination                                  | Its subscriptions, secrets and token at once, then its deliveries and attempts, 500 at a time                      |
-| An event, once it's older than the log         | Its deliveries, attempts and what it's about, also when it still waits. 100 at a time, and 2,000 in one run        |
-| A record, with `removeSubject`                 | The events about it as above, 500 at a time, until it says `done`                                                  |
-| A connection                                   | Its secrets at once, then what it got, 500 at a time                                                               |
-| A received event, once it's older than the log | Nothing. 100 at a time, and 2,000 in one run. One that still waits goes 4 days later                               |
-| An organization, with `removeOrganization`     | Its destinations and connections as above, and its events and received events, 500 at a time, until it says `done` |
-| A person, with `removeUser`                    | Nothing. `createdBy` becomes `null` on the destinations and connections they added                                 |
+| Deleted                                        | Goes with it                                                                                                                                   |
+| ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| A destination                                  | Its subscriptions, secrets and token at once, then its deliveries and attempts, 500 at a time                                                  |
+| An event, once it's older than the log         | Its deliveries, attempts and what it's about, also when it still waits. 100 at a time, and 2,000 in one run                                    |
+| A record, with `removeSubject`                 | The deliveries and attempts of the events about it, 500 events at a time, until it says `done`. Of those events, only their ids and times stay |
+| A connection                                   | Its secrets at once, then what it got, 500 at a time                                                                                           |
+| A received event, once it's older than the log | Nothing. 100 at a time, and 2,000 in one run. One that still waits goes 4 days later                                                           |
+| An organization, with `removeOrganization`     | Its destinations and connections as above, its events as with a record, and its received events, 500 at a time, until it says `done`           |
+| A person, with `removeUser`                    | Nothing. `createdBy` becomes `null` on the destinations and connections they added                                                             |
 
 - **A destination's log goes in parts** because all of it at once stops everyone else's writes on D1 and SQLite. With
   100,000 deliveries that was up to 1.7 seconds in the prototype. The call deletes the first 500, and runs do the rest.
