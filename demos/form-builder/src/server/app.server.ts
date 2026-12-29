@@ -60,14 +60,15 @@ export const app = createBetterApps({
     },
     app: {
       "response.deleted": async ({ id, data: { response } }) => {
-        await removeRecords(responseType, [response.id])
+        // First, since what waits still goes out while the files can't be removed.
         await eraseCopies(responseType, response.id, id)
+        await removeRecords(responseType, [response.id])
       },
       "form.deleted": async ({ id, data }, { emit }) => {
-        await removeRecords(formType, [data.form.id])
-        // Every copy of its answers is about the form too.
+        // First here too. Every copy of its answers is about the form as well.
         await eraseCopies(formType, data.form.id, id)
         await removeWebhooks(data.orgId, data.form.id)
+        await removeRecords(formType, [data.form.id])
         if (data.responseIds.length > 0) {
           await emit("responses.remaining", { responseIds: data.responseIds })
         }

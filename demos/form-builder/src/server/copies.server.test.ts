@@ -1,4 +1,4 @@
-import { addHours } from "date-fns"
+import { addHours, addMinutes } from "date-fns"
 import { expect, it, vi } from "vite-plus/test"
 import { addApp, askForNews, manyComeIn } from "../../test/copies"
 import { everythingReceived, replyWith } from "../../test/receiver"
@@ -9,6 +9,7 @@ import { toEvents, usualMoments } from "../copies/moments"
 import { everyForm } from "../copies/webhookSettings"
 import { app } from "./app.server"
 import { readCopiesOf, readTroubles } from "./copies.server"
+import { deleteForm } from "./forms.server"
 import { deleteAnswer } from "./responses.server"
 
 startWithSamples()
@@ -133,3 +134,29 @@ it("still tells an app that an answer is deleted when its photos couldn’t be r
     { type: "response.deleted", data: { response: { id: answer } } }
   ])
 })
+
+it.each(["answer", "form"] as const)(
+  "never sends what a deleted %s said, however long its files stay",
+  async (kind) => {
+    await addApp({ metadata: { form: everyForm }, events: ["response.created", "response.deleted", "form.deleted"] })
+    const { id: formId, orgId } = await sampleForm("whats-broken")
+    const alex = { userId: "alex", orgId, roles: ["owner"] }
+    // It waits for the next run.
+    const [answer] = await manyComeIn(1)
+    const removing = vi.spyOn(app.api.attachments, "removeSubject").mockRejectedValue(new Error("The storage is away."))
+    const reported = vi.spyOn(console, "error").mockImplementation(() => undefined)
+    await (kind === "answer" ? deleteAnswer(alex, formId, answer!) : deleteForm(alex, formId))
+    await workDone()
+    for (let minute = 1; minute <= 10; minute++) {
+      await goTo(addMinutes(opening, minute))
+    }
+    const types = () => everythingReceived().map(({ body }) => JSON.parse(body).type)
+    const told = [kind === "answer" ? "response.deleted" : "form.deleted"]
+    expect(removing.mock.calls.length).toBeGreaterThan(1)
+    expect(types()).toEqual(told)
+    removing.mockRestore()
+    reported.mockRestore()
+    await goTo(addHours(opening, 3))
+    expect(types()).toEqual(told)
+  }
+)
