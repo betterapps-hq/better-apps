@@ -284,6 +284,22 @@
   }
 }
 
+/* The tabs leave little room for the form's name, so whether it's open is only read out. */
+@media (min-width: 48rem) and (max-width: 59.99rem) {
+  .is-busy .tab {
+    padding: 0 0.5rem;
+  }
+
+  .is-busy .top-start .pill {
+    position: absolute;
+    overflow: hidden;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    clip-path: inset(50%);
+  }
+}
+
 @media (max-width: 47.99rem) {
   .app {
     padding-bottom: calc(4.75rem + env(safe-area-inset-bottom));
