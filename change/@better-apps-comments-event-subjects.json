@@ -1,7 +1,0 @@
-{
-  "type": "minor",
-  "comment": "Its events say which record they are about",
-  "packageName": "@better-apps/comments",
-  "email": "ajcraswell@gmail.com",
-  "dependentChangeType": "patch"
-}
