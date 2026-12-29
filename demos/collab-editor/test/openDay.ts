@@ -43,7 +43,7 @@ export async function linksOf(member: Browser, spaceId: string): Promise<Record<
 /** Changes the space's invite links, such as when they end, or only the one at an address. */
 export async function changeLinks(changes: Partial<typeof shortLink.$inferInsert>, address?: string): Promise<void> {
   const isChanged = address
-    ? eq(shortLink.code, new URL(address).pathname.slice(1))
+    ? eq(shortLink.code, new URL(address).pathname.split("/").at(-1)!)
     : eq(shortLink.subjectId, openDay.spaceId)
   await db.update(shortLink).set(changes).where(isChanged)
 }

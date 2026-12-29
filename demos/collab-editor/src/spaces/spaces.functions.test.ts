@@ -317,6 +317,26 @@ describe("what people may do", () => {
     )
   })
 
+  it("keeps a link off that was turned off, also when it's reset on its own", async () => {
+    const readLinks = async () => db.select().from(shortLink).where(eq(shortLink.subjectId, day.spaceId))
+    const before = await readLinks()
+    await changeLinks({ enabled: false }, day.links.writer)
+
+    await day.ada.ask(() => removePerson({ data: { userId: day.alan.id } }))
+    await day.ada.ask(() => renewLink({ data: { role: "writer" } }))
+
+    const after = await readLinks()
+    expect(after.filter(({ id }) => before.some((old) => old.id === id))).toEqual([])
+    expect(after.map(({ enabled, metadata }) => ({ enabled, metadata }))).toEqual(
+      expect.arrayContaining([
+        { enabled: false, metadata: { role: "writer", guests: true } },
+        { enabled: true, metadata: { role: "commenter", guests: true } },
+        { enabled: true, metadata: { role: "viewer", guests: true } }
+      ])
+    )
+    expect(after).toHaveLength(3)
+  })
+
   it("takes someone out when the space has a link that nobody chose a role for", async () => {
     const made = await day.ada.fetch("/api/apps/short-links", {
       method: "POST",

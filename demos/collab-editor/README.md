@@ -116,8 +116,8 @@ everyone else reads the lists again.
 
 **The invite links**, one for each role, are how people come in, so they're also how someone could come back. Taking
 someone out resets all of them, and letting someone do less resets the ones that give more. **Reset link** does it for
-one. Whoever looked at a page with an old link loses it. Only people who write and have an account see everyone's email
-address, which the invite shows.
+one. The new link keeps the old one's settings, and stays off if that one was off. Whoever looked at a page with an old
+link loses it. Only people who write and have an account see everyone's email address, which the invite shows.
 
 ## The look
 

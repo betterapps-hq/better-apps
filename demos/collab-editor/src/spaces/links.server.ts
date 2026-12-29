@@ -28,10 +28,14 @@ export async function addLink(actor: Actor, space: SpaceSummary, role: InvitedRo
   const metadata: Invitation = { role, guests: (old && invitationOf(old)?.guests) ?? true }
   // A link has to end later than now, so the new one of a link that has expired works for a second.
   const expiresAt = old?.expiresAt ? new Date(Math.max(old.expiresAt.getTime(), Date.now() + 1000)) : undefined
-  await app.api.shortLinks.create(
+  const { link } = await app.api.shortLinks.create(
     { code: slugOf(space.name), target: spaceSubject(space.id), owner: "org", grantsView: true, metadata, expiresAt },
     { actor }
   )
+  if (old && !old.enabled) {
+    // Every link starts turned on.
+    await app.api.shortLinks.update({ linkId: link.id, enabled: false }, { actor })
+  }
 }
 
 /** Every link to a space, the newest first, also those that people made without the app's own pages. */
