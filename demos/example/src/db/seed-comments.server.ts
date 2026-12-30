@@ -1,8 +1,8 @@
 import { mentionToken } from "@better-apps/mentions"
 import { count } from "drizzle-orm"
 import type { app as App } from "../better-apps.server"
-import type { Block, RichText } from "../rich-text"
-import { commentThread } from "./better-apps-schema"
+import { contentOf, type Block, type RichText } from "../rich-text"
+import { btapCommentsThread } from "./better-apps-schema"
 import { db } from "./database.server"
 import { findDemoPeople, inStudio, type Person } from "./demo-people.server"
 import { sampleDate } from "./sample-date"
@@ -154,7 +154,7 @@ const threads: SeedThread[] = [
  * people would write them, so the invoices have comments, mentions and reactions to look at.
  */
 export async function seedComments(app: typeof App) {
-  const [existing] = await db.select({ threads: count() }).from(commentThread)
+  const [existing] = await db.select({ threads: count() }).from(btapCommentsThread)
   const people = await findDemoPeople()
   if (existing?.threads || !people) {
     return
@@ -162,8 +162,8 @@ export async function seedComments(app: typeof App) {
   const as = (person: Person) => ({ actor: inStudio(people, person) })
   const content = ({ text }: SeedComment) =>
     typeof text === "string"
-      ? { body: text.replace(/@(ada|grace|alan)\b/g, (_, person: Person) => mentionToken(people[person])) }
-      : { format: "rich" as const, body: text }
+      ? { text: text.replace(/@(ada|grace|alan)\b/g, (_, person: Person) => mentionToken(people[person])) }
+      : contentOf(text)
 
   for (const thread of threads) {
     const [first, ...replies] = thread.comments as [SeedComment, ...SeedComment[]]

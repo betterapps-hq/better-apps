@@ -36,9 +36,8 @@ export function Message({ comment, users, viewer, threadId, onChange }: MessageP
   const { mutate: edit } = useEditComment()
   const { mutate: remove } = useDeleteComment()
   const [isEditing, setEditing] = useState(false)
-  const { id: commentId, mine, createdAt, editedAt } = comment
+  const { id: commentId, mine, text, createdAt, editedAt } = comment
   const reactions = useSubjectReactions<ReactionTypes>(commentSubject(commentId))
-  const body = comment.body as string
   const mayEdit = mine && viewer?.canComment === true
   const mayDelete = mayEdit || viewer?.canModerate === true
 
@@ -86,10 +85,10 @@ export function Message({ comment, users, viewer, threadId, onChange }: MessageP
             placeholder=""
             action="Save"
             target={{ threadId }}
-            initial={body}
+            initial={text}
             startsFocused
             closesAfter
-            post={async (changed) => (await edit({ commentId, body: changed })).comment.id}
+            post={async (changed) => (await edit({ commentId, text: changed })).comment.id}
             onDone={() => {
               setEditing(false)
               onChange()
@@ -97,7 +96,7 @@ export function Message({ comment, users, viewer, threadId, onChange }: MessageP
             onCancel={() => setEditing(false)}
           />
         ) : (
-          <CommentText body={body} users={users} />
+          <CommentText text={text} users={users} />
         )}
         <CommentFiles commentId={commentId} />
         <CommentReactions

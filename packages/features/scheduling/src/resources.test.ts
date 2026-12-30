@@ -205,8 +205,8 @@ describe("a resource", () => {
     for (let done = false; !done;) {
       ;({ done } = await api.removeOrganization({ orgId: "acme" }))
     }
-    expect((await test.rows("resource")).map(({ id }) => id)).toEqual([theirs])
-    const links = ["eventTypeResource", "eventSeriesResource", "eventResource"]
+    expect((await test.rows("scheduling.resource")).map(({ id }) => id)).toEqual([theirs])
+    const links = ["scheduling.eventTypeResource", "scheduling.eventSeriesResource", "scheduling.eventResource"]
     expect(await Promise.all(links.map(test.rows))).toEqual([[], [], []])
   })
 })

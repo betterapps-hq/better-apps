@@ -67,7 +67,9 @@ const notes = noted.defineFeature({
         const id = crypto.randomUUID()
         emit("note.added", { noteId: id, text: input.text })
         const authorId = author?.type === "user" ? author.userId : null
-        const [note] = await db.batch([{ type: "create", model: "note", data: { id, text: input.text, authorId } }])
+        const [note] = await db.batch([
+          { type: "create", model: "notes.note", data: { id, text: input.text, authorId } }
+        ])
         return note as Row
       }
     }),
@@ -136,7 +138,7 @@ describe("app.api", () => {
     const { app, memory } = setup()
     const note = await app.api.notes.add({ text: "  Hello  " }, { actor: ada })
     expect(note).toMatchObject({ text: "Hello", authorId: "ada" })
-    expect(memory.tables.get("note")).toHaveLength(1)
+    expect(memory.tables.get("notes.note")).toHaveLength(1)
   })
 
   it("rejects input the schema doesn't accept", async () => {
@@ -424,7 +426,7 @@ describe("events", () => {
     const received: BetterAppsEvent[] = []
     const { app, memory } = setup({ features: [subscriber((event) => void received.push(event))] })
     const note = await app.api.notes.add({ text: "Hi" }, { actor: ada, silent: true })
-    expect(memory.batches[0]?.map((operation) => operation.model)).toEqual(["note", eventModel])
+    expect(memory.batches[0]?.map((operation) => operation.model)).toEqual(["notes.note", eventModel])
     expect(received).toEqual([
       {
         id: expect.any(String),
@@ -464,7 +466,7 @@ describe("events", () => {
   it("doesn't write events nobody subscribes to", async () => {
     const { app, memory } = setup()
     await app.api.notes.add({ text: "Hi" })
-    expect(memory.batches[0]?.map((operation) => operation.model)).toEqual(["note"])
+    expect(memory.batches[0]?.map((operation) => operation.model)).toEqual(["notes.note"])
   })
 
   it("rejects events the feature doesn't declare", async () => {
@@ -563,7 +565,7 @@ describe("events", () => {
               operations: [
                 {
                   type: "updateMany",
-                  model: "note",
+                  model: "notes.note",
                   where: [{ field: "closedAt", value: null }],
                   update: { closedAt: now }
                 },
@@ -580,7 +582,7 @@ describe("events", () => {
       on: { closing: { closed: (event) => void received.push(event.type) } }
     })
     const { app, memory } = setup({ features: [closing, listener] })
-    memory.tables.set("note", [{ id: "n1", closedAt: null }])
+    memory.tables.set("notes.note", [{ id: "n1", closedAt: null }])
     expect(await app.api.closing.close()).toBe(true)
     expect(await app.api.closing.close()).toBe(false)
     expect(memory.tables.get("history")).toHaveLength(1)
@@ -591,7 +593,7 @@ describe("events", () => {
     const { app, memory } = setup({ features: [subscriber(() => undefined)] })
     memory.failNextWrite()
     await expect(app.api.notes.add({ text: "Hi" })).rejects.toThrow("The write failed.")
-    expect(memory.tables.get("note") ?? []).toEqual([])
+    expect(memory.tables.get("notes.note") ?? []).toEqual([])
     expect(memory.tables.get(eventModel) ?? []).toEqual([])
   })
 

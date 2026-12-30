@@ -1,4 +1,4 @@
-import { attachment, form, formAddress, formResponse, shortLink } from "@schema"
+import { btapAttachmentsAttachment, form, formAddress, formResponse, btapShortLinksLink } from "@schema"
 import { expect, it, vi } from "vite-plus/test"
 import { db, eq, inArray } from "void/db"
 import { goTo, opening, sampleForm } from "../../test/samples"
@@ -16,10 +16,12 @@ it("removes a deleted form’s photos and links, a few answers at a time", async
   const { id: formId, orgId } = await sampleForm("whats-broken")
   const answers = await db.select().from(formResponse).where(eq(formResponse.formId, formId))
   const ids = [formId, ...answers.map(({ id }) => id)]
-  const filesLeft = () => db.$count(attachment, inArray(attachment.subjectId, ids))
-  const linksLeft = () => db.$count(shortLink, inArray(shortLink.subjectId, ids))
-  expect(await db.$count(attachment, eq(attachment.subjectType, responseType))).toBeGreaterThan(5)
-  expect(await db.$count(shortLink, eq(shortLink.subjectType, formType))).toBeGreaterThan(2)
+  const filesLeft = () => db.$count(btapAttachmentsAttachment, inArray(btapAttachmentsAttachment.subjectId, ids))
+  const linksLeft = () => db.$count(btapShortLinksLink, inArray(btapShortLinksLink.subjectId, ids))
+  expect(
+    await db.$count(btapAttachmentsAttachment, eq(btapAttachmentsAttachment.subjectType, responseType))
+  ).toBeGreaterThan(5)
+  expect(await db.$count(btapShortLinksLink, eq(btapShortLinksLink.subjectType, formType))).toBeGreaterThan(2)
 
   await deleteForm({ userId: "alex", orgId, roles: ["owner"] }, formId)
   await workDone()
@@ -30,7 +32,7 @@ it("removes a deleted form’s photos and links, a few answers at a time", async
     await goTo(new Date(opening.getTime() + run * 60_000))
   }
   expect(await filesLeft()).toBe(0)
-  expect(await db.$count(attachment)).toBeGreaterThan(0)
+  expect(await db.$count(btapAttachmentsAttachment)).toBeGreaterThan(0)
 })
 
 it("never lets an address open another form, even when two are published at once", async () => {

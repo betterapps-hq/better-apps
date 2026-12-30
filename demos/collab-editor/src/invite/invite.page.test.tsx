@@ -1,5 +1,5 @@
 // Inviting people, and changing what they may do.
-import { shortLink } from "@schema"
+import { btapShortLinksLink } from "@schema"
 import { screen, waitFor, within } from "@testing-library/react"
 import { describe, expect, it, vi } from "vite-plus/test"
 import { db, eq } from "void/db"
@@ -29,7 +29,7 @@ const shown = (address: string) => address.replace("https://btap.app.pages.local
 
 /** The links the server has, by role. */
 const savedLinks = async () => {
-  const rows = await db.select().from(shortLink).where(eq(shortLink.subjectId, day.spaceId))
+  const rows = await db.select().from(btapShortLinksLink).where(eq(btapShortLinksLink.subjectId, day.spaceId))
   return Object.fromEntries(
     rows.map(({ metadata, expiresAt }) => {
       const { role, guests } = (typeof metadata === "string" ? JSON.parse(metadata) : metadata) as {

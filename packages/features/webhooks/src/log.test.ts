@@ -63,13 +63,13 @@ describe("listDeliveries", () => {
     const [delivery] = await t.deliveryRows()
     const [attempt] = await t.attemptRows()
     const made = Array.from({ length: 100 }, () => ({ event: crypto.randomUUID(), delivery: crypto.randomUUID() }))
-    await t.db.createMany({ model: "webhookEvent", data: made.map((ids) => ({ ...event, id: ids.event })) })
+    await t.db.createMany({ model: "webhooks.event", data: made.map((ids) => ({ ...event, id: ids.event })) })
     await t.db.createMany({
-      model: "webhookDelivery",
+      model: "webhooks.delivery",
       data: made.map((ids) => ({ ...delivery, id: ids.delivery, eventId: ids.event }))
     })
     await t.db.createMany({
-      model: "webhookAttempt",
+      model: "webhooks.attempt",
       data: made.map((ids) => ({ ...attempt, id: crypto.randomUUID(), deliveryId: ids.delivery }))
     })
     const page = await t.api.listDeliveries({ destinationId: destination.id, limit: 100 }, t.as("alex"))
@@ -408,7 +408,7 @@ describe("a destination that's removed just before it's sent to", () => {
       {},
       {
         onQuery: async (method, [query]) => {
-          if (isRemoving && method === "findMany" && (query as { model: string }).model === "webhookSecret") {
+          if (isRemoving && method === "findMany" && (query as { model: string }).model === "webhooks.secret") {
             isRemoving = false
             await t.api.remove({ destinationId: (await only(t)).id }, t.as("alex"))
           }
@@ -507,7 +507,7 @@ describe("resend", () => {
     const second = (await t.deliveryRows()).find(({ id }) => id !== first!.id)!
     const later = new Date(Date.now() + hours(1))
     await t.db.updateMany({
-      model: "webhookDelivery",
+      model: "webhooks.delivery",
       where: [{ field: "id", value: second.id }],
       update: { nextAttemptTime: later }
     })

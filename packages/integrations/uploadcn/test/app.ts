@@ -138,7 +138,7 @@ export function setup({
   /** Files that aren't deleted, as the server keeps them. */
   const liveFiles = () =>
     (
-      database.sqlite.prepare("SELECT COUNT(*) AS count FROM attachmentFile WHERE status <> 'deleted'").get() as {
+      database.sqlite.prepare("SELECT COUNT(*) AS count FROM btapAttachmentsFile WHERE status <> 'deleted'").get() as {
         count: number
       }
     ).count

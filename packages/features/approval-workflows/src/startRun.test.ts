@@ -47,7 +47,7 @@ describe("start", () => {
     const calls = await Promise.allSettled([api.start(record, as("dana")), api.start(record, as("mia"))])
     expect(calls.map(({ status }) => status).sort()).toEqual(["fulfilled", "rejected"])
     expect(calls.find(({ status }) => status === "rejected")).toMatchObject({ reason: { code: "CONFLICT" } })
-    expect(await app.db.count({ model: "workflowRun" })).toBe(1)
+    expect(await app.db.count({ model: "workflows.run" })).toBe(1)
   })
 
   it("lets only the server start one without `canStart`", async () => {
@@ -119,7 +119,7 @@ describe("start", () => {
       code: "INVALID_INPUT",
       message: 'The "design" subject type has no "review" flow.'
     })
-    expect(await app.db.count({ model: "workflowRun" })).toBe(0)
+    expect(await app.db.count({ model: "workflows.run" })).toBe(0)
   })
 
   it("leaves out whoever started it, and anyone named twice", async () => {
@@ -127,11 +127,20 @@ describe("start", () => {
     given.groups.legal = [{ userId: "dana" }, { userId: "lea" }, { name: "Lea", email: "LEA@acme.test" }, sam, sam]
     const { run } = await api.start(record, as("dana"))
     expect(run?.step?.waitingOn?.people).toMatchObject([{ userId: "lea" }, { userId: null, name: "Sam Client" }])
-    expect(await app.db.count({ model: "workflowAssignment" })).toBe(2)
+    expect(await app.db.count({ model: "workflows.assignment" })).toBe(2)
   })
 })
 
 describe("a run's data and approvers", () => {
+  it("can ask someone who has the longest email address there is", async () => {
+    const email = `${"a".repeat(64)}@${"b".repeat(61)}.${"c".repeat(61)}.${"d".repeat(60)}.test`
+    expect(email).toHaveLength(254)
+    const { api, given } = setup({ review })
+    given.groups.legal = [{ name: "Sam Client", email }]
+    const { run } = await api.start({ ...record, starter: sam })
+    expect(run?.step?.waitingOn?.people).toMatchObject([{ userId: null, email }])
+  })
+
   const flow = {
     name: "Payment",
     data: z.object({ amount: z.coerce.number().positive() }),
@@ -226,7 +235,7 @@ describe("the before hook", () => {
       code: "REJECTED_BY_HOOK",
       message: "This was refused."
     })
-    expect(await app.db.count({ model: "workflowRun" })).toBe(0)
+    expect(await app.db.count({ model: "workflows.run" })).toBe(0)
   })
 })
 
@@ -237,7 +246,7 @@ describe("when the app's code fails", () => {
     given.groups.staff = new Error("The staff list is down.")
     const application = { subjectType: "application", subjectId: "hoa-1", flow: "structure-application" } as const
     await expect(api.start(application, as("amy"))).rejects.toThrow("The staff list is down.")
-    expect(await app.db.count({ model: "workflowRun" })).toBe(0)
+    expect(await app.db.count({ model: "workflows.run" })).toBe(0)
     expect(events()).toEqual([])
     given.groups.staff = [{ userId: "stan" }]
     expect((await api.start(application, as("amy"))).run?.state).toBe("running")
@@ -354,7 +363,7 @@ describe("workflows()", () => {
   it("keeps the flow a run started with", async () => {
     const { app, api, as } = setup({ review })
     const { run } = await api.start(record, as("dana"))
-    const [row] = await app.db.findMany({ model: "workflowRun" })
+    const [row] = await app.db.findMany({ model: "workflows.run" })
     expect(row).toMatchObject({ id: run?.id, definition: review, flowVersion: null })
     expect(stepOf({ run })).toBe(run?.steps[0]?.id)
   })

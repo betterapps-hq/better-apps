@@ -16,11 +16,11 @@ export function NewThread({ words, comments }: NewThreadProps) {
   const subject = pageSubject(comments.pageId)
   const card = useRef<HTMLElement>(null)
 
-  async function post(body: string) {
+  async function post(text: string) {
     const { thread, comment } = await create({
       ...subject,
       anchor: { kind: "words", value: words },
-      comment: { body }
+      comment: { text }
     })
     if (card.current) {
       // Its thread takes its place, unless the viewer went on to something else meanwhile.

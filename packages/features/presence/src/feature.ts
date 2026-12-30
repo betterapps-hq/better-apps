@@ -3,6 +3,7 @@ import {
   defineAction,
   defineFeature,
   defineRoute,
+  maxIdLength,
   type ActionContext,
   type StandardSchemaV1
 } from "better-apps"
@@ -16,12 +17,15 @@ import { limits } from "./limits.js"
 import type { Person, PresenceOptions, PresenceRules, TypesOf } from "./options.js"
 import { resolveSubjects, wholeNumber } from "./rules.js"
 
-const subject = z.strictObject({ subjectType: z.string().min(1).max(255), subjectId: z.string().min(1).max(255) })
-const orgId = z.string().max(255).nullable().optional()
+const subject = z.strictObject({
+  subjectType: z.string().min(1).max(maxIdLength),
+  subjectId: z.string().min(1).max(maxIdLength)
+})
+const orgId = z.string().max(maxIdLength).nullable().optional()
 const inputs = {
   connect: subject.extend({ tab: z.string().min(1).max(64).optional() }),
   list: subject.extend({ orgId }),
-  disconnect: subject.extend({ orgId, userId: z.string().min(1).max(255).optional() })
+  disconnect: subject.extend({ orgId, userId: z.string().min(1).max(maxIdLength).optional() })
 }
 
 /** A record whose room is asked about. */

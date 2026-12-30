@@ -1,4 +1,4 @@
-import type { Author } from "better-apps"
+import { maxIdLength, type Author } from "better-apps"
 import { z } from "zod"
 import { limits } from "./content.js"
 import type {
@@ -18,13 +18,13 @@ import type {
 } from "./options.js"
 import { isUlid } from "./ulid.js"
 
-// Shapes only. Bodies, anchors, metadata and additional fields are checked by their format, anchor kind, schema or
+// Shapes only. Comments, anchors, metadata and additional fields are checked by their limits, anchor kind, schema or
 // field type once any hook has run.
 
 const newId = z.string().refine(isUlid, "Ids are ULIDs.")
 const rowId = z.string().min(1).max(64)
 const subjectType = z.string().min(1).max(64)
-const subjectId = z.string().min(1).max(255)
+const subjectId = z.string().min(1).max(maxIdLength)
 const cursor = z.string().min(1).max(512).optional()
 const record = z.record(z.string(), z.unknown())
 const fields = record.optional()
@@ -34,7 +34,7 @@ const anchor = z.strictObject({
   value: z.unknown(),
   version: z.string().max(255).nullish()
 })
-const personId = z.string().min(1).max(255)
+const personId = z.string().min(1).max(maxIdLength)
 /** The author a read showed. Only a guest's name counts, since the server knows everyone else's. */
 const author: z.ZodType<Author | null | undefined, Author | null | undefined> = z
   .discriminatedUnion("type", [
@@ -44,7 +44,7 @@ const author: z.ZodType<Author | null | undefined, Author | null | undefined> = 
     z.strictObject({ type: z.literal("system"), name: z.string(), id: personId.optional() })
   ])
   .nullish()
-const content = { format: z.string().min(1).max(64).optional(), body: z.unknown() }
+const content = { text: z.string(), body: z.unknown().optional() }
 const query = z.string().max(100)
 
 type Check<Input> = z.ZodType<Input, Input>
@@ -126,9 +126,9 @@ export const inputs: Inputs = {
   suggestMentions: z.strictObject({ threadId: rowId, query }),
   suggestMentionsForNewThread: z.strictObject({ subjectType, subjectId, query }),
   removeSubject: z.strictObject({ subjectType, subjectId }),
-  moveSubject: z.strictObject({ subjectType, subjectId, toOrgId: z.string().max(255).nullable() }),
+  moveSubject: z.strictObject({ subjectType, subjectId, toOrgId: z.string().max(maxIdLength).nullable() }),
   removeUser: z.strictObject({ userId: personId }),
-  removePerson: z.strictObject({ id: personId, orgId: z.string().max(255).nullish() }),
+  removePerson: z.strictObject({ id: personId, orgId: z.string().max(maxIdLength).nullish() }),
   recountThreads: z.union([
     z.strictObject({ threadIds: z.array(rowId).min(1).max(limits.maxThreadsPerPage) }),
     z.strictObject({ subjectType, subjectId, cursor })

@@ -161,12 +161,9 @@ async function readComments(
   })
   const comments = rows.slice(0, limit)
   const last = comments.at(-1)
-  const users = await lookupProfiles(context.identity, [
-    ...(access.asPublic ? [] : named),
-    ...commentUsers(config, comments)
-  ])
+  const users = await lookupProfiles(context.identity, [...(access.asPublic ? [] : named), ...commentUsers(comments)])
   return {
-    comments: comments.map((comment) => showComment(config, access, comment, users)),
+    comments: comments.map((comment) => showComment(access, comment, users)),
     cursor: rows.length > limit && last ? encodeCursor(last.createdAt, last.id) : null,
     users: access.asPublic ? {} : users,
     viewer: await viewerOf(context, access, thread)
@@ -192,9 +189,9 @@ export async function getComment(config: Config, context: Context): Promise<Comm
   const thread = await loadThread(context, comment.threadId)
   const { access } = await threadAccess(config, context, thread)
   requireView(access, "comment")
-  const users = await lookupProfiles(context.identity, commentUsers(config, [comment]))
+  const users = await lookupProfiles(context.identity, commentUsers([comment]))
   return {
-    comment: showComment(config, access, comment, users),
+    comment: showComment(access, comment, users),
     users: access.asPublic ? {} : users,
     viewer: await viewerOf(context, access, thread)
   }
@@ -419,7 +416,7 @@ async function clientEvents(
   // Names are looked up once, for viewers who get them in place of user ids.
   const users =
     data.comment && views.some((view) => view?.asPublic)
-      ? await lookupProfiles(context.identity, commentUsers(config, [data.comment]))
+      ? await lookupProfiles(context.identity, commentUsers([data.comment]))
       : {}
   return viewers.map((_, index) => {
     const view = viewOf.get(index)
@@ -429,7 +426,7 @@ async function clientEvents(
     const { id, type } = event
     const thread = showThread(view, data.thread)
     return data.comment && commentEventTypes.has(type)
-      ? ({ id, type, thread, comment: showComment(config, view, data.comment, users) } as ClientEvent)
+      ? ({ id, type, thread, comment: showComment(view, data.comment, users) } as ClientEvent)
       : ({ id, type, thread } as ClientEvent)
   })
 }

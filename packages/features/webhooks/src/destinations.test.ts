@@ -253,7 +253,7 @@ describe("update", () => {
           if (method === "batchWith" && !isRemoved && JSON.stringify(args).includes("https://new.example.com/")) {
             isRemoved = true
             await t.db.updateMany({
-              model: "webhookDestination",
+              model: "webhooks.destination",
               where: [{ field: "url", value: receiver }],
               update: { status: "disabled", removedAt: new Date() }
             })
@@ -291,11 +291,11 @@ describe("remove", () => {
     expect((await t.fetch("DELETE", `/destinations/${destination.id}`, { userId: "alex" })).status).toBe(404)
     expect((await t.api.list(undefined, t.as("alex"))).destinations).toEqual([])
     for (const model of [
-      "webhookDestination",
-      "webhookSubscription",
-      "webhookSecret",
-      "webhookDelivery",
-      "webhookAttempt"
+      "webhooks.destination",
+      "webhooks.subscription",
+      "webhooks.secret",
+      "webhooks.delivery",
+      "webhooks.attempt"
     ]) {
       expect(await t.db.count({ model })).toBe(0)
     }
@@ -389,7 +389,7 @@ describe("who can manage destinations", () => {
     }
     expect((await t.api.list(undefined, t.as("gus"))).destinations).toEqual([])
     expect((await t.api.list(undefined, t.as("sol"))).destinations.map(({ id }) => id)).toEqual([ofNobody.id])
-    expect(await t.db.count({ model: "webhookDestination" })).toBe(3)
+    expect(await t.db.count({ model: "webhooks.destination" })).toBe(3)
   })
 
   it("is for the app to say", async () => {
@@ -428,7 +428,7 @@ describe("who can manage destinations", () => {
     for (const query of ["orgId=globex", "allOrgs=true"]) {
       expect((await t.fetch("GET", `/destinations?${query}`, { userId: "alex" })).status).toBe(400)
     }
-    expect(await t.db.count({ model: "webhookDestination" })).toBe(1)
+    expect(await t.db.count({ model: "webhooks.destination" })).toBe(1)
   })
 
   it("lets the app's own server code manage any, once it says whose", async () => {

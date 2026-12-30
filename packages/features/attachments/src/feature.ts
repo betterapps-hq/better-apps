@@ -1,6 +1,7 @@
 import {
   defineRoute,
   setupFeature,
+  maxIdLength,
   type Actor,
   type BetterAppsEvent,
   type EventHandlers,
@@ -69,10 +70,10 @@ export interface ClientAttachmentEvent {
   subjectId: string
 }
 
-const subjectType = z.string().min(1).max(255)
-const subjectId = z.string().min(1).max(255)
-const fileId = z.string().min(1).max(255)
-const userId = z.string().min(1).max(255)
+const subjectType = z.string().min(1).max(maxIdLength)
+const subjectId = z.string().min(1).max(maxIdLength)
+const fileId = z.string().min(1).max(maxIdLength)
+const userId = z.string().min(1).max(maxIdLength)
 const record = z.strictObject({ subjectType, subjectId })
 
 interface Inputs {
@@ -121,7 +122,7 @@ const inputs: Inputs = {
   }),
   settings: z.strictObject({ subjectType: subjectType.optional() }),
   record,
-  moveSubject: record.extend({ toOrgId: z.string().max(255).nullable() }),
+  moveSubject: record.extend({ toOrgId: z.string().max(maxIdLength).nullable() }),
   removeUser: z.strictObject({ userId }),
   moveUser: z.strictObject({ userId, toUserId: userId })
 }

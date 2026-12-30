@@ -89,9 +89,9 @@ describe.each(outsiders)("%s", (_, enter) => {
     for (const [action, sentBody] of [
       [`GET /comments/threads/${threadId}`],
       [`GET /comments/threads/${threadId}/comments`],
-      ["POST /comments/threads", { ...subject(sent), comment: { body: "Hello" } }],
-      [`POST /comments/threads/${threadId}/comments`, { body: "Hello" }],
-      [`PATCH /comments/comments/${threadId}`, { body: "Hello" }],
+      ["POST /comments/threads", { ...subject(sent), comment: { text: "Hello" } }],
+      [`POST /comments/threads/${threadId}/comments`, { text: "Hello" }],
+      [`PATCH /comments/comments/${threadId}`, { text: "Hello" }],
       [`DELETE /comments/comments/${threadId}`],
       [`DELETE /comments/threads/${threadId}`],
       [`PUT /comments/threads/${threadId}/resolution`],
@@ -238,7 +238,7 @@ describe("a link to an invoice", () => {
   it("shows it to someone in another organization, and nothing that's for the team", async () => {
     await call("grace", "POST /comments/threads", {
       ...subject(draft),
-      comment: { body: "They always pay late" },
+      comment: { text: "They always pay late" },
       visibility: "team"
     })
     const outsider = await ownerOf("Corner Bakery", "Sam")
@@ -291,7 +291,7 @@ describe("a link to an invoice", () => {
   it("lets them comment when it says so", async () => {
     const outsider = await ownerOf("Corner Bakery", "Sam")
     await outsider.send((await shareInvoice(sent, "comment")).address)
-    const written = { ...subject(sent), comment: { body: "Thank you" } }
+    const written = { ...subject(sent), comment: { text: "Thank you" } }
 
     expect((await call(outsider, "POST /comments/threads", written)).status).toBe(201)
     expect(isRefused(await call(outsider, "POST /comments/threads", { ...written, visibility: "team" }))).toBe(true)

@@ -14,6 +14,7 @@ import type {
   RelatedWhere,
   Row,
   SortBy,
+  TableSchema,
   Where,
   WhereOperator,
   WriteOperation,
@@ -124,8 +125,6 @@ export interface AdapterFactoryConfig {
   id: string
   /** The adapter's configuration, which schema generators read. */
   options: Record<string, unknown>
-  /** Whether the ORM schema's table keys are the model names with an `s` added. */
-  usePlural?: boolean | undefined
   /** Whether the database stores JSON natively. Otherwise JSON is stored as text. */
   supportsJSON: boolean
   /** Whether the database stores arrays natively. Otherwise arrays are stored as JSON text. */
@@ -170,56 +169,45 @@ function sortKeys(sortBy: SortBy | readonly SortBy[] | undefined): readonly Sort
 /** Creates a database adapter factory from the queries an ORM adapter runs. */
 export function createAdapterFactory(config: AdapterFactoryConfig, driver: AdapterDriver): DatabaseAdapterFactory {
   return ({ schema }: { schema: DatabaseSchema }): DatabaseAdapter => {
-    const usePlural = config.usePlural ?? false
-
-    // Resolves a model key or a custom modelName to the model key. An exact key wins over a modelName, so remapping one
-    // table onto another's key can't reroute queries. With usePlural, a trailing "s" is ignored first.
-    function getModelKey(model: string): string {
-      const resolve = (candidate: string) =>
-        schema[candidate] ? candidate : Object.entries(schema).find(([, table]) => table.modelName === candidate)?.[0]
-      if (usePlural && model.endsWith("s")) {
-        const singular = resolve(model.slice(0, -1))
-        if (singular) {
-          return singular
-        }
+    function getTable(model: string): TableSchema {
+      const table = schema[model]
+      if (table) {
+        return table
       }
-      const key = resolve(model)
-      if (!key) {
-        throw new Error(`The "${model}" model isn't in the schema. Check that the feature that declares it is enabled.`)
-      }
-      return key
+      const meant = Object.keys(schema).filter((key) => key.endsWith(`.${model}`))
+      throw new Error(
+        meant.length > 0
+          ? `There's no "${model}" table. Its feature's id goes in front: ${meant.map((key) => `"${key}"`).join(" or ")}.`
+          : `There's no "${model}" table. Check that the feature that declares it is enabled.`
+      )
     }
-
-    function getTableName(modelKey: string): string {
-      const name = schema[modelKey]!.modelName
-      return usePlural ? `${name}s` : name
-    }
+    const getTableName = (model: string) => getTable(model).modelName
 
     // Kept for each model, since every row that's read goes through its fields.
     const fieldsOf = new Map<string, [string, FieldAttribute][]>()
-    function getFields(modelKey: string): [string, FieldAttribute][] {
-      const known = fieldsOf.get(modelKey)
+    function getFields(model: string): [string, FieldAttribute][] {
+      const known = fieldsOf.get(model)
       if (known) {
         return known
       }
-      const fields: [string, FieldAttribute][] = [["id", idAttribute], ...Object.entries(schema[modelKey]!.fields)]
-      fieldsOf.set(modelKey, fields)
+      const fields: [string, FieldAttribute][] = [["id", idAttribute], ...Object.entries(getTable(model).fields)]
+      fieldsOf.set(model, fields)
       return fields
     }
 
     // Resolves a field name or a custom fieldName to the logical field. Every model has an implicit `id`.
-    function getField(modelKey: string, field: string): [string, FieldAttribute] {
+    function getField(model: string, field: string): [string, FieldAttribute] {
       if (field === "id") {
         return ["id", idAttribute]
       }
-      const fields = schema[modelKey]!.fields
+      const fields = getTable(model).fields
       const attribute = fields[field]
       if (attribute) {
         return [field, attribute]
       }
       const match = Object.entries(fields).find(([, candidate]) => candidate.fieldName === field)
       if (!match) {
-        throw new Error(`The "${modelKey}" model has no "${field}" field.`)
+        throw new Error(`The "${model}" model has no "${field}" field.`)
       }
       return match
     }
@@ -227,11 +215,11 @@ export function createAdapterFactory(config: AdapterFactoryConfig, driver: Adapt
     const getColumn = (name: string, field: FieldAttribute) => field.fieldName ?? name
 
     /** Whether an index of the table starts with a field. */
-    const isIndexed = (modelKey: string, name: string, { index, unique }: FieldAttribute) =>
+    const isIndexed = (model: string, name: string, { index, unique }: FieldAttribute) =>
       name === "id" ||
       index === true ||
       unique === true ||
-      schema[modelKey]!.indexes?.some(({ fields }) => fields[0] === name) === true
+      getTable(model).indexes?.some(({ fields }) => fields[0] === name) === true
 
     function toStorage(table: string, column: string, field: FieldAttribute, value: unknown): unknown {
       let result = value
@@ -247,16 +235,16 @@ export function createAdapterFactory(config: AdapterFactoryConfig, driver: Adapt
       return config.toDriver ? config.toDriver(result, { table, column, field }) : result
     }
 
-    async function toRow(modelKey: string, data: Row, action: "create" | "update"): Promise<Row> {
-      const fields = schema[modelKey]!.fields
+    async function toRow(model: string, data: Row, action: "create" | "update"): Promise<Row> {
+      const fields = getTable(model).fields
       for (const key of Object.keys(data)) {
         if (key !== "id" && !(key in fields)) {
-          throw new Error(`The "${modelKey}" model has no "${key}" field.`)
+          throw new Error(`The "${model}" model has no "${key}" field.`)
         }
       }
-      const table = getTableName(modelKey)
+      const table = getTableName(model)
       const row: Row = {}
-      for (const [name, field] of getFields(modelKey)) {
+      for (const [name, field] of getFields(model)) {
         let value = data[name]
         if (action === "create" && name === "id" && value === undefined && config.generateId) {
           value = config.generateId()
@@ -299,10 +287,10 @@ export function createAdapterFactory(config: AdapterFactoryConfig, driver: Adapt
       return row
     }
 
-    async function fromRow(modelKey: string, row: Row, select?: readonly string[]): Promise<Row> {
-      const table = getTableName(modelKey)
+    async function fromRow(model: string, row: Row, select?: readonly string[]): Promise<Row> {
+      const table = getTableName(model)
       const result: Row = {}
-      for (const [name, field] of getFields(modelKey)) {
+      for (const [name, field] of getFields(model)) {
         const column = getColumn(name, field)
         if ((select?.length && !select.includes(name)) || !(column in row)) {
           continue
@@ -330,9 +318,9 @@ export function createAdapterFactory(config: AdapterFactoryConfig, driver: Adapt
       return result
     }
 
-    function toJsonWhere(modelKey: string, { field: fieldName, path, ...condition }: JsonWhere): ColumnWhere {
+    function toJsonWhere(model: string, { field: fieldName, path, ...condition }: JsonWhere): ColumnWhere {
       const { value, operator = "eq", connector = "AND" } = condition
-      const [name, field] = getField(modelKey, fieldName)
+      const [name, field] = getField(model, fieldName)
       if (field.type !== "json") {
         throw new Error(`Only json fields have values to find by a path, and "${fieldName}" isn't one.`)
       }
@@ -356,20 +344,20 @@ export function createAdapterFactory(config: AdapterFactoryConfig, driver: Adapt
     }
 
     function toRelatedWhere(
-      modelKey: string,
+      model: string,
       { field: fieldName, from, isMany, ...condition }: RelatedWhere
     ): ColumnWhere {
       const { matches, connector = "AND" } = condition
-      const owner = from === undefined ? modelKey : getModelKey(from)
+      const owner = from ?? model
       const [name, field] = getField(owner, fieldName)
-      const target = field.references && getModelKey(field.references.model)
-      if (!field.references || !target || (from !== undefined && target !== modelKey)) {
-        const to = from === undefined ? "another row" : `the "${modelKey}" model`
+      const { references } = field
+      if (!references || (from !== undefined && references.model !== model)) {
+        const to = from === undefined ? "another row" : `the "${model}" model`
         throw new Error(`The "${fieldName}" field of the "${owner}" model doesn't reference ${to}.`)
       }
       const pointing = getColumn(name, field)
-      const pointedTo = getColumn(...getField(target, field.references.field))
-      const other = from === undefined ? target : owner
+      const pointedTo = getColumn(...getField(references.model, references.field))
+      const other = from ?? references.model
       return {
         type: "related",
         connector,
@@ -383,23 +371,23 @@ export function createAdapterFactory(config: AdapterFactoryConfig, driver: Adapt
       }
     }
 
-    function toWhere(modelKey: string, where: readonly Where[] = []): ColumnWhere[] {
-      const table = getTableName(modelKey)
+    function toWhere(model: string, where: readonly Where[] = []): ColumnWhere[] {
+      const table = getTableName(model)
       return where.map((item): ColumnWhere => {
         if (item.anyOf) {
           const { anyOf, connector = "AND" } = item
-          return { type: "anyOf", connector, lists: anyOf.map((list) => toWhere(modelKey, list)) }
+          return { type: "anyOf", connector, lists: anyOf.map((list) => toWhere(model, list)) }
         }
         if (item.path !== undefined) {
-          return toJsonWhere(modelKey, item)
+          return toJsonWhere(model, item)
         }
         if (item.matches) {
-          return toRelatedWhere(modelKey, item)
+          return toRelatedWhere(model, item)
         }
         const { field: fieldName, value, operator = "eq", connector = "AND", mode = "sensitive" } = item
-        const [name, field] = getField(modelKey, fieldName)
+        const [name, field] = getField(model, fieldName)
         const column = getColumn(name, field)
-        const about = { isReference: field.references !== undefined, isIndexed: isIndexed(modelKey, name, field) }
+        const about = { isReference: field.references !== undefined, isIndexed: isIndexed(model, name, field) }
         const convert = (one: unknown) => toStorage(table, column, field, coerce(field, one))
         if (operator === "in" || operator === "not_in") {
           if (!Array.isArray(value)) {
@@ -412,10 +400,10 @@ export function createAdapterFactory(config: AdapterFactoryConfig, driver: Adapt
       })
     }
 
-    function toSort(modelKey: string, sortBy: SortBy | readonly SortBy[] | undefined, after: Row | undefined) {
-      const table = getTableName(modelKey)
+    function toSort(model: string, sortBy: SortBy | readonly SortBy[] | undefined, after: Row | undefined) {
+      const table = getTableName(model)
       const keys = sortKeys(sortBy).map(({ field: fieldName, direction }) => {
-        const [name, field] = getField(modelKey, fieldName)
+        const [name, field] = getField(model, fieldName)
         return { name, field, column: getColumn(name, field), direction }
       })
       const columns: ColumnSort[] = keys.map(({ column, direction }) => ({ column, direction }))
@@ -435,9 +423,9 @@ export function createAdapterFactory(config: AdapterFactoryConfig, driver: Adapt
       return { sortBy: columns, after: values }
     }
 
-    function toColumns(modelKey: string, fields: readonly string[]): string[] {
+    function toColumns(model: string, fields: readonly string[]): string[] {
       return fields.map((fieldName) => {
-        const [name, field] = getField(modelKey, fieldName)
+        const [name, field] = getField(model, fieldName)
         return getColumn(name, field)
       })
     }
@@ -448,35 +436,35 @@ export function createAdapterFactory(config: AdapterFactoryConfig, driver: Adapt
       }
     }
 
-    async function toIncrement(modelKey: string, increment: Record<string, number>, set: Row | undefined) {
+    async function toIncrement(model: string, increment: Record<string, number>, set: Row | undefined) {
       const columns: Record<string, number> = {}
       for (const [fieldName, delta] of Object.entries(increment)) {
-        const [name, field] = getField(modelKey, fieldName)
+        const [name, field] = getField(model, fieldName)
         if (field.type !== "number") {
           throw new Error(`Only number fields can be incremented, and "${fieldName}" is a ${String(field.type)} field.`)
         }
         columns[getColumn(name, field)] = delta
       }
-      return { increment: columns, set: await toRow(modelKey, set ?? {}, "update") }
+      return { increment: columns, set: await toRow(model, set ?? {}, "update") }
     }
 
-    function isKey(modelKey: string, fieldName: string): boolean {
-      const [name, field] = getField(modelKey, fieldName)
-      const isIndexed = schema[modelKey]?.indexes?.some(({ unique, fields }) => unique && fields.includes(name))
+    function isKey(model: string, fieldName: string): boolean {
+      const [name, field] = getField(model, fieldName)
+      const isIndexed = getTable(model).indexes?.some(({ unique, fields }) => unique && fields.includes(name))
       return name === "id" || field.unique === true || isIndexed === true
     }
 
     async function toWrite(operation: WriteOperation): Promise<ColumnWrite> {
-      const modelKey = getModelKey(operation.model)
-      const table = getTableName(modelKey)
+      const { model } = operation
+      const table = getTableName(model)
       switch (operation.type) {
         case "create":
-          return { type: "create", table, data: await toRow(modelKey, operation.data, "create") }
+          return { type: "create", table, data: await toRow(model, operation.data, "create") }
         case "createMany":
           return {
             type: "createMany",
             table,
-            data: await Promise.all(operation.data.map((item) => toRow(modelKey, item, "create")))
+            data: await Promise.all(operation.data.map((item) => toRow(model, item, "create")))
           }
         case "update":
         case "updateMany":
@@ -486,11 +474,11 @@ export function createAdapterFactory(config: AdapterFactoryConfig, driver: Adapt
           return {
             type: operation.type,
             table,
-            where: toWhere(modelKey, operation.where),
-            update: await toRow(modelKey, operation.update, "update"),
+            where: toWhere(model, operation.where),
+            update: await toRow(model, operation.update, "update"),
             // Also one that the schema fills in by itself.
-            setsKey: getFields(modelKey).some(
-              ([name, field]) => (name in operation.update || field.onUpdate !== undefined) && isKey(modelKey, name)
+            setsKey: getFields(model).some(
+              ([name, field]) => (name in operation.update || field.onUpdate !== undefined) && isKey(model, name)
             )
           }
         case "incrementOne":
@@ -498,42 +486,39 @@ export function createAdapterFactory(config: AdapterFactoryConfig, driver: Adapt
           return {
             type: "incrementOne",
             table,
-            where: toWhere(modelKey, operation.where),
-            ...(await toIncrement(modelKey, operation.increment, operation.set))
+            where: toWhere(model, operation.where),
+            ...(await toIncrement(model, operation.increment, operation.set))
           }
         case "deleteMany":
-          return { type: "deleteMany", table, where: toWhere(modelKey, operation.where) }
+          return { type: "deleteMany", table, where: toWhere(model, operation.where) }
       }
     }
 
-    const readRow = async <T extends Row>(modelKey: string, row: Row | null, select?: readonly string[]) =>
-      row ? ((await fromRow(modelKey, row, select)) as T) : null
+    const readRow = async <T extends Row>(model: string, row: Row | null, select?: readonly string[]) =>
+      row ? ((await fromRow(model, row, select)) as T) : null
 
     return {
       id: config.id,
       options: config.options,
       async create<T extends Row = Row>({ model, data }: { model: string; data: Row }) {
-        const modelKey = getModelKey(model)
-        const row = await driver.create({ table: getTableName(modelKey), data: await toRow(modelKey, data, "create") })
-        return (await fromRow(modelKey, row)) as T
+        const row = await driver.create({ table: getTableName(model), data: await toRow(model, data, "create") })
+        return (await fromRow(model, row)) as T
       },
       async createMany<T extends Row = Row>({ model, data }: { model: string; data: readonly Row[] }) {
         if (!data.length) {
           return []
         }
-        const modelKey = getModelKey(model)
-        const rows = await Promise.all(data.map((item) => toRow(modelKey, item, "create")))
-        const created = await driver.createMany({ table: getTableName(modelKey), data: rows })
-        return Promise.all(created.map(async (row) => (await fromRow(modelKey, row)) as T))
+        const rows = await Promise.all(data.map((item) => toRow(model, item, "create")))
+        const created = await driver.createMany({ table: getTableName(model), data: rows })
+        return Promise.all(created.map(async (row) => (await fromRow(model, row)) as T))
       },
       async findOne<T extends Row = Row>({ model, where, select }: Parameters<DatabaseAdapter["findOne"]>[0]) {
-        const modelKey = getModelKey(model)
         const row = await driver.findOne({
-          table: getTableName(modelKey),
-          where: toWhere(modelKey, where),
-          select: select && toColumns(modelKey, select)
+          table: getTableName(model),
+          where: toWhere(model, where),
+          select: select && toColumns(model, select)
         })
-        return readRow<T>(modelKey, row, select)
+        return readRow<T>(model, row, select)
       },
       async findMany<T extends Row = Row>({
         model,
@@ -546,60 +531,55 @@ export function createAdapterFactory(config: AdapterFactoryConfig, driver: Adapt
         offset,
         select
       }: Parameters<DatabaseAdapter["findMany"]>[0]) {
-        const modelKey = getModelKey(model)
         if (matchAny?.length === 0) {
           return []
         }
         const rows = await driver.findMany({
-          table: getTableName(modelKey),
-          where: toWhere(modelKey, where),
-          matchAny: matchAny?.map((list) => toWhere(modelKey, list)),
-          ...(distinct === undefined ? {} : { distinct: toColumns(modelKey, [distinct])[0] }),
-          ...toSort(modelKey, sortBy, after),
+          table: getTableName(model),
+          where: toWhere(model, where),
+          matchAny: matchAny?.map((list) => toWhere(model, list)),
+          ...(distinct === undefined ? {} : { distinct: toColumns(model, [distinct])[0] }),
+          ...toSort(model, sortBy, after),
           limit,
           offset,
-          select: select && toColumns(modelKey, select)
+          select: select && toColumns(model, select)
         })
-        return Promise.all(rows.map(async (row) => (await fromRow(modelKey, row, select)) as T))
+        return Promise.all(rows.map(async (row) => (await fromRow(model, row, select)) as T))
       },
       async count({ model, where }) {
-        const modelKey = getModelKey(model)
-        return driver.count({ table: getTableName(modelKey), where: toWhere(modelKey, where) })
+        return driver.count({ table: getTableName(model), where: toWhere(model, where) })
       },
       async countGroups({ model, where, groupBy, min }) {
-        const modelKey = getModelKey(model)
-        const names = groupBy.map((fieldName) => getField(modelKey, fieldName)[0])
-        const smallest = (min ?? []).map((fieldName) => getField(modelKey, fieldName)[0])
+        const names = groupBy.map((fieldName) => getField(model, fieldName)[0])
+        const smallest = (min ?? []).map((fieldName) => getField(model, fieldName)[0])
         const groups = await driver.countGroups({
-          table: getTableName(modelKey),
-          where: toWhere(modelKey, where),
-          groupBy: toColumns(modelKey, groupBy),
-          ...(min?.length ? { min: toColumns(modelKey, min) } : {})
+          table: getTableName(model),
+          where: toWhere(model, where),
+          groupBy: toColumns(model, groupBy),
+          ...(min?.length ? { min: toColumns(model, min) } : {})
         })
         return Promise.all(
           groups.map(async ({ group, count, min: least }) => ({
-            group: await fromRow(modelKey, group, names),
+            group: await fromRow(model, group, names),
             count,
-            ...(least ? { min: await fromRow(modelKey, least, smallest) } : {})
+            ...(least ? { min: await fromRow(model, least, smallest) } : {})
           }))
         )
       },
       async update<T extends Row = Row>({ model, where, update }: Parameters<DatabaseAdapter["update"]>[0]) {
         requireWhere("update", where)
-        const modelKey = getModelKey(model)
         const row = await driver.update({
-          table: getTableName(modelKey),
-          where: toWhere(modelKey, where),
-          update: await toRow(modelKey, update, "update")
+          table: getTableName(model),
+          where: toWhere(model, where),
+          update: await toRow(model, update, "update")
         })
-        return readRow<T>(modelKey, row)
+        return readRow<T>(model, row)
       },
       async updateMany({ model, where, update }) {
-        const modelKey = getModelKey(model)
         return driver.updateMany({
-          table: getTableName(modelKey),
-          where: toWhere(modelKey, where),
-          update: await toRow(modelKey, update, "update")
+          table: getTableName(model),
+          where: toWhere(model, where),
+          update: await toRow(model, update, "update")
         })
       },
       async incrementOne<T extends Row = Row>({
@@ -609,17 +589,15 @@ export function createAdapterFactory(config: AdapterFactoryConfig, driver: Adapt
         set
       }: Parameters<DatabaseAdapter["incrementOne"]>[0]) {
         requireWhere("incrementOne", where)
-        const modelKey = getModelKey(model)
         const row = await driver.incrementOne({
-          table: getTableName(modelKey),
-          where: toWhere(modelKey, where),
-          ...(await toIncrement(modelKey, increment, set))
+          table: getTableName(model),
+          where: toWhere(model, where),
+          ...(await toIncrement(model, increment, set))
         })
-        return readRow<T>(modelKey, row)
+        return readRow<T>(model, row)
       },
       async deleteMany({ model, where }) {
-        const modelKey = getModelKey(model)
-        return driver.deleteMany({ table: getTableName(modelKey), where: toWhere(modelKey, where) })
+        return driver.deleteMany({ table: getTableName(model), where: toWhere(model, where) })
       },
       async batch(operations) {
         if (!operations.length) {
@@ -629,9 +607,7 @@ export function createAdapterFactory(config: AdapterFactoryConfig, driver: Adapt
         const results = await driver.batch(writes)
         return Promise.all(
           results.map((result, index) =>
-            typeof result === "number" || result === null
-              ? result
-              : fromRow(getModelKey(operations[index]!.model), result)
+            typeof result === "number" || result === null ? result : fromRow(operations[index]!.model, result)
           )
         )
       },

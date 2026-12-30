@@ -1,5 +1,5 @@
 import { replaceMentions } from "@better-apps/mentions"
-import { commentThread, mentionsSeen } from "@schema"
+import { btapCommentsThread, mentionsSeen } from "@schema"
 import type { Actor } from "better-apps"
 import { and, db, eq, inArray } from "void/db"
 import { app } from "../server/app.server"
@@ -21,9 +21,9 @@ export async function listMentions(actor: Actor & { orgId: string }): Promise<Me
   const threads =
     threadIds.length > 0
       ? await db
-          .select({ id: commentThread.id, pageId: commentThread.subjectId })
-          .from(commentThread)
-          .where(inArray(commentThread.id, threadIds))
+          .select({ id: btapCommentsThread.id, pageId: btapCommentsThread.subjectId })
+          .from(btapCommentsThread)
+          .where(inArray(btapCommentsThread.id, threadIds))
       : []
   const pages = new Map(threads.map(({ id, pageId }) => [id, pageId]))
   return mentions.flatMap(({ id, groupId, authorId, excerpt, createdAt }) => {

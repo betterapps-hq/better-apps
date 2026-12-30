@@ -32,7 +32,7 @@ const tasks = taskFeature.defineFeature({
         labels: { type: "string[]", required: false },
         points: { type: "number[]", required: false, fieldName: "story_points" }
       },
-      indexes: [{ fields: ["projectId", "status"], name: "task_by_status", unique: false }]
+      indexes: [{ fields: ["projectId", "status"], unique: false }]
     }
   },
   http: { create: { method: "POST", path: "/" } },
@@ -51,7 +51,11 @@ const tasks = taskFeature.defineFeature({
         }
         emit("task.created", { taskId: input.id, title: input.title })
         const [task] = await db.batch([
-          { type: "create", model: "task", data: { id: input.id, projectId: "p1", title: input.title, status: "open" } }
+          {
+            type: "create",
+            model: "tasks.task",
+            data: { id: input.id, projectId: "p1", title: input.title, status: "open" }
+          }
         ])
         return task as Row
       }
@@ -65,10 +69,10 @@ const refused = /Failed query|constraint failed/
 describe("testDatabase", () => {
   it("creates every table and stores every field type", async () => {
     const { app } = createTestApp({ features: [tasks] })
-    await app.db.create({ model: "project", data: { id: "p1", name: "Launch" } })
+    await app.db.create({ model: "tasks.project", data: { id: "p1", name: "Launch" } })
     const dueAt = new Date("2026-03-04T05:06:07.890Z")
     const created = await app.db.create({
-      model: "task",
+      model: "tasks.task",
       data: {
         projectId: "p1",
         title: "Write docs",
@@ -80,7 +84,9 @@ describe("testDatabase", () => {
         points: [1, 2]
       }
     })
-    expect(await app.db.findOne({ model: "task", where: [{ field: "id", value: created.id as string }] })).toEqual({
+    expect(
+      await app.db.findOne({ model: "tasks.task", where: [{ field: "id", value: created.id as string }] })
+    ).toEqual({
       ...created,
       projectId: "p1",
       title: "Write docs",
@@ -96,40 +102,41 @@ describe("testDatabase", () => {
 
   it("enforces required fields, unique fields and references", async () => {
     const { app } = createTestApp({ features: [tasks] })
-    await app.db.create({ model: "project", data: { id: "p1", name: "Launch" } })
+    await app.db.create({ model: "tasks.project", data: { id: "p1", name: "Launch" } })
     // Drizzle wraps the error of a single query and keeps the database's as the cause, which each words its own way.
     const failsWith = (message: RegExp) => ({
       cause: expect.objectContaining({ message: expect.stringMatching(message) })
     })
-    await expect(app.db.create({ model: "project", data: { name: "Launch" } })).rejects.toMatchObject(
+    await expect(app.db.create({ model: "tasks.project", data: { name: "Launch" } })).rejects.toMatchObject(
       failsWith(/unique|duplicate/i)
     )
-    await expect(app.db.create({ model: "task", data: { projectId: "p1", status: "open" } })).rejects.toMatchObject(
-      failsWith(/title/i)
-    )
     await expect(
-      app.db.create({ model: "task", data: { projectId: "missing", title: "Orphan", status: "open" } })
+      app.db.create({ model: "tasks.task", data: { projectId: "p1", status: "open" } })
+    ).rejects.toMatchObject(failsWith(/title/i))
+    await expect(
+      app.db.create({ model: "tasks.task", data: { projectId: "missing", title: "Orphan", status: "open" } })
     ).rejects.toMatchObject(failsWith(/foreign key/i))
 
-    await app.db.create({ model: "task", data: { projectId: "p1", title: "Ship", status: "open" } })
-    await app.db.deleteMany({ model: "project", where: [{ field: "id", value: "p1" }] })
-    expect(await app.db.count({ model: "task" })).toBe(0)
+    await app.db.create({ model: "tasks.task", data: { projectId: "p1", title: "Ship", status: "open" } })
+    await app.db.deleteMany({ model: "tasks.project", where: [{ field: "id", value: "p1" }] })
+    expect(await app.db.count({ model: "tasks.task" })).toBe(0)
   })
 
   it.skipIf(!isSqlite)("creates the declared indexes", () => {
     const { database } = createTestApp({ features: [tasks] })
     const indexes = database.sqlite
-      .prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'task'")
+      .prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'btapTasksTask'")
       .all()
-    expect(indexes.map((index) => index.name)).toEqual(expect.arrayContaining(["task_projectId_idx", "task_by_status"]))
+    expect(indexes.map((index) => index.name)).toEqual(
+      expect.arrayContaining(["btapTasksTask_projectId_idx", "btapTasksTask_projectId_status_idx"])
+    )
   })
 
-  it("uses the names that a feature gives its tables and columns", async () => {
+  it("uses the names that a feature gives its columns", async () => {
     const notes = defineFeature({
       id: "notes",
       schema: {
         note: {
-          modelName: "app_note",
           fields: { slug: { type: "string", fieldName: "url_slug" }, rank: { type: "number", required: false } },
           indexes: [{ fields: ["slug"], unique: true }]
         }
@@ -138,27 +145,39 @@ describe("testDatabase", () => {
     const { app, database } = createTestApp({ features: [notes] })
     const asked: string[] = []
     database.onStatement((sql) => void asked.push(sql))
-    await app.db.create({ model: "app_note", data: { slug: "a" } })
-    await expect(app.db.create({ model: "app_note", data: { slug: "a" } })).rejects.toThrow(refused)
-    expect(await app.db.findMany({ model: "app_note" })).toMatchObject([{ slug: "a", rank: null }])
-    expect(asked[0]).toMatch(/app_note.*url_slug/)
+    await app.db.create({ model: "notes.note", data: { slug: "a" } })
+    await expect(app.db.create({ model: "notes.note", data: { slug: "a" } })).rejects.toThrow(refused)
+    expect(await app.db.findMany({ model: "notes.note" })).toMatchObject([{ slug: "a", rank: null }])
+    expect(asked[0]).toMatch(/note.*url_slug/i)
+  })
+
+  it("keeps a date after January 19, 2038 to the millisecond, which a timestamp in MySQL can't hold", async () => {
+    const reminders = defineFeature({
+      id: "reminders",
+      schema: { reminder: { fields: { at: { type: "date", index: true } } } }
+    })
+    const { app } = createTestApp({ features: [reminders] })
+    const at = new Date("2060-02-29T23:59:59.987Z")
+    await app.db.create({ model: "reminders.reminder", data: { at } })
+    const later = [{ field: "at", operator: "gt" as const, value: new Date("2038-01-19T03:14:08.000Z") }]
+    expect(await app.db.findMany({ model: "reminders.reminder", where: later })).toMatchObject([{ at }])
   })
 
   it("starts each app without rows, and keeps apart those that are there at once", async () => {
     // More than the databases that tests take turns with, so some of them are used again.
     for (let round = 0; round < 8; round += 1) {
       const { app } = createTestApp({ features: [tasks] })
-      expect(await app.db.count({ model: "project" })).toBe(0)
-      await app.db.create({ model: "project", data: { id: "p1", name: "Launch" } })
+      expect(await app.db.count({ model: "tasks.project" })).toBe(0)
+      await app.db.create({ model: "tasks.project", data: { id: "p1", name: "Launch" } })
     }
     const [one, two] = [createTestApp({ features: [tasks] }), createTestApp({ features: [tasks] })]
-    await one.app.db.create({ model: "project", data: { id: "p1", name: "Launch" } })
-    expect(await two.app.db.count({ model: "project" })).toBe(0)
+    await one.app.db.create({ model: "tasks.project", data: { id: "p1", name: "Launch" } })
+    expect(await two.app.db.count({ model: "tasks.project" })).toBe(0)
   })
 
   it("makes the writes fail that a test asks for, without saving anything of them", async () => {
     const { app, database } = createTestApp({ features: [tasks] })
-    const project = (id: string) => ({ type: "create", model: "project", data: { id, name: id } }) as const
+    const project = (id: string) => ({ type: "create", model: "tasks.project", data: { id, name: id } }) as const
     const recover = database.onWrite((operation) => {
       if (operation.type === "create" && operation.data.id === "p2") {
         throw new Error("The disk is full")
@@ -167,57 +186,61 @@ describe("testDatabase", () => {
     await expect(app.db.batch([project("p1"), project("p2")])).rejects.toThrow("The disk is full")
     await expect(app.db.batchWith({ queries: [], operations: [project("p2")] })).rejects.toThrow("The disk is full")
     await expect(app.db.create(project("p2"))).rejects.toThrow("The disk is full")
-    expect(await app.db.count({ model: "project" })).toBe(0)
+    expect(await app.db.count({ model: "tasks.project" })).toBe(0)
     await app.db.create(project("p3"))
     recover()
     await app.db.create(project("p2"))
-    expect(await app.db.count({ model: "project" })).toBe(2)
+    expect(await app.db.count({ model: "tasks.project" })).toBe(2)
   })
 
   it.each([
-    ["createMany", async (db: DatabaseAdapter) => db.createMany({ model: "project", data: [{ name: "New" }] })],
-    ["update", async (db: DatabaseAdapter) => db.update({ model: "project", where: [], update: { name: "New" } })],
+    ["createMany", async (db: DatabaseAdapter) => db.createMany({ model: "tasks.project", data: [{ name: "New" }] })],
+    [
+      "update",
+      async (db: DatabaseAdapter) => db.update({ model: "tasks.project", where: [], update: { name: "New" } })
+    ],
     [
       "updateMany",
-      async (db: DatabaseAdapter) => db.updateMany({ model: "project", where: [], update: { name: "New" } })
+      async (db: DatabaseAdapter) => db.updateMany({ model: "tasks.project", where: [], update: { name: "New" } })
     ],
     [
       "incrementOne",
-      async (db: DatabaseAdapter) => db.incrementOne({ model: "project", where: [], increment: { size: 1 } })
+      async (db: DatabaseAdapter) => db.incrementOne({ model: "tasks.project", where: [], increment: { size: 1 } })
     ],
-    ["deleteMany", async (db: DatabaseAdapter) => db.deleteMany({ model: "project", where: [] })]
+    ["deleteMany", async (db: DatabaseAdapter) => db.deleteMany({ model: "tasks.project", where: [] })]
   ])("makes %s fail too", async (type, write) => {
     const { app, database } = createTestApp({ features: [tasks] })
-    await app.db.create({ model: "project", data: { id: "p1", name: "Launch" } })
+    await app.db.create({ model: "tasks.project", data: { id: "p1", name: "Launch" } })
     database.onWrite((operation) => {
       if (operation.type === type) {
         throw new Error("The disk is full")
       }
     })
     await expect(write(app.db)).rejects.toThrow("The disk is full")
-    expect(await app.db.findMany({ model: "project" })).toMatchObject([{ id: "p1", name: "Launch" }])
+    expect(await app.db.findMany({ model: "tasks.project" })).toMatchObject([{ id: "p1", name: "Launch" }])
   })
 
   it("lets a test save something right before a write", async () => {
     const { app, database } = createTestApp({ features: [tasks] })
-    const project = (id: string, name: string) => ({ type: "create", model: "project", data: { id, name } }) as const
+    const project = (id: string, name: string) =>
+      ({ type: "create", model: "tasks.project", data: { id, name } }) as const
     const stop = database.onWrite(async () => {
       stop()
       await app.db.create(project("p1", "Launch"))
     })
     await expect(app.db.batch([project("p2", "Party"), project("p3", "Launch")])).rejects.toThrow(refused)
-    expect(await app.db.findMany({ model: "project" })).toMatchObject([{ id: "p1" }])
+    expect(await app.db.findMany({ model: "tasks.project" })).toMatchObject([{ id: "p1" }])
   })
 
   it("tells of every statement until it's asked to stop", async () => {
     const { app, database } = createTestApp({ features: [tasks] })
-    await app.db.count({ model: "project" })
+    await app.db.count({ model: "tasks.project" })
     const asked: string[] = []
     const stop = database.onStatement((sql) => void asked.push(sql))
-    await app.db.count({ model: "project" })
-    await app.db.batch([{ type: "deleteMany", model: "project", where: [{ field: "id", value: "p1" }] }])
+    await app.db.count({ model: "tasks.project" })
+    await app.db.batch([{ type: "deleteMany", model: "tasks.project", where: [{ field: "id", value: "p1" }] }])
     stop()
-    await app.db.count({ model: "project" })
+    await app.db.count({ model: "tasks.project" })
     // Postgres and MySQL begin and end a transaction as well.
     expect(asked.filter((sql) => !/^(begin|commit)$/i.test(sql))).toEqual([
       expect.stringMatching(/^select count.*project/i),
@@ -227,19 +250,9 @@ describe("testDatabase", () => {
 
   it("reads several tables at once", async () => {
     const { app, database } = createTestApp({ features: [tasks] })
-    await app.db.create({ model: "project", data: { id: "p1", name: "Launch" } })
-    await app.db.create({ model: "task", data: { id: "t1", projectId: "p1", title: "Ship", status: "open" } })
-    expect(await database.readAtOnce(["project", "task"])).toMatchObject([[{ id: "p1" }], [{ id: "t1" }]])
-  })
-
-  it.skipIf(!isSqlite)("names a reference to a model no feature declares", () => {
-    const broken = defineFeature({
-      id: "broken",
-      schema: { item: { fields: { ownerId: { type: "string", references: { model: "owner", field: "id" } } } } }
-    })
-    expect(() => createTestApp({ features: [broken] })).toThrow(
-      'references the "owner" model, which no feature declares'
-    )
+    await app.db.create({ model: "tasks.project", data: { id: "p1", name: "Launch" } })
+    await app.db.create({ model: "tasks.task", data: { id: "t1", projectId: "p1", title: "Ship", status: "open" } })
+    expect(await database.readAtOnce(["tasks.project", "tasks.task"])).toMatchObject([[{ id: "p1" }], [{ id: "t1" }]])
   })
 
   it("is created by createBetterApps", () => {
@@ -288,7 +301,7 @@ describe("createTestApp", () => {
 
   it("runs actions over HTTP as the user a request names", async () => {
     const { app, identity, received } = audited()
-    await app.db.create({ model: "project", data: { id: "p1", name: "Launch" } })
+    await app.db.create({ model: "tasks.project", data: { id: "p1", name: "Launch" } })
     const response = await app.handler(
       new Request("https://app.test/api/apps/tasks", {
         method: "POST",
@@ -305,12 +318,12 @@ describe("createTestApp", () => {
 
   it("rolls back the change and its events together", async () => {
     const { app, identity, received } = audited()
-    await app.db.create({ model: "project", data: { id: "p1", name: "Launch" } })
+    await app.db.create({ model: "tasks.project", data: { id: "p1", name: "Launch" } })
     await app.api.tasks.create({ id: "t1", title: "Ship" }, { actor: identity.actor("ada") })
     await expect(app.api.tasks.create({ id: "t1", title: "Again" }, { actor: identity.actor("ada") })).rejects.toThrow(
       refused
     )
-    expect(await app.db.count({ model: "task" })).toBe(1)
+    expect(await app.db.count({ model: "tasks.task" })).toBe(1)
     expect(received).toHaveLength(1)
     expect(await app.db.count({ model: eventModel })).toBe(0)
   })
@@ -332,7 +345,7 @@ describe("createTestApp", () => {
       users,
       onError: (error) => void errors.push(error)
     })
-    await app.db.create({ model: "project", data: { id: "p1", name: "Launch" } })
+    await app.db.create({ model: "tasks.project", data: { id: "p1", name: "Launch" } })
     await app.api.tasks.create({ id: "t1", title: "Ship" }, { actor: identity.actor("ada") })
     expect(errors).toHaveLength(1)
     const [stored] = await app.db.findMany({ model: eventModel })
@@ -354,14 +367,11 @@ describe("createTestApp", () => {
 })
 
 describe("testIdentity", () => {
-  const identity = testIdentity(
-    [
-      { id: "ada", name: "Ada Lovelace", email: "ada@example.com", orgId: "acme", roles: ["admin"] },
-      { id: "grace", name: "Grace Hopper", orgId: "acme" },
-      { id: "solo", name: "Solo" }
-    ],
-    { userTable: "user" }
-  )
+  const identity = testIdentity([
+    { id: "ada", name: "Ada Lovelace", email: "ada@example.com", orgId: "acme", roles: ["admin"] },
+    { id: "grace", name: "Grace Hopper", orgId: "acme" },
+    { id: "solo", name: "Solo" }
+  ])
 
   it("acts as the user a request's header names", async () => {
     const request = new Request("https://app.test/", { headers: identity.headers("ada") })
@@ -416,7 +426,6 @@ describe("testIdentity", () => {
     expect(await identity.searchUsers?.("example", { orgId: "acme" })).toMatchObject([{ id: "ada" }])
     expect(await identity.searchUsers?.("o", { orgId: "acme", limit: 1 })).toMatchObject([{ id: "ada" }])
     expect(await identity.searchUsers?.("solo", { orgId: "acme" })).toEqual([])
-    expect(identity.userTable).toBe("user")
   })
 })
 
@@ -425,6 +434,7 @@ describe("databaseTests", () => {
     expect(databaseTests("test")).toEqual({
       testTimeout: 30_000,
       hookTimeout: 30_000,
+      expect: { poll: { timeout: 20_000 } },
       env: { BETTER_APPS_TEST_DATABASE: "sqlite" }
     })
     expect(databaseTests("d1")).not.toHaveProperty("globalSetup")

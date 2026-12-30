@@ -1,0 +1,7 @@
+{
+  "type": "minor",
+  "comment": "Tables are found by their feature's id and name, such as `comments.thread`, and `usePlural` is gone",
+  "packageName": "@better-apps/database-drizzle",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}

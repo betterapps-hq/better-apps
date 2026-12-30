@@ -1,10 +1,10 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import { CommentBody, type CommentRecord } from "./comment-body"
-import type { RichText } from "./rich-text"
+import { contentOf, type RichText } from "./rich-text"
 
 /** A comment with only what its words are drawn from. */
-const saying = (body: string | RichText) =>
-  ({ body, format: typeof body === "string" ? "text" : "rich" }) as unknown as CommentRecord
+const saying = (said: string | RichText) =>
+  (typeof said === "string" ? { text: said, body: null } : contentOf(said)) as CommentRecord
 
 const meta = {
   title: "Comments/Body",

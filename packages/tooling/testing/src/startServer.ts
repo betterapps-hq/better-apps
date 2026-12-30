@@ -12,9 +12,14 @@ export default async function startServer({ config }: { config: { env: Partial<R
   if (!service) {
     throw new Error("Vitest's settings name no database. Take them from databaseTests.")
   }
-  try {
-    await promisify(execFile)("docker", ["compose", "-f", compose, "up", "--detach", "--wait", service])
-  } catch (error) {
-    throw new Error(`Docker couldn't start ${service}. Is Docker running?`, { cause: error })
-  }
+  const start = async () =>
+    promisify(execFile)("docker", ["compose", "-f", compose, "up", "--detach", "--wait", service])
+  // The tests of several packages can start at once, and Docker lets one of them make the server. The others find it
+  // when they ask again.
+  await start()
+    .catch(start)
+    .catch(start)
+    .catch((error: unknown) => {
+      throw new Error(`Docker couldn't start ${service}. Is Docker running?`, { cause: error })
+    })
 }

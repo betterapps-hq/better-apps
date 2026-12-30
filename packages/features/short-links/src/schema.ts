@@ -1,10 +1,10 @@
 import type { FeatureSchema } from "better-apps"
 
 /** The model of the short links table. */
-export const linkModel = "shortLink"
+export const linkModel = "shortLinks.link"
 
 /** The model of the clicks table: one row per click. */
-export const clickModel = "shortLinkClick"
+export const clickModel = "shortLinks.click"
 
 /** A short link as the table stores it. */
 export type LinkRow = {
@@ -79,7 +79,7 @@ export type ClickRow = {
  * one statement for a record or an owner, removes their clicks too.
  */
 export const shortLinksSchema: FeatureSchema = {
-  [linkModel]: {
+  link: {
     fields: {
       code: { type: "string" },
       scope: { type: "string", defaultValue: "" },
@@ -103,20 +103,20 @@ export const shortLinksSchema: FeatureSchema = {
       updatedAt: { type: "date" }
     },
     indexes: [
-      { fields: ["code", "scope"], name: "short_link_code", unique: true },
+      { fields: ["code", "scope"], unique: true },
       // The owner and maker indexes hold `orgId` so that lists use them. Without it, SQLite rates the organization index
       // as good as these, and with it reads every link made outside any organization, where `orgId` is `""`.
-      { fields: ["owner", "orgId", "createdAt"], name: "short_link_by_owner" },
-      { fields: ["createdBy", "orgId", "createdAt"], name: "short_link_by_maker" },
-      { fields: ["orgId", "createdAt"], name: "short_link_by_org" },
-      { fields: ["subjectType", "subjectId", "createdAt"], name: "short_link_by_subject" },
+      { fields: ["owner", "orgId", "createdAt"] },
+      { fields: ["createdBy", "orgId", "createdAt"] },
+      { fields: ["orgId", "createdAt"] },
+      { fields: ["subjectType", "subjectId", "createdAt"] },
       // For removing the links made for someone.
-      { fields: ["forEmail", "orgId"], name: "short_link_by_person" }
+      { fields: ["forEmail", "orgId"] }
     ]
   },
-  [clickModel]: {
+  click: {
     fields: {
-      linkId: { type: "string", references: { model: linkModel, field: "id", onDelete: "cascade" } },
+      linkId: { type: "string", references: { model: "link", field: "id", onDelete: "cascade" } },
       clickedAt: { type: "date" },
       host: { type: "string", required: false },
       country: { type: "string", required: false },
@@ -125,6 +125,6 @@ export const shortLinksSchema: FeatureSchema = {
       slot: { type: "date" }
     },
     // Serves a link's clicks over a range, and removing them with their link.
-    indexes: [{ fields: ["linkId", "slot"], name: "short_link_click_by_link" }]
+    indexes: [{ fields: ["linkId", "slot"] }]
   }
 }

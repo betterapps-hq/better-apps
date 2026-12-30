@@ -10,9 +10,9 @@ describe("a feature that hears every event", () => {
 
   it("hears which organization a thread is in", async () => {
     const t = setup()
-    const { thread } = await t.api.createThread({ ...onInvoice, comment: { body: "Hi" } }, t.as("bob"))
+    const { thread } = await t.api.createThread({ ...onInvoice, comment: { text: "Hi" } }, t.as("bob"))
     await t.api.resolveThread({ threadId: thread.id }, t.as("bob"))
-    await t.api.createThread({ subjectType: "page", subjectId: "home", comment: { body: "Hi" } }, t.as("bob"))
+    await t.api.createThread({ subjectType: "page", subjectId: "home", comment: { text: "Hi" } }, t.as("bob"))
     expect(heardBy(t)).toEqual([
       { type: "thread.created", orgId: "acme", isRestricted: false },
       { type: "comment.created", orgId: "acme", isRestricted: false },
@@ -25,7 +25,7 @@ describe("a feature that hears every event", () => {
   it("hears that everything in a thread for staff is restricted, up to the change that opens it to everyone", async () => {
     const t = setup()
     const { thread } = await t.api.createThread(
-      { ...onInvoice, visibility: "staff", metadata: { reason: "Fraud" }, comment: { body: "Look into this" } },
+      { ...onInvoice, visibility: "staff", metadata: { reason: "Fraud" }, comment: { text: "Look into this" } },
       t.as("ada")
     )
     expect(heardBy(t)).toEqual([
@@ -50,8 +50,8 @@ describe("a feature that hears every event", () => {
 
   it("hears which record it's about, also once that's all there is", async () => {
     const t = setup()
-    const { thread, comment } = await t.api.createThread({ ...onInvoice, comment: { body: "Hi" } }, t.as("bob"))
-    await t.api.editComment({ commentId: comment.id, body: "Hello" }, t.as("bob"))
+    const { thread, comment } = await t.api.createThread({ ...onInvoice, comment: { text: "Hi" } }, t.as("bob"))
+    await t.api.editComment({ commentId: comment.id, text: "Hello" }, t.as("bob"))
     await t.api.deleteThread({ threadId: thread.id }, t.as("ada"))
     expect(t.heard.map(({ type, subjects }) => [type, subjects])).toEqual(
       ["thread.created", "comment.created", "comment.edited", "thread.deleted"].map((type) => [type, [onInvoice]])
@@ -61,7 +61,7 @@ describe("a feature that hears every event", () => {
   it("hears that a thread is restricted when the app says so of its record", async () => {
     const t = setup()
     await t.api.createThread(
-      { subjectType: "invoice", subjectId: "inv-salaries", comment: { body: "Too high" } },
+      { subjectType: "invoice", subjectId: "inv-salaries", comment: { text: "Too high" } },
       t.as("bob")
     )
     expect(heardBy(t)).toEqual([
@@ -72,9 +72,9 @@ describe("a feature that hears every event", () => {
 
   it("never hears what a comment said before, nor where a thread came from", async () => {
     const t = setup()
-    const { thread, comment } = await t.api.createThread({ ...onInvoice, comment: { body: "hunter2" } }, t.as("bob"))
-    const second = await t.api.reply({ threadId: thread.id, body: "hunter3" }, t.as("bob"))
-    await t.api.editComment({ commentId: comment.id, body: "Sorry" }, t.as("bob"))
+    const { thread, comment } = await t.api.createThread({ ...onInvoice, comment: { text: "hunter2" } }, t.as("bob"))
+    const second = await t.api.reply({ threadId: thread.id, text: "hunter3" }, t.as("bob"))
+    await t.api.editComment({ commentId: comment.id, text: "Sorry" }, t.as("bob"))
     await t.api.deleteComment({ commentId: second.comment.id }, t.as("bob"))
     await t.api.moveSubject({ ...onInvoice, toOrgId: "globex" })
     const dataOf = (type: string) => t.heard.find((event) => event.type === type)?.data

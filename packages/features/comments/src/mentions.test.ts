@@ -22,7 +22,7 @@ describe("commentMentions", () => {
   it("lists the comments that mention a user, with the thread as the group", async () => {
     const { api, as, mentionsOf, app } = setup()
     const { thread, comment } = await api.createThread(
-      { ...onInvoice, comment: { body: `Hi ${mentionToken("ada")}` } },
+      { ...onInvoice, comment: { text: `Hi ${mentionToken("ada")}` } },
       as("bob")
     )
     const page = await app.api.mentions.listMentions(undefined, as("ada"))
@@ -45,11 +45,11 @@ describe("commentMentions", () => {
   it("follows edits, deleted comments and deleted threads", async () => {
     const { api, as, mentionsOf } = setup()
     const { thread, comment } = await api.createThread(
-      { ...onInvoice, comment: { body: `Hi ${mentionToken("ada")}` } },
+      { ...onInvoice, comment: { text: `Hi ${mentionToken("ada")}` } },
       as("bob")
     )
-    const reply = await api.reply({ threadId: thread.id, body: `And ${mentionToken("sam")}` }, as("bob"))
-    await api.editComment({ commentId: comment.id, body: `Hi ${mentionToken("sam")}` }, as("bob"))
+    const reply = await api.reply({ threadId: thread.id, text: `And ${mentionToken("sam")}` }, as("bob"))
+    await api.editComment({ commentId: comment.id, text: `Hi ${mentionToken("sam")}` }, as("bob"))
     expect(await mentionsOf("ada")).toEqual([])
     expect((await mentionsOf("sam")).sort()).toEqual([comment.id, reply.comment.id].sort())
     await api.deleteComment({ commentId: reply.comment.id }, as("bob"))
@@ -61,7 +61,7 @@ describe("commentMentions", () => {
   it("hides a mention once its thread is out of the user's sight", async () => {
     const { api, as, mentionsOf } = setup()
     const { thread, comment } = await api.createThread(
-      { ...onInvoice, comment: { body: `Hi ${mentionToken("bob")} and ${mentionToken("sam")}` } },
+      { ...onInvoice, comment: { text: `Hi ${mentionToken("bob")} and ${mentionToken("sam")}` } },
       as("ada")
     )
     expect(await mentionsOf("bob")).toEqual([comment.id])

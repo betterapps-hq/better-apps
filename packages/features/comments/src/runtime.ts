@@ -4,7 +4,6 @@ import { BetterAppsError, type ActionContext, type FieldAttribute, type Standard
 import { accessTo, mentionable, missing, nothing, orgOf, subjectOf, type Access } from "./access.js"
 import { CommentsError } from "./errors.js"
 import type { commentEvents } from "./events.js"
-import type { BodyFormat } from "./formats.js"
 import type { BeforeHooks, CommentRules, HookArgs } from "./options.js"
 import { commentModel, threadModel, type Comment, type CommentThread } from "./schema.js"
 
@@ -12,7 +11,7 @@ import { commentModel, threadModel, type Comment, type CommentThread } from "./s
 export interface Config {
   subjects: Readonly<Record<string, CommentRules>>
   anchors: ReadonlyMap<string, AnchorKind>
-  formats: ReadonlyMap<string, BodyFormat>
+  body: StandardSchemaV1 | undefined
   hooks: BeforeHooks
   threadFields: Readonly<Record<string, FieldAttribute>>
   commentFields: Readonly<Record<string, FieldAttribute>>

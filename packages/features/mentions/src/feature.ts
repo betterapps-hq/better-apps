@@ -3,6 +3,7 @@ import {
   defineAction,
   defineFeature,
   lookupProfiles,
+  maxIdLength,
   type BetterAppsEvent,
   type DatabaseAdapter,
   type EventContext,
@@ -17,7 +18,7 @@ import { mentionsHttp } from "./http.js"
 import { parseMentions, truncateText } from "./tokens.js"
 
 /** The model of the mentions table. */
-export const mentionModel = "mention"
+export const mentionModel = "mentions.mention"
 
 /** One user mentioned in one record, such as a comment, as the table holds it. */
 export type Mention = {
@@ -148,7 +149,7 @@ const groupPage = 50
 
 /** The mentions table. */
 export const mentionsSchema: FeatureSchema = {
-  [mentionModel]: {
+  mention: {
     fields: {
       orgId: { type: "string", defaultValue: "" },
       userId: { type: "string" },
@@ -161,10 +162,10 @@ export const mentionsSchema: FeatureSchema = {
       createdAt: { type: "date" }
     },
     indexes: [
-      { fields: ["userId", "orgId", "createdAt"], name: "mention_by_user" },
-      { fields: ["subjectType", "subjectId", "userId"], name: "mention_by_subject", unique: true },
-      { fields: ["feature", "groupId"], name: "mention_by_group" },
-      { fields: ["authorId"], name: "mention_by_author" }
+      { fields: ["userId", "orgId", "createdAt"] },
+      { fields: ["subjectType", "subjectId", "userId"], unique: true },
+      { fields: ["feature", "groupId"] },
+      { fields: ["authorId"] }
     ]
   }
 }
@@ -433,7 +434,7 @@ export function mentions(options: MentionsOptions) {
         }
       }),
       removeUser: defineAction({
-        input: z.object({ userId: z.string().min(1).max(255) }),
+        input: z.object({ userId: z.string().min(1).max(maxIdLength) }),
         serverOnly: true,
         handler: async ({ input, db }) => {
           for (const field of ["userId", "authorId"]) {

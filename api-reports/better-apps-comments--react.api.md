@@ -30,7 +30,7 @@ export type AppCommentsTypes<App> = CommentsFeatureOf<App> extends {
 } ? TypesOf<Options> : CommentsTypes;
 
 // @public
-export type CommentOf<Types extends CommentsTypes = CommentsTypes> = ShownComment<Types["commentFields"]>;
+export type CommentOf<Types extends CommentsTypes = CommentsTypes> = ShownComment<Types["commentFields"], Types["body"]>;
 
 // Warning: (ae-forgotten-export) The symbol "createCommentsClientFor" needs to be exported by the entry point react.d.ts
 //
@@ -100,9 +100,10 @@ export interface Mutation<Input, Output> {
 // Warning: (ae-forgotten-export) The symbol "Comment_2" needs to be exported by the entry point react.d.ts
 //
 // @public
-export type ShownComment<Fields = unknown> = Omit<Comment_2, "orgId" | "authorId"> & {
+export type ShownComment<Fields = unknown, Body = unknown> = Omit<Comment_2, "orgId" | "authorId" | "body"> & {
     orgId: string | null;
     authorId: string | null;
+    body: Body | null;
     mine: boolean;
 } & Fields;
 
@@ -122,11 +123,6 @@ export interface Subject<SubjectType extends string = string> {
     // (undocumented)
     subjectType: SubjectType;
 }
-
-// Warning: (ae-forgotten-export) The symbol "BodyFormat" needs to be exported by the entry point react.d.ts
-//
-// @public
-export const textFormat: BodyFormat<"text", string>;
 
 // @public
 export interface ThreadComments {
@@ -200,7 +196,7 @@ export function useComments<App = BetterApp>(): {
         comment: CommentOf<AppCommentsTypes<App>>;
         droppedMentions: string[];
     }>;
-    reply(input: AppCommentsTypes<App>["content"] & {
+    reply(input: ContentInput<AppCommentsTypes<App>["body"]> & {
         threadId: string;
         id?: string | undefined;
         additionalFields?: Partial<AppCommentsTypes<App>["commentFields"]> | undefined;
@@ -209,13 +205,7 @@ export function useComments<App = BetterApp>(): {
         comment: CommentOf<AppCommentsTypes<App>>;
         droppedMentions: string[];
     }>;
-    editComment(input: (AppCommentsTypes<App>["content"] extends infer T ? T extends AppCommentsTypes<App>["content"] ? T extends {
-        format?: infer Format;
-        body: infer Body;
-    } ? {
-        format?: Format | undefined;
-        body: Body;
-    } : never : never : never) & {
+    editComment(input: ContentInput<AppCommentsTypes<App>["body"]> & {
         commentId: string;
     } & ShownAuthor): Promise<{
         comment: CommentOf<AppCommentsTypes<App>>;
@@ -256,13 +246,7 @@ export const useDeleteComment: () => Mutation<CommentTarget & ShownAuthor, {
 export const useDeleteThread: () => Mutation<ThreadTarget & ShownAuthor, void>;
 
 // @public (undocumented)
-export const useEditComment: () => Mutation<({
-    format?: string | undefined;
-    body: unknown;
-} | {
-    format?: "text" | undefined;
-    body: string;
-}) & {
+export const useEditComment: () => Mutation<ContentInput<unknown> & {
     commentId: string;
 } & ShownAuthor, {
     comment: CommentOf<TypesOf<CommentsOptions>>;
@@ -275,15 +259,12 @@ export const useRemoveAnchor: () => Mutation<ThreadTarget & ShownAuthor, ThreadO
 // @public (undocumented)
 export const useReopenThread: () => Mutation<ThreadTarget & ShownAuthor, ThreadOf<TypesOf<CommentsOptions>>>;
 
-// Warning: (ae-forgotten-export) The symbol "FormattedInput" needs to be exported by the entry point react.d.ts
-// Warning: (ae-forgotten-export) The symbol "TextInput" needs to be exported by the entry point react.d.ts
-//
 // @public
-export const useReply: () => Mutation<((FormattedInput<string, unknown> | TextInput) & {
+export const useReply: () => Mutation<ContentInput<unknown> & {
     threadId: string;
     id?: string | undefined;
     additionalFields?: Partial<Record<never, never>> | undefined;
-}) & ShownAuthor & GuestName, {
+} & ShownAuthor & GuestName, {
     thread: ThreadOf<TypesOf<CommentsOptions>>;
     comment: CommentOf<TypesOf<CommentsOptions>>;
     droppedMentions: string[];
@@ -338,16 +319,17 @@ export interface Viewer {
 
 // Warnings were encountered during analysis:
 //
-// dist/client.d.ts:16:5 - (ae-forgotten-export) The symbol "CommentsOptions" needs to be exported by the entry point react.d.ts
+// dist/client.d.ts:15:5 - (ae-forgotten-export) The symbol "CommentsOptions" needs to be exported by the entry point react.d.ts
 // dist/react.d.ts:18:5 - (ae-forgotten-export) The symbol "CreateThreadInput" needs to be exported by the entry point react.d.ts
 // dist/react.d.ts:18:5 - (ae-forgotten-export) The symbol "ShownAuthor" needs to be exported by the entry point react.d.ts
-// dist/react.d.ts:44:5 - (ae-forgotten-export) The symbol "CommentTarget" needs to be exported by the entry point react.d.ts
-// dist/react.d.ts:48:5 - (ae-forgotten-export) The symbol "ThreadTarget" needs to be exported by the entry point react.d.ts
-// dist/react.d.ts:50:5 - (ae-forgotten-export) The symbol "UpdateThreadInput" needs to be exported by the entry point react.d.ts
-// dist/react.d.ts:51:5 - (ae-forgotten-export) The symbol "UpdateAnchorInput" needs to be exported by the entry point react.d.ts
-// dist/react.d.ts:54:5 - (ae-forgotten-export) The symbol "SuggestMentionsForNewThreadInput" needs to be exported by the entry point react.d.ts
-// dist/react.d.ts:54:5 - (ae-forgotten-export) The symbol "SuggestMentionsInput" needs to be exported by the entry point react.d.ts
-// dist/react.d.ts:55:5 - (ae-forgotten-export) The symbol "ClientEvent" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:23:5 - (ae-forgotten-export) The symbol "ContentInput" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:38:5 - (ae-forgotten-export) The symbol "CommentTarget" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:42:5 - (ae-forgotten-export) The symbol "ThreadTarget" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:44:5 - (ae-forgotten-export) The symbol "UpdateThreadInput" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:45:5 - (ae-forgotten-export) The symbol "UpdateAnchorInput" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:48:5 - (ae-forgotten-export) The symbol "SuggestMentionsForNewThreadInput" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:48:5 - (ae-forgotten-export) The symbol "SuggestMentionsInput" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:49:5 - (ae-forgotten-export) The symbol "ClientEvent" needs to be exported by the entry point react.d.ts
 
 // (No @packageDocumentation comment for this package)
 

@@ -1,6 +1,7 @@
 import {
   setupFeature,
   lookupProfiles,
+  maxIdLength,
   type Actor,
   type BetterAppsEvent,
   type EventHandlers,
@@ -355,9 +356,9 @@ function decodeCursor(cursor: string): { time: Date; id: string } {
   throw new ReactionsError("INVALID_INPUT", "That page cursor isn't valid.")
 }
 
-const subjectType = z.string().min(1).max(255)
-const subjectId = z.string().min(1).max(255)
-const userId = z.string().min(1).max(255)
+const subjectType = z.string().min(1).max(maxIdLength)
+const subjectId = z.string().min(1).max(maxIdLength)
+const userId = z.string().min(1).max(maxIdLength)
 const emoji = z.string().min(1).max(limits.emojiLength)
 const subject = z.strictObject({ subjectType, subjectId })
 const target = subject.extend({ emoji })
@@ -371,9 +372,9 @@ const inputs = {
     cursor: z.string().min(1).max(512).optional(),
     limit: z.number().int().min(1).max(limits.maxReactorsPerPage).optional()
   }),
-  moveSubject: subject.extend({ toOrgId: z.string().max(255).nullable() }),
-  removeUser: z.strictObject({ userId, orgId: z.string().max(255).nullable().optional() }),
-  forgetEmojis: z.strictObject({ orgId: z.string().max(255).nullable().optional() })
+  moveSubject: subject.extend({ toOrgId: z.string().max(maxIdLength).nullable() }),
+  removeUser: z.strictObject({ userId, orgId: z.string().max(maxIdLength).nullable().optional() }),
+  forgetEmojis: z.strictObject({ orgId: z.string().max(maxIdLength).nullable().optional() })
 }
 
 /** One record's reactions in one organization. */

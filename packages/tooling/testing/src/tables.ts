@@ -6,7 +6,7 @@ import { createRequire } from "node:module"
 import { join, resolve } from "node:path"
 import { pathToFileURL } from "node:url"
 import { drizzleAdapter } from "@better-apps/database-drizzle"
-import { eventModel, type BetterAppsFeature, type DatabaseSchema } from "better-apps"
+import type { DatabaseSchema } from "better-apps"
 import { providers, type ServerKind } from "./kinds.js"
 
 type Provider = (typeof providers)[ServerKind]
@@ -53,17 +53,6 @@ async function writeSql(provider: Provider, tables: Tables): Promise<string[]> {
   }
 }
 
-/** A feature with every table of an app, since that's all a database is told. Core adds its own. */
-function featureOf(schema: DatabaseSchema): BetterAppsFeature {
-  const own = Object.entries(schema).filter(([key]) => key !== eventModel)
-  return {
-    id: "everything",
-    schema: Object.fromEntries(
-      own.map(([key, { disableMigrations, ...table }]) => [key, { ...table, disableMigration: disableMigrations }])
-    )
-  }
-}
-
 /** Writes a file that others can be writing too, so that nobody reads half of one. */
 function writeWhole(file: string, text: string): void {
   const mine = `${file}.${process.pid}`
@@ -81,10 +70,10 @@ function writeWhole(file: string, text: string): void {
 /** Makes the tables of an app. drizzle-kit takes a second, so what it wrote is kept for the next time. */
 export async function makeTables(schema: DatabaseSchema, kind: ServerKind): Promise<TableSet> {
   const provider = providers[kind]
-  const { generateSchema } = await import("@better-apps/cli")
-  const { code = "" } = await generateSchema({
+  const { generateTables } = await import("@better-apps/cli")
+  const { code = "" } = await generateTables({
     database: drizzleAdapter(await placeholders[provider](), { provider }),
-    features: [featureOf(schema)]
+    tables: schema
   })
   const hash = createHash("sha256").update(`${kit}\n${code}`).digest("hex").slice(0, 10)
   const file = join(folder, `${provider}-${hash}.ts`)

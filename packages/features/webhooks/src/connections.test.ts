@@ -385,7 +385,7 @@ describe("removing a connection", () => {
     await t.settle()
     const [example] = await t.receivedRows()
     await t.db.createMany({
-      model: "webhookReceivedEvent",
+      model: "webhooks.receivedEvent",
       data: Array.from({ length: 1200 }, (_, index) => ({ ...example, id: `row_${index}`, connectionId }))
     })
     const before = await reads(t, connectionId, "alex")

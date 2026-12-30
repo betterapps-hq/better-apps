@@ -116,7 +116,10 @@ export function locations(readApi: ReadApi) {
   /** One location that the caller can change. */
   async function findLocation(context: Caller & { db: DatabaseAdapter }, id: string): Promise<LocationRow> {
     requireManager(context)
-    const found = await context.db.findOne<LocationRow>({ model: "location", where: [{ field: "id", value: id }] })
+    const found = await context.db.findOne<LocationRow>({
+      model: "locations.location",
+      where: [{ field: "id", value: id }]
+    })
     if (!found || (!context.trusted && found.orgId !== context.actor?.orgId)) {
       throw new BetterAppsError("NOT_FOUND", "That location is gone.")
     }
@@ -128,7 +131,7 @@ export function locations(readApi: ReadApi) {
     context: Caller & { db: DatabaseAdapter },
     id: string
   ): Promise<{ room: RoomRow; location: LocationRow }> {
-    const found = await context.db.findOne<RoomRow>({ model: "room", where: [{ field: "id", value: id }] })
+    const found = await context.db.findOne<RoomRow>({ model: "locations.room", where: [{ field: "id", value: id }] })
     if (!found) {
       throw new BetterAppsError("NOT_FOUND", "That room is gone.")
     }
@@ -173,13 +176,13 @@ export function locations(readApi: ReadApi) {
   /** Refuses more rooms than an organization can have. */
   async function requireSpace(db: DatabaseAdapter, orgId: string, added: number): Promise<void> {
     const buildings = await db.findMany<Pick<LocationRow, "id">>({
-      model: "location",
+      model: "locations.location",
       where: [{ field: "orgId", value: orgId }],
       select: ["id"]
     })
     const locationIds = buildings.map(({ id }) => id)
     const rooms = await db.count({
-      model: "room",
+      model: "locations.room",
       where: [{ field: "locationId", operator: "in", value: locationIds }]
     })
     if (rooms + added > mostRooms) {
@@ -207,16 +210,16 @@ export function locations(readApi: ReadApi) {
       await scheduling.deleteResource({ resourceId: id }).catch((error: unknown) => {
         throw error instanceof SchedulingError && error.code === "CONFLICT" ? inUse() : error
       })
-      await db.deleteMany({ model: "room", where: [{ field: "id", value: id }] })
+      await db.deleteMany({ model: "locations.room", where: [{ field: "id", value: id }] })
       await removePhotos(roomType, id)
     }
   }
 
   const roomsOf = async (db: DatabaseAdapter, id: string) =>
-    db.findMany<RoomRow>({ model: "room", where: [{ field: "locationId", value: id }] })
+    db.findMany<RoomRow>({ model: "locations.room", where: [{ field: "locationId", value: id }] })
 
   const orgOfLocation = async (db: DatabaseAdapter, id: string) =>
-    (await db.findOne<LocationRow>({ model: "location", where: [{ field: "id", value: id }] }))?.orgId ?? null
+    (await db.findOne<LocationRow>({ model: "locations.location", where: [{ field: "id", value: id }] }))?.orgId ?? null
 
   return defineFeature({
     id: "locations",
@@ -252,7 +255,10 @@ export function locations(readApi: ReadApi) {
         canView: () => true,
         publicRead: true,
         getOrgId: async ({ subjectId }, { db }) => {
-          const found = await db.findOne<RoomRow>({ model: "room", where: [{ field: "id", value: subjectId }] })
+          const found = await db.findOne<RoomRow>({
+            model: "locations.room",
+            where: [{ field: "id", value: subjectId }]
+          })
           return found && orgOfLocation(db, found.locationId)
         }
       }
@@ -265,7 +271,7 @@ export function locations(readApi: ReadApi) {
           const { db, input } = context
           const orgId = orgOf(context, input?.orgId)
           const rows = await db.findMany<LocationRow>({
-            model: "location",
+            model: "locations.location",
             where: [{ field: "orgId", value: orgId }],
             sortBy: inOrder
           })
@@ -276,7 +282,7 @@ export function locations(readApi: ReadApi) {
           const ids = rows.map(({ id }) => id)
           const [rooms, photos, { schedules }] = await Promise.all([
             db.findMany<RoomRow>({
-              model: "room",
+              model: "locations.room",
               where: [{ field: "locationId", operator: "in", value: ids }],
               sortBy: inOrder
             }),
@@ -317,11 +323,11 @@ export function locations(readApi: ReadApi) {
             return { rooms: {} }
           }
           const rooms = await db.findMany<RoomRow>({
-            model: "room",
+            model: "locations.room",
             where: [{ field: "id", operator: "in", value: [...roomIds] }]
           })
           const buildings = await db.findMany<LocationRow>({
-            model: "location",
+            model: "locations.location",
             where: [{ field: "id", operator: "in", value: uniq(rooms.map((each) => each.locationId)) }]
           })
           const byId = new Map(buildings.map((each) => [each.id, pick(each, ["id", "name", "address", "directions"])]))
@@ -364,8 +370,8 @@ export function locations(readApi: ReadApi) {
             roomRows.push(await newRoom(row, each, new Date(now.getTime() + index)))
           }
           await db.batch([
-            { type: "create", model: "location", data: row },
-            { type: "createMany", model: "room", data: roomRows }
+            { type: "create", model: "locations.location", data: row },
+            { type: "createMany", model: "locations.room", data: roomRows }
           ])
           return { locationId: row.id, roomIds: roomRows.map(({ id }) => id) }
         }
@@ -376,7 +382,7 @@ export function locations(readApi: ReadApi) {
         handler: async (context): Promise<void> => {
           const { locationId: id, ...values } = context.input
           await findLocation(context, id)
-          await context.db.update({ model: "location", where: [{ field: "id", value: id }], update: values })
+          await context.db.update({ model: "locations.location", where: [{ field: "id", value: id }], update: values })
         }
       }),
       /** What keeps a building from being removed, or one of its rooms. */
@@ -402,7 +408,7 @@ export function locations(readApi: ReadApi) {
           const { db, input } = context
           const { id, orgId, name: title, scheduleId } = await findLocation(context, input.locationId)
           await deleteRooms(db, { rooms: await roomsOf(db, id), orgId, title })
-          await db.deleteMany({ model: "location", where: [{ field: "id", value: id }] })
+          await db.deleteMany({ model: "locations.location", where: [{ field: "id", value: id }] })
           await (await readApi()).scheduling.deleteSchedule({ scheduleId })
           await removePhotos(locationType, id)
         }
@@ -414,7 +420,7 @@ export function locations(readApi: ReadApi) {
           const location = await findLocation(context, id)
           await requireSpace(context.db, location.orgId, 1)
           const row = await newRoom(location, values, context.now)
-          await context.db.create({ model: "room", data: row })
+          await context.db.create({ model: "locations.room", data: row })
           return { roomId: row.id }
         }
       }),
@@ -423,7 +429,7 @@ export function locations(readApi: ReadApi) {
         handler: async (context): Promise<void> => {
           const { roomId: id, ...values } = context.input
           await findRoom(context, id)
-          await context.db.update({ model: "room", where: [{ field: "id", value: id }], update: values })
+          await context.db.update({ model: "locations.room", where: [{ field: "id", value: id }], update: values })
         }
       }),
       removeRoom: defineAction({

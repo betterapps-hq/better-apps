@@ -38,9 +38,9 @@ const samples = [
   "member",
   "invoice_line",
   "invoice_event",
-  "comment_thread",
-  "comment",
-  "workflow_run"
+  "btap_comments_thread",
+  "btap_comments_comment",
+  "btap_workflows_run"
 ]
 
 it("adds the sample data once, and keeps what people changed since", async () => {
@@ -101,11 +101,11 @@ it("deletes every upload that never finished, once they're old", async () => {
   }
   vi.setSystemTime("2026-11-09T12:00:00Z")
   await upload(first.ada)
-  expect(await first.count("attachment_file")).toBe(102)
+  expect(await first.count("btap_attachments_file")).toBe(102)
 
   const second = await start()
 
-  expect(await second.count("attachment_file")).toBe(1)
+  expect(await second.count("btap_attachments_file")).toBe(1)
   expect(await readdir(process.env.FILES_FOLDER!)).toEqual([])
 })
 

@@ -56,7 +56,7 @@ const notes = noted.defineFeature({
         for (const note of input) {
           emit("note.added", note)
         }
-        await db.batch([{ type: "create", model: "note", data: { id: "n1" } }])
+        await db.batch([{ type: "create", model: "notes.note", data: { id: "n1" } }])
       }
     }),
     open: noted.defineAction({ serverOnly: true, handler: ({ emit }) => emit("note.opened", { noteId: "n1" }) })
@@ -204,7 +204,7 @@ describe("a feature that hears every event", () => {
       ]
     ])
     expect(memory.batches[0]).toEqual([
-      { type: "create", model: "note", data: { id: "n1" } },
+      { type: "create", model: "notes.note", data: { id: "n1" } },
       {
         type: "createMany",
         model: eventModel,

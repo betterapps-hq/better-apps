@@ -1,4 +1,4 @@
-import { domain, form } from "@schema"
+import { btapDomainsDomain, form } from "@schema"
 import { screen, waitFor, within } from "@testing-library/react"
 import { expect, it } from "vite-plus/test"
 import { db, eq } from "void/db"
@@ -89,7 +89,7 @@ it("goes back to the domains once a new one works", async () => {
   await press("Next")
   await connecting("ask.example.com")
   await checkTwice()
-  const made = (await db.select().from(domain)).find(({ hostname }) => hostname.startsWith("ask."))
+  const made = (await db.select().from(btapDomainsDomain)).find(({ hostname }) => hostname.startsWith("ask."))
   expect(made?.status).toBe("active")
   await waitFor(() => expect(router.state.location.pathname).toBe("/domains"), { timeout: 14_000 })
   expect(await isShown("ask.example.com works. Your forms use it now.")).toBe(true)
@@ -116,9 +116,9 @@ it("says so when the domains don’t load, and tries again", async () => {
 
 it("says why a domain doesn’t work", async () => {
   await db
-    .update(domain)
+    .update(btapDomainsDomain)
     .set({ status: "failed", error: "Its records are gone. Add them again." })
-    .where(eq(domain.kind, "custom"))
+    .where(eq(btapDomainsDomain.kind, "custom"))
   await openPage("/domains", "Alex")
   expect(await isShown("Its records are gone. Add them again.")).toBe(true)
   await follow(/^Connect it/)

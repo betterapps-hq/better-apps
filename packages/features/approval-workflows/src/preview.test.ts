@@ -26,7 +26,7 @@ describe("preview", () => {
     expect(brand?.checks).toEqual(["brand"])
     expect(reviews?.people.map(({ name }) => name)).toEqual(["Lea Legal", "Lou Legal", "Sam Client"])
     expect(publish?.roles).toEqual(["account-manager"])
-    expect(await app.db.count({ model: "workflowRun" })).toBe(0)
+    expect(await app.db.count({ model: "workflows.run" })).toBe(0)
     expect(events()).toEqual([])
 
     const back = await api.preview(

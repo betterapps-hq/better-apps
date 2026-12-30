@@ -111,7 +111,7 @@ export async function moveSubject(config: Config, context: Context): Promise<Upk
 }
 
 /**
- * Clears the bodies of up to 90 of a removed user's comments. The comments stay, so threads keep their shape, and show
+ * Clears the words of up to 90 of a removed user's comments. The comments stay, so threads keep their shape, and show
  * as removed text from a former user. The last step emits `user.removed`.
  */
 export async function removeUser(_config: Config, context: Context): Promise<UpkeepStep> {
@@ -121,7 +121,7 @@ export async function removeUser(_config: Config, context: Context): Promise<Upk
     where: [
       { field: "authorType", value: "user" },
       { field: "authorId", value: userId },
-      { field: "body", operator: "ne", value: null }
+      { field: "text", operator: "ne", value: "" }
     ],
     sortBy: { field: "id", direction: "asc" },
     limit: usersStep,
@@ -138,7 +138,7 @@ export async function removeUser(_config: Config, context: Context): Promise<Upk
         type: "updateMany",
         model: commentModel,
         where: [{ field: "id", operator: "in", value: ids }],
-        update: { body: null, bodyText: "" }
+        update: { text: "", body: null }
       }
     ])
   }
@@ -174,7 +174,7 @@ export async function removePerson(_config: Config, context: Context): Promise<U
       type: "updateMany",
       model: commentModel,
       where: [{ field: "id", operator: "in", value: commentIds }],
-      update: { body: null, bodyText: "", authorName: null, authorId: "" }
+      update: { text: "", body: null, authorName: null, authorId: "" }
     })
   }
   if (done) {

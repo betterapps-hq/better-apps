@@ -1,3 +1,4 @@
+import { maxIdLength } from "better-apps"
 import { z } from "zod"
 import { largestPage } from "./limits.js"
 import { longestUrl } from "./url.js"
@@ -10,7 +11,7 @@ const longestSecret = 1000
 const longestKept = 7 * 24
 export const usuallyKeptHours = 24
 
-const id = z.string().min(1).max(255)
+const id = z.string().min(1).max(maxIdLength)
 const url = z.string().trim().max(longestUrl, "Use an address of up to 2,048 characters.")
 const queueType = z.string().min(1).max(100)
 /** What its kind of queue asks for is checked by that kind. */

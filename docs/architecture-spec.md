@@ -24,6 +24,7 @@ tried on the databases, and [What was tried](#what-was-tried) says which weren't
 - **Pages of a list are always full**, except the last, and later pages are as fast as the first.
 - **A list looks each person up once**, and the browser has one tested store for what it has loaded.
 - **Every feature is tested on every database**, with CI split up so that it takes less time.
+- **An app can see what Better Apps does** in its own monitoring, once it turns that on.
 - **At the end, every operation is tried on very large tables**, and slow queries are tuned.
 
 | Word          | Means                                                                                                      |
@@ -475,6 +476,88 @@ MySQL.
 - **An index has a cost too**, since each write has to update it. So one that no operation uses goes.
 - The numbers go in each feature's docs, and a test keeps the number of queries and rows from growing.
 
+## Telemetry
+
+An app can see what Better Apps does in the tools it already uses for monitoring: how long each call took, which queries
+it made, and what failed. It's off until the app turns it on, and nothing is ever sent to us.
+
+```ts
+import { metrics, trace } from "@opentelemetry/api"
+import { createBetterApps, openTelemetry } from "better-apps"
+
+const app = createBetterApps({ database, identity, features, telemetry: openTelemetry({ trace, metrics }) })
+```
+
+On Cloudflare, an app can use the tracing that Workers has built in, without OpenTelemetry's packages:
+
+```ts
+import { createBetterApps, workersTracing } from "better-apps"
+import { tracing } from "cloudflare:workers"
+
+const app = createBetterApps({ database, identity, features, telemetry: workersTracing(tracing) })
+```
+
+### What is recorded
+
+A **span** is one piece of work with its start, its end and what it was part of. A **metric** is a number over time, for
+charts and alerts. Better Apps records a span for each of these:
+
+| Work                                  | Name, such as                      | With it                                             |
+| ------------------------------------- | ---------------------------------- | --------------------------------------------------- |
+| A call, over HTTP or from server code | `comments.createThread`            | Feature, call, and where it came from               |
+| A route                               | `shortLinks.open`                  | Feature and route, without the address              |
+| A database call                       | `findMany btap_comments_thread`    | Table, kind of call, rows returned, size of a batch |
+| Handling an event                     | `webhooks handles comment.created` | Feature, type of event, and which try it is         |
+| A timer                               | `workflows handles run.due`        | Feature, kind of timer, and which try it is         |
+| A feature's scheduled work            | `webhooks scheduled`               | Feature                                             |
+| A question to the sign-in provider    | `identity.getUsers`                | How many people it was about                        |
+| Sending a webhook                     | `webhooks.send`                    | Kind of destination and status code                 |
+
+A failed one also has the error's code, such as `NOT_FOUND`, or the error's class when it has no code.
+
+There are three metrics, each with how long the work took and how it went: `better_apps.call.duration`,
+`better_apps.event.duration` and `better_apps.timer.duration`. An alert on events that were set aside needs only the
+second.
+
+**Never recorded:** what people write, names, emails, addresses, a query's values, an error's message, and ids of
+people, organizations or records. An app that wants an organization's id next to these puts it on its own span for the
+request, which is around ours.
+
+### How it gets in
+
+The app hands it over, and none of our packages depends on OpenTelemetry. Better Auth does it differently: it loads the
+package by itself when it's installed. That needs no setting, but the first calls after a start aren't recorded, and it
+had to ship a second version for a runtime that can't load packages that way.
+
+Inside core, one module does all the recording. It wraps the database adapter and the sign-in adapter once, so features
+don't change. Handlers and scheduled work also get `measure`, which webhooks uses for what it sends. The browser's
+packages don't contain any of it.
+
+### What was measured
+
+A throwaway version recorded a comment being written and a list being read, with OpenTelemetry's real API package:
+
+- **Off:** 0.004 µs for each piece of work, which doesn't show on calls that take 0.2 to 0.6 ms with a database in
+  memory.
+- **On:** 5 to 25 µs more for each call, without the cost of the app's own SDK, which wasn't measured.
+- The comment's text was in none of what was recorded, also when the call failed.
+- Cloudflare's runtime takes the same calls, but marks a failure differently, so each has a small adapter of its own.
+  Tracing is off when it runs on a computer, so whether spans nest correctly there still has to be tried on Cloudflare.
+
+### Left out of it
+
+- **Following an event from one request to a later retry.** The first try is already part of the request that caused it.
+  A retry stands on its own.
+- **A metric for database calls.** The app's database driver often has one with OpenTelemetry's own name, and then each
+  query would count twice.
+- **Logs.** `onError` gives an app every error already.
+
+### New packages for tests
+
+Four, all from OpenTelemetry, under Apache-2.0, and only for our own tests: `@opentelemetry/api`,
+`@opentelemetry/sdk-trace`, `@opentelemetry/sdk-metrics` and `@opentelemetry/context-async-hooks`. The tests check what
+an app's real setup would receive, and that no private text is in it.
+
 ## What this fixes
 
 | Bug                                                                                                                | How sure                     | Fixed by           |
@@ -519,38 +602,54 @@ MySQL.
 
 All on 2026-12-29.
 
-| Question                                       | Decision                                                                                   |
-| ---------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| Where do limits come from?                     | The database adapter. Only D1 turns D1's on                                                |
-| Where do timers go?                            | In a table of their own in core, one for each record                                       |
-| What about an event that keeps failing?        | It's set aside after three days, and kept                                                  |
-| Which handlers run again?                      | Only the one that failed                                                                   |
-| Who finishes a removal or a move?              | Core, after one call                                                                       |
-| What about someone who leaves an organization? | What they did stays with their name, and `erase: true` takes it away                       |
-| What about a deleted account?                  | Only the name comes off, and it's a setting. Approvals can't be deleted, for the audit log |
-| Which files go with an account?                | Only their own that aren't on a record                                                     |
-| Who tells core about people?                   | All three sign-in adapters                                                                 |
-| What are tables called?                        | `btap_{feature}_{table}`, with no word twice and no setting                                |
-| Where does ending and moving events go?        | In a module of its own inside scheduling                                                   |
-| How much is tested?                            | A lot, above all retries and ending events, with one setup for every database              |
-| How do lists work?                             | The same everywhere, with full pages of 20, and up to 100                                  |
-| When are queries tuned?                        | After everything else is built, with every operation on very large tables                  |
+| Question                                       | Decision                                                                                          |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| Where do limits come from?                     | The database adapter. Only D1 turns D1's on                                                       |
+| Where do timers go?                            | In a table of their own in core, one for each record                                              |
+| What about an event that keeps failing?        | It's set aside after three days, and kept                                                         |
+| Which handlers run again?                      | Only the one that failed                                                                          |
+| Who finishes a removal or a move?              | Core, after one call                                                                              |
+| What about someone who leaves an organization? | What they did stays with their name, and `erase: true` takes it away                              |
+| What about a deleted account?                  | Only the name comes off, and it's a setting. Approvals can't be deleted, for the audit log        |
+| Which files go with an account?                | Only their own that aren't on a record                                                            |
+| Who tells core about people?                   | All three sign-in adapters                                                                        |
+| What are tables called?                        | `btap_{feature}_{table}`, with no word twice and no setting                                       |
+| Where does ending and moving events go?        | In a module of its own inside scheduling                                                          |
+| How much is tested?                            | A lot, above all retries and ending events, with one setup for every database                     |
+| How do lists work?                             | The same everywhere, with full pages of 20, and up to 100                                         |
+| When are queries tuned?                        | After everything else is built, with every operation on very large tables                         |
+| How does an app get telemetry?                 | It turns it on in one line, with OpenTelemetry or Cloudflare's own tracing. Nothing is sent to us |
 
 ## Build order
 
 Each step is a pull request of its own, or a few, and leaves everything working.
 
+What a release would lock in comes first:
+
 1. **The shared database tests**, with CI split up. Everything after this is tested on all four databases from the
    start.
-2. **Table names, dates and ids**, early, since every later step adds tables or columns.
-3. **Limits from the adapter**, and `readPage` with faster later pages.
+2. **Table names, dates and ids**, early, since every later step adds tables or columns. Comments' tables change here
+   too: a comment is plain text, with any JSON of the app's own beside it.
+3. **Limits from the adapter**, `readPage` with faster later pages, and SQLite drivers that answer at once, such as
+   better-sqlite3's.
 4. **Events and retries**, with `app.failedEvents`.
 5. **Timers**, one feature at a time: scheduling, approvals, domains, short links.
 6. **Ending and moving events** in scheduling.
 7. **Gone or moved** in core, then each feature, then the sign-in adapters and the demos.
-8. **People looked up once.**
-9. **The browser's store:** scheduling, webhooks, then approvals.
-10. **The performance round.**
+8. **The promise about versions**: what can change in an update, with a check in CI that finds what would break an app.
+
+Then the first release. These don't change how an app uses Better Apps, so they come after it:
+
+9. **People looked up once.**
+10. **The browser's store:** scheduling, webhooks, then approvals.
+11. **The performance round.**
+
+Two more go in between:
+
+- **Node 26 everywhere**, the published packages too, as a small pull request of its own between steps 2 and 3. It was
+  approved with the testing spec, which has the details.
+- **[Telemetry](#telemetry)**, between steps 3 and 4. Then events and timers, which steps 4 and 5 write anew, get theirs
+  while they're written. The performance round can use its counts of queries and rows.
 
 Each step updates the docs of what it changes. When all of it is built, those say how it works, and this page goes.
 

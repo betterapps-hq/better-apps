@@ -68,24 +68,24 @@ export const commentEvents = {
     example: { ...aboutThread, previous: { metadata: { priority: "low" } } }
   }),
   "comment.created": defineEvent<CommentEventData>({ ...ofThread, example: aboutComment }),
-  "comment.edited": defineEvent<CommentEventData & { previousFormat: string; previousBody: unknown }>({
+  "comment.edited": defineEvent<CommentEventData & { previousText: string; previousBody: unknown }>({
     ...ofThread,
-    omit: ["previousFormat", "previousBody"],
+    omit: ["previousText", "previousBody"],
     example: {
       ...aboutComment,
       comment: { ...exampleComment, editedAt: exampleLater },
-      previousFormat: "text",
-      previousBody: "Can we move the due date?"
+      previousText: "Can we move the due date?",
+      previousBody: null
     }
   }),
-  "comment.deleted": defineEvent<CommentEventData & { previousBody: unknown; previousText: string }>({
+  "comment.deleted": defineEvent<CommentEventData & { previousText: string; previousBody: unknown }>({
     ...ofThread,
-    omit: ["previousBody", "previousText"],
+    omit: ["previousText", "previousBody"],
     example: {
       ...aboutComment,
-      comment: { ...exampleComment, body: null, bodyText: "", deletedAt: exampleLater },
-      previousBody: exampleComment.body,
-      previousText: exampleComment.bodyText
+      comment: { ...exampleComment, text: "", deletedAt: exampleLater },
+      previousText: exampleComment.text,
+      previousBody: exampleComment.body
     }
   }),
   "comment.mentioned": defineEvent<CommentEventData & { userId: string }>({

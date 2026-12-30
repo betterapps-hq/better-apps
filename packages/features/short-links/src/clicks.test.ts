@@ -60,7 +60,7 @@ describe("click events", () => {
       expect(row.clickedAt.getTime() - row.slot).toBeLessThan(15 * 60_000)
     }
     // Nothing about who opened it is kept.
-    expect(Object.keys(shortLinksSchema[clickModel]?.fields ?? {})).toEqual([
+    expect(Object.keys(shortLinksSchema.click?.fields ?? {})).toEqual([
       "linkId",
       "clickedAt",
       "host",
@@ -200,9 +200,9 @@ describe("recordClicks", () => {
       t.database.sqlite.exec("PRAGMA foreign_keys = OFF")
       // The link goes just before the batch updates it, as another call removing it would.
       const stop = t.database.onStatement((sql) => {
-        if (/^update "shortLink"/i.test(sql)) {
+        if (/^update "btapShortLinksLink"/i.test(sql)) {
           stop()
-          t.database.sqlite.prepare(`DELETE FROM "shortLink" WHERE "id" = ?`).run(link.id)
+          t.database.sqlite.prepare(`DELETE FROM "btapShortLinksLink" WHERE "id" = ?`).run(link.id)
         }
       })
       await expectCode(t.api.recordClicks({ linkId: link.id, clicks: clicks("2026-01-01T00:00:00Z") }), "NOT_FOUND")

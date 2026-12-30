@@ -8,7 +8,7 @@ import { answer, lose, replace } from "../test/network"
 import { click, openPage, press, textOf, type } from "../test/page"
 import { as, call } from "../test/visitor"
 import { app, db } from "../test/workspace"
-import { webhookDestination } from "./db/better-apps-schema"
+import { btapWebhooksDestination } from "./db/better-apps-schema"
 import { setInvoiceStatus } from "./invoices.functions"
 
 const sent: { url: string; body: string }[] = []
@@ -104,11 +104,11 @@ describe("a queue at Amazon", () => {
 
   it("says so when its role stops letting us in", async () => {
     const { page } = await addQueue()
-    await db.update(webhookDestination).set({ queue: { type: "amazonSqs", queueUrl, roleArn: closedRole } })
+    await db.update(btapWebhooksDestination).set({ queue: { type: "amazonSqs", queueUrl, roleArn: closedRole } })
     await as("ada", async () => setInvoiceStatus({ data: { id: "inv-1009", status: "paid" } }))
     await app.deliverEvents()
     await waitFor(async () => {
-      const [webhook] = await db.select().from(webhookDestination)
+      const [webhook] = await db.select().from(btapWebhooksDestination)
       expect(webhook?.failingSince).not.toBeNull()
     })
     await openPage(page, "ada")

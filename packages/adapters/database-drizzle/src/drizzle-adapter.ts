@@ -75,9 +75,7 @@ export interface DrizzleAdapterConfig {
   provider: "pg" | "mysql" | "sqlite"
   /** The Drizzle schema that holds the feature tables. The default is the schema passed to `drizzle()`. */
   schema?: Record<string, unknown> | undefined
-  /** Whether the schema's table exports are plural, such as `comments` for the `comment` model. */
-  usePlural?: boolean | undefined
-  /** Keeps camelCase column names in generated schemas instead of snake_case. Only the CLI reads it. */
+  /** Keeps camelCase table and column names in generated schemas instead of snake_case. Only the CLI reads it. */
   camelCase?: boolean | undefined
   /** The PostgreSQL schema generated tables go in. Only the CLI reads it. */
   schemaName?: string | undefined
@@ -1270,8 +1268,7 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
   return createAdapterFactory(
     {
       id: "drizzle",
-      options: { ...config, adapterConfig: { usePlural: config.usePlural ?? false } },
-      usePlural: config.usePlural,
+      options: { ...config },
       // Each Drizzle column decides how JSON and lists are stored, in toDriver and fromDriver below.
       supportsJSON: true,
       supportsArrays: true,

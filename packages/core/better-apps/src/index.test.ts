@@ -15,38 +15,46 @@ const comments = defineFeature({
     }
   }
 })
-const reactions = defineFeature({
-  id: "reactions",
-  schema: { comment: { fields: { reactionCount: { type: "number", required: false } } } }
-})
 
 describe("getFeatureTables", () => {
-  it("merges tables that several features extend", () => {
-    const { comment } = getFeatureTables([comments, reactions])
-    expect(comment?.modelName).toBe("comment")
-    expect(Object.keys(comment?.fields ?? {})).toEqual([
-      "subjectType",
-      "subjectId",
-      "body",
-      "createdAt",
-      "reactionCount"
-    ])
-    expect(comment?.indexes).toEqual([{ fields: ["subjectType", "subjectId"] }])
-  })
-
-  it("keeps one copy of an index several features declare", () => {
-    const threads = defineFeature({
-      id: "threads",
-      schema: { comment: { fields: {}, indexes: [{ fields: ["subjectType", "subjectId"] }] } }
+  it("puts each table's feature in its model and its name, and in what its fields refer to", () => {
+    const shortLinks = defineFeature({
+      id: "shortLinks",
+      schema: {
+        link: { fields: { code: { type: "string", unique: true } } },
+        linkClick: {
+          fields: { linkId: { type: "string", references: { model: "link", field: "id", onDelete: "set null" } } },
+          indexes: [{ fields: ["linkId"] }]
+        }
+      }
     })
-    expect(getFeatureTables([comments, threads]).comment?.indexes).toEqual([{ fields: ["subjectType", "subjectId"] }])
+    expect(getFeatureTables([shortLinks, comments])).toMatchObject({
+      "shortLinks.link": { modelName: "btapShortLinksLink", fields: { code: { type: "string", unique: true } } },
+      "shortLinks.linkClick": {
+        modelName: "btapShortLinksLinkClick",
+        fields: { linkId: { references: { model: "shortLinks.link", field: "id", onDelete: "set null" } } },
+        indexes: [{ fields: ["linkId"] }]
+      },
+      "comments.comment": { modelName: "btapCommentsComment" }
+    })
+    // The feature's own definition is left alone.
+    expect(shortLinks.schema.linkClick.fields.linkId.references.model).toBe("link")
   })
 
-  it("adds the event outbox, also when nothing listens to events yet", () => {
-    const { [eventModel]: outbox, ...others } = getFeatureTables([defineFeature({ id: "presence" })])
+  it("lets features have tables of the same name", () => {
+    const eventOf = (id: string) => defineFeature({ id, schema: { event: { fields: {} } } })
+    expect(Object.values(getFeatureTables([eventOf("scheduling"), eventOf("webhooks")]))).toMatchObject([
+      { modelName: "btapSchedulingEvent" },
+      { modelName: "btapWebhooksEvent" },
+      { modelName: "btapEvent" }
+    ])
+  })
+
+  it("adds the core's events, also when nothing listens to any yet", () => {
+    const { [eventModel]: events, ...others } = getFeatureTables([defineFeature({ id: "presence" })])
     expect(others).toEqual({})
-    expect(outbox?.modelName).toBe(eventModel)
-    expect(Object.keys(outbox?.fields ?? {})).toEqual([
+    expect(events?.modelName).toBe("btapEvent")
+    expect(Object.keys(events?.fields ?? {})).toEqual([
       "feature",
       "type",
       "data",
@@ -60,35 +68,32 @@ describe("getFeatureTables", () => {
     ])
   })
 
-  it.each(["betterAppsEvent", "better_apps_event"])("rejects %s, which the outbox reserves", (modelName) => {
-    const feature = defineFeature({ id: "events", schema: { log: { modelName, fields: {} } } })
-    expect(() => getFeatureTables([feature])).toThrow(
-      `can't declare a "${modelName}" table. Better Apps reserves that name.`
-    )
-  })
-
-  it("keeps a custom model name", () => {
-    const renamed = defineFeature({ id: "notes", schema: { note: { modelName: "app_note", fields: {} } } })
-    expect(getFeatureTables([renamed]).note?.modelName).toBe("app_note")
-  })
-
   it("rejects duplicate feature ids", () => {
     expect(() => getFeatureTables([comments, comments])).toThrow('"comments" feature is registered more than once')
   })
 
-  it("rejects tables Better Auth reserves", () => {
-    const user = defineFeature({ id: "profiles", schema: { user: { fields: {} } } })
-    expect(() => getFeatureTables([user])).toThrow('can\'t declare a "user" table')
+  it("rejects two tables that the database would call the same", () => {
+    const short = defineFeature({ id: "short", schema: { linksLink: { fields: {} } } })
+    const shortLinks = defineFeature({ id: "short-links", schema: { link: { fields: {} } } })
+    expect(() => getFeatureTables([short, shortLinks])).toThrow(
+      'The "short.linksLink" and "short-links.link" tables would both be called "btap_short_links_link" in the database.'
+    )
   })
 
-  it("rejects model names Better Auth reserves", () => {
-    const profiles = defineFeature({ id: "profiles", schema: { profile: { modelName: "session", fields: {} } } })
-    expect(() => getFeatureTables([profiles])).toThrow('can\'t declare a "session" table')
+  it.each(["Note", "short_note", "2nd", "note-pad"])("rejects a table called %s, which isn't camelCase", (table) => {
+    const notes = defineFeature({ id: "notes", schema: { [table]: { fields: {} } } })
+    expect(() => getFeatureTables([notes])).toThrow(`The "notes" feature's "${table}" table needs a name in camelCase`)
   })
 
-  it.each(["User", "RateLimit", "rate_limit"])("rejects %s, which generates a reserved table name", (modelName) => {
-    const feature = defineFeature({ id: "profiles", schema: { profile: { modelName, fields: {} } } })
-    expect(() => getFeatureTables([feature])).toThrow(`can't declare a "${modelName}" table`)
+  it("rejects a reference to a table the feature doesn't have, such as another feature's", () => {
+    const references = { model: "comment", field: "id" }
+    const notes = defineFeature({
+      id: "notes",
+      schema: { note: { fields: { commentId: { type: "string", references } } } }
+    })
+    expect(() => getFeatureTables([comments, notes])).toThrow(
+      'The "notes" feature\'s "note" table refers to a "comment" table, which the feature doesn\'t have.'
+    )
   })
 })
 
@@ -101,6 +106,6 @@ describe("createDatabaseAdapter", () => {
       return adapter
     }
     expect(createDatabaseAdapter({ database, features: [comments] })).toBe(adapter)
-    expect(tables).toEqual(["comment", eventModel])
+    expect(tables).toEqual(["comments.comment", eventModel])
   })
 })

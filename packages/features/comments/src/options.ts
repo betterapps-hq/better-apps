@@ -1,6 +1,5 @@
 import type { AnchorKind } from "@better-apps/anchors"
 import type { Actor, Author, Share, StandardSchemaV1, SubjectArgs, SubjectRef } from "better-apps"
-import type { BodyFormat } from "./formats.js"
 import type { AdditionalFields, CommentThread, InferFields } from "./schema.js"
 
 type Check<Args> = (args: Args) => boolean | Promise<boolean>
@@ -68,7 +67,6 @@ type Hook<Input> = (args: HookArgs<Input>) => Input | Promise<Input>
 export interface BeforeHooks<Types extends CommentsTypes = CommentsTypes> {
   createThread?: Hook<CreateThreadInput<Types>> | undefined
   reply?: Hook<ReplyInput<Types>> | undefined
-  /** Its `format` is always there: the comment's own when the edit leaves it out. */
   editComment?: Hook<EditCommentInput<Types>> | undefined
   deleteComment?: Hook<CommentTarget> | undefined
   resolveThread?: Hook<ThreadTarget> | undefined
@@ -89,8 +87,11 @@ export interface CommentsOptions {
   subjects: Readonly<Record<string, CommentRules>>
   /** Anchor kinds threads may use. Without any, threads are always on the whole subject. */
   anchors?: readonly AnchorKind[] | undefined
-  /** Body formats besides the built-in `text`. */
-  formats?: readonly BodyFormat[] | undefined
+  /**
+   * A schema for the JSON that comments can have as their `body`. What it returns is stored, so it can also leave out what
+   * the app doesn't show. Without one, any JSON is stored as it came.
+   */
+  body?: StandardSchemaV1 | undefined
   hooks?: { before?: BeforeHooks | undefined } | undefined
   additionalFields?: AdditionalFields | undefined
 }
@@ -105,19 +106,15 @@ export interface AnchorInput<Kind extends string = string, Value = unknown> {
   version?: string | null | undefined
 }
 
-/** What a comment in plain text says. */
-export interface TextInput {
-  /** The format the body is in: `text`, the default, or one the app set up. */
-  format?: "text" | undefined
-  /** What it says, as its format describes it. `text` mentions someone with a token, `@[user:ID]`. At most 16 KB. */
-  body: string
-}
-
-/** What a comment in one of the app's own formats says. */
-export interface FormattedInput<Format extends string = string, Body = unknown> {
-  format: Format
-  /** What it says, as its format describes it. `text` mentions someone with a token, `@[user:ID]`. At most 16 KB. */
-  body: Body
+/** What a comment says. */
+export interface ContentInput<Body = unknown> {
+  /**
+   * What it says as plain text, for search, emails and notifications too. It mentions someone with a token,
+   * `@[user:ID]`. At most 16 KB.
+   */
+  text: string
+  /** The app's own JSON for the same words, such as from its editor. It's given back as it is. At most 16 KB. */
+  body?: Body | null | undefined
 }
 
 /** The types an app's options give comments, for typed inputs and records. */
@@ -125,7 +122,7 @@ export interface CommentsTypes {
   subjectType: string
   visibility: string
   anchor: AnchorInput
-  content: { format?: string | undefined; body: unknown }
+  body: unknown
   threadFields: Record<string, unknown>
   commentFields: Record<string, unknown>
 }
@@ -142,14 +139,6 @@ type AnchorOf<Anchors> = Anchors extends readonly (infer Anchor)[]
     : never
   : never
 
-type ContentOf<Formats> =
-  | TextInput
-  | (Formats extends readonly (infer Format)[]
-      ? Format extends BodyFormat<infer Name, infer Body>
-        ? FormattedInput<Name, Body>
-        : never
-      : never)
-
 /** The types a set of options gives comments. */
 export interface TypesOf<Options extends CommentsOptions> {
   subjectType: keyof Options["subjects"] & string
@@ -157,7 +146,7 @@ export interface TypesOf<Options extends CommentsOptions> {
     | "default"
     | { [Name in keyof Options["subjects"]]: VisibilityOf<Options["subjects"][Name]> }[keyof Options["subjects"]]
   anchor: AnchorOf<Options["anchors"]>
-  content: ContentOf<Options["formats"]>
+  body: Options extends { body: StandardSchemaV1<unknown, infer Body> } ? Body : unknown
   threadFields: Options["additionalFields"] extends { thread: infer Fields }
     ? InferFields<Fields>
     : Record<never, never>
@@ -250,7 +239,7 @@ export interface SuggestMentionsForNewThreadInput<SubjectType extends string = s
 }
 
 /** What a thread starts with. */
-export type FirstCommentInput<Types extends CommentsTypes = CommentsTypes> = Types["content"] & {
+export type FirstCommentInput<Types extends CommentsTypes = CommentsTypes> = ContentInput<Types["body"]> & {
   /** The comment's ULID. The server makes one when it's left out. */
   id?: string | undefined
   /** Values for the app's own columns on the comment. */
@@ -278,7 +267,7 @@ export interface CreateThreadInput<Types extends CommentsTypes = CommentsTypes> 
 }
 
 /** The input of `reply`. */
-export type ReplyInput<Types extends CommentsTypes = CommentsTypes> = Types["content"] & {
+export type ReplyInput<Types extends CommentsTypes = CommentsTypes> = ContentInput<Types["body"]> & {
   /** The thread's id. */
   threadId: string
   /** The comment's ULID, so a retry can't create it twice. The server makes one when it's left out. */
@@ -287,17 +276,8 @@ export type ReplyInput<Types extends CommentsTypes = CommentsTypes> = Types["con
   additionalFields?: Partial<Types["commentFields"]> | undefined
 }
 
-type ChangedContent<Content> = Content extends { format?: infer Format; body: infer Body }
-  ? {
-      /** The format the body is in. Without one, it's the format the comment has. */
-      format?: Format | undefined
-      /** What it says now, as its format describes it. At most 16 KB. */
-      body: Body
-    }
-  : never
-
-/** The input of `editComment`. */
-export type EditCommentInput<Types extends CommentsTypes = CommentsTypes> = ChangedContent<Types["content"]> & {
+/** The input of `editComment`. Both take the place of what it had, so without a `body` it has none. */
+export type EditCommentInput<Types extends CommentsTypes = CommentsTypes> = ContentInput<Types["body"]> & {
   /** The comment's id. */
   commentId: string
 }

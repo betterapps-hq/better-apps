@@ -1,6 +1,7 @@
 import {
   setupFeature,
   guestCookie,
+  maxIdLength,
   type ActionContext,
   type Actor,
   type EventContext,
@@ -591,7 +592,7 @@ function isLater(next: Date | null, current: Date | null): boolean {
 /** An input once it's checked: its moments are `Date`s. */
 type Parsed<Input> = Omit<Input, "expiresAt"> & { expiresAt?: Date | null | undefined }
 
-const id = z.string().min(1).max(255)
+const id = z.string().min(1).max(maxIdLength)
 const url = z.string().min(1).max(limits.urlLength)
 const owner = z.enum(["user", "org"])
 /** A moment: a `Date`, or ISO text with its offset. Not coerced, or a number would pass for one. */

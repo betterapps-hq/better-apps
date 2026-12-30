@@ -1,4 +1,4 @@
-import { form, shortLink } from "@schema"
+import { form, btapShortLinksLink } from "@schema"
 import { screen, waitFor, within } from "@testing-library/react"
 import { expect, it, vi } from "vite-plus/test"
 import { db, eq } from "void/db"
@@ -57,7 +57,7 @@ it("makes a short link, and shows its poster", async () => {
   expect(await isShown("Your link is ready")).toBe(true)
   expect(wordsIn(await rowOf("Corner shop"))).toContain("Ready")
   expect(within(poster()).getByRole("heading", { name: "Corner shop" })).toBeTruthy()
-  expect(await db.select().from(shortLink).where(eq(shortLink.code, "shop"))).toHaveLength(1)
+  expect(await db.select().from(btapShortLinksLink).where(eq(btapShortLinksLink.code, "shop"))).toHaveLength(1)
 })
 
 it("renames a short link, turns it off, and on again", async () => {

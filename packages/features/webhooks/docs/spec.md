@@ -754,10 +754,10 @@ Each of these is for any feature and not only for this one. They're built, and c
 
    ```ts
    const events = {
-     "comment.deleted": defineEvent<CommentEventData & { previousBody: unknown; previousText: string }>({
+     "comment.deleted": defineEvent<CommentEventData & { previousText: string; previousBody: unknown }>({
        getOrgId: ({ orgId }) => orgId,
        isRestricted: ({ thread }) => thread.visibility !== "default",
-       omit: ["previousBody", "previousText"]
+       omit: ["previousText", "previousBody"]
      }),
      "reaction.added": defineEvent<ReactionEventData>({
        getOrgId: ({ orgId }) => orgId,

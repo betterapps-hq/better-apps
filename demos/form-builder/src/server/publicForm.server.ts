@@ -1,4 +1,4 @@
-import { form, formAddress, formVersion, shortLink } from "@schema"
+import { form, formAddress, formVersion, btapShortLinksLink } from "@schema"
 import { and, db, eq } from "void/db"
 import type { FormContent } from "../forms/formContent"
 import { readBrand, type Brand } from "./brand.server"
@@ -42,10 +42,10 @@ export async function readSite(site: string): Promise<FormBrand | null> {
 export async function readLinkOwner(code: string): Promise<{ brand: FormBrand; formName: string } | null> {
   const [found] = await db
     .select({ orgId: form.orgId, content: formVersion.content })
-    .from(shortLink)
-    .innerJoin(form, eq(form.id, shortLink.subjectId))
+    .from(btapShortLinksLink)
+    .innerJoin(form, eq(form.id, btapShortLinksLink.subjectId))
     .innerJoin(formVersion, eq(formVersion.id, form.versionId))
-    .where(and(eq(shortLink.code, code), eq(shortLink.subjectType, formType)))
+    .where(and(eq(btapShortLinksLink.code, code), eq(btapShortLinksLink.subjectType, formType)))
   return found ? { brand: shownBrand(await readBrand(found.orgId)), formName: found.content.name } : null
 }
 

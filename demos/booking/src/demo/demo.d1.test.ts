@@ -104,8 +104,8 @@ describe("the sample studio", () => {
       const { findOrganization } = await import("../server/organizations.server")
       const { id: orgId } = (await findOrganization("hollis-street"))!
       const ready = (await app.api.domains.list({ orgId })).domains.find(({ primary }) => primary)!
-      const { domain } = await import("@schema")
-      await db.update(domain).set({ lastCheckedAt: null })
+      const { btapDomainsDomain } = await import("@schema")
+      await db.update(btapDomainsDomain).set({ lastCheckedAt: null })
       const { domain: checked } = await app.api.domains.check({ domainId: ready.id, orgId })
       expect(checked.status).toBe("active")
     })
@@ -123,8 +123,26 @@ describe("the sample studio", () => {
       const down = vi.spyOn(app.api.attachments, "completeUpload").mockRejectedValueOnce(new Error("Storage is down."))
       await expect(demoReady()).rejects.toThrow("Storage is down.")
       expect(logged).toHaveBeenCalledOnce()
-      const { attachmentFile, demoSeed, eventType, location, organization, room, shortLink, user } = schema
-      for (const table of [attachmentFile, demoSeed, eventType, location, organization, room, shortLink, user]) {
+      const {
+        btapAttachmentsFile,
+        demoSeed,
+        btapSchedulingEventType,
+        btapLocationsLocation,
+        organization,
+        btapLocationsRoom,
+        btapShortLinksLink,
+        user
+      } = schema
+      for (const table of [
+        btapAttachmentsFile,
+        demoSeed,
+        btapSchedulingEventType,
+        btapLocationsLocation,
+        organization,
+        btapLocationsRoom,
+        btapShortLinksLink,
+        user
+      ]) {
         expect(await db.select().from(table)).toEqual([])
       }
       down.mockRestore()
@@ -138,7 +156,7 @@ describe("the sample studio", () => {
   it("starts over when whatever was adding it is gone", async () => {
     await local.run(async () => {
       const { db } = await import("void/db")
-      const { demoSeed, organization, shortLink } = await import("@schema")
+      const { demoSeed, organization, btapShortLinksLink } = await import("@schema")
       const { demoReady } = await import("./demo.server")
       const minuteAgo = subMinutes(new Date(), 1)
       await db.insert(demoSeed).values({ id: "studio", startedAt: minuteAgo, aliveAt: minuteAgo })
@@ -146,7 +164,7 @@ describe("the sample studio", () => {
         .insert(organization)
         .values({ id: "half", name: "Hollis Street Music", slug: "hollis-street", createdAt: minuteAgo })
       const link = { id: "intro", code: "intro", owner: "org", orgId: "half", createdBy: "ada" }
-      await db.insert(shortLink).values({ ...link, createdAt: minuteAgo, updatedAt: minuteAgo })
+      await db.insert(btapShortLinksLink).values({ ...link, createdAt: minuteAgo, updatedAt: minuteAgo })
 
       await demoReady()
       expect(await studioNow()).toEqual({ signedIn: "Ada Lovelace", organizations: ["globex", "hollis-street"] })
