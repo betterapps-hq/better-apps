@@ -19,9 +19,10 @@ checks skip the folder so they don't rewrite it.
   more than the 64 characters that MySQL takes. They're declared next to the indexes, so a table can refer to itself.
 - MySQL's dates are `datetime(3)` columns. The generator writes `timestamp(3)`, which can't hold a date after January
   19, 2038.
-- MySQL's text columns with an index take 255 characters when at most three of the index's columns are text, so an email
-  address or a host name fits. The generator stops at 191, which is all that an index in older versions took. An index
-  with five of them gets 153 for each, and Better Apps' ids have 150 at most.
+- MySQL's text columns with an index are as long as the index allows, up to 255 characters, so an email address or a
+  host name fits. The generator stops at 191, which is all that an index in older versions took. An index takes 3,072
+  bytes, which leaves 255 characters for each of three text columns and 153 for each of five. Better Apps' ids have 150
+  at most.
 - MySQL's columns for lists and JSON have no `{ mode: "json" }`, which they don't take.
 
 ## What the sync changes

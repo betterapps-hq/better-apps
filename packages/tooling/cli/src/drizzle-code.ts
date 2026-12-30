@@ -1,6 +1,6 @@
 // What we change in the Drizzle schema that Better Auth's generator writes, since that's an upstream copy we don't edit.
 // Each works on code with and without Prettier's formatting, which an app may not have.
-import type { DatabaseSchema, TableSchema } from "better-apps"
+import type { DatabaseSchema, FieldAttribute, TableSchema } from "better-apps"
 import type { DBAdapter } from "./replacements/adapter.js"
 import { getDatabaseFieldIndexName } from "./vendor/better-auth/packages/core/src/db/database-index.js"
 import { toSnakeCase } from "./vendor/better-auth/packages/core/src/utils/string.js"
@@ -46,22 +46,35 @@ function eachTable(code: string, tables: DatabaseSchema, change: (block: string,
   return changed
 }
 
+/** The bytes that MySQL lets one index take. A character of text takes four. */
+const mysqlIndexBytes = 3072
+
+/** The bytes that columns without text take of an index. A number takes up to eight. */
+const bytesByType: Readonly<Record<string, number>> = { date: 7, boolean: 1 }
+
+const isText = ({ type }: FieldAttribute) => type === "string" || Array.isArray(type)
+
+/** The longest that every text column of an index can be, up to 255 characters. */
+function longestText(columns: readonly FieldAttribute[]): number {
+  const others = columns.filter((column) => !isText(column))
+  const left = others.reduce((bytes, { type }) => bytes - (bytesByType[String(type)] ?? 8), mysqlIndexBytes)
+  return Math.min(255, Math.floor(left / 4 / (columns.length - others.length)))
+}
+
 /**
- * Makes MySQL's columns with an index 255 characters long when at most three of an index's columns are text, so an email
- * address or a host name fits. The generator stops at 191, which an index in older versions of MySQL took.
+ * Makes MySQL's columns with an index as long as their index allows, so an email address or a host name fits. The
+ * generator stops at 191, which is all that an index in older versions of MySQL took.
  */
 const withMysqlLengths = (code: string, tables: DatabaseSchema) =>
-  eachTable(code, tables, (block, { fields, indexes = [] }) => {
-    const isText = (name: string) => fields[name]?.type === "string" || Array.isArray(fields[name]?.type)
-    return Object.entries(fields).reduce((text, [name, { fieldName = name }]) => {
-      const mostText = Math.max(
-        0,
-        ...indexes.filter((index) => index.fields.includes(name)).map((index) => index.fields.filter(isText).length)
-      )
+  eachTable(code, tables, (block, { fields, indexes = [] }) =>
+    Object.entries(fields).reduce((text, [name, { fieldName = name }]) => {
+      const lengths = indexes
+        .filter((index) => index.fields.includes(name))
+        .map((index) => longestText(index.fields.flatMap((field) => fields[field] ?? [])))
       const length = new RegExp(`(\\b${fieldName}:\\s*varchar\\([^{]*\\{\\s*length:\\s*)191\\b`)
-      return mostText > 3 ? text : text.replace(length, "$1255")
+      return text.replace(length, `$1${Math.min(255, ...lengths)}`)
     }, block)
-  })
+  )
 
 /**
  * Names each foreign key after its table and column, such as `btap_comments_comment_thread_id_fk`. Drizzle's own names

@@ -70,7 +70,16 @@ describe("generateSchema", () => {
 
   it("makes MySQL's columns as long as their index allows", async () => {
     const text = { type: "string" } as const
-    const fields = { a: text, b: text, c: text, d: text, e: text, note: text, at: { type: "date" } } as const
+    const fields = {
+      a: text,
+      b: text,
+      c: text,
+      d: text,
+      e: text,
+      note: text,
+      at: { type: "date" },
+      until: { type: "date" }
+    } as const
     const columnsWith = async (...indexes: [string, ...string[]][]) => {
       const places = defineFeature({
         id: "places",
@@ -86,9 +95,11 @@ describe("generateSchema", () => {
       const lengths = code?.matchAll(/(\w+): varchar\([^)]*length: (\d+)/g) ?? []
       return Object.fromEntries([...lengths].map(([, name, length]) => [name, Number(length)]))
     }
-    // The other columns of an index don't count, and `note`, without one, is text of any length.
+    // An index takes 3,072 bytes, at 4 for each character and 7 for a date. `note` has none, so it's text of any length.
     expect(await columnsWith(["a", "b", "c", "at"])).toEqual({ id: 36, a: 255, b: 255, c: 255 })
-    expect(await columnsWith(["a", "b", "c", "d"])).toEqual({ id: 36, a: 191, b: 191, c: 191, d: 191 })
+    expect(await columnsWith(["a", "b", "c", "at", "until"])).toEqual({ id: 36, a: 254, b: 254, c: 254 })
+    expect(await columnsWith(["a", "b", "c", "at", "until"], ["a", "b"])).toEqual({ id: 36, a: 254, b: 254, c: 254 })
+    expect(await columnsWith(["a", "b", "c", "d"])).toEqual({ id: 36, a: 192, b: 192, c: 192, d: 192 })
     expect(await columnsWith(["a", "b", "c", "d", "e"], ["a"])).toEqual({
       id: 36,
       a: 153,
