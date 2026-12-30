@@ -2,6 +2,27 @@
   "name": "@better-apps/mentions",
   "entries": [
     {
+      "date": "Wed, 30 Dec 2026 00:14:45 GMT",
+      "version": "0.4.9",
+      "tag": "@better-apps/mentions_v0.4.9",
+      "comments": {
+        "patch": [
+          {
+            "author": "ajcraswell@gmail.com",
+            "package": "@better-apps/mentions",
+            "commit": "ffd0a43bc322467e82edc52b59f79cadfcf3bcdb",
+            "comment": "`findUsers` finds someone by their email address only when it's typed in full, so nobody can work out an address from the suggestions"
+          },
+          {
+            "author": "beachball",
+            "package": "@better-apps/mentions",
+            "comment": "Bump better-apps to v0.21.0",
+            "commit": "not available"
+          }
+        ]
+      }
+    },
+    {
       "date": "Tue, 29 Dec 2026 09:31:51 GMT",
       "version": "0.4.8",
       "tag": "@better-apps/mentions_v0.4.8",

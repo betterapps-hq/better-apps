@@ -2,6 +2,33 @@
   "name": "@better-apps/reactions",
   "entries": [
     {
+      "date": "Wed, 30 Dec 2026 00:14:45 GMT",
+      "version": "0.4.1",
+      "tag": "@better-apps/reactions_v0.4.1",
+      "comments": {
+        "patch": [
+          {
+            "author": "ajcraswell@gmail.com",
+            "package": "@better-apps/reactions",
+            "commit": "ffd0a43bc322467e82edc52b59f79cadfcf3bcdb",
+            "comment": "Someone removes other people's reactions only from records of the organization they're acting in"
+          },
+          {
+            "author": "beachball",
+            "package": "@better-apps/reactions",
+            "comment": "Bump @better-apps/react to v0.21.0",
+            "commit": "not available"
+          },
+          {
+            "author": "beachball",
+            "package": "@better-apps/reactions",
+            "comment": "Bump better-apps to v0.21.0",
+            "commit": "not available"
+          }
+        ]
+      }
+    },
+    {
       "date": "Tue, 29 Dec 2026 09:31:51 GMT",
       "version": "0.4.0",
       "tag": "@better-apps/reactions_v0.4.0",

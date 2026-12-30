@@ -1,7 +1,0 @@
-{
-  "type": "patch",
-  "comment": "The error of a query that fails has the query and the database's reason, without the values it was saving",
-  "packageName": "@better-apps/database-drizzle",
-  "email": "ajcraswell@gmail.com",
-  "dependentChangeType": "patch"
-}

@@ -1,7 +1,0 @@
-{
-  "type": "patch",
-  "comment": "`findUsers` finds someone by their email address only when it's typed in full, so nobody can work out an address from the suggestions",
-  "packageName": "@better-apps/mentions",
-  "email": "ajcraswell@gmail.com",
-  "dependentChangeType": "patch"
-}

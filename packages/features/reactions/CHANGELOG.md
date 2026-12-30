@@ -1,8 +1,19 @@
 # Change Log - @better-apps/reactions
 
-<!-- This log was last generated on Tue, 29 Dec 2026 09:31:51 GMT and should not be manually modified. -->
+<!-- This log was last generated on Wed, 30 Dec 2026 00:14:45 GMT and should not be manually modified. -->
 
 <!-- Start content -->
+
+## 0.4.1
+
+Wed, 30 Dec 2026 00:14:45 GMT
+
+### Patches
+
+- Someone removes other people's reactions only from records of the organization they're acting in
+  (ajcraswell@gmail.com)
+- Bump @better-apps/react to v0.21.0
+- Bump better-apps to v0.21.0
 
 ## 0.4.0
 

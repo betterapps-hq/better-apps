@@ -1,8 +1,18 @@
 # Change Log - better-apps
 
-<!-- This log was last generated on Tue, 29 Dec 2026 09:31:51 GMT and should not be manually modified. -->
+<!-- This log was last generated on Wed, 30 Dec 2026 00:14:45 GMT and should not be manually modified. -->
 
 <!-- Start content -->
+
+## 0.21.0
+
+Wed, 30 Dec 2026 00:14:45 GMT
+
+### Minor changes
+
+- `isOrgAdmin` says whether someone has the `owner` or `admin` role, and `isInOwningOrg` whether they're acting in the
+  organization a record belongs to. `hideQueryValues` takes the saved values out of a failed query's error, which the
+  app does before `onError` hears of one (ajcraswell@gmail.com)
 
 ## 0.20.0
 

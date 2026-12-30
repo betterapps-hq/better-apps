@@ -1,7 +1,0 @@
-{
-  "type": "patch",
-  "comment": "Someone moderates comments, sees a public record's extra visibilities and finds people to mention only in the organization the record belongs to",
-  "packageName": "@better-apps/comments",
-  "email": "ajcraswell@gmail.com",
-  "dependentChangeType": "patch"
-}
