@@ -1,7 +1,0 @@
-{
-  "type": "minor",
-  "comment": "Needs Node.js 26.12 or later. Node.js 24 is no longer supported",
-  "packageName": "@better-apps/react",
-  "email": "ajcraswell@gmail.com",
-  "dependentChangeType": "patch"
-}
