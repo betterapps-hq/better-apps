@@ -1,8 +1,22 @@
 # Change Log - @better-apps/comments
 
-<!-- This log was last generated on Wed, 30 Dec 2026 00:14:45 GMT and should not be manually modified. -->
+<!-- This log was last generated on Wed, 30 Dec 2026 07:20:30 GMT and should not be manually modified. -->
 
 <!-- Start content -->
+
+## 0.8.0
+
+Wed, 30 Dec 2026 07:20:30 GMT
+
+### Minor changes
+
+- A comment is plain `text`, with any JSON of your app's own in `body`, which `comments({ body })` checks with a schema.
+  Formats are gone, and `comment.edited` and `comment.deleted` have `previousText` and `previousBody`. The tables are
+  `btap_comments_thread` and `btap_comments_comment`. Run `better-apps generate` and migrate (ajcraswell@gmail.com)
+- Bump @better-apps/anchors to v0.4.10
+- Bump @better-apps/mentions to v0.5.0
+- Bump @better-apps/react to v0.22.0
+- Bump better-apps to v0.22.0
 
 ## 0.7.1
 

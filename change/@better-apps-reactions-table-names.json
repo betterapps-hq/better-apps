@@ -1,7 +1,0 @@
-{
-  "type": "minor",
-  "comment": "The tables are named after the feature, such as `btap_reactions_reaction`, and ids can have up to 150 characters. Run `better-apps generate` and migrate",
-  "packageName": "@better-apps/reactions",
-  "email": "ajcraswell@gmail.com",
-  "dependentChangeType": "patch"
-}

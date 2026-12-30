@@ -1,6 +1,6 @@
 # Contributing to Better Apps
 
-Use Node 24+ and pnpm 12. Run `pnpm install`, make one coherent change, then `pnpm verify`. Do not bypass Git hooks. The
+Use Node 26+ and pnpm 12. Run `pnpm install`, make one coherent change, then `pnpm verify`. Do not bypass Git hooks. The
 [docs index](docs/README.md) describes the repo's conventions. Read each package's docs before changing it.
 
 Put a new package in the folder for its role: `core`, `features`, `adapters`, `integrations` or `tooling` (see the

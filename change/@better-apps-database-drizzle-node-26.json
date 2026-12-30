@@ -1,6 +1,6 @@
 {
   "type": "minor",
-  "comment": "Tables are found by their feature's id and name, such as `comments.thread`, and `usePlural` is gone",
+  "comment": "Needs Node.js 26.12 or later. Node.js 24 is no longer supported",
   "packageName": "@better-apps/database-drizzle",
   "email": "ajcraswell@gmail.com",
   "dependentChangeType": "patch"

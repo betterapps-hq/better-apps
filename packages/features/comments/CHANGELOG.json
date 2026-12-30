@@ -2,6 +2,45 @@
   "name": "@better-apps/comments",
   "entries": [
     {
+      "date": "Wed, 30 Dec 2026 07:20:30 GMT",
+      "version": "0.8.0",
+      "tag": "@better-apps/comments_v0.8.0",
+      "comments": {
+        "minor": [
+          {
+            "author": "ajcraswell@gmail.com",
+            "package": "@better-apps/comments",
+            "commit": "4758b4e27a9c7eca62ac0d59c3be653ad7f7ae93",
+            "comment": "A comment is plain `text`, with any JSON of your app's own in `body`, which `comments({ body })` checks with a schema. Formats are gone, and `comment.edited` and `comment.deleted` have `previousText` and `previousBody`. The tables are `btap_comments_thread` and `btap_comments_comment`. Run `better-apps generate` and migrate"
+          },
+          {
+            "author": "beachball",
+            "package": "@better-apps/comments",
+            "comment": "Bump @better-apps/anchors to v0.4.10",
+            "commit": "not available"
+          },
+          {
+            "author": "beachball",
+            "package": "@better-apps/comments",
+            "comment": "Bump @better-apps/mentions to v0.5.0",
+            "commit": "not available"
+          },
+          {
+            "author": "beachball",
+            "package": "@better-apps/comments",
+            "comment": "Bump @better-apps/react to v0.22.0",
+            "commit": "not available"
+          },
+          {
+            "author": "beachball",
+            "package": "@better-apps/comments",
+            "comment": "Bump better-apps to v0.22.0",
+            "commit": "not available"
+          }
+        ]
+      }
+    },
+    {
       "date": "Wed, 30 Dec 2026 00:14:45 GMT",
       "version": "0.7.1",
       "tag": "@better-apps/comments_v0.7.1",

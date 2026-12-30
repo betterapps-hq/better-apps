@@ -1,12 +1,12 @@
 {
   "name": "@better-apps/mentions",
-  "version": "0.4.9",
+  "version": "0.5.0",
   "description": "Who was mentioned where: shared mention tokens, checks and suggestions, and a feature that lists each user's mentions.",
   "license": "MIT",
   "type": "module",
   "sideEffects": false,
   "engines": {
-    "node": ">=24"
+    "node": ">=26.12.0"
   },
   "exports": {
     ".": {
@@ -41,7 +41,7 @@
   "devDependencies": {
     "@better-apps/testing": "workspace:*",
     "@repo/typescript-config": "workspace:*",
-    "@types/node": "24.19.5",
+    "@types/node": "26.6.12",
     "@vitest/coverage-v8": "catalog:",
     "better-apps": "workspace:*",
     "drizzle-orm": "0.45.4",

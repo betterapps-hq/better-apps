@@ -101,4 +101,4 @@ tests.
 Where a test's code is bundled, such as for a Worker, import it from `@better-apps/testing/identity`, which has no
 database with it.
 
-Needs Node 24 or later, for `node:sqlite`.
+Needs Node 26 or later, for `node:sqlite`.
