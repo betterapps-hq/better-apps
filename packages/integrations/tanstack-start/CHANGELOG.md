@@ -1,8 +1,17 @@
 # Change Log - @better-apps/tanstack-start
 
-<!-- This log was last generated on Wed, 30 Dec 2026 07:20:30 GMT and should not be manually modified. -->
+<!-- This log was last generated on Wed, 30 Dec 2026 07:49:56 GMT and should not be manually modified. -->
 
 <!-- Start content -->
+
+## 0.23.0
+
+Wed, 30 Dec 2026 07:49:56 GMT
+
+### Minor changes
+
+- Needs Node.js 26.12 or later. Node.js 24 is no longer supported (ajcraswell@gmail.com)
+- Bump better-apps to v0.23.0
 
 ## 0.22.0
 
