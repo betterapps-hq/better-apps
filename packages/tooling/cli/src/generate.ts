@@ -1,50 +1,54 @@
-import { getFeatureTables, type BetterAppsOptions } from "better-apps"
+import { getFeatureTables, type BetterAppsOptions, type DatabaseSchema } from "better-apps"
+import { finishDrizzleCode } from "./drizzle-code.js"
 import type { DBAdapter } from "./replacements/adapter.js"
-import type { BetterAuthOptions } from "./replacements/core.js"
 import prettier from "./replacements/prettier.js"
 import { generateDrizzleSchema } from "./vendor/better-auth/packages/cli/src/generators/drizzle.js"
 import type { SchemaGenerator, SchemaGeneratorResult } from "./vendor/better-auth/packages/cli/src/generators/types.js"
 
 export type { SchemaGeneratorResult }
 
-const generators: Record<string, SchemaGenerator> = { drizzle: generateDrizzleSchema }
+/** A generator of Better Auth's, and what we change in the code it writes. */
+interface Generator {
+  generate: SchemaGenerator
+  finish(code: string, adapter: DBAdapter, tables: DatabaseSchema): string
+}
 
-/** Options for generating the features' schema. */
-export interface GenerateSchemaOptions extends BetterAppsOptions {
+const generators: Record<string, Generator> = {
+  drizzle: { generate: generateDrizzleSchema, finish: finishDrizzleCode }
+}
+
+/** Options for generating the schema of tables that are known already. */
+export interface GenerateTablesOptions extends Pick<BetterAppsOptions, "database"> {
+  /** The tables, as an adapter gets them. */
+  tables: DatabaseSchema
   /** Path of the schema file to write. The default is `./better-apps-schema.ts`. */
   file?: string | undefined
 }
 
-/** Generates the ORM schema for the features' tables. Writing the result to disk is up to the caller. */
-export async function generateSchema({
-  file,
+/** Options for generating the features' schema. */
+export interface GenerateSchemaOptions extends BetterAppsOptions, Pick<GenerateTablesOptions, "file"> {}
+
+/** Generates the ORM schema for some tables. Writing the result to disk is up to the caller. */
+export async function generateTables({
+  file = "./better-apps-schema.ts",
   database,
-  features
-}: GenerateSchemaOptions): Promise<SchemaGeneratorResult> {
-  const adapter = database({ schema: getFeatureTables(features) })
+  tables
+}: GenerateTablesOptions): Promise<SchemaGeneratorResult> {
+  // Each adapter's options hold its own configuration, in the shape the generator for its id reads.
+  const adapter = database({ schema: tables }) as DBAdapter
   const generator = generators[adapter.id]
   if (!generator) {
     throw new Error(
       `Better Apps can't generate a schema for the "${adapter.id}" adapter. Supported adapters: ${Object.keys(generators).join(", ")}.`
     )
   }
-  // Better Auth's generators read features as plugins. src/replacements/db.ts turns them back into feature tables.
-  const options: BetterAuthOptions = { plugins: features }
-  // Each adapter's options hold its own configuration, in the shape the generator for its id reads.
-  const result = await generator({ adapter: adapter as DBAdapter, options, file: file ?? "./better-apps-schema.ts" })
+  const result = await generator.generate({ adapter, options: { tables }, file })
   const { code } = result
-  if (code && adapter.id === "drizzle" && (adapter as DBAdapter).options?.provider === "mysql") {
-    const fixed = withoutMysqlJsonMode(code)
-    return fixed === code ? result : { ...result, code: await prettier.format(fixed, { parser: "typescript" }) }
-  }
-  return result
+  const finished = code && generator.finish(code, adapter, tables)
+  return finished === code ? result : { ...result, code: await prettier.format(finished!, { parser: "typescript" }) }
 }
 
-/**
- * Better Auth's Drizzle generator passes `{ mode: "json" }` to MySQL's `text` and `json` columns, for lists and JSON.
- * Drizzle's MySQL columns take no such option, so the schema failed type checks. Drizzle ignored it, so the columns
- * are the same without it, and the adapter encodes JSON for text columns itself.
- */
-function withoutMysqlJsonMode(code: string): string {
-  return code.replace(/\b(text|json)\((\s*(["'])[^"']*\3)\s*,\s*\{\s*mode:\s*(["'])json\4\s*,?\s*\}\s*\)/g, "$1($2)")
+/** Generates the ORM schema for the features' tables. Writing the result to disk is up to the caller. */
+export async function generateSchema({ features, ...options }: GenerateSchemaOptions): Promise<SchemaGeneratorResult> {
+  return generateTables({ ...options, tables: getFeatureTables(features) })
 }

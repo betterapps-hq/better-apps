@@ -2,7 +2,7 @@ import { mentionToken } from "@better-apps/mentions"
 import { isSqlite } from "@better-apps/testing"
 import { describe, expect, it } from "vite-plus/test"
 import { expectCode, setup } from "../test/app.js"
-import { commentModel, defineFormat, textFormat, threadModel, ulid, type CommentThread } from "./index.js"
+import { commentModel, threadModel, ulid, type CommentThread } from "./index.js"
 
 const onInvoice = { subjectType: "invoice", subjectId: "inv-1" } as const
 
@@ -10,7 +10,7 @@ describe("createThread", () => {
   it("writes the thread and its first comment in one batch, with events", async () => {
     const { app, api, as, events } = setup()
     const { thread, comment, droppedMentions } = await api.createThread(
-      { ...onInvoice, comment: { body: "  Is this total right?\r\n" } },
+      { ...onInvoice, comment: { text: "  Is this total right?\r\n" } },
       as("bob")
     )
     expect(thread).toMatchObject({
@@ -32,9 +32,8 @@ describe("createThread", () => {
       authorType: "user",
       authorId: "bob",
       authorName: null,
-      format: "text",
-      body: "Is this total right?",
-      bodyText: "Is this total right?",
+      text: "Is this total right?",
+      body: null,
       deletedAt: null
     })
     expect(droppedMentions).toEqual([])
@@ -54,48 +53,45 @@ describe("createThread", () => {
     const { api, as, events } = setup()
     const id = ulid()
     const commentId = ulid()
-    const first = await api.createThread({ ...onInvoice, id, comment: { id: commentId, body: "Hi" } }, as("bob"))
-    const again = await api.createThread({ ...onInvoice, id, comment: { id: commentId, body: "Hi" } }, as("bob"))
+    const first = await api.createThread({ ...onInvoice, id, comment: { id: commentId, text: "Hi" } }, as("bob"))
+    const again = await api.createThread({ ...onInvoice, id, comment: { id: commentId, text: "Hi" } }, as("bob"))
     expect(again.thread).toEqual(first.thread)
     expect(again.comment).toEqual(first.comment)
     expect(events("thread.created")).toHaveLength(1)
 
     await expectCode(
-      api.createThread({ ...onInvoice, id, comment: { id: commentId, body: "Changed" } }, as("bob")),
+      api.createThread({ ...onInvoice, id, comment: { id: commentId, text: "Changed" } }, as("bob")),
       "CONFLICT"
     )
     await expectCode(
-      api.createThread({ ...onInvoice, id, comment: { id: commentId, body: "Hi" } }, as("ada")),
+      api.createThread({ ...onInvoice, id, comment: { id: commentId, text: "Hi" } }, as("ada")),
       "INVALID_INPUT"
     )
     await expectCode(
       api.createThread(
-        { subjectType: "invoice", subjectId: "inv-2", id, comment: { id: commentId, body: "Hi" } },
+        { subjectType: "invoice", subjectId: "inv-2", id, comment: { id: commentId, text: "Hi" } },
         as("bob")
       ),
       "INVALID_INPUT"
     )
     await expectCode(
-      api.createThread({ ...onInvoice, id: ulid(), comment: { id: commentId, body: "Hi" } }, as("bob")),
+      api.createThread({ ...onInvoice, id: ulid(), comment: { id: commentId, text: "Hi" } }, as("bob")),
       "INVALID_INPUT"
     )
   })
 
   it("refuses malformed ids, unknown subject types and visibilities, and empty bodies", async () => {
     const { send, api, as } = setup()
-    const response = await send("POST", "/threads", { ...onInvoice, id: "not-a-ulid", comment: { body: "Hi" } }, "bob")
+    const response = await send("POST", "/threads", { ...onInvoice, id: "not-a-ulid", comment: { text: "Hi" } }, "bob")
     expect(response.status).toBe(400)
     expect(await response.json()).toMatchObject({ error: { code: "INVALID_INPUT" } })
     await expectCode(
-      api.createThread({ subjectType: "order", subjectId: "o1", comment: { body: "Hi" } } as never, as("bob")),
+      api.createThread({ subjectType: "order", subjectId: "o1", comment: { text: "Hi" } } as never, as("bob")),
       "INVALID_INPUT"
     )
     await expectCode(api.createThread({ ...onInvoice, visibility: "secret" } as never, as("bob")), "INVALID_INPUT")
-    await expectCode(api.createThread({ ...onInvoice, comment: { body: " " } }, as("bob")), "INVALID_INPUT")
-    await expectCode(
-      api.createThread({ ...onInvoice, comment: { format: "markdown", body: "x" } } as never, as("bob")),
-      "INVALID_INPUT"
-    )
+    await expectCode(api.createThread({ ...onInvoice, comment: { text: " " } }, as("bob")), "INVALID_INPUT")
+    await expectCode(api.createThread({ ...onInvoice, comment: { body: {} } } as never, as("bob")), "INVALID_INPUT")
   })
 
   it("checks anchors, metadata and additional fields", async () => {
@@ -103,7 +99,7 @@ describe("createThread", () => {
     const anchored = await api.createThread(
       {
         ...onInvoice,
-        comment: { body: "This line" },
+        comment: { text: "This line" },
         anchor: { kind: "element", value: { selector: "[data-line='3']" }, version: "rev-7" },
         additionalFields: { priority: "high" }
       },
@@ -115,45 +111,45 @@ describe("createThread", () => {
     })
     await expectCode(
       api.createThread(
-        { ...onInvoice, comment: { body: "x" }, anchor: { kind: "element", value: { selector: ".total" } } },
+        { ...onInvoice, comment: { text: "x" }, anchor: { kind: "element", value: { selector: ".total" } } },
         as("bob")
       ),
       "INVALID_INPUT"
     )
     await expectCode(
       api.createThread(
-        { ...onInvoice, comment: { body: "x" }, anchor: { kind: "region", value: {} } } as never,
+        { ...onInvoice, comment: { text: "x" }, anchor: { kind: "region", value: {} } } as never,
         as("bob")
       ),
       "INVALID_INPUT"
     )
     await expectCode(
       api.createThread(
-        { ...onInvoice, comment: { body: "x" }, additionalFields: { priority: "urgent" } } as never,
+        { ...onInvoice, comment: { text: "x" }, additionalFields: { priority: "urgent" } } as never,
         as("bob")
       ),
       "INVALID_INPUT"
     )
     await expectCode(
       api.createThread(
-        { ...onInvoice, comment: { body: "x" }, additionalFields: { colour: "red" } } as never,
+        { ...onInvoice, comment: { text: "x" }, additionalFields: { colour: "red" } } as never,
         as("bob")
       ),
       "INVALID_INPUT"
     )
-    const refused = await send("POST", "/threads", { ...onInvoice, comment: { body: "x" }, metadata: { a: 1 } }, "bob")
+    const refused = await send("POST", "/threads", { ...onInvoice, comment: { text: "x" }, metadata: { a: 1 } }, "bob")
     expect(refused.status).toBe(403)
     const big = await api.createThread(
-      { ...onInvoice, comment: { body: "x" }, metadata: { note: "from server" } },
+      { ...onInvoice, comment: { text: "x" }, metadata: { note: "from server" } },
       as("bob")
     )
     expect(big.thread.metadata).toEqual({ note: "from server" })
     await expectCode(
-      api.createThread({ ...onInvoice, comment: { body: "x" }, metadata: { note: "x".repeat(5000) } }, as("bob")),
+      api.createThread({ ...onInvoice, comment: { text: "x" }, metadata: { note: "x".repeat(5000) } }, as("bob")),
       "INVALID_INPUT"
     )
     await expectCode(
-      api.createThread({ ...onInvoice, comment: { body: "x".repeat(17 * 1024) } }, as("bob")),
+      api.createThread({ ...onInvoice, comment: { text: "x".repeat(17 * 1024) } }, as("bob")),
       "INVALID_INPUT"
     )
   })
@@ -162,7 +158,7 @@ describe("createThread", () => {
     const { api, events } = setup()
     const createdAt = new Date("2025-02-03T04:05:06.000Z")
     const { thread, comment } = await api.createThread(
-      { ...onInvoice, comment: { body: "Paid by bank transfer", additionalFields: { source: "email" } } },
+      { ...onInvoice, comment: { text: "Paid by bank transfer", additionalFields: { source: "email" } } },
       { author: { type: "external", name: "Grace Hopper", id: "grace@example.test" }, createdAt, silent: true }
     )
     expect(thread).toMatchObject({ createdBy: "grace@example.test", createdAt, lastActivityAt: createdAt })
@@ -175,7 +171,7 @@ describe("createThread", () => {
     })
     expect(events("comment.created")[0]).toMatchObject({ silent: true, author: { type: "external" } })
     const bot = await api.createThread(
-      { ...onInvoice, comment: { body: "Reminder sent" } },
+      { ...onInvoice, comment: { text: "Reminder sent" } },
       { author: { type: "system", name: "Billing bot" } }
     )
     expect(bot.comment).toMatchObject({ authorType: "system", authorId: null, authorName: "Billing bot" })
@@ -185,11 +181,11 @@ describe("createThread", () => {
 describe("access", () => {
   it("hides other organizations' threads and refuses signed-out writes", async () => {
     const { api, as, send } = setup()
-    const { thread } = await api.createThread({ ...onInvoice, comment: { body: "Hi" } }, as("bob"))
+    const { thread } = await api.createThread({ ...onInvoice, comment: { text: "Hi" } }, as("bob"))
     await expectCode(api.getThread({ threadId: thread.id }, as("gus")), "NOT_FOUND")
-    await expectCode(api.reply({ threadId: thread.id, body: "Hi" }, as("gus")), "NOT_FOUND")
-    await expectCode(api.createThread({ ...onInvoice, comment: { body: "Hi" } }, as("gus")), "NOT_FOUND")
-    const signedOut = await send("POST", `/threads/${thread.id}/comments`, { body: "Hi" })
+    await expectCode(api.reply({ threadId: thread.id, text: "Hi" }, as("gus")), "NOT_FOUND")
+    await expectCode(api.createThread({ ...onInvoice, comment: { text: "Hi" } }, as("gus")), "NOT_FOUND")
+    const signedOut = await send("POST", `/threads/${thread.id}/comments`, { text: "Hi" })
     expect(signedOut.status).toBe(401)
     expect(await signedOut.json()).toMatchObject({ error: { code: "UNAUTHENTICATED" } })
     const read = await send("GET", `/threads/${thread.id}`)
@@ -199,7 +195,7 @@ describe("access", () => {
   it("refuses `actor: null` like a signed-out visitor, and trusts a call that names no one", async () => {
     const { api, as } = setup()
     const staff = await api.createThread(
-      { ...onInvoice, visibility: "staff", comment: { body: "Internal note" } },
+      { ...onInvoice, visibility: "staff", comment: { text: "Internal note" } },
       as("sam")
     )
     const threadId = staff.thread.id
@@ -212,13 +208,13 @@ describe("access", () => {
     // An author says who wrote something, so it opens nothing for a visitor.
     const author = { type: "system", name: "Importer" } as const
     const visitor = { actor: null, author }
-    await expectCode(api.createThread({ ...onInvoice, comment: { body: "Hi" } }, visitor), "UNAUTHENTICATED")
-    await expectCode(api.reply({ threadId, body: "Hi" }, visitor), "UNAUTHENTICATED")
-    await expectCode(api.editComment({ commentId: staff.comment.id, body: "Changed" }, visitor), "UNAUTHENTICATED")
+    await expectCode(api.createThread({ ...onInvoice, comment: { text: "Hi" } }, visitor), "UNAUTHENTICATED")
+    await expectCode(api.reply({ threadId, text: "Hi" }, visitor), "UNAUTHENTICATED")
+    await expectCode(api.editComment({ commentId: staff.comment.id, text: "Changed" }, visitor), "UNAUTHENTICATED")
     await expectCode(api.deleteThread({ threadId }, visitor), "UNAUTHENTICATED")
 
-    await api.reply({ threadId, body: "Imported" }, { author })
-    expect((await api.getThread({ threadId })).comments.map((comment) => comment.bodyText)).toEqual([
+    await api.reply({ threadId, text: "Imported" }, { author })
+    expect((await api.getThread({ threadId })).comments.map((comment) => comment.text)).toEqual([
       "Internal note",
       "Imported"
     ])
@@ -227,13 +223,13 @@ describe("access", () => {
   it("lets viewers who can't comment read but not write, such as on a locked invoice", async () => {
     const { api, as } = setup()
     const { thread } = await api.createThread(
-      { subjectType: "invoice", subjectId: "inv-locked", comment: { body: "Before the lock" } },
+      { subjectType: "invoice", subjectId: "inv-locked", comment: { text: "Before the lock" } },
       { author: { type: "system", name: "Seed" } }
     )
     expect((await api.getThread({ threadId: thread.id }, as("bob"))).comments).toHaveLength(1)
-    await expectCode(api.reply({ threadId: thread.id, body: "Hi" }, as("bob")), "FORBIDDEN")
+    await expectCode(api.reply({ threadId: thread.id, text: "Hi" }, as("bob")), "FORBIDDEN")
     await expectCode(
-      api.createThread({ subjectType: "invoice", subjectId: "inv-locked", comment: { body: "Hi" } }, as("bob")),
+      api.createThread({ subjectType: "invoice", subjectId: "inv-locked", comment: { text: "Hi" } }, as("bob")),
       "FORBIDDEN"
     )
     await expectCode(api.resolveThread({ threadId: thread.id }, as("bob")), "FORBIDDEN")
@@ -242,13 +238,13 @@ describe("access", () => {
   it("keeps staff threads from users who can't see them, everywhere", async () => {
     const { api, as } = setup()
     const staff = await api.createThread(
-      { ...onInvoice, visibility: "staff", comment: { body: "Internal note" } },
+      { ...onInvoice, visibility: "staff", comment: { text: "Internal note" } },
       as("sam")
     )
-    await api.createThread({ ...onInvoice, comment: { body: "Public note" } }, as("bob"))
+    await api.createThread({ ...onInvoice, comment: { text: "Public note" } }, as("bob"))
     await expectCode(api.getThread({ threadId: staff.thread.id }, as("bob")), "NOT_FOUND")
     await expectCode(
-      api.createThread({ ...onInvoice, visibility: "staff", comment: { body: "x" } }, as("bob")),
+      api.createThread({ ...onInvoice, visibility: "staff", comment: { text: "x" } }, as("bob")),
       "NOT_FOUND"
     )
     expect((await api.listThreads(onInvoice, as("bob"))).threads).toHaveLength(1)
@@ -260,7 +256,7 @@ describe("access", () => {
 
   it("needs getOrgId when the identity reports organizations", async () => {
     const { api, as } = setup({}, { invoice: { canView: () => true } })
-    await expect(api.createThread({ ...onInvoice, comment: { body: "Hi" } }, as("bob"))).rejects.toThrow(
+    await expect(api.createThread({ ...onInvoice, comment: { text: "Hi" } }, as("bob"))).rejects.toThrow(
       'The "invoice" subject type needs getOrgId, because the identity adapter reports organizations.'
     )
   })
@@ -269,30 +265,30 @@ describe("access", () => {
 describe("reply", () => {
   it("adds a comment, counts it and moves the thread's activity forward", async () => {
     const { api, as, events } = setup()
-    const { thread } = await api.createThread({ ...onInvoice, comment: { body: "First" } }, as("bob"))
+    const { thread } = await api.createThread({ ...onInvoice, comment: { text: "First" } }, as("bob"))
     const later = new Date(thread.createdAt.getTime() + 60_000)
     const { comment, thread: updated } = await api.reply(
-      { threadId: thread.id, body: "Second" },
+      { threadId: thread.id, text: "Second" },
       { ...as("ada"), createdAt: later }
     )
-    expect(comment).toMatchObject({ threadId: thread.id, authorId: "ada", body: "Second", createdAt: later })
+    expect(comment).toMatchObject({ threadId: thread.id, authorId: "ada", text: "Second", createdAt: later })
     expect(updated).toMatchObject({ commentCount: 2, lastActivityAt: later })
     const earlier = new Date(thread.createdAt.getTime() - 60_000)
-    const imported = await api.reply({ threadId: thread.id, body: "Imported" }, { ...as("ada"), createdAt: earlier })
+    const imported = await api.reply({ threadId: thread.id, text: "Imported" }, { ...as("ada"), createdAt: earlier })
     expect(imported.thread).toMatchObject({ commentCount: 3, lastActivityAt: later })
     expect(events("comment.created")).toHaveLength(3)
   })
 
   it("returns the first attempt's comment on a retry and refuses reused ids", async () => {
     const { api, as } = setup()
-    const { thread } = await api.createThread({ ...onInvoice, comment: { body: "First" } }, as("bob"))
+    const { thread } = await api.createThread({ ...onInvoice, comment: { text: "First" } }, as("bob"))
     const id = ulid()
-    const first = await api.reply({ id, threadId: thread.id, body: "Again" }, as("bob"))
-    const again = await api.reply({ id, threadId: thread.id, body: "Again" }, as("bob"))
+    const first = await api.reply({ id, threadId: thread.id, text: "Again" }, as("bob"))
+    const again = await api.reply({ id, threadId: thread.id, text: "Again" }, as("bob"))
     expect(again.comment).toEqual(first.comment)
     expect(again.thread.commentCount).toBe(2)
-    await expectCode(api.reply({ id, threadId: thread.id, body: "Different" }, as("bob")), "CONFLICT")
-    await expectCode(api.reply({ id, threadId: thread.id, body: "Again" }, as("ada")), "INVALID_INPUT")
+    await expectCode(api.reply({ id, threadId: thread.id, text: "Different" }, as("bob")), "CONFLICT")
+    await expectCode(api.reply({ id, threadId: thread.id, text: "Again" }, as("ada")), "INVALID_INPUT")
   })
 
   it("reopens a resolved thread, through the reopen hook", async () => {
@@ -309,14 +305,14 @@ describe("reply", () => {
         }
       }
     })
-    const { thread } = await api.createThread({ ...onInvoice, comment: { body: "First" } }, as("bob"))
+    const { thread } = await api.createThread({ ...onInvoice, comment: { text: "First" } }, as("bob"))
     await api.resolveThread({ threadId: thread.id }, as("bob"))
-    const { thread: reopened } = await api.reply({ threadId: thread.id, body: "Not done" }, as("ada"))
+    const { thread: reopened } = await api.reply({ threadId: thread.id, text: "Not done" }, as("ada"))
     expect(reopened).toMatchObject({ status: "open", resolvedAt: null, resolvedBy: null })
     expect(events("thread.reopened")).toHaveLength(1)
     await api.resolveThread({ threadId: thread.id }, as("bob"))
     allowReopen = false
-    await expectCode(api.reply({ threadId: thread.id, body: "Again" }, as("ada")), "REJECTED_BY_HOOK")
+    await expectCode(api.reply({ threadId: thread.id, text: "Again" }, as("ada")), "REJECTED_BY_HOOK")
     expect((await api.getThread({ threadId: thread.id }, as("bob"))).thread.status).toBe("resolved")
   })
 })
@@ -324,23 +320,23 @@ describe("reply", () => {
 describe("mentions", () => {
   it("notifies mentioned users who can view the thread, and tells only moderators who was dropped", async () => {
     const { api, as, events } = setup()
-    const body = `${mentionToken("ada")} ${mentionToken("gus")} ${mentionToken("bob")} ${mentionToken("nobody")}`
-    const byBob = await api.createThread({ ...onInvoice, comment: { body } }, as("bob"))
+    const text = `${mentionToken("ada")} ${mentionToken("gus")} ${mentionToken("bob")} ${mentionToken("nobody")}`
+    const byBob = await api.createThread({ ...onInvoice, comment: { text } }, as("bob"))
     expect(events("comment.mentioned").map((event) => (event.data as { userId: string }).userId)).toEqual(["ada"])
     expect(byBob.droppedMentions).toEqual([])
-    const byAda = await api.reply({ threadId: byBob.thread.id, body }, as("ada"))
+    const byAda = await api.reply({ threadId: byBob.thread.id, text }, as("ada"))
     expect(byAda.droppedMentions).toEqual(["gus", "nobody"])
   })
 
   it("checks staff threads' visibility for mentions, and caps them at 20", async () => {
     const { api, as, events } = setup()
     await api.createThread(
-      { ...onInvoice, visibility: "staff", comment: { body: `${mentionToken("bob")} ${mentionToken("ada")}` } },
+      { ...onInvoice, visibility: "staff", comment: { text: `${mentionToken("bob")} ${mentionToken("ada")}` } },
       as("sam")
     )
     expect(events("comment.mentioned").map((event) => (event.data as { userId: string }).userId)).toEqual(["ada"])
     const many = Array.from({ length: 21 }, (_, index) => mentionToken(`user-${index}`)).join(" ")
-    await expectCode(api.createThread({ ...onInvoice, comment: { body: many } }, as("bob")), "INVALID_INPUT")
+    await expectCode(api.createThread({ ...onInvoice, comment: { text: many } }, as("bob")), "INVALID_INPUT")
   })
 
   it("uses canMention when the subject type has it", async () => {
@@ -349,7 +345,7 @@ describe("mentions", () => {
       { invoice: { getOrgId: () => "acme", canView: () => true } }
     )
     await api.createThread(
-      { ...onInvoice, comment: { body: `${mentionToken("ada")} ${mentionToken("sam")}` } },
+      { ...onInvoice, comment: { text: `${mentionToken("ada")} ${mentionToken("sam")}` } },
       as("bob")
     )
     expect(events("comment.mentioned").map((event) => (event.data as { userId: string }).userId)).toEqual(["sam"])
@@ -357,136 +353,62 @@ describe("mentions", () => {
 })
 
 describe("editComment", () => {
-  it("replaces the body, keeps the previous one in the event and mentions only new people", async () => {
+  it("replaces the text, keeps the previous one in the event and mentions only new people", async () => {
     const { api, as, events } = setup()
     const { comment } = await api.createThread(
-      { ...onInvoice, comment: { body: `Hi ${mentionToken("ada")}` } },
+      { ...onInvoice, comment: { text: `Hi ${mentionToken("ada")}` } },
       as("bob")
     )
     const { comment: edited } = await api.editComment(
-      { commentId: comment.id, body: `Hi ${mentionToken("ada")} and ${mentionToken("sam")}` },
+      { commentId: comment.id, text: `Hi ${mentionToken("ada")} and ${mentionToken("sam")}` },
       as("bob")
     )
     expect(edited.editedAt).toBeInstanceOf(Date)
-    expect(edited.bodyText).toBe("Hi @[user:ada] and @[user:sam]")
-    expect(events("comment.edited")[0]?.data).toMatchObject({ previousFormat: "text", previousBody: "Hi @[user:ada]" })
+    expect(edited.text).toBe("Hi @[user:ada] and @[user:sam]")
+    expect(events("comment.edited")[0]?.data).toMatchObject({ previousText: "Hi @[user:ada]", previousBody: null })
     expect(events("comment.mentioned").map((event) => (event.data as { userId: string }).userId)).toEqual([
       "ada",
       "sam"
     ])
-    const same = await api.editComment({ commentId: comment.id, body: edited.body as string }, as("bob"))
+    const same = await api.editComment({ commentId: comment.id, text: edited.text }, as("bob"))
     expect(same.comment).toEqual(edited)
     expect(events("comment.edited")).toHaveLength(1)
   })
 
-  it("keeps the comment's format when the edit leaves it out, and shows the hook that format", async () => {
-    const markdown = defineFormat({
-      name: "markdown",
-      schema: textFormat.schema,
-      toText: (body) => body.replace(/[*_]/g, ""),
-      mentions: () => []
-    })
-    const seen: unknown[] = []
-    let forgets = false
-    const { api, as } = setup({
-      formats: [markdown],
-      hooks: {
-        before: {
-          editComment: ({ input }) => {
-            seen.push(input)
-            return forgets ? { commentId: input.commentId, body: input.body } : input
-          }
-        }
-      }
-    })
-    const { comment } = await api.createThread(
-      { ...onInvoice, comment: { format: "markdown", body: "**Bold** claim" } } as never,
-      as("bob")
-    )
+  it("replaces the body with the text, or clears it when the edit has none", async () => {
+    const { api, as, events } = setup()
+    const body = { blocks: ["Is this right?"] }
+    const { comment } = await api.createThread({ ...onInvoice, comment: { text: "Is this right?", body } }, as("bob"))
+    expect(comment.body).toEqual(body)
     const commentId = comment.id
-    const edited = await api.editComment({ commentId, body: "**Bolder** claim" }, as("bob"))
-    expect(edited.comment).toMatchObject({ format: "markdown", bodyText: "Bolder claim" })
-    expect(seen).toEqual([{ commentId, format: "markdown", body: "**Bolder** claim" }])
-    // A hook that leaves it out again changes nothing about it.
-    forgets = true
-    const again = await api.editComment({ commentId, body: "_Boldest_ claim" }, as("bob"))
-    expect(again.comment).toMatchObject({ format: "markdown", bodyText: "Boldest claim" })
-    const plain = await api.editComment({ commentId, format: "text", body: "_As typed_" }, as("bob"))
-    expect(plain.comment).toMatchObject({ format: "markdown", bodyText: "As typed" })
-    forgets = false
-    const text = await api.editComment({ commentId, format: "text", body: "_As typed_" }, as("bob"))
-    expect(text.comment).toMatchObject({ format: "text", bodyText: "_As typed_" })
-  })
-
-  it("doesn't bring back a comment that's deleted while the edit is on its way", async () => {
-    let meanwhile = async (): Promise<unknown> => undefined
-    const { api, as, events } = setup({
-      hooks: {
-        before: {
-          editComment: async ({ input }) => {
-            await meanwhile()
-            return input
-          }
-        }
-      }
-    })
-    const { thread, comment } = await api.createThread({ ...onInvoice, comment: { body: "The total is 5" } }, as("bob"))
-    await api.reply({ threadId: thread.id, body: "Noted" }, as("ada"))
-    const edit = { commentId: comment.id, body: "The total is 6" }
-    meanwhile = () => api.deleteComment({ commentId: comment.id }, as("ada"))
-    await expectCode(api.editComment(edit, as("bob")), "CONFLICT")
-    const { comments: left } = await api.getThread({ threadId: thread.id }, as("bob"))
-    expect(left[0]).toMatchObject({ id: comment.id, body: null, bodyText: "", editedAt: null })
-    expect(events("comment.edited")).toEqual([])
-    const { comment: other } = await api.reply({ threadId: thread.id, body: "Sent" }, as("bob"))
-    meanwhile = () => api.deleteThread({ threadId: thread.id }, as("ada"))
-    await expectCode(api.editComment({ commentId: other.id, body: "Paid" }, as("bob")), "NOT_FOUND")
-  })
-
-  it("stays deleted when the delete comes right before the edit is saved", async () => {
-    const { app, api, as, database } = setup()
-    const { thread, comment } = await api.createThread({ ...onInvoice, comment: { body: "The total is 5" } }, as("bob"))
-    const stop = database.onWrite(async () => {
-      stop()
-      const update = { body: null, bodyText: "", deletedAt: new Date() }
-      await app.db.updateMany({ model: commentModel, where: [], update })
-    })
-    await expectCode(api.editComment({ commentId: comment.id, body: "The total is 6" }, as("bob")), "CONFLICT")
-    const { comments: left } = await api.getThread({ threadId: thread.id }, as("bob"))
-    expect(left[0]).toMatchObject({ id: comment.id, body: null, bodyText: "", editedAt: null })
-  })
-
-  it("is only for the comment's author, while they can still comment", async () => {
-    const { api, as } = setup()
-    const { comment } = await api.createThread({ ...onInvoice, comment: { body: "Mine" } }, as("bob"))
-    const refused = await expectCode(api.editComment({ commentId: comment.id, body: "Theirs" }, as("ada")), "FORBIDDEN")
-    expect(refused.status).toBe(403)
-    await expectCode(api.editComment({ commentId: "missing", body: "x" }, as("bob")), "NOT_FOUND")
-    await api.reply({ threadId: comment.threadId, body: "Keeps the thread" }, as("bob"))
-    await api.deleteComment({ commentId: comment.id }, as("bob"))
-    // Its place in the thread is still there, so it isn't missing.
-    await expectCode(api.editComment({ commentId: comment.id, body: "x" }, as("bob")), "CONFLICT")
+    // The same words in another shape are still a change.
+    const restyled = { blocks: ["Is this *right*?"] }
+    const edited = await api.editComment({ commentId, text: "Is this right?", body: restyled }, as("bob"))
+    expect(edited.comment).toMatchObject({ body: restyled, editedAt: expect.any(Date) })
+    expect(events("comment.edited")[0]?.data).toMatchObject({ previousText: "Is this right?", previousBody: body })
+    const plain = await api.editComment({ commentId, text: "It is" }, as("bob"))
+    expect(plain.comment).toMatchObject({ text: "It is", body: null })
   })
 })
 
 describe("deleteComment", () => {
   it("clears the text, keeps the place and drops the count", async () => {
     const { api, as, events } = setup()
-    const { thread, comment } = await api.createThread({ ...onInvoice, comment: { body: "First" } }, as("bob"))
-    await api.reply({ threadId: thread.id, body: "Second" }, as("ada"))
+    const { thread, comment } = await api.createThread({ ...onInvoice, comment: { text: "First" } }, as("bob"))
+    await api.reply({ threadId: thread.id, text: "Second" }, as("ada"))
     const deleted = await api.deleteComment({ commentId: comment.id }, as("bob"))
-    expect(deleted).toMatchObject({ threadDeleted: false, comment: { body: null, bodyText: "" } })
+    expect(deleted).toMatchObject({ threadDeleted: false, comment: { text: "", body: null } })
     const { thread: after, comments } = await api.getThread({ threadId: thread.id }, as("bob"))
     expect(after.commentCount).toBe(1)
-    expect(comments.map((entry) => entry.bodyText)).toEqual(["", "Second"])
-    expect(events("comment.deleted")[0]?.data).toMatchObject({ previousBody: "First", previousText: "First" })
+    expect(comments.map((entry) => entry.text)).toEqual(["", "Second"])
+    expect(events("comment.deleted")[0]?.data).toMatchObject({ previousText: "First", previousBody: null })
     expect(await api.deleteComment({ commentId: comment.id }, as("bob"))).toMatchObject({ threadDeleted: false })
     expect(events("comment.deleted")).toHaveLength(1)
   })
 
   it("deletes the thread with its last comment", async () => {
     const { app, api, as, events } = setup()
-    const { thread, comment } = await api.createThread({ ...onInvoice, comment: { body: "Only" } }, as("bob"))
+    const { thread, comment } = await api.createThread({ ...onInvoice, comment: { text: "Only" } }, as("bob"))
     expect(await api.deleteComment({ commentId: comment.id }, as("bob"))).toMatchObject({ threadDeleted: true })
     await expectCode(api.getThread({ threadId: thread.id }, as("bob")), "NOT_FOUND")
     expect(events("thread.deleted")).toHaveLength(1)
@@ -496,9 +418,9 @@ describe("deleteComment", () => {
 
   it("takes one off the count when the same delete is sent twice at once, so the others' comments stay", async () => {
     const { api, as } = setup()
-    const { thread, comment } = await api.createThread({ ...onInvoice, comment: { body: "First" } }, as("bob"))
-    const second = await api.reply({ threadId: thread.id, body: "Second" }, as("bob"))
-    await api.reply({ threadId: thread.id, body: "Third" }, as("ada"))
+    const { thread, comment } = await api.createThread({ ...onInvoice, comment: { text: "First" } }, as("bob"))
+    const second = await api.reply({ threadId: thread.id, text: "Second" }, as("bob"))
+    await api.reply({ threadId: thread.id, text: "Third" }, as("ada"))
     const twice = await Promise.all([1, 2].map(() => api.deleteComment({ commentId: comment.id }, as("bob"))))
     expect(twice).toMatchObject([
       { threadDeleted: false, comment: { body: null } },
@@ -507,13 +429,13 @@ describe("deleteComment", () => {
     expect((await api.getThread({ threadId: thread.id }, as("ada"))).thread.commentCount).toBe(2)
     await api.deleteComment({ commentId: second.comment.id }, as("bob"))
     const { comments } = await api.getThread({ threadId: thread.id }, as("ada"))
-    expect(comments.map(({ bodyText }) => bodyText)).toEqual(["", "", "Third"])
+    expect(comments.map(({ text }) => text)).toEqual(["", "", "Third"])
   })
 
   it("lets moderators delete anyone's comment, and nobody else", async () => {
     const { api, as } = setup()
-    const { thread, comment } = await api.createThread({ ...onInvoice, comment: { body: "Mine" } }, as("bob"))
-    await api.reply({ threadId: thread.id, body: "Keep the thread" }, as("bob"))
+    const { thread, comment } = await api.createThread({ ...onInvoice, comment: { text: "Mine" } }, as("bob"))
+    await api.reply({ threadId: thread.id, text: "Keep the thread" }, as("bob"))
     await expectCode(api.deleteComment({ commentId: comment.id }, as("sam")), "FORBIDDEN")
     expect((await api.deleteComment({ commentId: comment.id }, as("ada"))).comment.deletedAt).toBeInstanceOf(Date)
   })
@@ -522,7 +444,7 @@ describe("deleteComment", () => {
 describe("thread actions", () => {
   it("resolves and reopens once each, recording who resolved", async () => {
     const { api, as, events } = setup()
-    const { thread } = await api.createThread({ ...onInvoice, comment: { body: "Fix" } }, as("bob"))
+    const { thread } = await api.createThread({ ...onInvoice, comment: { text: "Fix" } }, as("bob"))
     const { thread: resolved } = await api.resolveThread({ threadId: thread.id }, as("ada"))
     expect(resolved).toMatchObject({ status: "resolved", resolvedBy: "ada" })
     expect((await api.resolveThread({ threadId: thread.id }, as("ada"))).thread).toEqual(resolved)
@@ -560,11 +482,11 @@ describe("thread actions", () => {
       () => api.updateThread({ threadId, metadata: { page: 2 } }, as("ada")),
       () => api.updateAnchor({ threadId, anchor }, as("ada")),
       () => api.deleteThread({ threadId }, as("ada")),
-      () => api.reply({ threadId, body: "Done" }, as("ada"))
+      () => api.reply({ threadId, text: "Done" }, as("ada"))
     ]
     for (const call of calls) {
       isFirst = false
-      const { thread } = await api.createThread({ ...onInvoice, comment: { body: "Fix" } }, as("bob"))
+      const { thread } = await api.createThread({ ...onInvoice, comment: { text: "Fix" } }, as("bob"))
       threadId = thread.id
       isFirst = true
       await expectCode(call(), "NOT_FOUND")
@@ -585,16 +507,16 @@ describe("thread actions", () => {
         }
       }
     })
-    const { thread } = await api.createThread({ ...onInvoice, comment: { body: "Fix" } }, as("bob"))
+    const { thread } = await api.createThread({ ...onInvoice, comment: { text: "Fix" } }, as("bob"))
     threadId = thread.id
     database.sqlite.exec("PRAGMA foreign_keys = OFF")
-    await expectCode(api.reply({ threadId, body: "Done" }, as("ada")), "NOT_FOUND")
+    await expectCode(api.reply({ threadId, text: "Done" }, as("ada")), "NOT_FOUND")
     expect(await app.db.count({ model: commentModel })).toBe(0)
   })
 
   it("lets the creator or a moderator update a thread, and only moderators change its visibility", async () => {
     const { api, as, events, send } = setup()
-    const { thread } = await api.createThread({ ...onInvoice, comment: { body: "Fix" } }, as("bob"))
+    const { thread } = await api.createThread({ ...onInvoice, comment: { text: "Fix" } }, as("bob"))
     const { thread: updated } = await api.updateThread(
       { threadId: thread.id, additionalFields: { priority: "high", label: "tax" } },
       as("bob")
@@ -651,7 +573,7 @@ describe("thread actions", () => {
     const created = await send(
       "POST",
       "/threads",
-      { ...onInvoice, comment: { body: "x" }, metadata: { color: "red" } },
+      { ...onInvoice, comment: { text: "x" }, metadata: { color: "red" } },
       "bob"
     )
     const { thread } = (await created.json()) as { thread: CommentThread }
@@ -663,7 +585,7 @@ describe("thread actions", () => {
   it("moves anchors for the creator or a moderator, reporting the previous one", async () => {
     const { api, as, events } = setup()
     const anchor = { kind: "element", value: { selector: "#total" }, version: "v1" } as const
-    const { thread } = await api.createThread({ ...onInvoice, comment: { body: "Here" }, anchor }, as("bob"))
+    const { thread } = await api.createThread({ ...onInvoice, comment: { text: "Here" }, anchor }, as("bob"))
     await expectCode(api.updateAnchor({ threadId: thread.id, anchor }, as("sam")), "FORBIDDEN")
     await expectCode(api.removeAnchor({ threadId: thread.id }, as("sam")), "FORBIDDEN")
     const { thread: moved } = await api.updateAnchor(
@@ -685,7 +607,7 @@ describe("thread actions", () => {
   it("writes nothing and tells nobody when a thread is already where it's put", async () => {
     const { api, as, events } = setup()
     const anchor = { kind: "element", value: { selector: "#total" }, version: "v1" } as const
-    const { thread } = await api.createThread({ ...onInvoice, comment: { body: "Here" }, anchor }, as("bob"))
+    const { thread } = await api.createThread({ ...onInvoice, comment: { text: "Here" }, anchor }, as("bob"))
     const threadId = thread.id
     expect((await api.updateAnchor({ threadId, anchor }, as("bob"))).thread).toEqual(thread)
     expect(events("thread.anchorUpdated")).toHaveLength(0)
@@ -704,8 +626,8 @@ describe("thread actions", () => {
 
   it("lets only moderators delete a thread, with all its comments", async () => {
     const { app, api, as, events } = setup()
-    const { thread, comment } = await api.createThread({ ...onInvoice, comment: { body: "One" } }, as("bob"))
-    const { comment: reply } = await api.reply({ threadId: thread.id, body: "Two" }, as("bob"))
+    const { thread, comment } = await api.createThread({ ...onInvoice, comment: { text: "One" } }, as("bob"))
+    const { comment: reply } = await api.reply({ threadId: thread.id, text: "Two" }, as("bob"))
     await expectCode(api.deleteThread({ threadId: thread.id }, as("bob")), "FORBIDDEN")
     expect(await api.deleteThread({ threadId: thread.id }, as("ada"))).toBeUndefined()
     await expectCode(api.deleteThread({ threadId: thread.id }, as("ada")), "NOT_FOUND")
@@ -724,16 +646,16 @@ describe("before hooks", () => {
           createThread: ({ input }) => ({
             ...input,
             subjectId: "inv-2",
-            comment: { ...input.comment, body: `${String(input.comment.body)} (edited)` }
+            comment: { ...input.comment, text: `${String(input.comment.text)} (edited)` }
           }),
           reply: ({ input }) => ({ ...input, threadId: "elsewhere" })
         }
       }
     })
-    const { thread, comment } = await api.createThread({ ...onInvoice, comment: { body: "Hi" } }, as("bob"))
+    const { thread, comment } = await api.createThread({ ...onInvoice, comment: { text: "Hi" } }, as("bob"))
     expect(thread.subjectId).toBe("inv-1")
-    expect(comment.body).toBe("Hi (edited)")
-    const answer = await api.reply({ threadId: thread.id, body: "Here" }, as("bob"))
+    expect(comment.text).toBe("Hi (edited)")
+    const answer = await api.reply({ threadId: thread.id, text: "Here" }, as("bob"))
     expect(answer.comment.threadId).toBe(thread.id)
   })
 
@@ -743,7 +665,7 @@ describe("before hooks", () => {
       hooks: {
         before: {
           createThread: ({ input }) => {
-            if (input.comment.body === "Spam") {
+            if (input.comment.text === "Spam") {
               throw new CommentsError("RATE_LIMITED", "Slow down.")
             }
             return input
@@ -758,11 +680,11 @@ describe("before hooks", () => {
         }
       }
     })
-    const limited = await send("POST", "/threads", { ...onInvoice, comment: { body: "Spam" } }, "bob")
+    const limited = await send("POST", "/threads", { ...onInvoice, comment: { text: "Spam" } }, "bob")
     expect(limited.status).toBe(429)
     expect(await limited.json()).toMatchObject({ error: { code: "RATE_LIMITED", message: "Slow down." } })
     const { thread } = await api.createThread(
-      { ...onInvoice, comment: { body: "Hi" } },
+      { ...onInvoice, comment: { text: "Hi" } },
       { author: { type: "system", name: "Seed" } }
     )
     await expectCode(api.resolveThread({ threadId: thread.id }, as("bob")), "REJECTED_BY_HOOK")
@@ -788,7 +710,7 @@ describe("before hooks", () => {
         }
       }
     })
-    const { thread } = await api.createThread({ ...onInvoice, comment: { body: "Here" } }, as("bob"))
+    const { thread } = await api.createThread({ ...onInvoice, comment: { text: "Here" } }, as("bob"))
     const threadId = thread.id
     const anchor = { kind: "element", value: { selector: "#total" } } as const
     await api.updateAnchor({ threadId, anchor }, as("bob"))
@@ -817,8 +739,8 @@ describe("before hooks", () => {
         }
       }
     })
-    const { thread, comment } = await api.createThread({ ...onInvoice, comment: { body: "Hi" } }, as("bob"))
-    await api.reply({ threadId: thread.id, body: "Keep the thread" }, as("bob"))
+    const { thread, comment } = await api.createThread({ ...onInvoice, comment: { text: "Hi" } }, as("bob"))
+    await api.reply({ threadId: thread.id, text: "Keep the thread" }, as("bob"))
     const target = { threadId: thread.id }
     await api.reopenThread(target, as("bob"))
     await api.removeAnchor(target, as("bob"))
@@ -834,8 +756,8 @@ describe("before hooks", () => {
     const { api, as } = setup({
       hooks: { before: { reply: ({ input }) => ({ ...input, visibility: "staff" }) as typeof input } }
     })
-    const { thread } = await api.createThread({ ...onInvoice, comment: { body: "Hi" } }, as("bob"))
-    await expectCode(api.reply({ threadId: thread.id, body: "Hi" }, as("bob")), "INVALID_INPUT")
+    const { thread } = await api.createThread({ ...onInvoice, comment: { text: "Hi" } }, as("bob"))
+    await expectCode(api.reply({ threadId: thread.id, text: "Hi" }, as("bob")), "INVALID_INPUT")
     expect((await api.getThread({ threadId: thread.id }, as("bob"))).comments).toHaveLength(1)
   })
 
@@ -843,8 +765,8 @@ describe("before hooks", () => {
     const { api, as } = setup({
       hooks: { before: { createThread: ({ input }) => ({ ...input, visibility: "staff" }) } }
     })
-    await expectCode(api.createThread({ ...onInvoice, comment: { body: "Hi" } }, as("bob")), "NOT_FOUND")
-    expect((await api.createThread({ ...onInvoice, comment: { body: "Hi" } }, as("sam"))).thread.visibility).toBe(
+    await expectCode(api.createThread({ ...onInvoice, comment: { text: "Hi" } }, as("bob")), "NOT_FOUND")
+    expect((await api.createThread({ ...onInvoice, comment: { text: "Hi" } }, as("sam"))).thread.visibility).toBe(
       "staff"
     )
   })

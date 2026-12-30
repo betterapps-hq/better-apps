@@ -1,4 +1,13 @@
-import { attachment, attachmentFile, comment, commentThread, demoSeed, page, shortLink, user } from "@schema"
+import {
+  btapAttachmentsAttachment,
+  btapAttachmentsFile,
+  btapCommentsComment,
+  btapCommentsThread,
+  demoSeed,
+  page,
+  btapShortLinksLink,
+  user
+} from "@schema"
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test"
 import { db, eq } from "void/db"
 import { Browser } from "../../test/browser"
@@ -37,7 +46,14 @@ async function spaceOf(browser: Browser) {
 
 /** How many of everything the sample space is made of there are. */
 async function counts() {
-  const tables = { user, page, commentThread, comment, attachment, shortLink }
+  const tables = {
+    user,
+    page,
+    commentThread: btapCommentsThread,
+    comment: btapCommentsComment,
+    attachment: btapAttachmentsAttachment,
+    shortLink: btapShortLinksLink
+  }
   const rows = await Promise.all(Object.entries(tables).map(async ([name, table]) => [name, await db.$count(table)]))
   return Object.fromEntries(rows) as Record<keyof typeof tables, number>
 }
@@ -92,7 +108,7 @@ describe("the sample space", () => {
     expect(threads.filter(({ resolvedAt }) => resolvedAt === null)).toHaveLength(4)
     expect(threads.filter(({ resolvedAt }) => resolvedAt !== null)).toHaveLength(5)
 
-    const [{ subjectId } = { subjectId: "" }] = await db.select().from(attachment)
+    const [{ subjectId } = { subjectId: "" }] = await db.select().from(btapAttachmentsAttachment)
     const withFile = { subjectType: "comments.comment", subjectIds: [subjectId] } as const
     const { files } = await attachments.listFiles(withFile)
     const [manual] = files[subjectId] ?? []
@@ -119,7 +135,7 @@ describe("the sample space", () => {
     const { put } = env.STORAGE as { put(): Promise<unknown> }
     vi.spyOn(env.STORAGE as { put: typeof put }, "put").mockReturnValueOnce(new Promise(() => undefined))
     void first.demoReady()
-    await vi.waitFor(async () => expect(await db.$count(attachmentFile)).toBe(1), { timeout: 20_000 })
+    await vi.waitFor(async () => expect(await db.$count(btapAttachmentsFile)).toBe(1), { timeout: 20_000 })
     vi.setSystemTime(Date.now() + 2 * minute)
 
     const second = await startServer()

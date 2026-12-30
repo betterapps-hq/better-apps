@@ -297,8 +297,8 @@ describe("listEvents", () => {
         const { events } = await test.api.listEvents({}, test.as("maya"))
         expect(events).toHaveLength(2)
       })
-      expect(plans.filter((plan) => plan.includes("SCAN eventAttendee"))).toEqual([])
-      expect(plans.filter((plan) => /^SEARCH eventAttendee [^,]*\(userId=\?\)/.test(plan))).toEqual([])
+      expect(plans.filter((plan) => plan.includes("SCAN btapSchedulingEventAttendee"))).toEqual([])
+      expect(plans.filter((plan) => /^SEARCH btapSchedulingEventAttendee [^,]*\(userId=\?\)/.test(plan))).toEqual([])
       expect(plans.some((plan) => plan.includes("(userId=? AND startTime>? AND startTime<?)"))).toBe(true)
     }
   )
@@ -313,7 +313,9 @@ describe("listEvents", () => {
       expect(bookings).toHaveLength(1)
     })
     expect(plans.length).toBeGreaterThan(0)
-    expect(plans.filter((plan) => /SCAN (eventAttendee|scheduledEvent|booking)\b(?! USING)/.test(plan))).toEqual([])
+    expect(plans.filter((plan) => /SCAN btapScheduling(EventAttendee|Event|Booking)\b(?! USING)/.test(plan))).toEqual(
+      []
+    )
     // Not everything the organization has on.
     expect(plans.filter((plan) => plan.includes("(orgId=? AND startTime"))).toEqual([])
   })
@@ -361,9 +363,9 @@ describe("listEvents", () => {
     ]
     for (const [input, found] of asked) {
       const plans = await plansFor(input, found)
-      expect([input, /SCAN (eventAttendee|scheduledEvent|booking)\b(?! USING)/.exec(plans)]).toEqual([input, null])
+      expect([input, /SCAN btapScheduling(EventAttendee|Event|Booking)\b(?! USING)/.exec(plans)]).toEqual([input, null])
       // Everyone's places at that time are only read by an index that says whose booking each is.
-      const isRead = /(?<!COVERING )INDEX eventAttendee_orgId_startTime_bookingId_idx/.exec(plans)
+      const isRead = /(?<!COVERING )INDEX btapSchedulingEventAttendee_orgId_startTime_bookingId_idx/.exec(plans)
       expect([input, isRead]).toEqual([input, null])
     }
   })

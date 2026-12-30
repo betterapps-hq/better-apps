@@ -53,7 +53,7 @@ function watchQueries({ database: { sqlite } }: App) {
   const prepare = sqlite.prepare.bind(sqlite)
   const spy = vi.spyOn(sqlite, "prepare").mockImplementation((sql) => {
     const statement = prepare(sql)
-    if (sql.includes(`from "shortLink"`)) {
+    if (sql.includes(`from "btapShortLinksLink"`)) {
       const all = vi.spyOn(statement, "all")
       queries.push({ sql, params: () => all.mock.calls[0] ?? [] })
     }
@@ -142,10 +142,12 @@ describe("a list of links", () => {
     const { sqlite } = app.database
     // Without regard to case, `a` comes before `B`. JavaScript puts capitals first.
     const statements = sqlite
-      .prepare("SELECT sql FROM sqlite_master WHERE tbl_name = 'shortLink' AND sql IS NOT NULL ORDER BY type DESC")
+      .prepare(
+        "SELECT sql FROM sqlite_master WHERE tbl_name = 'btapShortLinksLink' AND sql IS NOT NULL ORDER BY type DESC"
+      )
       .all()
       .map(({ sql }) => String(sql).replace(`"id" TEXT PRIMARY KEY`, `"id" TEXT COLLATE NOCASE PRIMARY KEY`))
-    sqlite.exec(["DROP TABLE shortLink", ...statements].join(";"))
+    sqlite.exec(["DROP TABLE btapShortLinksLink", ...statements].join(";"))
     const inside = { owner: "org:acme", orgId: "acme", createdBy: "bob" }
     const outside = { owner: "user:cy", orgId: "", createdBy: "cy" }
     await insert(app, [
@@ -234,7 +236,10 @@ describe("the queries of a list", () => {
             .prepare(`EXPLAIN QUERY PLAN ${sql}`)
             .all(...params)
             .map(({ detail }) => String(detail))
-            .filter((step) => isScan(step) || (step.includes("short_link_by_org") && params.some(isOutsideAny)))
+            .filter(
+              (step) =>
+                isScan(step) || (step.includes("btapShortLinksLink_orgId_createdAt_idx") && params.some(isOutsideAny))
+            )
         )
       expect(readingEveryones()).toEqual([])
       // SQLite plans differently once it has statistics, as after `PRAGMA optimize`.

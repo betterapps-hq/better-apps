@@ -11,7 +11,8 @@ It needs two things from core `better-apps`, described in [Core support](#core-s
 
 ## Tables
 
-Two tables. `shortLink` holds the links:
+Two tables. In the database, their names start with `btap_short_links_`, such as `btap_short_links_link`. `link` holds
+the links:
 
 | Field           | Type         | Holds                                                                                                  |
 | --------------- | ------------ | ------------------------------------------------------------------------------------------------------ |
@@ -50,11 +51,11 @@ Indexes:
 
 A link targets either a URL or a record, never both.
 
-`shortLinkClick` holds one row per click:
+`click` holds one row per click:
 
 | Field       | Type   | Holds                                                                                                        |
 | ----------- | ------ | ------------------------------------------------------------------------------------------------------------ |
-| `linkId`    | string | The link opened. It references `shortLink.id`, so removing the link removes its clicks.                      |
+| `linkId`    | string | The link opened. It references `link.id`, so removing the link removes its clicks.                           |
 | `clickedAt` | date   | When it was opened.                                                                                          |
 | `host`      | string | The host it was opened on, such as `links.acme.com`, or `null` for a recorded click without one.             |
 | `country`   | string | The visitor's country, such as `DE`, from Cloudflare's `request.cf`, or `null`.                              |
@@ -301,8 +302,8 @@ hand it to the app's rules with the link's share. They never act on it, and neve
 ## Clicks
 
 - Each `GET` of a link adds one to `clicks` and sets `lastClickedAt`, in one `incrementOne` statement, so clicks at the
-  same moment all count. It writes a `shortLinkClick` row in the same batch, so the counter and the rows agree. `HEAD`
-  requests don't count.
+  same moment all count. It writes a `click` row in the same batch, so the counter and the rows agree. `HEAD` requests
+  don't count.
 - The click is written after the response, through the route's `waitUntil`. Without the platform's `waitUntil`, the
   response waits for it. A failed write goes to the app's `onError` and doesn't change the redirect.
 - Every `GET` counts, including link previews that chat apps fetch.

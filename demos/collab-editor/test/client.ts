@@ -29,7 +29,7 @@ export const clientOf = (browser: Browser) =>
   })
 
 /** Comments on some words of a sample page, as someone who selected them would. Returns the thread and its comment. */
-export async function commentOn(browser: Browser, pageId: string, quote: string, body: string) {
+export async function commentOn(browser: Browser, pageId: string, quote: string, text: string) {
   const words = findWords(firstDoc(pageId), quote)
   if (!words) {
     throw new Error(`The page doesn’t say “${quote}”.`)
@@ -37,15 +37,15 @@ export async function commentOn(browser: Browser, pageId: string, quote: string,
   const made = await clientOf(browser).comments.createThread({
     ...pageSubject(pageId),
     anchor: { kind: "words", value: words },
-    comment: { body }
+    comment: { text }
   })
   await pass(second)
   return made
 }
 
 /** Replies in a thread, a second after what was said before. */
-export async function replyIn(browser: Browser, threadId: string, body: string) {
-  const { comment } = await clientOf(browser).comments.reply({ threadId, body })
+export async function replyIn(browser: Browser, threadId: string, text: string) {
+  const { comment } = await clientOf(browser).comments.reply({ threadId, text })
   await pass(second)
   return comment
 }

@@ -1,5 +1,5 @@
 // The site with a space in it, "Open day", and the people who write there. They all came in the way anyone does.
-import { page, shortLink } from "@schema"
+import { page, btapShortLinksLink } from "@schema"
 import type { InvitedRole } from "../src/spaces/roles"
 import { Browser } from "./browser"
 import { hour, now, setTime, startClock } from "./clock"
@@ -41,11 +41,14 @@ export async function linksOf(member: Browser, spaceId: string): Promise<Record<
 }
 
 /** Changes the space's invite links, such as when they end, or only the one at an address. */
-export async function changeLinks(changes: Partial<typeof shortLink.$inferInsert>, address?: string): Promise<void> {
+export async function changeLinks(
+  changes: Partial<typeof btapShortLinksLink.$inferInsert>,
+  address?: string
+): Promise<void> {
   const isChanged = address
-    ? eq(shortLink.code, new URL(address).pathname.split("/").at(-1)!)
-    : eq(shortLink.subjectId, openDay.spaceId)
-  await db.update(shortLink).set(changes).where(isChanged)
+    ? eq(btapShortLinksLink.code, new URL(address).pathname.split("/").at(-1)!)
+    : eq(btapShortLinksLink.subjectId, openDay.spaceId)
+  await db.update(btapShortLinksLink).set(changes).where(isChanged)
 }
 
 async function start() {

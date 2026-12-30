@@ -196,7 +196,7 @@ export interface DomainList {
 }
 
 // @public
-export const domainModel = "domain";
+export const domainModel = "domains.domain";
 
 // @public
 export type DomainRow = {

@@ -45,7 +45,7 @@ describe("a change that another one beat", () => {
     expect(run?.steps[0]?.responses.map(({ decision }) => decision).sort()).toEqual(["abstain", "approve"])
     // The attempt that lost wrote nothing, and told nobody.
     expect(events("step.opened")).toHaveLength(2)
-    expect(await app.db.count({ model: "workflowResponse" })).toBe(2)
+    expect(await app.db.count({ model: "workflows.response" })).toBe(2)
   })
 
   it("is refused when the run has been cancelled since", async () => {
@@ -59,7 +59,7 @@ describe("a change that another one beat", () => {
     })
     expect(await refusal(call)).toMatchObject({ code: "CLOSED" })
     expect(pathOf(await api.getLatest(record, as("dana")))).toBe("legal cancelled > cancelled")
-    expect(await app.db.count({ model: "workflowResponse" })).toBe(0)
+    expect(await app.db.count({ model: "workflows.response" })).toBe(0)
   })
 
   it("gives up after ten tries, and says so", async () => {
@@ -99,7 +99,7 @@ describe("a change that another one beat", () => {
       code: "CONFLICT",
       message: "This is already waiting for approval."
     })
-    expect(await app.db.count({ model: "workflowRun" })).toBe(1)
+    expect(await app.db.count({ model: "workflows.run" })).toBe(1)
     expect((await api.getLatest(record, as("ada"))).run?.starter).toMatchObject({ userId: "mia" })
   })
 })
@@ -109,14 +109,14 @@ describe("a database that fails", () => {
     const { app, api, as, database } = setup({ review })
     const started = await api.start(record, as("dana"))
     database.onWrite(({ type, model }) => {
-      if (type.startsWith("create") && model === "workflowResponse") {
+      if (type.startsWith("create") && model === "workflows.response") {
         throw new Error("The disk is full")
       }
     })
     await expect(api.respond({ decision: "approve", stepId: stepOf(started) }, as("lea"))).rejects.toThrow(
       "The disk is full"
     )
-    expect(await app.db.count({ model: "workflowResponse" })).toBe(0)
+    expect(await app.db.count({ model: "workflows.response" })).toBe(0)
   })
 })
 
@@ -168,6 +168,6 @@ describe("the app's own deadline", () => {
     )
     await expect(api.start(record, as("dana"))).rejects.toThrow("The calendar is down.")
     await expect(api.start(record, as("dana"))).rejects.toThrow("`dueAt` must return a valid Date.")
-    expect(await app.db.count({ model: "workflowRun" })).toBe(0)
+    expect(await app.db.count({ model: "workflows.run" })).toBe(0)
   })
 })

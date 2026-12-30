@@ -1,4 +1,4 @@
-import { checkMentions } from "@better-apps/mentions"
+import { checkMentions, parseMentions } from "@better-apps/mentions"
 import type { Author, WriteOperation } from "better-apps"
 import { accessTo, isDeclaredVisibility, missing, orgOf, requireView, subjectOf } from "./access.js"
 import { authorIdOf, writerOf, wrote } from "./authors.js"
@@ -7,8 +7,8 @@ import {
   checkContent,
   checkFields,
   checkMetadata,
+  escapeMentions,
   stableJson,
-  withoutMentions,
   type CheckedAnchor,
   type CheckedContent
 } from "./content.js"
@@ -17,6 +17,7 @@ import { inputs } from "./inputs.js"
 import type {
   CommentRules,
   CommentTarget,
+  ContentInput,
   CreateThreadInput,
   EditCommentInput,
   ReplyInput,
@@ -42,7 +43,7 @@ import { ulid } from "./ulid.js"
 const taken = () => new CommentsError("INVALID_INPUT", "That id can't be used.")
 
 function sameContent(comment: Comment, content: CheckedContent): boolean {
-  return comment.format === content.format && stableJson(comment.body) === stableJson(content.body)
+  return comment.text === content.text && stableJson(comment.body) === stableJson(content.body)
 }
 
 function eventData(thread: CommentThread) {
@@ -84,10 +85,13 @@ async function writeAccess(
   return { rules, access, author, hookArgs: { actor: context.actor, author, request: context.request, thread } }
 }
 
-/** A body as it's stored for its writer. Someone who sees comments as the public does can't mention anyone. */
-async function writableContent(config: Config, asPublic: boolean, format: string | undefined, body: unknown) {
-  const content = await checkContent(config.formats, format, body)
-  return asPublic ? withoutMentions(config.formats, content) : content
+/**
+ * What a comment says as it's stored for its writer. Someone who sees comments as the public does can't mention anyone,
+ * so theirs stay as they typed them.
+ */
+async function writableContent(config: Config, asPublic: boolean, { text, body }: ContentInput) {
+  const isMentioning = asPublic && parseMentions(text).length > 0
+  return checkContent(config.body, { text: isMentioning ? escapeMentions(text) : text, body })
 }
 
 function requireFields(declared: Config["threadFields"], values: Record<string, unknown>): void {
@@ -113,9 +117,8 @@ function commentRow(
     authorType: author.type,
     authorId: authorIdOf(author),
     authorName: author.type === "user" ? null : author.name,
-    format: content.format,
+    text: content.text,
     body: content.body,
-    bodyText: content.bodyText,
     createdAt,
     editedAt: null,
     deletedAt: null,
@@ -171,14 +174,14 @@ export async function createThread(config: Config, context: Context) {
       ? null
       : await writableMetadata(context, rules, input.metadata)
   const anchor = await checkAnchor(config.anchors, input.anchor)
-  const content = await writableContent(config, access.asPublic, input.comment.format, input.comment.body)
+  const content = await writableContent(config, access.asPublic, input.comment)
   const authorId = authorIdOf(author)
   const id = input.id ?? ulid(context.now.getTime())
   const commentId = input.comment.id ?? ulid(context.now.getTime())
 
   const result = async (thread: CommentThread, comment: Comment, dropped: readonly string[]) => ({
     thread: showThread(access, thread),
-    comment: await showWritten(config, context, access, comment),
+    comment: await showWritten(context, access, comment),
     // The list reveals who can see the subject, so only moderators get it.
     droppedMentions: access.moderate ? dropped : []
   })
@@ -280,13 +283,13 @@ export async function reply(config: Config, context: Context) {
   }
   const fields = checkFields(config.commentFields, input.additionalFields)
   requireFields(config.commentFields, fields)
-  const content = await writableContent(config, access.asPublic, input.format, input.body)
+  const content = await writableContent(config, access.asPublic, input)
   const authorId = authorIdOf(author)
   const id = input.id ?? ulid(context.now.getTime())
 
   const result = async (changed: CommentThread, comment: Comment, dropped: readonly string[]) => ({
     thread: showThread(access, changed),
-    comment: await showWritten(config, context, access, comment),
+    comment: await showWritten(context, access, comment),
     droppedMentions: access.moderate ? dropped : []
   })
   const replay = async () => {
@@ -358,30 +361,18 @@ export async function editComment(config: Config, context: Context) {
   const thread = await loadThread(context, comment.threadId)
   const { access, author, hookArgs } = await writeAccess(config, context, thread, "comment")
   forbid(context.trusted || (wrote(author, comment) && access.comment), "Only the author can edit this comment.")
-  if (comment.deletedAt || comment.body === null) {
+  if (comment.deletedAt || comment.text === "") {
     throw deletedAlready()
   }
-  // The hook sees the format the comment will have, also when the edit leaves it out.
-  const asked = { ...original, format: original.format ?? comment.format }
-  const { body, format = comment.format } = await runHook(
-    config.hooks.editComment,
-    { ...hookArgs, input: asked },
-    inputs.editComment
-  )
-  const content = await writableContent(config, access.asPublic, format, body)
+  const input = await runHook(config.hooks.editComment, { ...hookArgs, input: original }, inputs.editComment)
+  const content = await writableContent(config, access.asPublic, input)
   if (sameContent(comment, content)) {
-    return { comment: await showWritten(config, context, access, comment), droppedMentions: [] as string[] }
+    return { comment: await showWritten(context, access, comment), droppedMentions: [] as string[] }
   }
-  const previous = await checkContent(config.formats, comment.format, comment.body).catch(() => null)
-  const added = content.mentions.filter((id) => !previous?.mentions.includes(id))
+  const previous = parseMentions(comment.text)
+  const added = content.mentions.filter((id) => !previous.includes(id))
   const mentions = await checkMentions(mentionScope(config, context, thread), added, comment.authorId)
-  const edited: Comment = {
-    ...comment,
-    format: content.format,
-    body: content.body,
-    bodyText: content.bodyText,
-    editedAt: context.now
-  }
+  const edited: Comment = { ...comment, text: content.text, body: content.body, editedAt: context.now }
   // Someone can delete the comment while the hook and the mentions are checked, and what it said mustn't come back. The
   // edit and its events are saved together, so this looks again before it announces anything.
   const latest = await loadComment(context, comment.id)
@@ -390,7 +381,7 @@ export async function editComment(config: Config, context: Context) {
   }
   context.emit(
     "comment.edited",
-    { ...eventData(thread), comment: edited, previousFormat: comment.format, previousBody: comment.body },
+    { ...eventData(thread), comment: edited, previousText: comment.text, previousBody: comment.body },
     { author }
   )
   emitMentions(context, thread, edited, mentions.allowed, author)
@@ -403,7 +394,7 @@ export async function editComment(config: Config, context: Context) {
         { field: "id", value: comment.id },
         { field: "deletedAt", value: null }
       ],
-      update: { format: edited.format, body: edited.body, bodyText: edited.bodyText, editedAt: edited.editedAt }
+      update: { text: edited.text, body: edited.body, editedAt: edited.editedAt }
     }
   ])
   if (!updated) {
@@ -411,7 +402,7 @@ export async function editComment(config: Config, context: Context) {
     throw deletedAlready()
   }
   return {
-    comment: await showWritten(config, context, access, updated as unknown as Comment),
+    comment: await showWritten(context, access, updated as unknown as Comment),
     droppedMentions: access.moderate ? mentions.dropped : []
   }
 }
@@ -423,14 +414,14 @@ export async function deleteComment(config: Config, context: Context) {
   const { access, author, hookArgs } = await writeAccess(config, context, thread, "comment")
   forbid(access.moderate || (wrote(author, comment) && access.comment), "You can't delete this comment.")
   if (comment.deletedAt) {
-    return { comment: await showWritten(config, context, access, comment), threadDeleted: false }
+    return { comment: await showWritten(context, access, comment), threadDeleted: false }
   }
   await runHook(config.hooks.deleteComment, { ...hookArgs, input: original }, inputs.comment)
-  const deleted: Comment = { ...comment, body: null, bodyText: "", deletedAt: context.now }
+  const deleted: Comment = { ...comment, text: "", body: null, deletedAt: context.now }
   const remaining: CommentThread = { ...thread, commentCount: thread.commentCount - 1 }
   context.emit(
     "comment.deleted",
-    { ...eventData(remaining), comment: deleted, previousBody: comment.body, previousText: comment.bodyText },
+    { ...eventData(remaining), comment: deleted, previousText: comment.text, previousBody: comment.body },
     { author }
   )
   // Two deletes of the same comment can overlap, and only the first may take one off the count. Emptying the comment
@@ -440,7 +431,7 @@ export async function deleteComment(config: Config, context: Context) {
     { field: "deletedAt", value: null }
   ]
   const operations: WriteOperation[] = [
-    { type: "update", model: commentModel, where: undeleted, update: { body: null, bodyText: "" } },
+    { type: "update", model: commentModel, where: undeleted, update: { text: "", body: null } },
     {
       type: "incrementOne",
       model: threadModel,
@@ -482,7 +473,7 @@ export async function deleteComment(config: Config, context: Context) {
     // Emitted only once the thread is really gone, so a reply that won the race never sees its thread reported deleted.
     context.emit("thread.deleted", { ...eventData(remaining), commentIds }, { author })
   }
-  return { comment: await showWritten(config, context, access, deleted), threadDeleted }
+  return { comment: await showWritten(context, access, deleted), threadDeleted }
 }
 
 /** A thread as a write left it, or a refusal when someone deleted it meanwhile. */

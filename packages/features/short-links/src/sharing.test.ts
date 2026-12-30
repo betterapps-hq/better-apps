@@ -39,6 +39,17 @@ afterEach(() => {
 })
 
 describe("who can share", () => {
+  it("can share with someone who has the longest email address there is", async () => {
+    const { api, as } = setup()
+    const email = `${"a".repeat(64)}@${"b".repeat(61)}.${"c".repeat(61)}.${"d".repeat(60)}.test`
+    expect(email).toHaveLength(254)
+    const { link } = await api.create(
+      { target: inv1, grantsView: true, signIn: true, for: { email, name: "Sam" } },
+      as("ada")
+    )
+    expect(link.for).toEqual({ email, name: "Sam" })
+  })
+
   it("hears what a link would let people do, and refuses by it", async () => {
     const canShare = vi.fn<NonNullable<LinkRules["canShare"]>>(({ link }) => link.metadata?.canEdit !== true)
     const invoice = { ...options.subjects.invoice, canShare }

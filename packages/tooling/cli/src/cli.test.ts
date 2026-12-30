@@ -26,7 +26,7 @@ describe("better-apps generate", () => {
   it("writes the schema for the default config", async () => {
     const file = join(output, "db", "schema.ts")
     expect(await run(["generate", "--output", file], context)).toBe(0)
-    expect(readFileSync(file, "utf8")).toContain("export const comment = pgTable(")
+    expect(readFileSync(file, "utf8")).toContain("export const btapCommentsComment = pgTable(")
     expect(stdout).toContain("Wrote the schema to")
   })
 

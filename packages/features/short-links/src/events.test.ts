@@ -342,13 +342,13 @@ describe("link.expired", () => {
   it("is emitted once when a delivery of its schedule is retried", async () => {
     const { t, link, runAt, start } = await expiring()
     const [scheduled] = await t.app.db.findMany<Record<string, unknown>>({
-      model: "betterAppsEvent",
+      model: "event",
       where: [{ field: "type", value: "expiry.scheduled" }]
     })
     expect(scheduled?.availableAt).toEqual(later(start, 1))
     expect(await runAt(later(start, 1))).toEqual([link.code])
     // The same schedule, delivered again, finds its token gone.
-    await t.app.db.create({ model: "betterAppsEvent", data: { ...scheduled, id: crypto.randomUUID() } })
+    await t.app.db.create({ model: "event", data: { ...scheduled, id: crypto.randomUUID() } })
     expect(await runAt(later(start, 2))).toEqual([link.code])
   })
 })

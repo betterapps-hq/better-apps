@@ -9,15 +9,15 @@ import type {
   StatusReason
 } from "./records.js"
 
-export const destinationModel = "webhookDestination"
-export const subscriptionModel = "webhookSubscription"
-export const secretModel = "webhookSecret"
-export const eventModel = "webhookEvent"
-export const eventSubjectModel = "webhookEventSubject"
-export const deliveryModel = "webhookDelivery"
-export const attemptModel = "webhookAttempt"
-export const connectionModel = "webhookConnection"
-export const receivedEventModel = "webhookReceivedEvent"
+export const destinationModel = "webhooks.destination"
+export const subscriptionModel = "webhooks.subscription"
+export const secretModel = "webhooks.secret"
+export const eventModel = "webhooks.event"
+export const eventSubjectModel = "webhooks.eventSubject"
+export const deliveryModel = "webhooks.delivery"
+export const attemptModel = "webhooks.attempt"
+export const connectionModel = "webhooks.connection"
+export const receivedEventModel = "webhooks.receivedEvent"
 
 /** Where a destination's events go, as the table holds it. */
 export type PlaceRow =
@@ -143,13 +143,13 @@ export type ConnectionRow = {
  */
 export type ReceivedRow = ReceivedEventWithPayload
 
-const destination = { model: destinationModel, field: "id", onDelete: "cascade" } as const
-const event = { model: eventModel, field: "id", onDelete: "cascade" } as const
-const connection = { model: connectionModel, field: "id", onDelete: "cascade" } as const
+const destination = { model: "destination", field: "id", onDelete: "cascade" } as const
+const event = { model: "event", field: "id", onDelete: "cascade" } as const
+const connection = { model: "connection", field: "id", onDelete: "cascade" } as const
 
 /** What webhooks keeps. `docs/tables.md` says what each index is for. */
 export const webhooksSchema: FeatureSchema = {
-  [destinationModel]: {
+  destination: {
     fields: {
       orgId: { type: "string", required: false, sortable: true },
       allOrgs: { type: "boolean", defaultValue: false },
@@ -170,14 +170,14 @@ export const webhooksSchema: FeatureSchema = {
     },
     indexes: [{ fields: ["orgId", "createdAt"] }, { fields: ["nextSendTime"] }]
   },
-  [subscriptionModel]: {
+  subscription: {
     fields: {
       destinationId: { type: "string", references: destination },
       eventType: { type: "string", sortable: true }
     },
     indexes: [{ fields: ["destinationId", "eventType"], unique: true }]
   },
-  [secretModel]: {
+  secret: {
     fields: {
       destinationId: { type: "string", required: false, references: destination },
       connectionId: { type: "string", required: false, references: connection },
@@ -187,7 +187,7 @@ export const webhooksSchema: FeatureSchema = {
     },
     indexes: [{ fields: ["destinationId"] }, { fields: ["connectionId"] }]
   },
-  [eventModel]: {
+  event: {
     fields: {
       type: { type: "string" },
       orgId: { type: "string", required: false, sortable: true },
@@ -199,7 +199,7 @@ export const webhooksSchema: FeatureSchema = {
     },
     indexes: [{ fields: ["createdAt"] }, { fields: ["orgId"] }]
   },
-  [eventSubjectModel]: {
+  eventSubject: {
     fields: {
       eventId: { type: "string", references: event },
       subjectType: { type: "string" },
@@ -208,7 +208,7 @@ export const webhooksSchema: FeatureSchema = {
     },
     indexes: [{ fields: ["subjectId", "subjectType", "createdAt"] }, { fields: ["eventId"] }]
   },
-  [deliveryModel]: {
+  delivery: {
     fields: {
       eventId: { type: "string", references: event },
       destinationId: { type: "string", references: destination },
@@ -224,9 +224,9 @@ export const webhooksSchema: FeatureSchema = {
       { fields: ["destinationId", "status", "createdAt"] }
     ]
   },
-  [attemptModel]: {
+  attempt: {
     fields: {
-      deliveryId: { type: "string", references: { model: deliveryModel, field: "id", onDelete: "cascade" } },
+      deliveryId: { type: "string", references: { model: "delivery", field: "id", onDelete: "cascade" } },
       isManual: { type: "boolean", defaultValue: false },
       startTime: { type: "date" },
       durationMs: { type: "number" },
@@ -236,7 +236,7 @@ export const webhooksSchema: FeatureSchema = {
     },
     indexes: [{ fields: ["deliveryId", "startTime"] }]
   },
-  [connectionModel]: {
+  connection: {
     fields: {
       source: { type: "string" },
       orgId: { type: "string", required: false, sortable: true },
@@ -252,7 +252,7 @@ export const webhooksSchema: FeatureSchema = {
     },
     indexes: [{ fields: ["orgId", "createdAt"] }, { fields: ["removedAt"] }]
   },
-  [receivedEventModel]: {
+  receivedEvent: {
     fields: {
       source: { type: "string", sortable: true },
       connectionId: { type: "string", required: false, references: connection },

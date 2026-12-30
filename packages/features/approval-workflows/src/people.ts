@@ -1,4 +1,4 @@
-import type { Identity } from "better-apps"
+import { maxIdLength, type Identity } from "better-apps"
 import { z } from "zod"
 import type { Person } from "./flow.js"
 import { limits } from "./limits.js"
@@ -22,13 +22,14 @@ export type EventPerson = {
   email: string | null
 }
 
-const text = z.string().trim().min(1).max(255)
+const id = z.string().trim().min(1).max(maxIdLength)
+const name = z.string().trim().min(1).max(255)
 
 /** Someone to ask, as the app or a browser names them. */
 export const personInput = z.union([
-  z.strictObject({ userId: text }),
-  z.strictObject({ name: text, email: z.email().max(255) }),
-  z.strictObject({ name: text, id: text })
+  z.strictObject({ userId: id }),
+  z.strictObject({ name, email: z.email().max(254) }),
+  z.strictObject({ name, id })
 ])
 
 export const peopleInput = z.array(personInput).max(limits.people)

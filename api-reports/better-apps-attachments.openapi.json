@@ -48,7 +48,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 255
+              "maxLength": 150
             }
           },
           {
@@ -61,7 +61,7 @@
               "items": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 255
+                "maxLength": 150
               },
               "maxItems": 20
             }
@@ -209,13 +209,13 @@
                     "description": "The kind of record, such as `invoice`.",
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 255
+                    "maxLength": 150
                   },
                   "subjectId": {
                     "description": "The record's id in the app. It needs a `subjectType`. Without one, the file is a draft or on its own.",
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 255
+                    "maxLength": 150
                   },
                   "owner": {
                     "description": "Who keeps a file that's on its own: the caller, or their organization. The organization by default, for a caller who has one. It can't be sent with a `subjectType`.",
@@ -330,7 +330,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 255
+              "maxLength": 150
             }
           }
         ],
@@ -417,7 +417,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 255
+              "maxLength": 150
             }
           }
         ],
@@ -475,7 +475,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 255
+              "maxLength": 150
             }
           }
         ],
@@ -549,7 +549,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 255
+              "maxLength": 150
             }
           },
           {
@@ -560,7 +560,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 255
+              "maxLength": 150
             }
           }
         ],
@@ -580,7 +580,7 @@
                     "items": {
                       "type": "string",
                       "minLength": 1,
-                      "maxLength": 255
+                      "maxLength": 150
                     }
                   }
                 },
@@ -687,7 +687,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 255
+              "maxLength": 150
             }
           },
           {
@@ -698,7 +698,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 255
+              "maxLength": 150
             }
           },
           {
@@ -709,7 +709,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 255
+              "maxLength": 150
             }
           }
         ],
@@ -779,7 +779,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 255
+              "maxLength": 150
             }
           },
           {
@@ -790,7 +790,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 255
+              "maxLength": 150
             }
           }
         ],
@@ -809,7 +809,7 @@
                     "items": {
                       "type": "string",
                       "minLength": 1,
-                      "maxLength": 255
+                      "maxLength": 150
                     }
                   }
                 },
@@ -902,7 +902,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 255
+              "maxLength": 150
             }
           }
         ],

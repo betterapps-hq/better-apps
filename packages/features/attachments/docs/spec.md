@@ -49,7 +49,9 @@ The routes emit no events: an upload finishes with the `completeUpload` action.
 
 ## Tables
 
-### `attachmentFile`
+In the database, each name starts with `btap_attachments_`, such as `btap_attachments_file`.
+
+### `file`
 
 One row per stored file.
 
@@ -85,7 +87,7 @@ One row per file on a record.
 
 | Field         | Type   | Holds                                                                                           |
 | ------------- | ------ | ----------------------------------------------------------------------------------------------- |
-| `fileId`      | string | The file, referencing `attachmentFile.id`.                                                      |
+| `fileId`      | string | The file, referencing `file.id`.                                                                |
 | `orgId`       | string | The record's organization when the file was attached, or `""`.                                  |
 | `subjectType` | string | The record, as a subject type, so a file follows its record's access.                           |
 | `subjectId`   | string |                                                                                                 |
@@ -102,14 +104,14 @@ Indexes:
 - `(fileId)` serves a file's records.
 - `(createdBy)` serves handing a person's attachments to another user.
 
-`attachmentRemoval` remembers each attachment removed and each file deleted in the last hour, by its id. A second
-removal of the same one, such as a person deleting a draft while the sweep removes it, fails with its events, so each is
-reported once. Reactions does the same for its reactions.
+`removal` remembers each attachment removed and each file deleted in the last hour, by its id. A second removal of the
+same one, such as a person deleting a draft while the sweep removes it, fails with its events, so each is reported once.
+Reactions does the same for its reactions.
 
-`attachmentMove` holds where attachments expect each comments' thread whose move or deletion they followed to be, keyed
-by the thread's id: `toOrgId`, the organization of the move they're following, or `deleted`. `claim` is a new value each
-time a move takes the row. `heldAt` is when a move or deletion last wrote it, and rows nothing has written for 30 days
-are cleared as moves start or threads are deleted. See [Records that change](#records-that-change).
+`move` holds where attachments expect each comments' thread whose move or deletion they followed to be, keyed by the
+thread's id: `toOrgId`, the organization of the move they're following, or `deleted`. `claim` is a new value each time a
+move takes the row. `heldAt` is when a move or deletion last wrote it, and rows nothing has written for 30 days are
+cleared as moves start or threads are deleted. See [Records that change](#records-that-change).
 
 ## Ownership
 

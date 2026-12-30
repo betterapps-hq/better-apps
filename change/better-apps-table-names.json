@@ -1,0 +1,7 @@
+{
+  "type": "minor",
+  "comment": "Every table is named after its feature, such as `btap_comments_thread`, and the outbox is `btap_event`. Features read and write a table as `comments.thread`, and `usePlural`, a table's `modelName` and an identity's `userTable` are gone. Run `better-apps generate` and migrate",
+  "packageName": "better-apps",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}

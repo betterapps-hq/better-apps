@@ -1,6 +1,6 @@
 // The timed jobs, run the way Void runs them.
 import { mentionToken } from "@better-apps/mentions"
-import { attachmentFile } from "@schema"
+import { btapAttachmentsFile } from "@schema"
 import { expect, it, vi } from "vite-plus/test"
 import { db } from "void/db"
 import deliverEvents, { cron as deliverCron } from "../../crons/deliver-events"
@@ -21,11 +21,11 @@ const mentionsOf = async (person: Parameters<typeof clientOf>[0]) =>
 it("tells someone they were mentioned when that didn't work the first time", async () => {
   await addPage({ id: "open-day-plan" })
   const { sqlite } = day.site.database
-  sqlite.exec("ALTER TABLE mention RENAME TO unreachable")
+  sqlite.exec("ALTER TABLE btap_mentions_mention RENAME TO unreachable")
   const body = `Ask ${mentionToken(day.grace.id)}.`
   await commentOn(day.ada, "open-day-plan", "Doors at ten", body)
   await finishWork()
-  sqlite.exec("ALTER TABLE unreachable RENAME TO mention")
+  sqlite.exec("ALTER TABLE unreachable RENAME TO btap_mentions_mention")
   expect(await mentionsOf(day.grace)).toEqual([])
 
   vi.setSystemTime(Date.now() + 5 * minute)
@@ -35,7 +35,7 @@ it("tells someone they were mentioned when that didn't work the first time", asy
 })
 
 const filesLeft = async () =>
-  (await db.select({ name: attachmentFile.name }).from(attachmentFile)).map(({ name }) => name)
+  (await db.select({ name: btapAttachmentsFile.name }).from(btapAttachmentsFile)).map(({ name }) => name)
 
 /** Starts to upload a file, and never sends it. */
 const startUpload = async (name: string) =>
@@ -58,14 +58,14 @@ it("removes uploads that never finished once nobody can finish them", async () =
 
 it("removes at most 300 uploads in one run, and the rest in the next", async () => {
   await startUpload("scan.pdf")
-  const [row] = await db.select().from(attachmentFile)
+  const [row] = await db.select().from(btapAttachmentsFile)
   if (!row) {
     throw new Error("The upload didn’t start.")
   }
   // One at a time, since D1 takes 100 values in a statement.
   for (let count = 1; count <= 300; count += 1) {
     const copy = { ...row, id: `scan-${count}`, storageKey: `${row.storageKey}-${count}` }
-    await db.insert(attachmentFile).values(copy)
+    await db.insert(btapAttachmentsFile).values(copy)
   }
   vi.setSystemTime(Date.now() + 48 * hour)
 

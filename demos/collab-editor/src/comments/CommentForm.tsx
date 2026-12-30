@@ -25,7 +25,7 @@ interface CommentFormProps {
   /** It goes away once it's posted. Until then it keeps its words, and takes no more. */
   closesAfter?: boolean
   /** Posts what was written, and returns the comment's id. */
-  post(body: string): Promise<string>
+  post(text: string): Promise<string>
   /** Runs once it's posted, with its files. */
   onDone(): void
   onCancel?: () => void
@@ -49,8 +49,8 @@ export function CommentForm(props: CommentFormProps) {
     if (!editor || isWaiting) {
       return
     }
-    const body = textIn(editor.state.doc)
-    if (body === "") {
+    const text = textIn(editor.state.doc)
+    if (text === "") {
       editor.commands.focus()
       return
     }
@@ -61,7 +61,7 @@ export function CommentForm(props: CommentFormProps) {
       editor.commands.clearContent(true)
     }
     try {
-      const commentId = await post(body)
+      const commentId = await post(text)
       await attach(commentId)
       onDone()
     } catch (problem) {
@@ -74,7 +74,7 @@ export function CommentForm(props: CommentFormProps) {
         if (closesAfter) {
           editor.commands.focus()
         } else {
-          putBack(editor, body)
+          putBack(editor, text)
         }
       }
     }

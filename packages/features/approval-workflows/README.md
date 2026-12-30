@@ -79,8 +79,8 @@ account manager approves last. [Flows](docs/flows.md) has everything a flow can 
 
 An organization's admins can make [flows of their own](docs/organization-flows.md) too.
 
-Run `better-apps generate` to add the `workflow`, `workflowRun`, `workflowStep`, `workflowAssignment`,
-`workflowResponse` and `workflowLog` tables to your schema.
+Run `better-apps generate` to add its tables to your schema: `btap_workflows_flow`, `btap_workflows_run`,
+`btap_workflows_step`, `btap_workflows_assignment`, `btap_workflows_response` and `btap_workflows_log`.
 
 Deadlines, reminders and approvals that run out need `app.deliverEvents()`
 [on a schedule](../../core/better-apps/README.md#events), such as every minute.

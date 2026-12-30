@@ -40,9 +40,9 @@ async function makeBusy(t: TestApp) {
   const event = { type: "invoice.sent", orgId: "acme", author: null, data: null, timestamp: start, createdAt: start }
   for (let index = 0; index < ids.length; index += 100) {
     const part = ids.slice(index, index + 100)
-    await t.db.createMany({ model: "webhookEvent", data: part.map((id) => ({ ...event, id })) })
+    await t.db.createMany({ model: "webhooks.event", data: part.map((id) => ({ ...event, id })) })
     await t.db.createMany({
-      model: "webhookEventSubject",
+      model: "webhooks.eventSubject",
       data: part.map((eventId) => ({ ...north, id: crypto.randomUUID(), eventId, createdAt: start }))
     })
   }
@@ -171,13 +171,13 @@ describe("the log of one record", () => {
     const [event] = await t.eventRows()
     const [delivery] = await t.deliveryRows()
     const ids = Array.from({ length: 100 }, () => crypto.randomUUID())
-    await t.db.createMany({ model: "webhookEvent", data: ids.map((id) => ({ ...event, id })) })
+    await t.db.createMany({ model: "webhooks.event", data: ids.map((id) => ({ ...event, id })) })
     await t.db.createMany({
-      model: "webhookEventSubject",
+      model: "webhooks.eventSubject",
       data: ids.map((eventId) => ({ ...north, id: crypto.randomUUID(), eventId, createdAt: start }))
     })
     await t.db.createMany({
-      model: "webhookDelivery",
+      model: "webhooks.delivery",
       data: ids.map((eventId) => ({ ...delivery, id: crypto.randomUUID(), eventId }))
     })
     expect(await readAll(t, {}, 100)).toHaveLength(101)
@@ -240,7 +240,7 @@ describe("what an event is about", () => {
     await t.settle()
     const { deliveries } = await t.api.listDeliveries({ destinationId: destination.id }, t.as("alex"))
     expect(deliveries[0]!.event.subjects.map(({ subjectId }) => subjectId)).toEqual(["z", "a", "m", "b"])
-    expect(await t.db.count({ model: "webhookEventSubject" })).toBe(4)
+    expect(await t.db.count({ model: "webhooks.eventSubject" })).toBe(4)
   })
 
   it("is nothing for a test, and for what a source hands on", async () => {
@@ -347,7 +347,7 @@ describe("removeSubject", () => {
     expect(rows.filter(({ type }) => type === "")).toMatchObject([erased, erased])
     expect(await t.deliveryRows()).toHaveLength(2)
     expect(await t.attemptRows()).toHaveLength(2)
-    expect(await t.db.count({ model: "webhookEventSubject" })).toBe(2)
+    expect(await t.db.count({ model: "webhooks.eventSubject" })).toBe(2)
     t.receivers.set(other, 200)
     await t.runFor(minutes(5))
     // Only the other customer's is tried again.
@@ -362,8 +362,8 @@ describe("removeSubject", () => {
     await makeBusy(t)
     const steps = [await t.api.removeSubject(north), await t.api.removeSubject(north), await t.api.removeSubject(north)]
     expect(steps.map(({ done }) => done)).toEqual([false, false, true])
-    expect(await t.db.count({ model: "webhookEvent", where: [{ field: "type", operator: "ne", value: "" }] })).toBe(0)
-    expect(await t.db.count({ model: "webhookEventSubject" })).toBe(0)
+    expect(await t.db.count({ model: "webhooks.event", where: [{ field: "type", operator: "ne", value: "" }] })).toBe(0)
+    expect(await t.db.count({ model: "webhooks.eventSubject" })).toBe(0)
   })
 
   it("never sends what it erased, when core hands that over once more", async () => {
@@ -401,7 +401,7 @@ describe("removeSubject", () => {
       {},
       {
         onQuery: async (name, [query]) => {
-          if (isNext && name === method && (query as { model: string }).model === "webhookEvent") {
+          if (isNext && name === method && (query as { model: string }).model === "webhooks.event") {
             isNext = false
             await t.api.removeSubject(north)
           }
@@ -427,7 +427,7 @@ describe("removeSubject", () => {
       {
         onQuery: async (name, [query]) => {
           // The event is saved by then, and its secrets are read for the request.
-          if (isNext && name === "findMany" && (query as { model: string }).model === "webhookSecret") {
+          if (isNext && name === "findMany" && (query as { model: string }).model === "webhooks.secret") {
             isNext = false
             await t.api.removeSubject(north)
           }

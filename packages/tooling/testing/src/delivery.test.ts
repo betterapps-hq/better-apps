@@ -30,7 +30,7 @@ function notesApp(onAdded: (event: BetterAppsEvent, isAgain: boolean) => void = 
         handler: async ({ db, emit }) => {
           const noteId = crypto.randomUUID()
           emit("note.added", { noteId })
-          await db.batch([{ type: "create", model: "note", data: { id: noteId, text: "Hi", checks: 0 } }])
+          await db.batch([{ type: "create", model: "notes.note", data: { id: noteId, text: "Hi", checks: 0 } }])
           return noteId
         }
       })
@@ -62,14 +62,16 @@ afterEach(() => {
 describe("delivering events", () => {
   it("saves an event with the change it's about, or neither", async () => {
     const { app, database, added, waiting } = notesApp()
-    const recover = database.onWrite((operation) => stopIf(operation.type === "create" && operation.model === "note"))
+    const recover = database.onWrite((operation) =>
+      stopIf(operation.type === "create" && operation.model === "notes.note")
+    )
     await expect(app.api.notes.add()).rejects.toThrow("The server stopped.")
     recover()
     await app.deliverEvents()
-    expect([await app.db.count({ model: "note" }), await waiting(), added]).toEqual([0, [], []])
+    expect([await app.db.count({ model: "notes.note" }), await waiting(), added]).toEqual([0, [], []])
     const noteId = await app.api.notes.add()
     await app.deliverEvents()
-    expect([await app.db.count({ model: "note" }), await waiting(), added]).toEqual([1, [], [noteId]])
+    expect([await app.db.count({ model: "notes.note" }), await waiting(), added]).toEqual([1, [], [noteId]])
   })
 
   it("gives each event to each handler once when several runs start together", async () => {

@@ -107,7 +107,7 @@ export interface MoveFinishedData {
 }
 
 // @public
-export const moveModel = "reactionMove";
+export const moveModel = "reactions.move";
 
 // @public
 export function normalizeEmoji(value: string): string;
@@ -181,7 +181,7 @@ export interface ReactionList {
 }
 
 // @public
-export const reactionModel = "reaction";
+export const reactionModel = "reactions.reaction";
 
 // @public
 export type ReactionMove = {
@@ -592,7 +592,7 @@ export interface ReactResult {
 }
 
 // @public
-export const removalModel = "reactionRemoval";
+export const removalModel = "reactions.removal";
 
 // @public
 export type RemovalReason = "unreacted" | "replaced" | "moderated" | "subjectRemoved" | "userRemoved" | "merged" | "withdrawn";

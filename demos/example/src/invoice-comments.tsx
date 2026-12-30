@@ -61,7 +61,7 @@ import {
 import { CommentReactions, RemoveReactionsMenu } from "./comment-reactions"
 import { formatDay, formatTime, plural } from "./format"
 import { AttachButton, CommentFileList, CommentForm, DraftFiles, useCommentFiles } from "./invoice-files"
-import { mentionedIn, type NameOf, type RichText } from "./rich-text"
+import { contentOf, mentionedIn, type NameOf, type RichText } from "./rich-text"
 import { Stop, type StopProps } from "./stop"
 import { alerts, modals } from "./ui"
 import { useTeamMember, useViewer } from "./viewer"
@@ -462,7 +462,7 @@ export function Composer() {
         post={async (body, guestName) => {
           const { comment } = await create.mutate({
             ...subject,
-            comment: { format: "rich", body },
+            comment: contentOf(body),
             guestName,
             // Nobody signed out can choose, and saying so would be refused.
             ...(isTeam ? { visibility: audience } : {})
@@ -742,7 +742,7 @@ function ThreadCard({ thread, titleId, author, onGone }: ThreadCardProps) {
           audience={isTeamOnly ? "team" : "default"}
           error={reply.error}
           post={async (body, guestName) => {
-            const { comment } = await reply.mutate({ threadId: thread.id, format: "rich", body, guestName })
+            const { comment } = await reply.mutate({ threadId: thread.id, ...contentOf(body), guestName })
             return comment.id
           }}
           onClose={() => setReplying(false)}
@@ -790,8 +790,8 @@ function CommentItem(props: CommentItemProps) {
   /** What it says, or said before a change to it failed, while it's being edited. */
   const [editing, setEditing] = useState<RichText | null>(null)
   const menuRef = useRef<HTMLButtonElement>(null)
-  // A visitor with a share link gets others' comments as text, without a body.
-  const deleted = comment.deletedAt !== null || (comment.body === null && !comment.bodyText)
+  // Someone's comments also lose their words when their account is removed.
+  const deleted = comment.deletedAt !== null || comment.text === ""
   const canDelete = (canEdit || canModerate) && !deleted && !pending
   const isEdited = comment.editedAt !== null && !deleted
   const when = formatTime(comment.createdAt)
@@ -804,7 +804,7 @@ function CommentItem(props: CommentItemProps) {
   async function save(body: RichText) {
     setEditing(null)
     try {
-      await edit.mutate({ commentId: comment.id, format: "rich", body })
+      await edit.mutate({ commentId: comment.id, ...contentOf(body) })
     } catch (error) {
       setEditing(body)
       reportError("The comment couldn’t be saved", error)

@@ -92,6 +92,9 @@ const blocksText = (blocks: readonly Block[], names: NameOf | undefined): string
 /** A comment as plain text. Without `names`, mentions stay tokens. */
 export const plainText = (body: RichText, names?: NameOf) => blocksText(body.content, names)
 
+/** What a comment says as the server takes it: its plain text, which names who it mentions, and how it was formatted. */
+export const contentOf = (body: RichText) => ({ text: plainText(body), body })
+
 const mentionsIn = (blocks: readonly Block[]): string[] =>
   blocks.flatMap((block) =>
     block.type === "paragraph"

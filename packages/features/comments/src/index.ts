@@ -12,7 +12,6 @@ export {
   type ThreadMovedData
 } from "./events.js"
 export { comments, type CommentsFeature, type DeleteResult, type EditResult, type WriteResult } from "./feature.js"
-export { defineFormat, textFormat, type BodyFormat } from "./formats.js"
 export { commentMentions } from "./mentions.js"
 export type {
   AnchorInput,
@@ -21,11 +20,11 @@ export type {
   CommentTarget,
   CommentsOptions,
   CommentsTypes,
+  ContentInput,
   CountThreadsInput,
   CreateThreadInput,
   EditCommentInput,
   FirstCommentInput,
-  FormattedInput,
   HookArgs,
   ListCommentsInput,
   ListThreadsInput,
@@ -34,7 +33,6 @@ export type {
   ShownAuthor,
   SuggestMentionsForNewThreadInput,
   SuggestMentionsInput,
-  TextInput,
   ThreadTarget,
   TypesOf,
   UpdateAnchorInput,

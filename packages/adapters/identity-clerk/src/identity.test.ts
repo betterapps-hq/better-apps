@@ -432,8 +432,4 @@ describe("clerkIdentity", () => {
       expect(await identity.listMembers?.({ orgId: "deleted", role: "admin", limit: 10 })).toEqual(nobody)
     })
   })
-
-  it("has no local user table", () => {
-    expect(clerkIdentity({ clerkClient: mockClerk([]) }).userTable).toBeUndefined()
-  })
 })

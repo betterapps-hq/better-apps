@@ -287,7 +287,7 @@ describe("getAvailability", () => {
         await test.api.getAvailability({ userIds: ["maya", "theo"], ...tuesday }, test.as("maya"))
       })
       expect(plans.filter((plan) => !isByIndex(plan))).toEqual([])
-      const people = plans.filter((plan) => plan.includes("eventAttendee"))
+      const people = plans.filter((plan) => plan.includes("btapSchedulingEventAttendee"))
       expect(people).toHaveLength(3)
       expect(people.filter((plan) => !plan.includes("startTime>? AND startTime<?"))).toEqual([])
     }

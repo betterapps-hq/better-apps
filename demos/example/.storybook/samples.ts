@@ -74,7 +74,7 @@ export async function addFailingWebhook(description: string): Promise<void> {
   await call("grace", "POST /comments/threads", {
     subjectType: "invoice",
     subjectId: "inv-1010",
-    comment: { body: "They asked for a copy." }
+    comment: { text: "They asked for a copy." }
   })
   await app.deliverEvents()
 }

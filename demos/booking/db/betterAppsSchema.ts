@@ -1,8 +1,8 @@
 import { relations } from "drizzle-orm"
-import { sqliteTable, text, integer, index, uniqueIndex } from "drizzle-orm/sqlite-core"
+import { foreignKey, sqliteTable, text, integer, index, uniqueIndex } from "drizzle-orm/sqlite-core"
 
-export const schedule = sqliteTable(
-  "schedule",
+export const btapSchedulingSchedule = sqliteTable(
+  "btap_scheduling_schedule",
   {
     id: text("id").primaryKey(),
     userId: text("user_id"),
@@ -15,31 +15,38 @@ export const schedule = sqliteTable(
     defaultKey: text("default_key").unique(),
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull()
   },
-  (table) => [index("schedule_userId_idx").on(table.userId), index("schedule_orgId_idx").on(table.orgId)]
+  (table) => [
+    index("btapSchedulingSchedule_userId_idx").on(table.userId),
+    index("btapSchedulingSchedule_orgId_idx").on(table.orgId)
+  ]
 )
 
-export const resource = sqliteTable(
-  "resource",
+export const btapSchedulingResource = sqliteTable(
+  "btap_scheduling_resource",
   {
     id: text("id").primaryKey(),
     orgId: text("org_id").notNull(),
-    scheduleId: text("schedule_id").references(() => schedule.id, {
-      onDelete: "restrict"
-    }),
+    scheduleId: text("schedule_id"),
     lastNumber: integer("last_number").notNull()
   },
-  (table) => [index("resource_orgId_idx").on(table.orgId), index("resource_scheduleId_idx").on(table.scheduleId)]
+  (table) => [
+    foreignKey({
+      name: "btap_scheduling_resource_schedule_id_fk",
+      columns: [table.scheduleId],
+      foreignColumns: [btapSchedulingSchedule.id]
+    }).onDelete("restrict"),
+    index("btapSchedulingResource_orgId_idx").on(table.orgId),
+    index("btapSchedulingResource_scheduleId_idx").on(table.scheduleId)
+  ]
 )
 
-export const eventType = sqliteTable(
-  "event_type",
+export const btapSchedulingEventType = sqliteTable(
+  "btap_scheduling_event_type",
   {
     id: text("id").primaryKey(),
     orgId: text("org_id").notNull(),
     title: text("title").notNull(),
-    scheduleId: text("schedule_id").references(() => schedule.id, {
-      onDelete: "restrict"
-    }),
+    scheduleId: text("schedule_id"),
     settings: text("settings", { mode: "json" }).notNull(),
     metadata: text("metadata", { mode: "json" }),
     createdBy: text("created_by"),
@@ -49,59 +56,74 @@ export const eventType = sqliteTable(
     updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull()
   },
   (table) => [
-    index("eventType_orgId_createdAt_idx").on(table.orgId, table.createdAt),
-    index("eventType_scheduleId_idx").on(table.scheduleId)
+    foreignKey({
+      name: "btap_scheduling_event_type_schedule_id_fk",
+      columns: [table.scheduleId],
+      foreignColumns: [btapSchedulingSchedule.id]
+    }).onDelete("restrict"),
+    index("btapSchedulingEventType_orgId_createdAt_idx").on(table.orgId, table.createdAt),
+    index("btapSchedulingEventType_scheduleId_idx").on(table.scheduleId)
   ]
 )
 
-export const eventTypeHost = sqliteTable(
-  "event_type_host",
+export const btapSchedulingEventTypeHost = sqliteTable(
+  "btap_scheduling_event_type_host",
   {
     id: text("id").primaryKey(),
-    eventTypeId: text("event_type_id")
-      .notNull()
-      .references(() => eventType.id, { onDelete: "cascade" }),
+    eventTypeId: text("event_type_id").notNull(),
     userId: text("user_id").notNull(),
-    scheduleId: text("schedule_id").references(() => schedule.id, {
-      onDelete: "set null"
-    }),
+    scheduleId: text("schedule_id"),
     isFixed: integer("is_fixed", { mode: "boolean" }).notNull(),
     group: text("group"),
     lastTurnAt: integer("last_turn_at", { mode: "timestamp_ms" }),
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull()
   },
   (table) => [
-    uniqueIndex("eventTypeHost_eventTypeId_userId_uidx").on(table.eventTypeId, table.userId),
-    index("eventTypeHost_userId_idx").on(table.userId),
-    index("eventTypeHost_scheduleId_idx").on(table.scheduleId)
+    foreignKey({
+      name: "btap_scheduling_event_type_host_event_type_id_fk",
+      columns: [table.eventTypeId],
+      foreignColumns: [btapSchedulingEventType.id]
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "btap_scheduling_event_type_host_schedule_id_fk",
+      columns: [table.scheduleId],
+      foreignColumns: [btapSchedulingSchedule.id]
+    }).onDelete("set null"),
+    uniqueIndex("btapSchedulingEventTypeHost_eventTypeId_userId_uidx").on(table.eventTypeId, table.userId),
+    index("btapSchedulingEventTypeHost_userId_idx").on(table.userId),
+    index("btapSchedulingEventTypeHost_scheduleId_idx").on(table.scheduleId)
   ]
 )
 
-export const eventTypeResource = sqliteTable(
-  "event_type_resource",
+export const btapSchedulingEventTypeResource = sqliteTable(
+  "btap_scheduling_event_type_resource",
   {
     id: text("id").primaryKey(),
-    eventTypeId: text("event_type_id")
-      .notNull()
-      .references(() => eventType.id, { onDelete: "cascade" }),
-    resourceId: text("resource_id")
-      .notNull()
-      .references(() => resource.id, { onDelete: "restrict" })
+    eventTypeId: text("event_type_id").notNull(),
+    resourceId: text("resource_id").notNull()
   },
   (table) => [
-    uniqueIndex("eventTypeResource_eventTypeId_resourceId_uidx").on(table.eventTypeId, table.resourceId),
-    index("eventTypeResource_resourceId_idx").on(table.resourceId)
+    foreignKey({
+      name: "btap_scheduling_event_type_resource_event_type_id_fk",
+      columns: [table.eventTypeId],
+      foreignColumns: [btapSchedulingEventType.id]
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "btap_scheduling_event_type_resource_resource_id_fk",
+      columns: [table.resourceId],
+      foreignColumns: [btapSchedulingResource.id]
+    }).onDelete("restrict"),
+    uniqueIndex("btapSchedulingEventTypeResource_eventTypeId_resourceId_uidx").on(table.eventTypeId, table.resourceId),
+    index("btapSchedulingEventTypeResource_resourceId_idx").on(table.resourceId)
   ]
 )
 
-export const eventSeries = sqliteTable(
-  "event_series",
+export const btapSchedulingEventSeries = sqliteTable(
+  "btap_scheduling_event_series",
   {
     id: text("id").primaryKey(),
     orgId: text("org_id").notNull(),
-    eventTypeId: text("event_type_id").references(() => eventType.id, {
-      onDelete: "set null"
-    }),
+    eventTypeId: text("event_type_id"),
     status: text("status").notNull(),
     title: text("title").notNull(),
     description: text("description"),
@@ -126,55 +148,65 @@ export const eventSeries = sqliteTable(
     updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull()
   },
   (table) => [
-    index("eventSeries_orgId_lastStartTime_idx").on(table.orgId, table.lastStartTime),
-    index("eventSeries_eventTypeId_idx").on(table.eventTypeId)
+    foreignKey({
+      name: "btap_scheduling_event_series_event_type_id_fk",
+      columns: [table.eventTypeId],
+      foreignColumns: [btapSchedulingEventType.id]
+    }).onDelete("set null"),
+    index("btapSchedulingEventSeries_orgId_lastStartTime_idx").on(table.orgId, table.lastStartTime),
+    index("btapSchedulingEventSeries_eventTypeId_idx").on(table.eventTypeId)
   ]
 )
 
-export const eventSeriesHost = sqliteTable(
-  "event_series_host",
+export const btapSchedulingEventSeriesHost = sqliteTable(
+  "btap_scheduling_event_series_host",
   {
     id: text("id").primaryKey(),
-    seriesId: text("series_id")
-      .notNull()
-      .references(() => eventSeries.id, { onDelete: "cascade" }),
+    seriesId: text("series_id").notNull(),
     userId: text("user_id").notNull(),
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull()
   },
   (table) => [
-    uniqueIndex("eventSeriesHost_seriesId_userId_uidx").on(table.seriesId, table.userId),
-    index("eventSeriesHost_userId_idx").on(table.userId)
+    foreignKey({
+      name: "btap_scheduling_event_series_host_series_id_fk",
+      columns: [table.seriesId],
+      foreignColumns: [btapSchedulingEventSeries.id]
+    }).onDelete("cascade"),
+    uniqueIndex("btapSchedulingEventSeriesHost_seriesId_userId_uidx").on(table.seriesId, table.userId),
+    index("btapSchedulingEventSeriesHost_userId_idx").on(table.userId)
   ]
 )
 
-export const eventSeriesResource = sqliteTable(
-  "event_series_resource",
+export const btapSchedulingEventSeriesResource = sqliteTable(
+  "btap_scheduling_event_series_resource",
   {
     id: text("id").primaryKey(),
-    seriesId: text("series_id")
-      .notNull()
-      .references(() => eventSeries.id, { onDelete: "cascade" }),
-    resourceId: text("resource_id")
-      .notNull()
-      .references(() => resource.id, { onDelete: "cascade" })
+    seriesId: text("series_id").notNull(),
+    resourceId: text("resource_id").notNull()
   },
   (table) => [
-    uniqueIndex("eventSeriesResource_seriesId_resourceId_uidx").on(table.seriesId, table.resourceId),
-    index("eventSeriesResource_resourceId_idx").on(table.resourceId)
+    foreignKey({
+      name: "btap_scheduling_event_series_resource_series_id_fk",
+      columns: [table.seriesId],
+      foreignColumns: [btapSchedulingEventSeries.id]
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "btap_scheduling_event_series_resource_resource_id_fk",
+      columns: [table.resourceId],
+      foreignColumns: [btapSchedulingResource.id]
+    }).onDelete("cascade"),
+    uniqueIndex("btapSchedulingEventSeriesResource_seriesId_resourceId_uidx").on(table.seriesId, table.resourceId),
+    index("btapSchedulingEventSeriesResource_resourceId_idx").on(table.resourceId)
   ]
 )
 
-export const scheduledEvent = sqliteTable(
-  "scheduled_event",
+export const btapSchedulingEvent = sqliteTable(
+  "btap_scheduling_event",
   {
     id: text("id").primaryKey(),
     orgId: text("org_id").notNull(),
-    eventTypeId: text("event_type_id").references(() => eventType.id, {
-      onDelete: "set null"
-    }),
-    seriesId: text("series_id").references(() => eventSeries.id, {
-      onDelete: "set null"
-    }),
+    eventTypeId: text("event_type_id"),
+    seriesId: text("series_id"),
     position: integer("position"),
     originalStartTime: integer("original_start_time", { mode: "timestamp_ms" }),
     status: text("status").notNull(),
@@ -196,32 +228,48 @@ export const scheduledEvent = sqliteTable(
     updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull()
   },
   (table) => [
-    index("scheduledEvent_orgId_startTime_idx").on(table.orgId, table.startTime),
-    index("scheduledEvent_eventTypeId_startTime_idx").on(table.eventTypeId, table.startTime),
-    index("scheduledEvent_seriesId_startTime_idx").on(table.seriesId, table.startTime),
-    uniqueIndex("scheduledEvent_seriesId_position_uidx").on(table.seriesId, table.position)
+    foreignKey({
+      name: "btap_scheduling_event_event_type_id_fk",
+      columns: [table.eventTypeId],
+      foreignColumns: [btapSchedulingEventType.id]
+    }).onDelete("set null"),
+    foreignKey({
+      name: "btap_scheduling_event_series_id_fk",
+      columns: [table.seriesId],
+      foreignColumns: [btapSchedulingEventSeries.id]
+    }).onDelete("set null"),
+    index("btapSchedulingEvent_orgId_startTime_idx").on(table.orgId, table.startTime),
+    index("btapSchedulingEvent_eventTypeId_startTime_idx").on(table.eventTypeId, table.startTime),
+    index("btapSchedulingEvent_seriesId_startTime_idx").on(table.seriesId, table.startTime),
+    uniqueIndex("btapSchedulingEvent_seriesId_position_uidx").on(table.seriesId, table.position)
   ]
 )
 
-export const eventResource = sqliteTable(
-  "event_resource",
+export const btapSchedulingEventResource = sqliteTable(
+  "btap_scheduling_event_resource",
   {
     id: text("id").primaryKey(),
-    eventId: text("event_id")
-      .notNull()
-      .references(() => scheduledEvent.id, { onDelete: "cascade" }),
-    resourceId: text("resource_id")
-      .notNull()
-      .references(() => resource.id, { onDelete: "cascade" })
+    eventId: text("event_id").notNull(),
+    resourceId: text("resource_id").notNull()
   },
   (table) => [
-    uniqueIndex("eventResource_eventId_resourceId_uidx").on(table.eventId, table.resourceId),
-    index("eventResource_resourceId_idx").on(table.resourceId)
+    foreignKey({
+      name: "btap_scheduling_event_resource_event_id_fk",
+      columns: [table.eventId],
+      foreignColumns: [btapSchedulingEvent.id]
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "btap_scheduling_event_resource_resource_id_fk",
+      columns: [table.resourceId],
+      foreignColumns: [btapSchedulingResource.id]
+    }).onDelete("cascade"),
+    uniqueIndex("btapSchedulingEventResource_eventId_resourceId_uidx").on(table.eventId, table.resourceId),
+    index("btapSchedulingEventResource_resourceId_idx").on(table.resourceId)
   ]
 )
 
-export const booking = sqliteTable(
-  "booking",
+export const btapSchedulingBooking = sqliteTable(
+  "btap_scheduling_booking",
   {
     id: text("id").primaryKey(),
     key: text("key").notNull().unique(),
@@ -232,9 +280,7 @@ export const booking = sqliteTable(
     timeZone: text("time_zone"),
     isInvited: integer("is_invited", { mode: "boolean" }).notNull(),
     additionalFields: text("additional_fields", { mode: "json" }),
-    seriesId: text("series_id").references(() => eventSeries.id, {
-      onDelete: "cascade"
-    }),
+    seriesId: text("series_id"),
     status: text("status"),
     waitNumber: integer("wait_number"),
     requestId: text("request_id"),
@@ -247,9 +293,14 @@ export const booking = sqliteTable(
     updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull()
   },
   (table) => [
-    index("booking_userId_idx").on(table.userId),
-    index("booking_email_idx").on(table.email),
-    index("booking_seriesId_status_waitNumber_answerBy_idx").on(
+    foreignKey({
+      name: "btap_scheduling_booking_series_id_fk",
+      columns: [table.seriesId],
+      foreignColumns: [btapSchedulingEventSeries.id]
+    }).onDelete("cascade"),
+    index("btapSchedulingBooking_userId_idx").on(table.userId),
+    index("btapSchedulingBooking_email_idx").on(table.email),
+    index("btapSchedulingBooking_seriesId_status_waitNumber_answerBy_idx").on(
       table.seriesId,
       table.status,
       table.waitNumber,
@@ -258,16 +309,12 @@ export const booking = sqliteTable(
   ]
 )
 
-export const eventAttendee = sqliteTable(
-  "event_attendee",
+export const btapSchedulingEventAttendee = sqliteTable(
+  "btap_scheduling_event_attendee",
   {
     id: text("id").primaryKey(),
-    eventId: text("event_id").references(() => scheduledEvent.id, {
-      onDelete: "cascade"
-    }),
-    bookingId: text("booking_id").references(() => booking.id, {
-      onDelete: "cascade"
-    }),
+    eventId: text("event_id"),
+    bookingId: text("booking_id"),
     orgId: text("org_id").notNull(),
     startTime: integer("start_time", { mode: "timestamp_ms" }).notNull(),
     eventTypeId: text("event_type_id"),
@@ -294,40 +341,50 @@ export const eventAttendee = sqliteTable(
     updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull()
   },
   (table) => [
-    index("eventAttendee_eventId_role_status_waitNumber_answerBy_idx").on(
+    foreignKey({
+      name: "btap_scheduling_event_attendee_event_id_fk",
+      columns: [table.eventId],
+      foreignColumns: [btapSchedulingEvent.id]
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "btap_scheduling_event_attendee_booking_id_fk",
+      columns: [table.bookingId],
+      foreignColumns: [btapSchedulingBooking.id]
+    }).onDelete("cascade"),
+    index("btapSchedulingEventAttendee_eventId_role_status_wa_29f1cb5d_idx").on(
       table.eventId,
       table.role,
       table.status,
       table.waitNumber,
       table.answerBy
     ),
-    index("eventAttendee_userId_startTime_idx").on(table.userId, table.startTime),
-    index("eventAttendee_email_startTime_idx").on(table.email, table.startTime),
-    index("eventAttendee_orgId_startTime_bookingId_idx").on(table.orgId, table.startTime, table.bookingId),
-    index("eventAttendee_orgId_status_startTime_idx").on(table.orgId, table.status, table.startTime),
-    index("eventAttendee_bookingId_startTime_idx").on(table.bookingId, table.startTime),
-    index("eventAttendee_eventTypeId_startTime_idx").on(table.eventTypeId, table.startTime),
-    index("eventAttendee_eventTypeId_userId_createdAt_idx").on(table.eventTypeId, table.userId, table.createdAt),
-    uniqueIndex("eventAttendee_userId_busyNumber_uidx").on(table.userId, table.busyNumber)
+    index("btapSchedulingEventAttendee_userId_startTime_idx").on(table.userId, table.startTime),
+    index("btapSchedulingEventAttendee_email_startTime_idx").on(table.email, table.startTime),
+    index("btapSchedulingEventAttendee_orgId_startTime_bookingId_idx").on(
+      table.orgId,
+      table.startTime,
+      table.bookingId
+    ),
+    index("btapSchedulingEventAttendee_orgId_status_startTime_idx").on(table.orgId, table.status, table.startTime),
+    index("btapSchedulingEventAttendee_bookingId_startTime_idx").on(table.bookingId, table.startTime),
+    index("btapSchedulingEventAttendee_eventTypeId_startTime_idx").on(table.eventTypeId, table.startTime),
+    index("btapSchedulingEventAttendee_eventTypeId_userId_createdAt_idx").on(
+      table.eventTypeId,
+      table.userId,
+      table.createdAt
+    ),
+    uniqueIndex("btapSchedulingEventAttendee_userId_busyNumber_uidx").on(table.userId, table.busyNumber)
   ]
 )
 
-export const eventLog = sqliteTable(
-  "event_log",
+export const btapSchedulingEventLog = sqliteTable(
+  "btap_scheduling_event_log",
   {
     id: text("id").primaryKey(),
-    eventTypeId: text("event_type_id").references(() => eventType.id, {
-      onDelete: "cascade"
-    }),
-    eventId: text("event_id").references(() => scheduledEvent.id, {
-      onDelete: "cascade"
-    }),
-    seriesId: text("series_id").references(() => eventSeries.id, {
-      onDelete: "cascade"
-    }),
-    bookingId: text("booking_id").references(() => booking.id, {
-      onDelete: "cascade"
-    }),
+    eventTypeId: text("event_type_id"),
+    eventId: text("event_id"),
+    seriesId: text("series_id"),
+    bookingId: text("booking_id"),
     logKey: text("log_key").notNull().unique(),
     changedBy: text("changed_by").notNull(),
     userId: text("user_id"),
@@ -336,16 +393,36 @@ export const eventLog = sqliteTable(
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull()
   },
   (table) => [
-    index("eventLog_eventTypeId_idx").on(table.eventTypeId),
-    index("eventLog_eventId_idx").on(table.eventId),
-    index("eventLog_seriesId_idx").on(table.seriesId),
-    index("eventLog_bookingId_idx").on(table.bookingId),
-    index("eventLog_userId_idx").on(table.userId)
+    foreignKey({
+      name: "btap_scheduling_event_log_event_type_id_fk",
+      columns: [table.eventTypeId],
+      foreignColumns: [btapSchedulingEventType.id]
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "btap_scheduling_event_log_event_id_fk",
+      columns: [table.eventId],
+      foreignColumns: [btapSchedulingEvent.id]
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "btap_scheduling_event_log_series_id_fk",
+      columns: [table.seriesId],
+      foreignColumns: [btapSchedulingEventSeries.id]
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "btap_scheduling_event_log_booking_id_fk",
+      columns: [table.bookingId],
+      foreignColumns: [btapSchedulingBooking.id]
+    }).onDelete("cascade"),
+    index("btapSchedulingEventLog_eventTypeId_idx").on(table.eventTypeId),
+    index("btapSchedulingEventLog_eventId_idx").on(table.eventId),
+    index("btapSchedulingEventLog_seriesId_idx").on(table.seriesId),
+    index("btapSchedulingEventLog_bookingId_idx").on(table.bookingId),
+    index("btapSchedulingEventLog_userId_idx").on(table.userId)
   ]
 )
 
-export const location = sqliteTable(
-  "location",
+export const btapLocationsLocation = sqliteTable(
+  "btap_locations_location",
   {
     id: text("id").primaryKey(),
     orgId: text("org_id").notNull(),
@@ -355,25 +432,30 @@ export const location = sqliteTable(
     scheduleId: text("schedule_id").notNull(),
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull()
   },
-  (table) => [index("location_orgId_idx").on(table.orgId)]
+  (table) => [index("btapLocationsLocation_orgId_idx").on(table.orgId)]
 )
 
-export const room = sqliteTable(
-  "room",
+export const btapLocationsRoom = sqliteTable(
+  "btap_locations_room",
   {
     id: text("id").primaryKey(),
-    locationId: text("location_id")
-      .notNull()
-      .references(() => location.id, { onDelete: "cascade" }),
+    locationId: text("location_id").notNull(),
     name: text("name").notNull(),
     people: integer("people").notNull(),
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull()
   },
-  (table) => [index("room_locationId_idx").on(table.locationId)]
+  (table) => [
+    foreignKey({
+      name: "btap_locations_room_location_id_fk",
+      columns: [table.locationId],
+      foreignColumns: [btapLocationsLocation.id]
+    }).onDelete("cascade"),
+    index("btapLocationsRoom_locationId_idx").on(table.locationId)
+  ]
 )
 
-export const domain = sqliteTable(
-  "domain",
+export const btapDomainsDomain = sqliteTable(
+  "btap_domains_domain",
   {
     id: text("id").primaryKey(),
     orgId: text("org_id").default("").notNull(),
@@ -400,15 +482,15 @@ export const domain = sqliteTable(
     createdBy: text("created_by")
   },
   (table) => [
-    index("domain_by_org").on(table.orgId, table.createdAt),
-    uniqueIndex("domain_org_hostname").on(table.orgId, table.hostname),
-    uniqueIndex("domain_org_slot").on(table.orgId, table.slot),
-    uniqueIndex("domain_org_kind_slot").on(table.orgId, table.kind, table.kindSlot)
+    index("btapDomainsDomain_orgId_createdAt_idx").on(table.orgId, table.createdAt),
+    uniqueIndex("btapDomainsDomain_orgId_hostname_uidx").on(table.orgId, table.hostname),
+    uniqueIndex("btapDomainsDomain_orgId_slot_uidx").on(table.orgId, table.slot),
+    uniqueIndex("btapDomainsDomain_orgId_kind_kindSlot_uidx").on(table.orgId, table.kind, table.kindSlot)
   ]
 )
 
-export const shortLink = sqliteTable(
-  "short_link",
+export const btapShortLinksLink = sqliteTable(
+  "btap_short_links_link",
   {
     id: text("id").primaryKey(),
     code: text("code").notNull(),
@@ -433,22 +515,24 @@ export const shortLink = sqliteTable(
     updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull()
   },
   (table) => [
-    uniqueIndex("short_link_code").on(table.code, table.scope),
-    index("short_link_by_owner").on(table.owner, table.orgId, table.createdAt),
-    index("short_link_by_maker").on(table.createdBy, table.orgId, table.createdAt),
-    index("short_link_by_org").on(table.orgId, table.createdAt),
-    index("short_link_by_subject").on(table.subjectType, table.subjectId, table.createdAt),
-    index("short_link_by_person").on(table.forEmail, table.orgId)
+    uniqueIndex("btapShortLinksLink_code_scope_uidx").on(table.code, table.scope),
+    index("btapShortLinksLink_owner_orgId_createdAt_idx").on(table.owner, table.orgId, table.createdAt),
+    index("btapShortLinksLink_createdBy_orgId_createdAt_idx").on(table.createdBy, table.orgId, table.createdAt),
+    index("btapShortLinksLink_orgId_createdAt_idx").on(table.orgId, table.createdAt),
+    index("btapShortLinksLink_subjectType_subjectId_createdAt_idx").on(
+      table.subjectType,
+      table.subjectId,
+      table.createdAt
+    ),
+    index("btapShortLinksLink_forEmail_orgId_idx").on(table.forEmail, table.orgId)
   ]
 )
 
-export const shortLinkClick = sqliteTable(
-  "short_link_click",
+export const btapShortLinksClick = sqliteTable(
+  "btap_short_links_click",
   {
     id: text("id").primaryKey(),
-    linkId: text("link_id")
-      .notNull()
-      .references(() => shortLink.id, { onDelete: "cascade" }),
+    linkId: text("link_id").notNull(),
     clickedAt: integer("clicked_at", { mode: "timestamp_ms" }).notNull(),
     host: text("host"),
     country: text("country"),
@@ -456,11 +540,18 @@ export const shortLinkClick = sqliteTable(
     outcome: text("outcome").default("opened").notNull(),
     slot: integer("slot", { mode: "timestamp_ms" }).notNull()
   },
-  (table) => [index("short_link_click_by_link").on(table.linkId, table.slot)]
+  (table) => [
+    foreignKey({
+      name: "btap_short_links_click_link_id_fk",
+      columns: [table.linkId],
+      foreignColumns: [btapShortLinksLink.id]
+    }).onDelete("cascade"),
+    index("btapShortLinksClick_linkId_slot_idx").on(table.linkId, table.slot)
+  ]
 )
 
-export const attachmentFile = sqliteTable(
-  "attachment_file",
+export const btapAttachmentsFile = sqliteTable(
+  "btap_attachments_file",
   {
     id: text("id").primaryKey(),
     orgId: text("org_id").default("").notNull(),
@@ -485,20 +576,18 @@ export const attachmentFile = sqliteTable(
     uploadedAt: integer("uploaded_at", { mode: "timestamp_ms" })
   },
   (table) => [
-    index("attachment_file_by_owner").on(table.owner, table.createdAt),
-    index("attachment_file_by_creator").on(table.createdBy, table.status),
-    index("attachment_file_by_expiry").on(table.status, table.expiresAt),
-    index("attachment_file_by_closing").on(table.status, table.uploadClosesAt)
+    index("btapAttachmentsFile_owner_createdAt_idx").on(table.owner, table.createdAt),
+    index("btapAttachmentsFile_createdBy_status_idx").on(table.createdBy, table.status),
+    index("btapAttachmentsFile_status_expiresAt_idx").on(table.status, table.expiresAt),
+    index("btapAttachmentsFile_status_uploadClosesAt_idx").on(table.status, table.uploadClosesAt)
   ]
 )
 
-export const attachment = sqliteTable(
-  "attachment",
+export const btapAttachmentsAttachment = sqliteTable(
+  "btap_attachments_attachment",
   {
     id: text("id").primaryKey(),
-    fileId: text("file_id")
-      .notNull()
-      .references(() => attachmentFile.id, { onDelete: "cascade" }),
+    fileId: text("file_id").notNull(),
     orgId: text("org_id").default("").notNull(),
     subjectType: text("subject_type").notNull(),
     subjectId: text("subject_id").notNull(),
@@ -508,24 +597,39 @@ export const attachment = sqliteTable(
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull()
   },
   (table) => [
-    uniqueIndex("attachment_by_file_on_record").on(table.subjectType, table.subjectId, table.orgId, table.fileId),
-    uniqueIndex("attachment_slot").on(table.subjectType, table.subjectId, table.orgId, table.slot),
-    index("attachment_by_file").on(table.fileId),
-    index("attachment_by_creator").on(table.createdBy)
+    foreignKey({
+      name: "btap_attachments_attachment_file_id_fk",
+      columns: [table.fileId],
+      foreignColumns: [btapAttachmentsFile.id]
+    }).onDelete("cascade"),
+    uniqueIndex("btapAttachmentsAttachment_subjectType_subjectId_o_ac0db685_uidx").on(
+      table.subjectType,
+      table.subjectId,
+      table.orgId,
+      table.fileId
+    ),
+    uniqueIndex("btapAttachmentsAttachment_subjectType_subjectId_orgId_slot_uidx").on(
+      table.subjectType,
+      table.subjectId,
+      table.orgId,
+      table.slot
+    ),
+    index("btapAttachmentsAttachment_fileId_idx").on(table.fileId),
+    index("btapAttachmentsAttachment_createdBy_idx").on(table.createdBy)
   ]
 )
 
-export const attachmentRemoval = sqliteTable(
-  "attachment_removal",
+export const btapAttachmentsRemoval = sqliteTable(
+  "btap_attachments_removal",
   {
     id: text("id").primaryKey(),
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull()
   },
-  (table) => [index("attachment_removal_by_time").on(table.createdAt)]
+  (table) => [index("btapAttachmentsRemoval_createdAt_idx").on(table.createdAt)]
 )
 
-export const attachmentMove = sqliteTable(
-  "attachment_move",
+export const btapAttachmentsMove = sqliteTable(
+  "btap_attachments_move",
   {
     id: text("id").primaryKey(),
     toOrgId: text("to_org_id").default("").notNull(),
@@ -533,11 +637,11 @@ export const attachmentMove = sqliteTable(
     claim: text("claim").notNull(),
     heldAt: integer("held_at", { mode: "timestamp_ms" }).notNull()
   },
-  (table) => [index("attachment_move_by_time").on(table.heldAt)]
+  (table) => [index("btapAttachmentsMove_heldAt_idx").on(table.heldAt)]
 )
 
-export const betterAppsEvent = sqliteTable(
-  "better_apps_event",
+export const btapEvent = sqliteTable(
+  "btap_event",
   {
     id: text("id").primaryKey(),
     feature: text("feature").notNull(),
@@ -551,182 +655,182 @@ export const betterAppsEvent = sqliteTable(
     attempts: integer("attempts").default(0).notNull(),
     lastError: text("last_error")
   },
-  (table) => [index("betterAppsEvent_availableAt_idx").on(table.availableAt)]
+  (table) => [index("btapEvent_availableAt_idx").on(table.availableAt)]
 )
 
-export const scheduleRelations = relations(schedule, ({ many }) => ({
-  resources: many(resource),
-  eventTypes: many(eventType),
-  eventTypeHosts: many(eventTypeHost)
+export const btapSchedulingScheduleRelations = relations(btapSchedulingSchedule, ({ many }) => ({
+  btapSchedulingResources: many(btapSchedulingResource),
+  btapSchedulingEventTypes: many(btapSchedulingEventType),
+  btapSchedulingEventTypeHosts: many(btapSchedulingEventTypeHost)
 }))
 
-export const resourceRelations = relations(resource, ({ one, many }) => ({
-  schedule: one(schedule, {
-    fields: [resource.scheduleId],
-    references: [schedule.id]
+export const btapSchedulingResourceRelations = relations(btapSchedulingResource, ({ one, many }) => ({
+  btapSchedulingSchedule: one(btapSchedulingSchedule, {
+    fields: [btapSchedulingResource.scheduleId],
+    references: [btapSchedulingSchedule.id]
   }),
-  eventTypeResources: many(eventTypeResource),
-  eventSeriesResources: many(eventSeriesResource),
-  eventResources: many(eventResource)
+  btapSchedulingEventTypeResources: many(btapSchedulingEventTypeResource),
+  btapSchedulingEventSeriesResources: many(btapSchedulingEventSeriesResource),
+  btapSchedulingEventResources: many(btapSchedulingEventResource)
 }))
 
-export const eventTypeRelations = relations(eventType, ({ one, many }) => ({
-  schedule: one(schedule, {
-    fields: [eventType.scheduleId],
-    references: [schedule.id]
+export const btapSchedulingEventTypeRelations = relations(btapSchedulingEventType, ({ one, many }) => ({
+  btapSchedulingSchedule: one(btapSchedulingSchedule, {
+    fields: [btapSchedulingEventType.scheduleId],
+    references: [btapSchedulingSchedule.id]
   }),
-  eventTypeHosts: many(eventTypeHost),
-  eventTypeResources: many(eventTypeResource),
-  eventSeriess: many(eventSeries),
-  scheduledEvents: many(scheduledEvent),
-  eventLogs: many(eventLog)
+  btapSchedulingEventTypeHosts: many(btapSchedulingEventTypeHost),
+  btapSchedulingEventTypeResources: many(btapSchedulingEventTypeResource),
+  btapSchedulingEventSeriess: many(btapSchedulingEventSeries),
+  btapSchedulingEvents: many(btapSchedulingEvent),
+  btapSchedulingEventLogs: many(btapSchedulingEventLog)
 }))
 
-export const eventTypeHostRelations = relations(eventTypeHost, ({ one }) => ({
-  eventType: one(eventType, {
-    fields: [eventTypeHost.eventTypeId],
-    references: [eventType.id]
+export const btapSchedulingEventTypeHostRelations = relations(btapSchedulingEventTypeHost, ({ one }) => ({
+  btapSchedulingEventType: one(btapSchedulingEventType, {
+    fields: [btapSchedulingEventTypeHost.eventTypeId],
+    references: [btapSchedulingEventType.id]
   }),
-  schedule: one(schedule, {
-    fields: [eventTypeHost.scheduleId],
-    references: [schedule.id]
+  btapSchedulingSchedule: one(btapSchedulingSchedule, {
+    fields: [btapSchedulingEventTypeHost.scheduleId],
+    references: [btapSchedulingSchedule.id]
   })
 }))
 
-export const eventTypeResourceRelations = relations(eventTypeResource, ({ one }) => ({
-  eventType: one(eventType, {
-    fields: [eventTypeResource.eventTypeId],
-    references: [eventType.id]
+export const btapSchedulingEventTypeResourceRelations = relations(btapSchedulingEventTypeResource, ({ one }) => ({
+  btapSchedulingEventType: one(btapSchedulingEventType, {
+    fields: [btapSchedulingEventTypeResource.eventTypeId],
+    references: [btapSchedulingEventType.id]
   }),
-  resource: one(resource, {
-    fields: [eventTypeResource.resourceId],
-    references: [resource.id]
+  btapSchedulingResource: one(btapSchedulingResource, {
+    fields: [btapSchedulingEventTypeResource.resourceId],
+    references: [btapSchedulingResource.id]
   })
 }))
 
-export const eventSeriesRelations = relations(eventSeries, ({ one, many }) => ({
-  eventType: one(eventType, {
-    fields: [eventSeries.eventTypeId],
-    references: [eventType.id]
+export const btapSchedulingEventSeriesRelations = relations(btapSchedulingEventSeries, ({ one, many }) => ({
+  btapSchedulingEventType: one(btapSchedulingEventType, {
+    fields: [btapSchedulingEventSeries.eventTypeId],
+    references: [btapSchedulingEventType.id]
   }),
-  eventSeriesHosts: many(eventSeriesHost),
-  eventSeriesResources: many(eventSeriesResource),
-  scheduledEvents: many(scheduledEvent),
-  bookings: many(booking),
-  eventLogs: many(eventLog)
+  btapSchedulingEventSeriesHosts: many(btapSchedulingEventSeriesHost),
+  btapSchedulingEventSeriesResources: many(btapSchedulingEventSeriesResource),
+  btapSchedulingEvents: many(btapSchedulingEvent),
+  btapSchedulingBookings: many(btapSchedulingBooking),
+  btapSchedulingEventLogs: many(btapSchedulingEventLog)
 }))
 
-export const eventSeriesHostRelations = relations(eventSeriesHost, ({ one }) => ({
-  eventSeries: one(eventSeries, {
-    fields: [eventSeriesHost.seriesId],
-    references: [eventSeries.id]
+export const btapSchedulingEventSeriesHostRelations = relations(btapSchedulingEventSeriesHost, ({ one }) => ({
+  btapSchedulingEventSeries: one(btapSchedulingEventSeries, {
+    fields: [btapSchedulingEventSeriesHost.seriesId],
+    references: [btapSchedulingEventSeries.id]
   })
 }))
 
-export const eventSeriesResourceRelations = relations(eventSeriesResource, ({ one }) => ({
-  eventSeries: one(eventSeries, {
-    fields: [eventSeriesResource.seriesId],
-    references: [eventSeries.id]
+export const btapSchedulingEventSeriesResourceRelations = relations(btapSchedulingEventSeriesResource, ({ one }) => ({
+  btapSchedulingEventSeries: one(btapSchedulingEventSeries, {
+    fields: [btapSchedulingEventSeriesResource.seriesId],
+    references: [btapSchedulingEventSeries.id]
   }),
-  resource: one(resource, {
-    fields: [eventSeriesResource.resourceId],
-    references: [resource.id]
+  btapSchedulingResource: one(btapSchedulingResource, {
+    fields: [btapSchedulingEventSeriesResource.resourceId],
+    references: [btapSchedulingResource.id]
   })
 }))
 
-export const scheduledEventRelations = relations(scheduledEvent, ({ one, many }) => ({
-  eventType: one(eventType, {
-    fields: [scheduledEvent.eventTypeId],
-    references: [eventType.id]
+export const btapSchedulingEventRelations = relations(btapSchedulingEvent, ({ one, many }) => ({
+  btapSchedulingEventType: one(btapSchedulingEventType, {
+    fields: [btapSchedulingEvent.eventTypeId],
+    references: [btapSchedulingEventType.id]
   }),
-  eventSeries: one(eventSeries, {
-    fields: [scheduledEvent.seriesId],
-    references: [eventSeries.id]
+  btapSchedulingEventSeries: one(btapSchedulingEventSeries, {
+    fields: [btapSchedulingEvent.seriesId],
+    references: [btapSchedulingEventSeries.id]
   }),
-  eventResources: many(eventResource),
-  eventAttendees: many(eventAttendee),
-  eventLogs: many(eventLog)
+  btapSchedulingEventResources: many(btapSchedulingEventResource),
+  btapSchedulingEventAttendees: many(btapSchedulingEventAttendee),
+  btapSchedulingEventLogs: many(btapSchedulingEventLog)
 }))
 
-export const eventResourceRelations = relations(eventResource, ({ one }) => ({
-  scheduledEvent: one(scheduledEvent, {
-    fields: [eventResource.eventId],
-    references: [scheduledEvent.id]
+export const btapSchedulingEventResourceRelations = relations(btapSchedulingEventResource, ({ one }) => ({
+  btapSchedulingEvent: one(btapSchedulingEvent, {
+    fields: [btapSchedulingEventResource.eventId],
+    references: [btapSchedulingEvent.id]
   }),
-  resource: one(resource, {
-    fields: [eventResource.resourceId],
-    references: [resource.id]
+  btapSchedulingResource: one(btapSchedulingResource, {
+    fields: [btapSchedulingEventResource.resourceId],
+    references: [btapSchedulingResource.id]
   })
 }))
 
-export const bookingRelations = relations(booking, ({ one, many }) => ({
-  eventSeries: one(eventSeries, {
-    fields: [booking.seriesId],
-    references: [eventSeries.id]
+export const btapSchedulingBookingRelations = relations(btapSchedulingBooking, ({ one, many }) => ({
+  btapSchedulingEventSeries: one(btapSchedulingEventSeries, {
+    fields: [btapSchedulingBooking.seriesId],
+    references: [btapSchedulingEventSeries.id]
   }),
-  eventAttendees: many(eventAttendee),
-  eventLogs: many(eventLog)
+  btapSchedulingEventAttendees: many(btapSchedulingEventAttendee),
+  btapSchedulingEventLogs: many(btapSchedulingEventLog)
 }))
 
-export const eventAttendeeRelations = relations(eventAttendee, ({ one }) => ({
-  scheduledEvent: one(scheduledEvent, {
-    fields: [eventAttendee.eventId],
-    references: [scheduledEvent.id]
+export const btapSchedulingEventAttendeeRelations = relations(btapSchedulingEventAttendee, ({ one }) => ({
+  btapSchedulingEvent: one(btapSchedulingEvent, {
+    fields: [btapSchedulingEventAttendee.eventId],
+    references: [btapSchedulingEvent.id]
   }),
-  booking: one(booking, {
-    fields: [eventAttendee.bookingId],
-    references: [booking.id]
+  btapSchedulingBooking: one(btapSchedulingBooking, {
+    fields: [btapSchedulingEventAttendee.bookingId],
+    references: [btapSchedulingBooking.id]
   })
 }))
 
-export const eventLogRelations = relations(eventLog, ({ one }) => ({
-  eventType: one(eventType, {
-    fields: [eventLog.eventTypeId],
-    references: [eventType.id]
+export const btapSchedulingEventLogRelations = relations(btapSchedulingEventLog, ({ one }) => ({
+  btapSchedulingEventType: one(btapSchedulingEventType, {
+    fields: [btapSchedulingEventLog.eventTypeId],
+    references: [btapSchedulingEventType.id]
   }),
-  scheduledEvent: one(scheduledEvent, {
-    fields: [eventLog.eventId],
-    references: [scheduledEvent.id]
+  btapSchedulingEvent: one(btapSchedulingEvent, {
+    fields: [btapSchedulingEventLog.eventId],
+    references: [btapSchedulingEvent.id]
   }),
-  eventSeries: one(eventSeries, {
-    fields: [eventLog.seriesId],
-    references: [eventSeries.id]
+  btapSchedulingEventSeries: one(btapSchedulingEventSeries, {
+    fields: [btapSchedulingEventLog.seriesId],
+    references: [btapSchedulingEventSeries.id]
   }),
-  booking: one(booking, {
-    fields: [eventLog.bookingId],
-    references: [booking.id]
+  btapSchedulingBooking: one(btapSchedulingBooking, {
+    fields: [btapSchedulingEventLog.bookingId],
+    references: [btapSchedulingBooking.id]
   })
 }))
 
-export const locationRelations = relations(location, ({ many }) => ({
-  rooms: many(room)
+export const btapLocationsLocationRelations = relations(btapLocationsLocation, ({ many }) => ({
+  btapLocationsRooms: many(btapLocationsRoom)
 }))
 
-export const roomRelations = relations(room, ({ one }) => ({
-  location: one(location, {
-    fields: [room.locationId],
-    references: [location.id]
+export const btapLocationsRoomRelations = relations(btapLocationsRoom, ({ one }) => ({
+  btapLocationsLocation: one(btapLocationsLocation, {
+    fields: [btapLocationsRoom.locationId],
+    references: [btapLocationsLocation.id]
   })
 }))
 
-export const shortLinkRelations = relations(shortLink, ({ many }) => ({
-  shortLinkClicks: many(shortLinkClick)
+export const btapShortLinksLinkRelations = relations(btapShortLinksLink, ({ many }) => ({
+  btapShortLinksClicks: many(btapShortLinksClick)
 }))
 
-export const shortLinkClickRelations = relations(shortLinkClick, ({ one }) => ({
-  shortLink: one(shortLink, {
-    fields: [shortLinkClick.linkId],
-    references: [shortLink.id]
+export const btapShortLinksClickRelations = relations(btapShortLinksClick, ({ one }) => ({
+  btapShortLinksLink: one(btapShortLinksLink, {
+    fields: [btapShortLinksClick.linkId],
+    references: [btapShortLinksLink.id]
   })
 }))
 
-export const attachmentFileRelations = relations(attachmentFile, ({ many }) => ({
-  attachments: many(attachment)
+export const btapAttachmentsFileRelations = relations(btapAttachmentsFile, ({ many }) => ({
+  btapAttachmentsAttachments: many(btapAttachmentsAttachment)
 }))
 
-export const attachmentRelations = relations(attachment, ({ one }) => ({
-  attachmentFile: one(attachmentFile, {
-    fields: [attachment.fileId],
-    references: [attachmentFile.id]
+export const btapAttachmentsAttachmentRelations = relations(btapAttachmentsAttachment, ({ one }) => ({
+  btapAttachmentsFile: one(btapAttachmentsFile, {
+    fields: [btapAttachmentsAttachment.fileId],
+    references: [btapAttachmentsFile.id]
   })
 }))

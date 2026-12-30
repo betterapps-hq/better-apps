@@ -83,7 +83,7 @@ export type MentionHandlers<EventData> = {
 };
 
 // @public
-export const mentionModel = "mention";
+export const mentionModel = "mentions.mention";
 
 // @public
 export interface MentionPage {

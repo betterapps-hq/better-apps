@@ -186,8 +186,8 @@ export type EventHandlers<Data, Events = NoEvents> = {
   readonly [Type in keyof Data]?: EventHandler<Data[Type], Events> | undefined
 }
 
-/** The model of the core's outbox table, which holds events until every subscriber has handled them. */
-export const eventModel = "betterAppsEvent"
+/** The model of the core's table of events, `btap_event`, which holds events until every subscriber has handled them. */
+export const eventModel = "event"
 
 /** The outbox table. It's generated with the features' tables. */
 export const eventTables: FeatureSchema = {

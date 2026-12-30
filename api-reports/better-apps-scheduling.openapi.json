@@ -85,7 +85,7 @@
               "items": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 255
+                "maxLength": 150
               },
               "maxItems": 100
             }
@@ -97,7 +97,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 255
+              "maxLength": 150
             }
           }
         ],
@@ -469,7 +469,7 @@
                       "null"
                     ],
                     "minLength": 1,
-                    "maxLength": 255
+                    "maxLength": 150
                   },
                   "resourceIds": {
                     "description": "What each event that's booked from it uses, such as a room. A slot is only open when all of it is free.",
@@ -478,7 +478,7 @@
                     "items": {
                       "type": "string",
                       "minLength": 1,
-                      "maxLength": 255
+                      "maxLength": 150
                     }
                   },
                   "description": {
@@ -501,7 +501,7 @@
                           "description": "The host's id, as a user.",
                           "type": "string",
                           "minLength": 1,
-                          "maxLength": 255
+                          "maxLength": 150
                         },
                         "scheduleId": {
                           "description": "The schedule they're booked by. Their default one, unless it's given.",
@@ -510,7 +510,7 @@
                             "null"
                           ],
                           "minLength": 1,
-                          "maxLength": 255
+                          "maxLength": 150
                         },
                         "isFixed": {
                           "description": "Whether they attend every time, next to one of the others.",
@@ -650,7 +650,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 255
+              "maxLength": 150
             }
           }
         ],
@@ -709,7 +709,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 255
+              "maxLength": 150
             }
           }
         ],
@@ -1056,7 +1056,7 @@
                       "null"
                     ],
                     "minLength": 1,
-                    "maxLength": 255
+                    "maxLength": 150
                   },
                   "resourceIds": {
                     "description": "What each event that's booked from it uses, such as a room. A slot is only open when all of it is free.",
@@ -1065,7 +1065,7 @@
                     "items": {
                       "type": "string",
                       "minLength": 1,
-                      "maxLength": 255
+                      "maxLength": 150
                     }
                   },
                   "description": {
@@ -1088,7 +1088,7 @@
                           "description": "The host's id, as a user.",
                           "type": "string",
                           "minLength": 1,
-                          "maxLength": 255
+                          "maxLength": 150
                         },
                         "scheduleId": {
                           "description": "The schedule they're booked by. Their default one, unless it's given.",
@@ -1097,7 +1097,7 @@
                             "null"
                           ],
                           "minLength": 1,
-                          "maxLength": 255
+                          "maxLength": 150
                         },
                         "isFixed": {
                           "description": "Whether they attend every time, next to one of the others.",
@@ -1244,7 +1244,7 @@
               "items": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 255
+                "maxLength": 150
               },
               "minItems": 1,
               "maxItems": 10
@@ -1259,7 +1259,7 @@
               "items": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 255
+                "maxLength": 150
               },
               "minItems": 1,
               "maxItems": 20
@@ -1274,7 +1274,7 @@
               "items": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 255
+                "maxLength": 150
               },
               "maxItems": 10
             }
@@ -1316,7 +1316,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 255
+              "maxLength": 150
             }
           },
           {
@@ -1328,7 +1328,7 @@
               "items": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 255
+                "maxLength": 150
               },
               "maxItems": 20
             }
@@ -1340,7 +1340,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 255
+              "maxLength": 150
             }
           },
           {
@@ -1350,7 +1350,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 255
+              "maxLength": 150
             }
           },
           {
@@ -1442,7 +1442,7 @@
               "items": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 255
+                "maxLength": 150
               },
               "minItems": 1,
               "maxItems": 100
@@ -1630,7 +1630,7 @@
               "items": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 255
+                "maxLength": 150
               },
               "maxItems": 100
             }
@@ -1644,7 +1644,7 @@
               "items": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 255
+                "maxLength": 150
               },
               "maxItems": 100
             }
@@ -1666,7 +1666,7 @@
               "items": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 255
+                "maxLength": 150
               },
               "maxItems": 100
             }
@@ -1680,7 +1680,7 @@
               "items": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 255
+                "maxLength": 150
               },
               "maxItems": 100
             }
@@ -1709,7 +1709,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 255
+              "maxLength": 150
             }
           },
           {
@@ -1990,7 +1990,7 @@
                           "description": "The host's id, as a user.",
                           "type": "string",
                           "minLength": 1,
-                          "maxLength": 255
+                          "maxLength": 150
                         }
                       },
                       "required": [
@@ -2006,7 +2006,7 @@
                     "items": {
                       "type": "string",
                       "minLength": 1,
-                      "maxLength": 255
+                      "maxLength": 150
                     }
                   },
                   "allowConflicts": {
@@ -2082,7 +2082,7 @@
                           "items": {
                             "type": "string",
                             "minLength": 1,
-                            "maxLength": 255
+                            "maxLength": 150
                           }
                         }
                       },
@@ -2186,7 +2186,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 255
+              "maxLength": 150
             }
           }
         ],
@@ -2245,7 +2245,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 255
+              "maxLength": 150
             }
           }
         ],
@@ -2454,7 +2454,7 @@
                           "description": "The host's id, as a user.",
                           "type": "string",
                           "minLength": 1,
-                          "maxLength": 255
+                          "maxLength": 150
                         }
                       },
                       "required": [
@@ -2470,7 +2470,7 @@
                     "items": {
                       "type": "string",
                       "minLength": 1,
-                      "maxLength": 255
+                      "maxLength": 150
                     }
                   },
                   "allowConflicts": {
@@ -2612,7 +2612,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 255
+              "maxLength": 150
             }
           }
         ],
@@ -2716,7 +2716,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 255
+              "maxLength": 150
             }
           }
         ],
@@ -2742,7 +2742,7 @@
                               "description": "A member of the organization. When the event isn't in one, only the app's server can send this.",
                               "type": "string",
                               "minLength": 1,
-                              "maxLength": 255
+                              "maxLength": 150
                             }
                           },
                           "required": [
@@ -2762,7 +2762,7 @@
                             "email": {
                               "description": "Their email address.",
                               "type": "string",
-                              "maxLength": 320
+                              "maxLength": 254
                             }
                           },
                           "required": [
@@ -2868,7 +2868,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 255
+              "maxLength": 150
             }
           },
           {
@@ -3040,7 +3040,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 255
+              "maxLength": 150
             }
           }
         ],
@@ -3064,7 +3064,7 @@
                           "description": "The id of the person's booking.",
                           "type": "string",
                           "minLength": 1,
-                          "maxLength": 255
+                          "maxLength": 150
                         },
                         "attended": {
                           "description": "Whether they came. `null` takes a mark back.",
@@ -3278,7 +3278,7 @@
               "items": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 255
+                "maxLength": 150
               },
               "maxItems": 100
             }
@@ -3292,7 +3292,7 @@
               "items": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 255
+                "maxLength": 150
               },
               "maxItems": 100
             }
@@ -3314,7 +3314,7 @@
               "items": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 255
+                "maxLength": 150
               },
               "maxItems": 100
             }
@@ -3328,7 +3328,7 @@
               "items": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 255
+                "maxLength": 150
               },
               "maxItems": 100
             }
@@ -3357,7 +3357,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 255
+              "maxLength": 150
             }
           },
           {
@@ -3444,7 +3444,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 255
+              "maxLength": 150
             }
           }
         ],
@@ -3503,7 +3503,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 255
+              "maxLength": 150
             }
           }
         ],
@@ -3712,7 +3712,7 @@
                           "description": "The host's id, as a user.",
                           "type": "string",
                           "minLength": 1,
-                          "maxLength": 255
+                          "maxLength": 150
                         }
                       },
                       "required": [
@@ -3728,7 +3728,7 @@
                     "items": {
                       "type": "string",
                       "minLength": 1,
-                      "maxLength": 255
+                      "maxLength": 150
                     }
                   },
                   "allowConflicts": {
@@ -3776,7 +3776,7 @@
                     "description": "The id of the first date to change, with the later ones. Every date that's ahead, unless it's given.",
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 255
+                    "maxLength": 150
                   },
                   "recurrence": {
                     "description": "The same days with another end: a `COUNT`, an `UNTIL`, or neither. Leave it out to keep the end it has.\n\nA `COUNT` is from the series' `startTime`. A new `startTime` or `timeZone` in the same call starts the rule over at the first date this reaches, and so does sending both of them as they are. A `COUNT` is then how many there are from that date on, with the ones that are left out, cancelled or moved alone.\n\nIt can't be sent for a series that was booked from an event type: end that one with `cancelSeries` and a `fromEventId`.",
@@ -3802,7 +3802,7 @@
                           "items": {
                             "type": "string",
                             "minLength": 1,
-                            "maxLength": 255
+                            "maxLength": 150
                           }
                         }
                       },
@@ -3906,7 +3906,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 255
+              "maxLength": 150
             }
           }
         ],
@@ -3922,7 +3922,7 @@
                     "description": "The id of the first date to cancel, with the later ones. Every date that's ahead, unless it's given.",
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 255
+                    "maxLength": 150
                   },
                   "reason": {
                     "description": "Why, for the people in it to read.",
@@ -4017,7 +4017,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 255
+              "maxLength": 150
             }
           }
         ],
@@ -4033,7 +4033,7 @@
                     "description": "The id of the first date to invite them to, with the later ones. Every date that's ahead, unless it's given.",
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 255
+                    "maxLength": 150
                   },
                   "people": {
                     "description": "Members of the organization, or anyone with an address.",
@@ -4049,7 +4049,7 @@
                               "description": "A member of the organization. When the event isn't in one, only the app's server can send this.",
                               "type": "string",
                               "minLength": 1,
-                              "maxLength": 255
+                              "maxLength": 150
                             }
                           },
                           "required": [
@@ -4069,7 +4069,7 @@
                             "email": {
                               "description": "Their email address.",
                               "type": "string",
-                              "maxLength": 320
+                              "maxLength": 254
                             }
                           },
                           "required": [
@@ -4175,7 +4175,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 255
+              "maxLength": 150
             }
           },
           {
@@ -4333,7 +4333,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 255
+              "maxLength": 150
             }
           }
         ],
@@ -4359,7 +4359,7 @@
                               "description": "A member of the organization. When the series isn't in one, only the app's server can send this.",
                               "type": "string",
                               "minLength": 1,
-                              "maxLength": 255
+                              "maxLength": 150
                             },
                             "timeZone": {
                               "description": "Their time zone, such as `Europe/London`.",
@@ -4393,7 +4393,7 @@
                                 "string",
                                 "null"
                               ],
-                              "maxLength": 320
+                              "maxLength": 254
                             },
                             "timeZone": {
                               "description": "Their time zone, such as `Europe/London`.",
@@ -4596,7 +4596,7 @@
               "items": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 255
+                "maxLength": 150
               },
               "maxItems": 100
             }
@@ -4610,7 +4610,7 @@
               "items": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 255
+                "maxLength": 150
               },
               "maxItems": 100
             }
@@ -4632,7 +4632,7 @@
               "items": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 255
+                "maxLength": 150
               },
               "maxItems": 100
             }
@@ -4646,7 +4646,7 @@
               "items": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 255
+                "maxLength": 150
               },
               "maxItems": 100
             }
@@ -4675,7 +4675,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 255
+              "maxLength": 150
             }
           },
           {
@@ -4706,7 +4706,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 255
+              "maxLength": 150
             }
           },
           {
@@ -4870,19 +4870,19 @@
                     "description": "The event type to book an open slot of.",
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 255
+                    "maxLength": 150
                   },
                   "eventId": {
                     "description": "The event to book a place in.",
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 255
+                    "maxLength": 150
                   },
                   "seriesId": {
                     "description": "The series to book every date of that's left.",
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 255
+                    "maxLength": 150
                   },
                   "startTime": {
                     "description": "When the slot starts. With an `eventId`, it's the start that was shown, so nobody signs up for a time they haven't seen.",
@@ -4902,7 +4902,7 @@
                     "description": "The host whose slot it is, when `getAvailability` was asked for one host's. For hosts, managers and server code.",
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 255
+                    "maxLength": 150
                   },
                   "resourceIds": {
                     "description": "Other resources than the event type's own, such as another room. For hosts, managers and server code.",
@@ -4911,7 +4911,7 @@
                     "items": {
                       "type": "string",
                       "minLength": 1,
-                      "maxLength": 255
+                      "maxLength": 150
                     }
                   },
                   "attendeeIds": {
@@ -4921,7 +4921,7 @@
                     "items": {
                       "type": "string",
                       "minLength": 1,
-                      "maxLength": 255
+                      "maxLength": 150
                     }
                   },
                   "name": {
@@ -4933,7 +4933,7 @@
                   "email": {
                     "description": "Their email address. The one their account has, unless it's given. Without an account, they have to give one.",
                     "type": "string",
-                    "maxLength": 320
+                    "maxLength": 254
                   },
                   "timeZone": {
                     "description": "Their time zone, such as `Europe/London`.",
@@ -4950,7 +4950,7 @@
                             "description": "A member of the organization. When what's booked isn't in one, only the app's server can send this.",
                             "type": "string",
                             "minLength": 1,
-                            "maxLength": 255
+                            "maxLength": 150
                           }
                         },
                         "required": [
@@ -4970,7 +4970,7 @@
                           "email": {
                             "description": "Their email address.",
                             "type": "string",
-                            "maxLength": 320
+                            "maxLength": 254
                           }
                         },
                         "required": [
@@ -5086,7 +5086,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 255
+              "maxLength": 150
             }
           },
           {
@@ -5144,7 +5144,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 255
+              "maxLength": 150
             }
           },
           {
@@ -5174,7 +5174,7 @@
                   "email": {
                     "description": "Their email address. A new one replaces the booking's `key`, and the old one stops working.",
                     "type": "string",
-                    "maxLength": 320
+                    "maxLength": 254
                   },
                   "timeZone": {
                     "description": "Their time zone, such as `Europe/London`.",
@@ -5262,7 +5262,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 255
+              "maxLength": 150
             }
           },
           {
@@ -5287,7 +5287,7 @@
                     "description": "The id of the first date to cancel, with the later ones. Every date, unless it's given.",
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 255
+                    "maxLength": 150
                   },
                   "reason": {
                     "description": "Why, for the people in it to read.",
@@ -5372,7 +5372,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 255
+              "maxLength": 150
             }
           },
           {
@@ -5383,7 +5383,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 255
+              "maxLength": 150
             }
           },
           {
@@ -5408,7 +5408,7 @@
                     "description": "The other date of the same series that it moves to.",
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 255
+                    "maxLength": 150
                   },
                   "startTime": {
                     "description": "When it moves to. With a `toEventId`, it's the start that was shown, and optional.",
@@ -5512,7 +5512,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 255
+              "maxLength": 150
             }
           },
           {
@@ -5523,7 +5523,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 255
+              "maxLength": 150
             }
           }
         ],
@@ -5650,7 +5650,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 255
+              "maxLength": 150
             }
           },
           {
@@ -5661,7 +5661,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 255
+              "maxLength": 150
             }
           },
           {
@@ -5765,7 +5765,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 255
+              "maxLength": 150
             }
           },
           {
@@ -5776,7 +5776,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 255
+              "maxLength": 150
             }
           },
           {
@@ -5917,7 +5917,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 255
+              "maxLength": 150
             }
           },
           {
@@ -6058,7 +6058,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 255
+              "maxLength": 150
             }
           }
         ],
@@ -6074,7 +6074,7 @@
                     "description": "The `requestId` the booking had when it was shown, so nobody says yes to a time they haven't seen.",
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 255
+                    "maxLength": 150
                   },
                   "status": {
                     "description": "`confirmed` says yes to it, and `declined` says no.",
@@ -6171,7 +6171,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 255
+              "maxLength": 150
             }
           }
         ],
@@ -6242,7 +6242,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 255
+              "maxLength": 150
             }
           },
           {
@@ -6253,7 +6253,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 255
+              "maxLength": 150
             }
           }
         ],
@@ -6325,7 +6325,7 @@
                 "null"
               ],
               "minLength": 1,
-              "maxLength": 255
+              "maxLength": 150
             }
           }
         ],
@@ -6643,7 +6643,7 @@
                       "null"
                     ],
                     "minLength": 1,
-                    "maxLength": 255
+                    "maxLength": 150
                   }
                 },
                 "required": [
@@ -6743,7 +6743,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 255
+              "maxLength": 150
             }
           }
         ],
@@ -6802,7 +6802,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 255
+              "maxLength": 150
             }
           }
         ],
@@ -7161,7 +7161,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 255
+              "maxLength": 150
             }
           }
         ],

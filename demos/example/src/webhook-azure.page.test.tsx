@@ -8,7 +8,7 @@ import { answer } from "../test/network"
 import { click, openPage, press, textOf, type } from "../test/page"
 import { as, call } from "../test/visitor"
 import { app, db } from "../test/workspace"
-import { webhookDestination } from "./db/better-apps-schema"
+import { btapWebhooksDestination } from "./db/better-apps-schema"
 import { setInvoiceStatus } from "./invoices.functions"
 
 const sent: { url: string; body: string }[] = []
@@ -57,7 +57,7 @@ async function pay() {
 /** Waits until what was sent has been refused. */
 const beRefused = async () =>
   waitFor(async () => {
-    const [webhook] = await db.select().from(webhookDestination)
+    const [webhook] = await db.select().from(btapWebhooksDestination)
     expect(webhook?.failingSince).not.toBeNull()
   })
 
@@ -99,7 +99,7 @@ describe("a queue at Azure", () => {
 
   it("says so when Azure no longer accepts its connection string", async () => {
     const { page } = await addQueue()
-    await db.update(webhookDestination).set({ queue: { ...queue, policyName: closedPolicy } })
+    await db.update(btapWebhooksDestination).set({ queue: { ...queue, policyName: closedPolicy } })
     await pay()
     await beRefused()
     await openPage(page, "ada")

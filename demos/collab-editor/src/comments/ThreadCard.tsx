@@ -89,7 +89,7 @@ export function ThreadCard({ thread, comments: { announce, openThread, reload },
           placeholder={isResolved ? "Reply to reopen the thread" : "Reply"}
           action="Reply"
           target={{ threadId: thread.id }}
-          post={async (body) => (await reply({ threadId: thread.id, body })).comment.id}
+          post={async (text) => (await reply({ threadId: thread.id, text })).comment.id}
           onDone={announce}
         />
       )}

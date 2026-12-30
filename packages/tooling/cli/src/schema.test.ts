@@ -45,9 +45,18 @@ const projects = defineFeature({
       fields: {
         projectId: { type: "string", required: true, references: { model: "project", field: "id" } },
         title: { type: "string", required: true, sortable: true },
-        place: { type: "number", required: false }
+        place: { type: "number", required: false },
+        /** The task this one is a part of. */
+        partOf: { type: "string", required: false, references: { model: "task", field: "id", onDelete: "set null" } }
       },
-      indexes: [{ fields: ["projectId", "place"], name: "task_place", unique: true }]
+      indexes: [{ fields: ["projectId", "place"], unique: true }]
+    },
+    // Has no index, and a column with a long name.
+    taskCompletionRequirement: {
+      fields: {
+        taskWithTheRequirement: { type: "string", references: { model: "task", field: "id" } },
+        projectOfTheRequirement: { type: "string", fieldName: "of", references: { model: "project", field: "id" } }
+      }
     }
   }
 })
@@ -57,14 +66,17 @@ const features = [projects]
 const root = join(import.meta.dirname, "../.generated")
 let output: string
 
-const generate = async (provider: "sqlite" | "pg" | "mysql") => {
+const generate = async (provider: "sqlite" | "pg" | "mysql", camelCase = false) => {
   const drivers = {
     sqlite: () => drizzleSqlite(async () => ({ rows: [] })),
     pg: () => drizzlePg(async () => ({ rows: [] })),
     mysql: () => drizzleMysql(async () => ({ rows: [] }))
   }
-  const { code = "" } = await generateSchema({ database: drizzleAdapter(drivers[provider](), { provider }), features })
-  const file = join(output, `${provider}.ts`)
+  const { code = "" } = await generateSchema({
+    database: drizzleAdapter(drivers[provider](), { provider, camelCase }),
+    features
+  })
+  const file = join(output, `${provider}${camelCase ? "-camel-case" : ""}.ts`)
   writeFileSync(file, code)
   return file
 }
@@ -97,16 +109,52 @@ describe("the generated schema", () => {
   it("gives drizzle-kit what it needs to create PostgreSQL and MySQL tables", async () => {
     const pg = (await import(pathToFileURL(await generate("pg")).href)) as Record<string, unknown>
     const pgStatements = await generateMigration(generateDrizzleJson({}), generateDrizzleJson(pg))
-    expect(pgStatements.join("\n")).toMatch(/CREATE TABLE "project"[\s\S]*CREATE TABLE "task"/)
-    expect(pgStatements.join("\n")).toContain('CREATE UNIQUE INDEX "task_place"')
+    expect(pgStatements.join("\n")).toMatch(
+      /CREATE TABLE "btap_projects_project"[\s\S]*CREATE TABLE "btap_projects_task"/
+    )
+    expect(pgStatements.join("\n")).toContain('CREATE UNIQUE INDEX "btapProjectsTask_projectId_place_uidx"')
 
     const mysql = (await import(pathToFileURL(await generate("mysql")).href)) as Record<string, unknown>
     const mysqlStatements = await generateMySQLMigration(
       await generateMySQLDrizzleJson({}),
       await generateMySQLDrizzleJson(mysql)
     )
-    expect(mysqlStatements.join("\n")).toMatch(/CREATE TABLE `project`[\s\S]*CREATE TABLE `task`/)
+    expect(mysqlStatements.join("\n")).toMatch(
+      /CREATE TABLE `btap_projects_project`[\s\S]*CREATE TABLE `btap_projects_task`/
+    )
     expect(mysqlStatements.join("\n")).toMatch(/`tags` text,[\s\S]*`settings` json/)
+    // A timestamp can't hold a date after January 19, 2038.
+    expect(mysqlStatements.join("\n")).toContain("`created_at` datetime(3) NOT NULL DEFAULT (utc_timestamp(3))")
+    expect(mysqlStatements.join("\n")).toContain("`updated_at` datetime(3)")
+    expect(mysqlStatements.join("\n")).not.toMatch(/timestamp\(3\)[ ,]/)
+  })
+
+  it("names foreign keys after their table and column, short enough for MySQL", async () => {
+    const referencesOf = async (provider: "pg" | "mysql", camelCase?: boolean) => {
+      const schema = (await import(pathToFileURL(await generate(provider, camelCase)).href)) as Record<string, unknown>
+      const statements =
+        provider === "pg"
+          ? await generateMigration(generateDrizzleJson({}), generateDrizzleJson(schema))
+          : await generateMySQLMigration(await generateMySQLDrizzleJson({}), await generateMySQLDrizzleJson(schema))
+      return statements.flatMap((sql) => {
+        const [, name, onDelete] =
+          /ADD CONSTRAINT [`"](\w+)[`"] FOREIGN KEY .* ON DELETE (cascade|set null)/.exec(sql) ?? []
+        return name ? [[name, onDelete]] : []
+      })
+    }
+    const names = [
+      ["btap_projects_task_project_id_fk", "cascade"],
+      ["btap_projects_task_part_of_fk", "set null"],
+      [expect.stringMatching(/^btap_projects_task_completion_requirement_task_wit\w*_[0-9a-f]{8}_fk$/), "cascade"],
+      ["btap_projects_task_completion_requirement_of_fk", "cascade"]
+    ]
+    expect(await referencesOf("pg")).toEqual(names)
+    expect(await referencesOf("mysql")).toEqual(names)
+    expect((await referencesOf("mysql")).filter(([name]) => name!.length > 64)).toEqual([])
+    expect((await referencesOf("pg", true)).slice(0, 2)).toEqual([
+      ["btapProjectsTask_projectId_fk", "cascade"],
+      ["btapProjectsTask_partOf_fk", "set null"]
+    ])
   })
 
   it("creates SQLite tables, through drizzle-kit, that the adapter reads and writes", async () => {
@@ -141,7 +189,7 @@ describe("the generated schema", () => {
       features
     })
     const project = await adapter.create({
-      model: "project",
+      model: "projects.project",
       data: { name: "Atlas", ownerId: "ada", tags: ["a", "b"], scores: [1, 2], settings: { theme: "dark" } }
     })
     expect(project).toMatchObject({
@@ -156,9 +204,9 @@ describe("the generated schema", () => {
       updatedAt: null
     })
     expect(project.createdAt).toBeInstanceOf(Date)
-    await adapter.create({ model: "task", data: { projectId: project.id, title: "Plan", place: 1 } })
-    await adapter.create({ model: "task", data: { projectId: project.id, title: "Someday" } })
-    await adapter.create({ model: "task", data: { projectId: project.id, title: "Maybe" } })
+    await adapter.create({ model: "projects.task", data: { projectId: project.id, title: "Plan", place: 1 } })
+    await adapter.create({ model: "projects.task", data: { projectId: project.id, title: "Someday" } })
+    await adapter.create({ model: "projects.task", data: { projectId: project.id, title: "Maybe" } })
 
     // Drizzle wraps the database's error and names the query, so the constraint is in the cause.
     const failure = async (write: Promise<unknown>) =>
@@ -166,28 +214,30 @@ describe("the generated schema", () => {
         () => "no error",
         (error: Error) => (error.cause instanceof Error ? error.cause.message : error.message)
       )
-    expect(await failure(adapter.create({ model: "project", data: { name: "Atlas", ownerId: "grace" } }))).toBe(
-      "UNIQUE constraint failed: project.name"
-    )
+    expect(
+      await failure(adapter.create({ model: "projects.project", data: { name: "Atlas", ownerId: "grace" } }))
+    ).toBe("UNIQUE constraint failed: btap_projects_project.name")
     // Any number of tasks can have no place, and no two can have the same one.
     expect(
-      await failure(adapter.create({ model: "task", data: { projectId: project.id, title: "Build", place: 1 } }))
-    ).toBe("UNIQUE constraint failed: task.project_id, task.place")
-    expect(await failure(adapter.create({ model: "task", data: { projectId: "missing", title: "Lost" } }))).toBe(
-      "FOREIGN KEY constraint failed"
-    )
-    await adapter.deleteMany({ model: "project", where: [{ field: "id", value: project.id as string }] })
-    expect(await adapter.count({ model: "task" })).toBe(0)
+      await failure(
+        adapter.create({ model: "projects.task", data: { projectId: project.id, title: "Build", place: 1 } })
+      )
+    ).toBe("UNIQUE constraint failed: btap_projects_task.project_id, btap_projects_task.place")
+    expect(
+      await failure(adapter.create({ model: "projects.task", data: { projectId: "missing", title: "Lost" } }))
+    ).toBe("FOREIGN KEY constraint failed")
+    await adapter.deleteMany({ model: "projects.project", where: [{ field: "id", value: project.id as string }] })
+    expect(await adapter.count({ model: "projects.task" })).toBe(0)
 
     const indexes = sqlite
       .prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND name NOT LIKE 'sqlite_%' ORDER BY name")
       .all()
     expect(indexes.map(({ name }) => name)).toEqual([
-      "betterAppsEvent_availableAt_idx",
-      "project_name_unique",
-      "project_ownerId_idx",
-      "project_ownerId_status_idx",
-      "task_place"
+      "btapEvent_availableAt_idx",
+      "btapProjectsProject_ownerId_idx",
+      "btapProjectsProject_ownerId_status_idx",
+      "btapProjectsTask_projectId_place_uidx",
+      "btap_projects_project_name_unique"
     ])
     sqlite.close()
   })

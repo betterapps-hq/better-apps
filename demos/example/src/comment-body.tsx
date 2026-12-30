@@ -6,21 +6,13 @@ import { fromText, hrefOf, plainText, type Block, type Inline, type NameOf, type
 export type CommentRecord = CommentOf<CommentTypes>
 
 /**
- * What a comment says. Those written by code, such as the reasons for an approval's answer, are plain text. `null` when
- * the reader only gets its text, such as a visitor with a link.
+ * What a comment says. Those written by code, such as the reasons for an approval's answer, only have text, and so do
+ * others' comments for a visitor with a link.
  */
-export function bodyOf(comment: CommentRecord): RichText | null {
-  if (comment.body === null) {
-    return null
-  }
-  return comment.format === "rich" ? (comment.body as RichText) : fromText(comment.body as string)
-}
+export const bodyOf = ({ body, text }: CommentRecord): RichText => body ?? fromText(text)
 
 /** What a comment says as plain text, with the names of the people it mentions. */
-export function textOf(comment: CommentRecord, nameOf: NameOf): string {
-  const body = bodyOf(comment)
-  return body ? plainText(body, nameOf) : comment.bodyText
-}
+export const textOf = (comment: CommentRecord, nameOf: NameOf): string => plainText(bodyOf(comment), nameOf)
 
 const looks = { bold: "strong", italic: "em", strike: "s" } as const
 
@@ -83,10 +75,9 @@ function Blocks({ blocks, nameOf }: { blocks: readonly Block[]; nameOf: NameOf }
 
 /** What a comment says, as it was formatted. */
 export function CommentBody({ comment, nameOf }: { comment: CommentRecord; nameOf: NameOf }) {
-  const body = bodyOf(comment)
   return (
     <div className="comment-body">
-      {body ? <Blocks blocks={body.content} nameOf={nameOf} /> : <p className="as-typed">{comment.bodyText}</p>}
+      <Blocks blocks={bodyOf(comment).content} nameOf={nameOf} />
     </div>
   )
 }

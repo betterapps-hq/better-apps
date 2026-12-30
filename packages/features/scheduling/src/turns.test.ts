@@ -129,9 +129,9 @@ it("goes by what a change claims, and not by the number it wants of it", () => {
   expect(
     whatIsClaimed({
       claims: [
-        { model: "eventLog", where: [field("logKey", "event:e1:12")] },
-        { model: "eventAttendee", where: [field("userId", "ann"), field("busyNumber", 7)] }
+        { model: "scheduling.eventLog", where: [field("logKey", "event:e1:12")] },
+        { model: "scheduling.eventAttendee", where: [field("userId", "ann"), field("busyNumber", 7)] }
       ]
     })
-  ).toEqual(["eventLog:event:e1", "eventAttendee:ann"])
+  ).toEqual(["scheduling.eventLog:event:e1", "scheduling.eventAttendee:ann"])
 })

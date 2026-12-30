@@ -1,4 +1,4 @@
-import { attachment, attachmentFile, form, formAnswer, formResponse, formVersion } from "@schema"
+import { btapAttachmentsAttachment, btapAttachmentsFile, form, formAnswer, formResponse, formVersion } from "@schema"
 import { expect, it, vi } from "vite-plus/test"
 import { db, eq } from "void/db"
 import { answer } from "../../test/answer"
@@ -116,7 +116,7 @@ it("only takes files that whoever sends them uploaded, of the right kind", async
   })
   const mine = await upload(someone)
   expect(await send({ ...filled, [questionId]: [mine] })).toMatchObject({ state: "sent" })
-  const [kept] = await db.select().from(attachment).where(eq(attachment.fileId, mine))
+  const [kept] = await db.select().from(btapAttachmentsAttachment).where(eq(btapAttachmentsAttachment.fileId, mine))
   expect(kept?.subjectType).toBe(responseType)
 })
 
@@ -124,7 +124,7 @@ it("refuses a file that can’t go on an answer anymore, before it saves anythin
   const { id: questionId } = await photoQuestion()
   const someone = await visit()
   const [expired, used] = [await upload(someone), await upload(someone)]
-  await db.update(attachmentFile).set({ expiresAt: new Date() }).where(eq(attachmentFile.id, expired))
+  await db.update(btapAttachmentsFile).set({ expiresAt: new Date() }).where(eq(btapAttachmentsFile.id, expired))
   expect(await send({ ...filled, [questionId]: [used] })).toMatchObject({ state: "sent" })
   const before = await db.$count(formResponse)
   for (const file of [expired, used]) {
@@ -140,14 +140,17 @@ it("refuses a change with a file that expired, and keeps the answer as it was", 
   const { id: questionId } = await photoQuestion()
   const someone = await visit()
   const [kept, expired] = [await upload(someone), await upload(someone)]
-  await db.update(attachmentFile).set({ expiresAt: new Date() }).where(eq(attachmentFile.id, expired))
+  await db.update(btapAttachmentsFile).set({ expiresAt: new Date() }).where(eq(btapAttachmentsFile.id, expired))
   const { secret, responseId } = await newAnswer()
   await openLink(await send({ ...filled, [questionId]: [kept] }, secret))
   expect(await changeAnswer(responseId, { ...filled, [questionId]: [expired] }, getRequest())).toEqual({
     state: "wrong",
     problems: { [questionId]: "This file didn’t arrive. Add it again." }
   })
-  const [still] = await db.select().from(attachment).where(eq(attachment.subjectId, responseId))
+  const [still] = await db
+    .select()
+    .from(btapAttachmentsAttachment)
+    .where(eq(btapAttachmentsAttachment.subjectId, responseId))
   expect(still?.fileId).toBe(kept)
 })
 
@@ -164,7 +167,8 @@ it("doesn’t look for more files than an answer can have", async () => {
 })
 
 /** How many files are on an answer. */
-const filesOn = async (responseId: string) => db.$count(attachment, eq(attachment.subjectId, responseId))
+const filesOn = async (responseId: string) =>
+  db.$count(btapAttachmentsAttachment, eq(btapAttachmentsAttachment.subjectId, responseId))
 
 /** Lets the server stop once, right after an answer is saved and before its files are on it. */
 function stopBeforeFiles() {
@@ -215,7 +219,10 @@ it("puts the files on a changed answer that was saved without them, once it’s 
   await expect(change()).rejects.toThrow("The server stopped.")
   expect(await filesOn(responseId)).toBe(0)
   expect(await change()).toEqual({ state: "changed" })
-  const [kept] = await db.select().from(attachment).where(eq(attachment.subjectId, responseId))
+  const [kept] = await db
+    .select()
+    .from(btapAttachmentsAttachment)
+    .where(eq(btapAttachmentsAttachment.subjectId, responseId))
   expect(kept?.fileId).toBe(after)
 })
 

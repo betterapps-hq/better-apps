@@ -1,19 +1,20 @@
 # Webhooks tables
 
-This page has the diagram, why each index is there, what a delete does, and what was measured.
+This page has the diagram, why each index is there, what a delete does, and what was measured. In the database, each
+name starts with `btap_webhooks_`, such as `btap_webhooks_event_subject`.
 
 ```mermaid
 erDiagram
-  webhookDestination ||--|{ webhookSubscription : "chose"
-  webhookDestination ||--o{ webhookSecret : "is signed for with"
-  webhookDestination ||--o{ webhookDelivery : "gets"
-  webhookEvent ||--|{ webhookDelivery : "goes out as"
-  webhookEvent ||--o{ webhookEventSubject : "is about"
-  webhookDelivery ||--o{ webhookAttempt : "was tried in"
-  webhookConnection ||--o{ webhookSecret : "is checked with"
-  webhookConnection |o--o{ webhookReceivedEvent : "got"
+  destination ||--|{ subscription : "chose"
+  destination ||--o{ secret : "is signed for with"
+  destination ||--o{ delivery : "gets"
+  event ||--|{ delivery : "goes out as"
+  event ||--o{ eventSubject : "is about"
+  delivery ||--o{ attempt : "was tried in"
+  connection ||--o{ secret : "is checked with"
+  connection |o--o{ receivedEvent : "got"
 
-  webhookDestination {
+  destination {
     string id PK
     string orgId "null for all of them, or without any"
     boolean allOrgs
@@ -32,12 +33,12 @@ erDiagram
     date updatedAt
     date removedAt "null until it's removed"
   }
-  webhookSubscription {
+  subscription {
     string id PK
     string destinationId FK
     string eventType "or *"
   }
-  webhookSecret {
+  secret {
     string id PK
     string destinationId FK "null for a connection's"
     string connectionId FK "null for a destination's"
@@ -45,7 +46,7 @@ erDiagram
     date createdAt
     date expiresAt "null for the newest"
   }
-  webhookEvent {
+  event {
     string id PK "the event's own id"
     string type "empty once it's erased"
     string orgId
@@ -55,14 +56,14 @@ erDiagram
     date timestamp "when it happened"
     date createdAt "when it was saved here, or handed over again"
   }
-  webhookEventSubject {
+  eventSubject {
     string id PK
     string eventId FK
     string subjectType "such as formResponse"
     string subjectId
     date createdAt "the event's"
   }
-  webhookDelivery {
+  delivery {
     string id PK
     string eventId FK
     string destinationId FK
@@ -71,7 +72,7 @@ erDiagram
     date nextAttemptTime "null once it's over"
     date createdAt
   }
-  webhookAttempt {
+  attempt {
     string id PK
     string deliveryId FK
     boolean isManual
@@ -81,7 +82,7 @@ erDiagram
     string error "null with an answer"
     string responseBody "the first 1 KB"
   }
-  webhookConnection {
+  connection {
     string id PK "part of its address"
     string source "the name in the app's code"
     string orgId "null without organizations"
@@ -95,7 +96,7 @@ erDiagram
     date updatedAt
     date removedAt "null until it's removed"
   }
-  webhookReceivedEvent {
+  receivedEvent {
     string id PK "made from whose it is and externalId"
     string source
     string connectionId FK "null for the app's own"
@@ -113,7 +114,7 @@ erDiagram
   }
 ```
 
-`webhookConnection` and `webhookReceivedEvent` are for what comes in, and the others for what's sent.
+`connection` and `receivedEvent` are for what comes in, and the others for what's sent.
 
 Core's own table for events isn't in the diagram. An event waits there until webhooks has saved its deliveries.
 
@@ -146,14 +147,14 @@ Core's own table for events isn't in the diagram. An event waits there until web
 - **Each time core hands over the same event again, its `createdAt` moves to now.** Core does that every hour for as
   long as another feature's handler fails. Without it, the row would go after 30 days, and the next time the event would
   look new and be sent again.
-- **`webhookEventSubject` has one row for each record that an event names**, in the order it names them. None is made
-  for a test, or for what a source hands on. Its `createdAt` is the event's own, there twice on purpose: without it, the
+- **`eventSubject` has one row for each record that an event names**, in the order it names them. None is made for a
+  test, or for what a source hands on. Its `createdAt` is the event's own, there twice on purpose: without it, the
   newest events about a busy form can't be found without reading all of them.
 - **`nextAttemptTime` in [the API](api.md#what-comes-back)** is also `null` when the destination isn't on or is being
   waited for. The column still has a time then.
 - **`attemptCount` is counted when a try starts**, so a server that stops halfway doesn't try forever: when the last try
-  stopped that way, the delivery becomes `failed`. Such a try has no `webhookAttempt`, since nobody knows how it went. A
-  test and "Send again" don't count.
+  stopped that way, the delivery becomes `failed`. Such a try has no `attempt`, since nobody knows how it went. A test
+  and "Send again" don't count.
 - **`status` of a delivery can't be read from its attempts** alone: `failed` means there are no tries left, and that
   depends on the app's settings and on what else the destination accepted.
 - **An attempt has no `status` of its own.** Its `statusCode` says it, and [the API](api.md#what-comes-back) works it
@@ -168,9 +169,9 @@ Core's own table for events isn't in the diagram. An event waits there until web
 - **`error` is empty while an event is `pending` and somebody handles it**, and has the last error while it waits for
   the next try. One that's due without an error is from a server that stopped halfway, and that counts as a failed try.
 - **`limitedUntil` is until when a connection answers 429**, after it sent [too much](receiving.md#limits) in an hour.
-- **`webhookSecret` holds both kinds**: what an address's requests are signed with, and what a connection's are checked
-  with. Either `destinationId` or `connectionId` is set. They're encrypted, rotated and stored again with a new key in
-  the same way, so one table does it.
+- **`secret` holds both kinds**: what an address's requests are signed with, and what a connection's are checked with.
+  Either `destinationId` or `connectionId` is set. They're encrypted, rotated and stored again with a new key in the
+  same way, so one table does it.
 - **`lastReceivedAt` and `lastRefusedAt`** are written once a minute at most, so a busy connection isn't written to for
   each event. Only the first event after a refusal doesn't wait, so the page says right away that it works again.
 - **A source has no row.** It's in the app's code, with its secret.
@@ -180,34 +181,34 @@ it's sent, so its signature always fits.
 
 ## Indexes
 
-| Table                  | Index                               | For                                                                                |
-| ---------------------- | ----------------------------------- | ---------------------------------------------------------------------------------- |
-| `webhookDestination`   | `orgId, createdAt`                  | The destinations of an organization: for an event, and on the settings page        |
-| `webhookDestination`   | `nextSendTime`                      | A run: which destinations have something to send, or to delete                     |
-| `webhookSubscription`  | `destinationId, eventType`, unique  | Whether a destination chose an event, and what it chose                            |
-| `webhookSecret`        | `destinationId`                     | The secrets to sign with                                                           |
-| `webhookSecret`        | `connectionId`                      | The secrets to check with                                                          |
-| `webhookEvent`         | `createdAt`                         | Cleaning up: what's older than the log is kept                                     |
-| `webhookEvent`         | `orgId`                             | `removeOrganization`                                                               |
-| `webhookEventSubject`  | `subjectId, subjectType, createdAt` | What was sent about a record, newest first, and what goes when it's removed        |
-| `webhookEventSubject`  | `eventId`                           | What an event is about, and what goes with it                                      |
-| `webhookDelivery`      | `eventId, destinationId`, unique    | One delivery for each destination, and what goes when an event is deleted          |
-| `webhookDelivery`      | `destinationId, nextAttemptTime`    | A run: what's due for one destination, and when the next one is. And how many wait |
-| `webhookDelivery`      | `destinationId, createdAt`          | The log of a destination, newest first, and between two dates                      |
-| `webhookDelivery`      | `destinationId, status, createdAt`  | The same for one status, such as the 3 that failed among 100,000. And how many did |
-| `webhookAttempt`       | `deliveryId, startTime`             | The attempts of a delivery, newest first, and what goes with it                    |
-| `webhookConnection`    | `orgId, createdAt`                  | The connections of an organization                                                 |
-| `webhookConnection`    | `removedAt`                         | A run: which ones to delete the log of                                             |
-| `webhookReceivedEvent` | `source, nextAttemptTime, orgId`    | A run: what's due for one source, without the customers that are busy              |
-| `webhookReceivedEvent` | `source, createdAt`                 | The log of a source, newest first                                                  |
-| `webhookReceivedEvent` | `source, status, createdAt`         | The same for one status                                                            |
-| `webhookReceivedEvent` | `connectionId, createdAt`           | The log of a connection, its last hour, and what goes when it's deleted            |
-| `webhookReceivedEvent` | `connectionId, status, createdAt`   | The same for one status                                                            |
-| `webhookReceivedEvent` | `createdAt`                         | Cleaning up                                                                        |
-| `webhookReceivedEvent` | `orgId`                             | `removeOrganization`                                                               |
+| Table           | Index                               | For                                                                                |
+| --------------- | ----------------------------------- | ---------------------------------------------------------------------------------- |
+| `destination`   | `orgId, createdAt`                  | The destinations of an organization: for an event, and on the settings page        |
+| `destination`   | `nextSendTime`                      | A run: which destinations have something to send, or to delete                     |
+| `subscription`  | `destinationId, eventType`, unique  | Whether a destination chose an event, and what it chose                            |
+| `secret`        | `destinationId`                     | The secrets to sign with                                                           |
+| `secret`        | `connectionId`                      | The secrets to check with                                                          |
+| `event`         | `createdAt`                         | Cleaning up: what's older than the log is kept                                     |
+| `event`         | `orgId`                             | `removeOrganization`                                                               |
+| `eventSubject`  | `subjectId, subjectType, createdAt` | What was sent about a record, newest first, and what goes when it's removed        |
+| `eventSubject`  | `eventId`                           | What an event is about, and what goes with it                                      |
+| `delivery`      | `eventId, destinationId`, unique    | One delivery for each destination, and what goes when an event is deleted          |
+| `delivery`      | `destinationId, nextAttemptTime`    | A run: what's due for one destination, and when the next one is. And how many wait |
+| `delivery`      | `destinationId, createdAt`          | The log of a destination, newest first, and between two dates                      |
+| `delivery`      | `destinationId, status, createdAt`  | The same for one status, such as the 3 that failed among 100,000. And how many did |
+| `attempt`       | `deliveryId, startTime`             | The attempts of a delivery, newest first, and what goes with it                    |
+| `connection`    | `orgId, createdAt`                  | The connections of an organization                                                 |
+| `connection`    | `removedAt`                         | A run: which ones to delete the log of                                             |
+| `receivedEvent` | `source, nextAttemptTime, orgId`    | A run: what's due for one source, without the customers that are busy              |
+| `receivedEvent` | `source, createdAt`                 | The log of a source, newest first                                                  |
+| `receivedEvent` | `source, status, createdAt`         | The same for one status                                                            |
+| `receivedEvent` | `connectionId, createdAt`           | The log of a connection, its last hour, and what goes when it's deleted            |
+| `receivedEvent` | `connectionId, status, createdAt`   | The same for one status                                                            |
+| `receivedEvent` | `createdAt`                         | Cleaning up                                                                        |
+| `receivedEvent` | `orgId`                             | `removeOrganization`                                                               |
 
-- **An event's own id is its key in `webhookEvent`.** Core can hand webhooks the same event twice, and the second time
-  the row is already there, so nothing goes out twice.
+- **An event's own id is its key in `event`.** Core can hand webhooks the same event twice, and the second time the row
+  is already there, so nothing goes out twice.
 - **An event that's erased keeps its row**, with only its id and times. Core can hand it over again later, and without
   the row it would go out once more, with everything that was erased. The row goes when it's older than the log.
 - **A destination for all organizations has an empty `orgId`**, so the first index finds those too. There are only a

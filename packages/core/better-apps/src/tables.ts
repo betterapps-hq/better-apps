@@ -1,67 +1,79 @@
-import { eventModel, eventTables } from "./events.js"
+import { eventTables } from "./events.js"
 import type { BetterAppsFeature } from "./feature.js"
-import type { DatabaseSchema, FeatureSchema, TableIndex } from "./schema.js"
+import type { DatabaseSchema, FieldAttribute, TableSchema } from "./schema.js"
 import { toSnakeCase } from "./string.js"
 
-// Better Auth's runtime adapters always define these models, and its generators write them as these snake_case tables.
-// A feature table with the same key would merge into them; one with the same table name would collide in a shared
-// database. Names are compared after the generators' snake_case conversion, so `User` and `rate_limit` match too.
-const reservedTables = new Set(["user", "session", "account", "verification", "rateLimit"].map(toSnakeCase))
+/** What the name of every table starts with, so none of them is called the same as one of the app's own. */
+const prefix = "btap"
 
-function mergeIndexes(...collections: readonly (readonly TableIndex[] | undefined)[]): TableIndex[] {
-  const indexes: TableIndex[] = []
-  const seen = new Set<string>()
-  for (const index of collections.flatMap((collection) => collection ?? [])) {
-    const definition = JSON.stringify([index.name ?? null, index.fields, index.unique ?? false])
-    if (!seen.has(definition)) {
-      seen.add(definition)
-      indexes.push(index)
+const camelCase = /^[a-z][A-Za-z0-9]*$/
+
+/** Joins the parts of a table's name in camelCase, such as `btapCommentsThread`. The database has it in snake_case. */
+const nameOf = (...parts: readonly string[]) =>
+  toSnakeCase(parts.join("_")).replace(/_(\w)/g, (_, letter: string) => letter.toUpperCase())
+
+/** A feature's tables by their models, such as `comments.thread`. Its own names for them are in what they refer to too. */
+function tablesOf({ id, schema = {} }: BetterAppsFeature): DatabaseSchema {
+  const modelOf = (table: string) => `${id}.${table}`
+  const withModel = (table: string, field: FieldAttribute): FieldAttribute => {
+    const { references } = field
+    if (!references) {
+      return field
     }
+    if (!Object.hasOwn(schema, references.model)) {
+      throw new Error(
+        `The "${id}" feature's "${table}" table refers to a "${references.model}" table, which the feature doesn't have.`
+      )
+    }
+    return { ...field, references: { ...references, model: modelOf(references.model) } }
   }
-  return indexes
+  return Object.fromEntries(
+    Object.entries(schema).map(([table, { fields, indexes, disableMigration }]): [string, TableSchema] => {
+      if (!camelCase.test(table)) {
+        throw new Error(`The "${id}" feature's "${table}" table needs a name in camelCase, such as "eventType".`)
+      }
+      return [
+        modelOf(table),
+        {
+          modelName: nameOf(prefix, id, table),
+          fields: Object.fromEntries(Object.entries(fields).map(([name, field]) => [name, withModel(table, field)])),
+          indexes,
+          disableMigrations: disableMigration
+        }
+      ]
+    })
+  )
 }
 
-function addTables(tables: DatabaseSchema, schema: FeatureSchema): void {
-  for (const [key, table] of Object.entries(schema)) {
-    const existing = tables[key]
-    tables[key] = {
-      modelName: table.modelName || existing?.modelName || key,
-      fields: { ...existing?.fields, ...table.fields },
-      indexes: mergeIndexes(existing?.indexes, table.indexes),
-      disableMigrations: table.disableMigration ?? existing?.disableMigrations
-    }
-  }
-}
+/** The core's own tables, which have no feature in their names. */
+const coreTables: DatabaseSchema = Object.fromEntries(
+  Object.entries(eventTables).map(([table, { fields, indexes }]) => [
+    table,
+    { modelName: nameOf(prefix, table), fields, indexes }
+  ])
+)
 
 /**
- * Merges the tables of every feature. Features may extend a table another feature declares; later fields win. The
- * core adds its event outbox, so an app can start listening to events without changing its database. Unlike Better Auth's `getAuthTables`, no user or
- * session tables are added.
+ * The tables of every feature by their models, such as `comments.thread`, which is `btap_comments_thread` in the
+ * database. The core adds its events, so an app can start listening to them without changing its database.
  */
 export function getFeatureTables(features: readonly BetterAppsFeature[]): DatabaseSchema {
-  const tables: DatabaseSchema = {}
   const ids = new Set<string>()
-  for (const feature of features) {
-    if (ids.has(feature.id)) {
-      throw new Error(`The "${feature.id}" feature is registered more than once.`)
+  for (const { id } of features) {
+    if (ids.has(id)) {
+      throw new Error(`The "${id}" feature is registered more than once.`)
     }
-    ids.add(feature.id)
-    for (const [key, table] of Object.entries(feature.schema ?? {})) {
-      for (const name of [key, table.modelName]) {
-        if (name && reservedTables.has(toSnakeCase(name))) {
-          throw new Error(
-            `The "${feature.id}" feature can't declare a "${name}" table. Better Auth reserves that name.`
-          )
-        }
-        if (name && toSnakeCase(name) === toSnakeCase(eventModel)) {
-          throw new Error(
-            `The "${feature.id}" feature can't declare a "${name}" table. Better Apps reserves that name.`
-          )
-        }
-      }
-    }
-    addTables(tables, feature.schema ?? {})
+    ids.add(id)
   }
-  addTables(tables, eventTables)
+  const tables: DatabaseSchema = Object.assign({}, ...features.map(tablesOf), coreTables)
+  const models = new Map<string, string>()
+  for (const [model, { modelName }] of Object.entries(tables)) {
+    const name = toSnakeCase(modelName)
+    const taken = models.get(name)
+    if (taken) {
+      throw new Error(`The "${taken}" and "${model}" tables would both be called "${name}" in the database.`)
+    }
+    models.set(name, model)
+  }
   return tables
 }

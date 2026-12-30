@@ -1,1 +1,7 @@
-export { generateSchema, type GenerateSchemaOptions, type SchemaGeneratorResult } from "./generate.js"
+export {
+  generateSchema,
+  generateTables,
+  type GenerateSchemaOptions,
+  type GenerateTablesOptions,
+  type SchemaGeneratorResult
+} from "./generate.js"

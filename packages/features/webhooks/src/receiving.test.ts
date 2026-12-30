@@ -153,7 +153,7 @@ describe("something that comes in", () => {
       {},
       {
         onQuery: (method, [query]) => {
-          if (isDown && (query as { model?: string }).model === "webhookReceivedEvent") {
+          if (isDown && (query as { model?: string }).model === "webhooks.receivedEvent") {
             const params = 'params: {"card":"4242"}'
             throw new Error(`Failed query: insert … ${params}`, { cause: new Error("The disk is full") })
           }
@@ -430,7 +430,7 @@ describe("a server that stops halfway", () => {
     await vi.waitFor(async () => expect(await first.receivedRows()).toHaveLength(1))
     // Its fifth try, which began 6 minutes ago. The wait after that one is 8 minutes.
     await first.db.updateMany({
-      model: "webhookReceivedEvent",
+      model: "webhooks.receivedEvent",
       where: [],
       update: { attemptCount: 5, nextAttemptTime: new Date() }
     })
@@ -543,7 +543,12 @@ describe("the scheduled job", () => {
       {
         onQuery: (method, [query]) => {
           const { model, update } = query as { model?: string; update?: { status?: string } }
-          if (isBroken && method === "updateMany" && model === "webhookReceivedEvent" && update?.status === "handled") {
+          if (
+            isBroken &&
+            method === "updateMany" &&
+            model === "webhooks.receivedEvent" &&
+            update?.status === "handled"
+          ) {
             isBroken = false
             throw new Error("The connection was lost")
           }

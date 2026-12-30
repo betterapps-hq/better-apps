@@ -5,43 +5,8 @@
     {
       "idx": 0,
       "version": "6",
-      "when": 1798230722465,
-      "tag": "20261225203202_abandoned_tempest",
-      "breakpoints": true
-    },
-    {
-      "idx": 1,
-      "version": "6",
-      "when": 1798270855763,
-      "tag": "20261226074055_special_titania",
-      "breakpoints": true
-    },
-    {
-      "idx": 2,
-      "version": "6",
-      "when": 1798281479090,
-      "tag": "20261226103759_funny_quentin_quire",
-      "breakpoints": true
-    },
-    {
-      "idx": 3,
-      "version": "6",
-      "when": 1798293597474,
-      "tag": "20261226135957_wandering_stryfe",
-      "breakpoints": true
-    },
-    {
-      "idx": 4,
-      "version": "6",
-      "when": 1798356081081,
-      "tag": "20261227072121_cold_molten_man",
-      "breakpoints": true
-    },
-    {
-      "idx": 5,
-      "version": "6",
-      "when": 1798361597967,
-      "tag": "20261227085317_lumpy_edwin_jarvis",
+      "when": 1798605934805,
+      "tag": "20261230044534_concerned_karen_page",
       "breakpoints": true
     }
   ]

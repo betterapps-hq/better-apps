@@ -16,6 +16,7 @@ function kindOf(mode: string): DatabaseKind {
 export interface DatabaseTestSettings {
   testTimeout: number
   hookTimeout: number
+  expect: { poll: { timeout: number } }
   env: Record<string, string>
   maxWorkers?: number
   globalSetup?: string[]
@@ -28,14 +29,16 @@ export interface DatabaseTestSettings {
 export function databaseTests(mode: string): DatabaseTestSettings {
   const kind = kindOf(mode)
   const env = { [kindVariable]: kind }
-  // No test checks speed, so the limits only end one that hangs. The defaults, 5 and 10 seconds, can run out on a busy
-  // computer.
+  // No test checks speed, so the limits only end one that hangs. The defaults, which are 5 and 10 seconds, and 1 for
+  // `expect.poll`, can run out on a busy computer.
+  const expect = { poll: { timeout: 20_000 } }
   if (kind === "sqlite") {
-    return { testTimeout: 30_000, hookTimeout: 30_000, env }
+    return { testTimeout: 30_000, hookTimeout: 30_000, expect, env }
   }
   return {
     testTimeout: 120_000,
     hookTimeout: 60_000,
+    expect,
     env,
     // Each file that runs at the same time has databases and connections of its own.
     maxWorkers: 8,

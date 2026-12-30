@@ -1,5 +1,5 @@
 import { mentionToken } from "@better-apps/mentions"
-import { demoSeed, member, organization, page, shortLink, user } from "@schema"
+import { demoSeed, member, organization, page, btapShortLinksLink, user } from "@schema"
 import type { Actor } from "better-apps"
 import { and, db, eq, inArray, isNull, lt } from "void/db"
 import { env } from "void/env"
@@ -94,7 +94,7 @@ async function clearSamples(): Promise<void> {
   const pages = await db.select({ orgId: page.orgId }).from(page).where(eq(page.id, samplePages[0].id))
   const orgIds = pages.map(({ orgId }) => orgId)
   await db.batch([
-    db.delete(shortLink).where(inArray(shortLink.orgId, orgIds)),
+    db.delete(btapShortLinksLink).where(inArray(btapShortLinksLink.orgId, orgIds)),
     db.delete(organization).where(inArray(organization.id, orgIds)),
     db.delete(user).where(inArray(user.email, [...demoPeople.map(({ email }) => email), guestEmail]))
   ])
@@ -133,9 +133,9 @@ async function addSamples(): Promise<void> {
       .where(and(eq(member.organizationId, orgId), eq(member.userId, id)))
   }
   await db
-    .update(shortLink)
+    .update(btapShortLinksLink)
     .set({ expiresAt: new Date(now + 24 * day) })
-    .where(eq(shortLink.subjectId, orgId))
+    .where(eq(btapShortLinksLink.subjectId, orgId))
 
   await db.insert(page).values(
     samplePages.map(({ id }) => {
@@ -158,7 +158,7 @@ async function addSamples(): Promise<void> {
   })
   const by = ({ by: person, ago }: SampleComment) => ({ actor: actorOf(person), createdAt: at(ago) })
   const contentOf = ({ text }: SampleComment) => ({
-    body: text.replace(/@([a-z]+)/g, (_, person: SamplePerson) => mentionToken(people[person]))
+    text: text.replace(/@([a-z]+)/g, (_, person: SamplePerson) => mentionToken(people[person]))
   })
   const docs = new Map(samplePages.map(({ id }) => [id, firstDoc(id)]))
   for (const { pageId, quote, comments, resolvedBy } of sampleThreads) {

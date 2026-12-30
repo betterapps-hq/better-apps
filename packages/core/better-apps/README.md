@@ -28,7 +28,9 @@ const notes = defineFeature({
         const id = crypto.randomUUID()
         emit("note.added", { noteId: id })
         const authorId = author?.type === "user" ? author.userId : null
-        const [note] = await db.batch([{ type: "create", model: "note", data: { id, text: input.text, authorId } }])
+        const [note] = await db.batch([
+          { type: "create", model: "notes.note", data: { id, text: input.text, authorId } }
+        ])
         return note
       }
     })
@@ -68,8 +70,8 @@ Run `better-apps generate` from `@better-apps/cli` to write the schema file that
 
 - `id` names it in `app.api` and in the handler's URLs. It can't be `app`, which the app's own events are under.
 - `schema` declares its tables in Better Auth's plugin schema format: field types, `required`, `unique`, `index`,
-  `references`, `defaultValue`, table indexes and custom `modelName` or `fieldName`. The types are forked from Better
-  Auth, so Better Apps doesn't depend on it.
+  `references`, `defaultValue`, table indexes and a custom `fieldName`. The types are forked from Better Auth, so Better
+  Apps doesn't depend on it. [Tables](#tables) says what they're called in the database.
 - `actions` are server functions, declared with `defineAction`. An optional Standard Schema, such as a zod, Valibot or
   ArkType schema, checks the input. `serverOnly` actions are only reachable through `app.api`.
 - `http` gives each action that browsers can call its method and path, such as `GET /events/:eventId`. See
@@ -355,14 +357,14 @@ const links = defineFeature({
       method: "GET",
       handler: async ({ params, db, waitUntil }) => {
         const link = await db.findOne<{ id: string; url: string }>({
-          model: "link",
+          model: "links.link",
           where: [{ field: "code", value: params.code }]
         })
         if (!link) {
           return new Response("Not found", { status: 404 })
         }
         waitUntil(
-          db.incrementOne({ model: "link", where: [{ field: "id", value: link.id }], increment: { clicks: 1 } })
+          db.incrementOne({ model: "links.link", where: [{ field: "id", value: link.id }], increment: { clicks: 1 } })
         )
         return Response.redirect(link.url, 302)
       }
@@ -584,8 +586,8 @@ const activity = defineFeature({
 - An event has the `actor` and `author` of the call that emitted it. `emit(type, data, { author })` names someone else,
   such as the guest [`getVisitor`](#visitors) returned. `{ author: null }` names nobody, so the event has no `actor`
   either, such as for a vote whose voters stay private.
-- Events nobody subscribes to, or wants, aren't written. The outbox table, `betterAppsEvent`, is generated for every
-  app, so one can start listening without changing its database.
+- Events nobody subscribes to, or wants, aren't written. The outbox table, `btap_event`, is generated for every app, so
+  one can start listening without changing its database.
 
 ## Scheduled work
 
@@ -619,10 +621,19 @@ const reminders = defineFeature({
 
 ## Tables
 
-- Several features can extend the same table. Later fields win, and indexes are merged.
-- Feature tables can't use the names Better Auth reserves: `user`, `session`, `account`, `verification` and `rateLimit`,
-  or any name that becomes the same snake_case table, such as `User` or `rate_limit`. That lets Better Auth share the
-  same database. `betterAppsEvent` is reserved for the outbox.
+- A table's name in the database starts with `btap` and its feature's id, so it never clashes with a table of the app or
+  of another library. The `thread` table of a feature with the id `comments` is `btap_comments_thread`, or
+  `btapCommentsThread` in an app that generates its tables in camelCase. The outbox is `btap_event`.
+- A feature's `schema` and its `references` use the short name, such as `thread`. Reads and writes put the feature's id
+  in front:
+
+  ```ts
+  await db.findMany({ model: "comments.thread", where: [{ field: "orgId", value: orgId }] })
+  ```
+
+- A feature's `references` can only name its own tables, so each feature can be added and removed on its own.
+- An id of a user, an organization or a record can have up to 150 characters, which fits the tables on every database.
+  Features check the ids that calls give them with `maxIdLength`.
 - Besides reads and writes, `DatabaseAdapter` sorts on several fields with an `after` cursor, counts rows per group,
   creates many rows at once and runs several writes as one atomic `batch`, which can include a `createMany`. `batchWith`
   runs the app's own queries before such writes, and saves nothing when the first of them all changes no row.

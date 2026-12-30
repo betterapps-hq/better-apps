@@ -45,7 +45,5 @@ Pass the instance `betterAuth()` returns. Sign-in, sessions and the UI stay with
   more.
 - `listMembers` reads the organization's `member` rows and keeps those with the role, whether it's a member's only role
   or one of several. Outside an organization nobody has a role, so it lists nobody.
-- `userTable` is Better Auth's `user` model, or the `modelName` you gave it, so feature tables can reference users with
-  real foreign keys.
 - Queries go through Better Auth's own database adapter, so they work on any database Better Auth does, with your model
   and field names. They name at most 90 users each, under Cloudflare D1's limit of 100 bound parameters.

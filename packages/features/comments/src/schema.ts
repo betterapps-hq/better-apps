@@ -85,12 +85,10 @@ export type Comment = {
    * or someone whose name was erased.
    */
   authorName: string | null
-  /** The format of `body`, such as `text`. */
-  format: string
-  /** `null` once the comment is deleted, or its author removed. */
+  /** What it says, as plain text with mentions as tokens. Empty once the comment is deleted, or its author removed. */
+  text: string
+  /** The app's own JSON for what it says, such as from its editor. `null` without any, and once `text` is empty. */
   body: unknown
-  /** Plain text from the format, with mentions as tokens. Empty once deleted. */
-  bodyText: string
   createdAt: Date
   /** When it was last edited, or `null`. */
   editedAt: Date | null
@@ -103,13 +101,13 @@ export type Comment = {
 /** Every kind of author, as the columns that say whose an id is store them. */
 const authorTypes = ["user", "external", "guest", "system"] as const satisfies readonly Author["type"][]
 
-export const threadModel = "commentThread"
-export const commentModel = "comment"
+export const threadModel = "comments.thread"
+export const commentModel = "comments.comment"
 
 /** The comments tables, with the app's additional fields. */
 export function commentsSchema(additional: AdditionalFields = {}): FeatureSchema {
   return {
-    [threadModel]: {
+    thread: {
       fields: {
         orgId: { type: "string", defaultValue: "" },
         subjectType: { type: "string" },
@@ -133,30 +131,26 @@ export function commentsSchema(additional: AdditionalFields = {}): FeatureSchema
       // Both start with the record, since counts, moves and removals look its threads up in every organization.
       // Better Auth's schema format indexes declared fields only, so ties on time are broken by the id outside the index.
       indexes: [
-        { fields: ["subjectType", "subjectId", "orgId", "lastActivityAt"], name: "comment_thread_by_activity" },
-        { fields: ["subjectType", "subjectId", "orgId", "createdAt"], name: "comment_thread_by_creation" }
+        { fields: ["subjectType", "subjectId", "orgId", "lastActivityAt"] },
+        { fields: ["subjectType", "subjectId", "orgId", "createdAt"] }
       ]
     },
-    [commentModel]: {
+    comment: {
       fields: {
-        threadId: { type: "string", references: { model: threadModel, field: "id", onDelete: "cascade" } },
+        threadId: { type: "string", references: { model: "thread", field: "id", onDelete: "cascade" } },
         orgId: { type: "string", defaultValue: "" },
         authorType: { type: authorTypes },
         authorId: { type: "string" },
         authorName: { type: "string", required: false },
-        format: { type: "string", defaultValue: "text" },
+        text: { type: "string", defaultValue: "" },
         body: { type: "json", required: false },
-        bodyText: { type: "string", defaultValue: "" },
         createdAt: { type: "date" },
         editedAt: { type: "date", required: false },
         deletedAt: { type: "date", required: false },
         metadata: { type: "json", required: false },
         ...additional.comment
       },
-      indexes: [
-        { fields: ["threadId", "createdAt"], name: "comment_by_thread" },
-        { fields: ["authorType", "authorId"], name: "comment_by_author" }
-      ]
+      indexes: [{ fields: ["threadId", "createdAt"] }, { fields: ["authorType", "authorId"] }]
     }
   }
 }

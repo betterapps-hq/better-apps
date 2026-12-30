@@ -18,14 +18,14 @@ describe("an event that nobody chose", () => {
       { onQuery: (method, [query]) => void queries.push(`${method} ${(query as { model?: string }).model ?? ""}`) }
     )
     await t.pay()
-    expect(queries).toEqual(["findMany webhookDestination"])
+    expect(queries).toEqual(["findMany webhooks.destination"])
     await add(t, { events: ["invoice.sent"] })
     await add(t, { userId: "gus" })
     queries.length = 0
     await t.pay()
-    expect(queries).toEqual(["findMany webhookDestination"])
+    expect(queries).toEqual(["findMany webhooks.destination"])
     expect(await t.eventRows()).toEqual([])
-    expect(await t.db.count({ model: "betterAppsEvent" })).toBe(0)
+    expect(await t.db.count({ model: "event" })).toBe(0)
   })
 })
 
@@ -108,7 +108,7 @@ describe("who gets an event", () => {
     const alex = { ...t.as("alex"), waitUntil: t.waitUntil }
     const write = async (visibility: "default" | "staff") => {
       const { comment } = await commentsApi.createThread(
-        { subjectType: "invoice", subjectId: "invoice_1", visibility, comment: { body: `For ${visibility}` } },
+        { subjectType: "invoice", subjectId: "invoice_1", visibility, comment: { text: `For ${visibility}` } },
         alex
       )
       await reactionsApi.react({ subjectType: commentSubjectTypes.comment, subjectId: comment.id, emoji: "👍" }, alex)
@@ -287,8 +287,8 @@ describe("a destination that's off", () => {
 describe("a destination that somebody changes while an event is saved", () => {
   const moved = "https://new.example.com/"
   const moments = [
-    ["before", "batch", "webhookDelivery"],
-    ["after", "findMany", "webhookSecret"]
+    ["before", "batch", "webhooks.delivery"],
+    ["after", "findMany", "webhooks.secret"]
   ] as const
 
   const setupWith = (method: string, model: string) => {

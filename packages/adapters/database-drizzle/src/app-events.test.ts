@@ -75,7 +75,7 @@ describe.each(databases)("app.emit on $name", ({ connect, dispose, unavailable }
     (await db.select().from(tables.reaction).where(eq(tables.reaction.commentId, postId))).length
   const isPublished = async (postId: string) =>
     (await db.select().from(tables.comment).where(eq(tables.comment.id, postId)))[0]?.pinned
-  const waiting = async () => (await db.select().from(tables.betterAppsEvent)).length
+  const waiting = async () => (await db.select().from(tables.btapEvent)).length
 
   beforeEach(async ({ skip }) => {
     skip(unavailable !== undefined, unavailable)
@@ -197,7 +197,7 @@ describe.each(databases)("app.emit on $name", ({ connect, dispose, unavailable }
       const listening = createBetterApps({
         database: drizzleAdapter(database.db, {
           provider: database.provider,
-          schema: database.schema,
+          schema: { ...database.schema, btapCommentsComment: tables.comment },
           ...database.config
         }),
         identity: localIdentity({ id: "alex", name: "Alex" }),
@@ -208,7 +208,7 @@ describe.each(databases)("app.emit on $name", ({ connect, dispose, unavailable }
             onAny: {
               wants: async (events, { db: reading }) => {
                 const published = await reading.findMany<{ id: string }>({
-                  model: "comment",
+                  model: "comments.comment",
                   where: [{ field: "pinned", value: true }]
                 })
                 return events.map(({ data }) => published.some(({ id }) => id === (data as { postId: string }).postId))
@@ -244,19 +244,23 @@ describe("a SQLite driver that answers at once", () => {
     const { db, config, close } = await databases.find(({ name }) => name === "SQLite with transactions")!.connect()
     Object.defineProperty(db, "resultKind", { value: "sync" })
     const app = createBetterApps({
-      database: drizzleAdapter(db, { provider: "sqlite", ...config }),
+      database: drizzleAdapter(db, {
+        provider: "sqlite",
+        schema: { ...sqliteSchema, btapCommentsComment: sqliteSchema.comment },
+        ...config
+      }),
       identity: localIdentity({ id: "alex", name: "Alex" }),
       features: [comments],
       events: { "post.removed": defineEvent() }
     })
     const add = (id: string) =>
-      ({ type: "create", model: "comment", data: { id, subjectId: "blog", body: "Hi" } }) as const
+      ({ type: "create", model: "comments.comment", data: { id, subjectId: "blog", body: "Hi" } }) as const
     await expect(app.db.batch([add("a"), add("b")])).rejects.toThrow("can't keep a transaction open")
     const removal = (db as SqliteRemoteDatabase).delete(sqliteSchema.comment)
     await expect(app.emit("post.removed", {}, { batch: [removal] })).rejects.toThrow("can't keep a transaction open")
     const tx = { rollback: () => undefined, resultKind: "sync" }
     await expect(app.emit("post.removed", {}, { tx })).rejects.toThrow("can't keep a transaction open")
-    expect(await app.db.count({ model: "comment" })).toBe(0)
+    expect(await app.db.count({ model: "comments.comment" })).toBe(0)
     await close?.()
   })
 })

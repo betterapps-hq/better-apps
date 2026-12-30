@@ -77,18 +77,18 @@ for worktrees.
   sidebar counts what's waiting for you. The UI is in `src/invoice-approval.tsx`.
 - **Comments** from [`@better-apps/comments`](../../packages/features/comments/README.md) attach to invoices and show on
   the timeline, each thread where it started. People write them in a [Tiptap](https://tiptap.dev) editor with bold,
-  italic, strikethrough, links, lists, quotes and emoji. Comments are saved in the app's own `rich` format, which
-  `src/comment-format.ts` checks on the server, and `src/comment-body.tsx` shows them. Before posting, people choose who
-  can read a thread: everyone who can see the invoice, or the team only. A team thread has the `team` visibility, says
-  "Team only", and never shows to someone with a link. The reasons people give in approvals are team threads too.
-  Threads can be replied to, resolved and reopened, and their authors can edit and delete their own comments. Someone
-  outside the organization can comment when their link was shared for it. Without an account they can give a name, and a
-  badge beside it says they're a guest. They read others' comments without the formatting. The page asks `viewer` what
-  whoever's reading can do, and `mine` which comments are theirs. The UI is in `src/invoice-comments.tsx`; the hooks and
-  the store come from `@better-apps/comments/react`.
+  italic, strikethrough, links, lists, quotes and emoji. Each is saved with its plain text and with the editor's JSON as
+  its `body`, which `src/rich-text-schema.ts` checks on the server and `src/comment-body.tsx` shows. Before posting,
+  people choose who can read a thread: everyone who can see the invoice, or the team only. A team thread has the `team`
+  visibility, says "Team only", and never shows to someone with a link. The reasons people give in approvals are team
+  threads too. Threads can be replied to, resolved and reopened, and their authors can edit and delete their own
+  comments. Someone outside the organization can comment when their link was shared for it. Without an account they can
+  give a name, and a badge beside it says they're a guest. They read others' comments without the formatting. The page
+  asks `viewer` what whoever's reading can do, and `mine` which comments are theirs. The UI is in
+  `src/invoice-comments.tsx`; the hooks and the store come from `@better-apps/comments/react`.
 - **Mentions** use `useSuggestMentions`. Typing `@` in any comment box suggests people in the organization, and picking
-  one puts them in the comment by id, so it always shows their current name. The format tells
-  [`@better-apps/mentions`](../../packages/features/mentions/README.md) who each comment mentions. Guests get no
+  one puts them in the comment by id, so it always shows their current name. The comment's text has a token for each,
+  which is how [`@better-apps/mentions`](../../packages/features/mentions/README.md) knows them. Guests get no
   suggestions. The editor is `src/comment-editor.tsx`.
 - **Reactions** from [`@better-apps/reactions`](../../packages/features/reactions/README.md) attach to comments. Each
   person reacts once (`maxPerUser: 1` in `src/features.ts`), with one of four emoji. After that, the button to add one

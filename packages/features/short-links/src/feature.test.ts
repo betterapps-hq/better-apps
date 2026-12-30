@@ -411,10 +411,10 @@ describe("access through a link", () => {
       { actor: null, ...inv1, request: holder(second.code) }
     ])
     expect(allowed).toEqual([true, true, false])
-    expect(reads.mock.calls.filter(([query]) => query.model === "shortLink")).toHaveLength(1)
+    expect(reads.mock.calls.filter(([query]) => query.model === "shortLinks.link")).toHaveLength(1)
     reads.mockClear()
     expect(await app.subjects.canView(null, inv1, { request: request("theme=dark") })).toBe(false)
-    expect(reads.mock.calls.filter(([query]) => query.model === "shortLink")).toHaveLength(0)
+    expect(reads.mock.calls.filter(([query]) => query.model === "shortLinks.link")).toHaveLength(0)
     reads.mockRestore()
   })
 
@@ -422,7 +422,7 @@ describe("access through a link", () => {
     const { app, api, as } = setup()
     const { link } = await api.create({ target: inv1, grantsView: true }, as("ada"))
     const reads = vi.spyOn(app.db, "findMany")
-    const linkReads = () => reads.mock.calls.filter(([query]) => query.model === "shortLink").length
+    const linkReads = () => reads.mock.calls.filter(([query]) => query.model === "shortLinks.link").length
     // Five viewers of one record, with 20 codes each: 100 codes, but one record.
     const viewers = Array.from({ length: 5 }, (_, viewer) => {
       const codes = Array.from({ length: 20 }, (_, index) => `other-${viewer}-${index}`)
@@ -448,7 +448,7 @@ describe("access through a link", () => {
     expect(allowed.filter(Boolean)).toHaveLength(1)
     expect(allowed.at(-1)).toBe(true)
     expect(
-      reads.mock.calls.filter(([query]) => query.model === "shortLink" && query.where?.[0]?.field === "code")
+      reads.mock.calls.filter(([query]) => query.model === "shortLinks.link" && query.where?.[0]?.field === "code")
     ).toHaveLength(2)
     reads.mockRestore()
   })
@@ -779,6 +779,6 @@ describe("cleanup", () => {
       { owner: { type: "org", id: "globex" } }
     ])
     expect(await app.db.count({ model: linkModel })).toBe(0)
-    expect(linkModel).toBe("shortLink")
+    expect(linkModel).toBe("shortLinks.link")
   })
 })

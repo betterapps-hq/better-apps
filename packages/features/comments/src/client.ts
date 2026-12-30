@@ -13,12 +13,12 @@ import {
 } from "better-apps/client"
 import type { Viewer } from "./authors.js"
 import type { DeleteResult, EditResult, WriteResult } from "./feature.js"
-import { textFormat } from "./formats.js"
 import type {
   AnchorInput,
   CommentTarget,
   CommentsOptions,
   CommentsTypes,
+  ContentInput,
   CountThreadsInput,
   CreateThreadInput,
   EditCommentInput,
@@ -38,7 +38,6 @@ import type { ShownComment, ShownThread } from "./shown.js"
 import { ulid } from "./ulid.js"
 
 export type { Viewer } from "./authors.js"
-export { textFormat } from "./formats.js"
 export type { ShownComment, ShownThread } from "./shown.js"
 export { isUlid, ulid } from "./ulid.js"
 
@@ -53,7 +52,7 @@ export type AppCommentsTypes<App> =
 export type ThreadOf<Types extends CommentsTypes = CommentsTypes> = ShownThread<Types["threadFields"]>
 
 /** A comment as an app's hooks and store have it, with the fields that the app added. */
-export type CommentOf<Types extends CommentsTypes = CommentsTypes> = ShownComment<Types["commentFields"]>
+export type CommentOf<Types extends CommentsTypes = CommentsTypes> = ShownComment<Types["commentFields"], Types["body"]>
 
 /** Which record a list of threads is about. */
 export interface Subject<SubjectType extends string = string> {
@@ -191,7 +190,7 @@ const clients = new WeakMap<object, CommentsClient>()
 
 /**
  * Creates the comments store for a Better Apps client. Pass `typeof app` as the client's type to get the app's subject
- * types, anchors, formats and additional fields. Each Better Apps client has one store, so calling this again with the
+ * types, anchors, body and additional fields. Each Better Apps client has one store, so calling this again with the
  * same client, as `useComments` does, returns the store already made, with whatever a server render hydrated into it.
  *
  * The store holds what one person could see. When someone else signs in without a page load, call `reset()` or create a
@@ -536,7 +535,7 @@ function createCommentsClientFor<Types extends CommentsTypes>(
     /** Starts a thread. It shows at once under its final id, and is rolled back if the server refuses it. */
     async createThread(input: CreateThreadInput<Types> & ShownAuthor & GuestName) {
       const { subjectType, subjectId, visibility, anchor, metadata, additionalFields, guestName: typed } = input
-      const { format, body, additionalFields: commentFields } = input.comment
+      const { text, body, additionalFields: commentFields } = input.comment
       const id = input.id ?? ulid()
       const commentId = input.comment.id ?? ulid()
       const author = writerOf(input, undefined, input, typed)
@@ -571,7 +570,7 @@ function createCommentsClientFor<Types extends CommentsTypes>(
         anchor,
         metadata,
         additionalFields,
-        comment: { id: commentId, format, body, additionalFields: commentFields }
+        comment: { id: commentId, text, body, additionalFields: commentFields }
       }
       const output = await write<WriteResult<unknown, unknown>>(
         () => run("createThread", sent),
@@ -604,14 +603,14 @@ function createCommentsClientFor<Types extends CommentsTypes>(
 
     /** Replies to a thread, reopening it if it was resolved. */
     async reply(input: ReplyInput<Types> & ShownAuthor & GuestName) {
-      const { threadId, format, body, additionalFields, guestName: typed } = input
+      const { threadId, text, body, additionalFields, guestName: typed } = input
       // A thread the store emptied by itself is still sent to, so the server says why whoever typed this can't post it.
       const thread = shown.has(threadId) ? store.getSnapshot().threads[threadId] : existing(threadId)
       const id = input.id ?? ulid()
       const now = new Date()
       const author = writerOf(input, threadId, thread, typed)
       const output = await write<WriteResult<unknown, unknown>>(
-        () => run("reply", { author, threadId, id, format, body, additionalFields }),
+        () => run("reply", { author, threadId, id, text, body, additionalFields }),
         (state) => {
           if (!thread) {
             return state
@@ -646,20 +645,13 @@ function createCommentsClientFor<Types extends CommentsTypes>(
       }
     },
 
-    /** Changes what a comment says. Without a `format`, it keeps the one it has. */
+    /** Changes what a comment says. Without a `body`, it has none any more. */
     async editComment(input: EditCommentInput<Types> & ShownAuthor) {
-      const { commentId, format, body } = input
+      const { commentId, text, body } = input
       const { comment, author } = writtenBy(input)
-      const kept = format ?? comment?.format
-      const edited = comment && {
-        ...comment,
-        format: kept,
-        body,
-        bodyText: kept === "text" ? textFormat.toText(String(body)) : comment.bodyText,
-        editedAt: new Date()
-      }
+      const edited = comment && { ...comment, text, body: body ?? null, editedAt: new Date() }
       const output = await write<EditResult<unknown>>(
-        () => run("editComment", { author, commentId, format, body }),
+        () => run("editComment", { author, commentId, text, body }),
         (state) => (edited ? putComment(state, edited as Message, false) : state),
         [commentId],
         (state, result) => putComment(state, reviveComment(result.comment), false)
@@ -676,7 +668,7 @@ function createCommentsClientFor<Types extends CommentsTypes>(
           if (!comment || !thread || comment.deletedAt) {
             return state
           }
-          const deleted = { ...comment, body: null, bodyText: "", deletedAt: new Date() }
+          const deleted = { ...comment, text: "", body: null, deletedAt: new Date() }
           return putThread(putComment(state, deleted, false), { ...thread, commentCount: thread.commentCount - 1 })
         },
         [commentId],
@@ -878,11 +870,10 @@ function createCommentsClientFor<Types extends CommentsTypes>(
   function draftComment(
     id: string,
     thread: Thread,
-    input: { format?: string | undefined; body: unknown; additionalFields?: object | undefined },
+    input: ContentInput & { additionalFields?: object | undefined },
     now: Date,
     author: Author | null | undefined
   ): Message {
-    const format = input.format ?? "text"
     return {
       id,
       threadId: thread.id,
@@ -890,9 +881,8 @@ function createCommentsClientFor<Types extends CommentsTypes>(
       authorType: author?.type ?? "user",
       authorId: null,
       authorName: author && author.type !== "user" ? author.name : null,
-      format,
-      body: input.body,
-      bodyText: format === "text" ? textFormat.toText(String(input.body)) : "",
+      text: input.text,
+      body: input.body ?? null,
       createdAt: now,
       editedAt: null,
       deletedAt: null,

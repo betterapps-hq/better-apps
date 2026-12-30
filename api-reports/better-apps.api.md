@@ -429,7 +429,7 @@ export type EventHandlers<Data, Events = NoEvents> = {
 };
 
 // @public
-export const eventModel = "betterAppsEvent";
+export const eventModel = "event";
 
 // @public
 export type FeatureApi<Feature> = Feature extends {
@@ -457,7 +457,6 @@ export type FeatureSchema = {
     [table: string]: {
         fields: Record<string, FieldAttribute>;
         indexes?: readonly TableIndex[] | undefined;
-        modelName?: string | undefined;
         disableMigration?: boolean | undefined;
     };
 };
@@ -584,7 +583,6 @@ export interface Identity {
         orgId: string | null;
         limit?: number | undefined;
     }): Promise<IdentityUser[]>;
-    userTable?: string | undefined;
 }
 
 // @public
@@ -655,6 +653,9 @@ export interface LocalUser {
 
 // @public
 export function lookupProfiles(identity: Identity, userIds: Iterable<string>): Promise<Record<string, UserProfile>>;
+
+// @public
+export const maxIdLength = 150;
 
 // @public
 export type NoEvents = Readonly<Record<never, never>>;
@@ -942,7 +943,6 @@ export interface Subjects {
 // @public
 export interface TableIndex {
     fields: readonly [string, ...string[]];
-    name?: string | undefined;
     // (undocumented)
     unique?: boolean | undefined;
 }
@@ -955,7 +955,6 @@ export interface TableSchema {
     fields: Record<string, FieldAttribute>;
     // (undocumented)
     indexes?: readonly TableIndex[] | undefined;
-    // (undocumented)
     modelName: string;
 }
 

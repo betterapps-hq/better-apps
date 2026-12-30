@@ -226,16 +226,16 @@ export function setup<
     post: async (source: string, sent: Parameters<typeof postTo>[1]) =>
       postTo(`/api/apps/webhooks/sources/${source}/received-events`, sent),
     connectionRows: async () =>
-      db().findMany<ConnectionRow>({ model: "webhookConnection", sortBy: { field: "createdAt", direction: "asc" } }),
+      db().findMany<ConnectionRow>({ model: "webhooks.connection", sortBy: { field: "createdAt", direction: "asc" } }),
     receivedRows: async () =>
-      db().findMany<ReceivedRow>({ model: "webhookReceivedEvent", sortBy: { field: "createdAt", direction: "asc" } }),
-    destinationRows: async () => db().findMany<DestinationRow>({ model: "webhookDestination" }),
-    secretRows: async () => db().findMany<SecretRow>({ model: "webhookSecret" }),
-    eventRows: async () => db().findMany<EventRow>({ model: "webhookEvent" }),
+      db().findMany<ReceivedRow>({ model: "webhooks.receivedEvent", sortBy: { field: "createdAt", direction: "asc" } }),
+    destinationRows: async () => db().findMany<DestinationRow>({ model: "webhooks.destination" }),
+    secretRows: async () => db().findMany<SecretRow>({ model: "webhooks.secret" }),
+    eventRows: async () => db().findMany<EventRow>({ model: "webhooks.event" }),
     deliveryRows: async () =>
-      db().findMany<DeliveryRow>({ model: "webhookDelivery", sortBy: { field: "createdAt", direction: "asc" } }),
+      db().findMany<DeliveryRow>({ model: "webhooks.delivery", sortBy: { field: "createdAt", direction: "asc" } }),
     attemptRows: async () =>
-      db().findMany<AttemptRow>({ model: "webhookAttempt", sortBy: { field: "startTime", direction: "asc" } })
+      db().findMany<AttemptRow>({ model: "webhooks.attempt", sortBy: { field: "startTime", direction: "asc" } })
   }
 }
 

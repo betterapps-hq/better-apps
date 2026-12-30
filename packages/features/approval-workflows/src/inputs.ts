@@ -1,3 +1,4 @@
+import { maxIdLength } from "better-apps"
 import { z } from "zod"
 import type { ShownAuthor } from "./caller.js"
 import { definitionInput } from "./flowInput.js"
@@ -37,10 +38,14 @@ import { decisions } from "./schema.js"
 const serverOnly = { serverOnly: true }
 
 const rowId = z.string().min(1).max(64)
+/** An id that the app or its identity provider made. */
+const id = z.string().min(1).max(maxIdLength)
+/** A person's id: the one that the app gave, or their email address. */
+const personId = z.string().trim().min(1).max(254)
 const word = z.string().min(1).max(64)
 const recordFields = {
   subjectType: word,
-  subjectId: z.string().min(1).max(255),
+  subjectId: id,
   spot: z.string().min(1).max(255).optional()
 }
 const flow = z.string().min(1).max(64)
@@ -48,7 +53,7 @@ const version = z.string().min(1).max(255).optional()
 const facts = z.record(z.string(), z.unknown())
 const note = z.string().trim().max(limits.note).optional()
 /** The organization a call is about, for server code. */
-const orgId = z.string().max(255).nullable().optional().meta(serverOnly)
+const orgId = z.string().max(maxIdLength).nullable().optional().meta(serverOnly)
 const page = {
   cursor: z.string().min(1).max(512).optional(),
   limit: z.number().int().min(1).max(limits.maxPage).optional()
@@ -62,8 +67,8 @@ const moment = z.union(
 
 const shownAuthor = z
   .union([
-    z.strictObject({ type: z.literal("user"), userId: z.string().min(1).max(255) }),
-    z.strictObject({ type: z.literal("external"), name: z.string(), id: z.string().min(1).max(255) })
+    z.strictObject({ type: z.literal("user"), userId: id }),
+    z.strictObject({ type: z.literal("external"), name: z.string(), id: personId })
   ])
   .optional()
 
@@ -106,7 +111,7 @@ const flowFields = {
 }
 const ifVersion = z.number().int().optional()
 
-const removed = { orgId: z.string().max(255).nullable().optional(), erase: z.boolean().optional() }
+const removed = { orgId: z.string().max(maxIdLength).nullable().optional(), erase: z.boolean().optional() }
 
 /** Checks what a call takes. Its fields are described where their type is. */
 type Takes<Input, Parsed = Input> = z.ZodType<Parsed, Input>
@@ -237,11 +242,11 @@ export const inputs: Inputs = {
   moveSubject: z.strictObject({
     subjectType: word,
     subjectId: recordFields.subjectId,
-    toOrgId: z.string().max(255).nullable()
+    toOrgId: z.string().max(maxIdLength).nullable()
   }),
-  removeUser: z.strictObject({ userId: z.string().min(1).max(255), ...removed }),
-  removePerson: z.strictObject({ id: z.string().trim().min(1).max(255), ...removed }),
-  removeOrganization: z.strictObject({ orgId: z.string().min(1).max(255) })
+  removeUser: z.strictObject({ userId: id, ...removed }),
+  removePerson: z.strictObject({ id: personId, ...removed }),
+  removeOrganization: z.strictObject({ orgId: id })
 }
 
 /** What the routes for programs outside the app read, besides the record in the address. */

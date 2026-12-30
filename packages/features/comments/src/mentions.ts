@@ -20,13 +20,12 @@ export const commentMentions = defineMentionSource({
           subjectType,
           subjectId: comment.id,
           groupId: thread.id,
-          excerpt: comment.bodyText
+          excerpt: comment.text
         }
       ]
     }),
-    // Body text keeps mentions as tokens in every format, so it says who an edited comment still mentions.
     "comment.edited": ({ data: { comment } }) => ({
-      edit: [{ subjectType, subjectId: comment.id, keep: parseMentions(comment.bodyText), excerpt: comment.bodyText }]
+      edit: [{ subjectType, subjectId: comment.id, keep: parseMentions(comment.text), excerpt: comment.text }]
     }),
     "comment.deleted": ({ data: { comment } }) => ({ remove: [{ subjectType, subjectId: comment.id }] }),
     "thread.moved": ({ data: { thread } }) => ({ moveGroups: [thread.id] }),

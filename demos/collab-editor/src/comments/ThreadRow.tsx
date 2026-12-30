@@ -26,7 +26,7 @@ export function ThreadRow({ thread, onOpen }: ThreadRowProps) {
       {first.deletedAt ? (
         <p className="quiet">This comment was deleted.</p>
       ) : (
-        <CommentText body={first.body as string} users={users} />
+        <CommentText text={first.text} users={users} />
       )}
       {replies > 0 && (
         <span className="thread-replies">

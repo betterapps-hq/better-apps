@@ -1,13 +1,13 @@
 import type { FeatureSchema } from "better-apps"
 
 /** The model of the reactions table. */
-export const reactionModel = "reaction"
+export const reactionModel = "reactions.reaction"
 
 /** The model of the table that remembers reactions just removed, so each removal is reported once. */
-export const removalModel = "reactionRemoval"
+export const removalModel = "reactions.removal"
 
 /** The model of the table that holds where reactions expect each record whose moves they follow to be. */
-export const moveModel = "reactionMove"
+export const moveModel = "reactions.move"
 
 /**
  * Where reactions expect a record whose moves they follow, such as a comments' thread, to be: the organization the move
@@ -50,7 +50,7 @@ export type Reaction = {
 
 /** The reactions tables. A person reacts with each emoji once per record, and with up to `maxPerUser` emoji. */
 export const reactionsSchema: FeatureSchema = {
-  [reactionModel]: {
+  reaction: {
     fields: {
       orgId: { type: "string", defaultValue: "" },
       subjectType: { type: "string" },
@@ -61,27 +61,27 @@ export const reactionsSchema: FeatureSchema = {
       createdAt: { type: "date" }
     },
     indexes: [
-      { fields: ["subjectType", "subjectId", "orgId", "userId", "emoji"], name: "reaction_by_user", unique: true },
-      { fields: ["subjectType", "subjectId", "orgId", "userId", "slot"], name: "reaction_slot", unique: true },
-      { fields: ["subjectType", "subjectId", "orgId", "emoji", "createdAt"], name: "reaction_by_emoji" },
-      { fields: ["userId"], name: "reaction_of_user" }
+      { fields: ["subjectType", "subjectId", "orgId", "userId", "emoji"], unique: true },
+      { fields: ["subjectType", "subjectId", "orgId", "userId", "slot"], unique: true },
+      { fields: ["subjectType", "subjectId", "orgId", "emoji", "createdAt"] },
+      { fields: ["userId"] }
     ]
   },
   // A removal writes a row keyed by the reaction's id, so a second removal of the same reaction, such as from another
   // tab at the same moment, fails and its event is never written. Rows older than an hour are cleared as removals run.
-  [removalModel]: {
+  removal: {
     fields: { createdAt: { type: "date" } },
-    indexes: [{ fields: ["createdAt"], name: "reaction_removal_by_time" }]
+    indexes: [{ fields: ["createdAt"] }]
   },
   // One row per record whose move or deletion reactions followed. Rows no move has written for 30 days are cleared as
   // moves start.
-  [moveModel]: {
+  move: {
     fields: {
       toOrgId: { type: "string", defaultValue: "" },
       deleted: { type: "boolean", defaultValue: false },
       claim: { type: "string" },
       heldAt: { type: "date" }
     },
-    indexes: [{ fields: ["heldAt"], name: "reaction_move_by_time" }]
+    indexes: [{ fields: ["heldAt"] }]
   }
 }

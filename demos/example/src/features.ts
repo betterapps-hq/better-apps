@@ -14,10 +14,10 @@ import { z } from "zod"
 // With their extensions, because generating the schema loads this file in Node without a bundler.
 import { appUrl } from "./app-url.ts"
 import { ownStep } from "./approval.ts"
-import { richText } from "./comment-format.ts"
 import { folderStorage } from "./folder-storage.server.ts"
 import { linkAddress } from "./link-address.ts"
 import { notesHttp } from "./notes-http.ts"
+import { richTextSchema } from "./rich-text-schema.ts"
 import { accountantRole, isOwner, ownerRole } from "./roles.ts"
 import { isWebhookEvent } from "./webhook-events.ts"
 import { sendWebhook } from "./webhook-request.server.ts"
@@ -65,7 +65,7 @@ const notes = defineFeature({
           return []
         }
         const rows = await db.findMany<NoteRow>({
-          model: "note",
+          model: "notes.note",
           where: [{ field: "orgId", value: actor.orgId }],
           sortBy: [
             { field: "createdAt", direction: "desc" },
@@ -94,7 +94,10 @@ const notes = defineFeature({
           throw new BetterAppsError("FORBIDDEN", "Create an organization to add notes.")
         }
         const authorId = author?.type === "user" ? author.userId : null
-        const note = await db.create({ model: "note", data: { orgId, text: input.text, authorId, createdAt: now } })
+        const note = await db.create({
+          model: "notes.note",
+          data: { orgId, text: input.text, authorId, createdAt: now }
+        })
         return { id: note.id as string }
       }
     })
@@ -137,7 +140,7 @@ const invoiceComments = comments({
       visibility: { team: isInOrganization }
     }
   },
-  formats: [richText]
+  body: richTextSchema
 })
 
 /**

@@ -6,13 +6,13 @@ import Checklist from "../site/Checklist.astro"
 const tables = [
   ["invoice", "#c6cee0"],
   ["user", "#c6cee0"],
-  ["commentThread", "#2a5bff"],
-  ["comment", "#2a5bff"],
-  ["mention", "#9ccbff"],
-  ["reaction", "#ffcb2e"],
-  ["attachment", "#b4e34d"],
-  ["booking", "#ff9a2e"],
-  ["shortLink", "#6a35d9"]
+  ["btap_comments_thread", "#2a5bff"],
+  ["btap_comments_comment", "#2a5bff"],
+  ["btap_mentions_mention", "#9ccbff"],
+  ["btap_reactions_reaction", "#ffcb2e"],
+  ["btap_attachments_file", "#b4e34d"],
+  ["btap_scheduling_booking", "#ff9a2e"],
+  ["btap_short_links_link", "#6a35d9"]
 ]
 
 const rows = [
@@ -46,12 +46,12 @@ const rows = [
     </div>
     <Art
       class="window"
-      label="The comment table in your own database, next to your invoice and user tables. Its last row is the comment Alex just wrote in the app."
+      label="The comments table in your own database, next to your invoice and user tables. Its last row is the comment Alex just wrote in the app."
     >
       <div class="tables">
         <span>app_production</span>
         {tables.map(([name, color]) => (
-          <b class:list={[{ open: name === "comment" }]}>
+          <b class:list={[{ open: name === "btap_comments_comment" }]}>
             <i style={`background:${color}`} />
             {name}
           </b>
@@ -59,19 +59,19 @@ const rows = [
       </div>
       <div class="rows">
         <p>
-          select * from comment <span>order by "createdAt"</span>
+          select * from btap_comments_comment <span>order by created_at</span>
         </p>
         <div class="row head">
           <span>id</span>
-          <span>author</span>
-          <span>body</span>
-          <span>createdAt</span>
+          <span>author_id</span>
+          <span>text</span>
+          <span>created_at</span>
         </div>
-        {rows.map(([id, author, body, time]) => (
+        {rows.map(([id, author, text, time]) => (
           <div class="row">
             <span>{id}</span>
             <span>{author}</span>
-            <b>{body}</b>
+            <b>{text}</b>
             <span>{time}</span>
           </div>
         ))}
@@ -109,7 +109,7 @@ const rows = [
   .wrap > :global(.window) {
     position: relative;
     display: grid;
-    grid-template-columns: 230px 1fr;
+    grid-template-columns: 280px 1fr;
     width: calc(50vw + 160px);
     height: 520px;
     border-radius: 16px;
@@ -200,7 +200,7 @@ const rows = [
   .comment {
     position: absolute;
     top: 436px;
-    left: 370px;
+    left: 420px;
     width: 340px;
     height: 92px;
     padding: 22px 20px 0;

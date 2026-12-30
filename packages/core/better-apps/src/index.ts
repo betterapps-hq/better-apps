@@ -88,14 +88,15 @@ export {
   type RouteField,
   type RouteMethod
 } from "./route.js"
-export type {
-  DatabaseSchema,
-  FeatureSchema,
-  FieldAttribute,
-  FieldType,
-  FieldValue,
-  TableIndex,
-  TableSchema
+export {
+  maxIdLength,
+  type DatabaseSchema,
+  type FeatureSchema,
+  type FieldAttribute,
+  type FieldType,
+  type FieldValue,
+  type TableIndex,
+  type TableSchema
 } from "./schema.js"
 export {
   defineSubject,

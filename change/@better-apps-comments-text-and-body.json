@@ -1,0 +1,7 @@
+{
+  "type": "minor",
+  "comment": "A comment is plain `text`, with any JSON of your app's own in `body`, which `comments({ body })` checks with a schema. Formats are gone, and `comment.edited` and `comment.deleted` have `previousText` and `previousBody`. The tables are `btap_comments_thread` and `btap_comments_comment`. Run `better-apps generate` and migrate",
+  "packageName": "@better-apps/comments",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}

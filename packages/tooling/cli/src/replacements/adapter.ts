@@ -10,6 +10,7 @@ export interface DBAdapter {
         provider?: "pg" | "mysql" | "sqlite" | undefined
         schemaName?: string | undefined
         camelCase?: boolean | undefined
+        /** Better Auth's option for plural table names. Better Apps never sets it. */
         adapterConfig?: { usePlural?: boolean | undefined } | undefined
       }
     | undefined

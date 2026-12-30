@@ -30,7 +30,7 @@ export type AppCommentsTypes<App> = CommentsFeatureOf<App> extends {
 } ? TypesOf<Options> : CommentsTypes;
 
 // @public
-export type CommentOf<Types extends CommentsTypes = CommentsTypes> = ShownComment<Types["commentFields"]>;
+export type CommentOf<Types extends CommentsTypes = CommentsTypes> = ShownComment<Types["commentFields"], Types["body"]>;
 
 // Warning: (ae-forgotten-export) The symbol "createCommentsClientFor" needs to be exported by the entry point client.d.ts
 //
@@ -88,9 +88,10 @@ export type LoadState = "idle" | "loading" | "ready" | "error";
 // Warning: (ae-forgotten-export) The symbol "Comment_2" needs to be exported by the entry point client.d.ts
 //
 // @public
-export type ShownComment<Fields = unknown> = Omit<Comment_2, "orgId" | "authorId"> & {
+export type ShownComment<Fields = unknown, Body = unknown> = Omit<Comment_2, "orgId" | "authorId" | "body"> & {
     orgId: string | null;
     authorId: string | null;
+    body: Body | null;
     mine: boolean;
 } & Fields;
 
@@ -110,11 +111,6 @@ export interface Subject<SubjectType extends string = string> {
     // (undocumented)
     subjectType: SubjectType;
 }
-
-// Warning: (ae-forgotten-export) The symbol "BodyFormat" needs to be exported by the entry point client.d.ts
-//
-// @public
-export const textFormat: BodyFormat<"text", string>;
 
 // @public
 export interface ThreadComments {
@@ -165,7 +161,7 @@ export interface Viewer {
 
 // Warnings were encountered during analysis:
 //
-// dist/client.d.ts:16:5 - (ae-forgotten-export) The symbol "CommentsOptions" needs to be exported by the entry point client.d.ts
+// dist/client.d.ts:15:5 - (ae-forgotten-export) The symbol "CommentsOptions" needs to be exported by the entry point client.d.ts
 
 // (No @packageDocumentation comment for this package)
 

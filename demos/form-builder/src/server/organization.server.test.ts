@@ -1,4 +1,4 @@
-import { domain, form, formResponse, member, organization } from "@schema"
+import { btapDomainsDomain, form, formResponse, member, organization } from "@schema"
 import { expect, it, vi } from "vite-plus/test"
 import { db, eq } from "void/db"
 import { answer } from "../../test/answer"
@@ -64,7 +64,7 @@ it("deletes everything with an organization, even when Better Auth is asked itse
   expect(await db.$count(organization, eq(organization.id, orgId))).toBe(0)
   expect(await db.$count(form, eq(form.orgId, orgId))).toBe(0)
   expect(await db.$count(formResponse, eq(formResponse.formId, id))).toBe(0)
-  expect(await db.$count(domain, eq(domain.orgId, orgId))).toBe(0)
+  expect(await db.$count(btapDomainsDomain, eq(btapDomainsDomain.orgId, orgId))).toBe(0)
 })
 
 it("lets nobody who only answers forms make an organization", async () => {
@@ -85,7 +85,7 @@ it("finds whose forms are on a host", async () => {
 
 it("shows forms on the app’s own site for an organization without an address", async () => {
   const { orgId } = await sampleForm("whats-broken")
-  await db.delete(domain).where(eq(domain.orgId, orgId))
+  await db.delete(btapDomainsDomain).where(eq(btapDomainsDomain.orgId, orgId))
   expect(await siteOrigin(orgId)).toMatch(/\/f\/harbor-repair$/)
   expect(await siteOrigin("gone")).toMatch(/\/f\/gone$/)
 })

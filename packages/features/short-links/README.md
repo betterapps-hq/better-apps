@@ -560,11 +560,12 @@ function CantSeeInvoice({ subjectId, user }: { subjectId: string; user: User | n
 
 ## Tables
 
-`shortLink` holds the links, with a unique index on `code` and `scope`, the organization whose codes it's among, or `""`
-for the app's. For lists it has indexes on the owner and on the maker, each with the organization and creation time, and
-one on the organization and creation time, so listing someone's links doesn't read everyone else's. One on the record
-and creation time is for a record's links and their cleanup, and one on the address of the person a link is for and the
-organization is for `removePerson`. `shortLinkClick` holds a row per click, with a foreign key to its link, so removing
-a link removes its clicks where the database enforces foreign keys, as D1, PostgreSQL and MySQL's InnoDB do, and SQLite
-does with `PRAGMA foreign_keys = ON`. It has an index on the link and the click's 15-minute slot for clicks over time.
-Run `better-apps generate` from [`@better-apps/cli`](../../tooling/cli/README.md) to add them to your schema.
+`btap_short_links_link` holds the links, with a unique index on `code` and `scope`, the organization whose codes it's
+among, or `""` for the app's. For lists it has indexes on the owner and on the maker, each with the organization and
+creation time, and one on the organization and creation time, so listing someone's links doesn't read everyone else's.
+One on the record and creation time is for a record's links and their cleanup, and one on the address of the person a
+link is for and the organization is for `removePerson`. `btap_short_links_click` holds a row per click, with a foreign
+key to its link, so removing a link removes its clicks where the database enforces foreign keys, as D1, PostgreSQL and
+MySQL's InnoDB do, and SQLite does with `PRAGMA foreign_keys = ON`. It has an index on the link and the click's
+15-minute slot for clicks over time. Run `better-apps generate` from [`@better-apps/cli`](../../tooling/cli/README.md)
+to add them to your schema.

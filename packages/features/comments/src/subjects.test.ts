@@ -8,8 +8,8 @@ const onPage = { subjectType: "page", subjectId: "home" } as const
 describe("comment subject types", () => {
   it("lets whoever can see a thread see it and its comments", async () => {
     const { app, api, as, identity } = setup()
-    const open = await api.createThread({ ...onInvoice, comment: { body: "Open" } }, as("bob"))
-    const staff = await api.createThread({ ...onInvoice, visibility: "staff", comment: { body: "Staff" } }, as("ada"))
+    const open = await api.createThread({ ...onInvoice, comment: { text: "Open" } }, as("bob"))
+    const staff = await api.createThread({ ...onInvoice, visibility: "staff", comment: { text: "Staff" } }, as("ada"))
     const thread = (id: string) => ({ subjectType: commentSubjectTypes.thread, subjectId: id })
     const comment = (id: string) => ({ subjectType: commentSubjectTypes.comment, subjectId: id })
     const [bob, sam, gus] = [identity.actor("bob"), identity.actor("sam"), identity.actor("gus")]
@@ -34,8 +34,8 @@ describe("comment subject types", () => {
 
   it("stops treating a deleted comment as a record", async () => {
     const { app, api, as, identity } = setup()
-    const { thread, comment } = await api.createThread({ ...onInvoice, comment: { body: "First" } }, as("bob"))
-    await api.reply({ threadId: thread.id, body: "Second" }, as("bob"))
+    const { thread, comment } = await api.createThread({ ...onInvoice, comment: { text: "First" } }, as("bob"))
+    await api.reply({ threadId: thread.id, text: "Second" }, as("bob"))
     await api.deleteComment({ commentId: comment.id }, as("bob"))
     const ref = { subjectType: commentSubjectTypes.comment, subjectId: comment.id }
     expect(await app.subjects.canView(identity.actor("bob"), ref)).toBe(false)
@@ -45,7 +45,7 @@ describe("comment subject types", () => {
   it("says that a thread and its comments are restricted for staff, on a restricted record and once they're gone", async () => {
     const { app, api, as } = setup()
     const start = async (subjectId: string, visibility?: "staff") =>
-      api.createThread({ subjectType: "invoice", subjectId, visibility, comment: { body: "Hi" } }, as("ada"))
+      api.createThread({ subjectType: "invoice", subjectId, visibility, comment: { text: "Hi" } }, as("ada"))
     const areRestricted = async ({ thread, comment }: Awaited<ReturnType<typeof start>>) => [
       await app.subjects.isRestricted({ subjectType: commentSubjectTypes.thread, subjectId: thread.id }),
       await app.subjects.isRestricted({ subjectType: commentSubjectTypes.comment, subjectId: comment.id })
@@ -55,7 +55,7 @@ describe("comment subject types", () => {
     expect(await areRestricted(await start("inv-1", "staff"))).toEqual([true, true])
     expect(await areRestricted(await start("inv-salaries"))).toEqual([true, true])
 
-    await api.reply({ threadId: open.thread.id, body: "Second" }, as("ada"))
+    await api.reply({ threadId: open.thread.id, text: "Second" }, as("ada"))
     await api.deleteComment({ commentId: open.comment.id }, as("ada"))
     expect(await areRestricted(open)).toEqual([false, true])
     await api.deleteThread({ threadId: open.thread.id }, as("ada"))
@@ -69,9 +69,9 @@ describe("comment subject types", () => {
         page: { canComment: () => true, visibility: { staff: () => true } }
       }
     })
-    const open = await api.createThread({ ...onPage, comment: { body: "Hello" } }, as("bob"))
+    const open = await api.createThread({ ...onPage, comment: { text: "Hello" } }, as("bob"))
     const staff = await api.createThread(
-      { ...onPage, visibility: "staff", comment: { body: "Hello staff" } },
+      { ...onPage, visibility: "staff", comment: { text: "Hello staff" } },
       as("bob")
     )
     const comment = (id: string) => ({ subjectType: commentSubjectTypes.comment, subjectId: id })
@@ -88,7 +88,7 @@ describe("comment subject types", () => {
   it("hides threads left behind when their subject moves to another organization", async () => {
     const { app, api, as, identity } = setup()
     const { thread } = await api.createThread(
-      { subjectType: "invoice", subjectId: "inv-2", comment: { body: "Acme's" } },
+      { subjectType: "invoice", subjectId: "inv-2", comment: { text: "Acme's" } },
       as("bob")
     )
     const ref = { subjectType: commentSubjectTypes.thread, subjectId: thread.id }

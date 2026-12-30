@@ -10,7 +10,7 @@ function setup(most?: number) {
   /** Makes some queries, one after the other. */
   const query = async (times: number) => {
     for (let made = 0; made < times; made += 1) {
-      await app.db.count({ model: "note" })
+      await app.db.count({ model: "notes.note" })
     }
   }
   return { database, query, inRequest: limitQueries(database, most) }
