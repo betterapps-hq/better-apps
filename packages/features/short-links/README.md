@@ -278,11 +278,11 @@ Each action answers at [an address of its own](docs/spec.md#actions), such as `G
 - `get({ linkId })` reads a link. The actions that manage a link take its `id`, since one person can manage two links
   with the same code, such as their organization's on its domain and their own on the app's host.
 - `list({ subjectType?, subjectId?, owner?, sort?, cursor?, limit? })` pages through the links the caller manages,
-  newest first: 20 by default, up to 50. Those are the links made in their current organization that they manage, and
+  newest first: 20 by default, up to 100. Those are the links made in their current organization that they manage, and
   their own made outside any, such as before they joined one. Pass `subjectType` and `subjectId` for one record's,
   `owner` for only the caller's own, `user`, or their organization's, `org`, and `sort: "clicks"` for the most opened
-  first, such as for top links. A record's page can hold fewer than `limit`, since `canShare` is asked about each of the
-  app's own links.
+  first, such as for top links. `canShare` is asked about each of the app's own links on a record, and a page has as
+  many as `limit` says without the ones it refuses.
 - `update({ linkId, target?, grantsView?, metadata?, enabled?, expiresAt? })` changes a link. `target` takes a new
   `{ url }`, for URL links, `grantsView: false` ends the access a link gives, `metadata` replaces the app's data,
   `enabled: false` turns a link off, and `expiresAt: null` clears its expiry. Each change is checked like `create`. One
@@ -333,7 +333,7 @@ const { links } = await app.api.shortLinks.clickTotals(
   { linkIds: page.links.map((link) => link.id), from: "2026-10-12", to: "2026-11-10", timeZone: "Europe/Paris" },
   { actor }
 )
-// links: [{ id, clicks: 412 }, ...], for up to 50 links, in the order asked.
+// links: [{ id, clicks: 412 }, ...], for up to 100 links, in the order asked.
 
 const { values } = await app.api.shortLinks.clicksBy(
   { linkIds: page.links.map((link) => link.id), by: "country", from: "2026-10-12", to: "2026-11-10" },

@@ -6,6 +6,7 @@ import { createTestApp, limitQueries, type TestDatabase, type TestUser } from "@
 import {
   eventModel,
   type DatabaseAdapter,
+  type DatabaseLimits,
   type Where,
   defineFeature,
   type Author,
@@ -161,7 +162,10 @@ export function stopTheClock(): void {
 export type DefaultRules = Record<keyof ReturnType<typeof recordTypes>, SubjectRules>
 
 /** The options a test can change. Its own `subjects` replace the usual rules. */
-export type ExtraOptions<Rules> = Partial<Omit<WorkflowsOptions, "flows" | "subjects">> & { subjects?: Rules }
+export type ExtraOptions<Rules> = Partial<Omit<WorkflowsOptions, "flows" | "subjects">> & {
+  subjects?: Rules
+  limits?: DatabaseLimits
+}
 
 /** Creates the app with some flows, which every kind of record can use. `extra` changes the other options. */
 export function setup<
@@ -169,7 +173,7 @@ export function setup<
   const Rules extends WorkflowsOptions["subjects"] = DefaultRules
 >(
   appFlows: Flows,
-  { subjects: ownRules, ...extra }: ExtraOptions<Rules> = {},
+  { subjects: ownRules, limits, ...extra }: ExtraOptions<Rules> = {},
   /** The events `audit` records. */
   audited: readonly string[] = Object.keys(workflowsEvents)
 ) {
@@ -209,6 +213,7 @@ export function setup<
     subjects: recordTypes(moved),
     features: [feature, audit, links],
     users,
+    limits,
     onError: (error) => void errors.push(error)
   })
   const as = (userId: UserId) => ({ actor: identity.actor(userId) })
@@ -256,9 +261,9 @@ export function setupVersioned<const Flows extends Record<string, Flow>>(appFlow
   return { ...setup(appFlows, { subjects: { design } }), now }
 }
 
-/** Runs requests that each may make the 50 queries that Cloudflare D1 allows on its free plan. */
-export function inRequests(database: TestDatabase) {
-  const limited = limitQueries(database)
+/** Runs requests that each may only make so many queries, which is what Cloudflare D1 allows on its free plan. */
+export function inRequests(database: TestDatabase, most?: number) {
+  const limited = limitQueries(database, most)
   return async <Result>(request: () => Promise<Result>): Promise<Result> => (await limited(request)).result
 }
 

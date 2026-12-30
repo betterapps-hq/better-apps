@@ -30,7 +30,7 @@
           "Mentions"
         ],
         "summary": "Lists where the caller was mentioned in the organization they're in now, the newest first.",
-        "description": "Someone who isn't in an organization gets the ones outside any. Mentions in records they can no longer see are left out, so a page can hold fewer than `limit` and still have a next one.",
+        "description": "Someone who isn't in an organization gets the ones outside any. Mentions in records they can no longer see are left out.",
         "parameters": [
           {
             "name": "cursor",
@@ -45,11 +45,11 @@
           {
             "name": "limit",
             "in": "query",
-            "description": "How many to read at once, 20 by default and at most 50.",
+            "description": "How many to read at once, 20 by default and at most 100.",
             "schema": {
               "type": "integer",
               "minimum": 1,
-              "maximum": 50
+              "maximum": 100
             }
           }
         ],
@@ -225,7 +225,7 @@
             "items": {
               "$ref": "#/components/schemas/ListedMention"
             },
-            "description": "Only mentions in records the user can still see. A page may hold fewer than the limit."
+            "description": "Only mentions in records the user can still see."
           },
           "cursor": {
             "type": [

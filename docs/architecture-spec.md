@@ -383,20 +383,21 @@ const { items, cursor } = await readPage(context.db, {
   sortBy: [{ field: "createdAt", direction: "desc" }],
   cursor: input.cursor,
   limit: input.limit,
-  show: async (rows) => whatTheyCanSee(rows)
+  show: async (rows) => mentionsFor(actor, rows)
 })
 ```
 
-- **A page is only short when it's the last one.** `show` leaves out what somebody can't see, and core reads on until
-  the page is full. With 60 mentions of which 50 are hidden, people get pages of 0, 0 and 10 today.
+- **A page is only short when it's the last one.** `show` gives an item for each row, or `null` for what somebody can't
+  see, and core reads on until the page is full. With 60 mentions of which 50 are hidden, people get pages of 0, 0 and
+  10 today.
 - **20 items unless asked, and at most 100**, in every feature. Today the first is 20 or 50, and the second 50 or 100.
 - **A cursor that's broken, or from another list or order, gets `INVALID_INPUT`** with "That page cursor isn't valid."
   Some of them cause a 500 today.
 - **Later pages are as fast as the first.** The adapter adds a condition that lets the database go straight to the right
   place. On D1, the page after 19,900 rows read 19,947 rows without it, and 48 with it.
 - **Features stop splitting long lists of ids.** The adapter already fits those to the database.
-- Three lists read in their own way and only share the cursor: approvals' inbox, webhooks' log for one record and the
-  list of short links.
+- Approvals' inbox and the list of short links find their rows with several queries, which `readPage` lets them do. Two
+  lists aren't rows of one table, and only share the cursor: webhooks' log for one record, and when rooms are taken.
 
 It replaces eight copies.
 
@@ -436,14 +437,14 @@ small fix: it drops its open calls on `reset()`.
 ## Tests
 
 - **One database setup for all**, in `@better-apps/testing`. It makes the tables from the app's own schema, so a feature
-  sets nothing up and its tests run on SQLite, D1, Postgres and MySQL: `vp test run --mode postgres`. That needs no new
-  scripts.
+  sets nothing up and its tests run on SQLite, D1, Postgres, Neon and MySQL: `vp test run --mode postgres`. That needs
+  no new scripts.
 - **`app.db` counts, reads and changes rows**, in place of SQL that only SQLite takes. One new helper, `onWrite`, makes
   a write fail or lets something else be saved right before it.
 - **Core's delivery of events gets real databases too.** Its other tests use one that's made up in memory. These tests
   are in `@better-apps/testing`, since core can't depend on a package that depends on core.
 
-What has to be covered, on all four databases:
+What has to be covered, on all five databases:
 
 | Part                    | Tests                                                                                                                                                                                          |
 | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -626,8 +627,8 @@ Each step is a pull request of its own, or a few, and leaves everything working.
 
 What a release would lock in comes first:
 
-1. **The shared database tests**, with CI split up. Everything after this is tested on all four databases from the
-   start.
+1. **The shared database tests**, with CI split up. Everything after this is tested on all of them from the start, and
+   on Neon since step 3.
 2. **Table names, dates and ids**, early, since every later step adds tables or columns. Comments' tables change here
    too: a comment is plain text, with any JSON of the app's own beside it.
 3. **Limits from the adapter**, `readPage` with faster later pages, and SQLite drivers that answer at once, such as
@@ -646,8 +647,7 @@ Then the first release. These don't change how an app uses Better Apps, so they 
 
 Two more go in between:
 
-- **Node 26 everywhere**, the published packages too, as a small pull request of its own between steps 2 and 3. It was
-  approved with the testing spec, which has the details.
+- **Node 26 everywhere**, the published packages too, between steps 2 and 3. It's done.
 - **[Telemetry](#telemetry)**, between steps 3 and 4. Then events and timers, which steps 4 and 5 write anew, get theirs
   while they're written. The performance round can use its counts of queries and rows.
 

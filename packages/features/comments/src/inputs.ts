@@ -1,4 +1,4 @@
-import { maxIdLength, type Author } from "better-apps"
+import { largestPage, maxIdLength, type Author } from "better-apps"
 import { z } from "zod"
 import { limits } from "./content.js"
 import type {
@@ -87,12 +87,12 @@ export const inputs: Inputs = {
     additionalFields: z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()])).optional(),
     sort: z.enum(["lastActivityAt", "createdAt"]).optional(),
     cursor,
-    limit: z.number().int().min(1).max(limits.maxThreadsPerPage).optional()
+    limit: z.number().int().min(1).max(largestPage).optional()
   }),
   listComments: z.strictObject({
     threadId: rowId,
     cursor,
-    limit: z.number().int().min(1).max(limits.maxCommentsPerPage).optional()
+    limit: z.number().int().min(1).max(largestPage).optional()
   }),
   countThreads: z.strictObject({
     subjectType,
@@ -130,7 +130,7 @@ export const inputs: Inputs = {
   removeUser: z.strictObject({ userId: personId }),
   removePerson: z.strictObject({ id: personId, orgId: z.string().max(maxIdLength).nullish() }),
   recountThreads: z.union([
-    z.strictObject({ threadIds: z.array(rowId).min(1).max(limits.maxThreadsPerPage) }),
+    z.strictObject({ threadIds: z.array(rowId).min(1).max(limits.threadsPerRecount) }),
     z.strictObject({ subjectType, subjectId, cursor })
   ])
 }

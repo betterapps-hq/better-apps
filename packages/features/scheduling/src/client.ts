@@ -4,12 +4,13 @@ import type { BetterApp } from "better-apps"
 import {
   BetterAppsClientError,
   createStore,
+  largestPage,
+  pageSize,
   type BetterAppsClient,
   type CallOptions,
   type Store
 } from "better-apps/client"
 import type { SchedulingFeature } from "./feature.js"
-import { largestPage, pageSize } from "./limits.js"
 import type { Viewer } from "./records.js"
 
 export type { When } from "./callInputs.js"

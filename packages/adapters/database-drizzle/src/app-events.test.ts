@@ -1,6 +1,7 @@
 // The app's own events, saved with the app's own Drizzle writes, on every kind of database.
 import { createBetterApps, defineEvent, defineFeature, localIdentity } from "better-apps"
 import { and, eq, sql } from "drizzle-orm"
+import type { DrizzleSqliteDODatabase } from "drizzle-orm/durable-sqlite"
 import type { SqliteRemoteDatabase } from "drizzle-orm/sqlite-proxy"
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vite-plus/test"
 import { comments, databases, sqliteSchema, type TestDatabase } from "../test/databases.js"
@@ -238,29 +239,21 @@ describe.each(databases)("app.emit on $name", ({ connect, dispose, unavailable }
   })
 })
 
-// better-sqlite3, Bun's SQLite driver and Durable Objects answer at once, so Drizzle ends their transactions at once too.
+// Drizzle ends a transaction of these as soon as its function returns, so what's saved after an `await` isn't in it.
 describe("a SQLite driver that answers at once", () => {
-  it("fails before it saves anything, with the app's own writes and with a feature's", async () => {
-    const { db, config, close } = await databases.find(({ name }) => name === "SQLite with transactions")!.connect()
-    Object.defineProperty(db, "resultKind", { value: "sync" })
+  it("refuses a transaction of the app's own before it saves anything", async () => {
+    const { db, config, close } = await databases.find(({ name }) => name === "SQLite that answers at once")!.connect()
     const app = createBetterApps({
-      database: drizzleAdapter(db, {
-        provider: "sqlite",
-        schema: { ...sqliteSchema, btapCommentsComment: sqliteSchema.comment },
-        ...config
-      }),
+      database: drizzleAdapter(db, { provider: "sqlite", schema: sqliteSchema, ...config }),
       identity: localIdentity({ id: "alex", name: "Alex" }),
-      features: [comments],
-      events: { "post.removed": defineEvent() }
+      features: [],
+      events: { "post.removed": defineEvent() },
+      on: { app: { "post.removed": () => undefined } }
     })
-    const add = (id: string) =>
-      ({ type: "create", model: "comments.comment", data: { id, subjectId: "blog", body: "Hi" } }) as const
-    await expect(app.db.batch([add("a"), add("b")])).rejects.toThrow("can't keep a transaction open")
-    const removal = (db as SqliteRemoteDatabase).delete(sqliteSchema.comment)
-    await expect(app.emit("post.removed", {}, { batch: [removal] })).rejects.toThrow("can't keep a transaction open")
-    const tx = { rollback: () => undefined, resultKind: "sync" }
-    await expect(app.emit("post.removed", {}, { tx })).rejects.toThrow("can't keep a transaction open")
-    expect(await app.db.count({ model: "comments.comment" })).toBe(0)
+    const own = db as DrizzleSqliteDODatabase<typeof sqliteSchema>
+    const emitted = own.transaction((tx) => app.emit("post.removed", {}, { tx }))
+    await expect(emitted).rejects.toThrow("can't keep a transaction open")
+    expect(own.select().from(sqliteSchema.btapEvent).all()).toEqual([])
     await close?.()
   })
 })

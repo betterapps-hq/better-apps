@@ -66,13 +66,13 @@ async function takeTurns(
 
 export async function runJob(
   config: Config,
-  { db, emit, reportError, waitUntil, until }: ScheduledContext<WebhooksEvents>
+  { db, emit, reportError, waitUntil, canStart }: ScheduledContext<WebhooksEvents>
 ): Promise<void> {
   let isStopped = false
   const run: Run = {
     config,
     tools: { db, emit, reportError, waitUntil },
-    canStart: () => !isStopped && new Date() < until,
+    canStart: () => !isStopped && canStart(),
     stop: () => {
       isStopped = true
     }

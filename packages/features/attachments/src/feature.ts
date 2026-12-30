@@ -1,7 +1,8 @@
 import {
   defineRoute,
-  setupFeature,
+  largestPage,
   maxIdLength,
+  setupFeature,
   type Actor,
   type BetterAppsEvent,
   type EventHandlers,
@@ -118,7 +119,7 @@ const inputs: Inputs = {
   listOwnFiles: z.strictObject({
     owner: z.enum(["user", "org"]),
     cursor: z.string().min(1).max(512).optional(),
-    limit: z.number().int().min(1).max(limits.maxOwnFilesPerPage).optional()
+    limit: z.number().int().min(1).max(largestPage).optional()
   }),
   settings: z.strictObject({ subjectType: subjectType.optional() }),
   record,

@@ -318,13 +318,13 @@ it("counts what an app for all forms misses with the form it’s from", async ()
 })
 
 it("reads more apps than fit on a page", async () => {
-  for (let number = 1; number <= 51; number++) {
+  for (let number = 1; number <= 21; number++) {
     await addApp({ description: `App ${number}`, url: `https://app-${number}.example/` })
   }
   await openCopies()
-  await waitFor(() => expect(screen.getAllByRole("link", { name: /^App / })).toHaveLength(50))
+  await waitFor(() => expect(screen.getAllByRole("link", { name: /^App / })).toHaveLength(20))
   await press("Show more apps")
-  await waitFor(() => expect(screen.getAllByRole("link", { name: /^App / })).toHaveLength(51))
+  await waitFor(() => expect(screen.getAllByRole("link", { name: /^App / })).toHaveLength(21))
 })
 
 it("tries again when the apps didn’t load", async () => {

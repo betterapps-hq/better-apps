@@ -384,6 +384,26 @@ it("shows the newest comments first when there are many, and the rest when asked
   expect(await screen.findByText("Note 1")).toBeDefined()
 })
 
+it("shows a thread's first replies, and the rest when asked", async () => {
+  const { body } = await call("alan", "POST /comments/threads", {
+    subjectType: "invoice",
+    subjectId: "inv-1013",
+    comment: { text: "Reply 1" }
+  })
+  for (let count = 2; count <= 25; count += 1) {
+    vi.setSystemTime(Date.now() + 1000)
+    await call("alan", `POST /comments/threads/${body.thread.id}/comments`, { text: `Reply ${count}` })
+  }
+  await openPage("/invoices/inv-1013", "alan")
+  const replies = await thread("Reply 1")
+  expect(replies.getByText("Reply 20")).toBeDefined()
+  expect(replies.queryByText("Reply 21")).toBeNull()
+  await click(replies.getByRole("button", { name: "Show more replies" }))
+
+  expect(await replies.findByText("Reply 25")).toBeDefined()
+  expect(replies.queryByRole("button", { name: "Show more replies" })).toBeNull()
+})
+
 describe("answering", () => {
   it("adds a reply under the comment, and closes its box", async () => {
     await openPage("/invoices/inv-1012", "ada")

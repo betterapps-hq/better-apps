@@ -1,6 +1,5 @@
 // What the links a browser opened give it: which of them still count, and for whom.
-import type { Actor, GrantArgs, GrantCheck, Share, SubjectContext, SubjectGrants, SubjectRef, Where } from "better-apps"
-import { chunks } from "./chunks.js"
+import type { Actor, GrantArgs, GrantCheck, Share, SubjectContext, SubjectGrants, SubjectRef } from "better-apps"
 import { rulesFor, type Config } from "./config.js"
 import { grantEntries, grantKey, type GrantEntry } from "./cookie.js"
 import { isOpen, ownerKey, personOf, serverMade, sharedLink } from "./link.js"
@@ -97,8 +96,7 @@ async function openedLinks(
     return none()
   }
   const now = new Date()
-  const asking = checks.filter((_, index) => (entriesOf[index] ?? []).length > 0)
-  const rows = await readLinks(context, entries, asking)
+  const rows = await readLinks(context, entries)
   // A link counts only for an entry with its code and its scope, so the same code in another scope never matches.
   const byKey = new Map(
     rows.filter((row) => row.grantsView && isOpen(row, now) && mayGrant(config, row)).map((row) => [grantKey(row), row])
@@ -144,36 +142,20 @@ function mayGrant(config: Config, row: LinkRow): boolean {
 }
 
 /**
- * The links a batch of checks may be granted by, in as few queries as it takes: by their codes, 90 to a query, or, when
- * the checks name fewer records than that takes, such as one record shown to many live viewers, by those records. Only
- * links whose code and scope an entry holds come back.
+ * The links a batch of checks may be granted by, in one query for their codes. Only links whose code and scope an entry
+ * holds come back.
  */
-async function readLinks(
-  context: SubjectContext,
-  entries: readonly GrantEntry[],
-  checks: readonly SubjectRef[]
-): Promise<LinkRow[]> {
+async function readLinks(context: SubjectContext, entries: readonly GrantEntry[]): Promise<LinkRow[]> {
   const wanted = new Set(entries.map(grantKey))
-  const records = new Map<string, Set<string>>()
-  for (const { subjectType, subjectId } of checks) {
-    records.set(subjectType, (records.get(subjectType) ?? new Set()).add(subjectId))
-  }
-  const byRecord = [...records].flatMap(([subjectType, ids]) =>
-    chunks([...ids]).map((list): Where[] => [
-      { field: "subjectType", value: subjectType },
-      { field: "subjectId", operator: "in", value: list }
-    ])
-  )
-  const byCode = chunks([...new Set(entries.map((entry) => entry.code))]).map((list): Where[] => [
-    { field: "code", operator: "in", value: list }
-  ])
-  const read = await Promise.all(
-    (byRecord.length < byCode.length ? byRecord : byCode).map(async (where) =>
+  const rows = await context.db.findMany<LinkRow>({
+    model: linkModel,
+    where: [
+      { field: "code", operator: "in", value: [...new Set(entries.map((entry) => entry.code))] },
       // Only links that grant access, since other scopes may have links with the same codes.
-      context.db.findMany<LinkRow>({ model: linkModel, where: [...where, { field: "grantsView", value: true }] })
-    )
-  )
-  return read.flat().filter((row) => wanted.has(grantKey(row)))
+      { field: "grantsView", value: true }
+    ]
+  })
+  return rows.filter((row) => wanted.has(grantKey(row)))
 }
 
 /**

@@ -7,6 +7,8 @@ import type { InputIssue } from "./errors.js"
 import type { BetterAppsFeature } from "./feature.js"
 import type { ActionHttp, FeatureHttp, QueryKind } from "./http.js"
 
+export { largestPage, pageSize } from "./page-size.js"
+
 /** Any value JSON can carry. */
 export type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue }
 

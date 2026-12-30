@@ -1,5 +1,5 @@
 import { isSqlite } from "@better-apps/testing"
-// How much each common call asks of the database, up to its answer. A trip is when it waits for the database or for the
+// How much each common call asks of the database, up to its answer. A batch is one query. A trip is when it waits for the database or for the
 // app's identity provider. Whatever it asks at the same time is one trip, so with a database that's further away, the
 // trips are what someone waits for.
 import { expect, it, vi } from "vite-plus/test"
@@ -161,24 +161,24 @@ it.skipIf(!isSqlite)("takes as few queries and trips as it can", async () => {
   expect(taken).toEqual({
     "open times": "5 queries in 3 trips",
     "open times of three hosts": "5 queries in 3 trips",
-    "a guest books": "13 queries in 5 trips",
-    "someone signed in books": "14 queries in 5 trips",
-    "one of three hosts is booked": "15 queries in 5 trips",
-    "three hosts are asked": "15 queries in 5 trips",
-    "they say yes": "13 queries in 4 trips",
+    "a guest books": "8 queries in 5 trips",
+    "someone signed in books": "9 queries in 5 trips",
+    "one of three hosts is booked": "10 queries in 5 trips",
+    "three hosts are asked": "10 queries in 5 trips",
+    "they say yes": "9 queries in 4 trips",
     "someone opens their booking": "8 queries in 4 trips",
-    "they move it": "23 queries in 7 trips",
-    "they cancel it": "17 queries in 9 trips",
-    "a guest cancels": "16 queries in 8 trips",
-    "a host makes an event": "7 queries in 4 trips",
-    "someone signed in joins it": "14 queries in 6 trips",
-    "a guest joins it": "11 queries in 4 trips",
+    "they move it": "15 queries in 7 trips",
+    "they cancel it": "13 queries in 9 trips",
+    "a guest cancels": "12 queries in 8 trips",
+    "a host makes an event": "4 queries in 4 trips",
+    "someone signed in joins it": "10 queries in 6 trips",
+    "a guest joins it": "7 queries in 4 trips",
     "someone opens it": "8 queries in 5 trips",
-    "it moves": "21 queries in 6 trips",
-    "it's cancelled": "16 queries in 5 trips",
-    "a host makes a series": "9 queries in 4 trips",
-    "someone joins the series": "19 queries in 7 trips",
-    "the series moves": "33 queries in 13 trips",
+    "it moves": "13 queries in 6 trips",
+    "it's cancelled": "11 queries in 5 trips",
+    "a host makes a series": "4 queries in 4 trips",
+    "someone joins the series": "15 queries in 7 trips",
+    "the series moves": "23 queries in 13 trips",
     "a list of events": "13 queries in 5 trips",
     "a list of bookings": "15 queries in 8 trips"
   })

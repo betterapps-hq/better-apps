@@ -4,17 +4,14 @@ import type { FieldAttribute, StandardSchemaV1 } from "better-apps"
 import { z } from "zod"
 import { CommentsError } from "./errors.js"
 
-/** Size and count limits. Queries that pass lists of ids stay under D1's 100 bound parameters. */
+/** Size and count limits. */
 export const limits = {
   textBytes: 16 * 1024,
   bodyBytes: 16 * 1024,
   anchorBytes: 4 * 1024,
   metadataBytes: 4 * 1024,
   mentions: 20,
-  threadsPerPage: 20,
-  maxThreadsPerPage: 50,
-  commentsPerPage: 50,
-  maxCommentsPerPage: 100,
+  threadsPerRecount: 50,
   subjectsPerCount: 50,
   suggestions: 10,
   /** The longest name a guest can type, in characters. */

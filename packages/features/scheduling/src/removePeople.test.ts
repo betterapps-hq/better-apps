@@ -27,7 +27,7 @@ async function everything({ models, rows }: Pick<TestApp, "models" | "rows">, wa
   return JSON.stringify(all, (column, value: unknown) => (column === "key" ? undefined : value))
 }
 
-/** Calls it until it's done, each time with D1's 50 queries. */
+/** Calls it until it's done, each time as a request of its own. */
 async function finish(test: Pick<TestApp, "database">, part: () => Promise<{ done: boolean }>): Promise<number> {
   const counted = limitQueries(test.database)
   for (let calls = 1; ; calls += 1) {

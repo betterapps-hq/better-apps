@@ -251,7 +251,7 @@ describe("a page someone left", () => {
     for (let index = 0; index < 20; index += 1) {
       await api.createThread({ ...invoice, comment: { text: `#${index}` } }, as("ada"))
     }
-    for (let index = 0; index < 60; index += 1) {
+    for (let index = 0; index < 30; index += 1) {
       await api.reply({ threadId: first, text: `#${index}` }, as("ada"))
     }
     await comments.loadThreads(invoice)
@@ -266,7 +266,7 @@ describe("a page someone left", () => {
     await comments.loadThread(first)
     become({ userId: "bob" })
     await comments.loadMoreComments(first)
-    expect(comments.store.getSnapshot().threadComments[first]?.ids).toHaveLength(50)
+    expect(comments.store.getSnapshot().threadComments[first]?.ids).toHaveLength(20)
   })
 
   it("takes new threads from the next person once its thread loads again, on a page without a list", async () => {

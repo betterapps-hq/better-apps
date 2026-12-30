@@ -1,7 +1,9 @@
 import {
-  setupFeature,
+  largestPage,
   lookupProfiles,
   maxIdLength,
+  readPage,
+  setupFeature,
   type Actor,
   type BetterAppsEvent,
   type EventHandlers,
@@ -151,11 +153,9 @@ export interface ClientRecordChange {
   subjectId: string
 }
 
-/** Size and count limits. Queries that pass lists of ids stay under D1's 100 bound parameters. */
+/** Size and count limits. */
 export const limits = {
   subjectsPerList: 50,
-  reactorsPerPage: 20,
-  maxReactorsPerPage: 50,
   maxPerUser: 20,
   maxEmojis: 50,
   emojiLength: maxEmojiLength
@@ -163,17 +163,8 @@ export const limits = {
 
 /** How long a removal is remembered, which only needs to outlast requests under way. */
 const removalMemoryMs = 60 * 60_000
-/**
- * How many reactions one call of a bulk job removes. Its batch takes a few statements, plus one `reaction.removed` event
- * each for an app that subscribes to them, so a call stays well within a database's limits per request.
- */
-const removalPage = 100
-/**
- * How many reactions one batch moves. Each takes its own update statement, and the page also looks up what the same
- * people have in the new organization, so a page stays under D1's 50 queries per request on its free plan and its
- * query's ids under D1's 100 bound parameters.
- */
-const movePageSize = 30
+/** How many reactions one call of a bulk job removes or moves, in one batch. */
+const bulkPage = 100
 /** How long a record's move row is kept after a move last wrote it, which only needs to outlast moves under way. */
 const moveMemoryMs = 30 * 24 * 60 * 60_000
 /** How long an organization's own list of emoji is reused before it's asked for again. */
@@ -313,18 +304,6 @@ function allowedEmoji(emojis: Emojis, emoji: string): string {
   return normalized
 }
 
-/** How many ids one `in` list holds, under D1's limit of 100 bound parameters. */
-const chunkSize = 90
-
-/** Splits ids into lists of at most `chunkSize`. */
-function chunks<Item>(items: readonly Item[], size = chunkSize): Item[][] {
-  const lists: Item[][] = []
-  for (let start = 0; start < items.length; start += size) {
-    lists.push(items.slice(start, start + size))
-  }
-  return lists
-}
-
 /** The lowest of a person's places on a record that's free, or `-1` when all are taken. */
 function freeSlot(taken: ReadonlySet<number>, maxPerUser: number): number {
   for (let slot = 0; slot < maxPerUser; slot += 1) {
@@ -333,27 +312,6 @@ function freeSlot(taken: ReadonlySet<number>, maxPerUser: number): number {
     }
   }
   return -1
-}
-
-// A page cursor holds the last row's time and id, so rows that share a time are never skipped or repeated.
-function encodeCursor(time: Date, id: string): string {
-  return btoa(JSON.stringify([time.toISOString(), id]))
-    .replace(/\+/g, "-")
-    .replace(/\//g, "_")
-    .replace(/=+$/, "")
-}
-
-function decodeCursor(cursor: string): { time: Date; id: string } {
-  try {
-    const [time, id] = JSON.parse(atob(cursor.replace(/-/g, "+").replace(/_/g, "/"))) as unknown[]
-    const date = new Date(String(time))
-    if (typeof time === "string" && typeof id === "string" && !Number.isNaN(date.getTime())) {
-      return { time: date, id }
-    }
-  } catch {
-    // Reported below.
-  }
-  throw new ReactionsError("INVALID_INPUT", "That page cursor isn't valid.")
 }
 
 const subjectType = z.string().min(1).max(maxIdLength)
@@ -370,7 +328,7 @@ const inputs = {
   userReaction: target.extend({ userId }),
   listReactors: target.extend({
     cursor: z.string().min(1).max(512).optional(),
-    limit: z.number().int().min(1).max(limits.maxReactorsPerPage).optional()
+    limit: z.number().int().min(1).max(largestPage).optional()
   }),
   moveSubject: subject.extend({ toOrgId: z.string().max(maxIdLength).nullable() }),
   removeUser: z.strictObject({ userId, orgId: z.string().max(maxIdLength).nullable().optional() }),
@@ -405,11 +363,11 @@ const removal = (row: Reaction, reason: RemovalReason, bulk = false): ReactionRe
 function removals(rows: readonly Reaction[]): WriteOperation[] {
   const now = new Date()
   return [
-    ...chunks(rows.map((row) => row.id)).map((ids): WriteOperation => ({
+    {
       type: "deleteMany",
       model: reactionModel,
-      where: [{ field: "id", operator: "in", value: ids }]
-    })),
+      where: [{ field: "id", operator: "in", value: rows.map(({ id }) => id) }]
+    },
     { type: "createMany", model: removalModel, data: rows.map((row) => ({ id: row.id, createdAt: now })) },
     {
       type: "deleteMany",
@@ -465,7 +423,7 @@ async function removePage(
   bulk = true
 ): Promise<RemovalStep> {
   return retried(async () => {
-    const rows = await find(removalPage)
+    const rows = await find(bulkPage)
     if (rows.length > 0) {
       for (const row of rows) {
         writer.emit("reaction.removed", removal(row, reason, bulk))
@@ -477,53 +435,23 @@ async function removePage(
       }
       await writer.db.batch(removals(rows))
     }
-    return { removed: rows.length, done: rows.length < removalPage }
+    return { removed: rows.length, done: rows.length < bulkPage }
   })
 }
 
-/**
- * Up to `limit` reactions on some records of one subject type, from every organization or all but one, reading at most
- * `maxReads` lists of ids, with the ids that may still have more once this page is handled. Ids before the list that
- * filled the page have none left, so a next page doesn't read them again.
- */
-async function pageOf(
-  db: Context["db"],
-  subjectType: string,
-  subjectIds: readonly string[],
-  limit: number,
-  { notOrgId, maxReads = Infinity }: { notOrgId?: string | undefined; maxReads?: number } = {}
-): Promise<{ rows: Reaction[]; rest: string[]; reads: number }> {
-  const ids = [...new Set(subjectIds)]
-  const rows: Reaction[] = []
-  let reads = 0
-  for (const [index, list] of chunks(ids).entries()) {
-    if (reads >= maxReads) {
-      return { rows, rest: ids.slice(index * chunkSize), reads }
-    }
-    reads += 1
-    rows.push(
-      ...(await db.findMany<Reaction>({
-        model: reactionModel,
-        where: [
-          { field: "subjectType", value: subjectType },
-          { field: "subjectId", operator: "in", value: list },
-          ...(notOrgId === undefined ? [] : [{ field: "orgId", operator: "ne" as const, value: notOrgId }])
-        ],
-        limit: limit - rows.length
-      }))
-    )
-    if (rows.length >= limit) {
-      return { rows, rest: ids.slice(index * chunkSize), reads }
-    }
-  }
-  return { rows, rest: [], reads }
-}
-
-/** Finds a page of one record's reactions, from every organization or all but one. */
+/** Finds a page of the reactions on some records of one subject type, from every organization or all but one. */
 const reactionsOn =
-  (db: Context["db"], ref: ReactionSubject, notOrgId?: string) =>
+  (db: Context["db"], subjectType: string, subjectIds: readonly string[], notOrgId?: string) =>
   async (limit: number): Promise<Reaction[]> =>
-    (await pageOf(db, ref.subjectType, [ref.subjectId], limit, { notOrgId })).rows
+    db.findMany<Reaction>({
+      model: reactionModel,
+      where: [
+        { field: "subjectType", value: subjectType },
+        { field: "subjectId", operator: "in", value: subjectIds },
+        ...(notOrgId === undefined ? [] : [{ field: "orgId", operator: "ne" as const, value: notOrgId }])
+      ],
+      limit
+    })
 
 /**
  * Records to clean up after, by subject type. For a move, the organization they moved to, and the record whose move they
@@ -532,27 +460,9 @@ const reactionsOn =
 type Cleanup = ReactionsEventData["cleanup.continued"]
 
 /**
- * How many lists of ids one delivery of a removal cleanup reads looking for reactions. With one page of removals, a
- * delivery stays under D1's 50 queries per request on its free plan; the rest continues in later runs.
- */
-const cleanupReads = 10
-/** How many batches of removals one delivery of a cleanup writes, each a few statements besides its rows. */
-const cleanupBatches = 3
-/**
- * One delivery of a move cleanup's share: up to 15 reactions, reading at most five lists of ids, over at most two
- * batches, each tried once, so a failed batch leaves its page for the next run rather than reading it again. Taking the
- * turn takes five queries, or checking it two. A batch of r reactions takes a lookup, two statements that hold the turn,
- * an update for each reaction that moves, three for merged ones, and an insert per eight of its events, at most two per
- * reaction: at most 6 + r + r / 4, so 32 for two batches. A failed batch takes one more read, and the outbox writes three
- * of its own. That's at most 46 queries, under D1's 50 per request on its free plan.
- */
-const moveCleanup = { room: 15, reads: 5, batches: 2 } as const
-
-/**
- * Removes or moves the reactions on records that went away or moved, such as comments' threads: one page of them per
- * delivery, reading at most `cleanupReads` lists of ids to find it. What's left continues with a `cleanup.continued`
- * event in the next `app.deliverEvents()` run, and the last page of a move emits `move.finished`. Subject types
- * reactions no longer set up are skipped.
+ * Removes or moves the reactions on records that went away or moved, such as comments' threads, a page in each delivery.
+ * What's left continues with a `cleanup.continued` event in the next `app.deliverEvents()` run, and the
+ * last page of a move emits `move.finished`. Subject types reactions no longer set up are skipped.
  */
 async function cleanUp(config: Config, writer: Writer & Pick<Context, "subjects">, job: Cleanup, turnTaken = false) {
   const { move } = job
@@ -572,40 +482,21 @@ async function cleanUp(config: Config, writer: Writer & Pick<Context, "subjects"
       return
     }
   }
-  // One page's worth of reactions per delivery, over a few batches at most, such as a thread's and its comments'.
-  let room: number = move ? moveCleanup.room : removalPage
-  let reads: number = move ? moveCleanup.reads : cleanupReads
-  const maxBatches = move ? moveCleanup.batches : cleanupBatches
-  for (let batches = 0; batches < maxBatches && room > 0 && reads > 0 && records.length > 0;) {
-    const record = records[0] as Cleanup["records"][number]
-    let rest: string[] = []
-    let found = 0
-    const find = async (limit: number) => {
-      const page = await pageOf(writer.db, record.subjectType, record.subjectIds, Math.min(limit, room), {
-        notOrgId: move?.toOrgId,
-        maxReads: reads
-      })
-      rest = page.rest
-      found = page.rows.length
-      reads -= page.reads
-      return page.rows
-    }
+  for (let record = records[0]; record; record = records[0]) {
+    const { subjectType: type, subjectIds } = record
+    const find = reactionsOn(writer.db, type, subjectIds, move?.toOrgId)
     const step = await (move
-      ? movePage(writer, settingsOf(config, record.subjectType), record.subjectType, find, move.toOrgId, turn)
+      ? movePage(writer, settingsOf(config, type), type, find, move.toOrgId, turn)
       : removePage(writer, find, "subjectRemoved"))
     if ("superseded" in step && step.superseded === true) {
       return
     }
-    if ("again" in step && step.again === true) {
-      // The page's batch failed, such as on a reaction that landed meanwhile: the next run reads it again.
+    // A full page is enough for one delivery, and one whose batch failed, such as on a reaction that landed meanwhile, is
+    // read again in the next.
+    if (!step.done) {
       break
     }
-    room -= found
-    batches += found > 0 ? 1 : 0
-    records[0] = { ...record, subjectIds: rest }
-    if (rest.length === 0) {
-      records.shift()
-    }
+    records.shift()
   }
   if (records.length > 0) {
     writer.emit("cleanup.continued", { ...job, records } satisfies Cleanup, { later: true })
@@ -642,7 +533,7 @@ async function movePage(
 ): Promise<{ moved: number; superseded?: boolean; again?: boolean } & BulkStep> {
   const { db } = writer
   const page = async (): Promise<{ moved: number; superseded?: boolean; again?: boolean } & BulkStep> => {
-    const rows = await find(movePageSize)
+    const rows = await find(bulkPage)
     if (rows.length === 0) {
       return { moved: 0, done: true }
     }
@@ -694,7 +585,7 @@ async function movePage(
     // A reaction that lands in the new organization meanwhile can take a place this page meant to use, which fails the
     // batch, and the page is read again. One removed meanwhile updates nothing, so it isn't counted as moved. A job's
     // batch also holds its record's turn, so it fails, and the job stops, once a newer move or deletion has taken it.
-    // A job's page is tried once, so a delivery stays within its share of queries, and a failed one waits for the next.
+    // A job's page is tried once, and a failed one waits for the next run, since the turn may be another's by then.
     const held = turn ? holdTurn(turn) : []
     let results: WriteResult[]
     try {
@@ -709,7 +600,7 @@ async function movePage(
     }
     return {
       moved: results.slice(held.length, held.length + updates.length).filter((result) => result !== null).length,
-      done: rows.length < movePageSize
+      done: rows.length < bulkPage
     }
   }
   return turn ? page() : retried(page)
@@ -910,25 +801,18 @@ async function listReactors(config: Config, context: Context): Promise<ReactorPa
       throw new ReactionsError("FORBIDDEN", "Who reacted is kept private here.")
     }
   }
-  const limit = input.limit ?? limits.reactorsPerPage
-  const after = input.cursor === undefined ? undefined : decodeCursor(input.cursor)
   const orgId = await orgOf(context.subjects, input, context.actor)
-  const rows = await context.db.findMany<Reaction>({
+  const { items, cursor } = await readPage<Reaction>(context.db, {
     model: reactionModel,
     where: [...onRecord(input, orgId), { field: "emoji", value: normalizeEmoji(input.emoji) }],
-    sortBy: [
-      { field: "createdAt", direction: "asc" },
-      { field: "id", direction: "asc" }
-    ],
-    after: after && { createdAt: after.time, id: after.id },
-    limit: limit + 1
+    sortBy: { field: "createdAt", direction: "asc" },
+    cursor: input.cursor,
+    limit: input.limit
   })
-  const page = rows.slice(0, limit)
-  const last = page.at(-1)
-  const userIds = page.map((row) => row.userId)
+  const userIds = items.map((row) => row.userId)
   return {
     userIds,
-    cursor: rows.length > limit && last ? encodeCursor(last.createdAt, last.id) : null,
+    cursor,
     users: await lookupProfiles(context.identity, userIds)
   }
 }
@@ -1115,7 +999,11 @@ async function removeReaction(config: Config, context: Context): Promise<Removal
 async function removeSubject(config: Config, context: Context): Promise<RemovalStep> {
   const input = context.input as ReactionSubject
   settingsOf(config, input.subjectType)
-  const step = await removePage(context, reactionsOn(context.db, input), "subjectRemoved")
+  const step = await removePage(
+    context,
+    reactionsOn(context.db, input.subjectType, [input.subjectId]),
+    "subjectRemoved"
+  )
   if (step.done) {
     context.emit("subject.removed", { subjectType: input.subjectType, subjectId: input.subjectId })
   }
@@ -1126,7 +1014,13 @@ async function moveSubject(config: Config, context: Context): Promise<{ moved: n
   const input = context.input as ReactionSubject & { toOrgId: string | null }
   const settings = settingsOf(config, input.subjectType)
   const toOrgId = input.toOrgId ?? ""
-  return movePage(context, settings, input.subjectType, reactionsOn(context.db, input, toOrgId), toOrgId)
+  return movePage(
+    context,
+    settings,
+    input.subjectType,
+    reactionsOn(context.db, input.subjectType, [input.subjectId], toOrgId),
+    toOrgId
+  )
 }
 
 async function removeUser(_config: Config, context: Context): Promise<RemovalStep> {

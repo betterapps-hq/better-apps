@@ -1,6 +1,14 @@
 // A small in-memory database adapter for the core's own tests, which can't depend on @better-apps/database-drizzle because it
 // depends on the core. Features and apps test against SQLite through @better-apps/testing instead.
-import type { DatabaseAdapter, DatabaseAdapterFactory, Row, SortBy, Where, WriteOperation } from "../src/index.js"
+import type {
+  DatabaseAdapter,
+  DatabaseAdapterFactory,
+  DatabaseLimits,
+  Row,
+  SortBy,
+  Where,
+  WriteOperation
+} from "../src/index.js"
 
 function compare(left: unknown, right: unknown): number {
   const a = left instanceof Date ? left.getTime() : left
@@ -57,7 +65,7 @@ export interface MemoryDatabase {
   failNextWrite(error?: Error): void
 }
 
-export function memoryDatabase(): MemoryDatabase {
+export function memoryDatabase(limits?: DatabaseLimits): MemoryDatabase {
   const tables = new Map<string, Row[]>()
   const batches: WriteOperation[][] = []
   const transactions: object[] = []
@@ -78,6 +86,8 @@ export function memoryDatabase(): MemoryDatabase {
   const adapter: DatabaseAdapter = {
     id: "memory",
     options: {},
+    schema: {},
+    limits,
     async create({ model, data }) {
       checkFailure()
       const row = { ...data, id: data.id ?? crypto.randomUUID() }
@@ -94,22 +104,23 @@ export function memoryDatabase(): MemoryDatabase {
       const row = rows(model).find((candidate) => matches(candidate, where))
       return (row ? { ...row } : null) as never
     },
-    async findMany({ model, where, sortBy, limit, select }) {
+    async findMany({ model, where, sortBy, after, limit, select }) {
       let keys: readonly SortBy[] = []
       if (sortBy) {
         keys = "field" in sortBy ? [sortBy] : sortBy
       }
-      const sorted = rows(model)
-        .filter((row) => matches(row, where))
-        .sort((a, b) => {
-          for (const { field, direction } of keys) {
-            const order = compare(a[field], b[field])
-            if (order !== 0) {
-              return direction === "asc" ? order : -order
-            }
+      const byKeys = (a: Row, b: Row) => {
+        for (const { field, direction } of keys) {
+          const order = compare(a[field], b[field])
+          if (order !== 0) {
+            return direction === "asc" ? order : -order
           }
-          return 0
-        })
+        }
+        return 0
+      }
+      const sorted = rows(model)
+        .filter((row) => matches(row, where) && (!after || byKeys(row, after) > 0))
+        .sort(byKeys)
         .slice(0, limit)
       return sorted.map((row) =>
         select ? Object.fromEntries(select.map((field) => [field, row[field]])) : { ...row }
@@ -225,7 +236,10 @@ export function memoryDatabase(): MemoryDatabase {
   }
 
   return {
-    database: () => adapter,
+    database: ({ schema }) => {
+      adapter.schema = schema
+      return adapter
+    },
     tables,
     batches,
     transactions,

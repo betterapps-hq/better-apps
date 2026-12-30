@@ -1,7 +1,7 @@
 // Forked from Better Auth's drizzle-adapter/src/drizzle-adapter.ts. It builds the Drizzle queries for the factory and
 // adds cursors on several columns, grouped counts, atomic batches, createMany, and conditions on JSON values and other
 // rows. See docs/fork.md for what changed.
-import type { DatabaseAdapterFactory, Row, WriteResult } from "better-apps"
+import type { DatabaseAdapterFactory, DatabaseLimits, Row, WriteResult } from "better-apps"
 import {
   aliasedTable,
   and,
@@ -90,6 +90,11 @@ export interface DrizzleAdapterConfig {
    * use a transaction instead.
    */
   batch?: boolean | undefined
+  /**
+   * What the database takes, which delivery and the features go by. On Cloudflare D1 it's 1,000 queries per request
+   * unless this says otherwise, such as `{ queriesPerRequest: 10_000 }` on a paid plan. Other databases have no limit.
+   */
+  limits?: DatabaseLimits | undefined
 }
 
 // Drizzle's builders differ by dialect, so queries go through this loose shape. Each method returns the next step, and
@@ -106,6 +111,8 @@ interface Query extends PromiseLike<unknown> {
   offset(offset: number): Query
   set(values: Row): Query
   for(strength: "update"): Query
+  /** On a SQLite driver that answers at once, `sync` runs the query and returns its result. */
+  prepare(): { execute(): { sync(): unknown } }
 }
 
 interface Database {
@@ -114,7 +121,7 @@ interface Database {
   insert(table: Table): Query
   update(table: Table): Query
   delete(table: Table): Query
-  transaction?<T>(run: (tx: Database) => Promise<T>): Promise<T>
+  transaction?<T>(run: (tx: Database) => T): T
   batch?(queries: Query[]): Promise<unknown[]>
   /** Runs a query on this database or transaction, whichever one it was built on. PostgreSQL and MySQL have it. */
   execute?(query: Query | SQL): Query
@@ -126,6 +133,9 @@ interface Database {
   dialect: Dialect
   _?: { fullSchema?: Record<string, unknown> | undefined } | undefined
 }
+
+/** What Cloudflare D1 allows a request on its free plan. A batch counts as one. */
+const mostD1Queries = 1000
 
 // The most characters in one parameter: D1 takes values of up to 2 MB, and a character takes up to 3 bytes.
 const maxSqliteText = 600_000
@@ -344,12 +354,21 @@ interface Nesting {
 const readsOthers = (where: ColumnWhere): boolean =>
   where.type === "related" || (where.type === "anyOf" && where.lists.some((list) => list.some(readsOthers)))
 
+const nameOfClass = (value: object | undefined) =>
+  (value?.constructor as { [entityKind]?: string } | undefined)?.[entityKind]
+
 /** Creates a database adapter for a Drizzle database. */
 export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig): DatabaseAdapterFactory {
   const root = db as unknown as Database
   const { provider } = config
   if (provider === "mysql" && config.generateId === false) {
     throw new Error("MySQL can't return a created row without its id, so drizzleAdapter can't use generateId: false.")
+  }
+  const { queriesPerRequest } = config.limits ?? {}
+  if (queriesPerRequest !== undefined && !(queriesPerRequest >= 1)) {
+    throw new Error(
+      "drizzleAdapter's `limits.queriesPerRequest` is the number of queries a request can make, so at least 1."
+    )
   }
 
   function getTable(name: string): Table {
@@ -536,9 +555,10 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
     return sql`${id} in (select ${sql.identifier("id")} from ${found} as ${sql.identifier("found")})`
   }
 
-  // Rows after a cursor: for some sort key, every earlier key equals the cursor's value and this key passes it.
+  // Rows after a cursor: for some sort key, every earlier key equals the cursor's value and this key passes it. With
+  // several keys, the first one's own condition comes before that, or databases read an index from its start.
   function afterClause(table: Table, name: string, sortBy: readonly ColumnSort[], after: readonly unknown[]) {
-    return or(
+    const passes = or(
       ...sortBy.map((key, index) =>
         and(
           ...sortBy.slice(0, index).map((previous, j) => eq(getColumn(table, name, previous.column), after[j])),
@@ -546,6 +566,11 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
         )
       )
     )
+    const [first, second] = sortBy
+    if (!first || !second) {
+      return passes
+    }
+    return and((first.direction === "asc" ? gte : lte)(getColumn(table, name, first.column), after[0]), passes)
   }
 
   // Whether a row comes before another one in the order of the sort keys, when both match. A missing value has a place in
@@ -774,8 +799,8 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
     return parts.map((part) => `[${part}]`)
   }
 
-  // The inserts that create some rows on PostgreSQL and SQLite. D1 limits the statements in a request and the parameters
-  // in each, so rows that need several inserts go to SQLite as JSON, which is one parameter for all of them.
+  // The inserts that create some rows on PostgreSQL and SQLite. D1 limits the parameters in a statement, so rows that
+  // need several inserts go to SQLite as JSON, which is one parameter for all of them.
   function insertQueries(database: Database, table: Table, data: readonly Row[], fields?: Record<string, Column>) {
     const inserts = rowsOfInserts(table, data)
     if (provider === "sqlite" && inserts.length > 1) {
@@ -842,7 +867,7 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
   }
 
   // Updates that follow each other go in as one on SQLite when each finds its rows by id, and they set the same columns
-  // and share any other conditions. D1 limits the statements in a request, and moving a class sets another time on each of its dates.
+  // and share any other conditions. It's a lot faster, such as for moving a class, which sets another time on each date.
   function groupWrites(writes: readonly ColumnWrite[]): WriteGroup[] {
     const groups: WriteGroup[] = []
     for (const write of writes) {
@@ -880,20 +905,11 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
     return write.type === "updateMany" || write.type === "deleteMany" ? rows.length : (rows[0] ?? null)
   }
 
-  // A driver that answers at once ends its transaction before the writes in it are done, so some would be saved alone.
-  function requireAsync(database: Database): void {
-    if (database.resultKind === "sync") {
-      throw new Error(
-        "This SQLite driver can't keep a transaction open while the adapter writes. Use one that answers with promises, such as D1 or libSQL."
-      )
-    }
-  }
+  /** Runs a query on a driver that answers at once. */
+  const runNow = (query: Query): unknown => query.prepare().execute().sync()
 
   function isWrite(query: unknown): query is Query {
-    const kind =
-      typeof query === "object" && query !== null
-        ? (query.constructor as { [entityKind]?: string } | undefined)?.[entityKind]
-        : undefined
+    const kind = typeof query === "object" && query !== null ? nameOfClass(query) : undefined
     return ["Insert", "Update", "Delete"].some((name) => kind === `${writeKinds[provider]}${name}`)
   }
 
@@ -928,18 +944,19 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
   }
 
   function createDriver(database: Database, inTransaction: boolean): AdapterDriver {
-    const hasBatch = typeof database.batch === "function" && config.batch !== false
+    // A database can be one that's only there during a request, so nothing asks what it is before.
+    const hasBatch = () => typeof database.batch === "function" && config.batch !== false
 
     async function transaction<T>(run: (tx: Database) => Promise<T>): Promise<T> {
       if (!database.transaction) {
         throw new Error("This Drizzle driver has neither transactions nor batch(), so writes can't be made atomic.")
       }
-      requireAsync(database)
       return database.transaction(run)
     }
 
     // Runs queries as one atomic unit: D1, libSQL and other drivers with batch() send them together, and the rest run
-    // them in a transaction. A single statement is atomic on its own.
+    // them in a transaction. A single statement is atomic on its own. A driver that answers at once ends its transaction
+    // when the function returns, so nothing in there can wait.
     async function runAtomic(build: (database: Database) => Query[]): Promise<unknown[]> {
       const queries = build(database)
       if (queries.length === 0) {
@@ -948,8 +965,11 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
       if (inTransaction || queries.length === 1) {
         return sequence(queries)
       }
-      if (hasBatch) {
+      if (hasBatch()) {
         return database.batch!(queries)
+      }
+      if (database.resultKind === "sync") {
+        return database.transaction!(() => queries.map(runNow))
       }
       return transaction((tx) => sequence(build(tx)))
     }
@@ -1209,11 +1229,12 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
         // A write that decides stays apart from those after it, which can be joined into one statement.
         const deciding = queries.length > 0 ? 0 : 1
         const [own, others] = [writes.slice(0, deciding), writes.slice(deciding)]
-        if (hasBatch) {
-          const [first, ...rest] = [
-            ...queries,
-            ...[own, others].flatMap(groupWrites).flatMap((group) => queriesOf(database, group))
-          ]
+        const allQueries = (): Query[] => [
+          ...queries,
+          ...[own, others].flatMap(groupWrites).flatMap((group) => queriesOf(database, group))
+        ]
+        if (hasBatch()) {
+          const [first, ...rest] = allQueries()
           const { queries: guarded, complaint } = unlessUnchanged(database, first!)
           try {
             await database.batch!([...guarded, ...rest])
@@ -1227,6 +1248,18 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
         }
         let isUnchanged = false
         try {
+          if (database.resultKind === "sync") {
+            const [first, ...rest] = allQueries()
+            const counted = queries.length > 0 ? first!.returning(changedRow) : first!
+            database.transaction!(() => {
+              isUnchanged = (runNow(counted) as unknown[]).length === 0
+              if (isUnchanged) {
+                throw new Error("The first write changed no row, so the transaction is undone.")
+              }
+              rest.forEach(runNow)
+            })
+            return true
+          }
           await transaction(async (tx) => {
             const inside = createDriver(tx, true)
             const [first, ...rest] = queries
@@ -1254,7 +1287,11 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
         if (!isOpenTransaction(tx)) {
           throw new TypeError("`tx` has to be the transaction that Drizzle hands to `db.transaction`.")
         }
-        requireAsync(tx)
+        if (tx.resultKind === "sync") {
+          throw new Error(
+            "This SQLite driver can't keep a transaction open while an event is saved. Pass your writes as `batch` instead."
+          )
+        }
         return createDriver(tx, true)
       }
     }
@@ -1269,6 +1306,9 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
     {
       id: "drizzle",
       options: { ...config },
+      getLimits: () => ({
+        queriesPerRequest: queriesPerRequest ?? (nameOfClass(db) === "D1Database" ? mostD1Queries : undefined)
+      }),
       // Each Drizzle column decides how JSON and lists are stored, in toDriver and fromDriver below.
       supportsJSON: true,
       supportsArrays: true,

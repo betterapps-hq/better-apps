@@ -256,12 +256,12 @@ describe("booking every date of a series", () => {
     expect(datesOf(await test.api.book({ seriesId, person: { name: "Lee" } }, test.as("maya")))).toEqual(ids)
   })
 
-  it("takes a year of days within what Cloudflare D1 allows", async () => {
+  it("takes a year of days in few queries", async () => {
     const { test, seriesId } = await open({ recurrence: "FREQ=DAILY;COUNT=365" })
-    const counted = limitQueries(test.database, 50)
+    const counted = limitQueries(test.database)
     const { result, queries } = await counted(async () => test.api.book({ seriesId }, test.as("theo")))
     expect(result.events).toHaveLength(365)
-    expect(queries).toBeLessThanOrEqual(50)
+    expect(queries).toBeLessThanOrEqual(25)
     const later = { bookingId: result.booking.id, fromEventId: result.events[100]!.id }
     const cancelled = await counted(async () => test.api.cancelBooking(later, test.as("theo")))
     expect(cancelled.result.events.filter(({ status }) => status === "confirmed")).toHaveLength(100)
@@ -434,7 +434,7 @@ describe("the list of bookings", () => {
     expect(await same()).toBe("confirmed")
   })
 
-  it("is within what Cloudflare D1 allows with many series and dates", async () => {
+  it("takes few queries with many series and dates", async () => {
     const test = await setupTeam()
     for (let index = 0; index < 8; index += 1) {
       const { seriesId } = await test.api.createEvent(
@@ -444,7 +444,7 @@ describe("the list of bookings", () => {
       await test.api.book({ seriesId: seriesId!, ...visitor }, guest)
       await test.api.book({ seriesId: seriesId! }, test.as("theo"))
     }
-    const counted = limitQueries(test.database, 50)
+    const counted = limitQueries(test.database)
     for (const as of ["maya", "theo"]) {
       const { result, queries } = await counted(async () => test.api.listBookings({}, test.as(as)))
       expect(result.bookings).toHaveLength(as === "maya" ? 16 : 8)

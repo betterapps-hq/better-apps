@@ -27,7 +27,6 @@ import {
   type Placed
 } from "./load.js"
 import { takeNextNumbers, takeNumber } from "./numbers.js"
-import { pagesOf } from "./pagesOf.js"
 import { attendeeModel, eventTypeHostModel, type AttendeeRow, type EventRow, type EventTypeHostRow } from "./schema.js"
 import { isOnWaitlist } from "./waitlistTime.js"
 
@@ -611,9 +610,6 @@ type Moving = {
   reason: string | null
 }
 
-/** The ids in one statement. D1 takes 100 values in it, and the rest of it has some too. */
-const placesAtOnce = 80
-
 /**
  * Takes a booking, and the people who were asked along with it, out of one event and into another. Their rows go with
  * them, so each keeps its booking and its number. Someone who's in the other one already keeps the place they have
@@ -630,17 +626,15 @@ export function movePlaces(
   if (stopping.length > 0) {
     const ending = { reason, endedBy: draft.by.changedBy, endedById: draft.by.userId }
     const free = { busyFrom: null, busyTo: null, answerBy: null, updatedAt: draft.engine.now }
-    for (const some of pagesOf(stopping, placesAtOnce)) {
-      const only: Where = { field: "id", operator: "in", value: some.map((one) => one.place.id) }
-      some.forEach((one) => count(draft, from, one.place.status, null))
-      changeEveryone(
-        draft,
-        from,
-        some,
-        { status: partOfIt, where: [only] },
-        { ...free, ...ending, status: "cancelled" }
-      )
-    }
+    const only: Where = { field: "id", operator: "in", value: stopping.map((one) => one.place.id) }
+    stopping.forEach((one) => count(draft, from, one.place.status, null))
+    changeEveryone(
+      draft,
+      from,
+      stopping,
+      { status: partOfIt, where: [only] },
+      { ...free, ...ending, status: "cancelled" }
+    )
   }
   const { id: eventId, startTime, endTime, settings } = to.event
   const there = { ...forgetOldTime, eventId, startTime, reason, updatedAt: draft.engine.now }

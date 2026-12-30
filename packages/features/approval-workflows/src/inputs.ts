@@ -1,4 +1,4 @@
-import { maxIdLength } from "better-apps"
+import { largestPage, maxIdLength } from "better-apps"
 import { z } from "zod"
 import type { ShownAuthor } from "./caller.js"
 import { definitionInput } from "./flowInput.js"
@@ -56,7 +56,7 @@ const note = z.string().trim().max(limits.note).optional()
 const orgId = z.string().max(maxIdLength).nullable().optional().meta(serverOnly)
 const page = {
   cursor: z.string().min(1).max(512).optional(),
-  limit: z.number().int().min(1).max(limits.maxPage).optional()
+  limit: z.number().int().min(1).max(largestPage).optional()
 }
 
 /** A moment, as a `Date` or ISO text. */

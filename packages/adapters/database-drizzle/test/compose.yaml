@@ -5,11 +5,15 @@ name: better-apps-drizzle-test
 services:
   postgres:
     image: postgres:17
-    # Each test file that runs at the same time has a few databases, with several connections each.
-    command: postgres -c max_connections=500
+    # Each test file that runs at the same time has a few databases, with several connections each. Autovacuum also takes
+    # statistics, and when it does while a test's first rows are being saved, PostgreSQL takes the table for empty. A
+    # query can then take minutes instead of a second, until the next statistics.
+    command: postgres -c max_connections=500 -c autovacuum=off
     environment:
       POSTGRES_PASSWORD: postgres
       POSTGRES_DB: better_apps
+      # Neon's proxy checks the password again for every query, and this makes that quick.
+      POSTGRES_INITDB_ARGS: --set scram_iterations=1
     ports:
       - "15432:5432"
     tmpfs:
@@ -32,6 +36,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+        # The proxy keeps a table of its own in the Postgres it starts with.
+        restart: true
     healthcheck:
       test:
         - CMD

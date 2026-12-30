@@ -757,10 +757,7 @@ export const limits: {
     readonly anchorBytes: number;
     readonly metadataBytes: number;
     readonly mentions: 20;
-    readonly threadsPerPage: 20;
-    readonly maxThreadsPerPage: 50;
-    readonly commentsPerPage: 50;
-    readonly maxCommentsPerPage: 100;
+    readonly threadsPerRecount: 50;
     readonly subjectsPerCount: 50;
     readonly suggestions: 10;
     readonly guestName: 100;

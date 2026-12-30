@@ -396,21 +396,21 @@ describe("people who come along every time", () => {
 })
 
 describe("many dates at once", () => {
-  it("fit in what Cloudflare D1 allows per request", async () => {
+  it("take few queries", async () => {
     const { test, eventTypeId } = await openWith(["ann", "ben", "cat", "dan", "eli"], {
       maxOccurrences: 365,
       recurrence: "FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR"
     })
-    const counted = limitQueries(test.database, 50)
+    const counted = limitQueries(test.database)
     const { result, queries } = await counted(async () =>
       test.api.book({ eventTypeId, startTime: nine, recurrenceCount: 250, ...visitor }, guest)
     )
     expect(result.events.length).toBe(250)
-    expect(queries).toBeLessThanOrEqual(50)
+    expect(queries).toBeLessThanOrEqual(15)
     await checkEverything(test)
   })
 
-  it("end together, with everyone who came along, within the same", async () => {
+  it("end together, with everyone who came along, in few queries too", async () => {
     const { test, eventTypeId } = await openWith(["ann", "ben"], {
       maxOccurrences: 365,
       recurrence: "FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR"
@@ -421,14 +421,14 @@ describe("many dates at once", () => {
     await test.api.invite({ eventId: events[100]!.id, people: [{ email: "guest@client.test" }] }, ada)
     await test.forget()
     const { bookingId, fromEventId } = { bookingId: booking.id, fromEventId: events[50]!.id }
-    const counted = limitQueries(test.database, 50)
+    const counted = limitQueries(test.database)
     let delivery: Promise<unknown> = Promise.resolve()
     const waitUntil = (promise: Promise<unknown>) => void (delivery = promise)
     const { result, queries } = await counted(async () =>
       test.api.cancelBooking({ bookingId, fromEventId }, { ...theo, waitUntil })
     )
     await delivery
-    expect(queries).toBeLessThanOrEqual(50)
+    expect(queries).toBeLessThanOrEqual(25)
     expect(result.events.map(({ status }) => status)).toEqual([
       ...Array.from({ length: 50 }, () => "confirmed"),
       ...Array.from({ length: 200 }, () => "cancelled")

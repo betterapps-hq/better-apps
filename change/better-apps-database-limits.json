@@ -1,0 +1,7 @@
+{
+  "type": "minor",
+  "comment": "A database adapter says how many queries one request can make, in `limits.queriesPerRequest`. Only an app on such a database, as Cloudflare D1, has its work split up to stay below that. A feature's event handlers and scheduled work get `canStart`, which says whether there's room for more",
+  "packageName": "better-apps",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}

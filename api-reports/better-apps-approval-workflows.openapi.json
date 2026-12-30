@@ -146,7 +146,7 @@
             "schema": {
               "type": "integer",
               "minimum": 1,
-              "maximum": 50
+              "maximum": 100
             }
           }
         ],
@@ -504,7 +504,7 @@
             "schema": {
               "type": "integer",
               "minimum": 1,
-              "maximum": 50
+              "maximum": 100
             }
           }
         ],
@@ -1619,7 +1619,7 @@
             "schema": {
               "type": "integer",
               "minimum": 1,
-              "maximum": 50
+              "maximum": 100
             }
           }
         ],
@@ -3029,7 +3029,7 @@
             "schema": {
               "type": "integer",
               "minimum": 1,
-              "maximum": 50
+              "maximum": 100
             }
           }
         ],
@@ -3158,7 +3158,7 @@
             "schema": {
               "type": "integer",
               "minimum": 1,
-              "maximum": 50
+              "maximum": 100
             }
           }
         ],
@@ -8276,7 +8276,7 @@
                 "viewer"
               ]
             },
-            "description": "The soonest deadline first. A page can be short or empty while there's still a `cursor`, so follow that."
+            "description": "The soonest deadline first."
           },
           "cursor": {
             "type": [
@@ -9164,7 +9164,7 @@
                 "viewer"
               ]
             },
-            "description": "In the order the call says. A page leaves out runs the caller can't see, so it can be short or empty while there's still a `cursor`."
+            "description": "In the order the call says, without the ones the caller can't see."
           },
           "cursor": {
             "type": [

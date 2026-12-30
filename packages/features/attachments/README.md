@@ -45,14 +45,12 @@ export const app = createBetterApps({
 ```
 
 Call the sweep from a scheduled job, so uploads that never finish and drafts that are never attached are removed, and
-deleted files' rows go once their upload address has closed. Give it its own cron trigger, apart from event delivery,
-since each Worker invocation gets its own D1 queries, 50 on the Free plan. A sweep page takes up to about ten. That
-doesn't count its events: when a feature subscribes to them, such as to `file.deleted`, they're delivered in the same
-invocation, a few queries each, and any that don't fit stay in the outbox for `deliverEvents`. A backlog, such as many
-drafts expiring at once, drains over the next runs.
+deleted files' rows go once their upload address has closed. Give it its own cron trigger, apart from event delivery, so
+a backlog of files never holds up events. A page removes up to 100 files. A backlog, such as many drafts expiring at
+once, drains over the next runs.
 
 ```ts
-// Each run sweeps a few pages, so it stays within the invocation's queries.
+// Each run sweeps a few pages, and the next one goes on.
 async function sweepFiles() {
   for (let page = 0; page < 3; page += 1) {
     if ((await app.api.attachments.sweep()).done) {

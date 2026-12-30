@@ -1,0 +1,7 @@
+{
+  "type": "minor",
+  "comment": "A page of mentions is full when there are enough that the user can see, also when others are hidden, and can have up to 100. A broken cursor always gets `INVALID_INPUT`",
+  "packageName": "@better-apps/mentions",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}

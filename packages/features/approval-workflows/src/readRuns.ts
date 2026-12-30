@@ -1,10 +1,8 @@
-import type { SubjectRef, Where } from "better-apps"
+import { readPage, type SubjectRef, type Where } from "better-apps"
 import { identifyCaller, shownAuthorOf } from "./caller.js"
 import { rulesFor, type Config } from "./config.js"
-import { decodeCursor, encodeCursor } from "./cursor.js"
 import { WorkflowsError, refuseInput } from "./errors.js"
 import { canUseFlows, requirePossible } from "./findFlow.js"
-import { limits } from "./limits.js"
 import { findIn, findRun, isDecided, type Context } from "./loadRun.js"
 import type { PageInput, RecordInput, RunInput } from "./options.js"
 import { canManage, canSeeData, canStart, refuseOrgId, requireViewer, unseen, versionNow } from "./rules.js"
@@ -16,7 +14,6 @@ import {
   seeRuns,
   stateNow,
   viewRuns,
-  viewSeenRuns,
   type RunAndViewer,
   type RunViewer,
   type WorkflowRun
@@ -106,10 +103,7 @@ export type ListCheckRunsInput<Check extends string = string> = PageInput &
   }
 
 export type RunPage = {
-  /**
-   * In the order the call says. A page leaves out runs the caller can't see, so it can be short or empty while there's
-   * still a `cursor`.
-   */
+  /** In the order the call says, without the ones the caller can't see. */
   runs: RunAndViewer[]
   /** The cursor for the next page, or `null` on the last one. */
   cursor: string | null
@@ -148,43 +142,31 @@ function filtersOf({ spot, flow, latest, open, blocked }: ListInput): Where[] {
 export async function listCheckRuns(
   config: Config,
   context: Context,
-  { check, cursor, limit = limits.page, orgId: given }: ListCheckRunsInput
+  { check, cursor, limit, orgId: given }: ListCheckRunsInput
 ): Promise<RunPage> {
-  const after = cursor === undefined ? undefined : decodeCursor(cursor)
   const orgId = await orgToList(config, context, given)
-  const rows = await context.db.findMany<AssignmentRow>({
+  const page = await readPage<AssignmentRow, RunAndViewer>(context.db, {
     model: assignmentModel,
     where: [
       { field: "check", value: check },
       { field: "open", value: true },
       ...(orgId === undefined ? [] : [{ field: "orgId", value: orgId }])
     ],
-    sortBy: [
-      { field: "dueBy", direction: "asc" },
-      { field: "id", direction: "asc" }
-    ],
-    after: after && { dueBy: after.time, id: after.id },
-    limit: limit + 1
+    sortBy: { field: "dueBy", direction: "asc" },
+    cursor,
+    limit,
+    show: async (rows) => {
+      const ids = rows.map(({ runId }) => runId)
+      const views = await viewRuns(config, context, await findIn<RunRow>(context.db, runModel, "id", ids))
+      const byId = new Map(views.filter(isVisible).map((view) => [view.run.id, view]))
+      return ids.map((id) => byId.get(id) ?? null)
+    }
   })
-  const page = rows.slice(0, limit)
-  const last = page.at(-1)
-  const found = await findIn<RunRow>(
-    context.db,
-    runModel,
-    "id",
-    page.map(({ runId }) => runId)
-  )
-  const byId = new Map(found.map((run) => [run.id, run]))
-  const runs = page.flatMap(({ runId }) => byId.get(runId) ?? [])
-  return {
-    runs: (await viewRuns(config, context, runs)).filter(isVisible),
-    cursor: rows.length > limit && last ? encodeCursor(last.dueBy, last.id) : null
-  }
+  return { runs: page.items, cursor: page.cursor }
 }
 
 export async function list(config: Config, context: Context, input: ListInput): Promise<RunPage> {
-  const { subjectType, subjectId, limit = limits.page } = input
-  const after = input.cursor === undefined ? undefined : decodeCursor(input.cursor)
+  const { subjectType, subjectId, cursor, limit } = input
   const where: Where[] = []
   let orgId: string | undefined
   if (subjectType !== undefined && subjectId !== undefined) {
@@ -201,23 +183,15 @@ export async function list(config: Config, context: Context, input: ListInput): 
   if (orgId !== undefined) {
     where.push({ field: "orgId", value: orgId })
   }
-  const rows = await context.db.findMany<RunRow>({
+  const page = await readPage<RunRow, RunAndViewer>(context.db, {
     model: runModel,
     where: [...where, ...filtersOf(input)],
-    sortBy: [
-      { field: "startedAt", direction: "desc" },
-      { field: "id", direction: "desc" }
-    ],
-    after: after && { startedAt: after.time, id: after.id },
-    limit: limit + 1
+    sortBy: { field: "startedAt", direction: "desc" },
+    cursor,
+    limit,
+    show: async (rows) => (await viewRuns(config, context, rows)).map((view) => (isVisible(view) ? view : null))
   })
-  const page = rows.slice(0, limit)
-  const last = page.at(-1)
-  const views = await viewSeenRuns(config, context, await seeRuns(config, context, page))
-  return {
-    runs: views.filter(isVisible),
-    cursor: rows.length > limit && last ? encodeCursor(last.startedAt, last.id) : null
-  }
+  return { runs: page.items, cursor: page.cursor }
 }
 
 /** A record, flow and version whose approval to look up. */

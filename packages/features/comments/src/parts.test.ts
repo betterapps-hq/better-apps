@@ -1,7 +1,6 @@
 import { mentionToken, parseMentions } from "@better-apps/mentions"
 import { describe, expect, it } from "vite-plus/test"
 import { checkContent, checkFields, escapeMentions, jsonBytes, limits, stableJson } from "./content.js"
-import { decodeCursor, encodeCursor } from "./cursor.js"
 import { isUlid, ulid } from "./index.js"
 
 describe("ulid", () => {
@@ -20,30 +19,6 @@ describe("ulid", () => {
     expect(isUlid("81ARZ3NDEKTSV4RRFFQ69G5FAV")).toBe(false)
     expect(isUlid("01ARZ3NDEKTSV4RRFFQ69G5FAU")).toBe(false)
     expect(isUlid(42)).toBe(false)
-  })
-})
-
-describe("cursors", () => {
-  it("round-trip a time and an id", () => {
-    const time = new Date("2026-05-06T07:08:09.123Z")
-    expect(decodeCursor(encodeCursor(time, "01ARZ3NDEKTSV4RRFFQ69G5FAV"))).toEqual({
-      time,
-      id: "01ARZ3NDEKTSV4RRFFQ69G5FAV"
-    })
-  })
-
-  it("refuse anything else as invalid input", () => {
-    for (const cursor of ["nope", btoa("[1,2]"), btoa('["not a date","x"]')]) {
-      expect(() => decodeCursor(cursor)).toThrow("That page cursor isn't valid.")
-    }
-  })
-
-  it("only work in the order they're from", () => {
-    const time = new Date("2026-05-06T07:08:09.123Z")
-    expect(decodeCursor(encodeCursor(time, "x", "createdAt"), "createdAt")).toEqual({ time, id: "x" })
-    for (const [from, to] of [["createdAt", "lastActivityAt"], ["createdAt"], [undefined, "createdAt"]]) {
-      expect(() => decodeCursor(encodeCursor(time, "x", from), to)).toThrow("That page cursor isn't valid.")
-    }
   })
 })
 

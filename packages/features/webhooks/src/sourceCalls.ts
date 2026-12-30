@@ -1,14 +1,12 @@
 // Reading what the app's sources are and what came in from them, and handling something again.
-import type { DatabaseAdapter, Where } from "better-apps"
+import { readPage, type DatabaseAdapter, type Where } from "better-apps"
 import { findConnection, notFound, requireActor, requireConnection, requireManager } from "./access.js"
 import type { ReceivedEventPage } from "./calls.js"
 import type { Config } from "./config.js"
 import type { Context } from "./context.js"
-import { toPage, toPageQuery } from "./cursor.js"
 import { refuseInput, WebhooksError } from "./errors.js"
 import { handleReceived } from "./handleReceived.js"
 import type { Parsed } from "./inputs.js"
-import { pageSize } from "./limits.js"
 import { toMessage } from "./message.js"
 import { readReceived, save, takeAgain, toReceivedEvent, withoutPayload, type Sender } from "./received.js"
 import type { ReceivedEvent, ReceivedEventWithPayload, WebhookSource } from "./records.js"
@@ -54,16 +52,9 @@ export async function getSource(
 async function readLog(
   { db }: Context,
   whose: Where,
-  {
-    status,
-    from,
-    to,
-    direction = "desc",
-    cursor,
-    limit = pageSize
-  }: Omit<Parsed<"listConnectionEvents">, "connectionId">
+  { status, from, to, direction = "desc", cursor, limit }: Omit<Parsed<"listConnectionEvents">, "connectionId">
 ): Promise<ReceivedEventPage> {
-  const rows = await db.findMany<ReceivedEvent>({
+  const { items, cursor: next } = await readPage<ReceivedEvent>(db, {
     model: receivedEventModel,
     where: [
       whose,
@@ -71,11 +62,12 @@ async function readLog(
       ...(from ? [isFrom("createdAt", from)] : []),
       ...(to ? [isBefore("createdAt", to)] : [])
     ],
-    ...toPageQuery("createdAt", { direction, cursor, limit }),
+    sortBy: { field: "createdAt", direction },
+    cursor,
+    limit,
     ...withoutPayload
   })
-  const { page, cursor: next } = toPage("createdAt", rows, limit)
-  return { receivedEvents: page, cursor: next }
+  return { receivedEvents: items, cursor: next }
 }
 
 export async function listSourceEvents(

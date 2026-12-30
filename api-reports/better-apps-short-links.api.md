@@ -132,8 +132,6 @@ export const limits: {
     readonly defaultLength: 8;
     readonly maxCode: 64;
     readonly granting: 12;
-    readonly linksPerPage: 20;
-    readonly maxLinksPerPage: 50;
     readonly urlLength: 2048;
     readonly metadataBytes: number;
     readonly personName: 100;

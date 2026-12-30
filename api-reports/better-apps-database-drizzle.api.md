@@ -5,6 +5,7 @@
 ```ts
 
 import type { DatabaseAdapterFactory } from 'better-apps';
+import type { DatabaseLimits } from 'better-apps';
 
 // @public
 export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig): DatabaseAdapterFactory;
@@ -14,6 +15,7 @@ export interface DrizzleAdapterConfig {
     batch?: boolean | undefined;
     camelCase?: boolean | undefined;
     generateId?: (() => string) | false | undefined;
+    limits?: DatabaseLimits | undefined;
     provider: "pg" | "mysql" | "sqlite";
     schema?: Record<string, unknown> | undefined;
     schemaName?: string | undefined;

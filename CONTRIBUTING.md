@@ -8,7 +8,7 @@ Put a new package in the folder for its role: `core`, `features`, `adapters`, `i
 
 The Drizzle adapter also has server tests: `pnpm --filter @better-apps/database-drizzle test:servers` runs it on
 PostgreSQL, Neon and MySQL in Docker. Scheduling runs [all of its tests](packages/features/scheduling/docs/testing.md)
-on D1, PostgreSQL and MySQL.
+on D1, PostgreSQL, Neon and MySQL.
 
 A change to a package that isn't private needs a change file: run `pnpm change`. See [Releases](docs/releases.md).
 

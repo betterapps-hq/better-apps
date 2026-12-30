@@ -1,5 +1,5 @@
 import { createTestApp } from "@better-apps/testing"
-import { defineEvent, eventModel, setupFeature, type SubjectDefinition } from "better-apps"
+import { defineEvent, eventModel, setupFeature, type DatabaseLimits, type SubjectDefinition } from "better-apps"
 import { describe, expect, it, vi } from "vite-plus/test"
 import { day, hour, inRequests, refusal, setup, stepOf, stopTheClock, users } from "../test/app.js"
 import { workflows, type Flow } from "./index.js"
@@ -186,7 +186,7 @@ describe("moveSubject", () => {
     expect(rows.map(({ latestKey }) => latestKey !== null)).toEqual(versions.map((version) => version === "v8"))
   })
 
-  it("asks no more of a database than one request may", async () => {
+  it("does a part in each call, which one request can do", async () => {
     const made = setup({ review }, {}, [])
     const { api, as, app: created } = made
     const spots = Array.from({ length: 12 }, (_, index) => ({ ...record, spot: `spot-${index}` }))
@@ -227,7 +227,7 @@ describe("moveSubject", () => {
 
 describe("with comments", () => {
   // Comments' subject types and events, as @better-apps/comments declares them, without its tables.
-  function withComments() {
+  function withComments(limits?: DatabaseLimits) {
     const orgs = new Map([["t-1", "acme"]])
     const inOrg: SubjectDefinition = {
       canView: ({ actor }) => actor.orgId === orgs.get("t-1"),
@@ -266,6 +266,7 @@ describe("with comments", () => {
     } = createTestApp({
       features: [comments, feature],
       users,
+      limits,
       onError: (error) => void errors.push(error)
     })
     const api = created.api.workflows
@@ -302,18 +303,29 @@ describe("with comments", () => {
     expect(await states()).toEqual(["c-1 globex cancelled", "t-1 globex cancelled"])
   })
 
+  /** Far fewer than any database allows, so what a few comments have is already too much for one delivery. */
+  const mostQueries = 60
+
   it.each([
     ["removes", "thread.deleted", []],
     ["moves", "thread.moved", Array.from({ length: 12 }, (_, index) => `c-${index} globex cancelled`).sort()]
   ])("%s a long thread's some at a time", async (_, type, expected) => {
-    const { start, states, orgs, emit, database, errors, app: created } = withComments()
+    const {
+      start,
+      states,
+      orgs,
+      emit,
+      database,
+      errors,
+      app: created
+    } = withComments({ queriesPerRequest: mostQueries })
     // Most comments never had a run.
     const commentIds = Array.from({ length: 150 }, (_none, index) => `c-${index}`)
     for (const id of commentIds.slice(0, 12)) {
       await start("comments.comment", id)
     }
     orgs.set("t-1", "globex")
-    const inRequest = inRequests(database)
+    const inRequest = inRequests(database, mostQueries)
     await inRequest(async () => emit({ type, data: { thread: { id: "t-1", orgId: "globex" }, commentIds } }))
     for (let runs = 0; runs < 20; runs += 1) {
       vi.setSystemTime(Date.now() + hour * 1000)

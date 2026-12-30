@@ -518,10 +518,14 @@ feature's events name those too, as in `EventHandlers<DomainsEventData, typeof n
 An app's own code needs no feature for this. It declares its events in `createBetterApps`, sends one with `app.emit`,
 together with its own database writes, and listens with `on`. See [the app's own events](docs/app-events.md).
 
-A handler receives the event and a context with `db`, `identity`, `subjects`, `emit` and `waitUntil`. The last keeps
-work running after the handler is done, such as a request to a slow server, so it doesn't hold up the others. A failure
-of it goes to `onError`, and the event isn't tried again for it. It's `undefined` when whoever delivers the event has
-none, so the handler waits for the work itself.
+A handler receives the event and a context with `db`, `identity`, `subjects`, `emit`, `waitUntil` and `canStart`:
+
+- `waitUntil` keeps work running after the handler is done, such as a request to a slow server, so it doesn't hold up
+  the others. If that work fails, `onError` hears of it, and the event isn't tried again. It's `undefined` when whoever
+  delivers the event has none, so the handler waits for the work itself.
+- `canStart()` says whether there's room for more of a long job, such as removing thousands of rows. Do one part, go on
+  while it's `true`, and leave the rest for the next run with an event that's `later`. It turns `false` when delivery
+  [stops for this run](#delivery).
 
 ### Hearing every event
 
@@ -567,6 +571,9 @@ const activity = defineFeature({
 - Once written, events are delivered to every subscriber, starting as soon as the action finishes. With a `waitUntil`,
   such as a Worker's execution context, the response doesn't wait for delivery, and `waitUntil` keeps it running after
   the response is sent. Without one, or if `waitUntil` throws, the call waits for delivery.
+- A run stops taking new events after 30 seconds, or once it has made about half of the
+  [queries that the database allows](#limits), so the handlers under way have room to finish. The rest waits for the
+  next `app.deliverEvents()`.
 - A long run of deliveries lets other work in every few milliseconds. With a database in the same process, such as
   SQLite in Node, other requests would otherwise wait until the run is done.
 - Every subscriber gets an event, also after one that fails. An event they all handled is removed from the outbox. One
@@ -609,15 +616,52 @@ const reminders = defineFeature({
 
 - It does one part at a time. While it returns `{ hasMore: true }`, it's called again in the same run, after the events
   that part emitted were handled. So a long job's events don't pile up in front of everybody else's.
-- It isn't called again after `until`, 30 seconds after the features' work started. A part that takes long checks
-  `until` itself. What's left is for the next run.
-- The context has `db`, `identity`, `subjects`, `emit`, `waitUntil`, `until` and `reportError`. Its events name nobody,
-  unless `emit` gets an `author`.
+- Each feature does at least one part in every run. It isn't called again once `canStart()` is `false`: 30 seconds after
+  the features' work started, or once the run has made about half of the [queries that the database allows](#limits). A
+  part that takes long checks `canStart()` itself. What's left is for the next run.
+- The context has `db`, `identity`, `subjects`, `emit`, `waitUntil`, `canStart` and `reportError`. Its events name
+  nobody, unless `emit` gets an `author`.
 - The features do their work side by side, also when nobody listens to events. A failure goes to `onError` with the
   feature's id, and the others go on.
 - Two runs can overlap, such as when a job starts while the last one is still at it, so claim what you work on.
 - `app.deliverEvents({ scheduled: false })` leaves this work out, for an app that only wants its events to go out. What
   `app.deliverEvents()` returns counts the events of this work too.
+
+## Limits
+
+A database can allow only so many queries in one request, as Cloudflare D1 does. Its adapter says how many, in
+`db.limits.queriesPerRequest`. The core counts the queries of each request and each `app.deliverEvents()`, and stops
+starting new work about halfway. A `batch` counts as one. A database without such a limit leaves it out, and nothing is
+held back. See [the Drizzle adapter's limits](../../adapters/database-drizzle/README.md#usage) to change the number.
+
+## Pages of a list
+
+`readPage` reads a page of a feature's list, 20 items unless `limit` says, and up to 100:
+
+```ts
+const { items, cursor } = await readPage<MentionRow, Mention>(db, {
+  model: "mentions.mention",
+  where: [{ field: "userId", value: actor.userId }],
+  sortBy: { field: "createdAt", direction: "desc" },
+  cursor: input.cursor,
+  limit: input.limit,
+  show: async (rows) => mentionsFor(actor, rows)
+})
+```
+
+- **`cursor` is what the next page takes**, or `null` on the last one. One that's broken, or from another list or order,
+  is refused with `INVALID_INPUT`.
+- **`show` makes an item of each row**, or `null` for what somebody can't see. It returns as many as it got, in the same
+  order. The page reads on until it's full, so it's only shorter when nothing is left, and its `cursor` never says that
+  there's more when there's nothing more they can see.
+- **`sortBy` ends with the `id`**, which `readPage` adds, so rows with the same time are never skipped or shown twice.
+- **Later pages are as fast as the first**, when an index has the columns of `where` and then those of `sortBy`.
+- `matchAny`, `distinct` and `select` work as in `findMany`. `read` finds the rows another way, such as with a query for
+  each place where they can be: it gets `{ sortBy, after, limit }`, and returns that many rows unless none are left.
+- For a list that isn't rows of one table, `pageCursor(list, fields)` makes and reads cursors that are refused in the
+  same way.
+
+A browser client can import `pageSize` and `largestPage`, which are 20 and 100, from `better-apps/client`.
 
 ## Tables
 

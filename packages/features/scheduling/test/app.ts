@@ -16,7 +16,7 @@ import type { MaybeSchema } from "../src/data.js"
 import { schedulingEvents } from "../src/events.js"
 import { scheduling, type SchedulingOptions, type WeeklyHours } from "../src/index.js"
 
-export { countsQueries, limitQueries } from "@better-apps/testing"
+export { limitQueries } from "@better-apps/testing"
 
 export const users = [
   { id: "maya", name: "Maya Chen", email: "maya@acme.test", emailVerified: true, orgId: "acme", roles: ["teacher"] },
@@ -128,6 +128,8 @@ type Extra = {
   onMessage?: (event: BetterAppsEvent) => Promise<void> | void
   /** Runs before each read and write, by the name of the database's method. For what others do at that very moment. */
   onQuery?: Around["before"]
+  /** The most queries in a request, for what happens when a big change doesn't fit in one. */
+  mostQueries?: number
 }
 
 /** A row as SQLite has it, whatever the database: dates and yes or no as numbers, and JSON as text. */
@@ -157,7 +159,7 @@ export function setup<
   Fields extends MaybeSchema = undefined
 >(
   options: SchedulingOptions<TypeData, Data, Fields> = {},
-  { isShuffled = false, people = [], audited, onMessage, onQuery }: Extra = {}
+  { isShuffled = false, people = [], audited, onMessage, onQuery, mostQueries }: Extra = {}
 ) {
   const delivered: BetterAppsEvent[] = []
   const heard: (OrgEvent & { isRestricted: boolean })[] = []
@@ -175,7 +177,7 @@ export function setup<
       handle: (event) => void heard.push(event)
     }
   })
-  const database = testDatabase()
+  const database = testDatabase(mostQueries === undefined ? {} : { limits: { queriesPerRequest: mostQueries } })
   let models: string[] = []
   let reader: DatabaseAdapter | undefined
   /** Keeps what the app reads and writes with, for the tests to read with. */

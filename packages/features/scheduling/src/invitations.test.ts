@@ -159,7 +159,7 @@ describe("inviting people", () => {
     expect((await invite([typed("Ann")], "come")).bookings[0]?.invitationComment).toBe("Beginner epee: come")
   })
 
-  it("asks a hundred people within what Cloudflare D1 allows", async () => {
+  it("asks a hundred people in few queries", async () => {
     const test = setup()
     const { eventId, maya } = await openGroupEvent(test)
     const limited = limitQueries(test.database)
@@ -172,7 +172,7 @@ describe("inviting people", () => {
     )
     await delivery
     expect(result.bookings).toHaveLength(100)
-    expect(queries).toBeLessThanOrEqual(50)
+    expect(queries).toBeLessThanOrEqual(15)
     expect(await test.sent("attendee.invited")).toHaveLength(100)
     const again = await limited(async () => test.api.invite({ eventId, people }, maya))
     expect(again.result.alreadyIn).toHaveLength(100)

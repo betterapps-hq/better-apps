@@ -256,6 +256,14 @@ export interface CreateBetterAppsOptions<Features extends readonly BetterAppsFea
 export function createDatabaseAdapter(input: BetterAppsOptions): DatabaseAdapter;
 
 // @public
+export type CursorFields = Record<string, Pick<FieldAttribute, "type" | "bigint">>;
+
+// @public
+export type CursorPosition<Fields extends CursorFields> = {
+    -readonly [Field in keyof Fields]: Fields[Field]["type"] extends "date" ? Date : Fields[Field]["type"] extends "number" ? number : Fields[Field]["type"] extends "boolean" ? boolean : string;
+};
+
+// @public
 export interface DatabaseAdapter {
     batch(operations: readonly WriteOperation[]): Promise<WriteResult[]>;
     batchWith(input: {
@@ -310,7 +318,9 @@ export interface DatabaseAdapter {
         increment: Record<string, number>;
         set?: Row | undefined;
     }): Promise<T | null>;
+    readonly limits?: DatabaseLimits | undefined;
     options: Record<string, unknown>;
+    schema: DatabaseSchema;
     update<T extends Row = Row>(input: {
         model: string;
         where: readonly Where[];
@@ -329,6 +339,11 @@ export interface DatabaseAdapter {
 export type DatabaseAdapterFactory = (options: {
     schema: DatabaseSchema;
 }) => DatabaseAdapter;
+
+// @public
+export interface DatabaseLimits {
+    queriesPerRequest?: number | undefined;
+}
 
 // @public
 export type DatabaseSchema = Record<string, TableSchema>;
@@ -390,6 +405,7 @@ export interface ErrorContext {
 
 // @public
 export interface EventContext<Events = NoEvents> {
+    canStart: () => boolean;
     db: DatabaseAdapter;
     emit<const Type extends keyof Events & string>(type: Type, data: EventData<Events[Type]>, options?: EmitOptions): void;
     // (undocumented)
@@ -637,6 +653,9 @@ export interface JsonWhere {
 }
 
 // @public
+export const largestPage = 100;
+
+// @public
 export function localIdentity(user?: LocalUser): Identity;
 
 // @public
@@ -703,7 +722,41 @@ export interface OrgEventType {
 }
 
 // @public
+export interface Page<Item> {
+    cursor: string | null;
+    // (undocumented)
+    items: Item[];
+}
+
+// @public
+export function pageCursor<const Fields extends CursorFields>(list: string, fields: Fields): {
+    encode: (position: CursorPosition<Fields>) => string;
+    decode: (cursor: string) => CursorPosition<Fields>;
+};
+
+// Warning: (ae-forgotten-export) The symbol "FindMany" needs to be exported by the entry point index.d.ts
+//
+// @public
+export interface PageRequest<T extends Row, Item = T> extends Pick<FindMany, "model" | "where" | "matchAny" | "distinct" | "select"> {
+    cursor?: string | undefined;
+    limit?: number | undefined;
+    read?: ((page: {
+        sortBy: SortBy[];
+        after: Row | undefined;
+        limit: number;
+    }) => Promise<readonly T[]>) | undefined;
+    show?: ((rows: readonly T[]) => readonly (Item | null)[] | Promise<readonly (Item | null)[]>) | undefined;
+    sortBy: SortBy | readonly SortBy[];
+}
+
+// @public
+export const pageSize = 20;
+
+// @public
 export type QueryKind = "boolean" | "number" | "list" | "nullable" | "json";
+
+// @public
+export function readPage<T extends Row, Item = T>(db: Pick<DatabaseAdapter, "findMany" | "schema">, request: PageRequest<T, Item>): Promise<Page<Item>>;
 
 // @public
 export type ReceivedEventData<Events> = {
@@ -806,7 +859,6 @@ export type Row = Record<string, unknown>;
 // @public
 export interface ScheduledContext<Events = NoEvents> extends EventContext<Events> {
     reportError(error: unknown): void;
-    until: Date;
 }
 
 // @public

@@ -1,8 +1,8 @@
 // When some rooms or other resources can't be used, and why, such as for a calendar with a column for each room.
+import { pageCursor } from "better-apps"
 import { eventsShownIn } from "./access.js"
 import type { BusyTimePage } from "./calls.js"
 import type { Config } from "./config.js"
-import { decodeCursor, encodeCursor } from "./cursor.js"
 import { engineOf, isPresent, orgOf, unique, type Context, type Engine } from "./engine.js"
 import { startsFor } from "./filters.js"
 import { requireColleagues } from "./freeTimes.js"
@@ -33,6 +33,9 @@ async function readShown(
 const daysPerPage = ({ limits }: Config, resources: number): number =>
   Math.ceil((limits.daysPerSearch * limits.resourcesPerEvent) / resources)
 
+/** Its pages are stretches of time, so a cursor says when the next one starts. */
+const cursors = pageCursor("scheduling.listBusyTimes", { startTime: { type: "date" } })
+
 export async function listBusyTimes(
   config: Config,
   context: Context,
@@ -40,7 +43,7 @@ export async function listBusyTimes(
 ): Promise<BusyTimePage> {
   const engine = engineOf(config, context)
   await requireColleagues(engine, { resourceIds })
-  const start = (cursor === undefined ? from : decodeCursor(cursor).time).getTime()
+  const start = (cursor === undefined ? from : cursors.decode(cursor).startTime).getTime()
   const end = Math.min(to.getTime(), start + daysPerPage(config, resourceIds.length) * dayLength)
   if (end <= start) {
     return { busyTimes: [], cursor: null }
@@ -57,5 +60,5 @@ export async function listBusyTimes(
     // What goes on from the page before is on that one.
     .filter(({ startTime }) => cursor === undefined || startTime.getTime() >= start)
     .sort((a, b) => a.startTime.getTime() - b.startTime.getTime())
-  return { busyTimes, cursor: end < to.getTime() ? encodeCursor(new Date(end), "") : null }
+  return { busyTimes, cursor: end < to.getTime() ? cursors.encode({ startTime: new Date(end) }) : null }
 }

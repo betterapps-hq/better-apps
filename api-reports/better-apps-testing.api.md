@@ -10,6 +10,7 @@ import { BetterApp } from 'better-apps';
 import { BetterAppsFeature } from 'better-apps';
 import { CreateBetterAppsOptions } from 'better-apps';
 import type { DatabaseAdapterFactory } from 'better-apps';
+import { DatabaseLimits } from 'better-apps';
 import { DatabaseSync } from 'node:sqlite';
 import type { Identity } from 'better-apps';
 import type { Row } from 'better-apps';
@@ -29,6 +30,7 @@ export function createTestApp<const Features extends readonly BetterAppsFeature[
 // @public
 export type CreateTestAppOptions<Features extends readonly BetterAppsFeature[], Events extends AppEvents = Record<never, never>> = Omit<CreateBetterAppsOptions<Features, Events>, "database" | "identity"> & {
     users?: readonly TestUser[] | undefined;
+    limits?: DatabaseLimits | undefined;
 };
 
 // @public
@@ -38,7 +40,7 @@ export type DatabaseKind = (typeof databaseKinds)[number];
 export const databaseKind: DatabaseKind;
 
 // @public
-export const databaseKinds: readonly ["sqlite", "d1", "postgres", "mysql"];
+export const databaseKinds: readonly ["sqlite", "d1", "postgres", "neon", "mysql"];
 
 // @public
 export const isSqlite: boolean;
@@ -52,7 +54,7 @@ export function limitQueries(database: TestDatabase, most?: number): (<Result>(r
 };
 
 // @public
-export type StatementListener = (sql: string) => void;
+export type StatementListener = (sql: string, place: number) => void;
 
 // @public
 export type TestDatabase = DatabaseAdapterFactory & {
@@ -64,7 +66,9 @@ export type TestDatabase = DatabaseAdapterFactory & {
 };
 
 // @public
-export function testDatabase(): TestDatabase;
+export function testDatabase(input?: {
+    limits?: DatabaseLimits | undefined;
+}): TestDatabase;
 
 // @public
 export interface TestIdentity extends Identity {

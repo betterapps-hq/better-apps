@@ -1,7 +1,7 @@
 // Taking files off records and deleting files, for single changes and pages of bulk jobs alike. Rows go first, in one
 // batch with their events; bytes go after. Files whose bytes fail to delete stay `deleted`, and the sweep retries them.
 import { BetterAppsError, type DatabaseAdapter, type SubjectRef, type Where, type WriteOperation } from "better-apps"
-import { chunks, isUnkept, type Context } from "./access.js"
+import { isUnkept, type Context } from "./access.js"
 import type { Config } from "./config.js"
 import type { AttachmentRemovedData, DetachReason, FileDeletedReason } from "./events.js"
 import { eventFile } from "./present.js"
@@ -16,8 +16,8 @@ export type Writer = Pick<Context, "db" | "emit" | "subjects">
  */
 export const settleMs = 60 * 60_000
 
-/** How many attachments one page of a bulk job removes, each a few statements per page besides its events. */
-export const removalPage = 100
+/** How many attachments or files one page of a bulk job removes or moves, in one batch. */
+export const bulkPage = 100
 
 /**
  * How long after an upload's address closes its bytes may still arrive, such as from a slow upload that started in
@@ -47,14 +47,14 @@ export async function retried<Output>(page: () => Promise<Output>): Promise<Outp
   }
 }
 
-/** Files by id, at most 90 a query. */
+/** Files by id. */
 export async function filesById(db: DatabaseAdapter, ids: readonly string[]): Promise<Map<string, AttachmentFile>> {
-  const lists = await Promise.all(
-    chunks([...new Set(ids)]).map(async (list) =>
-      db.findMany<AttachmentFile>({ model: fileModel, where: [{ field: "id", operator: "in", value: list }] })
-    )
-  )
-  return new Map(lists.flat().map((file) => [file.id, file]))
+  const value = [...new Set(ids)]
+  const files =
+    value.length === 0
+      ? []
+      : await db.findMany<AttachmentFile>({ model: fileModel, where: [{ field: "id", operator: "in", value }] })
+  return new Map(files.map((file) => [file.id, file]))
 }
 
 /** The records some attachments are on, once each. */
@@ -84,24 +84,33 @@ export function remember(ids: readonly string[]): WriteOperation[] {
 
 /** Deletes attachments, and remembers them and the files marked `deleted` with them. */
 function linkRemovals(links: readonly Attachment[], files: readonly AttachmentFile[]): WriteOperation[] {
+  const ids = links.map((link) => link.id)
   return [
-    ...chunks(links.map((link) => link.id)).map((ids): WriteOperation => ({
-      type: "deleteMany",
-      model: attachmentModel,
-      where: [{ field: "id", operator: "in", value: ids }]
-    })),
-    ...remember([...links.map((link) => link.id), ...files.map((file) => file.id)])
+    ...(ids.length === 0
+      ? []
+      : [
+          {
+            type: "deleteMany" as const,
+            model: attachmentModel,
+            where: [{ field: "id", operator: "in" as const, value: ids }]
+          }
+        ]),
+    ...remember([...ids, ...files.map((file) => file.id)])
   ]
 }
 
 /** Marks files `deleted`, so nobody sees them while their bytes go. */
 export function markDeleted(files: readonly AttachmentFile[], guard: readonly Where[] = []): WriteOperation[] {
-  return chunks(files.map((file) => file.id)).map((ids) => ({
-    type: "updateMany",
-    model: fileModel,
-    where: [{ field: "id", operator: "in", value: ids }, ...guard],
-    update: { status: "deleted", expiresAt: null }
-  }))
+  return files.length === 0
+    ? []
+    : [
+        {
+          type: "updateMany",
+          model: fileModel,
+          where: [{ field: "id", operator: "in", value: files.map((file) => file.id) }, ...guard],
+          update: { status: "deleted", expiresAt: null }
+        }
+      ]
 }
 
 /**
@@ -114,18 +123,14 @@ export async function purge(config: Config, db: DatabaseAdapter, files: readonly
     return
   }
   await config.storage.delete(files.map((file) => file.storageKey))
-  const closed = new Date(Date.now() - lateUploadMs)
-  await db.batch(
-    chunks(files.map((file) => file.id)).map((ids) => ({
-      type: "deleteMany" as const,
-      model: fileModel,
-      where: [
-        { field: "id", operator: "in" as const, value: ids },
-        { field: "status", value: "deleted" },
-        { field: "uploadClosesAt", operator: "lt" as const, value: closed }
-      ]
-    }))
-  )
+  await db.deleteMany({
+    model: fileModel,
+    where: [
+      { field: "id", operator: "in", value: files.map((file) => file.id) },
+      { field: "status", value: "deleted" },
+      { field: "uploadClosesAt", operator: "lt", value: new Date(Date.now() - lateUploadMs) }
+    ]
+  })
 }
 
 const fileReasons: Record<DetachReason, FileDeletedReason> = {
@@ -218,19 +223,11 @@ export async function deleteFiles(
     await purge(config, writer.db, files)
     return 0
   }
-  const links = (
-    await Promise.all(
-      chunks(live.map((file) => file.id)).map(async (ids) =>
-        writer.db.findMany<Attachment>({
-          model: attachmentModel,
-          where: [{ field: "fileId", operator: "in", value: ids }],
-          limit: removalPage
-        })
-      )
-    )
-  )
-    .flat()
-    .slice(0, removalPage)
+  const links = await writer.db.findMany<Attachment>({
+    model: attachmentModel,
+    where: [{ field: "fileId", operator: "in", value: live.map((file) => file.id) }],
+    limit: bulkPage
+  })
   const byId = new Map(live.map((file) => [file.id, file]))
   for (const link of links) {
     writer.emit("attachment.removed", {
@@ -291,13 +288,10 @@ export async function deleteFiles(
         kept.add(file.id)
       }
     }
-    await writer.db.batch(
-      chunks([...kept]).map((ids) => ({
-        type: "deleteMany" as const,
-        model: removalModel,
-        where: [{ field: "id", operator: "in" as const, value: ids }]
-      }))
-    )
+    await writer.db.deleteMany({
+      model: removalModel,
+      where: [{ field: "id", operator: "in", value: [...kept] }]
+    })
   }
   for (const file of unkept) {
     if (file.status === "ready" && !kept.has(file.id)) {

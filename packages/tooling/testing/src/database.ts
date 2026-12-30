@@ -3,6 +3,7 @@ import { drizzleAdapter } from "@better-apps/database-drizzle"
 import type {
   DatabaseAdapter,
   DatabaseAdapterFactory,
+  DatabaseLimits,
   DatabaseSchema,
   FieldAttribute,
   Row,
@@ -12,8 +13,8 @@ import { integer, sqliteTable, text, type SQLiteColumnBuilderBase } from "drizzl
 import { drizzle, type SqliteRemoteDatabase } from "drizzle-orm/sqlite-proxy"
 import { databaseKind } from "./kinds.js"
 
-/** Hears a statement's SQL before it's run. */
-export type StatementListener = (sql: string) => void
+/** Hears a statement's SQL before it's run, and its place in the batch it's sent with. One sent alone is at 0. */
+export type StatementListener = (sql: string, place: number) => void
 
 /** Hears a write before it's saved, and can stop it or save something else first. */
 export type WriteListener = (operation: WriteOperation) => void | Promise<void>
@@ -154,6 +155,9 @@ const d1Limits = {
   likePatternLength: 50
 }
 
+/** The queries that D1 allows a request on its free plan. A batch counts as one. */
+export const mostD1Queries = 1000
+
 /** What an app got from `testDatabase()`. */
 export interface Opened extends Pick<TestDatabase, "readAtOnce"> {
   adapter: DatabaseAdapter
@@ -162,14 +166,18 @@ export interface Opened extends Pick<TestDatabase, "readAtOnce"> {
 }
 
 /** SQLite in memory, with foreign keys enforced and the limits of Cloudflare D1. */
-function openMemory(schema: DatabaseSchema, heard: StatementListener): Opened {
+function openMemory(
+  schema: DatabaseSchema,
+  heard: StatementListener,
+  limits: DatabaseLimits = { queriesPerRequest: mostD1Queries }
+): Opened {
   const sqlite = new DatabaseSync(":memory:", { limits: d1Limits })
   sqlite.exec("PRAGMA foreign_keys = ON")
   for (const statement of createStatements(schema)) {
     sqlite.exec(statement)
   }
-  const query = (sql: string, params: unknown[], method: Method) => {
-    heard(sql)
+  const query = (sql: string, params: unknown[], method: Method, place = 0) => {
+    heard(sql, place)
     const statement = sqlite.prepare(sql)
     const values = params as SQLInputValue[]
     if (method === "run") {
@@ -184,7 +192,7 @@ function openMemory(schema: DatabaseSchema, heard: StatementListener): Opened {
   const batch = async (queries: { sql: string; params: unknown[]; method: Method }[]) => {
     sqlite.exec("BEGIN")
     try {
-      const results = queries.map(({ sql, params, method }) => query(sql, params, method))
+      const results = queries.map(({ sql, params, method }, place) => query(sql, params, method, place))
       sqlite.exec("COMMIT")
       return results
     } catch (error) {
@@ -194,7 +202,7 @@ function openMemory(schema: DatabaseSchema, heard: StatementListener): Opened {
   }
   const tables = drizzleTables(schema)
   const db = drizzle(async (sql, params, method) => query(sql, params, method), batch, { schema: tables })
-  const adapter = drizzleAdapter(db, { provider: "sqlite", schema: tables })({ schema })
+  const adapter = drizzleAdapter(db, { provider: "sqlite", schema: tables, limits })({ schema })
   // SQLite reads them all before anyone else has a turn.
   const readAtOnce = async (models: readonly string[]) =>
     Promise.all(models.map(async (model) => adapter.findMany({ model })))
@@ -236,12 +244,13 @@ const server =
 /**
  * A database for the features' tables, reached through `@better-apps/database-drizzle`, so tests run the same queries an app
  * runs. Pass it as `database` to `createBetterApps`; each app gets a database of its own, without rows, with every table
- * and index. It's SQLite in memory, unless the tests run with `--mode d1`, `--mode postgres` or `--mode mysql`.
+ * and index. It's SQLite in memory, unless the tests run with a `--mode`, such as `--mode postgres`. `limits` says what
+ * the database takes, for tests of what happens then. SQLite and D1 have those of D1's free plan without it.
  */
-export function testDatabase(): TestDatabase {
+export function testDatabase({ limits }: { limits?: DatabaseLimits | undefined } = {}): TestDatabase {
   const listeners = new Set<StatementListener>()
   const writeListeners = new Set<WriteListener>()
-  const heard = (sql: string) => listeners.forEach((listener) => listener(sql))
+  const heard: StatementListener = (sql, place) => listeners.forEach((listener) => listener(sql, place))
   let current: Opened | undefined
   const created = () => {
     if (!current) {
@@ -250,7 +259,7 @@ export function testDatabase(): TestDatabase {
     return current
   }
   const factory: DatabaseAdapterFactory = ({ schema }) => {
-    current = server ? server.openServer(schema, heard) : openMemory(schema, heard)
+    current = server ? server.openServer(schema, heard, limits) : openMemory(schema, heard, limits)
     return telling(current.adapter, writeListeners)
   }
   const onlySqlite = (key: "sqlite" | "db") => ({

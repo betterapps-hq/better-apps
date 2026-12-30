@@ -24,7 +24,7 @@ export interface DatabaseTestSettings {
 
 /**
  * Vitest's settings for tests that use `testDatabase()`, so that `vp test run --mode postgres` runs them on Postgres, and
- * the same for `d1` and `mysql`. Without a mode they run on SQLite in memory.
+ * the same for `d1`, `neon` and `mysql`. Without a mode they run on SQLite in memory.
  */
 export function databaseTests(mode: string): DatabaseTestSettings {
   const kind = kindOf(mode)

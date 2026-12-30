@@ -950,20 +950,21 @@ describe("with comments", () => {
     ])
   })
 
-  // A thread with more reactions on its comments than one delivery cleans up.
-  async function busyThread(setup: ReturnType<typeof withComments>, reactionsPerUser: number) {
-    const ids = Array.from({ length: reactionsPerUser }, (_, index) => `big-${index}`)
+  /** A thread whose 60 comments have 120 reactions, 20 more than a delivery removes or moves. */
+  async function busyThread(setup: ReturnType<typeof withComments>) {
+    const ids = Array.from({ length: 60 }, (_, index) => `big-${index}`)
     setup.threads.set("t-big", { orgId: "acme", comments: new Set(ids) })
-    for (const id of ids) {
-      await setup.api.react({ ...comment(id), emoji: "👍" }, setup.as("ada"))
-      await setup.api.react({ ...comment(id), emoji: "👍" }, setup.as("bob"))
-    }
+    const reaction = { subjectType: "comments.comment", orgId: "acme", emoji: "👍", slot: 0, createdAt: new Date() }
+    await setup.db.createMany({
+      model: reactionModel,
+      data: ids.flatMap((subjectId) => ["ada", "bob"].map((userId) => ({ ...reaction, subjectId, userId })))
+    })
     return ids
   }
 
   it("clean up after a big deleted thread a page per delivery, finishing in later runs", async () => {
     const setup = withComments()
-    const ids = await busyThread(setup, 60)
+    const ids = await busyThread(setup)
     await setup.emit({ type: "thread.deleted", data: { thread: { id: "t-big", orgId: "acme" }, commentIds: ids } })
     // A page of 100 goes now, and the rest waits for the next delivery run.
     expect(await setup.count()).toBe(20)
@@ -973,15 +974,12 @@ describe("with comments", () => {
     expect(setup.events("cleanup.continued")).toHaveLength(1)
   })
 
-  it("read a bounded number of lists of ids per delivery, so a thread of many comments fits in a request", async () => {
+  it("find the last reaction of a thread with very many comments in one delivery", async () => {
     const setup = withComments()
-    // 1,000 comments, only the last with a reaction, take twelve lists of 90 ids: ten now and two in the next run.
-    const ids = Array.from({ length: 1000 }, (_, index) => `many-${index}`)
+    const ids = Array.from({ length: 2000 }, (_, index) => `many-${index}`)
     setup.threads.set("t-many", { orgId: "acme", comments: new Set(ids) })
-    await setup.api.react({ ...comment("many-999"), emoji: "👍" }, setup.as("ada"))
+    await setup.api.react({ ...comment("many-1999"), emoji: "👍" }, setup.as("ada"))
     await setup.emit({ type: "thread.deleted", data: { thread: { id: "t-many", orgId: "acme" }, commentIds: ids } })
-    expect(await setup.count()).toBe(1)
-    await setup.deliver()
     expect(await setup.count()).toBe(0)
   })
 
@@ -1016,36 +1014,36 @@ describe("with comments", () => {
     }
   }
 
-  // A move of a thread whose 10 comments have 20 reactions takes two pages: 15 now, and the last 5 in the next run.
+  // Moving a busy thread takes two pages: 100 of its reactions now, and the last 20 in the next run.
   it("never let an older move's later pages undo a newer move, nor report it finished", async () => {
     const setup = withComments()
-    const ids = await busyThread(setup, 10)
+    const ids = await busyThread(setup)
     const { inOrg } = setup
     // The move to globex leaves its last page for later, and the thread moves on before that runs.
     setup.threads.set("t-big", { orgId: "globex", comments: new Set(ids) })
     await setup.emit(moved("t-big", "globex", ids))
-    expect(await inOrg("globex")).toBe(15)
+    expect(await inOrg("globex")).toBe(100)
     setup.threads.set("t-big", { orgId: "initech", comments: new Set(ids) })
     await setup.deliver()
     // The older job's last page doesn't move what's left to globex, where the thread no longer is.
-    expect(await inOrg("globex")).toBe(15)
-    expect(await inOrg("acme")).toBe(5)
+    expect(await inOrg("globex")).toBe(100)
+    expect(await inOrg("acme")).toBe(20)
     await setup.deliver()
     expect(setup.events("move.finished")).toEqual([])
     // The newer move takes everything along, and is the only one reported finished.
     await setup.emit(moved("t-big", "initech", ids, "globex"))
     await setup.deliver()
     await setup.deliver()
-    expect(await inOrg("initech")).toBe(20)
+    expect(await inOrg("initech")).toBe(120)
     expect(setup.events("move.finished").map((event) => event.data)).toMatchObject([{ toOrgId: "initech" }])
   })
 
   it("fail an older move's page when a newer move lands after its check, keeping the newer move's work", async () => {
     const setup = withComments()
-    const ids = await busyThread(setup, 10)
+    const ids = await busyThread(setup)
     setup.threads.set("t-big", { orgId: "globex", comments: new Set(ids) })
     await setup.emit(moved("t-big", "globex", ids))
-    expect(await setup.inOrg("globex")).toBe(15)
+    expect(await setup.inOrg("globex")).toBe(100)
     // Once the next page has passed its check and read its reactions, the thread moves to initech, and the newer move
     // takes the turn and moves every reaction there, so only the page's batch can tell.
     const landed = beforeTurnWrite(setup, async (db) => {
@@ -1056,28 +1054,28 @@ describe("with comments", () => {
     await setup.deliver()
     await setup.deliver()
     expect(landed()).toBe(true)
-    expect(await setup.inOrg("initech")).toBe(20)
+    expect(await setup.inOrg("initech")).toBe(120)
     expect(setup.events("move.finished")).toEqual([])
   })
 
   it("let the move that committed last run, even when its event says it's older", async () => {
     const setup = withComments()
-    const ids = await busyThread(setup, 10)
+    const ids = await busyThread(setup)
     setup.threads.set("t-big", { orgId: "initech", comments: new Set(ids) })
     await setup.emit(moved("t-big", "initech", ids))
-    expect(await setup.inOrg("initech")).toBe(15)
+    expect(await setup.inOrg("initech")).toBe(100)
     // A move dated two months back, such as an import's, commits after it and leaves the thread in globex.
     setup.threads.set("t-big", { orgId: "globex", comments: new Set(ids) })
     await setup.emit(moved("t-big", "globex", ids, "initech"), backdated)
     await setup.deliver()
     await setup.deliver()
-    expect(await setup.inOrg("globex")).toBe(20)
+    expect(await setup.inOrg("globex")).toBe(120)
     expect(setup.events("move.finished").map((event) => event.data)).toMatchObject([{ toOrgId: "globex" }])
   })
 
   it("keep a move's turn while it runs, whenever its event was dated", async () => {
     const setup = withComments()
-    const ids = await busyThread(setup, 10)
+    const ids = await busyThread(setup)
     setup.threads.set("t-big", { orgId: "globex", comments: new Set(ids) })
     await setup.emit(moved("t-big", "globex", ids), backdated)
     // Another thread's move clears turns no move has written for 30 days, which this one's isn't.
@@ -1086,7 +1084,7 @@ describe("with comments", () => {
     expect(await setup.turn("t-big")).toEqual({ toOrgId: "globex", deleted: false })
     await setup.deliver()
     await setup.deliver()
-    expect(await setup.inOrg("globex")).toBe(20)
+    expect(await setup.inOrg("globex")).toBe(120)
   })
 
   it("write ids that fit MySQL's id columns as threads move and are deleted", async () => {
@@ -1124,7 +1122,7 @@ describe("with comments", () => {
 
   it("run both moves to an organization a thread moves away from and back to, each reporting finished", async () => {
     const setup = withComments()
-    const ids = await busyThread(setup, 10)
+    const ids = await busyThread(setup)
     setup.threads.set("t-big", { orgId: "globex", comments: new Set(ids) })
     await setup.emit(moved("t-big", "globex", ids))
     setup.threads.set("t-big", { orgId: "acme", comments: new Set(ids) })
@@ -1134,7 +1132,7 @@ describe("with comments", () => {
     await setup.deliver()
     await setup.deliver()
     await setup.deliver()
-    expect(await setup.inOrg("globex")).toBe(20)
+    expect(await setup.inOrg("globex")).toBe(120)
     const finished = setup
       .events("move.finished")
       .map((event) => event.data as { toOrgId: string; moveEventId: string })
@@ -1144,12 +1142,12 @@ describe("with comments", () => {
 
   it("never let an older move take over when its delivery is retried after a newer one", async () => {
     const setup = withComments()
-    const ids = await busyThread(setup, 10)
+    const ids = await busyThread(setup)
     // The move to globex moves its first page, then its delivery fails, and is retried once its backoff passes.
     setup.threads.set("t-big", { orgId: "globex", comments: new Set(ids) })
     setup.hooks.failOnce = "thread.moved"
     await setup.emit(moved("t-big", "globex", ids))
-    expect(await setup.inOrg("globex")).toBe(15)
+    expect(await setup.inOrg("globex")).toBe(100)
     setup.threads.set("t-big", { orgId: "initech", comments: new Set(ids) })
     await setup.emit(moved("t-big", "initech", ids, "globex"))
     vi.useFakeTimers({ toFake: ["Date"] })
@@ -1162,16 +1160,16 @@ describe("with comments", () => {
       vi.useRealTimers()
     }
     expect(await setup.turn("t-big")).toEqual({ toOrgId: "initech", deleted: false })
-    expect(await setup.inOrg("initech")).toBe(20)
+    expect(await setup.inOrg("initech")).toBe(120)
     expect(setup.events("move.finished").map((event) => event.data)).toMatchObject([{ toOrgId: "initech" }])
   })
 
   it("stop a move to no organization when its thread is deleted, reporting no move.finished", async () => {
     const setup = withComments()
-    const ids = await busyThread(setup, 10)
+    const ids = await busyThread(setup)
     setup.threads.set("t-big", { orgId: "", comments: new Set(ids) })
     await setup.emit(moved("t-big", "", ids))
-    expect(await setup.inOrg("")).toBe(15)
+    expect(await setup.inOrg("")).toBe(100)
     setup.threads.delete("t-big")
     await setup.emit({ type: "thread.deleted", data: { thread: { id: "t-big", orgId: "" }, commentIds: ids } })
     await setup.deliver()
@@ -1183,33 +1181,33 @@ describe("with comments", () => {
 
   it("stop a move when its thread is deleted between pages, reporting no move.finished", async () => {
     const setup = withComments()
-    const ids = await busyThread(setup, 10)
+    const ids = await busyThread(setup)
     setup.threads.set("t-big", { orgId: "globex", comments: new Set(ids) })
     await setup.emit(moved("t-big", "globex", ids))
-    expect(await setup.inOrg("globex")).toBe(15)
+    expect(await setup.inOrg("globex")).toBe(100)
     setup.threads.delete("t-big")
     await setup.deliver()
     await setup.deliver()
     // The thread's own deletion takes what's left.
-    expect(await setup.inOrg("acme")).toBe(5)
+    expect(await setup.inOrg("acme")).toBe(20)
     expect(setup.events("move.finished")).toEqual([])
   })
 
   it("stop an older move that's still paging when its thread moves back, which takes every reaction back", async () => {
     const setup = withComments()
-    const ids = await busyThread(setup, 10)
+    const ids = await busyThread(setup)
     await setup.api.react({ subjectType: "comments.thread", subjectId: "t-big", emoji: "👀" }, setup.as("ada"))
     setup.threads.set("t-big", { orgId: "globex", comments: new Set(ids) })
     await setup.emit(moved("t-big", "globex", ids))
-    // The first page takes the thread's reaction and 14 of its comments'.
-    expect(await setup.inOrg("globex")).toBe(15)
+    // The thread's own reaction moves with the first page of its comments'.
+    expect(await setup.inOrg("globex")).toBe(101)
     setup.threads.set("t-big", { orgId: "acme", comments: new Set(ids) })
     await setup.emit(moved("t-big", "acme", ids, "globex"))
     await setup.deliver()
     await setup.deliver()
     await setup.deliver()
     expect(await setup.inOrg("globex")).toBe(0)
-    expect(await setup.inOrg("acme")).toBe(21)
+    expect(await setup.inOrg("acme")).toBe(121)
     expect(setup.events("move.finished").map((event) => event.data)).toMatchObject([
       { fromOrgId: "globex", toOrgId: "acme" }
     ])
@@ -1217,48 +1215,48 @@ describe("with comments", () => {
 
   it("keep moving a thread's comments when the job's first comment was deleted before its delivery", async () => {
     const setup = withComments()
-    const ids = await busyThread(setup, 10)
+    const ids = await busyThread(setup)
     // The thread moves, and its first comment is deleted before the move is delivered, so comments no longer find it.
     setup.threads.set("t-big", { orgId: "globex", comments: new Set(ids.slice(1)) })
     await setup.emit(moved("t-big", "globex", ids))
     await setup.deliver()
     expect(await setup.inOrg("acme")).toBe(0)
-    expect(await setup.inOrg("globex")).toBe(20)
+    expect(await setup.inOrg("globex")).toBe(120)
     // The deleted comment's own cleanup takes its reactions, wherever they are.
     await setup.emit({ type: "comment.deleted", data: { comment: { id: "big-0" } } })
-    expect(await setup.inOrg("globex")).toBe(18)
+    expect(await setup.inOrg("globex")).toBe(118)
     await setup.deliver()
     expect(setup.events("move.finished")).toHaveLength(1)
   })
 
   it("keep moving a thread's comments when the next page's first comment was deleted between pages", async () => {
     const setup = withComments()
-    const ids = await busyThread(setup, 10)
+    const ids = await busyThread(setup)
     setup.threads.set("t-big", { orgId: "globex", comments: new Set(ids) })
     await setup.emit(moved("t-big", "globex", ids))
-    expect(await setup.inOrg("globex")).toBe(15)
+    expect(await setup.inOrg("globex")).toBe(100)
     // The next page starts at the first comment again, which is deleted before that page runs.
     setup.threads.get("t-big")?.comments.delete("big-0")
     await setup.deliver()
     expect(await setup.inOrg("acme")).toBe(0)
-    expect(await setup.inOrg("globex")).toBe(20)
+    expect(await setup.inOrg("globex")).toBe(120)
     await setup.deliver()
     expect(setup.events("move.finished")).toHaveLength(1)
   })
 
   it("move a big thread's reactions a page per delivery, telling browsers with each page", async () => {
     const setup = withComments()
-    const ids = await busyThread(setup, 10)
+    const ids = await busyThread(setup)
     setup.threads.set("t-big", { orgId: "globex", comments: new Set(ids) })
     await setup.emit(moved("t-big", "globex", ids))
     const told = () =>
       new Set(setup.events("subject.moved").map((event) => (event.data as { subjectId: string }).subjectId)).size
-    // A page of 15 moves now with its records' subject.moved, and the rest in the next run.
-    expect(await setup.inOrg("globex")).toBe(15)
-    expect(told()).toBeGreaterThanOrEqual(7)
+    // A page of 100 moves now with its records' subject.moved, and the rest in the next run.
+    expect(await setup.inOrg("globex")).toBe(100)
+    expect(told()).toBeGreaterThanOrEqual(50)
     await setup.deliver()
-    expect(await setup.inOrg("globex")).toBe(20)
-    expect(told()).toBe(10)
+    expect(await setup.inOrg("globex")).toBe(120)
+    expect(told()).toBe(60)
     // The last page leaves `move.finished` for the next run, once.
     expect(setup.events("move.finished")).toEqual([])
     await setup.deliver()
@@ -1278,13 +1276,13 @@ describe("with comments", () => {
 
   it("report a move finished once when its last page's delivery is retried", async () => {
     const setup = withComments()
-    const ids = await busyThread(setup, 10)
+    const ids = await busyThread(setup)
     setup.threads.set("t-big", { orgId: "globex", comments: new Set(ids) })
     await setup.emit(moved("t-big", "globex", ids))
     // The last page moves, then its delivery fails before it's done, and is retried once its backoff passes.
     setup.hooks.failOnce = "cleanup.continued"
     expect(await setup.deliver()).toMatchObject({ failed: 1 })
-    expect(await setup.inOrg("globex")).toBe(20)
+    expect(await setup.inOrg("globex")).toBe(120)
     vi.useFakeTimers({ toFake: ["Date"] })
     try {
       vi.setSystemTime(Date.now() + 60_000)
@@ -1297,9 +1295,10 @@ describe("with comments", () => {
     }
     expect(setup.events("move.finished")).toHaveLength(1)
   })
+
   it("stop an older move for good when one of its pages runs while its thread is elsewhere", async () => {
     const setup = withComments()
-    const ids = await busyThread(setup, 10)
+    const ids = await busyThread(setup)
     setup.threads.set("t-big", { orgId: "globex", comments: new Set(ids) })
     await setup.emit(moved("t-big", "globex", ids))
     setup.threads.set("t-big", { orgId: "acme", comments: new Set(ids) })
@@ -1310,7 +1309,7 @@ describe("with comments", () => {
     await setup.emit(moved("t-big", "globex", ids))
     await setup.deliver()
     await setup.deliver()
-    expect(await setup.inOrg("globex")).toBe(20)
+    expect(await setup.inOrg("globex")).toBe(120)
     expect(setup.events("move.finished").map((event) => event.data)).toMatchObject([
       { fromOrgId: "globex", toOrgId: "acme" },
       { fromOrgId: "acme", toOrgId: "globex" }
@@ -1319,10 +1318,10 @@ describe("with comments", () => {
 
   it("leave a page whose writes fail for the next run, then merge the reaction that made them fail", async () => {
     const setup = withComments()
-    const ids = await busyThread(setup, 10)
+    const ids = await busyThread(setup)
     setup.threads.set("t-big", { orgId: "globex", comments: new Set(ids) })
     await setup.emit(moved("t-big", "globex", ids))
-    expect(await setup.inOrg("globex")).toBe(15)
+    expect(await setup.inOrg("globex")).toBe(100)
     // Right before the last page writes, one of its people reacts the same way in globex, so moving theirs fails.
     const landed = beforeTurnWrite(setup, async (db) => {
       const [left] = await db.findMany({
@@ -1337,18 +1336,18 @@ describe("with comments", () => {
     await setup.deliver()
     // The page was tried once, and waits for the next run.
     expect(landed()).toBe(true)
-    expect(await setup.inOrg("acme")).toBe(5)
+    expect(await setup.inOrg("acme")).toBe(20)
     await setup.deliver()
     await setup.deliver()
     expect(await setup.inOrg("acme")).toBe(0)
-    expect(await setup.inOrg("globex")).toBe(20)
+    expect(await setup.inOrg("globex")).toBe(120)
     expect(setup.events("reaction.removed").map((event) => event.data)).toMatchObject([{ reason: "merged" }])
     expect(setup.events("move.finished")).toHaveLength(1)
   })
 
   it("refuse a move whose thread is deleted between reading its turn and taking it", async () => {
     const setup = withComments()
-    const ids = await busyThread(setup, 10)
+    const ids = await busyThread(setup)
     setup.threads.set("t-big", { orgId: "globex", comments: new Set(ids) })
     const landed = beforeTurnWrite(setup, async (db) => {
       setup.threads.delete("t-big")
@@ -1365,12 +1364,12 @@ describe("with comments", () => {
 
   it("refuse a move that read its thread's turn before a newer move claimed it", async () => {
     const setup = withComments()
-    const ids = await busyThread(setup, 10)
+    const ids = await busyThread(setup)
     setup.threads.set("t-big", { orgId: "globex", comments: new Set(ids) })
     await setup.emit(moved("t-big", "globex", ids))
     await setup.deliver()
     await setup.deliver()
-    expect(await setup.inOrg("globex")).toBe(20)
+    expect(await setup.inOrg("globex")).toBe(120)
     // The thread moves to initech, and before that move takes its turn, it moves back to globex, whose move claims the
     // turn and finds nothing to move.
     setup.threads.set("t-big", { orgId: "initech", comments: new Set(ids) })
@@ -1382,6 +1381,6 @@ describe("with comments", () => {
     expect(landed()).toBe(true)
     await deliverLater(setup)
     expect(await setup.inOrg("initech")).toBe(0)
-    expect(await setup.inOrg("globex")).toBe(20)
+    expect(await setup.inOrg("globex")).toBe(120)
   })
 })

@@ -537,7 +537,7 @@ describe("fifty hosts", () => {
   }))
   const ids = crowd.map(({ id }) => id)
 
-  it("take as many queries as one, and any call stays under D1's 50", async () => {
+  it("take as many queries as one, and few for any call", async () => {
     const test = setup(adminSeesAll, { people: crowd })
     await giveHours(test, ids)
     const one = await openTeam(test, hostedBy("host00"))
@@ -550,7 +550,7 @@ describe("fifty hosts", () => {
     expect((await counted(async () => bookAt(test, fifty, "09:00"))).queries).toBeLessThanOrEqual(21)
     const { result: made, queries } = await counted(async () => bookAt(test, ten, "10:00"))
     expect(made.hosts).toHaveLength(10)
-    expect(queries).toBeLessThanOrEqual(45)
+    expect(queries).toBeLessThanOrEqual(30)
     // Each of them last had a turn at another time, so no two get theirs back in one statement.
     for (const [index, userId] of ids.entries()) {
       const lastTurnAt = new Date(at("2027-01-01T00:00").getTime() + index)
@@ -571,7 +571,6 @@ describe("fifty hosts", () => {
     for (const call of calls) {
       taken.push((await counted<unknown>(call)).queries)
     }
-    // That leaves two for finding out who's signed in.
-    expect(taken.filter((queries) => queries > 48)).toEqual([])
+    expect(taken.filter((queries) => queries > 45)).toEqual([])
   })
 })

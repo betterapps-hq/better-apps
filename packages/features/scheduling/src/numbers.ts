@@ -3,7 +3,6 @@
 import type { Where, WriteOperation } from "better-apps"
 import { claim, create, type Draft } from "./change.js"
 import { findIn, isPresent, unique, type Engine } from "./engine.js"
-import { pagesOf } from "./pagesOf.js"
 import { attendeeModel, type AttendeeRow } from "./schema.js"
 
 /** Reads the last number of everyone whose time a change sets. It has to come before what the change is decided by. */
@@ -104,9 +103,6 @@ export function numberRow(userId: string, busyNumber: number, now: Date): Attend
 
 /** How long a number is kept once there are later ones. No call that read the one before it takes this long. */
 const keptFor = 60 * 60_000
-const peopleAtOnce = 50
-/** The rows that go in one statement. D1 takes 100 values in it. */
-const forgottenAtOnce = 80
 
 /**
  * Keeps the numbers that go with some rows: everyone's last one, since the next has to follow it, and those that were
@@ -133,11 +129,15 @@ export async function keepNumbers({ db, now }: Engine, gone: readonly AttendeeRo
   )
   const old = kept.filter((row) => !isNeeded(row)).map(({ id }) => id)
   return [
-    ...pagesOf(old, forgottenAtOnce).map((value) => ({
-      type: "deleteMany" as const,
-      model: attendeeModel,
-      where: [{ field: "id", operator: "in" as const, value }]
-    })),
+    ...(old.length > 0
+      ? [
+          {
+            type: "deleteMany" as const,
+            model: attendeeModel,
+            where: [{ field: "id", operator: "in" as const, value: old }]
+          }
+        ]
+      : []),
     ...(missing.length > 0 ? [{ type: "createMany" as const, model: attendeeModel, data: missing }] : [])
   ]
 }
@@ -153,12 +153,12 @@ export function takeNextNumbers(draft: Draft, userIds: readonly string[]): void 
   for (const userId of others) {
     create(draft, attendeeModel, numberRow(userId, takeNumber(draft, userId), now))
   }
-  for (const value of pagesOf(others, peopleAtOnce)) {
+  if (others.length > 0) {
     draft.first.push({
       type: "deleteMany",
       model: attendeeModel,
       where: [
-        { field: "userId", operator: "in", value },
+        { field: "userId", operator: "in", value: others },
         ...onlyNumbers,
         { field: "createdAt", operator: "lt", value: new Date(now.getTime() - keptFor) }
       ]

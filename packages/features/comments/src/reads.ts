@@ -2,6 +2,7 @@ import { suggestMentions as suggestUsers } from "@better-apps/mentions"
 import {
   isInOwningOrg,
   lookupProfiles,
+  readPage,
   type Actor,
   type BetterAppsEvent,
   type FieldValue,
@@ -11,7 +12,6 @@ import {
 import { accessTo, canViewThread as canView, orgOf, requireView, subjectOf, viewThreads, visibleTo } from "./access.js"
 import { viewerOf, type Viewer } from "./authors.js"
 import { fieldValue, limits } from "./content.js"
-import { decodeCursor, encodeCursor } from "./cursor.js"
 import { CommentsError } from "./errors.js"
 import type { CommentEventData, ThreadEventData } from "./events.js"
 import type {
@@ -73,7 +73,7 @@ export interface ThreadCounts {
 
 export async function listThreads(config: Config, context: Context): Promise<ThreadPage> {
   const input = context.input as ListThreadsInput
-  const { subjectType, subjectId, sort = "lastActivityAt", limit = limits.threadsPerPage } = input
+  const { subjectType, subjectId, sort = "lastActivityAt" } = input
   const rules = subjectOf(config.subjects, subjectType)
   const ref = { subjectType, subjectId }
   const access = await accessTo(rules, context.subjects, context, ref, "default")
@@ -110,20 +110,13 @@ export async function listThreads(config: Config, context: Context): Promise<Thr
     }
     where.push({ field, value: value === null ? null : (fieldValue(field, declared, value) as FieldValue) })
   }
-  const after = input.cursor === undefined ? undefined : decodeCursor(input.cursor, sort)
-  const rows = await context.db.findMany<CommentThread>({
+  const { items: threads, cursor } = await readPage<CommentThread>(context.db, {
     model: threadModel,
     where,
-    sortBy: [
-      { field: sort, direction: "desc" },
-      { field: "id", direction: "desc" }
-    ],
-    after: after && { [sort]: after.time, id: after.id },
-    limit: limit + 1
+    sortBy: { field: sort, direction: "desc" },
+    cursor: input.cursor,
+    limit: input.limit
   })
-  const threads = rows.slice(0, limit)
-  const last = threads.at(-1)
-  const cursor = rows.length > limit && last ? encodeCursor(last[sort], last.id, sort) : null
   return {
     threads: threads.map((thread) => showThread(access, thread)),
     cursor,
@@ -145,26 +138,20 @@ async function readComments(
   config: Config,
   context: Context,
   { thread, access }: Awaited<ReturnType<typeof viewedThread>>,
-  { cursor, limit = limits.commentsPerPage }: Omit<ListCommentsInput, "threadId"> = {},
+  { cursor, limit }: Omit<ListCommentsInput, "threadId"> = {},
   named: readonly string[] = []
 ): Promise<CommentPage> {
-  const after = cursor === undefined ? undefined : decodeCursor(cursor)
-  const rows = await context.db.findMany<Comment>({
+  const { items: comments, cursor: next } = await readPage<Comment>(context.db, {
     model: commentModel,
     where: [{ field: "threadId", value: thread.id }],
-    sortBy: [
-      { field: "createdAt", direction: "asc" },
-      { field: "id", direction: "asc" }
-    ],
-    after: after && { createdAt: after.time, id: after.id },
-    limit: limit + 1
+    sortBy: { field: "createdAt", direction: "asc" },
+    cursor,
+    limit
   })
-  const comments = rows.slice(0, limit)
-  const last = comments.at(-1)
   const users = await lookupProfiles(context.identity, [...(access.asPublic ? [] : named), ...commentUsers(comments)])
   return {
     comments: comments.map((comment) => showComment(access, comment, users)),
-    cursor: rows.length > limit && last ? encodeCursor(last.createdAt, last.id) : null,
+    cursor: next,
     users: access.asPublic ? {} : users,
     viewer: await viewerOf(context, access, thread)
   }

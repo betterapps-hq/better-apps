@@ -162,7 +162,7 @@ isn't checked by `canManage`, as in every feature.
 
 ## Paging and sorting
 
-- Lists come 50 at a time, or as many as `limit` says, up to 100. `cursor` is what the next call takes, and `null` on
+- Lists come 20 at a time, or as many as `limit` says, up to 100. `cursor` is what the next call takes, and `null` on
   the last page. One that doesn't belong to the list is `INVALID_INPUT`.
 - `list` and `listConnections` start with the oldest. Both lists of deliveries, `listAttempts` and both lists of
   received events start with the newest. `direction` as `asc` or `desc` changes that. Each is sorted by when it was

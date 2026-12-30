@@ -525,7 +525,7 @@ describe("a host who needs another time for a request", () => {
 })
 
 describe("with a team", () => {
-  it("fits in one request on Cloudflare D1's free plan when ten hosts are asked together", async () => {
+  it("takes few queries when ten hosts are asked together", async () => {
     const ids = Array.from({ length: 10 }, (_, index) => `host${index}`)
     const people = ids.map((id) => ({
       id,
@@ -570,7 +570,7 @@ describe("with a team", () => {
     for (const { booking } of [first, ranOut]) {
       expect((await test.api.getBooking({ bookingId: booking.id })).booking.status).toBe("declined")
     }
-    expect(Math.max(...taken)).toBeLessThan(50)
+    expect(Math.max(...taken)).toBeLessThanOrEqual(35)
     expect(test.errors).toEqual([])
   })
 })

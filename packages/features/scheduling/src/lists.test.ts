@@ -429,7 +429,7 @@ describe("listEvents", () => {
       new Date(dayAt(5 + Math.floor(index / 30), "09:00").getTime() + (index % 30) * 15 * 60_000)
     await test.api.book({ eventTypeId, startTime: startTime(0), ...visitor }, guest)
     const counted = limitQueries(test.database)
-    const list = async () => counted(async () => test.api.listEvents({}, test.as("maya")))
+    const list = async () => counted(async () => test.api.listEvents({ limit: 100 }, test.as("maya")))
     const one = await list()
     for (let index = 1; index < 50; index += 1) {
       await test.api.book({ eventTypeId, startTime: startTime(index), ...visitor }, guest)

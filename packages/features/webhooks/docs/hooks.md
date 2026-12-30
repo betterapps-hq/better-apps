@@ -68,7 +68,7 @@ export const {
 
 - **Reading** gives `state` (`idle`, `loading`, `ready` or `error`), `error`, `refresh` and `isRefreshing`. Lists add
   `hasMore` and `loadMore`. Passing `null` waits, such as until someone picks a destination.
-- **Every list takes a `limit`**, which is how many rows a page has. It's 50 unless you say otherwise, and at most 100.
+- **Every list takes a `limit`**, which is how many rows a page has. It's 20 unless you say otherwise, and at most 100.
   `useWebhookDeliveries({ destinationId, status: ["delivered"], limit: 1 })` loads only the newest one that arrived.
 - **`useWebhookDeliveries` takes a destination, a record, or both**: a destination's own log, what was sent about
   [one record](#what-was-sent-about-one-record) everywhere, or what one destination got about it.

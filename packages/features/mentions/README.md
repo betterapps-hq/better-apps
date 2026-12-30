@@ -48,8 +48,8 @@ createBetterApps({
 - Each mention has the user mentioned, the author, the record holding it as a subject, such as `comments.comment`, an
   optional group, such as the thread, and an excerpt of up to 280 characters with mentions as tokens.
 - `listMentions({ cursor, limit })` lists the signed-in user's mentions in the organization they're acting in, newest
-  first, 20 a page by default and at most 50, with the users they name. Over HTTP it's `GET /api/apps/mentions`. To call
-  it from a page, pass `mentionsHttp` from `@better-apps/mentions/http` to the app's client, as in
+  first, 20 a page by default and at most 100, with the users they name. Over HTTP it's `GET /api/apps/mentions`. To
+  call it from a page, pass `mentionsHttp` from `@better-apps/mentions/http` to the app's client, as in
   `createBetterAppsClient<App>({ http: { mentions: mentionsHttp } })`. Access is checked when listing, through the app's
   subject types, so mentions in records the user can no longer see stay hidden. Access grants the request carries, such
   as a share link the user opened, count too.

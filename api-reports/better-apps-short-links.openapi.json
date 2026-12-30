@@ -39,7 +39,7 @@
           "Short links"
         ],
         "summary": "Lists the links the caller manages, or the ones to one record, newest or most opened first.",
-        "description": "Those are the ones made in their current organization that they manage, and their own made outside any. One record's also include the app's own, when the caller could have made them, so a page can hold fewer than `limit`.",
+        "description": "Those are the ones made in their current organization that they manage, and their own made outside any. One record's also include the app's own, when the caller could have made them.",
         "parameters": [
           {
             "name": "subjectType",
@@ -102,7 +102,7 @@
             "schema": {
               "type": "integer",
               "minimum": 1,
-              "maximum": 50
+              "maximum": 100
             }
           }
         ],
@@ -823,7 +823,7 @@
                 "maxLength": 150
               },
               "minItems": 1,
-              "maxItems": 50
+              "maxItems": 100
             }
           },
           {
@@ -916,7 +916,7 @@
                 "maxLength": 150
               },
               "minItems": 1,
-              "maxItems": 50
+              "maxItems": 100
             }
           },
           {

@@ -1,0 +1,7 @@
+{
+  "type": "minor",
+  "comment": "Batches work on SQLite drivers that answer at once, such as better-sqlite3 and the one for Durable Objects",
+  "packageName": "@better-apps/database-drizzle",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}

@@ -4,6 +4,8 @@ import type { BetterApp } from "better-apps"
 import {
   BetterAppsClientError,
   createStore,
+  largestPage,
+  pageSize,
   untilRemoved,
   type BetterAppsClient,
   type CallOptions,
@@ -12,7 +14,6 @@ import {
 } from "better-apps/client"
 import type { WebhookEventOf, WebhookEventType } from "./appTypes.js"
 import type { WebhooksFeature } from "./feature.js"
-import { largestPage, pageSize } from "./limits.js"
 import type {
   EventTypeExample,
   NewWebhookConnectionSecret,

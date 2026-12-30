@@ -1,9 +1,6 @@
-import type { Where } from "better-apps"
+import { readPage, type Where } from "better-apps"
 import type { Config } from "./config.js"
-import { decodeCursor, encodeCursor } from "./cursor.js"
-import { refuseInput } from "./errors.js"
 import { describeRows, findVisible, type HistoryEntry } from "./history.js"
-import { limits } from "./limits.js"
 import { findIn, type Context } from "./loadRun.js"
 import type { PageInput, When } from "./options.js"
 import { requireOrgManager } from "./rules.js"
@@ -32,21 +29,6 @@ export type OrganizationHistoryInput<Time = When> = PageInput & {
   orgId?: string | null | undefined
 }
 
-/** What the rows sort by. Those of one change share a time, so the run and its own number put them in order. */
-type Position = Pick<LogRow, "createdAt" | "runId" | "number">
-
-function toCursor({ createdAt, runId, number }: Position): string {
-  return encodeCursor(createdAt, `${number}/${runId}`)
-}
-
-function fromCursor(cursor: string): Position {
-  const { time, id } = decodeCursor(cursor)
-  const [number = "", runId = ""] = id.split("/")
-  return /^\d+$/.test(number) && runId !== ""
-    ? { createdAt: time, runId, number: Number(number) }
-    : refuseInput("That page cursor isn't valid.")
-}
-
 function describeSubject({ id, subjectType, subjectId, spot, flow, definition, version, title }: RunRow) {
   return { id, subjectType, subjectId, spot: spot || null, flow, name: definition.name, version, title }
 }
@@ -57,7 +39,7 @@ export async function organizationHistory(
   context: Context,
   input: OrganizationHistoryInput<Date> = {}
 ): Promise<OrganizationHistoryPage> {
-  const { from, to, cursor, limit = limits.page } = input
+  const { from, to, cursor, limit } = input
   const orgId = await requireOrgManager(config, context, input.orgId)
   const where: Where[] = [
     { field: "orgId", value: orgId },
@@ -66,45 +48,33 @@ export async function organizationHistory(
   ]
   const seen = new Map<string, SeenRun>()
   const isVisible = new Map<string, (row: LogRow) => boolean>()
-  const lookAt = async (rows: readonly LogRow[]) => {
+  const show = async (rows: readonly LogRow[]) => {
     const ids = rows.map(({ runId }) => runId).filter((id) => !seen.has(id))
     for (const one of await seeRuns(config, context, await findIn<RunRow>(context.db, runModel, "id", ids))) {
       seen.set(one.run.id, one)
       isVisible.set(one.run.id, await findVisible(config, context, one))
     }
+    return rows.map((row) => (isVisible.get(row.runId)?.(row) ? row : null))
   }
-
-  const found: LogRow[] = []
-  let position = cursor === undefined ? undefined : fromCursor(cursor)
-  // A page is only short when it's the last, so none shows that a vote in a closed one is left out.
-  for (;;) {
-    const rows = await context.db.findMany<LogRow>({
-      model: logModel,
-      where,
-      sortBy: [
-        { field: "createdAt", direction: "desc" },
-        { field: "runId", direction: "desc" },
-        { field: "number", direction: "desc" }
-      ],
-      after: position,
-      limit: limit + 1
-    })
-    await lookAt(rows)
-    found.push(...rows.filter((row) => isVisible.get(row.runId)?.(row)))
-    const last = rows.at(-1)
-    if (found.length > limit || rows.length <= limit || !last) {
-      break
-    }
-    position = { createdAt: last.createdAt, runId: last.runId, number: last.number }
-  }
-  const page = found.slice(0, limit)
-  const entries = await describeRows(config, context, page, seen)
-  const last = page.at(-1)
+  const page = await readPage<LogRow>(context.db, {
+    model: logModel,
+    where,
+    // The rows of one change share a time, so the run and its own number put them in order.
+    sortBy: [
+      { field: "createdAt", direction: "desc" },
+      { field: "runId", direction: "desc" },
+      { field: "number", direction: "desc" }
+    ],
+    cursor,
+    limit,
+    show
+  })
+  const entries = await describeRows(config, context, page.items, seen)
   return {
     entries: entries.flatMap((entry, index) => {
-      const run = seen.get(page[index]?.runId ?? "")?.run
+      const run = seen.get(page.items[index]?.runId ?? "")?.run
       return run ? [{ ...entry, run: describeSubject(run) }] : []
     }),
-    cursor: found.length > limit && last ? toCursor(last) : null
+    cursor: page.cursor
   }
 }

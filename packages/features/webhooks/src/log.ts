@@ -1,13 +1,12 @@
 // Reading what was sent to a destination, and how each try went.
+import { readPage } from "better-apps"
 import { notFound, requireDelivery, requireDestination } from "./access.js"
 import type { AttemptPage, DeliveryPage } from "./calls.js"
 import type { Config } from "./config.js"
 import type { Context } from "./context.js"
-import { toPage, toPageQuery } from "./cursor.js"
 import { toAttempt, toDeliveries } from "./delivery.js"
 import { isKept } from "./eraseEvents.js"
 import type { Parsed } from "./inputs.js"
-import { pageSize } from "./limits.js"
 import type { WebhookAttempt, WebhookDeliveryWithPayload } from "./records.js"
 import { toPayload } from "./request.js"
 import { attemptModel, deliveryModel, eventModel, type AttemptRow, type DeliveryRow, type EventRow } from "./schema.js"
@@ -23,8 +22,8 @@ export async function listDeliveries(
   if (subjectType !== undefined && subjectId !== undefined) {
     return readSubjectLog(context.db, [destination], { subjectType, subjectId, ...filter })
   }
-  const { status, from, to, direction = "desc", cursor, limit = pageSize } = filter
-  const rows = await context.db.findMany<DeliveryRow>({
+  const { status, from, to, direction = "desc", cursor, limit } = filter
+  const { items, cursor: next } = await readPage<DeliveryRow>(context.db, {
     model: deliveryModel,
     where: [
       is("destinationId", destinationId),
@@ -32,10 +31,11 @@ export async function listDeliveries(
       ...(from ? [isFrom("createdAt", from)] : []),
       ...(to ? [isBefore("createdAt", to)] : [])
     ],
-    ...toPageQuery("createdAt", { direction, cursor, limit })
+    sortBy: { field: "createdAt", direction },
+    cursor,
+    limit
   })
-  const { page, cursor: next } = toPage("createdAt", rows, limit)
-  return { deliveries: await toDeliveries(context.db, page, [destination]), cursor: next }
+  return { deliveries: await toDeliveries(context.db, items, [destination]), cursor: next }
 }
 
 export async function getDelivery(
@@ -58,16 +58,17 @@ export async function getDelivery(
 export async function listAttempts(
   config: Config,
   context: Context,
-  { deliveryId, direction = "desc", cursor, limit = pageSize }: Parsed<"listAttempts">
+  { deliveryId, direction = "desc", cursor, limit }: Parsed<"listAttempts">
 ): Promise<AttemptPage> {
   await requireDelivery(config, context, deliveryId)
-  const rows = await context.db.findMany<AttemptRow>({
+  const { items, cursor: next } = await readPage<AttemptRow>(context.db, {
     model: attemptModel,
     where: [is("deliveryId", deliveryId)],
-    ...toPageQuery("startTime", { direction, cursor, limit })
+    sortBy: { field: "startTime", direction },
+    cursor,
+    limit
   })
-  const { page, cursor: next } = toPage("startTime", rows, limit)
-  return { attempts: page.map(toAttempt), cursor: next }
+  return { attempts: items.map(toAttempt), cursor: next }
 }
 
 export async function getAttempt(

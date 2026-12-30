@@ -88,25 +88,29 @@ describe("a feature's scheduled work", () => {
     expect(order).toEqual(["part 1", "handled 1", "part 2", "handled 2", "part 3", "handled 3"])
   })
 
-  it("starts nothing new once `until` has passed, 30 seconds after it started", async () => {
+  it("starts nothing new 30 seconds after it started", async () => {
     vi.useFakeTimers({ now: new Date("2026-01-01T00:00:00Z") })
-    const startedAt: string[] = []
+    const parts: { startedAt: string; canStart: boolean[] }[] = []
     const { app } = setup([
       defineFeature({
         id: "retries",
-        scheduled: ({ until }) => {
-          startedAt.push(new Date().toISOString())
-          expect(until).toEqual(new Date("2026-01-01T00:00:30Z"))
+        scheduled: ({ canStart }) => {
+          const startedAt = new Date().toISOString()
+          const before = canStart()
           vi.setSystemTime(Date.now() + 20_000)
+          parts.push({ startedAt, canStart: [before, canStart()] })
           return { hasMore: true }
         }
       })
     ])
     await app.deliverEvents()
-    expect(startedAt).toEqual(["2026-01-01T00:00:00.000Z", "2026-01-01T00:00:20.000Z"])
+    expect(parts).toEqual([
+      { startedAt: "2026-01-01T00:00:00.000Z", canStart: [true, true] },
+      { startedAt: "2026-01-01T00:00:20.000Z", canStart: [true, false] }
+    ])
   })
 
-  it("starts nothing new when handling the events of a part takes past `until`", async () => {
+  it("starts nothing new when handling the events of a part takes too long", async () => {
     vi.useFakeTimers({ now: new Date("2026-01-01T00:00:00Z") })
     const scheduled = vi.fn<(part: number) => void>()
     const { app } = setup([
@@ -171,8 +175,8 @@ describe("a feature's scheduled work", () => {
   it("types its answer and what it emits", () => {
     own.defineFeature({
       id: "retries",
-      scheduled: async ({ emit, until }) => {
-        expectTypeOf(until).toEqualTypeOf<Date>()
+      scheduled: async ({ emit, canStart }) => {
+        expectTypeOf(canStart).returns.toEqualTypeOf<boolean>()
         // @ts-expect-error -- `part` is a number.
         emit("retry.done", { part: "one" })
         return { hasMore: false }

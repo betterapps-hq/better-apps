@@ -309,13 +309,14 @@ describe("the log", () => {
     const view = await show(() => hooks.useWebhookDeliveries({ destinationId: destination.id }))
     const { result } = view
     expect(result.current).toMatchObject({ hasMore: true })
-    expect(result.current.deliveries).toHaveLength(50)
-    await act(async () => result.current.loadMore())
-    await act(async () => result.current.loadMore())
+    expect(result.current.deliveries).toHaveLength(20)
+    for (let more = 0; more < 5; more += 1) {
+      await act(async () => result.current.loadMore())
+    }
     expect(new Set(result.current.deliveries.map(({ id }) => id)).size).toBe(120)
     expect(result.current.hasMore).toBe(false)
     await act(async () => result.current.loadMore())
-    expect(asked()).toHaveLength(3)
+    expect(asked()).toHaveLength(6)
     await act(async () => result.current.refresh())
     expect(result.current.deliveries).toHaveLength(120)
     // As few pages as it can.
@@ -514,13 +515,13 @@ describe("what comes in", () => {
   it("comes a page at a time", async () => {
     const { t, send, fix } = billing()
     fix()
-    for (let index = 0; index < 51; index += 1) {
+    for (let index = 0; index < 21; index += 1) {
       await send(`evt_${index}`)
     }
     const view = await page(t, "sam").show(() => sourceHooks.useReceivedEvents({ source: "stripe" }))
-    expect(view.result.current.receivedEvents).toHaveLength(50)
+    expect(view.result.current.receivedEvents).toHaveLength(20)
     await act(async () => view.result.current.loadMore())
-    expect(view.result.current.receivedEvents).toHaveLength(51)
+    expect(view.result.current.receivedEvents).toHaveLength(21)
     expect(view.result.current.hasMore).toBe(false)
   })
 

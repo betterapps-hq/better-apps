@@ -337,12 +337,13 @@ describe("longer lists", () => {
 
   it("have every latest run on a record, however many there are", async () => {
     const { api, as, workflows, asked } = open()
-    const spots = Array.from({ length: 60 }, (_, index) => ({ ...record, spot: `frame:${index}` }))
-    await api.startMany({ runs: spots.slice(0, 50) }, as("dana"))
-    await api.startMany({ runs: spots.slice(50) }, as("dana"))
+    const spots = Array.from({ length: 120 }, (_, index) => ({ ...record, spot: `frame:${index}` }))
+    for (const start of [0, 50, 100]) {
+      await api.startMany({ runs: spots.slice(start, start + 50) }, as("dana"))
+    }
     await workflows.load("list", { ...design, latest: true })
     expect(workflows.find("list", { ...design, latest: true })?.data).toMatchObject({ cursor: null })
-    expect(workflows.find("list", { ...design, latest: true })?.data?.items).toHaveLength(60)
+    expect(workflows.find("list", { ...design, latest: true })?.data?.items).toHaveLength(120)
     expect(asked()).toEqual(["list", "list"])
   })
 })

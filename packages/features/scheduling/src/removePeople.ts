@@ -1,4 +1,4 @@
-// Clearing what's kept about someone, a part at a time, so each part fits in one request on Cloudflare D1's free plan.
+// Clearing what's kept about someone, a part at a time, so no request takes long however much there is.
 import type { Where, WriteOperation } from "better-apps"
 import { changeBooking, changePlace, logEvent, type Draft } from "./change.js"
 import type { Config } from "./config.js"
@@ -47,9 +47,9 @@ export type RemovalStep = {
 }
 
 /** The bookings a part cancels. Each is a change of its own. */
-const cancelledAtOnce = 2
-/** The rows a part empties, in a statement that takes 100 values on D1. */
-const emptiedAtOnce = 80
+const cancelledAtOnce = 10
+/** The rows a part empties. */
+const emptiedAtOnce = 100
 
 const inOrg = ({ orgId }: Removal): Where[] => (orgId === null ? [] : [{ field: "orgId", value: orgId }])
 

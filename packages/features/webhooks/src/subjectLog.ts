@@ -1,13 +1,11 @@
 // Reading what was sent about one record: to one destination, or to all that an organization has.
-import type { DatabaseAdapter, Where } from "better-apps"
+import { largestPage, pageCursor, pageSize, type CursorPosition, type DatabaseAdapter, type Where } from "better-apps"
 import { readOwner } from "./access.js"
 import type { DeliveryPage } from "./calls.js"
 import type { Config } from "./config.js"
 import type { Context } from "./context.js"
-import { decodeCursor, encodeCursor, toPage, toPageQuery, type Start } from "./cursor.js"
 import { toDeliveries } from "./delivery.js"
 import type { Parsed } from "./inputs.js"
-import { pageSize } from "./limits.js"
 import {
   deliveryModel,
   destinationModel,
@@ -21,6 +19,16 @@ import { is, isBefore, isFrom, isIn } from "./where.js"
 
 type Filter = Omit<Parsed<"listSubjectDeliveries">, "orgId" | "allOrgs">
 type FoundPage = { page: DeliveryRow[]; cursor: string | null }
+
+/**
+ * What a cursor of this log has. A list that starts from the events has the id of an event's row about the record, and
+ * of the last of the event's deliveries on the page. One that starts from the deliveries has the id of one, and no more.
+ */
+const cursorFields = { createdAt: { type: "date" }, id: { type: "string" }, deliveryId: { type: "string" } } as const
+type Start = CursorPosition<typeof cursorFields>
+
+const cursorOf = ({ direction = "desc" }: Filter) => pageCursor(`webhooks.subjectLog ${direction}`, cursorFields)
+const sizeOf = ({ limit = pageSize }: Filter): number => Math.min(limit, largestPage)
 
 /** A side with no more rows than this is short enough to go through all of it for one page. */
 const shortLength = 1000
@@ -85,9 +93,11 @@ async function startsFromEvents(
 async function readFromDeliveries(
   db: DatabaseAdapter,
   destinations: readonly [DestinationRow, ...DestinationRow[]],
-  filter: Filter
+  filter: Filter,
+  start: Start | null
 ): Promise<FoundPage> {
-  const { direction = "desc", cursor, limit = pageSize } = filter
+  const { direction = "desc" } = filter
+  const size = sizeOf(filter)
   const rows = await db.findMany<DeliveryRow>({
     model: deliveryModel,
     where: [
@@ -95,9 +105,17 @@ async function readFromDeliveries(
       ...isInTime(destinations, filter),
       hasEventWith(eventSubjectModel, isAbout(filter))
     ],
-    ...toPageQuery("createdAt", { direction, cursor, limit })
+    sortBy: [
+      { field: "createdAt", direction },
+      { field: "id", direction }
+    ],
+    after: start ? { createdAt: start.createdAt, id: start.id } : undefined,
+    limit: size + 1
   })
-  return toPage("createdAt", rows, limit)
+  const page = rows.slice(0, size)
+  const last = page.at(-1)
+  const isMore = rows.length > size && last
+  return { page, cursor: isMore ? cursorOf(filter).encode({ ...last, deliveryId: "" }) : null }
 }
 
 /** Goes through the events about the record, for those that these destinations got or wait for. */
@@ -107,7 +125,8 @@ async function readFromEvents(
   filter: Filter,
   start: Start | null
 ): Promise<FoundPage> {
-  const { direction = "desc", limit = pageSize } = filter
+  const { direction = "desc" } = filter
+  const size = sizeOf(filter)
   // An event can go to several destinations, so a page can end halfway through one.
   const [halfway, next] = await Promise.all([
     start
@@ -124,8 +143,8 @@ async function readFromEvents(
         { field: "createdAt", direction },
         { field: "id", direction }
       ],
-      limit: limit + 1,
-      ...(start && { after: { createdAt: start.time, id: start.id } })
+      after: start ? { createdAt: start.createdAt, id: start.id } : undefined,
+      limit: size + 1
     })
   ])
   const events = [...halfway, ...next]
@@ -139,15 +158,17 @@ async function readFromEvents(
   })
   const rows = found
     .map((row) => ({ row, place: placeOf.get(row.eventId)! }))
-    .filter(({ row, place }) => halfway.length === 0 || place > 0 || row.id > start!.innerId!)
+    .filter(({ row, place }) => halfway.length === 0 || place > 0 || row.id > start!.deliveryId)
     .sort((one, other) => one.place - other.place || (one.row.id < other.row.id ? -1 : 1))
-  const page = rows.slice(0, limit)
+  const page = rows.slice(0, size)
   const last = page.at(-1)
   const lastEvent = last && events[last.place]
   return {
     page: page.map(({ row }) => row),
     cursor:
-      rows.length > limit && last && lastEvent ? encodeCursor(lastEvent.createdAt, lastEvent.id, last.row.id) : null
+      rows.length > size && last && lastEvent
+        ? cursorOf(filter).encode({ createdAt: lastEvent.createdAt, id: lastEvent.id, deliveryId: last.row.id })
+        : null
   }
 }
 
@@ -162,12 +183,12 @@ export async function readSubjectLog(
     return { deliveries: [], cursor: null }
   }
   const all = [first, ...others] as const
-  const start = filter.cursor === undefined ? null : decodeCursor(filter.cursor, { canHaveInner: true })
-  // The pages of one list all start from the same side, which its cursor tells: only events have a list of their own.
-  const isFromEvents = start ? start.innerId !== undefined : await startsFromEvents(db, all, filter)
+  const start = filter.cursor === undefined ? null : cursorOf(filter).decode(filter.cursor)
+  // The pages of one list all start from the same side, which its cursor tells.
+  const isFromEvents = start ? start.deliveryId !== "" : await startsFromEvents(db, all, filter)
   const { page, cursor } = isFromEvents
     ? await readFromEvents(db, all, filter, start)
-    : await readFromDeliveries(db, all, filter)
+    : await readFromDeliveries(db, all, filter, start)
   return { deliveries: await toDeliveries(db, page, destinations), cursor }
 }
 

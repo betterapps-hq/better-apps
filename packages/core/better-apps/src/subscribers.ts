@@ -62,13 +62,7 @@ function toOrgEvent(event: BetterAppsEvent, definition: OrgEventDefinition): Org
 }
 
 /** Who hears which event: the features' and the app's handlers in `on`, and the features that hear every event. */
-export function createSubscribers({
-  features,
-  subjects
-}: {
-  features: readonly BetterAppsFeature[]
-  subjects: Subjects
-}) {
+export function createSubscribers(features: readonly BetterAppsFeature[]) {
   const named = new Map<string, Subscriber[]>()
   for (const feature of features) {
     for (const [emitter, handlers] of Object.entries(feature.on ?? {})) {
@@ -101,7 +95,7 @@ export function createSubscribers({
     if (!definition || forAny.length === 0) {
       return namedFor(event)
     }
-    const describe = async () => {
+    const describe = async (subjects: Subjects) => {
       const { isRestricted } = definition
       return {
         ...toOrgEvent(event, definition),
@@ -114,7 +108,7 @@ export function createSubscribers({
       ...namedFor(event),
       ...forAny.map(({ feature, onAny }): Subscriber => ({
         feature,
-        handle: async (_event, context) => onAny.handle(await (described ??= describe()), context)
+        handle: async (_event, context) => onAny.handle(await (described ??= describe(context.subjects)), context)
       }))
     ]
   }

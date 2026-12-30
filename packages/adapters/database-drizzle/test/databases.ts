@@ -7,6 +7,7 @@ import { neon, neonConfig, Pool as NeonPool } from "@neondatabase/serverless"
 import { defineFeature, type DatabaseSchema, type FeatureSchema } from "better-apps"
 import { sql } from "drizzle-orm"
 import { drizzle as drizzleD1 } from "drizzle-orm/d1"
+import { drizzle as drizzleDurableObject } from "drizzle-orm/durable-sqlite"
 import { bigint, boolean, datetime, int, json, mysqlTable, text as mysqlText, varchar } from "drizzle-orm/mysql-core"
 import { drizzle as drizzleMysqlProxy } from "drizzle-orm/mysql-proxy"
 import { drizzle as drizzleMysql } from "drizzle-orm/mysql2"
@@ -269,7 +270,31 @@ function open(limits: Partial<typeof d1Limits> = d1Limits) {
       throw error
     }
   }
-  return { sqlite, query, atomic }
+  // What a Durable Object has to reach its database.
+  const storage = {
+    sql: {
+      exec(sql: string, ...values: SQLInputValue[]) {
+        const statement = sqlite.prepare(sql)
+        const names = statement.columns().map(({ name }) => name)
+        statement.setReturnArrays(true)
+        const rows = statement.all(...values) as unknown as unknown[][]
+        const objects = rows.map((row) => Object.fromEntries(row.map((value, index) => [names[index], value])))
+        return { toArray: () => objects, next: () => objects.values().next(), raw: () => ({ toArray: () => rows }) }
+      }
+    },
+    transactionSync<T>(run: () => T): T {
+      sqlite.exec("BEGIN")
+      try {
+        const result = run()
+        sqlite.exec("COMMIT")
+        return result
+      } catch (error) {
+        sqlite.exec("ROLLBACK")
+        throw error
+      }
+    }
+  } as unknown as Parameters<typeof drizzleDurableObject>[0]
+  return { sqlite, query, atomic, storage }
 }
 
 // One local D1 runtime serves every D1 test; each test starts from empty tables.
@@ -321,7 +346,7 @@ export interface TestDatabase {
   schema: Record<string, unknown>
   /** Whether it has one connection, which can't have two transactions open at once. */
   isSingleConnection?: boolean
-  /** Whether the database has no transactions that stay open between queries. */
+  /** Whether its transactions can't stay open between queries, if it has any. */
   hasNoTransactions?: boolean
   /** Adapter settings the database needs. */
   config?: Partial<DrizzleAdapterConfig>
@@ -354,6 +379,21 @@ export const databases: DatabaseTarget[] = [
         provider: "sqlite",
         schema: sqliteSchema,
         isSingleConnection: true,
+        close: async () => sqlite.close()
+      }
+    }
+  },
+  {
+    // better-sqlite3, Bun's SQLite driver and expo-sqlite answer at once too, and Drizzle runs all of them the same way.
+    name: "SQLite that answers at once",
+    async connect() {
+      const { sqlite, storage } = open()
+      return {
+        db: drizzleDurableObject(storage, { schema: sqliteSchema }),
+        provider: "sqlite",
+        schema: sqliteSchema,
+        isSingleConnection: true,
+        hasNoTransactions: true,
         close: async () => sqlite.close()
       }
     }

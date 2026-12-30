@@ -1,7 +1,7 @@
 # @better-apps/testing
 
 A test database and a test identity for testing [Better Apps](../../core/better-apps/README.md) features. The same tests
-run on SQLite, Cloudflare D1, PostgreSQL and MySQL, through
+run on SQLite, Cloudflare D1, PostgreSQL, Neon and MySQL, through
 [`@better-apps/database-drizzle`](../../adapters/database-drizzle/README.md) and with the same tables as
 `better-apps generate` writes, so they run the queries an app does.
 
@@ -54,11 +54,17 @@ Then name a database as the mode. Run these in the package's folder:
 | SQLite        | `pnpm exec vp test run`                 | Nothing |
 | Cloudflare D1 | `pnpm exec vp test run --mode d1`       | Nothing |
 | PostgreSQL    | `pnpm exec vp test run --mode postgres` | Docker  |
+| Neon          | `pnpm exec vp test run --mode neon`     | Docker  |
 | MySQL         | `pnpm exec vp test run --mode mysql`    | Docker  |
 
-SQLite runs in memory and is the fastest. The PostgreSQL and MySQL servers are those of
+SQLite runs in memory and is the fastest. The PostgreSQL, Neon and MySQL servers are those of
 [the Drizzle adapter's tests](../../adapters/database-drizzle/docs/testing.md). They start by themselves and stay up for
-the next run. CI runs every feature that has tables on all four.
+the next run. CI runs every feature that has tables on all five.
+
+Neon is that PostgreSQL through Neon's own driver for HTTP, as an app on a serverless platform uses it, so it needs no
+account. There a transaction can't stay open between queries, so what's saved together goes in one batch. The tests
+answer the driver themselves, since the proxy that Neon has for local use takes far longer. The adapter's tests do go
+through that proxy, also over WebSockets, where Neon works as PostgreSQL does.
 
 ## The database
 
@@ -82,13 +88,17 @@ are the usual reasons:
 
 - **Rows come back in any order** unless the query sorts them.
 - **Several calls at once really overlap**, so which one wins can differ each time.
-- **Column names have underscores** on PostgreSQL and MySQL, such as `created_at`.
+- **Column names have underscores** on PostgreSQL, Neon and MySQL, such as `created_at`.
 
 ## Counting queries
 
-`limitQueries(database)` returns a function that runs a request, and says how many queries it took. It refuses more than
-the 50 that Cloudflare D1 allows a request on its free plan. On PostgreSQL and MySQL it counts nothing, and
-`countsQueries` is `false`.
+`limitQueries(database)` returns a function that runs a request, and says how many queries it took. A batch is one. It
+refuses more than the 1,000 that Cloudflare D1 allows a request on its free plan, or than you give it as the second
+argument. It counts on SQLite and D1. On the others it counts nothing, and `countsQueries` is `false`.
+
+On SQLite and D1, an app goes by that limit too, so delivery and scheduled work stop halfway and leave the rest for the
+next run. Pass `createTestApp` or `testDatabase` other `limits` for a test of what happens then, such as
+`{ queriesPerRequest: 20 }`.
 
 ## The identity
 
