@@ -1,8 +1,18 @@
 # Change Log - better-apps
 
-<!-- This log was last generated on Wed, 30 Dec 2026 14:07:44 GMT and should not be manually modified. -->
+<!-- This log was last generated on Wed, 30 Dec 2026 15:12:14 GMT and should not be manually modified. -->
 
 <!-- Start content -->
+
+## 0.25.0
+
+Wed, 30 Dec 2026 15:12:14 GMT
+
+### Minor changes
+
+- Adds `telemetry`, which shows an app how long calls, queries and events take and which fail, in the monitoring it
+  already uses. Turn it on with `openTelemetry({ trace, metrics })`, or on Cloudflare with `workersTracing(tracing)`.
+  Features can record work of their own with `measure` (ajcraswell@gmail.com)
 
 ## 0.24.0
 

@@ -2,6 +2,21 @@
   "name": "better-apps",
   "entries": [
     {
+      "date": "Wed, 30 Dec 2026 15:12:14 GMT",
+      "version": "0.25.0",
+      "tag": "better-apps_v0.25.0",
+      "comments": {
+        "minor": [
+          {
+            "author": "ajcraswell@gmail.com",
+            "package": "better-apps",
+            "commit": "86b6079be06d84edd19333804188f500706e6aed",
+            "comment": "Adds `telemetry`, which shows an app how long calls, queries and events take and which fail, in the monitoring it already uses. Turn it on with `openTelemetry({ trace, metrics })`, or on Cloudflare with `workersTracing(tracing)`. Features can record work of their own with `measure`"
+          }
+        ]
+      }
+    },
+    {
       "date": "Wed, 30 Dec 2026 14:07:44 GMT",
       "version": "0.24.0",
       "tag": "better-apps_v0.24.0",
