@@ -1,3 +1,4 @@
+import { isSqlite } from "@better-apps/testing"
 // How much each common call asks of the database, up to its answer. A trip is when it waits for the database or for the
 // app's identity provider. Whatever it asks at the same time is one trip, so with a database that's further away, the
 // trips are what someone waits for.
@@ -18,7 +19,6 @@ import {
   weekdays,
   type TestApp
 } from "../test/app.js"
-import { isSqlite } from "../test/databases.js"
 
 stopTheClock()
 

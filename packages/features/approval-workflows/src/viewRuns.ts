@@ -86,7 +86,10 @@ export type RunStep = {
   dueAt: Date | null
   /** The step it led to, or how it ended the run. */
   ledTo: string | null
-  /** Who and what it still waits on, without those it has enough answers from. `null` when that's private, as in a closed vote. */
+  /**
+   * Who and what it still waits on, without those it has enough answers from. They're in the order the step asks for them,
+   * and people who are asked together go by name. `null` when that's private, as in a closed vote.
+   */
   waitingOn: { people: RunPerson[]; roles: string[]; checks: string[] } | null
   /** What was said, as far as the caller can see it. */
   responses: RunResponse[]
@@ -406,9 +409,17 @@ async function describeStep(
     (response) =>
       response.stepId === step.id && (isCaller(partyOf(response)) || (seesAll && (showsVotes || !response.private)))
   )
-  const waiting = allAssignments.filter(
-    (row) => row.stepId === step.id && row.open && !seen.met.has(row.requirement) && (seesAll || asks(row, seen))
-  )
+  const nameOf = ({ userId, personName }: AssignmentRow) =>
+    (userId === null ? undefined : users.get(userId)?.name) ?? personName ?? ""
+  // A database returns rows in any order, so they go by what the step asks first, then by name.
+  const waiting = allAssignments
+    .filter(
+      (row) => row.stepId === step.id && row.open && !seen.met.has(row.requirement) && (seesAll || asks(row, seen))
+    )
+    .sort(
+      (a, b) =>
+        step.asked.indexOf(a.requirement) - step.asked.indexOf(b.requirement) || nameOf(a).localeCompare(nameOf(b))
+    )
   const next = steps.find(({ number }) => number === step.number + 1)
   const isHiddenNext = next !== undefined && !visible.has(next.id)
   return {

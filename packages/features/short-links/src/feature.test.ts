@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vite-plus/test"
-import { cookieOf, documents, expectCode, invoices, options, setup } from "../test/app.js"
+import { cookieOf, documents, expectCode, expire, invoices, options, setup } from "../test/app.js"
 import { generateCode, isValidCode, linkModel, shortLinks, type LinkRules, type ShortLink } from "./index.js"
 
 const inv1 = { subjectType: "invoice", subjectId: "inv-1" } as const
@@ -277,11 +277,11 @@ describe("opening a link", () => {
   })
 
   it("answers 404 for links that don't exist, are off or have expired, without saying which", async () => {
-    const { api, as, open, database } = setup()
+    const { app, api, as, open } = setup()
     const { link: off } = await api.create({ target: docs }, as("ada"))
     await api.update({ linkId: off.id, enabled: false }, as("ada"))
     const { link: expired } = await api.create({ target: docs, expiresAt: tomorrow() }, as("ada"))
-    database.sqlite.prepare("UPDATE shortLink SET expiresAt = ? WHERE code = ?").run(Date.now() - 1000, expired.code)
+    await expire(app, expired.code)
     const bodies = new Set<string>()
     for (const code of ["missing1", off.code, expired.code, "bad%20code"]) {
       const { response, kept } = open(code)
@@ -340,10 +340,10 @@ describe("access through a link", () => {
   })
 
   it("grants nothing through links that don't grant access, have expired, or whose record moved", async () => {
-    const { app, api, as, database } = setup()
+    const { app, api, as } = setup()
     const { link: plain } = await api.create({ target: inv1 }, as("ada"))
     const { link: expired } = await api.create({ target: inv1, grantsView: true, expiresAt: tomorrow() }, as("ada"))
-    database.sqlite.prepare("UPDATE shortLink SET expiresAt = ? WHERE code = ?").run(Date.now() - 1000, expired.code)
+    await expire(app, expired.code)
     const cookie = `better-apps-links=${plain.code}.${expired.code}`
     expect(await app.subjects.canView(null, inv1, { request: request(cookie) })).toBe(false)
 
@@ -463,7 +463,7 @@ describe("access through a link", () => {
   })
 
   it("grants through a link outside any organization only while its maker could still make it", async () => {
-    const { app, api, as, database } = setup()
+    const { app, api, as } = setup()
     const document = { subjectType: "document", subjectId: "doc-1" } as const
     const { link } = await api.create({ target: document, grantsView: true }, as("solo"))
     expect(link.owner).toEqual({ type: "user", id: "solo" })
@@ -485,7 +485,11 @@ describe("access through a link", () => {
     }
     expect(await held()).toBe(true)
     // A maker the identity adapter no longer knows grants nothing.
-    database.sqlite.prepare("UPDATE shortLink SET createdBy = 'gone' WHERE code = ?").run(link.code)
+    await app.db.update({
+      model: linkModel,
+      where: [{ field: "code", value: link.code }],
+      update: { createdBy: "gone" }
+    })
     expect(await held()).toBe(false)
   })
 
@@ -760,7 +764,7 @@ describe("managing links", () => {
 
 describe("cleanup", () => {
   it("removes a record's links, and a person's or an organization's, from server code only", async () => {
-    const { api, as, send, events, database } = setup()
+    const { app, api, as, send, events } = setup()
     await api.create({ target: inv1 }, as("ada"))
     await api.create({ target: inv1, owner: "user" }, as("cy"))
     await api.create({ target: docs, owner: "user" }, as("cy"))
@@ -774,7 +778,7 @@ describe("cleanup", () => {
       { owner: { type: "user", id: "cy" } },
       { owner: { type: "org", id: "globex" } }
     ])
-    expect(database.sqlite.prepare(`SELECT COUNT(*) AS count FROM shortLink`).get()).toEqual({ count: 0 })
+    expect(await app.db.count({ model: linkModel })).toBe(0)
     expect(linkModel).toBe("shortLink")
   })
 })

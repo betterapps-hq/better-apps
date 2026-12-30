@@ -28,7 +28,7 @@ async function stuck() {
   const { api, as, given, stepId, app: created } = app
   given.conditions.overLimit = new Error("The ledger is down.")
   await api.respond({ decision: "approve", stepId }, as("mia"))
-  await created.db.updateMany({ model: eventModel, where: [], update: { availableAt: new Date(0) } })
+  await created.db.updateMany({ model: eventModel, where: [], update: { availableAt: new Date("2000-01-01") } })
   await created.deliverEvents()
   expect((await api.getLatest(record, as("ada"))).run?.blocked).toBe(true)
   return app
@@ -75,7 +75,7 @@ describe("override at an open step", () => {
     const { run } = await api.override({ stepId, decision: "approve", to: "finance" }, as("ada"))
     // The condition says finance isn't needed, but the admin asked for it.
     expect(run).toMatchObject({
-      step: { key: "finance", waitingOn: { people: [{ userId: "mia" }, { userId: "max" }] } }
+      step: { key: "finance", waitingOn: { people: [{ userId: "max" }, { userId: "mia" }] } }
     })
     const on = await api.override({ stepId: stepOf({ run }), decision: "changes", to: "manager" }, as("ada"))
     expect(pathOf(on)).toBe("manager approved > finance changesRequested > manager open > running")

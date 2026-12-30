@@ -2,7 +2,14 @@ import { mentionToken } from "@better-apps/mentions"
 import type { BetterAppsEvent } from "better-apps"
 import { describe, expect, it } from "vite-plus/test"
 import { acmePage, expectCode, invoices, setup } from "../test/app.js"
-import type { CommentThread, ShownComment, ShownThread, ThreadPage } from "./index.js"
+import {
+  commentModel,
+  threadModel,
+  type CommentThread,
+  type ShownComment,
+  type ShownThread,
+  type ThreadPage
+} from "./index.js"
 
 const onInvoice = { subjectType: "invoice", subjectId: "inv-1" } as const
 const seed = { author: { type: "system", name: "Seed" } } as const
@@ -381,7 +388,7 @@ describe("toClientEvent", () => {
 
 describe("upkeep", () => {
   it("removes a record's threads in steps, then reports the record removed", async () => {
-    const { api, as, events, database } = setup()
+    const { app, api, as, events } = setup()
     for (let index = 0; index < 51; index += 1) {
       await api.createThread({ subjectType: "invoice", subjectId: "inv-2", comment: { body: `#${index}` } }, seed)
     }
@@ -392,13 +399,13 @@ describe("upkeep", () => {
     expect(events("thread.deleted")[0]?.data).toMatchObject({ subjectId: "inv-2", commentIds: [expect.any(String)] })
     expect(await api.removeSubject({ subjectType: "invoice", subjectId: "inv-2" })).toEqual({ done: true })
     expect(events("subject.removed")[0]?.data).toEqual({ subjectType: "invoice", subjectId: "inv-2" })
-    expect(database.sqlite.prepare('SELECT COUNT(*) AS count FROM "commentThread"').get()).toEqual({ count: 1 })
-    expect(database.sqlite.prepare('SELECT COUNT(*) AS count FROM "comment"').get()).toEqual({ count: 1 })
+    expect(await app.db.count({ model: threadModel })).toBe(1)
+    expect(await app.db.count({ model: commentModel })).toBe(1)
     expect(await api.removeSubject({ subjectType: "invoice", subjectId: "inv-2" })).toEqual({ done: true })
   })
 
   it("moves a record's threads and comments to another organization", async () => {
-    const { api, as, events, database } = setup()
+    const { app, api, as, events } = setup()
     const { thread } = await api.createThread({ ...onInvoice, comment: { body: "Moving" } }, as("bob"))
     expect(await api.moveSubject({ ...onInvoice, toOrgId: "globex" })).toEqual({ done: true })
     expect(events("subject.moved")[0]?.data).toEqual({ ...onInvoice, toOrgId: "globex" })
@@ -408,10 +415,10 @@ describe("upkeep", () => {
       thread: { id: thread.id, orgId: "globex" },
       commentIds: [expect.any(String)]
     })
-    const orgs = database.sqlite
-      .prepare('SELECT "orgId" FROM "comment" UNION SELECT "orgId" FROM "commentThread"')
-      .all()
-    expect(orgs).toEqual([{ orgId: "globex" }])
+    const rows = await Promise.all(
+      [commentModel, threadModel].map(async (model) => app.db.findMany({ model, select: ["orgId"] }))
+    )
+    expect(new Set(rows.flat().map(({ orgId }) => orgId))).toEqual(new Set(["globex"]))
     // Until the app moves its own record, the thread is out of everyone's sight.
     await expectCode(api.getThread({ threadId: thread.id }, as("bob")), "NOT_FOUND")
     invoices.set("inv-1", { orgId: "globex" })
@@ -438,20 +445,20 @@ describe("upkeep", () => {
   })
 
   it("recounts threads changed outside comments", async () => {
-    const { api, as, database } = setup()
+    const { app, api, as } = setup()
     const { thread } = await api.createThread(
       { ...onInvoice, comment: { body: "One" } },
       { ...as("bob"), createdAt: at(1) }
     )
     const second = await api.reply({ threadId: thread.id, body: "Two" }, { ...as("bob"), createdAt: at(5) })
     await api.deleteComment({ commentId: second.comment.id }, as("bob"))
-    database.sqlite.prepare('UPDATE "commentThread" SET "commentCount" = 9, "lastActivityAt" = 0').run()
+    await app.db.updateMany({ model: threadModel, where: [], update: { commentCount: 9, lastActivityAt: at(0) } })
     expect(await api.recountThreads({ threadIds: [thread.id] })).toEqual({ done: true, cursor: null })
     expect((await api.getThread({ threadId: thread.id }, as("bob"))).thread).toMatchObject({
       commentCount: 1,
       lastActivityAt: at(5)
     })
-    database.sqlite.prepare('UPDATE "commentThread" SET "commentCount" = 9').run()
+    await app.db.updateMany({ model: threadModel, where: [], update: { commentCount: 9 } })
     expect(await api.recountThreads(onInvoice)).toEqual({ done: true, cursor: null })
     expect((await api.getThread({ threadId: thread.id }, as("bob"))).thread.commentCount).toBe(1)
     expect(await api.recountThreads({ subjectType: "invoice", subjectId: "inv-2" })).toEqual({

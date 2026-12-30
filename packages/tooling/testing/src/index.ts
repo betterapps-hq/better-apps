@@ -8,7 +8,9 @@ import {
 import { testDatabase, type TestDatabase } from "./database.js"
 import { testIdentity, type TestIdentity, type TestUser } from "./identity.js"
 
-export { createStatements, testDatabase, type TestDatabase } from "./database.js"
+export { testDatabase, type StatementListener, type TestDatabase, type WriteListener } from "./database.js"
+export { databaseKind, databaseKinds, isSqlite, type DatabaseKind } from "./kinds.js"
+export { countsQueries, limitQueries } from "./limitQueries.js"
 export { testIdentity, testUserHeader, type TestIdentity, type TestUser } from "./identity.js"
 
 /** Options for `createTestApp`: the app's options, with test users instead of a database and an identity. */
@@ -19,7 +21,7 @@ export type CreateTestAppOptions<
   users?: readonly TestUser[] | undefined
 }
 
-/** Creates an app on a fresh in-memory database, with a test identity for the given users. */
+/** Creates an app on a fresh database, with a test identity for the given users. */
 export function createTestApp<
   const Features extends readonly BetterAppsFeature[],
   const Events extends AppEvents = Record<never, never>

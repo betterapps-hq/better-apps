@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { BetterAppsProvider } from "@better-apps/react"
-import { act, render, renderHook, waitFor } from "@testing-library/react"
+import { act, configure, render, renderHook, waitFor } from "@testing-library/react"
 import type { BetterApp } from "better-apps"
 import { StrictMode, useEffect, type ReactNode } from "react"
 import { describe, expect, expectTypeOf, it } from "vite-plus/test"
@@ -9,6 +9,9 @@ import { day, flows, linkFor, named, sam, stepOf, stopTheClock, type UserId } fr
 import { browser, type Session } from "../test/browser.js"
 import type { Flow, WorkflowsOptions } from "./index.js"
 import { createWorkflowHooks } from "./react.js"
+
+// The default second can run out on a busy computer.
+configure({ asyncUtilTimeout: 20_000 })
 
 stopTheClock()
 

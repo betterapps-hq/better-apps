@@ -1,3 +1,4 @@
+import { isSqlite } from "@better-apps/testing"
 import { describe, expect, it } from "vite-plus/test"
 import { cookieOf, expectCode, options, setup } from "../test/app.js"
 import { clickModel, shortLinks, shortLinksSchema, type LinkRules, type ShortLink } from "./index.js"
@@ -7,7 +8,7 @@ const docs = { url: "https://docs.test/start" }
 
 type ClickRowRead = {
   linkId: string
-  clickedAt: number
+  clickedAt: Date
   slot: number
   host: string | null
   country: string | null
@@ -16,12 +17,8 @@ type ClickRowRead = {
 }
 
 /** The click rows a test app holds, oldest first. */
-function clickRows(t: ReturnType<typeof setup>): ClickRowRead[] {
-  return t.database.sqlite
-    .prepare(
-      `SELECT "linkId", "clickedAt", "slot", "host", "country", "referrer", "outcome" FROM "${clickModel}" ORDER BY "clickedAt"`
-    )
-    .all() as ClickRowRead[]
+async function clickRows({ app }: ReturnType<typeof setup>): Promise<ClickRowRead[]> {
+  return app.db.findMany({ model: clickModel, sortBy: { field: "clickedAt", direction: "asc" } })
 }
 
 /** Opens a link on a host and waits for its click to be written, with Cloudflare's country when given one. */
@@ -54,13 +51,13 @@ describe("click events", () => {
     const head = t.open(link.code, { method: "HEAD" })
     await head.response
     expect(head.kept).toHaveLength(0)
-    const rows = clickRows(t)
+    const rows = await clickRows(t)
     expect(rows).toHaveLength(2)
     for (const row of rows) {
       expect(row.linkId).toBe(link.id)
-      expect(row.clickedAt).toBeGreaterThanOrEqual(before)
+      expect(row.clickedAt.getTime()).toBeGreaterThanOrEqual(before)
       expect(row.slot % (15 * 60_000)).toBe(0)
-      expect(row.clickedAt - row.slot).toBeLessThan(15 * 60_000)
+      expect(row.clickedAt.getTime() - row.slot).toBeLessThan(15 * 60_000)
     }
     // Nothing about who opened it is kept.
     expect(Object.keys(shortLinksSchema[clickModel]?.fields ?? {})).toEqual([
@@ -74,7 +71,7 @@ describe("click events", () => {
     ])
     const { link: read } = await t.api.get({ linkId: link.id }, t.as("ada"))
     expect(read.clicks).toBe(2)
-    expect(read.lastClickedAt?.getTime()).toBe(rows[1]?.clickedAt)
+    expect(read.lastClickedAt).toEqual(rows[1]?.clickedAt)
   })
 
   it("keep the host, Cloudflare's country, the referring site and how the open went", async () => {
@@ -90,7 +87,9 @@ describe("click events", () => {
       country: "Germany",
       referer: "android-app://x"
     })
-    expect(clickRows(t).map(({ host, country, referrer, outcome }) => ({ host, country, referrer, outcome }))).toEqual([
+    expect(
+      (await clickRows(t)).map(({ host, country, referrer, outcome }) => ({ host, country, referrer, outcome }))
+    ).toEqual([
       { host: "app.test", country: "DE", referrer: "https://news.example", outcome: "opened" },
       { host: "app.test", country: null, referrer: null, outcome: "granted" }
     ])
@@ -117,11 +116,11 @@ describe("click events", () => {
     const hop = await openOn(t, `https://links.acme.test/s/${link.code}`)
     // The hop goes to the same link on the app's host, without the code as a source, since that link adds it.
     expect(hop.headers.get("location")).toBe(`https://app.test/s/${link.code}`)
-    expect(clickRows(t)).toHaveLength(0)
+    expect(await clickRows(t)).toHaveLength(0)
     const there = await openOn(t, `https://app.test/s/${link.code}`)
     expect(there.headers.get("location")).toBe(`https://app.test/invoices/inv-1?via=${link.code}`)
     expect(cookieOf(there)).toBe(`better-apps-links=${link.code}`)
-    expect(clickRows(t).map(({ host, outcome }) => ({ host, outcome }))).toEqual([
+    expect((await clickRows(t)).map(({ host, outcome }) => ({ host, outcome }))).toEqual([
       { host: "app.test", outcome: "granted" }
     ])
     expect((await t.api.get({ linkId: link.id }, t.as("ada"))).link.clicks).toBe(1)
@@ -136,13 +135,13 @@ describe("click events", () => {
     for (const link of [one, record, mine, kept]) {
       await t.api.recordClicks({ linkId: link.id, clicks: clicks("2026-01-01T12:00:00Z", "2026-01-02T12:00:00Z") })
     }
-    expect(clickRows(t)).toHaveLength(8)
+    expect(await clickRows(t)).toHaveLength(8)
     await t.api.remove({ linkId: one.id }, t.as("ada"))
-    expect(clickRows(t)).toHaveLength(6)
+    expect(await clickRows(t)).toHaveLength(6)
     await t.api.removeSubject(inv1)
-    expect(clickRows(t)).toHaveLength(4)
+    expect(await clickRows(t)).toHaveLength(4)
     await t.api.removeOwner({ owner: { type: "user", id: "bob" } })
-    expect(clickRows(t).map((row) => row.linkId)).toEqual([kept.id, kept.id])
+    expect((await clickRows(t)).map((row) => row.linkId)).toEqual([kept.id, kept.id])
   })
 })
 
@@ -158,11 +157,11 @@ describe("recordClicks", () => {
     // An older click doesn't move the last click back.
     const { link: older } = await t.api.recordClicks({ linkId: link.id, clicks: clicks("2025-12-01T09:00:00Z") })
     expect(older).toMatchObject({ clicks: 4, lastClickedAt: new Date("2026-01-03T09:00:00Z") })
-    expect(clickRows(t)).toHaveLength(4)
+    expect(await clickRows(t)).toHaveLength(4)
     // More than one statement's worth of rows goes in one batch.
     const many = Array.from({ length: 45 }, (_, index) => ({ at: new Date(Date.UTC(2026, 0, 10, 0, index)) }))
     expect((await t.api.recordClicks({ linkId: link.id, clicks: many })).link.clicks).toBe(49)
-    expect(clickRows(t)).toHaveLength(49)
+    expect(await clickRows(t)).toHaveLength(49)
   })
 
   it("records where each click was opened, keeping only the referring site", async () => {
@@ -177,7 +176,9 @@ describe("recordClicks", () => {
       ]
     })
     await t.api.recordClicks({ linkId: granting.id, clicks: [{ at: "2026-01-01T11:00:00Z" }] })
-    expect(clickRows(t).map(({ host, country, referrer, outcome }) => ({ host, country, referrer, outcome }))).toEqual([
+    expect(
+      (await clickRows(t)).map(({ host, country, referrer, outcome }) => ({ host, country, referrer, outcome }))
+    ).toEqual([
       { host: "links.acme.test", country: "FR", referrer: "https://news.example", outcome: "opened" },
       { host: null, country: null, referrer: null, outcome: "opened" },
       { host: null, country: null, referrer: null, outcome: "granted" }
@@ -191,23 +192,23 @@ describe("recordClicks", () => {
     }
   })
 
-  it("deletes the rows it wrote for a link removed meanwhile, where foreign keys aren't enforced", async () => {
-    const t = setup()
-    const { link } = await t.api.create({ target: docs }, t.as("ada"))
-    const { sqlite } = t.database
-    sqlite.exec("PRAGMA foreign_keys = OFF")
-    // The link goes just before the batch updates it, as another call removing it would.
-    const prepare = sqlite.prepare.bind(sqlite)
-    sqlite.prepare = ((sql: string) => {
-      if (/^update "shortLink"/i.test(sql)) {
-        prepare(`DELETE FROM "shortLink" WHERE "id" = ?`).run(link.id)
-      }
-      return prepare(sql)
-    }) as typeof sqlite.prepare
-    await expectCode(t.api.recordClicks({ linkId: link.id, clicks: clicks("2026-01-01T00:00:00Z") }), "NOT_FOUND")
-    sqlite.prepare = prepare
-    expect(clickRows(t)).toHaveLength(0)
-  })
+  it.skipIf(!isSqlite)(
+    "deletes the rows it wrote for a link removed meanwhile, where foreign keys aren't enforced",
+    async () => {
+      const t = setup()
+      const { link } = await t.api.create({ target: docs }, t.as("ada"))
+      t.database.sqlite.exec("PRAGMA foreign_keys = OFF")
+      // The link goes just before the batch updates it, as another call removing it would.
+      const stop = t.database.onStatement((sql) => {
+        if (/^update "shortLink"/i.test(sql)) {
+          stop()
+          t.database.sqlite.prepare(`DELETE FROM "shortLink" WHERE "id" = ?`).run(link.id)
+        }
+      })
+      await expectCode(t.api.recordClicks({ linkId: link.id, clicks: clicks("2026-01-01T00:00:00Z") }), "NOT_FOUND")
+      expect(await clickRows(t)).toHaveLength(0)
+    }
+  )
 
   it("refuses times later than now and links the caller can't manage, and is server only", async () => {
     const t = setup()
@@ -224,7 +225,7 @@ describe("recordClicks", () => {
     await expectCode(t.api.recordClicks({ linkId: link.id, clicks: clicks("2010-12-31T23:59:59Z") }), "INVALID_INPUT")
     const body = { linkId: link.id, clicks: [{ at: "2026-01-01T00:00:00Z" }] }
     expect((await t.send("POST", "/recordClicks", body, "ada")).status).toBe(405)
-    expect(clickRows(t)).toHaveLength(0)
+    expect(await clickRows(t)).toHaveLength(0)
     // A manager's server code may record clicks on their links.
     expect(
       (await t.api.recordClicks({ linkId: link.id, clicks: clicks("2026-01-01T00:00:00Z") }, t.as("ada"))).link.clicks

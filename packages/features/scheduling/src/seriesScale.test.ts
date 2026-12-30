@@ -1,8 +1,7 @@
 // A series of a whole year with many people in it, on what Cloudflare D1's free plan allows per request.
 import { describe, expect, it, vi } from "vite-plus/test"
-import { at, guest, limitQueries, setup, stopTheClock } from "../test/app.js"
+import { countsQueries, at, guest, limitQueries, setup, stopTheClock } from "../test/app.js"
 import { checkEverything } from "../test/check.js"
-import { countsQueries } from "../test/databases.js"
 
 stopTheClock()
 

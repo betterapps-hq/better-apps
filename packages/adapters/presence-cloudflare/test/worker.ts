@@ -1,7 +1,7 @@
 // The Worker the tests run in Cloudflare's own runtime: an app that keeps its rooms in itself, and a rooms app, sharing
 // one class.
 import { presence } from "@better-apps/presence"
-import { testIdentity } from "@better-apps/testing"
+import { testIdentity } from "@better-apps/testing/identity"
 import { createBetterApps, type DatabaseAdapter } from "better-apps"
 import { cloudflarePresence } from "../src/index.js"
 import { presenceRoom, roomsHandler } from "../src/room.js"

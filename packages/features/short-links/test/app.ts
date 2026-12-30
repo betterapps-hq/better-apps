@@ -13,7 +13,7 @@ import {
   type SubjectDefinition
 } from "better-apps"
 import { z } from "zod"
-import { shortLinkEvents, shortLinks, type ShortLinksOptions } from "../src/index.js"
+import { linkModel, shortLinkEvents, shortLinks, type ShortLinksOptions } from "../src/index.js"
 
 export const users = [
   { id: "ada", name: "Ada Lovelace", orgId: "acme", roles: ["admin"] },
@@ -122,6 +122,12 @@ export function setup(extra: Partial<ShortLinksOptions> = {}) {
   }
   const events = (type?: string) => delivered.filter((event) => type === undefined || event.type === type)
   return { app, feature, database, identity, api: app.api.shortLinks, as, send, open, events, heard, errors }
+}
+
+/** Makes a link run out a second ago. */
+export async function expire({ db }: ReturnType<typeof setup>["app"], code: string): Promise<void> {
+  const update = { expiresAt: new Date(Date.now() - 1000) }
+  await db.update({ model: linkModel, where: [{ field: "code", value: code }], update })
 }
 
 /** Expects a call to fail with an error code. */

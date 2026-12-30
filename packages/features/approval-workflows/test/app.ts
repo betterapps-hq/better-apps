@@ -2,8 +2,11 @@
 // and public pages. An `audit` feature records every event it's delivered, and what it hears of those that say which
 // organization they're about. A `links` feature lets a request open the links its `x-links` header lists, the way a short
 // link does.
-import { createTestApp, type TestDatabase, type TestUser } from "@better-apps/testing"
+import { createTestApp, limitQueries, type TestDatabase, type TestUser } from "@better-apps/testing"
 import {
+  eventModel,
+  type DatabaseAdapter,
+  type Where,
   defineFeature,
   type Author,
   type BetterAppsEvent,
@@ -253,28 +256,25 @@ export function setupVersioned<const Flows extends Record<string, Flow>>(appFlow
   return { ...setup(appFlows, { subjects: { design } }), now }
 }
 
-/**
- * Refuses the queries a request makes past the 50 that Cloudflare D1 allows on its free plan. Only what runs through the
- * function it returns is limited, each time as a request of its own.
- */
-export function limitQueries({ sqlite }: Pick<TestDatabase, "sqlite">) {
-  const prepare = sqlite.prepare.bind(sqlite)
-  let left = Infinity
-  vi.spyOn(sqlite, "prepare").mockImplementation((sql) => {
-    left -= 1
-    if (left < 0) {
-      throw new Error("Too many queries for one request.")
+/** Runs requests that each may make the 50 queries that Cloudflare D1 allows on its free plan. */
+export function inRequests(database: TestDatabase) {
+  const limited = limitQueries(database)
+  return async <Result>(request: () => Promise<Result>): Promise<Result> => (await limited(request)).result
+}
+
+/** Makes the outbox fail to remove events of some types, as if the server stopped after what an event changed. */
+export function crashOn(
+  { app, database }: { app: { db: DatabaseAdapter }; database: TestDatabase },
+  types: readonly string[]
+) {
+  return database.onWrite(async (operation) => {
+    if (operation.type === "deleteMany" && operation.model === eventModel) {
+      const where: Where[] = [...operation.where, { field: "type", operator: "in", value: types }]
+      if ((await app.db.count({ model: eventModel, where })) > 0) {
+        throw new Error("The server stopped.")
+      }
     }
-    return prepare(sql)
   })
-  return async <Result>(request: () => Promise<Result>): Promise<Result> => {
-    left = 50
-    try {
-      return await request()
-    } finally {
-      left = Infinity
-    }
-  }
 }
 
 /** The author server code names for someone. */

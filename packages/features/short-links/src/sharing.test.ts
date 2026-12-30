@@ -19,9 +19,11 @@ async function opened(t: App, ...links: { code: string }[]): Promise<Request> {
   const jar = new Map<string, string>()
   const cookie = () => [...jar].map(([name, value]) => `${name}=${value}`).join("; ")
   for (const { code } of links) {
-    for (const pair of cookiesOf(await t.open(code, { cookie: cookie() }).response)) {
+    const { response, kept } = t.open(code, { cookie: cookie() })
+    for (const pair of cookiesOf(await response)) {
       jar.set(pair.slice(0, pair.indexOf("=")), pair.slice(pair.indexOf("=") + 1))
     }
+    await Promise.all(kept)
   }
   return withCookie(cookie())
 }

@@ -1,3 +1,4 @@
+import { isSqlite } from "@better-apps/testing"
 // What people do at the same moment to a group event, with the reads and writes of each mixed up at random.
 import { describe, expect, it, vi } from "vite-plus/test"
 import {
@@ -14,7 +15,6 @@ import {
   type TestApp
 } from "../test/app.js"
 import { checkEverything } from "../test/check.js"
-import { isSqlite } from "../test/databases.js"
 
 stopTheClock()
 
@@ -71,7 +71,7 @@ describe("at the same moment, in a group event", () => {
   })
 
   // Fewer on a database that isn't in memory, which takes longer for each.
-  it("everyone signs up for as many places, and nobody hears that it's full", { timeout: 30_000 }, async () => {
+  it("everyone signs up for as many places, and nobody hears that it's full", async () => {
     const people = Number(process.env.PEOPLE ?? (isSqlite ? 100 : 40))
     const { test, join, see } = await openGroupEvent({ capacity: people })
     const results = await atOnce(listOf(people, (i) => async () => join(i)))
@@ -258,7 +258,6 @@ describe("at the same moment, at a time with seats", () => {
 
   it(
     "people move between two times, book them and leave them",
-    { timeout: 30_000 },
     repeated(async () => {
       const test = setup({}, { isShuffled: true })
       const { id: eventTypeId } = await openForBooking(test, { capacity: 3 })
@@ -347,7 +346,6 @@ describe("at the same moment, at a time with seats", () => {
 
   it(
     "requests run out while others book and a host answers",
-    { timeout: 30_000 },
     repeated(async () => {
       vi.setSystemTime(at("2027-01-04T08:00"))
       const test = setup({}, { isShuffled: true })

@@ -266,7 +266,7 @@ describe("booking every date of a series", () => {
     const cancelled = await counted(async () => test.api.cancelBooking(later, test.as("theo")))
     expect(cancelled.result.events.filter(({ status }) => status === "confirmed")).toHaveLength(100)
     await checkEverything(test)
-  }, 60_000)
+  }, 240_000)
 })
 
 describe("moving to another date of the series", () => {

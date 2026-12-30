@@ -1,13 +1,14 @@
 import { mentionToken } from "@better-apps/mentions"
-import { describe, expect, it, vi } from "vite-plus/test"
+import { isSqlite } from "@better-apps/testing"
+import { describe, expect, it } from "vite-plus/test"
 import { expectCode, setup } from "../test/app.js"
-import { commentModel, defineFormat, textFormat, ulid, type CommentThread } from "./index.js"
+import { commentModel, defineFormat, textFormat, threadModel, ulid, type CommentThread } from "./index.js"
 
 const onInvoice = { subjectType: "invoice", subjectId: "inv-1" } as const
 
 describe("createThread", () => {
   it("writes the thread and its first comment in one batch, with events", async () => {
-    const { api, as, events, database } = setup()
+    const { app, api, as, events } = setup()
     const { thread, comment, droppedMentions } = await api.createThread(
       { ...onInvoice, comment: { body: "  Is this total right?\r\n" } },
       as("bob")
@@ -45,7 +46,7 @@ describe("createThread", () => {
       thread: expect.objectContaining({ id: thread.id }),
       comment: expect.objectContaining({ id: comment.id })
     })
-    const rows = database.sqlite.prepare('SELECT "subjectId", "commentCount" FROM "commentThread"').all()
+    const rows = await app.db.findMany({ model: threadModel, select: ["subjectId", "commentCount"] })
     expect(rows).toEqual([{ subjectId: "inv-1", commentCount: 1 }])
   })
 
@@ -443,13 +444,12 @@ describe("editComment", () => {
   })
 
   it("stays deleted when the delete comes right before the edit is saved", async () => {
-    const { api, as, database } = setup()
+    const { app, api, as, database } = setup()
     const { thread, comment } = await api.createThread({ ...onInvoice, comment: { body: "The total is 5" } }, as("bob"))
-    const { sqlite } = database
-    const exec = sqlite.exec.bind(sqlite)
-    vi.spyOn(sqlite, "exec").mockImplementationOnce((begin) => {
-      exec(`UPDATE ${commentModel} SET body = NULL, "bodyText" = '', "deletedAt" = 1`)
-      exec(begin)
+    const stop = database.onWrite(async () => {
+      stop()
+      const update = { body: null, bodyText: "", deletedAt: new Date() }
+      await app.db.updateMany({ model: commentModel, where: [], update })
     })
     await expectCode(api.editComment({ commentId: comment.id, body: "The total is 6" }, as("bob")), "CONFLICT")
     const { comments: left } = await api.getThread({ threadId: thread.id }, as("bob"))
@@ -485,13 +485,13 @@ describe("deleteComment", () => {
   })
 
   it("deletes the thread with its last comment", async () => {
-    const { api, as, events, database } = setup()
+    const { app, api, as, events } = setup()
     const { thread, comment } = await api.createThread({ ...onInvoice, comment: { body: "Only" } }, as("bob"))
     expect(await api.deleteComment({ commentId: comment.id }, as("bob"))).toMatchObject({ threadDeleted: true })
     await expectCode(api.getThread({ threadId: thread.id }, as("bob")), "NOT_FOUND")
     expect(events("thread.deleted")).toHaveLength(1)
     expect(events("thread.deleted")[0]?.data).toMatchObject({ commentIds: [comment.id] })
-    expect(database.sqlite.prepare('SELECT COUNT(*) AS count FROM "comment"').get()).toEqual({ count: 0 })
+    expect(await app.db.count({ model: commentModel })).toBe(0)
   })
 
   it("takes one off the count when the same delete is sent twice at once, so the others' comments stay", async () => {
@@ -573,9 +573,9 @@ describe("thread actions", () => {
     expect(events("comment.created")).toHaveLength(calls.length)
   })
 
-  it("keeps no reply to a thread that's gone where foreign keys aren't enforced", async () => {
+  it.skipIf(!isSqlite)("keeps no reply to a thread that's gone where foreign keys aren't enforced", async () => {
     let threadId = ""
-    const { api, as, database } = setup({
+    const { app, api, as, database } = setup({
       hooks: {
         before: {
           reply: async ({ input }) => {
@@ -589,7 +589,7 @@ describe("thread actions", () => {
     threadId = thread.id
     database.sqlite.exec("PRAGMA foreign_keys = OFF")
     await expectCode(api.reply({ threadId, body: "Done" }, as("ada")), "NOT_FOUND")
-    expect(database.sqlite.prepare(`SELECT id FROM ${commentModel}`).all()).toEqual([])
+    expect(await app.db.count({ model: commentModel })).toBe(0)
   })
 
   it("lets the creator or a moderator update a thread, and only moderators change its visibility", async () => {
@@ -703,7 +703,7 @@ describe("thread actions", () => {
   })
 
   it("lets only moderators delete a thread, with all its comments", async () => {
-    const { api, as, events, database } = setup()
+    const { app, api, as, events } = setup()
     const { thread, comment } = await api.createThread({ ...onInvoice, comment: { body: "One" } }, as("bob"))
     const { comment: reply } = await api.reply({ threadId: thread.id, body: "Two" }, as("bob"))
     await expectCode(api.deleteThread({ threadId: thread.id }, as("bob")), "FORBIDDEN")
@@ -712,7 +712,7 @@ describe("thread actions", () => {
     expect(events("thread.deleted")).toHaveLength(1)
     const deleted = events("thread.deleted")[0]?.data as { commentIds: string[] } | undefined
     expect(deleted?.commentIds.sort()).toEqual([comment.id, reply.id].sort())
-    expect(database.sqlite.prepare('SELECT COUNT(*) AS count FROM "comment"').get()).toEqual({ count: 0 })
+    expect(await app.db.count({ model: commentModel })).toBe(0)
   })
 })
 

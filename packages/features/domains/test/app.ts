@@ -1,7 +1,7 @@
 // A test app with domains for two organizations, Acme and Globex, on the local provider. A `feed` feature records
 // every domains event it's delivered, and what it hears of those that say which organization they're about.
 import { createTestApp, type TestUser } from "@better-apps/testing"
-import { defineFeature, type BetterAppsEvent, type EventHandler, type OrgEvent } from "better-apps"
+import { defineFeature, eventModel, type BetterAppsEvent, type EventHandler, type OrgEvent } from "better-apps"
 import {
   domainEvents,
   domains,
@@ -57,14 +57,14 @@ export function setup(extra: Partial<DomainsOptions> = {}, local: LocalHostnames
     )
   const events = (type?: string) => delivered.filter((event) => type === undefined || event.type === type)
   /** The outbox's scheduled checks, with when each is due. */
-  const scheduled = () =>
-    database.sqlite
-      .prepare("SELECT data, availableAt FROM betterAppsEvent WHERE type = 'check.scheduled'")
-      .all()
-      .map((row) => {
-        const { data, availableAt } = row as { data: string; availableAt: number }
-        return { ...(JSON.parse(data) as { domainId: string; token: string }), dueAt: new Date(availableAt) }
-      })
+  const scheduled = async () => {
+    const rows = await app.db.findMany<{ data: { domainId: string; token: string }; availableAt: Date }>({
+      model: eventModel,
+      where: [{ field: "type", value: "check.scheduled" }],
+      sortBy: { field: "availableAt", direction: "asc" }
+    })
+    return rows.map(({ data, availableAt }) => ({ ...data, dueAt: availableAt }))
+  }
   const recordOf = (domain: Domain, purpose: string) => {
     const found = domain.records.find((entry) => entry.purpose === purpose)
     if (!found) {

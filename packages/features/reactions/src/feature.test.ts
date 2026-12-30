@@ -1,10 +1,10 @@
-import type { DatabaseSync, SQLInputValue } from "node:sqlite"
-import { createTestApp } from "@better-apps/testing"
+import { createTestApp, databaseKind, type TestDatabase } from "@better-apps/testing"
 import {
   defineEvent,
   defineFeature,
   setupFeature,
   type BetterAppsEvent,
+  type DatabaseAdapter,
   type EventHandler,
   type SubjectDefinition
 } from "better-apps"
@@ -16,13 +16,10 @@ const inv1 = { subjectType: "invoice", subjectId: "inv-1" } as const
 const at = (minute: number) => new Date(Date.UTC(2026, 10, 2, 9, minute))
 
 /** Ids, from every table, that MySQL's 36-character `id` columns would refuse. */
-function longIds(sqlite: DatabaseSync) {
-  const tables = sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all()
-  return tables.flatMap(({ name }) =>
-    sqlite
-      .prepare(`SELECT id FROM "${String(name)}" WHERE length(id) > 36`)
-      .all()
-      .map(({ id }) => `${String(name)}: ${String(id)}`)
+async function longIds(database: TestDatabase, models: readonly string[]) {
+  const tables = await database.readAtOnce(models)
+  return tables.flatMap((rows, index) =>
+    rows.flatMap(({ id }) => (String(id).length > 36 ? [`${models[index]}: ${String(id)}`] : []))
   )
 }
 
@@ -112,7 +109,7 @@ describe("react and unreact", () => {
   })
 
   it("report a reaction once when a swap and a removal race for it", async () => {
-    const { api, as, database, events } = setup({ maxPerUser: 1 })
+    const { app, api, as, events } = setup({ maxPerUser: 1 })
     await api.react({ ...inv1, emoji: "❤️" }, as("ada"))
     await Promise.all([
       api.unreact({ ...inv1, emoji: "❤️" }, as("ada")),
@@ -121,7 +118,7 @@ describe("react and unreact", () => {
     expect(events("reaction.removed").filter((event) => (event.data as { emoji: string }).emoji === "❤️")).toHaveLength(
       1
     )
-    expect(database.sqlite.prepare(`SELECT emoji FROM ${reactionModel}`).all()).toEqual([{ emoji: "👍" }])
+    expect(await app.db.findMany({ model: reactionModel, select: ["emoji"] })).toEqual([{ emoji: "👍" }])
   })
 
   it("let a swap make room under the record's limit", async () => {
@@ -221,18 +218,18 @@ describe("react and unreact", () => {
   })
 
   it("add a reaction once when two calls race", async () => {
-    const { api, as, database, events } = setup()
+    const { app, api, as, events } = setup()
     const results = await Promise.all([
       api.react({ ...inv1, emoji: "👍" }, as("ada")),
       api.react({ ...inv1, emoji: "👍" }, as("ada"))
     ])
     expect(results.map((result) => result.added).sort()).toEqual([false, true])
-    expect(database.sqlite.prepare(`SELECT COUNT(*) AS count FROM ${reactionModel}`).get()).toEqual({ count: 1 })
+    expect(await app.db.count({ model: reactionModel })).toBe(1)
     expect(events("reaction.added")).toHaveLength(1)
   })
 
   it("keep to the limit when different emoji race", async () => {
-    const { api, as, database } = setup({ maxPerUser: 2 })
+    const { app, api, as } = setup({ maxPerUser: 2 })
     const results = await Promise.allSettled(
       ["👍", "🎉", "🚀", "👀"].map(async (emoji) => api.react({ ...inv1, emoji }, as("ada")))
     )
@@ -242,14 +239,14 @@ describe("react and unreact", () => {
         expect.objectContaining({ reason: expect.objectContaining({ code: "LIMIT_EXCEEDED" }) })
       )
     )
-    expect(database.sqlite.prepare(`SELECT COUNT(*) AS count FROM ${reactionModel}`).get()).toEqual({ count: 2 })
+    expect(await app.db.count({ model: reactionModel })).toBe(2)
   })
 
   it("leave one reaction, and report each replacement once, when swaps race", async () => {
-    const { api, as, database, events } = setup({ maxPerUser: 1 })
+    const { app, api, as, events } = setup({ maxPerUser: 1 })
     await api.react({ ...inv1, emoji: "👍" }, as("ada"))
     await Promise.all(["🎉", "🚀", "👀"].map(async (emoji) => api.react({ ...inv1, emoji }, as("ada"))))
-    const rows = database.sqlite.prepare(`SELECT emoji FROM ${reactionModel}`).all() as { emoji: string }[]
+    const rows = await app.db.findMany<{ emoji: string }>({ model: reactionModel, select: ["emoji"] })
     expect(rows).toHaveLength(1)
     // Each reaction that went is reported once, and every reaction added but the last one went.
     const added = events("reaction.added").map((event) => (event.data as { emoji: string }).emoji)
@@ -383,7 +380,7 @@ describe("react and unreact", () => {
   })
 
   it("remove many reactions a page at a time, reporting each", async () => {
-    const { api, as, database, events } = setup()
+    const { app, api, as, events } = setup()
     const ids = Array.from({ length: 130 }, (_, index) => `inv-many-${index}`)
     for (const id of ids) {
       invoices.set(id, { orgId: "acme" })
@@ -400,7 +397,7 @@ describe("react and unreact", () => {
       expect(await api.removeUser({ userId: "ada" })).toEqual({ removed: 30, done: true })
       expect(events("reaction.removed")).toHaveLength(130)
       expect(events("user.removed")).toHaveLength(1)
-      expect(database.sqlite.prepare(`SELECT COUNT(*) AS count FROM ${reactionModel}`).get()).toEqual({ count: 0 })
+      expect(await app.db.count({ model: reactionModel })).toBe(0)
     } finally {
       for (const id of ids) {
         invoices.delete(id)
@@ -670,7 +667,7 @@ describe("upkeep", () => {
   })
 
   it("lets people react to a moved record before its reactions move, and keeps one of each when they do", async () => {
-    const { api, as, database, events, identity } = setup({ maxPerUser: 1 })
+    const { app, api, as, events, identity } = setup({ maxPerUser: 1 })
     invoices.set("inv-moving", { orgId: "acme" })
     const moving = { subjectType: "invoice", subjectId: "inv-moving" } as const
     try {
@@ -685,8 +682,12 @@ describe("upkeep", () => {
       expect(events("reaction.removed").map((event) => event.data)).toEqual([
         expect.objectContaining({ userId: "gus", emoji: "🚀", orgId: "acme", reason: "merged" })
       ])
-      const rows = database.sqlite.prepare(`SELECT "userId", emoji, "orgId" FROM ${reactionModel} ORDER BY "userId"`)
-      expect(rows.all()).toEqual([
+      const rows = await app.db.findMany({
+        model: reactionModel,
+        sortBy: { field: "userId", direction: "asc" },
+        select: ["userId", "emoji", "orgId"]
+      })
+      expect(rows).toEqual([
         { userId: "ada", emoji: "👍", orgId: "globex" },
         { userId: "gus", emoji: "🚀", orgId: "globex" }
       ])
@@ -704,11 +705,15 @@ describe("upkeep", () => {
     expect(await api.removeSubject(inv1)).toEqual({ removed: 1, done: true })
     expect(events("user.removed")[0]?.data).toEqual({ userId: "bob", orgId: null })
     expect(events("subject.removed")[0]?.data).toEqual(inv1)
-    expect(events("reaction.removed").map((event) => event.data)).toEqual([
-      expect.objectContaining({ userId: "bob", emoji: "🎉", reason: "userRemoved" }),
-      expect.objectContaining({ userId: "bob", subjectId: "inv-2", reason: "userRemoved" }),
-      expect.objectContaining({ userId: "ada", emoji: "👍", reason: "subjectRemoved" })
-    ])
+    const removed = events("reaction.removed").map((event) => event.data)
+    expect(removed).toHaveLength(3)
+    expect(removed).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ userId: "bob", emoji: "🎉", reason: "userRemoved" }),
+        expect.objectContaining({ userId: "bob", subjectId: "inv-2", reason: "userRemoved" }),
+        expect.objectContaining({ userId: "ada", emoji: "👍", reason: "subjectRemoved" })
+      ])
+    )
     expect((await api.listReactions({ subjectType: "invoice", subjectIds: ["inv-1", "inv-2"] })).reactions).toEqual({
       "inv-1": [],
       "inv-2": []
@@ -773,17 +778,18 @@ describe("toClientEvent", () => {
   })
 })
 
-describe("a record with a 255-character id", () => {
+// MySQL's columns for the ids of records are shorter.
+describe.skipIf(databaseKind === "mysql")("a record with a 255-character id", () => {
   it("gets rows whose own ids fit MySQL's id columns", async () => {
-    const { api, as, database } = setup()
+    const { app, api, as, database } = setup()
     const page = { subjectType: "page", subjectId: "p".repeat(255) } as const
     await api.react({ ...page, emoji: "👍" }, as("ada"))
     await api.react({ ...page, emoji: "👍" }, as("bob"))
     await api.unreact({ ...page, emoji: "👍" }, as("bob"))
     await api.moveSubject({ ...page, toOrgId: "globex" })
-    const count = (table: string) => database.sqlite.prepare(`SELECT COUNT(*) AS count FROM ${table}`).get()
-    expect([count(reactionModel), count("reactionRemoval")]).toEqual([{ count: 1 }, { count: 1 }])
-    expect(longIds(database.sqlite)).toEqual([])
+    const models = [reactionModel, "reactionRemoval"]
+    expect(await Promise.all(models.map(async (model) => app.db.count({ model })))).toEqual([1, 1])
+    expect(await longIds(database, models)).toEqual([])
   })
 })
 
@@ -849,12 +855,16 @@ describe("with comments", () => {
     const { app, database, identity } = createTestApp({ subjects, features: [feature, fake, feed], users })
     const events = (type: string) => delivered.filter((event) => event.type === type)
     const as = (userId: "ada" | "bob" | "gus") => ({ actor: identity.actor(userId) })
-    const count = () => database.sqlite.prepare(`SELECT COUNT(*) AS count FROM ${reactionModel}`).get()
-    const inOrg = (orgId: string) =>
-      database.sqlite.prepare(`SELECT COUNT(*) AS count FROM ${reactionModel} WHERE orgId = ?`).get(orgId)
+    const count = async () => app.db.count({ model: reactionModel })
+    const inOrg = async (orgId: string) =>
+      app.db.count({ model: reactionModel, where: [{ field: "orgId", value: orgId }] })
     // Where reactions expect the thread to be, from the move they follow, or deleted.
-    const turn = (threadId: string) =>
-      database.sqlite.prepare(`SELECT toOrgId, deleted FROM ${moveModel} WHERE id = ?`).get(threadId)
+    const turn = async (threadId: string) =>
+      app.db.findOne({
+        model: moveModel,
+        where: [{ field: "id", value: threadId }],
+        select: ["toOrgId", "deleted"]
+      })
     return {
       api: app.api.reactions,
       emit: app.api.comments.emit,
@@ -867,6 +877,7 @@ describe("with comments", () => {
       inOrg,
       turn,
       database,
+      db: app.db,
       events
     }
   }
@@ -892,22 +903,22 @@ describe("with comments", () => {
     await api.react({ ...comment("c-2"), emoji: "👍" }, as("bob"))
     await api.react({ subjectType: "comments.thread", subjectId: "t-1", emoji: "👀" }, as("bob"))
     await emit({ type: "comment.deleted", data: { comment: { id: "c-1" } } })
-    expect(count()).toEqual({ count: 2 })
+    expect(await count()).toBe(2)
     // A reaction that lands after its comment is gone is taken back.
     threads.set("t-1", { orgId: "acme", comments: new Set(["c-2"]) })
     vanishing.add("c-3")
     await expectCode(api.react({ ...comment("c-3"), emoji: "🎉" }, as("bob")), "NOT_FOUND")
-    expect(count()).toEqual({ count: 2 })
+    expect(await count()).toBe(2)
     expect(events("reaction.removed").at(-1)?.data).toMatchObject({ subjectId: "c-3", reason: "withdrawn" })
     await emit({ type: "thread.deleted", data: { thread: { id: "t-1", orgId: "acme" }, commentIds: ["c-2"] } })
-    expect(count()).toEqual({ count: 0 })
+    expect(await count()).toBe(0)
   })
 
   it("take back a reaction whose record moved while it was saved", async () => {
     const { api, as, threads, hooks, count, events } = withComments({ open: true })
     hooks.afterOrg = () => threads.set("t-1", { orgId: "globex", comments: new Set(["c-1", "c-2"]) })
     await expectCode(api.react({ ...comment("c-1"), emoji: "👍" }, as("ada")), "CONFLICT")
-    expect(count()).toEqual({ count: 0 })
+    expect(await count()).toBe(0)
     expect(events("reaction.removed")[0]?.data).toMatchObject({ reason: "withdrawn", orgId: "acme" })
     expect(events("reaction.removed")[0]?.data).not.toHaveProperty("bulk")
   })
@@ -955,10 +966,10 @@ describe("with comments", () => {
     const ids = await busyThread(setup, 60)
     await setup.emit({ type: "thread.deleted", data: { thread: { id: "t-big", orgId: "acme" }, commentIds: ids } })
     // A page of 100 goes now, and the rest waits for the next delivery run.
-    expect(setup.count()).toEqual({ count: 20 })
+    expect(await setup.count()).toBe(20)
     expect(setup.events("subject.changed").length).toBeGreaterThan(0)
     expect(await setup.deliver()).toMatchObject({ failed: 0 })
-    expect(setup.count()).toEqual({ count: 0 })
+    expect(await setup.count()).toBe(0)
     expect(setup.events("cleanup.continued")).toHaveLength(1)
   })
 
@@ -969,32 +980,25 @@ describe("with comments", () => {
     setup.threads.set("t-many", { orgId: "acme", comments: new Set(ids) })
     await setup.api.react({ ...comment("many-999"), emoji: "👍" }, setup.as("ada"))
     await setup.emit({ type: "thread.deleted", data: { thread: { id: "t-many", orgId: "acme" }, commentIds: ids } })
-    expect(setup.count()).toEqual({ count: 1 })
+    expect(await setup.count()).toBe(1)
     await setup.deliver()
-    expect(setup.count()).toEqual({ count: 0 })
+    expect(await setup.count()).toBe(0)
   })
 
   // Runs `land` once, after a move reads its thread's turn and before the batch that writes it, outside that batch.
   function beforeTurnWrite(
-    setup: ReturnType<typeof withComments>,
-    land: (run: (sql: string, ...params: SQLInputValue[]) => void) => void
+    { database, db }: ReturnType<typeof withComments>,
+    land: (db: DatabaseAdapter) => Promise<unknown>
   ) {
-    const { sqlite } = setup.database
-    const prepare = sqlite.prepare.bind(sqlite)
-    const exec = sqlite.exec.bind(sqlite)
-    let read = false
+    let isRead = false
     let landed = false
-    Object.assign(sqlite, {
-      prepare: (sql: string) => {
-        read ||= sql.startsWith("select") && sql.includes('from "reactionMove"')
-        return prepare(sql)
-      },
-      exec: (sql: string) => {
-        if (read && !landed && sql === "BEGIN") {
-          landed = true
-          land((query, ...params) => void prepare(query).run(...params))
-        }
-        return exec(sql)
+    database.onStatement((sql) => {
+      isRead ||= /^select .* from ["`]reaction_?[mM]ove["`]/.test(sql)
+    })
+    database.onWrite(async ({ type, model }) => {
+      if (isRead && !landed && model === moveModel && type !== "deleteMany") {
+        landed = true
+        await land(db)
       }
     })
     return () => landed
@@ -1020,19 +1024,19 @@ describe("with comments", () => {
     // The move to globex leaves its last page for later, and the thread moves on before that runs.
     setup.threads.set("t-big", { orgId: "globex", comments: new Set(ids) })
     await setup.emit(moved("t-big", "globex", ids))
-    expect(inOrg("globex")).toEqual({ count: 15 })
+    expect(await inOrg("globex")).toBe(15)
     setup.threads.set("t-big", { orgId: "initech", comments: new Set(ids) })
     await setup.deliver()
     // The older job's last page doesn't move what's left to globex, where the thread no longer is.
-    expect(inOrg("globex")).toEqual({ count: 15 })
-    expect(inOrg("acme")).toEqual({ count: 5 })
+    expect(await inOrg("globex")).toBe(15)
+    expect(await inOrg("acme")).toBe(5)
     await setup.deliver()
     expect(setup.events("move.finished")).toEqual([])
     // The newer move takes everything along, and is the only one reported finished.
     await setup.emit(moved("t-big", "initech", ids, "globex"))
     await setup.deliver()
     await setup.deliver()
-    expect(inOrg("initech")).toEqual({ count: 20 })
+    expect(await inOrg("initech")).toBe(20)
     expect(setup.events("move.finished").map((event) => event.data)).toMatchObject([{ toOrgId: "initech" }])
   })
 
@@ -1041,27 +1045,18 @@ describe("with comments", () => {
     const ids = await busyThread(setup, 10)
     setup.threads.set("t-big", { orgId: "globex", comments: new Set(ids) })
     await setup.emit(moved("t-big", "globex", ids))
-    expect(setup.inOrg("globex")).toEqual({ count: 15 })
-    // Once the next page has passed its check and goes to read its reactions, the thread moves to initech, and the
-    // newer move takes the turn and moves every reaction there, so only the page's batch can tell.
-    const { sqlite } = setup.database
-    const prepare = sqlite.prepare.bind(sqlite)
-    let landed = false
-    Object.assign(sqlite, {
-      prepare: (sql: string) => {
-        if (!landed && sql.includes('from "reaction"') && sql.includes("<>")) {
-          landed = true
-          setup.threads.set("t-big", { orgId: "initech", comments: new Set(ids) })
-          prepare(`UPDATE ${moveModel} SET toOrgId = 'initech'`).run()
-          prepare(`UPDATE ${reactionModel} SET orgId = 'initech'`).run()
-        }
-        return prepare(sql)
-      }
+    expect(await setup.inOrg("globex")).toBe(15)
+    // Once the next page has passed its check and read its reactions, the thread moves to initech, and the newer move
+    // takes the turn and moves every reaction there, so only the page's batch can tell.
+    const landed = beforeTurnWrite(setup, async (db) => {
+      setup.threads.set("t-big", { orgId: "initech", comments: new Set(ids) })
+      await db.updateMany({ model: moveModel, where: [], update: { toOrgId: "initech" } })
+      await db.updateMany({ model: reactionModel, where: [], update: { orgId: "initech" } })
     })
     await setup.deliver()
     await setup.deliver()
-    expect(landed).toBe(true)
-    expect(setup.inOrg("initech")).toEqual({ count: 20 })
+    expect(landed()).toBe(true)
+    expect(await setup.inOrg("initech")).toBe(20)
     expect(setup.events("move.finished")).toEqual([])
   })
 
@@ -1070,13 +1065,13 @@ describe("with comments", () => {
     const ids = await busyThread(setup, 10)
     setup.threads.set("t-big", { orgId: "initech", comments: new Set(ids) })
     await setup.emit(moved("t-big", "initech", ids))
-    expect(setup.inOrg("initech")).toEqual({ count: 15 })
+    expect(await setup.inOrg("initech")).toBe(15)
     // A move dated two months back, such as an import's, commits after it and leaves the thread in globex.
     setup.threads.set("t-big", { orgId: "globex", comments: new Set(ids) })
     await setup.emit(moved("t-big", "globex", ids, "initech"), backdated)
     await setup.deliver()
     await setup.deliver()
-    expect(setup.inOrg("globex")).toEqual({ count: 20 })
+    expect(await setup.inOrg("globex")).toBe(20)
     expect(setup.events("move.finished").map((event) => event.data)).toMatchObject([{ toOrgId: "globex" }])
   })
 
@@ -1088,10 +1083,10 @@ describe("with comments", () => {
     // Another thread's move clears turns no move has written for 30 days, which this one's isn't.
     setup.threads.set("t-1", { orgId: "globex", comments: new Set(["c-1", "c-2"]) })
     await setup.emit(moved("t-1", "globex", ["c-1", "c-2"]))
-    expect(setup.turn("t-big")).toEqual({ toOrgId: "globex", deleted: 0 })
+    expect(await setup.turn("t-big")).toEqual({ toOrgId: "globex", deleted: false })
     await setup.deliver()
     await setup.deliver()
-    expect(setup.inOrg("globex")).toEqual({ count: 20 })
+    expect(await setup.inOrg("globex")).toBe(20)
   })
 
   it("write ids that fit MySQL's id columns as threads move and are deleted", async () => {
@@ -1103,26 +1098,28 @@ describe("with comments", () => {
     await setup.api.react({ ...comment(commentId), emoji: "👍" }, setup.as("bob"))
     setup.threads.set(threadId, { orgId: "globex", comments: new Set([commentId]) })
     await setup.emit(moved(threadId, "globex", [commentId]))
-    expect(longIds(setup.database.sqlite)).toEqual([])
-    expect(setup.turn(threadId)).toEqual({ toOrgId: "globex", deleted: 0 })
+    expect(await longIds(setup.database, [reactionModel, moveModel, "reactionRemoval"])).toEqual([])
+    expect(await setup.turn(threadId)).toEqual({ toOrgId: "globex", deleted: false })
     setup.threads.delete(threadId)
     const thread = { id: threadId, orgId: "globex" }
     await setup.emit({ type: "thread.deleted", data: { thread, commentIds: [commentId] } })
-    expect(longIds(setup.database.sqlite)).toEqual([])
-    expect(setup.turn(threadId)).toEqual({ toOrgId: "", deleted: 1 })
+    expect(await longIds(setup.database, [reactionModel, moveModel, "reactionRemoval"])).toEqual([])
+    expect(await setup.turn(threadId)).toEqual({ toOrgId: "", deleted: true })
   })
 
   it("clear a turn no move or deletion has written for 30 days when another thread moves", async () => {
     const setup = withComments()
     await setup.emit({ type: "thread.deleted", data: { thread: { id: "t-old", orgId: "acme" }, commentIds: [] } })
-    expect(setup.turn("t-old")).toEqual({ toOrgId: "", deleted: 1 })
-    setup.database.sqlite
-      .prepare(`UPDATE ${moveModel} SET heldAt = ? WHERE id = ?`)
-      .run(Date.now() - 31 * 24 * 60 * 60_000, "t-old")
+    expect(await setup.turn("t-old")).toEqual({ toOrgId: "", deleted: true })
+    await setup.db.update({
+      model: moveModel,
+      where: [{ field: "id", value: "t-old" }],
+      update: { heldAt: new Date(Date.now() - 31 * 24 * 60 * 60_000) }
+    })
     setup.threads.set("t-1", { orgId: "globex", comments: new Set(["c-1", "c-2"]) })
     await setup.emit(moved("t-1", "globex", ["c-1", "c-2"]))
-    expect(setup.turn("t-old")).toBeUndefined()
-    expect(setup.turn("t-1")).toEqual({ toOrgId: "globex", deleted: 0 })
+    expect(await setup.turn("t-old")).toBeNull()
+    expect(await setup.turn("t-1")).toEqual({ toOrgId: "globex", deleted: false })
   })
 
   it("run both moves to an organization a thread moves away from and back to, each reporting finished", async () => {
@@ -1137,7 +1134,7 @@ describe("with comments", () => {
     await setup.deliver()
     await setup.deliver()
     await setup.deliver()
-    expect(setup.inOrg("globex")).toEqual({ count: 20 })
+    expect(await setup.inOrg("globex")).toBe(20)
     const finished = setup
       .events("move.finished")
       .map((event) => event.data as { toOrgId: string; moveEventId: string })
@@ -1152,7 +1149,7 @@ describe("with comments", () => {
     setup.threads.set("t-big", { orgId: "globex", comments: new Set(ids) })
     setup.hooks.failOnce = "thread.moved"
     await setup.emit(moved("t-big", "globex", ids))
-    expect(setup.inOrg("globex")).toEqual({ count: 15 })
+    expect(await setup.inOrg("globex")).toBe(15)
     setup.threads.set("t-big", { orgId: "initech", comments: new Set(ids) })
     await setup.emit(moved("t-big", "initech", ids, "globex"))
     vi.useFakeTimers({ toFake: ["Date"] })
@@ -1164,8 +1161,8 @@ describe("with comments", () => {
     } finally {
       vi.useRealTimers()
     }
-    expect(setup.turn("t-big")).toEqual({ toOrgId: "initech", deleted: 0 })
-    expect(setup.inOrg("initech")).toEqual({ count: 20 })
+    expect(await setup.turn("t-big")).toEqual({ toOrgId: "initech", deleted: false })
+    expect(await setup.inOrg("initech")).toBe(20)
     expect(setup.events("move.finished").map((event) => event.data)).toMatchObject([{ toOrgId: "initech" }])
   })
 
@@ -1174,13 +1171,13 @@ describe("with comments", () => {
     const ids = await busyThread(setup, 10)
     setup.threads.set("t-big", { orgId: "", comments: new Set(ids) })
     await setup.emit(moved("t-big", "", ids))
-    expect(setup.inOrg("")).toEqual({ count: 15 })
+    expect(await setup.inOrg("")).toBe(15)
     setup.threads.delete("t-big")
     await setup.emit({ type: "thread.deleted", data: { thread: { id: "t-big", orgId: "" }, commentIds: ids } })
     await setup.deliver()
     await setup.deliver()
-    expect(setup.count()).toEqual({ count: 0 })
-    expect(setup.turn("t-big")).toEqual({ toOrgId: "", deleted: 1 })
+    expect(await setup.count()).toBe(0)
+    expect(await setup.turn("t-big")).toEqual({ toOrgId: "", deleted: true })
     expect(setup.events("move.finished")).toEqual([])
   })
 
@@ -1189,12 +1186,12 @@ describe("with comments", () => {
     const ids = await busyThread(setup, 10)
     setup.threads.set("t-big", { orgId: "globex", comments: new Set(ids) })
     await setup.emit(moved("t-big", "globex", ids))
-    expect(setup.inOrg("globex")).toEqual({ count: 15 })
+    expect(await setup.inOrg("globex")).toBe(15)
     setup.threads.delete("t-big")
     await setup.deliver()
     await setup.deliver()
     // The thread's own deletion takes what's left.
-    expect(setup.inOrg("acme")).toEqual({ count: 5 })
+    expect(await setup.inOrg("acme")).toBe(5)
     expect(setup.events("move.finished")).toEqual([])
   })
 
@@ -1205,14 +1202,14 @@ describe("with comments", () => {
     setup.threads.set("t-big", { orgId: "globex", comments: new Set(ids) })
     await setup.emit(moved("t-big", "globex", ids))
     // The first page takes the thread's reaction and 14 of its comments'.
-    expect(setup.inOrg("globex")).toEqual({ count: 15 })
+    expect(await setup.inOrg("globex")).toBe(15)
     setup.threads.set("t-big", { orgId: "acme", comments: new Set(ids) })
     await setup.emit(moved("t-big", "acme", ids, "globex"))
     await setup.deliver()
     await setup.deliver()
     await setup.deliver()
-    expect(setup.inOrg("globex")).toEqual({ count: 0 })
-    expect(setup.inOrg("acme")).toEqual({ count: 21 })
+    expect(await setup.inOrg("globex")).toBe(0)
+    expect(await setup.inOrg("acme")).toBe(21)
     expect(setup.events("move.finished").map((event) => event.data)).toMatchObject([
       { fromOrgId: "globex", toOrgId: "acme" }
     ])
@@ -1225,11 +1222,11 @@ describe("with comments", () => {
     setup.threads.set("t-big", { orgId: "globex", comments: new Set(ids.slice(1)) })
     await setup.emit(moved("t-big", "globex", ids))
     await setup.deliver()
-    expect(setup.inOrg("acme")).toEqual({ count: 0 })
-    expect(setup.inOrg("globex")).toEqual({ count: 20 })
+    expect(await setup.inOrg("acme")).toBe(0)
+    expect(await setup.inOrg("globex")).toBe(20)
     // The deleted comment's own cleanup takes its reactions, wherever they are.
     await setup.emit({ type: "comment.deleted", data: { comment: { id: "big-0" } } })
-    expect(setup.inOrg("globex")).toEqual({ count: 18 })
+    expect(await setup.inOrg("globex")).toBe(18)
     await setup.deliver()
     expect(setup.events("move.finished")).toHaveLength(1)
   })
@@ -1239,12 +1236,12 @@ describe("with comments", () => {
     const ids = await busyThread(setup, 10)
     setup.threads.set("t-big", { orgId: "globex", comments: new Set(ids) })
     await setup.emit(moved("t-big", "globex", ids))
-    expect(setup.inOrg("globex")).toEqual({ count: 15 })
+    expect(await setup.inOrg("globex")).toBe(15)
     // The next page starts at the first comment again, which is deleted before that page runs.
     setup.threads.get("t-big")?.comments.delete("big-0")
     await setup.deliver()
-    expect(setup.inOrg("acme")).toEqual({ count: 0 })
-    expect(setup.inOrg("globex")).toEqual({ count: 20 })
+    expect(await setup.inOrg("acme")).toBe(0)
+    expect(await setup.inOrg("globex")).toBe(20)
     await setup.deliver()
     expect(setup.events("move.finished")).toHaveLength(1)
   })
@@ -1257,10 +1254,10 @@ describe("with comments", () => {
     const told = () =>
       new Set(setup.events("subject.moved").map((event) => (event.data as { subjectId: string }).subjectId)).size
     // A page of 15 moves now with its records' subject.moved, and the rest in the next run.
-    expect(setup.inOrg("globex")).toEqual({ count: 15 })
+    expect(await setup.inOrg("globex")).toBe(15)
     expect(told()).toBeGreaterThanOrEqual(7)
     await setup.deliver()
-    expect(setup.inOrg("globex")).toEqual({ count: 20 })
+    expect(await setup.inOrg("globex")).toBe(20)
     expect(told()).toBe(10)
     // The last page leaves `move.finished` for the next run, once.
     expect(setup.events("move.finished")).toEqual([])
@@ -1287,7 +1284,7 @@ describe("with comments", () => {
     // The last page moves, then its delivery fails before it's done, and is retried once its backoff passes.
     setup.hooks.failOnce = "cleanup.continued"
     expect(await setup.deliver()).toMatchObject({ failed: 1 })
-    expect(setup.inOrg("globex")).toEqual({ count: 20 })
+    expect(await setup.inOrg("globex")).toBe(20)
     vi.useFakeTimers({ toFake: ["Date"] })
     try {
       vi.setSystemTime(Date.now() + 60_000)
@@ -1313,7 +1310,7 @@ describe("with comments", () => {
     await setup.emit(moved("t-big", "globex", ids))
     await setup.deliver()
     await setup.deliver()
-    expect(setup.inOrg("globex")).toEqual({ count: 20 })
+    expect(await setup.inOrg("globex")).toBe(20)
     expect(setup.events("move.finished").map((event) => event.data)).toMatchObject([
       { fromOrgId: "globex", toOrgId: "acme" },
       { fromOrgId: "acme", toOrgId: "globex" }
@@ -1325,29 +1322,26 @@ describe("with comments", () => {
     const ids = await busyThread(setup, 10)
     setup.threads.set("t-big", { orgId: "globex", comments: new Set(ids) })
     await setup.emit(moved("t-big", "globex", ids))
-    expect(setup.inOrg("globex")).toEqual({ count: 15 })
+    expect(await setup.inOrg("globex")).toBe(15)
     // Right before the last page writes, one of its people reacts the same way in globex, so moving theirs fails.
-    const landed = beforeTurnWrite(setup, (run) => {
-      const left = setup.database.sqlite
-        .prepare(`SELECT subjectId, userId, emoji FROM ${reactionModel} WHERE orgId = 'acme' LIMIT 1`)
-        .get() as { subjectId: string; userId: string; emoji: string }
-      run(
-        `INSERT INTO ${reactionModel} (id, orgId, subjectType, subjectId, userId, emoji, slot, createdAt) VALUES (?, 'globex', 'comments.comment', ?, ?, ?, 9, ?)`,
-        "landed",
-        left.subjectId,
-        left.userId,
-        left.emoji,
-        Date.now()
-      )
+    const landed = beforeTurnWrite(setup, async (db) => {
+      const [left] = await db.findMany({
+        model: reactionModel,
+        where: [{ field: "orgId", value: "acme" }],
+        limit: 1,
+        select: ["subjectType", "subjectId", "userId", "emoji"]
+      })
+      const createdAt = new Date()
+      await db.create({ model: reactionModel, data: { ...left, id: "landed", orgId: "globex", slot: 9, createdAt } })
     })
     await setup.deliver()
     // The page was tried once, and waits for the next run.
     expect(landed()).toBe(true)
-    expect(setup.inOrg("acme")).toEqual({ count: 5 })
+    expect(await setup.inOrg("acme")).toBe(5)
     await setup.deliver()
     await setup.deliver()
-    expect(setup.inOrg("acme")).toEqual({ count: 0 })
-    expect(setup.inOrg("globex")).toEqual({ count: 20 })
+    expect(await setup.inOrg("acme")).toBe(0)
+    expect(await setup.inOrg("globex")).toBe(20)
     expect(setup.events("reaction.removed").map((event) => event.data)).toMatchObject([{ reason: "merged" }])
     expect(setup.events("move.finished")).toHaveLength(1)
   })
@@ -1356,19 +1350,16 @@ describe("with comments", () => {
     const setup = withComments()
     const ids = await busyThread(setup, 10)
     setup.threads.set("t-big", { orgId: "globex", comments: new Set(ids) })
-    const landed = beforeTurnWrite(setup, (run) => {
+    const landed = beforeTurnWrite(setup, async (db) => {
       setup.threads.delete("t-big")
-      run(
-        `INSERT INTO ${moveModel} (id, toOrgId, deleted, claim, heldAt) VALUES (?, '', 1, 'deleted', ?)`,
-        "t-big",
-        Date.now()
-      )
+      const data = { id: "t-big", toOrgId: "", deleted: true, claim: "deleted", heldAt: new Date() }
+      await db.create({ model: moveModel, data })
     })
     await setup.emit(moved("t-big", "globex", ids))
     expect(landed()).toBe(true)
     await deliverLater(setup)
-    expect(setup.inOrg("globex")).toEqual({ count: 0 })
-    expect(setup.turn("t-big")).toEqual({ toOrgId: "", deleted: 1 })
+    expect(await setup.inOrg("globex")).toBe(0)
+    expect(await setup.turn("t-big")).toEqual({ toOrgId: "", deleted: true })
     expect(setup.events("move.finished")).toEqual([])
   })
 
@@ -1379,18 +1370,18 @@ describe("with comments", () => {
     await setup.emit(moved("t-big", "globex", ids))
     await setup.deliver()
     await setup.deliver()
-    expect(setup.inOrg("globex")).toEqual({ count: 20 })
+    expect(await setup.inOrg("globex")).toBe(20)
     // The thread moves to initech, and before that move takes its turn, it moves back to globex, whose move claims the
     // turn and finds nothing to move.
     setup.threads.set("t-big", { orgId: "initech", comments: new Set(ids) })
-    const landed = beforeTurnWrite(setup, (run) => {
+    const landed = beforeTurnWrite(setup, async (db) => {
       setup.threads.set("t-big", { orgId: "globex", comments: new Set(ids) })
-      run(`UPDATE ${moveModel} SET claim = 'newer'`)
+      await db.updateMany({ model: moveModel, where: [], update: { claim: "newer" } })
     })
     await setup.emit(moved("t-big", "initech", ids, "globex"))
     expect(landed()).toBe(true)
     await deliverLater(setup)
-    expect(setup.inOrg("initech")).toEqual({ count: 0 })
-    expect(setup.inOrg("globex")).toEqual({ count: 20 })
+    expect(await setup.inOrg("initech")).toBe(0)
+    expect(await setup.inOrg("globex")).toBe(20)
   })
 })

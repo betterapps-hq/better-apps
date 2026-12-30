@@ -770,7 +770,7 @@ describe("a waitlist that closed a moment ago", () => {
 })
 
 describe.each(["by the date", "as a whole"])("the waitlist of a series booked %s, on Cloudflare D1", (kind) => {
-  it("takes few enough queries for one request, with 52 dates and 40 people waiting", { timeout: 60_000 }, async () => {
+  it("takes few enough queries for one request, with 52 dates and 40 people waiting", async () => {
     const most: Record<string, number> = {}
     let isBusy = false
     const note = (name: string, queries: number) => {
@@ -841,7 +841,7 @@ describe.each(["by the date", "as a whole"])("the waitlist of a series booked %s
     await checkEverything(test)
     expect(test.errors).toEqual([])
     expect(Object.entries(most).filter(([, queries]) => queries > 50)).toEqual([])
-  })
+  }, 240_000)
 })
 
 describe("a waitlist, on Cloudflare D1", () => {

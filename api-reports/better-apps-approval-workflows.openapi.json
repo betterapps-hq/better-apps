@@ -9422,7 +9422,7 @@
               "roles",
               "checks"
             ],
-            "description": "Who and what it still waits on, without those it has enough answers from. `null` when that's private, as in a closed vote."
+            "description": "Who and what it still waits on, without those it has enough answers from. They're in the order the step asks for them, and people who are asked together go by name. `null` when that's private, as in a closed vote."
           },
           "responses": {
             "type": "array",

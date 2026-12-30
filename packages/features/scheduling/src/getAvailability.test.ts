@@ -1,3 +1,4 @@
+import { isSqlite } from "@better-apps/testing"
 import type { Actor } from "better-apps"
 import { describe, expect, it } from "vite-plus/test"
 import {
@@ -13,7 +14,6 @@ import {
   weekdays
 } from "../test/app.js"
 import type { TestApp } from "../test/app.js"
-import { isSqlite } from "../test/databases.js"
 
 stopTheClock()
 
