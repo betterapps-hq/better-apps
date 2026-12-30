@@ -15,6 +15,7 @@ import { startRun, type Run } from "./run.js"
 import { createScheduledRun } from "./scheduled.js"
 import type { StandardSchemaV1 } from "./standard-schema.js"
 import { createSubjects, type SubjectDefinition, type Subjects } from "./subjects.js"
+import { createRecorder, type Telemetry } from "./telemetry.js"
 import { reportingWaitUntil, type WaitUntil } from "./wait-until.js"
 
 /** Options for `createBetterApps`. */
@@ -54,6 +55,11 @@ export interface CreateBetterAppsOptions<
    * A failed query's error comes without the query's values, so what people saved doesn't end up in a log.
    */
   onError?: ((error: unknown, context: ErrorContext) => void | Promise<void>) | undefined
+  /**
+   * Where the app's monitoring gets how long calls, queries and events take, and which fail. Make it with
+   * `openTelemetry` or `workersTracing`. Nothing is recorded without it, and what people write never is.
+   */
+  telemetry?: Telemetry | undefined
 }
 
 /** Options server code passes to `app.api` calls, which a browser can't send. */
@@ -238,8 +244,7 @@ export function createBetterApps<
   const Features extends readonly BetterAppsFeature[],
   const Events extends AppEvents = Record<never, never>
 >(options: CreateBetterAppsOptions<Features, Events>): BetterApp<Features, Events> {
-  const { identity, features } = options
-  const db = createDatabaseAdapter(options)
+  const { features } = options
   const basePath = `/${(options.basePath ?? "/api/apps").replace(/^\/+|\/+$/g, "")}`.replace(/^\/$/, "")
   const maxBodySize = options.maxBodySize ?? 1024 * 1024
   const report =
@@ -267,6 +272,9 @@ export function createBetterApps<
       // The runtime refused it, such as after its context ended, so the report runs on without it.
     }
   }
+  const recorder = createRecorder(options.telemetry, (error) => onError(error, {}))
+  const db = recorder.recordDatabase(createDatabaseAdapter(options))
+  const identity = recorder.recordIdentity(options.identity)
   // The waitUntil each request was served or called with, so a grant's report from a check on it isn't cut off. Entries
   // go with their request, and a waitUntil the runtime refuses after the response is sent is ignored.
   const waitUntils = new WeakMap<Request, WaitUntil>()
@@ -283,8 +291,8 @@ export function createBetterApps<
   })
   // The app sends and hears events the way a feature does.
   const own: BetterAppsFeature = { id: appId, events: options.events, on: options.on as BetterAppsFeature["on"] }
-  const outbox = createOutbox({ features: [...features, own], onError })
-  const runScheduled = createScheduledRun({ features, outbox, onError })
+  const outbox = createOutbox({ features: [...features, own], recorder, onError })
+  const runScheduled = createScheduledRun({ features, outbox, recorder, onError })
   const start = (waitUntil: WaitUntil | undefined) => startRun({ db, identity, subjects }, waitUntil)
 
   for (const feature of features) {
@@ -339,6 +347,21 @@ export function createBetterApps<
     }
   }
 
+  /** Records a call from when it comes in until its answer is ready, which is what whoever made it waits for. */
+  const recordCall = async <Output>(
+    { feature, name }: Pick<ActionTarget, "feature" | "name">,
+    source: Call["source"],
+    answerIt: () => Promise<Output>
+  ) =>
+    recorder.recordRequest(
+      {
+        name: `${feature.id}.${name}`,
+        attributes: { "better_apps.feature": feature.id, "better_apps.call": name, "better_apps.source": source },
+        metric: "better_apps.call.duration"
+      },
+      answerIt
+    )
+
   async function answerCall(
     { feature, action, name }: { feature: BetterAppsFeature; action: ActionDefinition; name: string },
     rawInput: unknown,
@@ -364,6 +387,7 @@ export function createBetterApps<
         emit: events.emit,
         reportError,
         waitUntil: reportingWaitUntil(run.waitUntil, reportError),
+        measure: recorder.measureFor(feature.id),
         eventTypes: outbox.eventTypes
       })
       await events.flush()
@@ -449,26 +473,53 @@ export function createBetterApps<
         if (request && waitUntil) {
           waitUntils.set(request, waitUntil)
         }
-        const run = start(waitUntil)
-        const actor = await findActor(callOptions, run)
-        const call: Call = {
-          actor,
-          author: author ?? (actor ? { type: "user", userId: actor.userId } : null),
-          now: createdAt ?? new Date(),
-          silent: silent ?? false,
-          source: "api",
-          request: request ?? null,
-          // `actor: null` names a signed-out visitor, so only a call that leaves the actor out can be trusted.
-          trusted: callOptions.actor === undefined && !request
-        }
-        return answerCall({ feature, action, name }, input, call, run)
+        return recordCall({ feature, name }, "api", async () => {
+          const run = start(waitUntil)
+          const actor = await findActor(callOptions, run)
+          const call: Call = {
+            actor,
+            author: author ?? (actor ? { type: "user", userId: actor.userId } : null),
+            now: createdAt ?? new Date(),
+            silent: silent ?? false,
+            source: "api",
+            request: request ?? null,
+            // `actor: null` names a signed-out visitor, so only a call that leaves the actor out can be trusted.
+            trusted: callOptions.actor === undefined && !request
+          }
+          return answerCall({ feature, action, name }, input, call, run)
+        })
       }
     }
     api[feature.id] = methods
   }
 
   async function serveRoute(
-    { target: { feature, name, route } }: Endpoint<RouteTarget>,
+    { target }: Endpoint<RouteTarget>,
+    params: Record<string, string>,
+    request: Request,
+    url: URL,
+    waitUntil: WaitUntil | undefined
+  ): Promise<Response> {
+    const { feature, name } = target
+    try {
+      return await recorder.recordRequest(
+        {
+          name: `${feature.id}.${name}`,
+          attributes: { "better_apps.feature": feature.id, "better_apps.route": name }
+        },
+        async () => runRoute(target, params, request, url, waitUntil)
+      )
+    } catch (error) {
+      if (error instanceof BetterAppsError) {
+        return errorResponse(error)
+      }
+      onError(error, { feature: feature.id, route: name }, waitUntil)
+      return internalError()
+    }
+  }
+
+  async function runRoute(
+    { feature, name, route }: RouteTarget,
     params: Record<string, string>,
     request: Request,
     url: URL,
@@ -522,6 +573,7 @@ export function createBetterApps<
         now,
         getActor: async () => (actor ??= run.identity.getActor(request)),
         waitUntil: keep,
+        measure: recorder.measureFor(feature.id),
         emit
       })
       answered = true
@@ -532,12 +584,6 @@ export function createBetterApps<
         return new Response(null, response)
       }
       return response
-    } catch (error) {
-      if (error instanceof BetterAppsError) {
-        return errorResponse(error)
-      }
-      onError(error, where, waitUntil)
-      return internalError()
     } finally {
       // A route that kept no work and emitted nothing, such as a missing page, leaves nothing to settle.
       if (kept.length > 0 || emitted) {
@@ -578,20 +624,22 @@ export function createBetterApps<
   ): Promise<Response> {
     const { target } = endpoint
     try {
-      const input = await readInput(request, url, endpoint, params, maxBodySize)
-      const run = start(waitUntil)
-      const actor = await run.identity.getActor(request)
-      const call: Call = {
-        actor,
-        author: actor ? { type: "user", userId: actor.userId } : null,
-        now: new Date(),
-        silent: false,
-        source: "http",
-        request,
-        trusted: false
-      }
-      const output = await answerCall(target, input, call, run)
-      return answer(output, target.http, `${basePath}/${featureSegment(target.feature.id)}`)
+      return await recordCall(target, "http", async () => {
+        const input = await readInput(request, url, endpoint, params, maxBodySize)
+        const run = start(waitUntil)
+        const actor = await run.identity.getActor(request)
+        const call: Call = {
+          actor,
+          author: actor ? { type: "user", userId: actor.userId } : null,
+          now: new Date(),
+          silent: false,
+          source: "http",
+          request,
+          trusted: false
+        }
+        const output = await answerCall(target, input, call, run)
+        return answer(output, target.http, `${basePath}/${featureSegment(target.feature.id)}`)
+      })
     } catch (error) {
       if (error instanceof BetterAppsError) {
         return errorResponse(error)

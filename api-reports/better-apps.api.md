@@ -14,6 +14,7 @@ export interface ActionContext<Input, Events = NoEvents> {
     // (undocumented)
     identity: Identity;
     input: Input;
+    measure: Measure;
     now: Date;
     reportError(error: unknown): void;
     request: Request | null;
@@ -250,6 +251,7 @@ export interface CreateBetterAppsOptions<Features extends readonly BetterAppsFea
     on?: AppEventHandlers<Features, Events> | undefined;
     onError?: ((error: unknown, context: ErrorContext) => void | Promise<void>) | undefined;
     subjects?: Readonly<Record<string, SubjectDefinition>> | undefined;
+    telemetry?: Telemetry | undefined;
 }
 
 // @public
@@ -384,6 +386,9 @@ export interface DeliveryReport {
 }
 
 // @public
+export type DurationMetric = "better_apps.call.duration" | "better_apps.event.duration";
+
+// @public
 export interface EmitOptions {
     author?: Author | null | undefined;
     availableAt?: Date | undefined;
@@ -410,6 +415,7 @@ export interface EventContext<Events = NoEvents> {
     emit<const Type extends keyof Events & string>(type: Type, data: EventData<Events[Type]>, options?: EmitOptions): void;
     // (undocumented)
     identity: Identity;
+    measure: Measure;
     subjects: Subjects;
     waitUntil: ((promise: Promise<unknown>) => void) | undefined;
 }
@@ -677,6 +683,9 @@ export function lookupProfiles(identity: Identity, userIds: Iterable<string>): P
 export const maxIdLength = 150;
 
 // @public
+export type Measure = <Result>(name: string, work: (span: TelemetrySpan) => Promise<Result>) => Promise<Result>;
+
+// @public
 export type NoEvents = Readonly<Record<never, never>>;
 
 // @public
@@ -687,6 +696,36 @@ export interface OnAny<Events = NoEvents> {
     wants(events: readonly OrgEvent[], context: {
         db: DatabaseAdapter;
     }): Promise<readonly boolean[]>;
+}
+
+// @public
+export function openTelemetry(input: {
+    trace?: OpenTelemetryTrace | undefined;
+    metrics?: OpenTelemetryMetrics | undefined;
+}): Telemetry;
+
+// @public
+export interface OpenTelemetryMetrics {
+    // (undocumented)
+    getMeter(name: string): {
+        createHistogram(name: string, options: {
+            description: string;
+            unit: string;
+            advice: {
+                explicitBucketBoundaries: number[];
+            };
+        }): OpenTelemetryHistogram;
+    };
+}
+
+// @public
+export interface OpenTelemetryTrace {
+    // (undocumented)
+    getTracer(name: string): {
+        startActiveSpan<Work extends (span: OpenTelemetrySpan) => unknown>(name: string, options: {
+            attributes: Record<string, string | number | boolean>;
+        }, work: Work): ReturnType<Work>;
+    };
 }
 
 // @public
@@ -764,6 +803,15 @@ export type ReceivedEventData<Events> = {
 };
 
 // @public
+export interface RecordedSpan {
+    // (undocumented)
+    end(): void;
+    // (undocumented)
+    setAttributes(attributes: TelemetryAttributes): void;
+    setFailed(): void;
+}
+
+// @public
 export interface RelatedWhere {
     // (undocumented)
     anyOf?: undefined;
@@ -808,6 +856,7 @@ export interface RouteContext<Events = NoEvents> {
     getActor(): Promise<Actor | null>;
     // (undocumented)
     identity: Identity;
+    measure: Measure;
     // (undocumented)
     now: Date;
     params: Readonly<Record<string, string>>;
@@ -1011,6 +1060,21 @@ export interface TableSchema {
 }
 
 // @public
+export interface Telemetry {
+    recordDuration?(metric: DurationMetric, seconds: number, attributes: TelemetryAttributes): void;
+    startSpan<Result>(name: string, attributes: TelemetryAttributes, work: (span: RecordedSpan) => Result): Result;
+}
+
+// @public
+export type TelemetryAttributes = Readonly<Record<string, string | number | boolean>>;
+
+// @public
+export interface TelemetrySpan {
+    fail(code: string): void;
+    setAttributes(attributes: TelemetryAttributes): void;
+}
+
+// @public
 export type UserProfile = Pick<IdentityUser, "id" | "name" | "image">;
 
 // @public
@@ -1036,6 +1100,17 @@ export type Where = FieldWhere | JsonWhere | RelatedWhere | AnyOfWhere;
 
 // @public
 export type WhereOperator = "eq" | "ne" | "lt" | "lte" | "gt" | "gte" | "in" | "not_in" | "contains" | "starts_with" | "ends_with";
+
+// @public
+export interface WorkersTracing {
+    // Warning: (ae-forgotten-export) The symbol "WorkersSpan" needs to be exported by the entry point index.d.ts
+    //
+    // (undocumented)
+    startActiveSpan<Result>(name: string, work: (span: WorkersSpan) => Result): Result;
+}
+
+// @public
+export function workersTracing(tracing: WorkersTracing): Telemetry;
 
 // @public
 export type WriteOperation = {
@@ -1072,6 +1147,11 @@ export type WriteOperation = {
 
 // @public
 export type WriteResult = Row | null | number;
+
+// Warnings were encountered during analysis:
+//
+// dist/open-telemetry.d.ts:13:9 - (ae-forgotten-export) The symbol "OpenTelemetrySpan" needs to be exported by the entry point index.d.ts
+// dist/open-telemetry.d.ts:25:9 - (ae-forgotten-export) The symbol "OpenTelemetryHistogram" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
 

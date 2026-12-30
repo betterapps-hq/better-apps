@@ -3,6 +3,7 @@ import type { DatabaseAdapter } from "./database.js"
 import type { Actor, Author, Identity } from "./identity.js"
 import type { FeatureSchema } from "./schema.js"
 import type { SubjectRef, Subjects } from "./subjects.js"
+import type { Measure } from "./telemetry.js"
 
 /** An event as subscribers receive it. */
 export interface BetterAppsEvent<Data = unknown> {
@@ -139,6 +140,11 @@ export interface EventContext<Events = NoEvents> {
    * event that's `later`.
    */
   canStart: () => boolean
+  /**
+   * Records a piece of the feature's own work in the app's telemetry, such as a request to another server, and returns what
+   * the work does. `measure("send", work)` in webhooks is called `webhooks.send` there.
+   */
+  measure: Measure
 }
 
 /** What a feature's `scheduled` receives. */

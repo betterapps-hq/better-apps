@@ -5,6 +5,7 @@
 - [Forked Better Auth source in the Drizzle adapter](../packages/adapters/database-drizzle/docs/fork.md)
 - [Visitors and shared access: users, named people and guests, and what's shared with them](../packages/core/better-apps/docs/visitors.md)
 - [The app's own events: sending them with the app's writes, and listening](../packages/core/better-apps/docs/app-events.md)
+- [Telemetry: seeing calls, queries and events in the app's own monitoring](../packages/core/better-apps/docs/telemetry.md)
 - [Short links spec, with links and their own codes on organizations' domains](../packages/features/short-links/docs/spec.md)
 - [Public API reports, and an OpenAPI spec of each feature's calls](../api-reports/README.md)
 - [Architecture spec: what's being built for timers, retries, removals, table names, paging and tests before launch](architecture-spec.md)

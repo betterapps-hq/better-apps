@@ -1,7 +1,7 @@
 // A test app with presence on invoices, where each invoice belongs to an organization, and on public pages anyone can
 // read. A `shares` feature shares the records a request's `x-shares` header lists, the way links its browser opened do.
 import { createTestApp, type TestUser } from "@better-apps/testing"
-import { defineFeature, type Share, type SubjectDefinition } from "better-apps"
+import { defineFeature, type Share, type SubjectDefinition, type Telemetry } from "better-apps"
 import { z } from "zod"
 import {
   localPresence,
@@ -92,7 +92,8 @@ export interface Page {
 export function setup(
   rules: Partial<PresenceSubjects["invoice"]> = {},
   options: Partial<PresenceOptions> = {},
-  appSubjects: Record<string, SubjectDefinition> = {}
+  appSubjects: Record<string, SubjectDefinition> = {},
+  { telemetry }: { telemetry?: Telemetry } = {}
 ) {
   const live = localPresence()
   const errors: unknown[] = []
@@ -105,6 +106,7 @@ export function setup(
     subjects: { ...subjects, ...appSubjects },
     features: [feature, shares],
     users,
+    telemetry,
     onError: (error) => void errors.push(error)
   })
 

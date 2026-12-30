@@ -13,7 +13,7 @@ import { eq } from "drizzle-orm"
 import { sqliteTable, text } from "drizzle-orm/sqlite-core"
 import { describe, expect, it } from "vite-plus/test"
 import { databaseTests } from "./config.js"
-import { createTestApp, isSqlite, testDatabase, testIdentity, testUserHeader } from "./index.js"
+import { createTestApp, isSqlite, recordTelemetry, testDatabase, testIdentity, testUserHeader } from "./index.js"
 
 const taskFeature = setupFeature({ events: { "task.created": defineEvent<{ taskId: string; title: string }>() } })
 const tasks = taskFeature.defineFeature({
@@ -426,6 +426,23 @@ describe("testIdentity", () => {
     expect(await identity.searchUsers?.("example", { orgId: "acme" })).toMatchObject([{ id: "ada" }])
     expect(await identity.searchUsers?.("o", { orgId: "acme", limit: 1 })).toMatchObject([{ id: "ada" }])
     expect(await identity.searchUsers?.("solo", { orgId: "acme" })).toEqual([])
+  })
+})
+
+describe("recordTelemetry", () => {
+  it("keeps what an app records, in the order that it started, and what failed", async () => {
+    const { telemetry, spans } = recordTelemetry()
+    const { app, identity } = createTestApp({ features: [tasks], users: [{ id: "alex" }], telemetry })
+    const task = { id: "t1", title: "Call the bank" }
+    await expect(app.api.tasks.create(task, { actor: identity.actor("alex") })).rejects.toThrow(refused)
+    const call = { "better_apps.feature": "tasks", "better_apps.call": "create", "better_apps.source": "api" }
+    // The task's project isn't there, so the database refuses it.
+    expect(spans[0]).toEqual({
+      name: "tasks.create",
+      attributes: { ...call, "error.type": expect.any(String) as string },
+      isFailed: true
+    })
+    expect(spans.slice(1)).toMatchObject([{ name: "batch btap_tasks_task", isFailed: true }])
   })
 })
 

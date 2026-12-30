@@ -14,6 +14,8 @@ export { databaseKind, databaseKinds, isSqlite, type DatabaseKind } from "./kind
 export { countsQueries, limitQueries } from "./limitQueries.js"
 export { testIdentity, testUserHeader, type TestIdentity, type TestUser } from "./identity.js"
 
+export { recordTelemetry } from "./telemetry.js"
+
 /** Options for `createTestApp`: the app's options, with test users instead of a database and an identity. */
 export type CreateTestAppOptions<
   Features extends readonly BetterAppsFeature[],

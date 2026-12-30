@@ -4,6 +4,7 @@ import type { EventHandlers, SubjectRef, WriteOperation } from "better-apps"
 import { orgsOf, userOwner, type Context } from "./access.js"
 import { settingsOf, type Config } from "./config.js"
 import type { attachmentEvents } from "./events.js"
+import { measured } from "./measured.js"
 import { eventFile } from "./present.js"
 import {
   bulkPage,
@@ -537,14 +538,16 @@ export function commentHandlers(config: Config): EventHandlers<CommentsData, typ
   return {
     "comment.deleted": async (event, context) => {
       const { comment } = event.data
-      await cleanUp(config, context, { records: threadRecords([], [comment.id]) })
+      await cleanUp(measured(config, context.measure), context, { records: threadRecords([], [comment.id]) })
     },
     "thread.deleted": async (event, context) => {
       const { data } = event
       // Stops a move of the thread that's still running, even one to no organization, which can't tell a deleted thread
       // from one without an organization.
       await endTurns(context.db, { subjectType: commentTypes.thread, subjectId: data.thread.id })
-      await cleanUp(config, context, { records: threadRecords([data.thread.id], data.commentIds ?? []) })
+      await cleanUp(measured(config, context.measure), context, {
+        records: threadRecords([data.thread.id], data.commentIds ?? [])
+      })
     },
     "thread.moved": async (event, context) => {
       const { data } = event
@@ -553,7 +556,7 @@ export function commentHandlers(config: Config): EventHandlers<CommentsData, typ
         return
       }
       await cleanUp(
-        config,
+        measured(config, context.measure),
         context,
         {
           records: threadRecords([data.thread.id], data.commentIds ?? []),

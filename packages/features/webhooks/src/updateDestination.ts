@@ -94,7 +94,7 @@ export async function updateDestination(
   context: Context,
   input: Parsed<"update">
 ): Promise<{ destination: WebhookDestinationWithCounts }> {
-  const { db, emit, now, waitUntil, reportError } = context
+  const { db, emit, now, measure, waitUntil, reportError } = context
   const row = await requireDestination(config, context, input.destinationId)
   const before = await readDestination(db, row)
   const changes = await findChanges(config, context, before, input)
@@ -155,7 +155,7 @@ export async function updateDestination(
   const answered = await answer(destination, updated)
   if (waitUntil && schedule.startsAt && answered.destination.pendingCount > 0) {
     // What waits doesn't have to wait for the next run. When this process can't get to it, that run does it.
-    waitUntil(takePlannedTurn(config, { db, emit, reportError, waitUntil }, updated, schedule.startsAt))
+    waitUntil(takePlannedTurn(config, { db, emit, measure, reportError, waitUntil }, updated, schedule.startsAt))
   }
   return answered
 }

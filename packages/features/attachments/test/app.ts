@@ -9,6 +9,7 @@ import {
   type EventHandler,
   type OrgEvent,
   type SubjectDefinition,
+  type Telemetry,
   type Where
 } from "better-apps"
 import { attachmentEvents, attachments, fileModel, memoryStorage, type AttachmentsOptions } from "../src/index.js"
@@ -109,7 +110,10 @@ export const secret = "a test secret that is long enough to sign"
 export const inv1 = { subjectType: "invoice", subjectId: "inv-1" } as const
 
 /** Creates the app. `extra` changes the attachments options; `signedUploads` makes storage sign direct uploads. */
-export function setup(extra: Partial<AttachmentsOptions> = {}, { signedUploads = false } = {}) {
+export function setup(
+  extra: Partial<AttachmentsOptions> = {},
+  { signedUploads = false, telemetry }: { signedUploads?: boolean; telemetry?: Telemetry } = {}
+) {
   const storage = memoryStorage({ signedUploads })
   const delivered: BetterAppsEvent[] = []
   const heard: (OrgEvent & { isRestricted: boolean })[] = []
@@ -148,7 +152,7 @@ export function setup(extra: Partial<AttachmentsOptions> = {}, { signedUploads =
     standalone: { canManage: ({ actor }) => actor.roles.includes("admin") },
     ...extra
   })
-  const { app, database, identity } = createTestApp({ subjects, features: [feature, feed, share], users })
+  const { app, database, identity } = createTestApp({ subjects, features: [feature, feed, share], users, telemetry })
   const as = (userId: UserId) => ({ actor: identity.actor(userId) })
   /** Sends a request as a user, or signed out. */
   const request = async (url: string, init: RequestInit = {}, userId?: UserId) =>

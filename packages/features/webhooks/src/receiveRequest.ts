@@ -36,7 +36,7 @@ async function read(
 /** Saves what came in, and has the app's code handle it once the sender has its answer. */
 async function take(
   config: Config,
-  { db, emit, waitUntil }: Context,
+  { db, emit, measure, waitUntil }: Context,
   source: Source,
   sender: Sender,
   message: Message
@@ -50,7 +50,7 @@ async function take(
   })
   if (saved.taken) {
     const reportError = (error: unknown) => waitUntil(Promise.reject(error))
-    waitUntil(handleReceived(config, { db, emit, waitUntil, reportError }, source, saved.taken).finally(leave))
+    waitUntil(handleReceived(config, { db, emit, measure, waitUntil, reportError }, source, saved.taken).finally(leave))
   } else {
     leave()
   }

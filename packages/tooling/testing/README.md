@@ -28,6 +28,9 @@ const response = await app.handler(
 expect(await app.db.count({ model: "note" })).toBe(2)
 ```
 
+For what a feature adds to the app's [telemetry](../../core/better-apps/docs/telemetry.md), pass `recordTelemetry()`'s
+`telemetry` to the app and look at its `spans`.
+
 `createTestApp` takes the same options as `createBetterApps`, with `users` in place of `database` and `identity`. Use
 `testDatabase()` and `testIdentity(users)` on their own to pass them to `createBetterApps` yourself.
 

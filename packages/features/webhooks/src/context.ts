@@ -5,7 +5,7 @@ import type { WebhooksEvents } from "./events.js"
 export type Context = ActionContext<unknown, WebhooksEvents>
 
 /** What sending works with, in a call's first tries and in the scheduled job. */
-export type Tools = Pick<EventContext<WebhooksEvents>, "db" | "emit"> & {
+export type Tools = Pick<EventContext<WebhooksEvents>, "db" | "emit" | "measure"> & {
   /** Hands an error to the app's `onError`, and goes on. */
   reportError: (error: unknown) => void
 }

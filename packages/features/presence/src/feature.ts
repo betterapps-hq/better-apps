@@ -14,6 +14,7 @@ import { randomHex } from "./admission.js"
 import { PresenceError } from "./errors.js"
 import { presenceHttp } from "./http.js"
 import { limits } from "./limits.js"
+import { measured } from "./measured.js"
 import type { Person, PresenceOptions, PresenceRules, TypesOf } from "./options.js"
 import { resolveSubjects, wholeNumber } from "./rules.js"
 
@@ -176,11 +177,13 @@ function roomRoutes({ rooms, path }: Config) {
           426: { description: "`INVALID_INPUT`: The request doesn't ask for a WebSocket." }
         }
       },
-      handler: async ({ request, params }) => {
+      handler: async ({ request, params, measure }) => {
         if (request.headers.get("upgrade")?.toLowerCase() !== "websocket") {
           throw new BetterAppsError("INVALID_INPUT", "This address takes WebSocket connections.", { status: 426 })
         }
-        return (await rooms.open?.(request, params.room ?? "")) ?? new Response(null, { status: 404 })
+        return (
+          (await measured(rooms, measure).open?.(request, params.room ?? "")) ?? new Response(null, { status: 404 })
+        )
       }
     })
   }
@@ -209,7 +212,8 @@ export function presence<const Options extends PresenceOptions>(options: Options
     defineAction<StandardSchemaV1<Input, Input>, Output, ServerOnly>({
       input: schema as StandardSchemaV1<Input, Input>,
       serverOnly,
-      handler: async (context) => run(config, context as ActionContext<unknown>)
+      handler: async (context) =>
+        run({ ...config, rooms: measured(config.rooms, context.measure) }, context as ActionContext<unknown>)
     })
 
   return defineFeature({

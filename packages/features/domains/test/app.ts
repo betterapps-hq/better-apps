@@ -1,7 +1,14 @@
 // A test app with domains for two organizations, Acme and Globex, on the local provider. A `feed` feature records
 // every domains event it's delivered, and what it hears of those that say which organization they're about.
 import { createTestApp, type TestUser } from "@better-apps/testing"
-import { defineFeature, eventModel, type BetterAppsEvent, type EventHandler, type OrgEvent } from "better-apps"
+import {
+  defineFeature,
+  eventModel,
+  type BetterAppsEvent,
+  type EventHandler,
+  type OrgEvent,
+  type Telemetry
+} from "better-apps"
 import {
   domainEvents,
   domains,
@@ -20,7 +27,11 @@ export const users = [
 export type UserId = (typeof users)[number]["id"]
 
 /** Creates the app. `extra` changes the domains options, and `local` the local provider's. */
-export function setup(extra: Partial<DomainsOptions> = {}, local: LocalHostnamesOptions = {}) {
+export function setup(
+  extra: Partial<DomainsOptions> = {},
+  local: LocalHostnamesOptions = {},
+  { telemetry }: { telemetry?: Telemetry } = {}
+) {
   const provider = localHostnames({ target: "customers.yourapp.com", ...local })
   const delivered: BetterAppsEvent[] = []
   const heard: (OrgEvent & { isRestricted: boolean })[] = []
@@ -45,7 +56,7 @@ export function setup(extra: Partial<DomainsOptions> = {}, local: LocalHostnames
     dns: provider.dns,
     ...extra
   })
-  const { app, database, identity } = createTestApp({ features: [feature, feed], users })
+  const { app, database, identity } = createTestApp({ features: [feature, feed], users, telemetry })
   const as = (userId: UserId) => ({ actor: identity.actor(userId) })
   const send = (method: string, path: string, body?: unknown, userId?: UserId) =>
     app.handler(

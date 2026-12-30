@@ -5,6 +5,7 @@ import type { BetterAppsFeature } from "./feature.js"
 import type { Actor, Author } from "./identity.js"
 import type { Run } from "./run.js"
 import { createSubscribers } from "./subscribers.js"
+import type { Recorder } from "./telemetry.js"
 import { takeTurns } from "./turns.js"
 import { reportingWaitUntil, type WaitUntil } from "./wait-until.js"
 
@@ -79,9 +80,11 @@ function toEvent(row: Row): BetterAppsEvent {
 /** Writes events to the outbox in the same batch as the change that caused them, and delivers them once written. */
 export function createOutbox({
   features,
+  recorder,
   onError
 }: {
   features: readonly BetterAppsFeature[]
+  recorder: Recorder
   onError: (error: unknown, context: ErrorContext, waitUntil?: WaitUntil) => void
 }) {
   const subscribers = createSubscribers(features)
@@ -231,15 +234,26 @@ export function createOutbox({
         { holdLater: true }
       )
       try {
-        await handle(event, {
-          db: scope.db,
-          identity,
-          subjects,
-          emit: scope.emit,
-          waitUntil: reportingWaitUntil(waitUntil, reportError),
-          canStart
-        })
-        await scope.flush()
+        await recorder.record(
+          {
+            name: `${feature.id} handles ${event.type}`,
+            attributes: { "better_apps.feature": feature.id, "better_apps.event": event.type },
+            details: { "better_apps.attempt": Number(row.attempts) },
+            metric: "better_apps.event.duration"
+          },
+          async () => {
+            await handle(event, {
+              db: scope.db,
+              identity,
+              subjects,
+              emit: scope.emit,
+              waitUntil: reportingWaitUntil(waitUntil, reportError),
+              canStart,
+              measure: recorder.measureFor(feature.id)
+            })
+            await scope.flush()
+          }
+        )
         // A feature can handle the event twice, in `on` and in `onAny`, so its later events are counted across both.
         const before = later.filter((held) => held.feature === feature.id).length
         for (const [index, held] of scope.held.entries()) {
