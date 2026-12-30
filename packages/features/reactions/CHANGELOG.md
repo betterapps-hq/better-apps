@@ -1,8 +1,19 @@
 # Change Log - @better-apps/reactions
 
-<!-- This log was last generated on Wed, 30 Dec 2026 00:14:45 GMT and should not be manually modified. -->
+<!-- This log was last generated on Wed, 30 Dec 2026 07:20:30 GMT and should not be manually modified. -->
 
 <!-- Start content -->
+
+## 0.5.0
+
+Wed, 30 Dec 2026 07:20:30 GMT
+
+### Minor changes
+
+- The tables are named after the feature, such as `btap_reactions_reaction`, and ids can have up to 150 characters. Run
+  `better-apps generate` and migrate (ajcraswell@gmail.com)
+- Bump @better-apps/react to v0.22.0
+- Bump better-apps to v0.22.0
 
 ## 0.4.1
 

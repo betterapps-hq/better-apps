@@ -2,6 +2,21 @@
   "name": "better-apps",
   "entries": [
     {
+      "date": "Wed, 30 Dec 2026 07:20:30 GMT",
+      "version": "0.22.0",
+      "tag": "better-apps_v0.22.0",
+      "comments": {
+        "minor": [
+          {
+            "author": "ajcraswell@gmail.com",
+            "package": "better-apps",
+            "commit": "4758b4e27a9c7eca62ac0d59c3be653ad7f7ae93",
+            "comment": "Every table is named after its feature, such as `btap_comments_thread`, and the outbox is `btap_event`. Features read and write a table as `comments.thread`, and `usePlural`, a table's `modelName` and an identity's `userTable` are gone. Run `better-apps generate` and migrate"
+          }
+        ]
+      }
+    },
+    {
       "date": "Wed, 30 Dec 2026 00:14:45 GMT",
       "version": "0.21.0",
       "tag": "better-apps_v0.21.0",

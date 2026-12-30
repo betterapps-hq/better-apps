@@ -1,7 +1,0 @@
-{
-  "type": "minor",
-  "comment": "The table is `btap_mentions_mention`, and ids can have up to 150 characters. Run `better-apps generate` and migrate",
-  "packageName": "@better-apps/mentions",
-  "email": "ajcraswell@gmail.com",
-  "dependentChangeType": "patch"
-}

@@ -1,8 +1,18 @@
 # Change Log - better-apps
 
-<!-- This log was last generated on Wed, 30 Dec 2026 00:14:45 GMT and should not be manually modified. -->
+<!-- This log was last generated on Wed, 30 Dec 2026 07:20:30 GMT and should not be manually modified. -->
 
 <!-- Start content -->
+
+## 0.22.0
+
+Wed, 30 Dec 2026 07:20:30 GMT
+
+### Minor changes
+
+- Every table is named after its feature, such as `btap_comments_thread`, and the outbox is `btap_event`. Features read
+  and write a table as `comments.thread`, and `usePlural`, a table's `modelName` and an identity's `userTable` are gone.
+  Run `better-apps generate` and migrate (ajcraswell@gmail.com)
 
 ## 0.21.0
 
