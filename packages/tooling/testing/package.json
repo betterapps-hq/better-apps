@@ -2,7 +2,7 @@
   "name": "@better-apps/testing",
   "version": "0.0.0",
   "private": true,
-  "description": "An in-memory SQLite database and a test identity for testing Better Apps features.",
+  "description": "A test database and a test identity for testing Better Apps features.",
   "license": "MIT",
   "type": "module",
   "sideEffects": false,
@@ -13,6 +13,14 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./config": {
+      "types": "./dist/config.d.ts",
+      "import": "./dist/config.js"
+    },
+    "./identity": {
+      "types": "./dist/identity.d.ts",
+      "import": "./dist/identity.js"
     }
   },
   "types": "./dist/index.d.ts",
@@ -30,8 +38,14 @@
     "test:coverage": "vp test run --coverage"
   },
   "dependencies": {
+    "@better-apps/cli": "workspace:*",
     "@better-apps/database-drizzle": "workspace:*",
-    "better-apps": "workspace:*"
+    "better-apps": "workspace:*",
+    "drizzle-kit": "0.31.11",
+    "miniflare": "5.20261217.1",
+    "mysql2": "3.27.0",
+    "pg": "8.23.1",
+    "vite-plus": "catalog:"
   },
   "peerDependencies": {
     "drizzle-orm": "^0.45.2"
@@ -39,11 +53,11 @@
   "devDependencies": {
     "@repo/typescript-config": "workspace:*",
     "@types/node": "24.19.5",
+    "@types/pg": "8.23.1",
     "@vitest/coverage-v8": "catalog:",
     "drizzle-orm": "0.45.4",
     "typescript": "catalog:",
-    "vitest": "catalog:",
-    "vite-plus": "catalog:"
+    "vitest": "catalog:"
   },
   "repository": {
     "type": "git",
@@ -61,6 +75,9 @@
   "keywords": [
     "better-apps",
     "testing",
-    "sqlite"
+    "sqlite",
+    "d1",
+    "postgres",
+    "mysql"
   ]
 }

@@ -14,7 +14,15 @@ import {
   whenShared,
   type TestShare
 } from "../test/app.js"
-import { commentMentions, comments, defineFormat, type CommentsOptions, type HookArgs } from "./index.js"
+import {
+  commentMentions,
+  commentModel,
+  comments,
+  defineFormat,
+  threadModel,
+  type CommentsOptions,
+  type HookArgs
+} from "./index.js"
 
 const invoice = { subjectType: "invoice", subjectId: "inv-1" } as const
 const canComment = { metadata: { canComment: true } }
@@ -461,7 +469,7 @@ describe("live events for visitors", () => {
 
 describe("removePerson", () => {
   it("erases someone's words, name and id in one organization, deleted comments included, and leaves another's", async () => {
-    const { api, as, visit, thread, database, events } = await shared()
+    const { app, api, as, visit, thread, events } = await shared()
     const sam = await visit([forSam])
     const by = { author: sam.author }
     await api.reply({ threadId: thread.id, body: "My words", ...by }, sam.options)
@@ -475,14 +483,16 @@ describe("removePerson", () => {
     await api.createThread({ ...elsewhere, comment: { body: "Words for Globex" }, author: viewer.author }, globex)
 
     expect(await api.removePerson({ id: "sam@client.example", orgId: "acme" })).toEqual({ done: true })
-    const rows = (orgId: string) =>
+    const rows = async (orgId: string) =>
       JSON.stringify(
-        ["commentThread", "comment"].flatMap((table) =>
-          database.sqlite.prepare(`SELECT * FROM "${table}" WHERE "orgId" = ?`).all(orgId)
+        await Promise.all(
+          [threadModel, commentModel].map(async (model) =>
+            app.db.findMany({ model, where: [{ field: "orgId", value: orgId }] })
+          )
         )
       )
-    expect(rows("acme")).not.toMatch(/sam@client|Sam Reyes|words|My thread/i)
-    expect(rows("globex")).toMatch(/sam@client.*Sam Reyes.*Words for Globex/)
+    expect(await rows("acme")).not.toMatch(/sam@client|Sam Reyes|words|My thread/i)
+    expect(await rows("globex")).toMatch(/sam@client.*Sam Reyes.*Words for Globex/)
     expect(events("person.removed")).toMatchObject([
       { data: { id: "sam@client.example", orgId: "acme", commentIds: expect.any(Array) } }
     ])
@@ -499,25 +509,24 @@ describe("removePerson", () => {
     })
 
     await api.removePerson({ id: "sam@client.example" })
-    expect(rows("globex")).not.toMatch(/sam@client|Sam Reyes|Words/)
+    expect(await rows("globex")).not.toMatch(/sam@client|Sam Reyes|Words/)
   })
 
   it("goes 90 comments at a time, and works for a guest and outside organizations", async () => {
-    const { api, database } = await shared()
+    const { app, api } = await shared()
     const page = { subjectType: "page", subjectId: "about" } as const
     const author = { type: "guest", name: "Kim", id: "0123456789abcdef" } as const
     const { thread } = await api.createThread({ ...page, comment: { body: "One" } }, { author })
     for (let index = 0; index < 90; index += 1) {
       await api.reply({ threadId: thread.id, body: "More" }, { author })
     }
-    const count = () =>
-      database.sqlite.prepare('SELECT COUNT(*) AS count FROM "comment" WHERE "authorName" = \'Kim\'').get()
+    const count = async () => app.db.count({ model: commentModel, where: [{ field: "authorName", value: "Kim" }] })
     expect(await api.removePerson({ id: author.id, orgId: "acme" })).toEqual({ done: true })
-    expect(count()).toEqual({ count: 91 })
+    expect(await count()).toBe(91)
     expect(await api.removePerson({ id: author.id, orgId: null })).toEqual({ done: false })
-    expect(count()).toEqual({ count: 1 })
+    expect(await count()).toBe(1)
     expect(await api.removePerson({ id: author.id, orgId: null })).toEqual({ done: true })
-    expect(count()).toEqual({ count: 0 })
+    expect(await count()).toBe(0)
   })
 
   it("takes the excerpts of their comments from the mentions feature", async () => {

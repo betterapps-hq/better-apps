@@ -1,7 +1,8 @@
 // Listing links a page at a time. Rows go straight into the table, so tests choose the ids, times and clicks that tie.
+import { isSqlite } from "@better-apps/testing"
 import { describe, expect, it, vi } from "vite-plus/test"
 import { setup } from "../test/app.js"
-import type { LinkSort, OwnerType } from "./index.js"
+import { linkModel, type LinkSort, type OwnerType } from "./index.js"
 
 type App = ReturnType<typeof setup>
 type Seed = { id: string; owner: string; orgId: string; createdBy: string; clicks?: number; minute?: number }
@@ -9,14 +10,14 @@ type Seed = { id: string; owner: string; orgId: string; createdBy: string; click
 const sorts = ["createdAt", "clicks"] as const satisfies readonly LinkSort[]
 
 /** Adds links to a URL to the table. */
-function insert({ database }: App, links: readonly Seed[]): void {
-  const statement = database.sqlite.prepare(
-    `INSERT INTO shortLink (id, code, scope, owner, orgId, createdBy, url, grantsView, signIn, enabled, clicks, createdAt, updatedAt)
-     VALUES (?, ?, '', ?, ?, ?, 'https://docs.test/', 0, 0, 1, ?, ?, 0)`
-  )
-  for (const [index, { id, owner, orgId, createdBy, clicks = 0, minute = 0 }] of links.entries()) {
-    statement.run(id, `code-${index}`, owner, orgId, createdBy, clicks, Date.UTC(2026, 10, 9, 9, minute))
-  }
+async function insert({ app }: App, links: readonly Seed[]): Promise<void> {
+  const rows = links.map(({ id, owner, orgId, createdBy, clicks = 0, minute = 0 }, index) => {
+    const createdAt = new Date(Date.UTC(2026, 10, 9, 9, minute))
+    const rules = { grantsView: false, signIn: false, enabled: true }
+    const link = { id, code: `code-${index}`, scope: "", owner, orgId, createdBy, url: "https://docs.test/" }
+    return { ...link, ...rules, clicks, createdAt, updatedAt: createdAt }
+  })
+  await app.db.createMany({ model: linkModel, data: rows })
 }
 
 /** Cy as each kind of caller: outside any organization, a member of Acme, and a manager of its links. */
@@ -110,7 +111,7 @@ describe("a list of links", () => {
 
   it.each(cases)("has each of the caller's links once, in order: $caller, $sort", async ({ caller, sort }) => {
     const app = setup()
-    insert(app, links)
+    await insert(app, links)
     const all = expected(caller, sort)
     expect(all).toHaveLength({ "no organization": 16, member: 40, manager: 56 }[caller])
     for (const limit of [1, 3, 7, 50]) {
@@ -123,7 +124,7 @@ describe("a list of links", () => {
 
   it.each(cases)("narrows to the caller's own or their organization's: $caller, $sort", async ({ caller, sort }) => {
     const app = setup()
-    insert(app, links)
+    await insert(app, links)
     for (const owner of ["user", "org"] as const) {
       expect((await pages(app, caller, { sort, limit: 3, owner })).flat()).toEqual(expected(caller, sort, owner))
     }
@@ -136,7 +137,7 @@ describe("a list of links", () => {
     })
   })
 
-  it("follows the database's order of ids, which can differ from JavaScript's", async () => {
+  it.skipIf(!isSqlite)("follows the database's order of ids, which can differ from JavaScript's", async () => {
     const app = setup()
     const { sqlite } = app.database
     // Without regard to case, `a` comes before `B`. JavaScript puts capitals first.
@@ -147,7 +148,7 @@ describe("a list of links", () => {
     sqlite.exec(["DROP TABLE shortLink", ...statements].join(";"))
     const inside = { owner: "org:acme", orgId: "acme", createdBy: "bob" }
     const outside = { owner: "user:cy", orgId: "", createdBy: "cy" }
-    insert(app, [
+    await insert(app, [
       { id: "a", ...inside },
       { id: "B", ...outside },
       { id: "c", ...inside },
@@ -162,7 +163,7 @@ describe("a list of links", () => {
     }
   })
 
-  it("stays under D1's limit of 100 bound parameters when a whole page ties", async () => {
+  it.skipIf(!isSqlite)("stays under D1's limit of 100 bound parameters when a whole page ties", async () => {
     const app = setup()
     const made = Array.from({ length: 180 }, (_, index) => ({
       id: `id-${String((index * 77) % 180).padStart(3, "0")}`,
@@ -172,7 +173,7 @@ describe("a list of links", () => {
         { owner: "org:acme", orgId: "acme", createdBy: "cy" }
       ][index % 3]!
     }))
-    insert(app, made)
+    await insert(app, made)
     const watched = watchQueries(app)
     const found = await pages(app, "member", { sort: "createdAt", limit: 50 })
     watched.stop()
@@ -185,19 +186,19 @@ describe("a list of links", () => {
 
   it("leaves out a link removed while the page is read, and still lists the ones after it", async () => {
     const app = setup()
-    const { sqlite } = app.database
     const inside = { owner: "org:acme", orgId: "acme", createdBy: "bob" }
-    insert(
+    await insert(
       app,
       ["a", "b", "c", "d"].map((id) => ({ id, ...inside }))
     )
-    const prepare = sqlite.prepare.bind(sqlite)
-    const spy = vi.spyOn(sqlite, "prepare").mockImplementation((sql) => {
+    const { db } = app.app
+    const findMany = db.findMany.bind(db)
+    const spy = vi.spyOn(db, "findMany").mockImplementation(async (query) => {
       // The query that orders the ids that tie, after the links were read.
-      if (/"id" in \(/.test(sql)) {
-        sqlite.exec("DELETE FROM shortLink WHERE id = 'c'")
+      if (query.where?.some((part) => "operator" in part && part.field === "id" && part.operator === "in")) {
+        await db.deleteMany({ model: linkModel, where: [{ field: "id", value: "c" }] })
       }
-      return prepare(sql)
+      return findMany(query)
     })
     const found = await pages(app, "manager", { sort: "createdAt", limit: 1 })
     spy.mockRestore()
@@ -206,11 +207,11 @@ describe("a list of links", () => {
 })
 
 describe("the queries of a list", () => {
-  it.each(["no organization", "member", "manager"] as const)(
+  it.skipIf(!isSqlite).each(["no organization", "member", "manager"] as const)(
     "never read everyone's links made outside any organization: %s",
     async (caller) => {
       const app = setup()
-      insert(app, links)
+      await insert(app, links)
       const { sqlite } = app.database
       const watched = watchQueries(app)
       for (const sort of sorts) {

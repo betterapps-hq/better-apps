@@ -23,7 +23,7 @@ async function stuck() {
   const view = await api.respond({ decision: "approve", stepId }, as("mia"))
   /** Delivers events as if time had passed. */
   const deliver = async () => {
-    await created.db.updateMany({ model: eventModel, where: [], update: { availableAt: new Date(0) } })
+    await created.db.updateMany({ model: eventModel, where: [], update: { availableAt: new Date("2000-01-01") } })
     await created.deliverEvents()
   }
   return { ...app, stepId, view, deliver }
@@ -110,7 +110,7 @@ describe("a vote that ends a run once the app's code works again", () => {
     await api.respond({ decision: "approve", stepId, note: "Fine." }, as("lou"))
     expect(events("run.approved")).toEqual([])
     given.conditions.overLimit = false
-    await app.db.updateMany({ model: eventModel, where: [], update: { availableAt: new Date(0) } })
+    await app.db.updateMany({ model: eventModel, where: [], update: { availableAt: new Date("2000-01-01") } })
     await app.deliverEvents()
     return { approved: events("run.approved"), delivered }
   }

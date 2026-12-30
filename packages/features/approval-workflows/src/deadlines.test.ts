@@ -1,6 +1,6 @@
 import { eventModel } from "better-apps"
 import { describe, expect, it } from "vite-plus/test"
-import { day, hour, pathOf, refusal, setup, stepOf, stopTheClock } from "../test/app.js"
+import { crashOn, day, hour, pathOf, refusal, setup, stepOf, stopTheClock } from "../test/app.js"
 import type { Flow, Step } from "./index.js"
 import { logModel } from "./schema.js"
 
@@ -182,21 +182,12 @@ describe("a deadline", () => {
 })
 
 describe("a crash after a change and before what it schedules", () => {
-  /** Makes the outbox fail to remove events, as if the server stopped right after a subscriber's change. */
-  function crashing(database: ReturnType<typeof setup>["database"]) {
-    database.sqlite.exec(
-      `CREATE TRIGGER crash BEFORE DELETE ON ${eventModel} WHEN OLD.type IN ('step.due', 'run.check') ` +
-        "BEGIN SELECT RAISE(ABORT, 'The server stopped.'); END"
-    )
-    return () => database.sqlite.exec("DROP TRIGGER crash")
-  }
-
   it("still gives the next step its deadline", async () => {
-    const { after, database, path, events } = await started(
+    const { app, after, database, path, events } = await started(
       { ...legal, deadline: { dueAfter: day }, on: { overdue: "finance" } },
       { ...finance, on: { overdue: "rejected" } }
     )
-    const recover = crashing(database)
+    const recover = crashOn({ app, database }, ["step.due", "run.check"])
     await after(day)
     expect(await path()).toBe("legal overdue > finance open > running")
     recover()
@@ -207,8 +198,8 @@ describe("a crash after a change and before what it schedules", () => {
   })
 
   it("still sends the next reminder, and none twice", async () => {
-    const { after, database, events } = await started({ ...legal, deadline: { dueAfter: day, remindEvery: day } })
-    const recover = crashing(database)
+    const { app, after, database, events } = await started({ ...legal, deadline: { dueAfter: day, remindEvery: day } })
+    const recover = crashOn({ app, database }, ["step.due", "run.check"])
     await after(day)
     recover()
     await after(hour)
@@ -218,8 +209,11 @@ describe("a crash after a change and before what it schedules", () => {
   })
 
   it("sends one notice of a deadline whose reminder was delivered twice", async () => {
-    const { after, database, events } = await started({ ...legal, deadline: { dueAfter: day, remindBefore: hour } })
-    const recover = crashing(database)
+    const { app, after, database, events } = await started({
+      ...legal,
+      deadline: { dueAfter: day, remindBefore: hour }
+    })
+    const recover = crashOn({ app, database }, ["step.due", "run.check"])
     await after(23 * hour)
     recover()
     await after(hour / 2)
@@ -229,12 +223,12 @@ describe("a crash after a change and before what it schedules", () => {
   })
 
   it("still tells the admins when the app can't say where a step leads", async () => {
-    const { api, as, given, after, database } = await started(
+    const { app, api, as, given, after, database } = await started(
       { ...legal, deadline: { dueAfter: day }, on: { overdue: "finance" } },
       { ...finance, requires: [{ group: "finance", when: "overLimit" }, { role: "account-manager" }] }
     )
     given.conditions.overLimit = new Error("The ledger is down.")
-    const recover = crashing(database)
+    const recover = crashOn({ app, database }, ["step.due", "run.check"])
     await after(day)
     recover()
     await after(hour)

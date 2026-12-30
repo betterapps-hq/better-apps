@@ -29,8 +29,8 @@ describe("get", () => {
     await api.respond({ decision: "approve", stepId: stepOf(started), note: "Clear." }, as("lea"))
     const [admin, colleague] = await Promise.all([api.getLatest(record, as("ada")), api.getLatest(record, as("max"))])
     const samAs = { userId: null, name: "Sam Client", image: null }
-    expect(admin.run?.step?.waitingOn?.people[0]).toEqual({ ...samAs, id: sam.email, email: sam.email })
-    expect(colleague.run?.step?.waitingOn?.people[0]).toEqual({ ...samAs, id: null, email: null })
+    expect(admin.run?.step?.waitingOn?.people[1]).toEqual({ ...samAs, id: sam.email, email: sam.email })
+    expect(colleague.run?.step?.waitingOn?.people[1]).toEqual({ ...samAs, id: null, email: null })
     expect(colleague.run?.steps[0]?.responses).toMatchObject([{ note: "Clear.", person: { userId: "lea" } }])
     expect([admin.viewer.canManage, colleague.viewer.canManage]).toEqual([true, false])
     expect(JSON.stringify(colleague)).not.toContain(sam.email)

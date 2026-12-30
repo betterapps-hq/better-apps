@@ -1,22 +1,23 @@
-import { describe, expect, it, vi } from "vite-plus/test"
+import { isSqlite } from "@better-apps/testing"
+import { describe, expect, it } from "vite-plus/test"
 import { setup } from "../test/app.js"
 import { threadModel } from "./index.js"
 
 const onInvoice = { subjectType: "invoice", subjectId: "inv-1" } as const
 
 /** How SQLite finds the threads each statement needs, for every statement that runs while `run` does. */
-async function threadLookups({ database: { sqlite } }: ReturnType<typeof setup>, run: () => Promise<unknown>) {
-  const prepare = vi.spyOn(sqlite, "prepare")
+async function threadLookups({ database }: ReturnType<typeof setup>, run: () => Promise<unknown>) {
+  const statements: string[] = []
+  const stop = database.onStatement((sql) => void statements.push(sql))
   await run()
-  const statements = prepare.mock.calls.map(([sql]) => sql)
-  prepare.mockRestore()
+  stop()
   return statements
-    .flatMap((sql) => sqlite.prepare(`EXPLAIN QUERY PLAN ${sql}`).all())
+    .flatMap((sql) => database.sqlite.prepare(`EXPLAIN QUERY PLAN ${sql}`).all())
     .map(({ detail }) => String(detail))
     .filter((detail) => new RegExp(`^(SCAN|SEARCH) ${threadModel}\\b`).test(detail))
 }
 
-describe("the threads table's indexes", () => {
+describe.skipIf(!isSqlite)("the threads table's indexes", () => {
   type Api = ReturnType<typeof setup>["api"]
   type As = ReturnType<typeof setup>["as"]
 

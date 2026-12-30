@@ -1,8 +1,7 @@
 // A test app where people book time with Maya and Theo at a studio, and with Hal, who works alone. An `audit` feature
 // records every message it's delivered, and what it hears of those that say which organization they're about. A `links`
 // feature lets a request open the links its `x-links` header lists, the way a short link does.
-import { AsyncLocalStorage } from "node:async_hooks"
-import { testIdentity, type TestDatabase, type TestUser } from "@better-apps/testing"
+import { testDatabase, testIdentity, type TestDatabase, type TestUser } from "@better-apps/testing"
 import {
   createBetterApps,
   defineFeature,
@@ -16,7 +15,8 @@ import { afterEach, beforeEach, vi } from "vite-plus/test"
 import type { MaybeSchema } from "../src/data.js"
 import { schedulingEvents } from "../src/events.js"
 import { scheduling, type SchedulingOptions, type WeeklyHours } from "../src/index.js"
-import { countsQueries, onStatement, openDatabase, readAtOnce } from "./databases.js"
+
+export { countsQueries, limitQueries } from "@better-apps/testing"
 
 export const users = [
   { id: "maya", name: "Maya Chen", email: "maya@acme.test", emailVerified: true, orgId: "acme", roles: ["teacher"] },
@@ -175,7 +175,7 @@ export function setup<
       handle: (event) => void heard.push(event)
     }
   })
-  const database = openDatabase()
+  const database = testDatabase()
   let models: string[] = []
   let reader: DatabaseAdapter | undefined
   /** Keeps what the app reads and writes with, for the tests to read with. */
@@ -225,7 +225,7 @@ export function setup<
       return reader!
     },
     /** Everything in some tables, as it was at one moment. */
-    rowsOf: async (names: readonly string[]) => (await readAtOnce(reader!, names)).map((rows) => rows.map(plainRow)),
+    rowsOf: async (names: readonly string[]) => (await database.readAtOnce(names)).map((rows) => rows.map(plainRow)),
     /** Everything in a table. */
     rows: async (model: string) => (await reader!.findMany({ model })).map(plainRow),
     identity,
@@ -344,65 +344,6 @@ export async function openTeam(
   return eventType.id
 }
 
-/** The values that Cloudflare D1 takes in one statement, and how long its text can be. */
-const mostValues = 100
-const mostText = 100_000
-
-/** The queries of one request, until its answer is there and after that. */
-type Counted = { queries: number; most: number; atLastLap: number }
-
-/**
- * Refuses the queries a request makes past the 50 that Cloudflare D1 allows on its free plan, and one with more values
- * than D1 takes. On Postgres and MySQL nothing is counted. Only what runs through the function it returns is limited, each time as a request of its own, also when
- * several of them run at once. What a request leaves running after its answer isn't limited, and `lap` says how many
- * queries the request that it's called in has made since the last time.
- */
-export function limitQueries(database: TestDatabase, most = 50) {
-  const requests = new AsyncLocalStorage<Counted>()
-  onStatement(database, (sql) => {
-    const own = countsQueries ? requests.getStore() : undefined
-    if (own) {
-      own.queries += 1
-    }
-    if (own && own.most < Infinity) {
-      const values = sql.split("?").length - 1
-      if (own.queries > own.most) {
-        throw new Error("Too many queries for one request.")
-      }
-      if (values > mostValues) {
-        throw new Error(`${values} values in one statement: ${sql.slice(0, 200)}`)
-      }
-      if (sql.length > mostText) {
-        throw new Error(`${sql.length} characters in one statement: ${sql.slice(0, 200)}`)
-      }
-    }
-  })
-  const count = async <Result>(
-    request: () => Promise<Result>,
-    limit = most
-  ): Promise<{ result: Result; queries: number }> => {
-    const own: Counted = { queries: 0, most: limit, atLastLap: 0 }
-    return requests.run(own, async () => {
-      try {
-        const result = await request()
-        return { result, queries: own.queries }
-      } finally {
-        own.most = Infinity
-      }
-    })
-  }
-  const lap = (): number => {
-    const own = requests.getStore()
-    if (!own) {
-      return 0
-    }
-    const queries = own.queries - own.atLastLap
-    own.atLastLap = own.queries
-    return queries
-  }
-  return Object.assign(count, { lap })
-}
-
 /** Expects a call to fail with a code, and returns it. */
 export async function refusal(call: Promise<unknown>): Promise<string> {
   const error: unknown = await call.then(
@@ -419,7 +360,7 @@ export async function refusal(call: Promise<unknown>): Promise<string> {
 /** Runs something, and returns how SQLite looked up the rows for each of its queries. */
 export async function plansOf(database: TestDatabase, run: () => Promise<unknown>): Promise<string[]> {
   const asked: string[] = []
-  const stop = onStatement(database, (sql) => void asked.push(sql))
+  const stop = database.onStatement((sql) => void asked.push(sql))
   await run()
   stop()
   return asked.map((sql) =>

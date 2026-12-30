@@ -1,3 +1,4 @@
+import { isSqlite, databaseKind } from "@better-apps/testing"
 // What people do at the same moment, with the reads and writes of each mixed up at random.
 import { describe, expect, it, vi } from "vite-plus/test"
 import {
@@ -14,7 +15,6 @@ import {
   type TestApp
 } from "../test/app.js"
 import { checkEverything, tables, type PutOn } from "../test/check.js"
-import { canReadAtOnce, isSqlite } from "../test/databases.js"
 import type { Overlap } from "./index.js"
 
 stopTheClock()
@@ -480,7 +480,8 @@ describe("at the same moment", () => {
               const move = { bookingId, eventId: made.events[0]!.id, key: made.key ?? "" }
               await run(test.api.rescheduleBooking({ ...move, startTime: anyTime() }, guest))
               await run(test.api.rescheduleBooking({ ...move, startTime: anyTime() }, guest))
-              if (canReadAtOnce) {
+              // The local D1 can't read several tables from one moment.
+              if (databaseKind !== "d1") {
                 await checkEverything(test, undefined, { isStillGoing: true })
               }
               await run(test.api.cancelBooking({ bookingId, key: move.key }, guest))

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test"
 import { cookieOf, expectCode, options, setup } from "../test/app.js"
-import { shortLinks, type LinkHosts, type LinkRules, type ShortLink } from "./index.js"
+import { clickModel, shortLinks, type LinkHosts, type LinkRules, type ShortLink } from "./index.js"
 
 const inv1 = { subjectType: "invoice", subjectId: "inv-1" } as const
 const docs = { url: "https://docs.test/start" }
@@ -37,19 +37,18 @@ function hostsFor(seen: { hosts: string[]; orgs: (string | null)[] } = { hosts: 
 }
 
 /** How many clicks the app has recorded, one row each. */
-const clickCount = (t: ReturnType<typeof setup>) =>
-  (t.database.sqlite.prepare(`SELECT COUNT(*) AS count FROM "shortLinkClick"`).get() as { count: number }).count
+const clickCount = async (t: ReturnType<typeof setup>) => t.app.db.count({ model: clickModel })
 
 /** Opens a link on a host, the way a browser does, with the cookie it holds, and counts the clicks it recorded. */
 async function openOn(t: ReturnType<typeof setup>, host: string, code: string, cookie?: string) {
-  const before = clickCount(t)
+  const before = await clickCount(t)
   const kept: Promise<unknown>[] = []
   const response = await t.app.handler(
     new Request(`https://${host}/s/${code}`, { headers: cookie ? { cookie } : {} }),
     { waitUntil: (promise) => kept.push(promise) }
   )
   await Promise.all(kept)
-  return { response, clicks: clickCount(t) - before }
+  return { response, clicks: (await clickCount(t)) - before }
 }
 
 describe("organizations' domains", () => {

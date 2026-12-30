@@ -1,5 +1,6 @@
-# Database servers for the tests of the adapter and of scheduling. `pnpm test:servers` starts them and runs the adapter's
-# tests against them, and `pnpm test:servers:down` stops them. Data lives in memory, so every start is a clean database.
+# Database servers for the tests of the adapter and of every feature. `pnpm test:servers` starts them and runs the
+# adapter's tests against them, and `pnpm test:servers:down` stops them. A feature's tests start the one they need. Data
+# lives in memory, so every start is a clean database.
 name: better-apps-drizzle-test
 services:
   postgres:

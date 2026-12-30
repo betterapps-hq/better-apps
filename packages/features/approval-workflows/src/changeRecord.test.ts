@@ -97,7 +97,7 @@ describe("changed", () => {
     // The answer was about the old version, so it can't approve the new one once the ledger is back.
     await api.changed({ ...design, version: "v2" })
     given.conditions.overLimit = false
-    await app.db.updateMany({ model: eventModel, where: [], update: { availableAt: new Date(0) } })
+    await app.db.updateMany({ model: eventModel, where: [], update: { availableAt: new Date("2000-01-01") } })
     await app.deliverEvents()
     const { run } = await api.getLatest(record, as("ada"))
     expect(run).toMatchObject({ version: "v2", state: "running", step: { key: keepPlace ? "designer" : "legal" } })

@@ -1,15 +1,15 @@
-import type { DatabaseSync, SQLInputValue } from "node:sqlite"
-import { createTestApp } from "@better-apps/testing"
+import { createTestApp, databaseKind, type TestDatabase } from "@better-apps/testing"
 import {
   defineEvent,
   defineFeature,
   setupFeature,
   type BetterAppsEvent,
+  type DatabaseAdapter,
   type EventHandler,
   type SubjectDefinition
 } from "better-apps"
 import { describe, expect, expectTypeOf, it, vi } from "vite-plus/test"
-import { setup as setupApp, subjects, users } from "../test/app.js"
+import { isStored, setup as setupApp, subjects, users } from "../test/app.js"
 import type { AttachmentsEventData } from "./events.js"
 import { attachmentEvents, attachmentModel, attachments, fileModel, memoryStorage, moveModel } from "./index.js"
 
@@ -64,26 +64,21 @@ function withComments() {
   })
   const { app, database, identity } = createTestApp({ subjects, features: [feature, fake, feed], users })
   const as = (userId: "bob") => ({ actor: identity.actor(userId) })
-  // A deleted file's row waits until its upload address closed, so files count only while they aren't deleted.
-  const count = (table: string) =>
-    (
-      database.sqlite
-        .prepare(`SELECT COUNT(*) AS count FROM ${table}${table === fileModel ? " WHERE status <> 'deleted'" : ""}`)
-        .get() as { count: number }
-    ).count
+  const count = async (model: string) => app.db.count({ model, where: model === fileModel ? isStored : [] })
   /** How many attachments, and how many files, are in an organization. */
-  const inOrg = (orgId: string) =>
-    [attachmentModel, fileModel].map(
-      (table) =>
-        (
-          database.sqlite.prepare(`SELECT COUNT(*) AS count FROM ${table} WHERE orgId = ?`).get(orgId) as {
-            count: number
-          }
-        ).count
+  const inOrg = async (orgId: string) =>
+    Promise.all(
+      [attachmentModel, fileModel].map(async (model) =>
+        app.db.count({ model, where: [{ field: "orgId", value: orgId }] })
+      )
     )
   // Where attachments expect the thread to be, from the move they follow, or deleted.
-  const turn = (threadId: string) =>
-    database.sqlite.prepare(`SELECT toOrgId, deleted FROM ${moveModel} WHERE id = ?`).get(threadId)
+  const turn = async (threadId: string) =>
+    app.db.findOne({
+      model: moveModel,
+      where: [{ field: "id", value: threadId }],
+      select: ["toOrgId", "deleted"]
+    })
   /** Puts a file on a comment or thread, as a person posting it. */
   const attach = async (subjectType: "comments.comment" | "comments.thread", subjectId: string) => {
     const created = await app.api.attachments.createUpload(
@@ -102,6 +97,7 @@ function withComments() {
     hooks,
     storage,
     database,
+    db: app.db,
     count,
     inOrg,
     turn,
@@ -117,25 +113,18 @@ const moved = (threadId: string, toOrgId: string, commentIds: string[], fromOrgI
 
 // Runs `land` once, after a move reads its thread's turn and before the batch that writes it, outside that batch.
 function beforeTurnWrite(
-  setup: ReturnType<typeof withComments>,
-  land: (run: (sql: string, ...params: SQLInputValue[]) => void) => void
+  { database, db }: ReturnType<typeof withComments>,
+  land: (db: DatabaseAdapter) => Promise<unknown>
 ) {
-  const { sqlite } = setup.database
-  const prepare = sqlite.prepare.bind(sqlite)
-  const exec = sqlite.exec.bind(sqlite)
-  let read = false
+  let isRead = false
   let landed = false
-  Object.assign(sqlite, {
-    prepare: (sql: string) => {
-      read ||= sql.startsWith("select") && sql.includes(`from "${moveModel}"`)
-      return prepare(sql)
-    },
-    exec: (sql: string) => {
-      if (read && !landed && sql === "BEGIN") {
-        landed = true
-        land((query, ...params) => void prepare(query).run(...params))
-      }
-      return exec(sql)
+  database.onStatement((sql) => {
+    isRead ||= /^select .* from ["`]attachment_?[mM]ove["`]/.test(sql)
+  })
+  database.onWrite(async ({ type, model }) => {
+    if (isRead && !landed && model === moveModel && type !== "deleteMany") {
+      landed = true
+      await land(db)
     }
   })
   return () => landed
@@ -154,13 +143,10 @@ async function deliverLater(setup: ReturnType<typeof withComments>) {
 }
 
 /** Ids, from every table, that MySQL's 36-character `id` columns would refuse. */
-function longIds(sqlite: DatabaseSync) {
-  const tables = sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all()
-  return tables.flatMap(({ name }) =>
-    sqlite
-      .prepare(`SELECT id FROM "${String(name)}" WHERE length(id) > 36`)
-      .all()
-      .map(({ id }) => `${String(name)}: ${String(id)}`)
+async function longIds(database: TestDatabase, models: readonly string[]) {
+  const tables = await database.readAtOnce(models)
+  return tables.flatMap((rows, index) =>
+    rows.flatMap(({ id }) => (String(id).length > 36 ? [`${models[index]}: ${String(id)}`] : []))
   )
 }
 
@@ -181,7 +167,7 @@ describe("with comments", () => {
     await attach("comments.comment", "c-1")
     await attach("comments.comment", "c-2")
     await emit({ type: "comment.deleted", data: { comment: { id: "c-1" } } })
-    expect(count(attachmentModel)).toBe(1)
+    expect(await count(attachmentModel)).toBe(1)
     expect(storage.objects.size).toBe(1)
   })
 
@@ -191,7 +177,7 @@ describe("with comments", () => {
     await attach("comments.comment", "c-1")
     await attach("comments.comment", "c-2")
     await emit({ type: "thread.deleted", data: { thread: { id: "t-1", orgId: "acme" }, commentIds: ["c-1", "c-2"] } })
-    expect([count(attachmentModel), count(fileModel)]).toEqual([0, 0])
+    expect([await count(attachmentModel), await count(fileModel)]).toEqual([0, 0])
     expect(events("subject.changed")).toHaveLength(3)
   })
 
@@ -259,28 +245,19 @@ describe("with comments", () => {
     const ids = await busyThread(setup)
     setup.threads.set("t-big", { orgId: "globex", comments: new Set(ids) })
     await setup.emit(moved("t-big", "globex", ids))
-    expect(setup.inOrg("globex")).toEqual([20, 20])
-    // Once the next page has passed its check and goes to read its attachments, the thread moves to initech, and the
-    // newer move takes the turn and moves every file there, so only the page's batch can tell.
-    const { sqlite } = setup.database
-    const prepare = sqlite.prepare.bind(sqlite)
-    let landed = false
-    Object.assign(sqlite, {
-      prepare: (sql: string) => {
-        if (!landed && sql.includes('from "attachment"') && sql.includes("<>")) {
-          landed = true
-          setup.threads.set("t-big", { orgId: "initech", comments: new Set(ids) })
-          prepare(`UPDATE ${moveModel} SET toOrgId = 'initech'`).run()
-          prepare(`UPDATE ${attachmentModel} SET orgId = 'initech'`).run()
-          prepare(`UPDATE ${fileModel} SET orgId = 'initech'`).run()
-        }
-        return prepare(sql)
-      }
+    expect(await setup.inOrg("globex")).toEqual([20, 20])
+    // Once the next page has passed its check and read its attachments, the thread moves to initech, and the newer move
+    // takes the turn and moves every file there, so only the page's batch can tell.
+    const landed = beforeTurnWrite(setup, async (db) => {
+      setup.threads.set("t-big", { orgId: "initech", comments: new Set(ids) })
+      await db.updateMany({ model: moveModel, where: [], update: { toOrgId: "initech" } })
+      await db.updateMany({ model: attachmentModel, where: [], update: { orgId: "initech" } })
+      await db.updateMany({ model: fileModel, where: [], update: { orgId: "initech" } })
     })
     await setup.deliver()
     await setup.deliver()
-    expect(landed).toBe(true)
-    expect(setup.inOrg("initech")).toEqual([30, 30])
+    expect(landed()).toBe(true)
+    expect(await setup.inOrg("initech")).toEqual([30, 30])
     expect(setup.events("subject.moved")).toHaveLength(10)
   })
 
@@ -289,13 +266,13 @@ describe("with comments", () => {
     const ids = await busyThread(setup)
     setup.threads.set("t-big", { orgId: "initech", comments: new Set(ids) })
     await setup.emit(moved("t-big", "initech", ids))
-    expect(setup.inOrg("initech")).toEqual([20, 20])
+    expect(await setup.inOrg("initech")).toEqual([20, 20])
     // A move dated two months back, such as an import's, commits after it and leaves the thread in globex.
     setup.threads.set("t-big", { orgId: "globex", comments: new Set(ids) })
     await setup.emit(moved("t-big", "globex", ids, "initech"), backdated)
     await setup.deliver()
     await setup.deliver()
-    expect(setup.inOrg("globex")).toEqual([30, 30])
+    expect(await setup.inOrg("globex")).toEqual([30, 30])
   })
 
   it("keeps a move's turn while it runs, whenever its event was dated", async () => {
@@ -306,10 +283,10 @@ describe("with comments", () => {
     // Another thread's move clears turns no move has written for 30 days, which this one's isn't.
     setup.threads.set("t-1", { orgId: "globex", comments: new Set(["c-1", "c-2"]) })
     await setup.emit(moved("t-1", "globex", ["c-1", "c-2"]))
-    expect(setup.turn("t-big")).toEqual({ toOrgId: "globex", deleted: 0 })
+    expect(await setup.turn("t-big")).toEqual({ toOrgId: "globex", deleted: false })
     await setup.deliver()
     await setup.deliver()
-    expect(setup.inOrg("globex")).toEqual([30, 30])
+    expect(await setup.inOrg("globex")).toEqual([30, 30])
   })
 
   it("writes ids that fit MySQL's id columns as threads move and are deleted", async () => {
@@ -321,29 +298,30 @@ describe("with comments", () => {
     await setup.attach("comments.comment", commentId)
     setup.threads.set(threadId, { orgId: "globex", comments: new Set([commentId]) })
     await setup.emit(moved(threadId, "globex", [commentId]))
-    expect(longIds(setup.database.sqlite)).toEqual([])
-    expect(setup.turn(threadId)).toEqual({ toOrgId: "globex", deleted: 0 })
+    expect(await longIds(setup.database, [attachmentModel, fileModel, moveModel])).toEqual([])
+    expect(await setup.turn(threadId)).toEqual({ toOrgId: "globex", deleted: false })
     setup.threads.delete(threadId)
     const thread = { id: threadId, orgId: "globex" }
     await setup.emit({ type: "thread.deleted", data: { thread, commentIds: [commentId] } })
-    expect(longIds(setup.database.sqlite)).toEqual([])
-    expect(setup.turn(threadId)).toEqual({ toOrgId: "", deleted: 1 })
+    expect(await longIds(setup.database, [attachmentModel, fileModel, moveModel])).toEqual([])
+    expect(await setup.turn(threadId)).toEqual({ toOrgId: "", deleted: true })
   })
 
   it("clears turn rows nothing has written for 30 days as a move starts", async () => {
     const setup = withComments()
     const days = (count: number) => Date.now() - count * 24 * 60 * 60_000
-    const remember = (threadId: string, heldAt: number) =>
-      setup.database.sqlite
-        .prepare(`INSERT INTO ${moveModel} (id, toOrgId, deleted, claim, heldAt) VALUES (?, 'acme', 0, ?, ?)`)
-        .run(threadId, threadId, heldAt)
-    remember("t-old", days(31))
-    remember("t-recent", days(29))
+    const remember = async (threadId: string, heldAt: number) =>
+      setup.db.create({
+        model: moveModel,
+        data: { id: threadId, toOrgId: "acme", deleted: false, claim: threadId, heldAt: new Date(heldAt) }
+      })
+    await remember("t-old", days(31))
+    await remember("t-recent", days(29))
     setup.threads.set("t-1", { orgId: "globex", comments: new Set(["c-1", "c-2"]) })
     await setup.emit(moved("t-1", "globex", ["c-1", "c-2"]))
-    expect(setup.turn("t-old")).toBeUndefined()
-    expect(setup.turn("t-recent")).toEqual({ toOrgId: "acme", deleted: 0 })
-    expect(setup.turn("t-1")).toEqual({ toOrgId: "globex", deleted: 0 })
+    expect(await setup.turn("t-old")).toBeNull()
+    expect(await setup.turn("t-recent")).toEqual({ toOrgId: "acme", deleted: false })
+    expect(await setup.turn("t-1")).toEqual({ toOrgId: "globex", deleted: false })
   })
 
   it("runs both moves to an organization a thread moves away from and back to", async () => {
@@ -356,11 +334,11 @@ describe("with comments", () => {
     // The last move lists only the comments its first page takes, so only the first move's job can move the rest.
     setup.threads.set("t-big", { orgId: "globex", comments: new Set(ids) })
     await setup.emit(moved("t-big", "globex", [...ids].sort().slice(0, 10)))
-    expect(setup.inOrg("globex")).toEqual([20, 20])
+    expect(await setup.inOrg("globex")).toEqual([20, 20])
     await setup.deliver()
     await setup.deliver()
-    expect(setup.turn("t-big")).toEqual({ toOrgId: "globex", deleted: 0 })
-    expect(setup.inOrg("globex")).toEqual([30, 30])
+    expect(await setup.turn("t-big")).toEqual({ toOrgId: "globex", deleted: false })
+    expect(await setup.inOrg("globex")).toEqual([30, 30])
   })
 
   it("never lets an older move take over when its delivery is retried after a newer one", async () => {
@@ -370,7 +348,7 @@ describe("with comments", () => {
     setup.threads.set("t-big", { orgId: "globex", comments: new Set(ids) })
     setup.hooks.failOnce = "thread.moved"
     await setup.emit(moved("t-big", "globex", ids))
-    expect(setup.inOrg("globex")).toEqual([20, 20])
+    expect(await setup.inOrg("globex")).toEqual([20, 20])
     setup.threads.set("t-big", { orgId: "initech", comments: new Set(ids) })
     await setup.emit(moved("t-big", "initech", ids, "globex"))
     vi.useFakeTimers({ toFake: ["Date"] })
@@ -382,8 +360,8 @@ describe("with comments", () => {
     } finally {
       vi.useRealTimers()
     }
-    expect(setup.turn("t-big")).toEqual({ toOrgId: "initech", deleted: 0 })
-    expect(setup.inOrg("initech")).toEqual([30, 30])
+    expect(await setup.turn("t-big")).toEqual({ toOrgId: "initech", deleted: false })
+    expect(await setup.inOrg("initech")).toEqual([30, 30])
   })
 
   it("stops a move to no organization when its thread is deleted", async () => {
@@ -391,7 +369,7 @@ describe("with comments", () => {
     const ids = await busyThread(setup)
     setup.threads.set("t-big", { orgId: "", comments: new Set(ids) })
     await setup.emit(moved("t-big", "", ids))
-    expect(setup.inOrg("")).toEqual([20, 20])
+    expect(await setup.inOrg("")).toEqual([20, 20])
     expect(setup.events("subject.moved")).toHaveLength(10)
     // The deletion's first delivery reads only the first of its thousand comments, so the move's next delivery comes
     // before its files go.
@@ -403,9 +381,9 @@ describe("with comments", () => {
     })
     await setup.deliver()
     await setup.deliver()
-    expect([setup.count(attachmentModel), setup.count(fileModel)]).toEqual([0, 0])
+    expect([await setup.count(attachmentModel), await setup.count(fileModel)]).toEqual([0, 0])
     expect(setup.events("subject.moved")).toHaveLength(10)
-    expect(setup.turn("t-big")).toEqual({ toOrgId: "", deleted: 1 })
+    expect(await setup.turn("t-big")).toEqual({ toOrgId: "", deleted: true })
   })
 
   it("stops an older move for good when one of its pages runs while its thread is elsewhere", async () => {
@@ -413,20 +391,20 @@ describe("with comments", () => {
     const ids = await busyThread(setup)
     setup.threads.set("t-big", { orgId: "globex", comments: new Set(ids) })
     await setup.emit(moved("t-big", "globex", ids))
-    expect(setup.inOrg("globex")).toEqual([20, 20])
+    expect(await setup.inOrg("globex")).toEqual([20, 20])
     // The thread moves to acme, and the move to globex's next page runs before acme's event arrives, so its turn still
     // names globex and only the thread's organization stops it.
     setup.threads.set("t-big", { orgId: "acme", comments: new Set(ids) })
     await setup.deliver()
-    expect(setup.inOrg("globex")).toEqual([20, 20])
+    expect(await setup.inOrg("globex")).toEqual([20, 20])
     expect(setup.events("cleanup.continued")).toHaveLength(1)
     // It doesn't pick up again when the thread comes back: the move back takes the rest along.
     setup.threads.set("t-big", { orgId: "globex", comments: new Set(ids) })
     await setup.deliver()
     expect(setup.events("cleanup.continued")).toHaveLength(1)
-    expect(setup.inOrg("globex")).toEqual([20, 20])
+    expect(await setup.inOrg("globex")).toEqual([20, 20])
     await setup.emit(moved("t-big", "globex", ids, "acme"))
-    expect(setup.inOrg("globex")).toEqual([30, 30])
+    expect(await setup.inOrg("globex")).toEqual([30, 30])
   })
 
   it("leaves a page whose writes fail for the next run while its move holds the turn", async () => {
@@ -434,50 +412,48 @@ describe("with comments", () => {
     const ids = await busyThread(setup)
     setup.threads.set("t-big", { orgId: "globex", comments: new Set(ids) })
     await setup.emit(moved("t-big", "globex", ids))
-    expect(setup.inOrg("globex")).toEqual([20, 20])
+    expect(await setup.inOrg("globex")).toEqual([20, 20])
     // Once the next page has placed its attachments, one already in globex lands on a comment of that page, in the place
     // the page meant to use, so the page's writes fail.
     const last = [...ids].sort().at(-1) as string
-    const { sqlite } = setup.database
-    const prepare = sqlite.prepare.bind(sqlite)
-    let landed = false
-    Object.assign(sqlite, {
-      prepare: (sql: string) => {
-        if (!landed && sql.startsWith("select") && sql.includes(`from "${fileModel}"`)) {
-          landed = true
-          prepare(
-            `UPDATE ${attachmentModel} SET subjectId = ? WHERE id = (SELECT id FROM ${attachmentModel} WHERE orgId = 'globex' AND slot = 0 LIMIT 1)`
-          ).run(last)
-        }
-        return prepare(sql)
-      }
+    const landed = beforeTurnWrite(setup, async (db) => {
+      const [first] = await db.findMany<{ id: string }>({
+        model: attachmentModel,
+        where: [
+          { field: "orgId", value: "globex" },
+          { field: "slot", value: 0 }
+        ],
+        limit: 1
+      })
+      await db.update({
+        model: attachmentModel,
+        where: [{ field: "id", value: first!.id }],
+        update: { subjectId: last }
+      })
     })
     await setup.deliver()
-    expect(landed).toBe(true)
-    expect(setup.inOrg("globex")).toEqual([20, 20])
+    expect(landed()).toBe(true)
+    expect(await setup.inOrg("globex")).toEqual([20, 20])
     expect(setup.events("cleanup.continued")).toHaveLength(1)
     await setup.deliver()
     expect(setup.events("cleanup.continued")).toHaveLength(2)
-    expect(setup.inOrg("globex")).toEqual([30, 30])
+    expect(await setup.inOrg("globex")).toEqual([30, 30])
   })
 
   it("refuses a move whose thread is deleted between reading its turn and taking it", async () => {
     const setup = withComments()
     const ids = await busyThread(setup)
     setup.threads.set("t-big", { orgId: "globex", comments: new Set(ids) })
-    const landed = beforeTurnWrite(setup, (run) => {
+    const landed = beforeTurnWrite(setup, async (db) => {
       setup.threads.delete("t-big")
-      run(
-        `INSERT INTO ${moveModel} (id, toOrgId, deleted, claim, heldAt) VALUES (?, '', 1, 'deleted', ?)`,
-        "t-big",
-        Date.now()
-      )
+      const data = { id: "t-big", toOrgId: "", deleted: true, claim: "deleted", heldAt: new Date() }
+      await db.create({ model: moveModel, data })
     })
     await setup.emit(moved("t-big", "globex", ids))
     expect(landed()).toBe(true)
     await deliverLater(setup)
-    expect(setup.inOrg("globex")).toEqual([0, 0])
-    expect(setup.turn("t-big")).toEqual({ toOrgId: "", deleted: 1 })
+    expect(await setup.inOrg("globex")).toEqual([0, 0])
+    expect(await setup.turn("t-big")).toEqual({ toOrgId: "", deleted: true })
   })
 
   it("refuses a move whose thread, moved before, is deleted between reading its turn and taking it", async () => {
@@ -487,18 +463,19 @@ describe("with comments", () => {
     await setup.emit(moved("t-big", "globex", ids))
     await setup.deliver()
     await setup.deliver()
-    expect(setup.inOrg("globex")).toEqual([30, 30])
+    expect(await setup.inOrg("globex")).toEqual([30, 30])
     // The thread moves to initech, and is deleted after that move reads its turn, whose row the deletion rewrites.
     setup.threads.set("t-big", { orgId: "initech", comments: new Set(ids) })
-    const landed = beforeTurnWrite(setup, (run) => {
+    const landed = beforeTurnWrite(setup, async (db) => {
       setup.threads.delete("t-big")
-      run(`UPDATE ${moveModel} SET toOrgId = '', deleted = 1, claim = 'deleted'`)
+      const update = { toOrgId: "", deleted: true, claim: "deleted" }
+      await db.updateMany({ model: moveModel, where: [], update })
     })
     await setup.emit(moved("t-big", "initech", ids, "globex"))
     expect(landed()).toBe(true)
     await deliverLater(setup)
-    expect(setup.inOrg("initech")).toEqual([0, 0])
-    expect(setup.turn("t-big")).toEqual({ toOrgId: "", deleted: 1 })
+    expect(await setup.inOrg("initech")).toEqual([0, 0])
+    expect(await setup.turn("t-big")).toEqual({ toOrgId: "", deleted: true })
   })
 
   it("refuses a move that read its thread's turn before a newer move claimed it", async () => {
@@ -508,19 +485,19 @@ describe("with comments", () => {
     await setup.emit(moved("t-big", "globex", ids))
     await setup.deliver()
     await setup.deliver()
-    expect(setup.inOrg("globex")).toEqual([30, 30])
+    expect(await setup.inOrg("globex")).toEqual([30, 30])
     // The thread moves to initech, and before that move takes its turn, it moves back to globex, whose move claims the
     // turn and finds nothing to move.
     setup.threads.set("t-big", { orgId: "initech", comments: new Set(ids) })
-    const landed = beforeTurnWrite(setup, (run) => {
+    const landed = beforeTurnWrite(setup, async (db) => {
       setup.threads.set("t-big", { orgId: "globex", comments: new Set(ids) })
-      run(`UPDATE ${moveModel} SET claim = 'newer'`)
+      await db.updateMany({ model: moveModel, where: [], update: { claim: "newer" } })
     })
     await setup.emit(moved("t-big", "initech", ids, "globex"))
     expect(landed()).toBe(true)
     await deliverLater(setup)
-    expect(setup.inOrg("initech")).toEqual([0, 0])
-    expect(setup.inOrg("globex")).toEqual([30, 30])
+    expect(await setup.inOrg("initech")).toEqual([0, 0])
+    expect(await setup.inOrg("globex")).toEqual([30, 30])
   })
 
   it("continues a long cleanup in the next delivery run", async () => {
@@ -534,21 +511,22 @@ describe("with comments", () => {
     await deliver()
     await deliver()
     expect(events("cleanup.continued")).toHaveLength(2)
-    expect(count(attachmentModel)).toBe(0)
+    expect(await count(attachmentModel)).toBe(0)
   })
 })
 
-describe("a record with a 255-character id", () => {
+// MySQL's columns for the ids of records are shorter.
+describe.skipIf(databaseKind === "mysql")("a record with a 255-character id", () => {
   it("gets rows whose own ids fit MySQL's id columns", async () => {
     const { api, upload, database, count } = setupApp()
     const page = { subjectType: "page", subjectId: "p".repeat(255) } as const
     await upload("bob", page)
     await api.moveSubject({ ...page, toOrgId: "globex" })
-    expect(count(attachmentModel)).toBe(1)
-    expect(longIds(database.sqlite)).toEqual([])
+    expect(await count(attachmentModel)).toBe(1)
+    expect(await longIds(database, [attachmentModel, fileModel, "attachmentRemoval"])).toEqual([])
     await api.removeSubject(page)
-    expect(count("attachmentRemoval")).toBeGreaterThan(0)
-    expect(longIds(database.sqlite)).toEqual([])
+    expect(await count("attachmentRemoval")).toBeGreaterThan(0)
+    expect(await longIds(database, [attachmentModel, fileModel, "attachmentRemoval"])).toEqual([])
   })
 })
 

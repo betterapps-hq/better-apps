@@ -134,7 +134,7 @@ describe("the addresses of runs", () => {
     expect(await codeOf(`POST /runs/${run.id}/renewals`, "dana", {})).toEqual([409, "CONFLICT"])
     await call(`PUT /steps/${run.step?.id}/responses/me`, "lea", { decision: "approve" })
     expect(await codeOf(`PUT /runs/${run.id}/cancellation`, "dana", {})).toEqual([409, "CLOSED"])
-    const validUntil = "2100-01-01T00:00:00.000Z"
+    const validUntil = "2037-01-01T00:00:00.000Z"
     const extended = await call(`PATCH /runs/${run.id}`, "ada", { validUntil })
     expect(extended).toMatchObject({ status: 200, json: { run: { id: run.id, validUntil } } })
     const renewed = await call(`POST /runs/${run.id}/renewals`, "dana", {})

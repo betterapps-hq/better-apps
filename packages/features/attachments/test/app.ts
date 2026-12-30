@@ -8,7 +8,8 @@ import {
   type BetterAppsEvent,
   type EventHandler,
   type OrgEvent,
-  type SubjectDefinition
+  type SubjectDefinition,
+  type Where
 } from "better-apps"
 import { attachmentEvents, attachments, fileModel, memoryStorage, type AttachmentsOptions } from "../src/index.js"
 
@@ -21,6 +22,9 @@ export const users = [
 ] as const satisfies readonly TestUser[]
 
 export type UserId = (typeof users)[number]["id"]
+
+/** Which files count. A deleted file's row waits until its upload address closed. */
+export const isStored: Where[] = [{ field: "status", operator: "ne", value: "deleted" }]
 
 export const invoices = new Map<string, { orgId: string; locked?: boolean; confidential?: boolean }>([
   ["inv-1", { orgId: "acme" }],
@@ -188,13 +192,7 @@ export function setup(extra: Partial<AttachmentsOptions> = {}, { signedUploads =
   }
 
   const events = (type?: string) => delivered.filter((event) => type === undefined || event.type === type)
-  // A deleted file's row waits until its upload address closed, so files count only while they aren't deleted.
-  const count = (table: string) =>
-    (
-      database.sqlite
-        .prepare(`SELECT COUNT(*) AS count FROM ${table}${table === fileModel ? " WHERE status <> 'deleted'" : ""}`)
-        .get() as { count: number }
-    ).count
+  const count = async (model: string) => app.db.count({ model, where: model === fileModel ? isStored : [] })
   return {
     app,
     feature,

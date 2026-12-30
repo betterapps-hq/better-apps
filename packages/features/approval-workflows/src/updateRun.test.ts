@@ -108,9 +108,11 @@ describe("a database that fails", () => {
   it("gives its own error, without trying again", async () => {
     const { app, api, as, database } = setup({ review })
     const started = await api.start(record, as("dana"))
-    database.sqlite.exec(
-      "CREATE TRIGGER broken BEFORE INSERT ON workflowResponse BEGIN SELECT RAISE(ABORT, 'The disk is full'); END"
-    )
+    database.onWrite(({ type, model }) => {
+      if (type.startsWith("create") && model === "workflowResponse") {
+        throw new Error("The disk is full")
+      }
+    })
     await expect(api.respond({ decision: "approve", stepId: stepOf(started) }, as("lea"))).rejects.toThrow(
       "The disk is full"
     )

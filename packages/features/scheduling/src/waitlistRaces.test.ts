@@ -1,10 +1,10 @@
+import { isSqlite } from "@better-apps/testing"
 // What people do at the same moment to something with a waitlist, with the reads and writes of each mixed up at random.
 // Whatever comes first, nobody waits while there's a seat, nobody is skipped, and everyone hears once about their
 // place.
 import { describe, expect, it, vi } from "vite-plus/test"
 import { at, guest, setup, stopTheClock, type TestApp } from "../test/app.js"
 import { checkEverything, tables, type Place } from "../test/check.js"
-import { isSqlite } from "../test/databases.js"
 
 stopTheClock()
 
@@ -143,7 +143,7 @@ async function open(kind: Kind, settings: Partial<NewEvent> = {}, limits: { rows
 }
 
 describe.each(kinds)("at the same moment, on the waitlist of %s", (kind) => {
-  it("a crowd joins and leaves, and the seats go to those who came first", { timeout: 60_000 }, async () => {
+  it("a crowd joins and leaves, and the seats go to those who came first", { timeout: 240_000 }, async () => {
     // Fewer on a database that isn't in memory, which takes longer for each.
     const [leaving, joining] = isSqlite ? [25, 40] : [13, 15]
     const { settle, join, leave, dates, namesWith, check, heard } = await open(kind, { capacity: 12 })
@@ -167,7 +167,7 @@ describe.each(kinds)("at the same moment, on the waitlist of %s", (kind) => {
     expect(new Set(await heard())).toEqual(new Set([1]))
   })
 
-  it("places are given away a few at a time while people leave and join", { timeout: 60_000 }, async () =>
+  it("places are given away a few at a time while people leave and join", { timeout: 240_000 }, async () =>
     repeated(async () => {
       const { settle, join, leave, update, dates, namesWith, check, heard } = await open(
         kind,
@@ -317,7 +317,7 @@ describe.each(kinds)("at the same moment, on the waitlist of %s", (kind) => {
       await check({ isCrowded: true })
     })(kind))
 
-  it("it's right after a rush of everything there is to do", { timeout: 60_000 }, async () => {
+  it("it's right after a rush of everything there is to do", { timeout: 240_000 }, async () => {
     const { test, maya, settle, join, leave, answer, promote, update, dates } = await open(kind, {
       capacity: 4,
       waitlist: { mustConfirm: true, confirmWithin: 30 }

@@ -309,7 +309,7 @@ describe("at the same moment, in a series", () => {
     })
   )
 
-  it("it's right after a rush of everything there is to do", { timeout: 60_000 }, async () => {
+  it("it's right after a rush of everything there is to do", { timeout: 240_000 }, async () => {
     const { test, ref, dates, settle, datesEach, join } = await open({ recurrence: "FREQ=WEEKLY", capacity: 12 })
     const ada = test.as("ada")
     const booked: { bookingId: string; key: string }[] = []
