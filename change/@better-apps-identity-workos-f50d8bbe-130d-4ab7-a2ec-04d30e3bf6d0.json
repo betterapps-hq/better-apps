@@ -1,0 +1,7 @@
+{
+  "type": "none",
+  "comment": "Update Vite+, which the package is built and tested with",
+  "packageName": "@better-apps/identity-workos",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "none"
+}
