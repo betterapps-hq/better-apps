@@ -138,13 +138,14 @@ const isNotMade = (error: AttemptError | NotMade | null): error is NotMade =>
 /** Makes a request for one delivery, and says how that went. Nothing is saved yet. */
 export async function makeAttempt(
   config: Config,
+  { measure }: Pick<Tools, "measure">,
   { delivery, destination, event, secrets }: Omit<Taken, "delivery"> & { delivery: Pick<DeliveryRow, "id"> },
   { isManual }: { isManual: boolean }
 ): Promise<{ attempt: AttemptRow; answer: Answer } | NotMade> {
   const startTime = new Date()
   const answer = destination.queue
-    ? await sendToQueue(config, destination, event)
-    : await sendRequest(config, destination, event, secrets)
+    ? await sendToQueue(config, measure, destination, event)
+    : await sendRequest(config, measure, { destination, event, secrets })
   const { error } = answer
   return isNotMade(error)
     ? error
@@ -154,7 +155,7 @@ export async function makeAttempt(
 /** Tries a delivery to an address that's taken, and saves how it went. */
 export async function tryDelivery(config: Config, tools: Tools, taken: Taken): Promise<Outcome> {
   const { delivery, destination, event } = taken
-  const made = await makeAttempt(config, taken, { isManual: false })
+  const made = await makeAttempt(config, tools, taken, { isManual: false })
   if (made === "NOT_SENT") {
     await giveBack(tools, delivery)
     return "unsent"

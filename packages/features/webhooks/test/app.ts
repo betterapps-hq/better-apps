@@ -10,7 +10,8 @@ import {
   type DatabaseAdapter,
   type DatabaseAdapterFactory,
   type EventHandler,
-  type SubjectDefinition
+  type SubjectDefinition,
+  type Telemetry
 } from "better-apps"
 import { afterEach, beforeEach, vi } from "vite-plus/test"
 import type { MaybeSchema } from "../src/data.js"
@@ -93,6 +94,7 @@ type Extra = {
   beside?: { db: DatabaseAdapter }
   /** Runs before each read and write, by the name of the database's method and the table. */
   onQuery?: (method: string, args: readonly unknown[]) => Promise<void> | void
+  telemetry?: Telemetry
 }
 
 /** A database that runs something before each read and write. */
@@ -118,7 +120,7 @@ export function setup<
   Queues extends QueueAdapters = readonly []
 >(
   options: Partial<WebhooksOptions<Schema, Sent, Sources, Queues>> = {},
-  { features = [], subjects = {}, beside, onQuery = () => undefined }: Extra = {}
+  { features = [], subjects = {}, beside, onQuery = () => undefined, telemetry }: Extra = {}
 ) {
   const receivers = createReceivers()
   const delivered: BetterAppsEvent[] = []
@@ -147,6 +149,7 @@ export function setup<
     subjects,
     database: watched(kept, async (method, args) => onQuery(method, args)),
     identity,
+    telemetry,
     onError: (error) => void errors.push(error)
   })
 

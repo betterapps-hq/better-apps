@@ -91,8 +91,8 @@ Run `better-apps generate` from `@better-apps/cli` to write the schema file that
 A feature that emits events starts with `setupFeature` instead. See [Emitting](#emitting).
 
 An action's handler receives its checked `input`, the `db` adapter, the `actor`, the `author`, the `identity` adapter,
-`subjects`, `now`, `silent`, `source` (`http` or `api`), the `request`, `trusted`, `emit`, `reportError`, `waitUntil`
-and `eventTypes`.
+`subjects`, `now`, `silent`, `source` (`http` or `api`), the `request`, `trusted`, `emit`, `reportError`, `waitUntil`,
+[`measure`](docs/telemetry.md#in-a-feature) and `eventTypes`.
 
 - `reportError(error)` sends an error the action recovered from to the app's `onError`, such as one of many items that
   failed while the rest went through.
@@ -384,7 +384,8 @@ const links = defineFeature({
 - `GET` routes also answer `HEAD`, without a body: the handler's body is cancelled, so a stream it opened closes. A path
   that matches with another method gets 405 with `Allow`, which names the methods of the routes and actions there.
 - The handler receives the `request`, its parsed `url`, such as for its host, `params`, `db`, `identity`, `subjects`,
-  `now`, `getActor()`, which reads the signed-in user only when called, `waitUntil(promise)` and `emit`.
+  `now`, `getActor()`, which reads the signed-in user only when called, `waitUntil(promise)`, `emit` and
+  [`measure`](docs/telemetry.md#in-a-feature).
 - `waitUntil` keeps work running after the response, such as recording a click, with the platform's `waitUntil` that
   `app.handler` receives. Without one, or when it throws, the response waits for the work. A failure goes to `onError`
   with the feature and route, and never changes the response.
@@ -619,13 +620,19 @@ const reminders = defineFeature({
 - Each feature does at least one part in every run. It isn't called again once `canStart()` is `false`: 30 seconds after
   the features' work started, or once the run has made about half of the [queries that the database allows](#limits). A
   part that takes long checks `canStart()` itself. What's left is for the next run.
-- The context has `db`, `identity`, `subjects`, `emit`, `waitUntil`, `canStart` and `reportError`. Its events name
-  nobody, unless `emit` gets an `author`.
+- The context has `db`, `identity`, `subjects`, `emit`, `waitUntil`, `canStart`, `reportError` and
+  [`measure`](docs/telemetry.md#in-a-feature). Its events name nobody, unless `emit` gets an `author`.
 - The features do their work side by side, also when nobody listens to events. A failure goes to `onError` with the
   feature's id, and the others go on.
 - Two runs can overlap, such as when a job starts while the last one is still at it, so claim what you work on.
 - `app.deliverEvents({ scheduled: false })` leaves this work out, for an app that only wants its events to go out. What
   `app.deliverEvents()` returns counts the events of this work too.
+
+## Telemetry
+
+An app can see in its own monitoring how long calls, queries and events take, and which fail. It turns that on with
+`telemetry: openTelemetry({ trace, metrics })`, or on Cloudflare with `telemetry: workersTracing(tracing)`. Nothing is
+recorded without it, and what people write never is. See [Telemetry](docs/telemetry.md).
 
 ## Limits
 

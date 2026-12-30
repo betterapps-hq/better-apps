@@ -1,9 +1,10 @@
 // Customers' own queues: what they fill in, and the calls that put events in them.
+import type { Measure } from "better-apps"
 import { longestQueueAnswer } from "./answer.js"
 import type { Config } from "./config.js"
 import { refuseInput } from "./errors.js"
 import type { QueueAdapter, QueueTarget } from "./queueAdapter.js"
-import { noAnswer, toAnswer, toPayload, userAgent, type Answer } from "./request.js"
+import { measureSend, noAnswer, toAnswer, toPayload, userAgent, type Answer } from "./request.js"
 import type { DestinationRow, EventRow, PlaceRow } from "./schema.js"
 import { SendError } from "./sendError.js"
 import { isTimeout, sendWithin, waitWithin } from "./sendFromApp.js"
@@ -126,32 +127,40 @@ const createFetch =
 /** Makes one call, and says what it came to for each event, in the same order. It throws a `QueueSetupError` as it is. */
 export async function callQueue(
   config: Config,
+  measure: Measure,
   { adapter, to }: OpenQueue,
   messages: readonly Message[]
 ): Promise<Answer[]> {
   const { timeoutMs } = config
-  let results
-  try {
-    results = await sendWithin(timeoutMs, async () =>
-      adapter.send(
-        messages.map(({ event, body }) => ({ id: event.id, body })),
-        { ...to, fetch: createFetch(config), signal: AbortSignal.timeout(timeoutMs) }
+  return measureSend(measure, adapter.type, async () => {
+    let results
+    try {
+      results = await sendWithin(timeoutMs, async () =>
+        adapter.send(
+          messages.map(({ event, body }) => ({ id: event.id, body })),
+          { ...to, fetch: createFetch(config), signal: AbortSignal.timeout(timeoutMs) }
+        )
       )
-    )
-  } catch (error) {
-    if (error instanceof SendError) {
-      return messages.map(() => noAnswer(error.code))
+    } catch (error) {
+      if (error instanceof SendError) {
+        return messages.map(() => noAnswer(error.code))
+      }
+      throw error
     }
-    throw error
-  }
-  if (results.length !== messages.length) {
-    throw new Error(`"${adapter.type}" answered for ${results.length} of ${messages.length} messages.`)
-  }
-  return results.map(toAnswer)
+    if (results.length !== messages.length) {
+      throw new Error(`"${adapter.type}" answered for ${results.length} of ${messages.length} messages.`)
+    }
+    return results.map(toAnswer)
+  })
 }
 
 /** Puts one event in a queue, because somebody asked for that one. */
-export async function sendToQueue(config: Config, destination: QueueRow, event: EventRow): Promise<Answer> {
+export async function sendToQueue(
+  config: Config,
+  measure: Measure,
+  destination: QueueRow,
+  event: EventRow
+): Promise<Answer> {
   const queue = await openQueue(config, destination)
   if (typeof queue === "string") {
     return noAnswer(queue)
@@ -160,6 +169,6 @@ export async function sendToQueue(config: Config, destination: QueueRow, event: 
   if (message.bytes > queue.adapter.limits.messageBytes) {
     return noAnswer("TOO_LARGE")
   }
-  const [answer] = await callQueue(config, queue, [message])
+  const [answer] = await callQueue(config, measure, queue, [message])
   return answer!
 }

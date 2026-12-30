@@ -7,7 +7,7 @@
       "entry": ["beachball.config.js", "dev-domains.config.ts"]
     },
     "packages/core/better-apps": {
-      "entry": ["src/index.ts", "src/client.ts"]
+      "entry": ["src/index.ts", "src/client.ts", "test/worker.ts"]
     },
     "packages/features/anchors": {
       "entry": ["src/index.ts", "src/dom.ts", "src/react.ts"]

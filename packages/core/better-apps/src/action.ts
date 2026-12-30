@@ -3,6 +3,7 @@ import type { EmitOptions, EventData, NoEvents, OrgEventType } from "./events.js
 import type { Actor, Author, Identity } from "./identity.js"
 import type { InferSchemaInput, InferSchemaOutput, StandardSchemaV1 } from "./standard-schema.js"
 import type { Subjects } from "./subjects.js"
+import type { Measure } from "./telemetry.js"
 
 /** What an action handler receives. */
 export interface ActionContext<Input, Events = NoEvents> {
@@ -56,6 +57,11 @@ export interface ActionContext<Input, Events = NoEvents> {
    * wait for the work then.
    */
   waitUntil: ((promise: Promise<unknown>) => void) | undefined
+  /**
+   * Records a piece of the feature's own work in the app's telemetry, such as a request to another server, and returns what
+   * the work does. `measure("send", work)` in webhooks is called `webhooks.send` there.
+   */
+  measure: Measure
   /** The types of event that say which organization they're about: each feature's, then the app's own under `app`. */
   eventTypes: readonly OrgEventType[]
 }

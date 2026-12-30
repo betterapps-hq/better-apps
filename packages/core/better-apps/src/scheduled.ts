@@ -1,6 +1,7 @@
 import type { BetterAppsFeature } from "./feature.js"
 import type { createOutbox, DeliveryReport, ErrorContext } from "./outbox.js"
 import type { Run } from "./run.js"
+import type { Recorder } from "./telemetry.js"
 import { takeTurns } from "./turns.js"
 import { reportingWaitUntil, type WaitUntil } from "./wait-until.js"
 
@@ -11,10 +12,12 @@ import { reportingWaitUntil, type WaitUntil } from "./wait-until.js"
 export function createScheduledRun({
   features,
   outbox,
+  recorder,
   onError
 }: {
   features: readonly BetterAppsFeature[]
   outbox: Pick<ReturnType<typeof createOutbox>, "track" | "deliver">
+  recorder: Recorder
   onError: (error: unknown, context: ErrorContext, waitUntil?: WaitUntil) => void
 }): (run: Run) => Promise<DeliveryReport> {
   const working = features.flatMap((feature) => (feature.scheduled ? [{ feature, scheduled: feature.scheduled }] : []))
@@ -34,17 +37,23 @@ export function createScheduledRun({
           const events = outbox.track(feature, { actor: null, author: null, now: new Date(), silent: false }, run)
           hasMore = false
           try {
-            const part = await scheduled({
-              db: events.db,
-              identity,
-              subjects,
-              emit: events.emit,
-              waitUntil: reportingWaitUntil(waitUntil, reportError),
-              canStart,
-              reportError
-            })
-            await events.flush()
-            hasMore = part?.hasMore === true
+            hasMore = await recorder.record(
+              { name: `${feature.id} scheduled`, attributes: { "better_apps.feature": feature.id } },
+              async () => {
+                const part = await scheduled({
+                  db: events.db,
+                  identity,
+                  subjects,
+                  emit: events.emit,
+                  waitUntil: reportingWaitUntil(waitUntil, reportError),
+                  canStart,
+                  measure: recorder.measureFor(feature.id),
+                  reportError
+                })
+                await events.flush()
+                return part?.hasMore === true
+              }
+            )
           } catch (error) {
             reportError(error)
           }

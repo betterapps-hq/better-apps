@@ -76,6 +76,7 @@ export {
   type UserProfile
 } from "./identity.js"
 export type { ActionHttp, FeatureHttp, HeaderField, QueryKind } from "./http.js"
+export { openTelemetry, type OpenTelemetryMetrics, type OpenTelemetryTrace } from "./open-telemetry.js"
 export type { BetterAppsOptions } from "./options.js"
 export type { DeliverOptions, DeliveryReport, ErrorContext } from "./outbox.js"
 export { guestCookie, type GuestCookieOptions } from "./guest.js"
@@ -126,3 +127,12 @@ export type {
   StandardSchemaV1
 } from "./standard-schema.js"
 export { getFeatureTables } from "./tables.js"
+export type {
+  DurationMetric,
+  Measure,
+  RecordedSpan,
+  Telemetry,
+  TelemetryAttributes,
+  TelemetrySpan
+} from "./telemetry.js"
+export { workersTracing, type WorkersTracing } from "./workers-tracing.js"

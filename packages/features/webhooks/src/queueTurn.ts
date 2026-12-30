@@ -225,6 +225,7 @@ async function sendCall(
   try {
     answers = await callQueue(
       config,
+      tools.measure,
       queue,
       sent.map(({ message }) => message)
     )

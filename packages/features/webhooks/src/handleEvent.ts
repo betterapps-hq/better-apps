@@ -196,7 +196,7 @@ async function findKept(db: DatabaseAdapter, deliveries: readonly Pick<DeliveryR
 export async function handleEvent(
   config: Config,
   { isRestricted, ...event }: OrgEvent & { isRestricted: boolean },
-  { db, emit, waitUntil }: Pick<EventContext<WebhooksEvents>, "db" | "emit" | "waitUntil">
+  { db, emit, measure, waitUntil }: Pick<EventContext<WebhooksEvents>, "db" | "emit" | "measure" | "waitUntil">
 ): Promise<void> {
   const { firstTries } = config
   if (isRestricted || event.silent || !config.isOffered(event)) {
@@ -274,7 +274,13 @@ export async function handleEvent(
   if (!waitUntil) {
     return
   }
-  const tools: HandlingTools = { db, emit, waitUntil, reportError: (error) => waitUntil(Promise.reject(error)) }
+  const tools: HandlingTools = {
+    db,
+    emit,
+    measure,
+    waitUntil,
+    reportError: (error) => waitUntil(Promise.reject(error))
+  }
   for (const { destination, time } of planned) {
     waitUntil(takePlannedTurn(config, tools, destination, time))
   }

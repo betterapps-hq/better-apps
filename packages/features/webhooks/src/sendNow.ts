@@ -45,7 +45,7 @@ async function request(
   context: Context,
   about: { delivery: Pick<DeliveryRow, "id">; destination: DestinationRow; event: EventRow; secrets: SecretRow[] }
 ): Promise<AttemptRow> {
-  const made = await makeAttempt(config, about, { isManual: true })
+  const made = await makeAttempt(config, context, about, { isManual: true })
   if (made === "NOT_SENT") {
     throw new Error("This platform allows no more requests in one call, so webhooks couldn't send anything.")
   }

@@ -474,6 +474,10 @@ MySQL.
 - **It calls every operation** and writes down how long it took, how many queries it made and how many rows the database
   read. D1 charges for rows read.
 - **Whatever reads far more rows than it answers with is tuned**, with an index or another query, and measured again.
+- **Postgres is also tried with statistics that are out of date**, such as those it took while a table was still empty.
+  It picks how to run a query by them, and scheduling's list of bookings then took over a minute in place of a second.
+  Fences around parts of the query didn't help, so it needs another form. The tests take no statistics by themselves,
+  which keeps this out of them but doesn't fix it for an app.
 - **An index has a cost too**, since each write has to update it. So one that no operation uses goes.
 - The numbers go in each feature's docs, and a test keeps the number of queries and rows from growing.
 
@@ -531,8 +535,8 @@ package by itself when it's installed. That needs no setting, but the first call
 had to ship a second version for a runtime that can't load packages that way.
 
 Inside core, one module does all the recording. It wraps the database adapter and the sign-in adapter once, so features
-don't change. Handlers and scheduled work also get `measure`, which webhooks uses for what it sends. The browser's
-packages don't contain any of it.
+don't change. Actions, routes, handlers and scheduled work also get `measure`, which webhooks uses for what it sends.
+Actions and routes need it too, since a test event is sent by a call. The browser's packages don't contain any of it.
 
 ### What was measured
 
@@ -648,8 +652,9 @@ Then the first release. These don't change how an app uses Better Apps, so they 
 Two more go in between:
 
 - **Node 26 everywhere**, the published packages too, between steps 2 and 3. It's done.
-- **[Telemetry](#telemetry)**, between steps 3 and 4. Then events and timers, which steps 4 and 5 write anew, get theirs
-  while they're written. The performance round can use its counts of queries and rows.
+- **[Telemetry](#telemetry)**, between steps 3 and 4. It's done, and
+  [its own page](../packages/core/better-apps/docs/telemetry.md) says how it works. Steps 4 and 5 write events and
+  timers anew, and record what they do from the start. The performance round can use its counts of queries and rows.
 
 Each step updates the docs of what it changes. When all of it is built, those say how it works, and this page goes.
 

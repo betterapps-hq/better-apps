@@ -3,6 +3,7 @@ import type { EmitOptions, EventData, NoEvents } from "./events.js"
 import type { Actor, Identity } from "./identity.js"
 import type { StandardSchemaV1 } from "./standard-schema.js"
 import type { Subjects } from "./subjects.js"
+import type { Measure } from "./telemetry.js"
 
 /** The methods a route answers. `GET` routes also answer `HEAD`. */
 export type RouteMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE"
@@ -30,6 +31,11 @@ export interface RouteContext<Events = NoEvents> {
    * response waits for it. A failure goes to the app's `onError` and never changes the response.
    */
   waitUntil(promise: Promise<unknown>): void
+  /**
+   * Records a piece of the feature's own work in the app's telemetry, such as a request to another server, and returns what
+   * the work does. `measure("send", work)` in webhooks is called `webhooks.send` there.
+   */
+  measure: Measure
   /**
    * Emits one of the events the feature gives `setupFeature`, with no actor, and no author unless `options` names one. It's written to the
    * outbox with the route's next `db.batch`, or once the response is sent and the work handed to `waitUntil` is done,
