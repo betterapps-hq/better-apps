@@ -9,11 +9,14 @@ type Provider = "pg" | "mysql" | "sqlite"
 
 /** Adds names to the import from one of Drizzle's modules. */
 const withImport = (code: string, module: string, ...names: readonly string[]) =>
-  code.replace(new RegExp(`import \\{([^}]*)\\} from (["'])${module}\\2`), (line: string, imported: string) => {
-    const has = new Set(imported.split(",").flatMap((name) => name.trim() || []))
-    const missing = names.filter((name) => !has.has(name))
-    return missing.length === 0 ? line : line.replace("{", `{ ${missing.join(", ")},`)
-  })
+  code.replace(
+    new RegExp(`import \\{([^}]*)\\} from (["'])${module}\\2`),
+    (line: string, imported: string, quote: string) => {
+      const has = new Set(imported.split(",").flatMap((name) => name.trim() || []))
+      const missing = names.filter((name) => !has.has(name))
+      return missing.length === 0 ? line : `import { ${missing.join(", ")},${imported}} from ${quote}${module}${quote}`
+    }
+  )
 
 /**
  * Leaves out the `{ mode: "json" }` that MySQL's `text` and `json` columns get for lists and JSON. They take no such
