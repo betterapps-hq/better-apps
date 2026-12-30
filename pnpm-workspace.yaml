@@ -7,9 +7,9 @@ nodeLinker: hoisted
 verifyDepsBeforeRun: error
 catalog:
   typescript: 7.1.2
-  vite: npm:@voidzero-dev/vite-plus-core@8.4.4001
+  vite: npm:@voidzero-dev/vite-plus-core@8.4.5000
   vitest: 5.1.2
-  vite-plus: 1.11.1
+  vite-plus: 1.12.0
   "@vitest/browser-playwright": 5.1.2
   "@vitest/coverage-v8": 5.1.2
 overrides:
@@ -17,6 +17,14 @@ overrides:
   react-dom: 19.3.1
   vite@*: "catalog:"
   vitest@*: "catalog:"
+  # Fixes for known security problems that these packages' own newest versions don't take yet. Each can go once it does.
+  "svgo>css-select": ^7.0.0
+  "svgo>css-what": ^8.1.0
+  "@ts-morph/common>minimatch": ^11.0.25
+  "@esbuild-kit/core-utils>esbuild": ^0.25.12
+  "@microsoft/api-extractor>semver": ^7.8.6
+  "@rushstack/node-core-library>semver": ^7.8.6
+  "rulesync>es-toolkit": ^1.53.1
 allowBuilds:
   esbuild: true
   unrs-resolver: true

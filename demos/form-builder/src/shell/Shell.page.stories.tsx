@@ -14,7 +14,9 @@ type Story = StoryObj<PageArgs>
 export const Organizations: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(await canvas.findByRole("button", { name: /^Organization:/ }))
-    await expect(await screen.findByRole("menuitem", { name: "New organization" })).toBeVisible()
+    const item = await screen.findByRole("menuitem", { name: "New organization" })
+    // The menu is see-through in its first frame.
+    await waitFor(() => expect(item).toBeVisible())
   }
 }
 
