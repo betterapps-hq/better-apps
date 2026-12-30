@@ -37,7 +37,7 @@ again. Call `app.api.domains.removeAll({ orgId })` when an organization is delet
 
 - `subdomains` offers labels under the app's own zone, served by a wildcard record and certificate, so they're ready at
   once. `reserved` lists labels nobody can take, `defaultReservedSubdomains` by default; `minLength` is 3 and
-  `maxPerOrg` is 1 by default.
+  `maxPerOrg` is 1 by default. The host that the page adding a domain is on is always the app's own.
 - `custom` offers domains the organization owns, through the `hostnames` provider, such as
   [`@better-apps/hostnames-cloudflare`](../../adapters/hostnames-cloudflare/README.md). Use `localHostnames()` in tests
   and local development, and pass its `dns` as `dns`. `ownershipLabel` names the TXT record that proves ownership,

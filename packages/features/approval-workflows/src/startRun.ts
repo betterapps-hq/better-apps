@@ -12,7 +12,7 @@ import { newProgress, startRun as findFirstPlace } from "./moveRun.js"
 import { oneOfMany, type OneOfMany } from "./oneOfMany.js"
 import type { StartInput } from "./options.js"
 import { isSomeone, nobody, toEventPerson, toParty, type Party } from "./people.js"
-import { requireStarter, runHook } from "./rules.js"
+import { requireStarter, runHook, versionNow } from "./rules.js"
 import { runModel, type Definition, type RunRow } from "./schema.js"
 import { checkAnchor, noPin, type Pin } from "./spots.js"
 import { newDraft, note, partyOfAuthor, save, tell, type Draft } from "./updateRun.js"
@@ -158,6 +158,25 @@ function starterFor({ trusted, author }: Context, { starter }: StartInput): Part
   return author?.type === "user" || author?.type === "external" ? partyOfAuthor(author) : nobody
 }
 
+/**
+ * What a run starts with, with the version the app says there is to approve. Only server code starts one for another: a
+ * page may have been open since before the record changed, and nobody should approve what they weren't shown.
+ */
+export async function withVersion<Input extends StartInput>(
+  config: Config,
+  { trusted }: Pick<Context, "trusted">,
+  input: Input
+): Promise<Input> {
+  const version = await versionNow(config, input)
+  if (version === undefined || (trusted && input.version !== undefined)) {
+    return input
+  }
+  if (input.version !== undefined && input.version !== version) {
+    throw new WorkflowsError("CONFLICT", "This has changed since you opened it. Open it again before you start.")
+  }
+  return { ...input, version: version ?? undefined }
+}
+
 /** How a run comes to start, when it isn't on its own: the batch it's in, or the approval it renews. */
 type Beginning = { batch?: string | null; renews?: RunRow | null }
 
@@ -203,7 +222,7 @@ export async function startOne(
   await requireStarter(config, context, { subjectType, subjectId, spot, flow })
   const changed = await runHook(
     config.options.hooks?.before?.start,
-    { input, author: context.author, context },
+    { input: await withVersion(config, context, input), author: context.author, context },
     inputs.start
   )
   // A hook can change what a run starts with, and not which record or flow it's for.

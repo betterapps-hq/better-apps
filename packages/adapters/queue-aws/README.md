@@ -59,7 +59,8 @@ await client.webhooks.create({
    it, they make the role by hand.
 
 Give each app its own AWS account when their organizations can have the same ids. The external ID is made from the
-organization's id, so two apps in one account would say the same for two different customers.
+organization's id, so two apps in one account would say the same for two different customers. What belongs to no
+organization is the app's own, and its external ID is `app`.
 
 ## A page that helps
 
@@ -94,5 +95,7 @@ const role = setup && describeRole(queueUrl, setup)
 - Requests only go to `sts.us-east-1.amazonaws.com` and to `sqs.<region>.amazonaws.com`. Regions in China and AWS
   GovCloud are refused.
 - What a role gives ends after 15 minutes. It's only in memory, and never in the database.
+- **It can only send to that one queue**, also when the customer's role can do more. The app asks for no more each time.
+- A role in the app's own AWS account is refused, except for a queue of the app itself, which has no organization.
 - **When the app's own credentials stop working**, no customer is blamed: events wait, no try is used up, and `onError`
   hears of it.

@@ -844,6 +844,10 @@ export type SubjectRules = {
         spot: string | null;
         flow: string;
     }> | undefined;
+    getVersion?: ((args: SubjectRef & {
+        spot: string | null;
+        flow: string;
+    }) => string | null | Promise<string | null>) | undefined;
     canApproveWhenShared?: Check<{
         share: Share_2;
         run: RunInfo;
@@ -2301,10 +2305,10 @@ export const workflowSubjectTypes: {
 
 // Warnings were encountered during analysis:
 //
-// dist/feature.d.ts:1075:9 - (ae-forgotten-export) The symbol "Shown" needs to be exported by the entry point index.d.ts
+// dist/feature.d.ts:1079:9 - (ae-forgotten-export) The symbol "Shown" needs to be exported by the entry point index.d.ts
 // dist/options.d.ts:82:5 - (ae-forgotten-export) The symbol "Check" needs to be exported by the entry point index.d.ts
-// dist/options.d.ts:219:5 - (ae-forgotten-export) The symbol "Hook" needs to be exported by the entry point index.d.ts
-// dist/options.d.ts:480:5 - (ae-forgotten-export) The symbol "OrgSubjectTypeOf" needs to be exported by the entry point index.d.ts
+// dist/options.d.ts:228:5 - (ae-forgotten-export) The symbol "Hook" needs to be exported by the entry point index.d.ts
+// dist/options.d.ts:489:5 - (ae-forgotten-export) The symbol "OrgSubjectTypeOf" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
 

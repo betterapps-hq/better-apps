@@ -1,4 +1,5 @@
 // Short links' settings: what `shortLinks()` was given, checked once and with its defaults.
+import { isOrgAdmin } from "better-apps"
 import { z } from "zod"
 import { eventSettings, type EventSettings } from "./activity.js"
 import { codeLimits } from "./codes.js"
@@ -10,7 +11,7 @@ import type { LinkHosts, LinkRules, LinkSource, ShortLinksOptions } from "./opti
 export interface Config {
   subjects: Readonly<Record<string, LinkRules>>
   validateUrl: ShortLinksOptions["validateUrl"]
-  canManage: ShortLinksOptions["canManage"]
+  canManage: NonNullable<ShortLinksOptions["canManage"]>
   path: string
   baseUrl: string | undefined
   /** `hosts`, with `baseUrl`, which it needs. */
@@ -98,7 +99,7 @@ export function resolve(options: ShortLinksOptions): Config {
   return {
     subjects: options.subjects ?? {},
     validateUrl: options.validateUrl,
-    canManage: options.canManage,
+    canManage: options.canManage ?? (({ actor }) => isOrgAdmin(actor)),
     path,
     baseUrl,
     hosts,

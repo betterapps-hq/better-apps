@@ -2,7 +2,7 @@ import { schedulingSubjectTypes } from "@better-apps/scheduling"
 import { describe, expect, it } from "vite-plus/test"
 import { refusalOf } from "../../test/refusals"
 import { stopTheClock } from "../../test/stopTheClock"
-import { at, guestCalled, openStudio, type UserId } from "../../test/studio"
+import { at, guestCalled, openStudio, signUp, type UserId } from "../../test/studio"
 import { handoutsType } from "../files/handoutsType"
 
 stopTheClock()
@@ -35,6 +35,32 @@ describe("who changes what in a studio", () => {
     expect(await list("alan")).toBe("FORBIDDEN")
     expect(await list("robin")).toBe("FORBIDDEN")
     expect(await list(null)).toBe("UNAUTHENTICATED")
+  })
+
+  it("keeps a class’s bookings from everyone else who works there, and shows them a lesson’s", async () => {
+    const studio = await openStudio()
+    const { seriesId, dates } = await studio.addClass({}, "grace")
+    const [seat] = await signUp(studio, dates[0]!, "Robin Vale")
+    const { id: eventTypeId } = await studio.addLesson({}, "ada")
+    const { booking: lesson } = await studio.bookLesson(eventTypeId, "Kofi Mensah", "2027-01-11T09:00")
+    /** Which of the two bookings someone gets, in each way there is to ask. */
+    const seenBy = async (who: UserId) => {
+      const idsIn = async (input: { seriesId?: string }) => {
+        const { bookings } = await studio.scheduling.listBookings(input, studio.as(who))
+        return bookings.map(({ booking: { id } }) => (id === lesson.id ? "lesson" : "seat")).toSorted()
+      }
+      return {
+        listed: await idsIn({}),
+        ofClass: await idsIn({ seriesId }),
+        seat: await refusalOf(studio.scheduling.getBooking({ bookingId: seat!.bookingId }, studio.as(who)))
+      }
+    }
+
+    const everything = { listed: ["lesson", "seat"], ofClass: ["seat"], seat: null }
+    expect(await seenBy("grace")).toEqual(everything)
+    expect(await seenBy("ada")).toEqual(everything)
+    expect(await seenBy("omar")).toEqual({ listed: ["lesson"], ofClass: [], seat: "NOT_FOUND" })
+    expect(await seenBy("alan")).toEqual({ listed: [], ofClass: [], seat: "NOT_FOUND" })
   })
 
   it("lets people change their own hours, and its owner everyone’s", async () => {

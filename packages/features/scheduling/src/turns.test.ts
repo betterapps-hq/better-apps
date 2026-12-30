@@ -106,8 +106,9 @@ describe("a line", () => {
     { timeout: 10_000 },
     async () => {
       const { join } = openLine()
-      await join("ann", ["event"]).waiting
+      // Before ann, so eli's time is up once ann's is.
       await join("eli", ["another event"]).waiting
+      await join("ann", ["event"]).waiting
       const began = performance.now()
       const ben = join("ben", ["event"])
       const cat = join("cat", ["event"], began + 200)

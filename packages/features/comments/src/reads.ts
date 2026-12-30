@@ -1,5 +1,6 @@
 import { suggestMentions as suggestUsers } from "@better-apps/mentions"
 import {
+  isInOwningOrg,
   lookupProfiles,
   type Actor,
   type BetterAppsEvent,
@@ -76,14 +77,14 @@ export async function listThreads(config: Config, context: Context): Promise<Thr
   const rules = subjectOf(config.subjects, subjectType)
   const ref = { subjectType, subjectId }
   const access = await accessTo(rules, context.subjects, context, ref, "default")
+  requireView(access)
+  const orgId = await orgOf(context.subjects, context, ref)
   let visibilities: string[] = ["default"]
   if (context.trusted) {
     visibilities = ["default", ...Object.keys(rules.visibility ?? {})]
-  } else if (context.actor && access.view && !access.asPublic) {
-    visibilities = await visibleTo(rules, { actor: context.actor, subjectType, subjectId })
+  } else if (context.actor && !access.asPublic) {
+    visibilities = await visibleTo(rules, context.subjects, { actor: context.actor, subjectType, subjectId }, orgId)
   }
-  requireView(access)
-  const orgId = await orgOf(context.subjects, context, ref)
   const where: Where[] = [
     { field: "orgId", value: orgId },
     { field: "subjectType", value: subjectType },
@@ -229,17 +230,19 @@ export async function countThreads(
   }
   const viewable = subjectIds.filter((_, index) => allowed[index])
   const allVisibilities = ["default", ...Object.keys(rules.visibility ?? {})]
-  const visibleOn = async (subjectId: string) => {
+  const visibleOn = async (subjectId: string, orgId: string) => {
     if (context.trusted) {
       return allVisibilities
     }
-    return actor && !granted.has(subjectId) ? visibleTo(rules, { actor, subjectType, subjectId }) : ["default"]
+    return actor && !granted.has(subjectId)
+      ? visibleTo(rules, context.subjects, { actor, subjectType, subjectId }, orgId)
+      : ["default"]
   }
   const details = new Map(
     await Promise.all(
       viewable.map(async (subjectId) => {
         const orgId = await orgOf(context.subjects, context, { subjectType, subjectId })
-        const visible = new Set(await visibleOn(subjectId))
+        const visible = new Set(await visibleOn(subjectId, orgId))
         const tally: ThreadCounts = { open: 0, total: 0 }
         return [subjectId, { orgId, visible, tally }] as const
       })
@@ -304,8 +307,10 @@ export async function suggestMentionsForNewThread(config: Config, context: Conte
 async function suggestIn(config: Config, context: Context, thread: CommentThread, query: string) {
   const { access } = await threadAccess(config, context, thread)
   requireView(access)
-  // Suggestions list an organization's members, which is more than people outside it may see.
-  forbid(!access.asPublic, "You can't mention people here.")
+  // Suggestions list an organization's members, which is more than people outside it may see, such as on a public page.
+  const { actor, trusted } = context
+  const isMember = trusted || (actor !== null && isInOwningOrg(actor, thread.orgId))
+  forbid(isMember && !access.asPublic, "You can't mention people here.")
   forbid(access.comment, "You can't comment here.")
   return { users: await suggestUsers(mentionScope(config, context, thread), query, limits.suggestions) }
 }

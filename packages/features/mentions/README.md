@@ -22,7 +22,9 @@ that says which users may be mentioned there, such as whoever can see it.
 - `checkMentions(scope, userIds, authorId)` splits the users a text mentions into `allowed` and `dropped`. Users outside
   the organization are dropped, and the author is skipped.
 - `suggestMentions(scope, query, limit)` searches the organization's members with the identity adapter's `searchUsers`,
-  keeping only users who may be mentioned.
+  keeping only users who may be mentioned. It finds people by any part of their name, and by their email address only
+  when it's typed in full, so nobody can work out an address from the suggestions. Check that whoever asks may see who's
+  in the organization before you call it.
 
 ## The mentions feature
 

@@ -1,7 +1,7 @@
 import type { Actor } from "better-apps"
 import { describe, expect, expectTypeOf, it } from "vite-plus/test"
 import { z } from "zod"
-import { flows, linkFor, refusal, sam, setup, stepOf, visit } from "../test/app.js"
+import { flows, linkFor, refusal, sam, setup, setupVersioned, stepOf, visit } from "../test/app.js"
 import { WorkflowsError, type Flow } from "./index.js"
 
 const review = { name: "Review", steps: [{ key: "legal", requires: [{ group: "legal" }] }] } as const satisfies Flow
@@ -82,6 +82,20 @@ describe("start", () => {
     const request = visit([linkFor("acme-site")], identity.headers("cleo"))
     expect(await refusal(api.start(record, { request }))).toMatchObject({ code: "NOT_FOUND" })
     expect(asked).toHaveLength(1)
+  })
+
+  it("starts with the version the app says there is, and refuses a browser that sends another", async () => {
+    const { api, as, now, send, identity } = setupVersioned({ review }, "2")
+    const old = { ...record, version: "1" }
+    expect(await refusal(api.start(old, as("dana")))).toMatchObject({ code: "CONFLICT" })
+    expect((await send("POST /runs", old, identity.headers("dana"))).status).toBe(409)
+    expect(await refusal(api.preview(old, as("dana")))).toMatchObject({ code: "CONFLICT" })
+    expect((await api.start(record, as("dana"))).run.version).toBe("2")
+    expect((await api.start({ ...record, spot: "hero", version: "2" }, as("dana"))).run.version).toBe("2")
+    // The app's server may know of a version it hasn't published yet.
+    expect((await api.start({ ...record, spot: "footer", version: "3" })).run.version).toBe("3")
+    now.version = null
+    expect((await api.start({ ...record, spot: "aside" }, as("dana"))).run.version).toBeNull()
   })
 
   it("starts one for someone else only from the server", async () => {

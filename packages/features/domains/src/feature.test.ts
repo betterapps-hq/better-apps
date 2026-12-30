@@ -133,6 +133,17 @@ describe("subdomains", () => {
     })
   })
 
+  it("can't be the app's own address, whatever is reserved", async () => {
+    const { api, as } = setup({ subdomains: { zone: "yourapp.com", reserved: [] } })
+    const request = new Request("https://portal.yourapp.com:8443/settings/domains")
+    const add = (label: string) => api.add({ kind: "subdomain", label }, { ...as("ada"), request })
+    await expect(add("portal")).rejects.toMatchObject({
+      code: "INVALID_INPUT",
+      message: "That subdomain is reserved."
+    })
+    await expect(add("acme")).resolves.toMatchObject({ domain: { hostname: "acme.yourapp.com" } })
+  })
+
   it("are one per organization by default", async () => {
     const { api, as } = setup()
     await api.add({ kind: "subdomain", label: "acme" }, as("ada"))

@@ -11,6 +11,7 @@ import type { PlaceType } from "../src/locations/photoTypes"
 import { createEventHandlers } from "../src/server/eventHandlers"
 import { createFeatures } from "../src/server/features"
 import type { GuestEmail } from "../src/server/guestEmails"
+import { createGuestLinks } from "../src/server/guestLinks"
 import { createRecords, type BookingApp } from "../src/server/records"
 import { setClock } from "./clock"
 
@@ -82,8 +83,10 @@ export function openEmptyStudio() {
     readApi: async () => app.api,
     freeSlug
   })
+  const guestLinks = createGuestLinks(async () => app)
   const on = createEventHandlers({
     sendEmail: async (email) => void emails.push(email),
+    closeLinks: guestLinks.close,
     readRooms: async (roomIds) => (await app.api.locations.findRooms({ roomIds })).rooms,
     hostnames,
     readDomains: async (id): Promise<Domain[]> => (await app.api.domains.list({ orgId: id })).domains
@@ -131,6 +134,8 @@ export function openEmptyStudio() {
       setClock(at(local))
       await app.deliverEvents()
     },
+    /** The link in a guest's emails. */
+    linkOf: guestLinks.get,
     /** What the link in a guest's emails opens their booking with. */
     async keyOf(bookingId: string) {
       const link = await records.urlOf({ subjectType: schedulingSubjectTypes.booking, subjectId: bookingId })

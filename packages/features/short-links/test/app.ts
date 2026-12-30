@@ -1,7 +1,8 @@
 // A test app whose links point to invoices, each in an organization, to documents outside any, which only the people
 // listed see and can share unless locked, and to pages anyone signed in can see. Admins and Bob may let people see an
-// invoice through a link, and a document's viewers may unless it isn't shareable. Nobody shares pages. A `feed` feature
-// records every short links event it's delivered, and what it hears of those that say which organization they're about.
+// invoice through a link, and a document's viewers may unless it isn't shareable. Nobody shares pages. Links can go to
+// any web address. A `feed` feature records every short links event it's delivered, and what it hears of those that say
+// which organization they're about.
 import { createTestApp, type TestUser } from "@better-apps/testing"
 import {
   defineFeature,
@@ -74,6 +75,7 @@ export const options = {
     },
     page: { url: ({ subjectId }) => `https://docs.test/pages/${subjectId}` }
   },
+  validateUrl: () => true,
   canManage: ({ actor }) => actor.roles.includes("admin") || actor.userId === "bob"
 } satisfies ShortLinksOptions
 

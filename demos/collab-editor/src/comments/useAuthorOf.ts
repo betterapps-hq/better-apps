@@ -22,7 +22,7 @@ export function useAuthorOf(users: Readonly<Record<string, { name: string | null
     return {
       userId,
       name: member?.name ?? users[userId ?? ""]?.name ?? authorName ?? "Someone who left",
-      isGuest: member !== undefined && member.email === null
+      isGuest: member?.isGuest === true
     }
   }
 }

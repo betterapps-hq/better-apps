@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test"
-import { linkFor, named, pathOf, refusal, sam, setup, stepOf, visit, type UserId } from "../test/app.js"
+import { linkFor, named, pathOf, refusal, sam, setup, setupVersioned, stepOf, visit, type UserId } from "../test/app.js"
 import type { Flow, WorkflowsOptions } from "./index.js"
 
 const record = { subjectType: "design", subjectId: "acme-site", flow: "review" } as const
@@ -121,9 +121,10 @@ describe("get", () => {
     expect(await app.subjects.canView(identity.actor("cleo"), site, { request })).toBe(false)
   })
 
-  it("shows a visitor to a public record nothing but its status", async () => {
-    const { api, as, send } = reviewing()
+  it("shows a visitor to a public record, or someone with a link, nothing about its approvals", async () => {
+    const { api, as, from, send } = reviewing()
     const { run } = await api.start(page, as("dana"))
+    const none = { approved: false, latest: null }
     const visitor = { actor: null }
     expect(await api.getLatest(page, visitor)).toEqual({
       run: null,
@@ -135,14 +136,27 @@ describe("get", () => {
     // It says the same about a run that doesn't exist.
     expect(await refusal(api.get({ runId: "gone" }, visitor))).toMatchObject({ code: "UNAUTHENTICATED" })
     expect(await refusal(api.history({ runId: "gone" }, visitor))).toMatchObject({ code: "UNAUTHENTICATED" })
-    expect(await api.status(page, visitor)).toEqual({
-      approved: false,
-      latest: { id: run?.id, state: "running", version: null }
-    })
+    expect(await api.status(page, visitor)).toEqual(none)
     // Someone signed in elsewhere sees no more, and a member of its organization does.
     expect((await api.getLatest(page, as("gus"))).run).toBeNull()
+    expect(await api.status(page, as("gus"))).toEqual(none)
     expect((await api.getLatest(page, as("max"))).run?.id).toBe(run?.id)
+    expect(await api.status(page, as("max"))).toMatchObject({ latest: { id: run?.id, state: "running" } })
     expect((await send("GET /subjects/design/acme-site/flows/review/status")).status).toBe(401)
+    await api.start(record, as("dana"))
+    const link = { ...linkFor("acme-site"), person: null }
+    expect(await api.status(record, from(link))).toEqual(none)
+    expect((await api.statusMany({ records: [record] }, from(link))).statuses).toEqual([none])
+  })
+
+  it("tells someone whose link lets them respond how the run they're asked by stands", async () => {
+    const { api, as, from } = reviewing()
+    const started = await api.start(record, as("dana"))
+    const client = from(linkFor("acme-site"))
+    // The step that asks for them hasn't opened, so the run is still nothing to them.
+    expect(await api.status(record, client)).toEqual({ approved: false, latest: null })
+    await api.respond({ decision: "approve", stepId: stepOf(started) }, as("lea"))
+    expect(await api.status(record, client)).toMatchObject({ approved: false, latest: { state: "running" } })
   })
 
   it("follows `canSeeStep`, and hides where a run went when that's hidden", async () => {
@@ -331,11 +345,26 @@ describe("whether something is approved", () => {
     }
   })
 
-  it("covers every version when the run had none", async () => {
+  it("counts a run without a version for the record as a whole, and for no version of it", async () => {
     const app = reviewing()
     await approve(app, {})
-    expect((await app.api.requireApproval({ ...other, version: "9" })).version).toBeNull()
     expect((await app.api.requireApproval(other)).state).toBe("approved")
+    expect(await refusal(app.api.requireApproval({ ...other, version: "9" }))).toMatchObject({ code: "NOT_APPROVED" })
+    expect(await app.api.status({ ...other, version: "9" }, app.as("dana"))).toMatchObject({ approved: false })
+  })
+
+  it("asks about the version the app says there is now, when a call names none", async () => {
+    const { api, as, now } = setupVersioned({ review: short }, "1")
+    const { run } = await api.start(record, as("dana"))
+    await api.respond({ decision: "approve", stepId: stepOf({ run }) }, as("lea"))
+    expect(await api.requireApproval(record)).toMatchObject({ id: run.id, version: "1" })
+    expect(await api.status(record, as("dana"))).toMatchObject({ approved: true })
+    now.version = "2"
+    expect(await refusal(api.requireApproval(record))).toMatchObject({ code: "NOT_APPROVED" })
+    expect((await api.statusMany({ records: [record] }, as("dana"))).statuses).toMatchObject([{ approved: false }])
+    expect(await api.requireApproval({ ...record, version: "1" })).toMatchObject({ id: run.id })
+    now.version = null
+    expect(await refusal(api.requireApproval(record))).toMatchObject({ code: "NOT_APPROVED" })
   })
 
   it("runs out at `validUntil`", async () => {

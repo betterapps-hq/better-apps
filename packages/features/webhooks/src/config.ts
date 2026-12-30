@@ -1,4 +1,4 @@
-import type { Actor } from "better-apps"
+import { isOrgAdmin, type Actor } from "better-apps"
 import { createKeyring, type Keyring } from "./encryption.js"
 import { createFirstTries, type FirstTries } from "./firstTries.js"
 import type { OutgoingEvent, SendWebhook, WebhooksOptions } from "./options.js"
@@ -147,7 +147,7 @@ export function resolveConfig(options: WebhooksOptions): Config {
   )
   return {
     keyring: createKeyring(options.encryptionKey),
-    canManage: options.canManage ?? (({ actor }) => actor.roles.includes("owner") || actor.roles.includes("admin")),
+    canManage: options.canManage ?? (({ actor }) => isOrgAdmin(actor)),
     isOffered: ({ feature, type }) =>
       options.isOffered ? options.isOffered({ feature, type }) : type !== "link.clicked",
     metadata: options.metadata,

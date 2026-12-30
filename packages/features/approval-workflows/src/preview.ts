@@ -9,7 +9,7 @@ import type { PreviewInput, PreviewResponse } from "./options.js"
 import { isSomeone, partyOf, starterOf, type Party } from "./people.js"
 import { requireStarter, runHook } from "./rules.js"
 import type { ResponseRow } from "./schema.js"
-import { draftOf, findStart, newRun, prepareStart } from "./startRun.js"
+import { draftOf, findStart, newRun, prepareStart, withVersion } from "./startRun.js"
 import type { Draft } from "./updateRun.js"
 import { toRunPerson, usersById, type RunPerson } from "./viewRuns.js"
 
@@ -95,7 +95,7 @@ export async function preview(config: Config, context: Context, given: PreviewIn
   // The same hook as `start`, so it follows the facts the app would give the run.
   const changed = await runHook(
     config.options.hooks?.before?.start,
-    { input, author: context.author, context },
+    { input: await withVersion(config, context, input), author: context.author, context },
     inputs.start
   )
   const start = await prepareStart(config, context, { ...changed, subjectType, subjectId, spot: input.spot, flow })

@@ -42,6 +42,7 @@ describe("createPublicAddressCheck", () => {
     // Where clouds answer with a server's own credentials.
     "169.254.169.254",
     "169.254.170.2",
+    "168.63.129.16",
     "100.100.100.200",
     "172.16.0.1",
     "172.31.255.255",

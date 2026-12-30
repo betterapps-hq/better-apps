@@ -9270,14 +9270,14 @@
               "string",
               "null"
             ],
-            "description": "`null` when it came from the app's `getBusyTimes`, and when a resource is closed then."
+            "description": "`null` when it came from the app's `getBusyTimes`, when a resource is closed then, and when the caller can't be told what it is."
           },
           "title": {
             "type": [
               "string",
               "null"
             ],
-            "description": "What it's called, when it's an event."
+            "description": "What it's called, when there's an `eventId`."
           },
           "forEventId": {
             "type": "string",

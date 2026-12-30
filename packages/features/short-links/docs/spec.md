@@ -100,10 +100,13 @@ shortLinks({
   - `metadata` is a schema that lets browsers write the app's own data on links, when `canShare` allows the link.
     Without one, or without `canShare`, only server code writes it.
 - `validateUrl({ url, actor, orgId })` checks URL targets, with `actor` `null` for trusted server code. It returns
-  `true` to allow one, or `false` or a message to refuse it. Without it, any URL is allowed, as described in
-  [URL targets](#url-targets).
-- `canManage({ actor, orgId })` says who manages an organization's links, the ones it owns and the ones its members made
-  in it, and who makes its URL links. Every member, by default. Who shares records is up to `canShare`.
+  `true` to allow one, or `false` or a message to refuse it. Without it, only server code makes links to URLs, as
+  described in [URL targets](#url-targets).
+- `canManage({ actor, orgId, subject })` says who manages an organization's links, the ones it owns and the ones its
+  members made in it, and who makes its URL links. People with the `owner` or `admin` role, by default, as core's
+  `isOrgAdmin` says. `subject` is the record the links open. It's `null` for a link to a URL, and when `list` asks for
+  every link in the organization, so a manager of one kind of record lists its links a record at a time. Who shares
+  records is up to `canShare`.
 - `path` is where links open, `/s` by default. It can't be directly under the app's `basePath`, where a link's URL would
   look like an action's.
 - `baseUrl` is where the short URLs the actions return start, such as a shorter domain that serves the same app. The
@@ -147,12 +150,17 @@ shortLinks({
   - An organization's link to a record needs a member of it who may share the record, as above. An organization's URL
     link needs a member whom `canManage` allows. So `canShare` decides who shares records, and `canManage` who looks
     after the organization's links.
-  - A URL link needs a URL that passes `validateUrl`.
+  - A URL link needs a URL that passes `validateUrl`. Without `validateUrl`, one from a browser answers `FORBIDDEN`.
 - **Reading and managing a link**, through `get`, `list`, `update` and `remove`, is for whoever manages it. For a link
   made outside any organization, that's its owner. For a link made in one, it's the member who owns or made it, while
   they're still a member, and the members `canManage` allows. Someone who leaves can't change or remove what they left
   behind; the organization's managers can. The app's links to a record are managed by whoever can see the record and
-  could have made them, by `canShare`. A link someone can't manage answers `NOT_FOUND`, as if it didn't exist.
+  could have made them, by `canShare`. A link someone can't manage answers `NOT_FOUND`, as if it didn't exist. `list`
+  reads past the app's links someone can't manage, so its cursor never describes one.
+- **Having a link's code** isn't part of managing it. A link's `code` and `shortUrl` are `null` for everyone but trusted
+  calls when it's for a person who doesn't sign in. When the server made it for itself and it lets people see its
+  record, they're `null` for everyone but trusted calls and people who can see the record and could have made the link,
+  by `canShare`. Its managers can still turn it off or remove it.
 - **Server code** that passes neither an actor nor a request is
   [trusted](../../../core/better-apps/README.md#trusted-calls): it can read, change and remove any link, list a record's
   links, and make links for itself, without asking `canShare`. With `actor: null`, it's a signed-out visitor and manages
@@ -184,6 +192,9 @@ shortLinks({
 
 - Any absolute URL can be a target, as the WHATWG URL parser reads it, except `javascript:`, `data:`, `vbscript:` and
   `file:` URLs. The app decides anything stricter, such as which hosts are allowed, in `validateUrl`.
+- Browsers make links to URLs only in an app with `validateUrl`. An app whose links open its own records never needs
+  one, and without this rule anyone who can sign up could send people to any site under the app's name. Server code that
+  passes an `actor` has chosen the URL itself, so it needs no `validateUrl`.
 - URLs are up to 2048 characters.
 - Changing a link's URL checks the new one the same way.
 
@@ -471,11 +482,12 @@ every field and answer.
 
 Each link comes back as a `ShortLink`: its `id`, `code`, `shortUrl`, its `owner` as `{ type, id }`, `orgId`,
 `createdBy`, its `target`, `grantsView`, `metadata`, `for`, `signIn`, `enabled`, `expiresAt`, `clicks`, `lastClickedAt`,
-`createdAt` and `updatedAt`. `code` and `shortUrl` are `null` for a person who doesn't sign in, except from `create` and
-to trusted calls. `shortUrl` is `baseUrl`, or the request's origin, followed by the path and code. For server code with
-neither, it's the path alone. With `hosts`, it's on a host that opens the link, as [Short URLs](#short-urls) describes,
-and `null` for a link in an organization's scope while `hosts.origin` returns `null` for the organization, or while the
-cookie wouldn't reach the record the link grants access to from the host `origin` gives.
+`createdAt` and `updatedAt`. `code` and `shortUrl` are `null` for a person who doesn't sign in, and for the server's own
+link that lets people in, except from `create` and to whoever [may have the code](#permissions). `shortUrl` is
+`baseUrl`, or the request's origin, followed by the path and code. For server code with neither, it's the path alone.
+With `hosts`, it's on a host that opens the link, as [Short URLs](#short-urls) describes, and `null` for a link in an
+organization's scope while `hosts.origin` returns `null` for the organization, or while the cookie wouldn't reach the
+record the link grants access to from the host `origin` gives.
 
 Errors are `ShortLinksError`s:
 

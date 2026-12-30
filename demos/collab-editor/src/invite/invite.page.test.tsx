@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vite-plus/test"
 import { db, eq } from "void/db"
 import { day as oneDay, now } from "../../test/clock"
 import { openElsewhere } from "../../test/elsewhere"
-import { addPage, changeLinks, joinAsGuest } from "../../test/openDay"
+import { addPage, changeLinks, joinAsGuest, linksOf } from "../../test/openDay"
 import { click, fill, openPage, pick, pickFrom, press, resizeTo, wordsIn } from "../../test/page"
 import { setUpOpenDay } from "../../test/setUpOpenDay"
 import { emails } from "../../test/site"
@@ -23,6 +23,9 @@ async function openInvite(who = day.ada) {
   await press("Invite")
   return screen.findByRole("region", { name: "Link" })
 }
+
+/** A link as the invite shows it. */
+const shown = (address: string) => address.replace("https://btap.app.pages.localhost", "btap.app")
 
 /** The links the server has, by role. */
 const savedLinks = async () => {
@@ -54,9 +57,7 @@ describe("the invite link", () => {
   it("is copied whole, and shown as people say it", async () => {
     const copied = watchClipboard()
     const link = await openInvite()
-    expect(within(link).getByText(/^btap\.app/).textContent).toBe(
-      day.links.writer.replace("https://btap.app.pages.localhost", "btap.app")
-    )
+    expect(within(link).getByText(/^btap\.app/).textContent).toBe(shown(day.links.writer))
 
     await press("Copy link")
 
@@ -107,6 +108,21 @@ describe("the invite link", () => {
     await waitFor(async () => expect((await savedLinks()).writer?.guests).toBe(false))
     await waitFor(() => expect(guests.getAttribute("aria-checked")).toBe("false"))
     expect((await savedLinks()).viewer?.guests).toBe(true)
+  })
+
+  it("can get a new address, after asking", async () => {
+    await openInvite()
+    expect(screen.getByText(shown(day.links.writer))).toBeDefined()
+
+    await press("Reset link")
+    const question = await screen.findByRole("alertdialog", { name: "Reset this link?" })
+    await click(within(question).getByRole("button", { name: "Reset link" }))
+
+    expect(await screen.findByText("Link reset")).toBeDefined()
+    const { writer, viewer } = await linksOf(day.ada, day.spaceId)
+    expect(writer).not.toBe(day.links.writer)
+    expect(viewer).toBe(day.links.viewer)
+    await waitFor(() => expect(screen.getByText(shown(writer))).toBeDefined())
   })
 
   it("says when a change didn't go through", async () => {
@@ -201,13 +217,25 @@ describe("the people in the space", () => {
     expect(await day.alan.ask(() => getSpace())).toMatchObject({ space: { viewer: { role: "writer" } } })
   })
 
+  it("gets new links for those that would let them do more again", async () => {
+    await openInvite()
+
+    await pickFrom("What Grace can do: Can write", "Can comment")
+
+    expect(await screen.findByText("Role changed. Links that let people do more were reset.")).toBeDefined()
+    const { writer, commenter } = await linksOf(day.ada, day.spaceId)
+    expect(writer).not.toBe(day.links.writer)
+    expect(commenter).toBe(day.links.commenter)
+    await waitFor(() => expect(screen.getByText(shown(writer))).toBeDefined())
+  })
+
   it("can be taken out, after asking", async () => {
     await openInvite()
 
     await pickFrom("What Alan can do: Can comment", "Remove from space")
     const question = await screen.findByRole("alertdialog", { name: "Remove Alan?" })
     expect(within(question).getByText(/^They lose every page/).textContent).toBe(
-      "They lose every page in this space right away. What they wrote stays."
+      "They lose every page in this space right away. What they wrote stays. The invite links are reset, so send a new one to anyone who hasn’t joined yet."
     )
     await press("Cancel")
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull())
@@ -219,6 +247,9 @@ describe("the people in the space", () => {
     expect(await screen.findByText("Alan removed")).toBeDefined()
     await waitFor(() => expect(screen.queryByText("Alan Turing")).toBeNull())
     expect(await day.alan.ask(() => getSpace())).toEqual({ state: "nowhere" })
+    const { writer } = await linksOf(day.ada, day.spaceId)
+    expect(writer).not.toBe(day.links.writer)
+    await waitFor(() => expect(screen.getByText(shown(writer))).toBeDefined())
   })
 })
 

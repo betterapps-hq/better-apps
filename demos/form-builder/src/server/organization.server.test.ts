@@ -1,6 +1,7 @@
-import { domain, form, member, organization } from "@schema"
+import { domain, form, formResponse, member, organization } from "@schema"
 import { expect, it, vi } from "vite-plus/test"
 import { db, eq } from "void/db"
+import { answer } from "../../test/answer"
 import { requestHeaders } from "../../test/browser"
 import { sampleForm, signInAs } from "../../test/samples"
 import { startWithSamples } from "../../test/startWithSamples"
@@ -41,6 +42,35 @@ it("only lets an owner delete an organization", async () => {
     "Only an owner can delete an organization."
   )
   expect(await db.select().from(form).where(eq(form.orgId, orgId))).not.toEqual([])
+})
+
+/** Asks Better Auth itself, as whoever has the browser. */
+const askAuth = async (path: string, body: object) =>
+  answer(`/api/auth/${path}`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body)
+  })
+
+it("deletes everything with an organization, even when Better Auth is asked itself", async () => {
+  const { id, orgId } = await sampleForm("whats-broken")
+  await signInAs("Nadia")
+  expect((await askAuth("organization/delete", { organizationId: orgId })).status).toBe(403)
+  expect(await db.$count(form, eq(form.orgId, orgId))).toBeGreaterThan(0)
+
+  await signInAs("Alex")
+  expect((await askAuth("organization/delete", { organizationId: orgId })).status).toBe(200)
+
+  expect(await db.$count(organization, eq(organization.id, orgId))).toBe(0)
+  expect(await db.$count(form, eq(form.orgId, orgId))).toBe(0)
+  expect(await db.$count(formResponse, eq(formResponse.formId, id))).toBe(0)
+  expect(await db.$count(domain, eq(domain.orgId, orgId))).toBe(0)
+})
+
+it("lets nobody who only answers forms make an organization", async () => {
+  await askAuth("sign-in/anonymous", {})
+  expect((await askAuth("organization/create", { name: "Mine", slug: "mine" })).status).toBe(403)
+  expect(await db.$count(organization, eq(organization.slug, "mine"))).toBe(0)
 })
 
 it("finds whose forms are on a host", async () => {
@@ -94,6 +124,8 @@ it("takes sign-ins from an organization’s own domain, and from no other", asyn
   const trusted = async (address?: string) => auth.options.trustedOrigins(address ? new Request(address) : undefined)
   const own = await siteOrigin(orgId)
   expect(await trusted(`${own}/api/auth/sign-in/anonymous`)).toEqual([own])
+  // Accounts are only on the app's own address.
+  expect(await trusted(`${own}/api/auth/sign-in/email`)).toEqual([])
   expect(await trusted("https://nobody.example.com/api/auth/sign-in/anonymous")).toEqual([])
   expect(await trusted("http://forms.localhost/api/auth/sign-in/anonymous")).toEqual([])
   expect(await trusted()).toEqual([])

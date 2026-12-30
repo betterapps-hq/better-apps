@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vite-plus/test"
 import { Browser } from "../../test/browser"
 import { clientOf } from "../../test/client"
 import { openElsewhere } from "../../test/elsewhere"
-import { addPage, changeLinks } from "../../test/openDay"
+import { addPage, changeLinks, linksOf } from "../../test/openDay"
 import { fill, openPage, press, wordsIn } from "../../test/page"
 import { refusalOf } from "../../test/refusals"
 import { setUpOpenDay } from "../../test/setUpOpenDay"
@@ -153,7 +153,8 @@ describe("a visitor", () => {
 describe("a guest who left the space", () => {
   it("comes back under their name", async () => {
     await day.ada.ask(() => removePerson({ data: { userId: day.dorothy.id } }))
-    const { wentTo } = await visit(day.links.commenter, day.dorothy)
+    const { commenter } = await linksOf(day.ada, day.spaceId)
+    const { wentTo } = await visit(commenter, day.dorothy)
     expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Your name" }).value).toBe("Dorothy Vaughan")
 
     await press("Join as a guest")

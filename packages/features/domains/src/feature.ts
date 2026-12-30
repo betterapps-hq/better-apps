@@ -146,8 +146,12 @@ async function list(config: Config, context: Context, input: ListDomainsInput) {
   } satisfies DomainList
 }
 
+/** Whether it's where the app itself answers. Somebody who adds a domain is on a page of the app. */
+const isAppHost = (hostname: string, { request }: Pick<Context, "request">): boolean =>
+  request !== null && normalizeHostname(new URL(request.url).hostname) === hostname
+
 /** Checks a requested hostname against the rules, returning it normalized. */
-function hostnameFor(config: Config, input: AddDomainInput): string {
+function hostnameFor(config: Config, context: Pick<Context, "request">, input: AddDomainInput): string {
   if (input.kind === "subdomain") {
     const { subdomains } = config
     if (!subdomains) {
@@ -158,7 +162,11 @@ function hostnameFor(config: Config, input: AddDomainInput): string {
     if (problem) {
       throw new DomainsError("INVALID_INPUT", problem)
     }
-    return `${label}.${subdomains.zone}`
+    const hostname = `${label}.${subdomains.zone}`
+    if (isAppHost(hostname, context)) {
+      throw new DomainsError("INVALID_INPUT", "That subdomain is reserved.")
+    }
+    return hostname
   }
   if (!config.provider) {
     throw new DomainsError("INVALID_INPUT", "This app doesn't offer custom domains.")
@@ -170,6 +178,9 @@ function hostnameFor(config: Config, input: AddDomainInput): string {
   const problem = customHostnameProblem(hostname, config.subdomains?.zone ?? null, config.provider.zone ?? null)
   if (problem) {
     throw new DomainsError("INVALID_INPUT", problem)
+  }
+  if (isAppHost(hostname, context)) {
+    throw new DomainsError("INVALID_INPUT", "That's this app's own domain.")
   }
   return hostname
 }
@@ -288,7 +299,7 @@ async function get(context: Context, input: DomainInput): Promise<Domain> {
 async function add(config: Config, context: Context, input: AddDomainInput): Promise<Domain> {
   const orgId = await managedOrg(config, context, input)
   const { now } = context
-  const hostname = hostnameFor(config, input)
+  const hostname = hostnameFor(config, context, input)
   const id = crypto.randomUUID()
   const createdBy = context.author?.type === "user" ? context.author.userId : null
   const base = { id, orgId, hostname, kind: input.kind, attempts: 0, createdAt: now, createdBy }

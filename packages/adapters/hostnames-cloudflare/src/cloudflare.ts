@@ -106,8 +106,6 @@ function toProviderHostname(hostname: CustomHostname): ProviderHostname {
 
 const hasCode = (error: APIError, code: number) => error.errors.some((entry) => entry.code === code)
 
-const messageOf = (error: APIError) => error.errors.find((entry) => entry.message)?.message ?? error.message
-
 /**
  * Turns Cloudflare's errors into what a person can act on: unreachable, rate limited or failing as `UNAVAILABLE`, out
  * of custom hostnames as `QUOTA_EXCEEDED`, and a hostname it refuses as `INVALID_HOSTNAME`. Others, such as a token
@@ -132,7 +130,12 @@ function translate(error: unknown): unknown {
     return new HostnameProviderError("UNAVAILABLE", "Cloudflare is busy. Try again in a moment.", { cause: error })
   }
   if (statusCode === 400 || statusCode === 409 || statusCode === 422) {
-    return new HostnameProviderError("INVALID_HOSTNAME", messageOf(error), { cause: error })
+    // Cloudflare's own words can be about the app's zone, so they're only in the cause.
+    return new HostnameProviderError(
+      "INVALID_HOSTNAME",
+      "Cloudflare doesn't accept this domain. Check its spelling, or whether another service already uses it.",
+      { cause: error }
+    )
   }
   return error
 }

@@ -1,4 +1,5 @@
 import { DatabaseSync } from "node:sqlite"
+import { inspect } from "node:util"
 import {
   createDatabaseAdapter,
   type DatabaseAdapter,
@@ -17,7 +18,7 @@ import { drizzleAdapter, type DrizzleAdapterConfig } from "./index.js"
 
 // Batches report the database's error as is. Drizzle wraps the error of a single query and names the query.
 const duplicateId =
-  /UNIQUE constraint failed: comment\.id|duplicate key value violates unique constraint "comment_pkey"|Duplicate entry '.+' for key 'comment\.PRIMARY'|Failed query: insert into/
+  /UNIQUE constraint failed: comment\.id|duplicate key value violates unique constraint "comment_pkey"|Duplicate entry .+ for key 'comment\.PRIMARY'|Failed query: insert into/
 /** An id that's text in the app and a number in the database. */
 const ownId = customType<{ data: string; driverData: number }>({
   dataType: () => "integer",
@@ -145,6 +146,20 @@ describe.each(databases)("drizzleAdapter on $name", ({ name, connect, dispose, u
       const data = Array.from({ length: 25 }, (_, index) => ({ id: `c${index}`, subjectId: "post", body: `${index}` }))
       await expect(adapter.createMany({ model: "comment", data })).rejects.toThrow(duplicateId)
       expect(await adapter.count({ model: "comment" })).toBe(1)
+    })
+
+    it("says what went wrong without what was being saved", async () => {
+      await addComment({ id: "a" })
+      const data = { id: "a", subjectId: "post", body: "Robin's own words", authorName: "Robin" }
+
+      const error = await adapter.create({ model: "comment", data }).then(
+        () => null,
+        (thrown: unknown) => thrown
+      )
+
+      const said = inspect(error, { depth: 10, showHidden: true })
+      expect(said).toContain("insert into")
+      expect(said).not.toContain("Robin")
     })
 
     it("keeps what's empty apart from what has a default", async () => {

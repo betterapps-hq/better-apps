@@ -75,7 +75,8 @@ export default {
 
 - `storage` keeps the bytes. `memoryStorage()` from this package keeps them in memory, for tests and demos.
 - `subjects` lists the subject types files can go on. `canUpload` says who adds files, reorders them and takes off their
-  own, everyone who can see the record by default; `canModerate` says who takes anyone's off, nobody by default.
+  own: by default, everyone who can see the record, and for a public one, only its organization's people. `canModerate`
+  says who takes anyone's off, nobody by default, and only ever people acting in the record's organization.
   `contentTypes` takes exact types or `image/*`, `maxSize` is in bytes, 25 MiB by default, and `maxFiles` is from 1 to
   30, 10 by default.
 - `standalone` allows files on their own, owned by a person or an organization. `canManage` says who deletes an

@@ -114,6 +114,23 @@ describe("listBusyTimes", () => {
     expect(test.errors).toEqual([])
   })
 
+  it("says no more to someone who takes the room anyway", async () => {
+    const { make, hallA, theo, maya } = await openHalls()
+    const { event } = await make("2027-01-05T10:00", [hallA])
+    const over = { allowConflicts: true, title: "Sabre", hosts: hostedBy("theo") }
+    const time = { startTime: at("2027-01-05T10:00"), endTime: at("2027-01-05T11:00") }
+    const { event: mine, overlaps } = await make("2027-01-05T10:00", [hallA], over, theo)
+    expect(overlaps).toEqual([
+      { ...time, userId: null, resourceId: hallA, eventId: null, title: null, forEventId: mine.id }
+    ])
+    // Whoever is in it knows where it is. Maya isn't in Theo's.
+    const { overlaps: all } = await make("2027-01-05T10:30", [hallA], { allowConflicts: true }, maya)
+    expect(all.filter(({ resourceId }) => resourceId !== null).map(({ title }) => title)).toEqual(
+      expect.arrayContaining(["Epee", null])
+    )
+    expect(all).toContainEqual(expect.objectContaining({ resourceId: hallA, eventId: event.id }))
+  })
+
   it("is for the members of the rooms' organization, and the app's server", async () => {
     const { test, addHall, hallA, read } = await openHalls()
     const theirs = await addHall({ orgId: "globex", scheduleId: null })

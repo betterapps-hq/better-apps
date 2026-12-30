@@ -8,8 +8,8 @@ type Here = Pick<Someone, "status" | "metadata"> & { metadata: { pageId: string 
 export function placeIn(person: Member, here: Here | undefined, titleOf: (pageId: string) => string): string {
   const pageId = here?.metadata?.pageId
   const place = here && (pageId ? `${isWriting(here) ? "Writing in" : "In"} ${titleOf(pageId)}` : "Here now")
-  if (person.email === null) {
+  if (person.isGuest) {
     return place ? `Guest, ${place.charAt(0).toLowerCase()}${place.slice(1)}` : "Guest"
   }
-  return place ?? person.email
+  return place ?? person.email ?? "Not here now"
 }

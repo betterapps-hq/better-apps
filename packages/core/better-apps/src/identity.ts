@@ -12,6 +12,20 @@ export interface Actor {
   anonymous?: boolean | undefined
 }
 
+/**
+ * Whether someone has the role `owner` or `admin` in the organization they're acting in. Features let these people
+ * manage what belongs to an organization until the app says who does.
+ */
+export const isOrgAdmin = ({ roles }: Pick<Actor, "roles">): boolean =>
+  roles.includes("owner") || roles.includes("admin")
+
+/**
+ * Whether someone is acting in the organization that owns a record, or nobody owns it. An actor's roles are the ones
+ * they have in their own organization, so they say nothing about a record of another one, such as a public page.
+ */
+export const isInOwningOrg = (actor: Pick<Actor, "orgId">, orgId: string | null): boolean =>
+  !orgId || actor.orgId === orgId
+
 /** Who a write is attributed to. */
 export type Author =
   | {

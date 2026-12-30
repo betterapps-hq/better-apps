@@ -825,7 +825,8 @@ which browsers don't send to a server or keep in its logs.
   40 are one call.
 - Anyone with the key can act for that person, as with any link that manages a booking.
 - Changing a booking's `email` gives it a new key, so a link sent to a wrong address stops working. The answer has the
-  new one when the caller used the old one.
+  new one when the caller used the old one. An app whose links look the key up when they're opened, such as a short
+  link, turns those off itself when a `booking.updated` has `email` in `changed`.
 - Someone who signs in with the same address, verified by their provider, can manage the booking without the key, and
   finds it among their own bookings and events. Colleagues who look for [a time when they're free](#of-people) see that
   they're busy then. `moveUser` moves an anonymous account's bookings to the one they sign up with.
@@ -1622,7 +1623,8 @@ canView: ({ actor, orgId, type }) =>
 - Without an organization, something private is only for its hosts and whoever made it.
 - **`resourceIds` are for whoever gets the `location`**, since a room says where it is. For anyone else they're empty,
   and an event isn't in `listEvents({ resourceId })`. Members of the organization can still see that the room is taken
-  then, but not by what, with [`listBusyTimes`](#resources).
+  then, but not by what, with [`listBusyTimes`](#resources), and a host who [takes it anyway](#booking-over-a-conflict)
+  gets the same in `overlaps`.
 
 ### What someone can see
 
@@ -1834,7 +1836,8 @@ while (!(await app.api.scheduling.removeUser({ userId })).done);
 - Their name, address, `additionalFields`, reasons, comments and what [scheduling's own log](tables.md) says about them
   are cleared. Reminders leave them out.
 - The log knows what someone made, so [nothing has to be read from end to end](tables.md#indexes).
-- The emptied rows stay, so counts and other people's bookings are right.
+- The emptied rows stay, so counts and other people's bookings are right. Their `key` doesn't open them any more, so a
+  link that someone kept is a dead end.
 - `removeUser` also takes them off event types and series, so new dates don't get them, and deletes their schedules.
   With an `orgId`, it's only that organization's, and their schedules stay. Events they host stay, so swap the host or
   cancel those first.

@@ -1,4 +1,5 @@
 // The domains feature's options, resolved once when it's created.
+import { isOrgAdmin } from "better-apps"
 import { dnsOverHttps, type DnsResolver } from "./dns.js"
 import { defaultReservedSubdomains, isZone, normalizeLabel } from "./hostname.js"
 import type { DomainsOptions, ManageArgs } from "./options.js"
@@ -21,8 +22,6 @@ export interface Config {
   canManage: (args: ManageArgs) => boolean | Promise<boolean>
   maxPerOrg: number
 }
-
-const defaultCanManage = ({ actor }: ManageArgs) => actor.roles.includes("owner") || actor.roles.includes("admin")
 
 // An underscore label, as service records use, so it never clashes with a hostname the customer serves.
 const ownershipLabelPattern = /^_[a-z0-9](?:[a-z0-9-]{0,60}[a-z0-9])?$/
@@ -69,7 +68,7 @@ export function resolve(options: DomainsOptions): Config {
     provider: custom?.provider ?? null,
     ownershipLabel,
     dns: options.dns ?? dnsOverHttps(),
-    canManage: options.canManage ?? defaultCanManage,
+    canManage: options.canManage ?? (({ actor }) => isOrgAdmin(actor)),
     maxPerOrg: wholeNumber(options.maxPerOrg, limits.maxPerOrg, 1, limits.maxPerOrgCap, "maxPerOrg")
   }
 }

@@ -1,4 +1,4 @@
-import type { Actor, Identity, UserProfile } from "better-apps"
+import type { Actor, Identity, IdentityUser, UserProfile } from "better-apps"
 
 /** Which of several users may be mentioned somewhere, such as whoever can see a thread. */
 export type MentionCheck = (actors: readonly Actor[]) => readonly Actor[] | Promise<readonly Actor[]>
@@ -30,9 +30,19 @@ export async function checkMentions(
 }
 
 /**
+ * Whether a search found someone only by a part of their email address. Suggesting them would let anyone who types work
+ * out the rest of it, a letter at a time.
+ */
+function isFoundByPartOfEmail({ name, email }: IdentityUser, query: string): boolean {
+  const text = query.trim().toLowerCase()
+  const address = email?.toLowerCase() ?? ""
+  return text !== "" && address !== text && address.includes(text) && !name?.toLowerCase().includes(text)
+}
+
+/**
  * Suggests users to mention as someone types: the identity adapter's search among the organization's members, keeping
- * only users who may be mentioned. It answers their names and pictures, never their email addresses, which a search can
- * still match. Without `searchUsers`, there are no suggestions.
+ * only users who may be mentioned. It answers their names and pictures, never their email addresses, and an address
+ * finds someone only when it's typed in full. Without `searchUsers`, there are no suggestions.
  */
 export async function suggestMentions(scope: MentionScope, query: string, limit = 10): Promise<UserProfile[]> {
   const { identity, orgId } = scope
@@ -40,7 +50,8 @@ export async function suggestMentions(scope: MentionScope, query: string, limit 
     return []
   }
   // Asks for more than it returns, since some may be filtered out.
-  const found = await identity.searchUsers(query, { orgId, limit: limit * 3 })
+  const users = await identity.searchUsers(query, { orgId, limit: limit * 3 })
+  const found = users.filter((user) => !isFoundByPartOfEmail(user, query))
   const actors = await identity.getActorsFor(
     found.map((user) => user.id),
     orgId

@@ -17,6 +17,8 @@ export const auth = betterAuth({
   database: drizzleAdapter(db, { provider: "sqlite", schema }),
   emailAndPassword: {
     enabled: true,
+    // Whoever has the old password may be signed in somewhere.
+    revokeSessionsOnPasswordReset: true,
     sendResetPassword: async ({ user, url }) => {
       const { ok } = await sendEmail({
         to: { email: user.email, name: user.name },

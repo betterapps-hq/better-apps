@@ -171,9 +171,10 @@ on the booking page when the host says so, and otherwise once people have a seat
 | Host  | Confirms or declines | The guest gets an email.                                                                         |
 | Host  | Changes the place    | Everyone coming gets an email that says where it is. The time stays the same.                    |
 
-Guests also get an email when they book, sign up, join a waitlist, are offered a seat or miss it. A booking counts even
-if its email fails, which is only logged. Hosts don't get emails: they see changes in the calendar and in their
-bookings.
+Guests also get an email when they book, sign up, join a waitlist, are offered a seat or miss it. When a booking gets
+another email address, the new one gets an email with a link, and the link in earlier emails stops working. A booking
+counts even if its email fails, which is only logged, without the address. Hosts don't get emails: they see changes in
+the calendar and in their bookings.
 
 Hosts' bookings are in four lists: upcoming, to confirm, past and cancelled.
 
@@ -202,10 +203,14 @@ can copy its link.
 
 ## Files
 
-| Where     | Who can add them                       | Who can open them                          |
-| --------- | -------------------------------------- | ------------------------------------------ |
-| A booking | Its guest, its host, owners and admins | Its guest and everyone in the organization |
-| A class   | Its host, owners and admins            | Anyone with a seat and the organization    |
+| Where             | Who can add them                       | Who can open them                          |
+| ----------------- | -------------------------------------- | ------------------------------------------ |
+| A lesson booking  | Its guest, its host, owners and admins | Its guest and everyone in the organization |
+| A seat in a class | Its guest, its host, owners and admins | The same people                            |
+| A class           | Its host, owners and admins            | Anyone with a seat and the organization    |
+
+Bookings are seen by the same people as their files: everyone who works there sees who has a lesson and when, and only a
+class's host, owners and admins see who's coming to it.
 
 A location and its rooms have one photo each. Owners and admins add them, and anyone can see them, since they're on the
 booking page. A photo can be a JPG, PNG, WebP or AVIF of up to 10 MB.

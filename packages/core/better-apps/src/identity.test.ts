@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test"
-import { BetterAppsError, localIdentity, lookupProfiles } from "./index.js"
+import { BetterAppsError, isInOwningOrg, isOrgAdmin, localIdentity, lookupProfiles } from "./index.js"
 
 const request = new Request("https://app.test/")
 
@@ -31,6 +31,24 @@ describe("localIdentity", () => {
     expect(await identity.searchUsers?.("  LOVE ", { orgId: null })).toHaveLength(1)
     expect(await identity.searchUsers?.("example.com", { orgId: null })).toHaveLength(1)
     expect(await identity.searchUsers?.("grace", { orgId: null })).toEqual([])
+  })
+})
+
+describe("rules about someone's organization", () => {
+  it("count owners and admins as the people who manage it", () => {
+    expect([["owner"], ["member", "admin"], ["member"], []].map((roles) => isOrgAdmin({ roles }))).toEqual([
+      true,
+      true,
+      false,
+      false
+    ])
+  })
+
+  it("say whether someone is acting in the one that owns a record, which nobody has to for a record without one", () => {
+    expect(isInOwningOrg({ orgId: "acme" }, "acme")).toBe(true)
+    expect(isInOwningOrg({ orgId: "globex" }, "acme")).toBe(false)
+    expect(isInOwningOrg({ orgId: null }, "acme")).toBe(false)
+    expect(isInOwningOrg({ orgId: "acme" }, null)).toBe(true)
   })
 })
 

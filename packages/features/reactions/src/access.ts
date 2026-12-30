@@ -1,4 +1,4 @@
-import type { ActionContext, Actor, SubjectRef, Subjects } from "better-apps"
+import { isInOwningOrg, type ActionContext, type Actor, type SubjectRef, type Subjects } from "better-apps"
 import { ReactionsError } from "./errors.js"
 import type { reactionEvents } from "./events.js"
 import type { ReactionRules } from "./options.js"
@@ -82,8 +82,26 @@ export async function requireReactor(rules: ReactionRules, context: Context, ref
 }
 
 /**
- * Whether the caller is trusted server code, or a signed-in user who can see the subject by the app's rules and whom
- * `canModerate` allows on it. A grant the request carries, such as a share link, never makes anyone a moderator.
+ * Whether someone who can see a subject moderates its reactions. `canModerate` often asks only for a role, which people
+ * have in their own organization, so nobody moderates another one's. Pass the subject's `orgId` when it's known.
+ */
+export async function moderates(
+  rules: ReactionRules,
+  subjects: Subjects,
+  actor: Actor,
+  ref: SubjectRef,
+  orgId?: string
+): Promise<boolean> {
+  return (
+    rules.canModerate !== undefined &&
+    (await rules.canModerate({ actor, ...ref })) &&
+    isInOwningOrg(actor, orgId ?? (await orgOf(subjects, ref, actor)))
+  )
+}
+
+/**
+ * Whether the caller is trusted server code, or a signed-in user who can see the subject by the app's rules and
+ * moderates it. A grant the request carries, such as a share link, never makes anyone a moderator.
  */
 export async function isModerator(rules: ReactionRules, context: Context, ref: SubjectRef): Promise<boolean> {
   if (context.trusted) {
@@ -93,7 +111,7 @@ export async function isModerator(rules: ReactionRules, context: Context, ref: S
   if (!actor || !rules.canModerate) {
     return false
   }
-  return (await subjects.canView(actor, ref)) && (await rules.canModerate({ actor, ...ref }))
+  return (await subjects.canView(actor, ref)) && (await moderates(rules, subjects, actor, ref))
 }
 
 /** Allows trusted server code, and signed-in users who can see the subject and moderate its reactions. */
@@ -108,7 +126,7 @@ export async function requireModerator(rules: ReactionRules, context: Context, r
   if (!(await subjects.canView(actor, ref))) {
     throw new ReactionsError("NOT_FOUND", "That record doesn't exist, or you can't see it.")
   }
-  if (!rules.canModerate || !(await rules.canModerate({ actor, ...ref }))) {
+  if (!(await moderates(rules, subjects, actor, ref))) {
     throw new ReactionsError("FORBIDDEN", "You can't remove other people's reactions here.")
   }
 }

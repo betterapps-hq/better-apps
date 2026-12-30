@@ -1,0 +1,7 @@
+{
+  "type": "patch",
+  "comment": "Nobody can take the host that the app itself answers on, whatever is in `reserved`",
+  "packageName": "@better-apps/domains",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}

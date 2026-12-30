@@ -1,0 +1,7 @@
+{
+  "type": "patch",
+  "comment": "Someone moderates files only on records of the organization they're acting in, and by default only that organization's people attach files to a public record",
+  "packageName": "@better-apps/attachments",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}

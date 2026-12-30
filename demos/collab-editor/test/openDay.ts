@@ -40,9 +40,12 @@ export async function linksOf(member: Browser, spaceId: string): Promise<Record<
   return Object.fromEntries(links.map(({ shortUrl, metadata }) => [metadata.role, shortUrl])) as never
 }
 
-/** Changes the space's invite links, such as when they end. */
-export async function changeLinks(changes: Partial<typeof shortLink.$inferInsert>): Promise<void> {
-  await db.update(shortLink).set(changes).where(eq(shortLink.subjectId, openDay.spaceId))
+/** Changes the space's invite links, such as when they end, or only the one at an address. */
+export async function changeLinks(changes: Partial<typeof shortLink.$inferInsert>, address?: string): Promise<void> {
+  const isChanged = address
+    ? eq(shortLink.code, new URL(address).pathname.split("/").at(-1)!)
+    : eq(shortLink.subjectId, openDay.spaceId)
+  await db.update(shortLink).set(changes).where(isChanged)
 }
 
 async function start() {

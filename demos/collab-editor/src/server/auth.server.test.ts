@@ -42,6 +42,8 @@ describe("someone who forgot their password", () => {
 
     expect((await signIn("grace@example.com", password)).status).toBe(401)
     expect((await signIn("grace@example.com", "another long one")).status).toBe(200)
+    // Whoever was signed in with the old one isn't anymore.
+    expect(await day.grace.ask(() => getAccount())).toBeNull()
   })
 
   it("can use the link once, for an hour", async () => {

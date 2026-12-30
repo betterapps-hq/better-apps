@@ -240,6 +240,12 @@ answer gets them from `lookupProfiles(identity, userIds)`, which leaves out thei
 unchecked. Optional `listMembers({ orgId, role, limit })` lists an organization's members who have a role, as
 `{ userIds, hasMore }`, for counting everyone with it. `hasMore` says that more members have the role, or may have it.
 `localIdentity()` is for apps without sign-in: every request acts as one local user, outside any organization.
+
+Two rules cover most of what features let people do. `isOrgAdmin(actor)` is for owners and admins, and it's who manages
+an organization's links, domains and webhooks until the app says otherwise. `isInOwningOrg(actor, orgId)` says whether
+someone is acting in the organization that owns a record. Use it when anyone can see the record, such as a public page,
+since roles only count in someone's own organization.
+
 [`@better-apps/identity-better-auth`](../../adapters/identity-better-auth/README.md),
 [`@better-apps/identity-clerk`](../../adapters/identity-clerk/README.md) and
 [`@better-apps/identity-workos`](../../adapters/identity-workos/README.md) read users from those providers.
@@ -257,7 +263,10 @@ unchecked. Optional `listMembers({ orgId, role, limit })` lists an organization'
   `INVALID_INPUT` 400 with the schema's issues, `CONFLICT` 409, `RATE_LIMITED` 429, and 400 for other codes unless the
   error names a status. Its `issues` go with it, each with a `message`, a `path` and the `reason` a feature gives it for
   code to act on. One with `retryAfter`, in seconds, also sends `Retry-After`. Any other error returns 500
-  `INTERNAL_ERROR` without details and goes to `onError`.
+  `INTERNAL_ERROR` without details and goes to `onError`, which logs it with `console.error` by default.
+- An error of a failed query reaches `onError` without the values it had, so what people saved doesn't end up in a log.
+  In the database's own message, everything quoted is left out, except names such as a column's or a key's. Call
+  `hideQueryValues(error)` before you log one of your own.
 
 ### RESTful calls
 

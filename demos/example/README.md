@@ -108,17 +108,17 @@ for worktrees.
   On your machine `btap.app` opens at `btap.app.better-invoices.localhost`, which is what **Copy** copies. A ready
   domain opens its own organization's links and no other's, and any other host, such as a pending domain, opens none.
   Invoices open on the app's own address, where people are signed in. A link that gives access sets a cookie for
-  `better-invoices.localhost` and every name under it, so the invoice gets it whichever address the link is on. With
-  `BETTER_AUTH_URL` set to an address that doesn't end in `.localhost`, a cookie from `btap.app` couldn't reach the app,
-  so links open on the app's own address. Short links never import domains: `src/features.ts` gives short links `hosts`
-  from domains' `domainHosts`, and `src/better-apps.server.ts` connects them once the app exists. Browsers can't reach a
-  custom domain such as `go.acme.com` on your machine, so it opens at `go.acme.com.better-invoices.localhost`, where its
-  links are shared too. Invoices are for their organization, so the invoice page checks
-  `app.subjects.canView(actor, ref, { request })`, which a link allows too. Someone who only has the link, signed in or
-  not, also reads the invoice's comments, with their reactions and files. They see no approvals, files panel or team
-  threads, and can't share or change the invoice. Someone signed out who opens a link for the organization gets the
-  sign-in page, which says who can open the invoice. The dialog is `src/invoice-share.tsx`, its activity
-  `src/link-activity.tsx`, the links are set up in `src/features.ts`, and `src/routes/s/$.ts` serves them.
+  `better-invoices.localhost` and every name under it, so the invoice gets it whichever address the link is on. At plain
+  `localhost`, a cookie from `btap.app` couldn't reach the app, so links open on the app's own address. Short links
+  never import domains: `src/features.ts` gives short links `hosts` from domains' `domainHosts`, and
+  `src/better-apps.server.ts` connects them once the app exists. Browsers can't reach a custom domain such as
+  `go.acme.com` on your machine, so it opens at `go.acme.com.better-invoices.localhost`, where its links are shared too.
+  Invoices are for their organization, so the invoice page checks `app.subjects.canView(actor, ref, { request })`, which
+  a link allows too. Someone who only has the link, signed in or not, also reads the invoice's comments, with their
+  reactions and files. They see no approvals, files panel or team threads, and can't share or change the invoice.
+  Someone signed out who opens a link for the organization gets the sign-in page, which says who can open the invoice.
+  The dialog is `src/invoice-share.tsx`, its activity `src/link-activity.tsx`, the links are set up in
+  `src/features.ts`, and `src/routes/s/$.ts` serves them.
 - **Files** from [`@better-apps/attachments`](../../packages/features/attachments/README.md) go on invoices and on
   comments. The invoice page has a Files panel: add files with the button or by dropping them on the panel, watch each
   upload's progress, try a failed one again, open or download a file, move it up or down, and delete it. Whoever added a
@@ -252,7 +252,10 @@ tokens, and adds colors for invoice and approval statuses, mentions, reactions a
 The app stores its data in `.data/example.db`, which it creates on start. Set `DATABASE_FILE` to use another file, or
 `:memory:` for a database that lasts until the server stops. Delete the file to start over, which also brings back the
 sample conversations and approvals. Files' bytes go in `.data/files`, or the folder `FILES_FOLDER` names; delete it
-along with the database. Set `BETTER_AUTH_SECRET` and `BETTER_AUTH_URL` anywhere but your own machine.
+along with the database.
+
+The app only runs at an address under `localhost`, since its secrets and the demo people's password are in this
+repository. `BETTER_AUTH_URL` is that address, and a built app needs it set.
 
 Tables come from migrations in `drizzle/`, which the app applies on start with Drizzle's migrator. The migrations cover
 the app's tables, Better Auth's in `src/db/auth-schema.ts`, and the features' tables, which `better-apps generate`

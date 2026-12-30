@@ -9,7 +9,7 @@ import type { AnswerValues } from "../answers/answerValues"
 import { newQuestion, type Question } from "../questions/question"
 import { app } from "./app.server"
 import { addDraft } from "./files.server"
-import { responseType } from "./recordTypes"
+import { formType, responseType } from "./recordTypes"
 import { changeAnswer, responseIdFor, sendAnswer, type SendResult } from "./responses.server"
 
 startWithSamples()
@@ -73,6 +73,20 @@ it("gives nobody a private link for knowing where an answer is", async () => {
   const other = await send(filled, responseId)
   expect(other).toMatchObject({ state: "sent", number: 40 })
   expect(other).not.toMatchObject({ changeUrl: (first as { changeUrl: string }).changeUrl })
+})
+
+it("keeps the private link of an answer from the form’s own team, who can share the form", async () => {
+  const { id: formId, orgId } = await sampleForm("whats-broken")
+  const { secret, responseId } = await newAnswer()
+  await send(filled, secret)
+  const asMember = { actor: { userId: "theo", orgId, roles: ["member"] } }
+  const linksOf = async (subjectType: typeof formType | typeof responseType, subjectId: string) =>
+    (await app.api.shortLinks.list({ subjectType, subjectId }, asMember)).links
+
+  expect((await linksOf(responseType, responseId)).filter(({ code, shortUrl }) => code ?? shortUrl)).toEqual([])
+  const [link] = await linksOf(formType, formId)
+  const { link: changed } = await app.api.shortLinks.update({ linkId: link!.id, enabled: false }, asMember)
+  expect(changed.enabled).toBe(false)
 })
 
 it("checks what the page should have", async () => {

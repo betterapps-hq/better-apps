@@ -1,6 +1,6 @@
 import { WebhooksError, type QueueAdapter, type SendResult } from "@better-apps/webhooks"
 import type { AmazonSqsSetup } from "./client.js"
-import { readQueueUrl } from "./queueUrl.js"
+import { readQueueUrl, type Queue } from "./queueUrl.js"
 import { createRoles, isThrottled, toExternalId, type Assumed } from "./roles.js"
 import { callAmazon, type AmazonCredentials } from "./sign.js"
 
@@ -51,6 +51,15 @@ function readUrl(value: unknown): string {
   return queue.isFifo
     ? refuse("Choose a standard queue. We can't keep events in order, which a FIFO queue is for.", "queueUrl")
     : url
+}
+
+/** The queue of a URL that was saved, so it was right then. */
+function queueOf(url: string): Queue {
+  const queue = readQueueUrl(url)
+  if (!queue) {
+    throw new Error("The URL of an Amazon SQS queue can't be read.")
+  }
+  return queue
 }
 
 function readRole(value: unknown): string {
@@ -139,8 +148,12 @@ export function amazonSqs({
       settings: { queueUrl: readUrl(input.queueUrl), roleArn: readRole(input.roleArn) },
       credentials: null
     }),
-    check: async ({ settings: { roleArn }, orgId, fetch, signal }) => {
-      const { own, other } = await roles.tryOut({ roleArn, orgId, fetch, signal })
+    check: async ({ settings: { queueUrl, roleArn }, orgId, fetch, signal }) => {
+      // Only the app itself can have a queue in its own account.
+      if (orgId !== null && roleArn.startsWith(`arn:aws:iam::${accountId}:`)) {
+        refuse("This role is in our AWS account. Create one in yours, and copy its ARN.", "roleArn")
+      }
+      const { own, other } = await roles.tryOut({ roleArn, queue: queueOf(queueUrl), orgId, fetch, signal })
       if (own.refusal && !isLater(own)) {
         refuse(
           "Amazon doesn't let us use this role. Check that it trusts our AWS account with your external ID. If you just created it, try again in a minute.",
@@ -158,11 +171,8 @@ export function amazonSqs({
       }
     },
     send: async (messages, { settings: { queueUrl, roleArn }, orgId, fetch, signal }) => {
-      const queue = readQueueUrl(queueUrl)
-      if (!queue) {
-        throw new Error("The URL of an Amazon SQS queue can't be read.")
-      }
-      const { session, refusal } = await roles.open({ roleArn, orgId, fetch, signal })
+      const queue = queueOf(queueUrl)
+      const { session, refusal } = await roles.open({ roleArn, queue, orgId, fetch, signal })
       if (refusal) {
         return messages.map(() => refusal)
       }
@@ -179,7 +189,7 @@ export function amazonSqs({
       const answer = { statusCode: toStatus(readCode(text), statusCode), body: text, retryAfter: null }
       if (answer.statusCode === 403) {
         // The customer may have changed the role, or ended what it gave.
-        roles.forget({ roleArn, orgId })
+        roles.forget({ roleArn, queue, orgId })
       }
       return messages.map(() => answer)
     }

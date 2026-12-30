@@ -13,6 +13,7 @@ import {
 import { z } from "zod"
 import {
   isModerator,
+  moderates,
   orgOf,
   orgsOf,
   requireModerator,
@@ -1215,7 +1216,6 @@ async function clientEvents(
   if (record) {
     return visible.map((shown) => (shown ? { id: event.id, type: "subject.changed" as const, ...ref } : null))
   }
-  const { canModerate } = settings.rules
   return Promise.all(
     viewers.map(async ({ actor: viewer }, index) => {
       if (!visible[index]) {
@@ -1228,7 +1228,7 @@ async function clientEvents(
         mine ||
         settings.reactorVisibility === "public" ||
         (member && settings.reactorVisibility === "viewers") ||
-        (member && canModerate !== undefined && (await canModerate({ actor: viewer, ...ref })))
+        (member && (await moderates(settings.rules, context.subjects, viewer, ref, orgId)))
       return {
         id: event.id,
         type: event.type as ClientReactionChange["type"],

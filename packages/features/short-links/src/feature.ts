@@ -21,7 +21,16 @@ import { dayLimits, maxRangeDays, rangeOf, slotOf } from "./days.js"
 import { ShortLinksError } from "./errors.js"
 import { shortLinkEvents, type LinkField, type ShortLinksEventData } from "./events.js"
 import { shortLinksHttp } from "./http.js"
-import { appOwner, isOpen, isPersonalKey, ownerKey, toLink, type NewShortLink, type ShortLink } from "./link.js"
+import {
+  appOwner,
+  isOpen,
+  isPersonalKey,
+  isServersGrant,
+  ownerKey,
+  toLink,
+  type NewShortLink,
+  type ShortLink
+} from "./link.js"
 import type {
   ClickDimension,
   ClicksByDayInput,
@@ -257,16 +266,46 @@ function prefixer(config: Config, request: Request | null): Prefixer {
 }
 
 /**
- * A row as actions return it, with its short URL from `prefix`. The code of a link for a person who doesn't sign in is
- * left out, as events need it, unless `reveal` says the caller may have it, as trusted calls may.
+ * A row as actions return it, with its short URL from `prefix`. A code that only some callers may have is left out, as
+ * events need it, unless `reveal` says this one may, as trusted calls may.
  */
 async function present(prefix: Prefixer, row: LinkRow, reveal = false): Promise<ShortLink> {
   return toLink(row, await prefix.of(row), reveal)
 }
 
-/** Whether an actor manages an organization's links. */
-async function managesOrg(config: Config, actor: Actor, orgId: string): Promise<boolean> {
-  return actor.orgId === orgId && (config.canManage ? (await config.canManage({ actor, orgId })) === true : true)
+/** A row as the caller gets it, with its code only when they may have it. */
+async function presentTo(config: Config, context: Context, prefix: Prefixer, row: LinkRow): Promise<ShortLink> {
+  const [reveal] = await mayHaveCodes(config, context, [row])
+  return present(prefix, row, reveal)
+}
+
+/**
+ * Whether the caller may have each link's code. Managing a link doesn't take its code, so the one of a link for a person
+ * who doesn't sign in is only for trusted calls. The code of a link the server made for itself that lets people see its
+ * record is also for whoever sees the record and could share it that way.
+ */
+async function mayHaveCodes(config: Config, context: Context, rows: readonly LinkRow[]): Promise<boolean[]> {
+  const { actor, subjects, trusted } = context
+  const records = rows.map((row) => (isServersGrant(row) && !isPersonalKey(row) ? recordOf(row) : null))
+  const asked = trusted || !actor ? [] : records.flatMap((ref) => (ref ? [{ actor, ...ref }] : []))
+  const seen = asked.length > 0 ? await subjects.canViewMany(asked) : []
+  const sees = new Set(asked.filter((_, index) => seen[index]).map((ref) => JSON.stringify(recordKey(ref))))
+  return Promise.all(
+    rows.map(async (row, index) => {
+      const ref = records[index]
+      if (trusted || !ref) {
+        return trusted || !isPersonalKey(row)
+      }
+      return actor !== null && sees.has(JSON.stringify(recordKey(ref))) && couldMake(config, actor, ref, row)
+    })
+  )
+}
+
+const recordKey = ({ subjectType, subjectId }: SubjectRef) => [subjectType, subjectId]
+
+/** Whether an actor manages an organization's links to a record or, for `null`, to web addresses and all of them. */
+async function managesOrg(config: Config, actor: Actor, orgId: string, subject: SubjectRef | null): Promise<boolean> {
+  return actor.orgId === orgId && (await config.canManage({ actor, orgId, subject })) === true
 }
 
 /** The record a link opens, or `null` for a link to a URL. */
@@ -304,7 +343,7 @@ async function manages(config: Config, context: Context, row: LinkRow): Promise<
   return (
     row.owner === ownerKey("user", actor.userId) ||
     row.createdBy === actor.userId ||
-    managesOrg(config, actor, row.orgId)
+    managesOrg(config, actor, row.orgId, recordOf(row))
   )
 }
 
@@ -344,7 +383,11 @@ async function requireLink(config: Config, context: Context, id: string): Promis
 }
 
 /** A URL a link may point to, written the WHATWG URL parser's way, or the error that says why not. */
-async function checkUrl(config: Config, raw: string, actor: Actor | null, orgId: string | null): Promise<string> {
+async function checkUrl(config: Config, context: Context, raw: string, orgId: string): Promise<string> {
+  // Whoever can sign up could otherwise send people to any site under the app's name.
+  if (!config.validateUrl && context.source === "http") {
+    throw new ShortLinksError("FORBIDDEN", "Links can only open pages in this app.")
+  }
   if (!URL.canParse(raw)) {
     throw new ShortLinksError("INVALID_INPUT", "Enter a full URL, such as https://example.com.")
   }
@@ -356,7 +399,7 @@ async function checkUrl(config: Config, raw: string, actor: Actor | null, orgId:
     throw new ShortLinksError("INVALID_INPUT", `URLs can be up to ${limits.urlLength} characters.`)
   }
   if (config.validateUrl) {
-    const verdict = await config.validateUrl({ url, actor, orgId })
+    const verdict = await config.validateUrl({ url, actor: context.actor, orgId: orgId === "" ? null : orgId })
     if (verdict !== true) {
       throw new ShortLinksError("INVALID_INPUT", typeof verdict === "string" ? verdict : "That URL isn't allowed here.")
     }
@@ -656,7 +699,8 @@ type Belonging = Pick<LinkRow, "owner" | "orgId" | "createdBy">
 
 /** Whose a link someone makes is: their organization's or their own. */
 async function belongingOf(config: Config, actor: Actor, input: Parsed<CreateLinkInput>): Promise<Belonging> {
-  const manager = actor.orgId !== null && (await managesOrg(config, actor, actor.orgId))
+  const ref = "url" in input.target ? null : recordOf(input.target)
+  const manager = actor.orgId !== null && (await managesOrg(config, actor, actor.orgId, ref))
   // Inside an organization, a manager's links and links that grant access are the organization's by default, and
   // other links their maker's.
   const ownerType: OwnerType =
@@ -728,7 +772,7 @@ async function create(config: Config, context: Context): Promise<{ link: NewShor
     if (input.metadata) {
       sharing.metadata = await checkMetadata(context, undefined, input.metadata)
     }
-    const url = await checkUrl(config, input.target.url, actor, orgId === "" ? null : orgId)
+    const url = await checkUrl(config, context, input.target.url, orgId)
     target = { url, subjectType: null, subjectId: null }
   } else {
     const ref = { subjectType: input.target.subjectType, subjectId: input.target.subjectId }
@@ -808,15 +852,20 @@ async function create(config: Config, context: Context): Promise<{ link: NewShor
 async function get(config: Config, context: Context): Promise<{ link: ShortLink }> {
   const { linkId } = context.input as LinkInput
   const row = await requireLink(config, context, linkId)
-  return { link: await present(prefixer(config, context.request), row, context.trusted) }
+  return { link: await presentTo(config, context, prefixer(config, context.request), row) }
 }
 
 /**
- * The links a caller manages, in the parts `list` asks for: those made in their organization, and their own made
- * outside any. An index serves each part, so the database doesn't read everyone's links to find the caller's. A link can
- * be in two parts.
+ * The links a caller manages, to one record or to anything, in the parts `list` asks for: those made in their
+ * organization, and their own made outside any. An index serves each part, so the database doesn't read everyone's links
+ * to find the caller's. A link can be in two parts.
  */
-async function managedParts(config: Config, actor: Actor, owner: OwnerType | undefined): Promise<Where[][]> {
+async function managedParts(
+  config: Config,
+  actor: Actor,
+  owner: OwnerType | undefined,
+  ref: SubjectRef | null
+): Promise<Where[][]> {
   const orgId = actor.orgId ?? ""
   const inside: Where = { field: "orgId", value: orgId }
   const mine: Where = { field: "owner", value: ownerKey("user", actor.userId) }
@@ -829,7 +878,7 @@ async function managedParts(config: Config, actor: Actor, owner: OwnerType | und
   if (owner === "user") {
     return [[mine, inside], ownOutside]
   }
-  const manager = await managesOrg(config, actor, orgId)
+  const manager = await managesOrg(config, actor, orgId, ref)
   if (owner === "org") {
     return [[{ field: "owner", value: ownerKey("org", orgId) }, inside, ...(manager ? [] : [made])]]
   }
@@ -858,7 +907,7 @@ async function list(config: Config, context: Context): Promise<LinkPage> {
     if (!actor) {
       throw new ShortLinksError("UNAUTHENTICATED", "Sign in to see your links.")
     }
-    parts = await managedParts(config, actor, input.owner)
+    parts = await managedParts(config, actor, input.owner, ref)
     // A record's links also include the ones the server made for itself outside any organization, for people who could
     // make them. `canShare` is asked about each one below.
     const shareable = ref !== null && rulesFor(config, ref.subjectType)?.canShare !== undefined
@@ -870,24 +919,29 @@ async function list(config: Config, context: Context): Promise<LinkPage> {
   }
   const limit = input.limit ?? limits.linksPerPage
   const sort = input.sort ?? "createdAt"
-  const after = input.cursor === undefined ? undefined : decodeCursor(input.cursor, sort)
-  const { rows, more } = await readPage(
-    context.db,
-    parts.map((part) => [...part, ...record]),
-    { sort, after, limit }
-  )
-  const prefix = prefixer(config, context.request)
-  const last = rows.at(-1)
-  const listed = await Promise.all(
-    rows.map(
-      async (row) =>
-        row.owner !== appOwner || context.trusted || (actor && ref ? couldMake(config, actor, ref, row) : false)
+  const isListed = async (row: LinkRow) =>
+    row.owner !== appOwner || context.trusted || (actor && ref ? couldMake(config, actor, ref, row) : false)
+  let after = input.cursor === undefined ? undefined : decodeCursor(input.cursor, sort)
+  let rows: LinkRow[]
+  let more: boolean
+  // A cursor says when its link was made and how often it was opened, so it's never one the caller can't list. Links
+  // they can't are read past until there's one they can.
+  do {
+    const page = await readPage(
+      context.db,
+      parts.map((part) => [...part, ...record]),
+      { sort, after, limit }
     )
-  )
+    const listed = await Promise.all(page.rows.map(isListed))
+    rows = page.rows.filter((_, index) => listed[index])
+    more = page.more
+    after = page.rows.at(-1)
+  } while (more && rows.length === 0)
+  const prefix = prefixer(config, context.request)
+  const codes = await mayHaveCodes(config, context, rows)
+  const last = rows.at(-1)
   return {
-    links: await Promise.all(
-      rows.filter((_, index) => listed[index]).map(async (row) => present(prefix, row, context.trusted))
-    ),
+    links: await Promise.all(rows.map(async (row, index) => present(prefix, row, codes[index]))),
     cursor: more && last ? encodeCursor(last, sort) : null
   }
 }
@@ -914,8 +968,7 @@ async function update(config: Config, context: Context): Promise<{ link: ShortLi
       throw new ShortLinksError("INVALID_INPUT", "Only links to a URL can change where they go.")
     }
     const { url: wanted } = input.target
-    const url =
-      wanted === row.url ? wanted : await checkUrl(config, wanted, context.actor, row.orgId === "" ? null : row.orgId)
+    const url = wanted === row.url ? wanted : await checkUrl(config, context, wanted, row.orgId)
     if (url !== row.url) {
       changes.url = url
     }
@@ -941,7 +994,7 @@ async function update(config: Config, context: Context): Promise<{ link: ShortLi
   const prefixes = prefixer(config, context.request)
   const changed = changedIn(changes)
   if (changed.length === 0) {
-    return { link: await present(prefixes, row, context.trusted) }
+    return { link: await presentTo(config, context, prefixes, row) }
   }
   changes.updatedAt = context.now
   // A link that lets people see a record, turned back on or given longer, is checked again as if it were made now, so
@@ -968,7 +1021,7 @@ async function update(config: Config, context: Context): Promise<{ link: ShortLi
   if (!updated) {
     throw missingLink()
   }
-  return { link: await present(prefixes, next, context.trusted) }
+  return { link: await presentTo(config, context, prefixes, next) }
 }
 
 async function remove(config: Config, context: Context): Promise<void> {
@@ -1509,8 +1562,8 @@ export function shortLinks<const Options extends ShortLinksOptions>(options: Opt
        * sign in. That can't be turned on later.
        * @throws UNAUTHENTICATED The caller isn't signed in.
        * @throws FORBIDDEN The caller can't share the record that way, or can't make links to URLs for their
-       * organization. Or they sent what only the app's server can: `metadata` the app has no schema for, or `for`
-       * without `signIn`.
+       * organization. Or they sent what only the app's server can: a URL in an app that doesn't check them, `metadata`
+       * the app has no schema for, or `for` without `signIn`.
        * @throws NOT_FOUND The record doesn't exist, or the caller can't see it.
        * @throws INVALID_INPUT The app doesn't take the URL or the `metadata`, links can't point to that type of record
        * or can't let people see it, `expiresAt` has passed, or two fields don't go together.
@@ -1529,7 +1582,8 @@ export function shortLinks<const Options extends ShortLinksOptions>(options: Opt
        * Only the fields that are sent change, for everyone who has the link, from their next request on.
        * @throws UNAUTHENTICATED The caller isn't signed in.
        * @throws FORBIDDEN The caller can't share the record that way. Or only the app's server can make the change: to
-       * `metadata` the app has no schema for, or to a link made `for` someone who doesn't sign in, besides `enabled`.
+       * another URL in an app that doesn't check them, to `metadata` the app has no schema for, or to a link made `for`
+       * someone who doesn't sign in, besides `enabled`.
        * @throws NOT_FOUND The link doesn't exist, or the caller can't manage it. Or its record doesn't, or the caller
        * can no longer see it.
        * @throws INVALID_INPUT The app doesn't take the URL or the `metadata`, a link to a record was given a `target`,

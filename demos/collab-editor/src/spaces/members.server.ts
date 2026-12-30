@@ -1,12 +1,14 @@
 import { member, organization, user } from "@schema"
 import { and, asc, db, eq, inArray } from "void/db"
-import type { Role } from "./roles"
+import { canWrite, type Role } from "./roles"
 
 /** Someone in a space. */
 export interface Member {
   id: string
   name: string
-  /** `null` for a guest, who has no account. */
+  /** Whether they're in the space without an account. */
+  isGuest: boolean
+  /** `null` for a guest, who has none, and for whoever the viewer may not know the address of. */
   email: string | null
   role: Role
 }
@@ -26,9 +28,19 @@ export async function listMembers(orgId: string): Promise<Member[]> {
     .orderBy(asc(member.createdAt), asc(user.createdAt))
   return rows.map(({ isGuest, email, role, ...person }) => ({
     ...person,
+    isGuest: isGuest === true,
     email: isGuest ? null : email,
     role: role as Role
   }))
+}
+
+/**
+ * A space's people as one of them sees them. Only those who write and have an account know the others' addresses, which
+ * the invite shows. Everyone else may have come in with a link that was passed on.
+ */
+export function peopleFor(viewer: Member, people: readonly Member[]): Member[] {
+  const knowsAddresses = !viewer.isGuest && canWrite({ roles: [viewer.role] })
+  return people.map((person) => (knowsAddresses || person.id === viewer.id ? person : { ...person, email: null }))
 }
 
 /** The spaces someone is in, in the order they joined. */

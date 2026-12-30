@@ -59,8 +59,11 @@ export {
   type ScheduledWork
 } from "./events.js"
 export { defineFeature, type BetterAppsFeature } from "./feature.js"
+export { hideQueryValues } from "./query-values.js"
 export { setupFeature, type FeatureSetup } from "./setup.js"
 export {
+  isInOwningOrg,
+  isOrgAdmin,
   localIdentity,
   lookupProfiles,
   type Actor,

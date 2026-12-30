@@ -7,13 +7,31 @@ import type { MentionSummary } from "../mentions/mention"
 import { listMentions, markSeen } from "../mentions/mentions.server"
 import type { PageSummary } from "../pages/page"
 import { listPages } from "../pages/pages.server"
-import { app, identity } from "../server/app.server"
+import { identity } from "../server/app.server"
 import type { Invitation } from "../server/features"
 import { currentActor, currentOwner, currentWriter } from "../session/actor.server"
-import { spaceSubject } from "../subjects"
-import { addMember, findSpace, listMembers, listSpaces, type Member, type SpaceSummary } from "./members.server"
+import { invitationOf, listSpaceLinks } from "./links.server"
+import {
+  addMember,
+  findSpace,
+  listMembers,
+  listSpaces,
+  peopleFor,
+  type Member,
+  type SpaceSummary
+} from "./members.server"
 import { givesMore, invitedRoles, type InvitedRole } from "./roles"
-import { addSpace, changeRole, enterSpace, findInvitation, listHere, removeMember, sendInvite } from "./spaces.server"
+import {
+  addSpace,
+  changeRole,
+  enterSpace,
+  findInvitation,
+  listHere,
+  removeMember,
+  resetLink,
+  sendInvite,
+  setRoleOf
+} from "./spaces.server"
 
 /** The space someone has open, with everything its lists show. */
 export interface Space extends SpaceSummary {
@@ -57,7 +75,7 @@ export const getSpace = createServerFn({ method: "GET" }).handler(async (): Prom
   const viewer = people.find(({ id }) => id === actor.userId)
   const space = spaces.find(({ id }) => id === orgId)
   return viewer && space
-    ? { state: "in", space: { ...space, viewer, spaces, people, pages, mentions } }
+    ? { state: "in", space: { ...space, viewer, spaces, people: peopleFor(viewer, people), pages, mentions } }
     : { state: "nowhere" }
 })
 
@@ -192,9 +210,9 @@ export const setRole = createServerFn({ method: "POST" })
   .validator(z.object({ userId: z.string().max(64), role: z.enum(invitedRoles) }))
   .handler(async ({ data }) =>
     outcomeOf(async () => {
-      const { orgId, userId } = await currentOwner()
-      if (data.userId !== userId) {
-        await changeRole(orgId, data.userId, data.role)
+      const owner = await currentOwner()
+      if (data.userId !== owner.userId) {
+        await setRoleOf(owner, data.userId, data.role)
       }
       return null
     })
@@ -204,10 +222,20 @@ export const removePerson = createServerFn({ method: "POST" })
   .validator(z.object({ userId: z.string().max(64) }))
   .handler(async ({ data }) =>
     outcomeOf(async () => {
-      const { orgId, userId } = await currentOwner()
-      if (data.userId !== userId) {
-        await removeMember(orgId, data.userId)
+      const owner = await currentOwner()
+      if (data.userId !== owner.userId) {
+        await removeMember(owner, data.userId)
       }
+      return null
+    })
+  )
+
+/** Gives the space's link for a role a new address. */
+export const renewLink = createServerFn({ method: "POST" })
+  .validator(z.object({ role: z.enum(invitedRoles) }))
+  .handler(async ({ data }) =>
+    outcomeOf(async () => {
+      await resetLink(await currentWriter(), data.role)
       return null
     })
   )
@@ -218,12 +246,12 @@ export const inviteByEmail = createServerFn({ method: "POST" })
   .handler(async ({ data }) =>
     outcomeOf(async () => {
       const actor = await currentWriter()
-      const [space, users, { links }] = await Promise.all([
+      const [space, users, links] = await Promise.all([
         findSpace(actor.orgId),
         identity.getUsers?.([actor.userId]),
-        app.api.shortLinks.list(spaceSubject(actor.orgId), { actor })
+        listSpaceLinks(actor, actor.orgId)
       ])
-      const link = links.find(({ metadata }) => (metadata as Invitation).role === data.role)
+      const link = links.find((each) => invitationOf(each)?.role === data.role)
       if (!space || !link?.shortUrl || (link.expiresAt && link.expiresAt <= new Date())) {
         throw new RefusedError("The link has expired. Choose a later date for it, then send the invite.")
       }

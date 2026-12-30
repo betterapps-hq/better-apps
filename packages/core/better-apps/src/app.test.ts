@@ -400,6 +400,19 @@ describe("app.handler", () => {
     expect(log).toHaveBeenCalledWith("Better Apps (notes crash):", expect.any(Error))
     log.mockRestore()
   })
+
+  it("reports a failed query of the app's own code without the values it had", async () => {
+    const failed = Object.assign(new Error("Failed query: insert into note values (?)\nparams: A secret"), {
+      query: "insert into note values (?)",
+      params: ["A secret"]
+    })
+    const saves = defineFeature({ id: "saves", on: { notes: { "note.added": () => Promise.reject(failed) } } })
+    const { app, onError } = setup({ features: [saves] })
+    await app.api.notes.add({ text: "Hi" }, { actor: ada })
+    expect(onError).toHaveBeenCalledWith(failed, expect.anything())
+    expect(failed.message).toBe("Failed query: insert into note values (?)")
+    expect(failed).not.toHaveProperty("params")
+  })
 })
 
 describe("events", () => {

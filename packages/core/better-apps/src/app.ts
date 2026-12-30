@@ -9,6 +9,7 @@ import { answer, compileActions, readInput, type ActionTarget } from "./http.js"
 import type { Actor, Author, Identity } from "./identity.js"
 import type { BetterAppsOptions } from "./options.js"
 import { createOutbox, type DeliverOptions, type DeliveryReport, type ErrorContext } from "./outbox.js"
+import { hideQueryValues } from "./query-values.js"
 import { compileEndpoints, matchEndpoint, overlap, type Endpoint, type RouteDefinition } from "./route.js"
 import { createScheduledRun } from "./scheduled.js"
 import type { StandardSchemaV1 } from "./standard-schema.js"
@@ -48,6 +49,8 @@ export interface CreateBetterAppsOptions<
    * them with `console.error`. If it throws or rejects, that's logged too, and delivery and the action's result go on as
    * if it hadn't. A promise it returns is handed to the request's, call's or delivery run's `waitUntil` when it has one,
    * so the report isn't cut off on Workers. Otherwise nothing waits for it.
+   *
+   * A failed query's error comes without the query's values, so what people saved doesn't end up in a log.
    */
   onError?: ((error: unknown, context: ErrorContext) => void | Promise<void>) | undefined
 }
@@ -251,6 +254,7 @@ export function createBetterApps<
   const onError = (error: unknown, context: ErrorContext, waitUntil?: WaitUntil) => {
     let reporting: Promise<void>
     try {
+      hideQueryValues(error)
       reporting = Promise.resolve(report(error, context)).catch(reportFailed)
     } catch (reportError) {
       reportFailed(reportError)

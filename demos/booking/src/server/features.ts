@@ -105,9 +105,7 @@ export function createFeatures(options: FeatureOptions) {
         },
         ...links,
         hosts,
-        source: { param: "via" },
-        // Everyone else changes only the links they made.
-        canManage: ({ actor }) => isManager(actor)
+        source: { param: "via" }
       }),
       attachments({
         storage,

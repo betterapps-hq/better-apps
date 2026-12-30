@@ -11,6 +11,7 @@ import { CallOptions } from 'better-apps/client';
 import type { StandardSchemaV1 } from 'better-apps';
 import { Store } from 'better-apps/client';
 import type { SubjectArgs } from 'better-apps';
+import type { SubjectRef } from 'better-apps';
 
 // Warning: (ae-forgotten-export) The symbol "ShortLinksFeatureOf" needs to be exported by the entry point client.d.ts
 //

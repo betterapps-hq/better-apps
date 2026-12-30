@@ -321,11 +321,16 @@ export function whoActs(engine: Engine, booking: BookingRow | null, standing: St
     : byStaff(engine)
 }
 
-/** Whether a booking still counts. One that a host made for a user id ends when they leave the organization. */
+/**
+ * Whether a booking still counts. One that a host made for a user id ends when they leave the organization, and one of
+ * someone whose data was removed is nobody's, so a link they kept doesn't open it.
+ */
 export async function isStillTheirs(engine: Engine, booking: BookingRow, orgId: string): Promise<boolean> {
-  const { userId } = booking
+  const { userId, name, email } = booking
+  if (userId === null) {
+    return name !== null || email !== null
+  }
   return (
-    userId === null ||
     (await membersAmong(engine, [userId], orgId)).has(userId) ||
     (await engine.db.findOne({
       model: bookingModel,

@@ -110,7 +110,7 @@ A label is what goes before the zone, typed by the person adding it. It's trimme
 
 - be from `minLength` to 63 characters of `a` to `z`, `0` to `9` and `-`;
 - not start or end with `-`, or have `--` anywhere, which also rules out punycode labels such as `xn--`;
-- not be in `reserved`.
+- not be in `reserved`, and not be the label of the host that the call came to, which is the app's own.
 
 `defaultReservedSubdomains` holds names an app is likely to want for itself or that suggest an official page: `www`,
 `api`, `app`, `apps`, `admin`, `administrator`, `auth`, `login`, `logout`, `signin`, `signup`, `sso`, `oauth`,

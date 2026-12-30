@@ -100,6 +100,28 @@ describe("accounts", () => {
     })
   })
 
+  it("lets nobody start an organization as a guest, or delete one that people booked with", async () => {
+    await local.run(async () => {
+      const { auth } = await import("./auth.server")
+      const send = async (browser: ReturnType<typeof openBrowser>, path: string, body: object) =>
+        browser.send(path, body).then(
+          () => "done",
+          () => "refused"
+        )
+      const guest = openBrowser(auth.handler)
+      await guest.send("/api/auth/sign-in/anonymous", {})
+      expect(await send(guest, "/api/auth/organization/create", { name: "Mine", slug: "mine" })).toBe("refused")
+
+      const owner = openBrowser(auth.handler)
+      const person = { name: "June", email: "june@example.com", password: "a long password" }
+      await owner.send("/api/auth/sign-up/email", person)
+      const { id } = (await owner.send("/api/auth/organization/create", { name: "Cello", slug: "cello" })) as {
+        id: string
+      }
+      expect(await send(owner, "/api/auth/organization/delete", { organizationId: id })).toBe("refused")
+    })
+  })
+
   it("starts someone who’s in more than one organization in the first they joined", async () => {
     await local.run(async () => {
       const { auth } = await import("./auth.server")

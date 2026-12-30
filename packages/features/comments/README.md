@@ -106,6 +106,10 @@ Paths start at `/api/apps/comments`. Server code calls the same actions as `app.
   `canCommentWhenShared`, `canModerate`, extra visibilities such as `staff`, a `metadata` schema and `canMention`.
 - One rule decides whether someone can see a thread: its organization must be its subject's, the subject's `canView`
   must pass, and the actor must pass the thread's visibility check. Reads, mentions and live updates all use it.
+- **A role counts only in its own organization.** Someone moderates only records of the organization they're acting in,
+  and on a public record, extra visibilities and mention suggestions are for its organization's people. So a rule such
+  as `actor.roles.includes("admin")` never lets another organization's admin in. A record outside organizations has no
+  such limit.
 - Threads and comments are subject types too, `comments.thread` and `comments.comment` (`commentSubjectTypes`), so other
   features can attach to them. Whoever can see a thread can see it and its comments, except deleted comments, which
   nobody can see as records any more.

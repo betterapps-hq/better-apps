@@ -1,8 +1,10 @@
 // Makes sure that nothing is used twice at once, such as a room: the one place that looks at it, for every change.
+import { eventsShownIn } from "./access.js"
 import { logResource, rowsIn, type Draft, type UsesResources } from "./change.js"
-import { unique } from "./engine.js"
+import { isPresent, unique } from "./engine.js"
 import { SchedulingError } from "./errors.js"
 import { setResources } from "./eventResources.js"
+import { startsFor } from "./filters.js"
 import { notOpen, refuse } from "./notice.js"
 import type { Overlap } from "./records.js"
 import { endUnanswered } from "./requests.js"
@@ -200,8 +202,32 @@ export async function settleResources(
     : { overlaps: hits.flatMap(toOverlaps), missing: [] }
 }
 
+/**
+ * Leaves out which event has a resource when the caller can't be told, as `listBusyTimes` does. They still hear that
+ * it's taken, and when.
+ */
+async function hideUnseen({ engine, taking }: Draft, overlaps: Overlap[]): Promise<Overlap[]> {
+  // Whoever makes the change knows the events it's about.
+  const others = overlaps.filter(({ eventId }) => eventId !== null && !taking.has(eventId))
+  const [first] = others
+  if (engine.trusted || !first) {
+    return overlaps
+  }
+  const shown = await eventsShownIn(engine, unique(others.map(({ resourceId }) => resourceId).filter(isPresent)), {
+    ids: unique(others.map(({ eventId }) => eventId).filter(isPresent)),
+    orgId: taking.get(first.forEventId)?.loaded.event.orgId ?? "",
+    starts: startsFor({
+      start: Math.min(...others.map(({ startTime }) => startTime.getTime())),
+      end: Math.max(...others.map(({ endTime }) => endTime.getTime()))
+    })
+  })
+  return overlaps.map((overlap) =>
+    others.includes(overlap) && !shown.has(overlap.eventId ?? "") ? { ...overlap, eventId: null, title: null } : overlap
+  )
+}
+
 /** Does that for a call that can say `allowConflicts`. Returns what's in the way then. */
 export async function overlapsOfResources(draft: Draft, allowConflicts = false): Promise<Overlap[]> {
   const { overlaps } = await settleResources(draft, allowConflicts ? "allow" : "refuse")
-  return overlaps
+  return hideUnseen(draft, overlaps)
 }

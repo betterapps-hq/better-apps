@@ -17,7 +17,8 @@ export function AnswerPage({ form, via }: AnswerPageProps) {
   const router = useRouter()
   const isInBrowser = useHydrated()
   const [kept, setKept] = useState<KeptAnswer | null | undefined>()
-  const [sent, setSent] = useState<SentAnswer | null>(null)
+  // With the form as it was then, since it has no questions once it's closed.
+  const [sent, setSent] = useState<{ form: PublicForm; answer: SentAnswer } | null>(null)
   const [isClosed, setClosed] = useState(false)
 
   if (isInBrowser && kept === undefined) {
@@ -28,8 +29,8 @@ export function AnswerPage({ form, via }: AnswerPageProps) {
   if (sent) {
     return (
       <SentPage
-        form={form}
-        sent={sent}
+        form={sent.form}
+        sent={sent.answer}
         onAgain={() => {
           setKept(null)
           setSent(null)
@@ -45,7 +46,7 @@ export function AnswerPage({ form, via }: AnswerPageProps) {
       form={form}
       via={via}
       kept={kept ?? null}
-      onSent={setSent}
+      onSent={(answer) => setSent({ form, answer })}
       onClosed={async () => {
         // It closed while someone filled it in. The team's words about that came later than the page.
         await router.invalidate({ sync: true })

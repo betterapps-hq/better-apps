@@ -1,4 +1,14 @@
-import type { ActionContext, Actor, Author, Share, SubjectArgs, SubjectCheck, SubjectRef, Subjects } from "better-apps"
+import {
+  isInOwningOrg,
+  type ActionContext,
+  type Actor,
+  type Author,
+  type Share,
+  type SubjectArgs,
+  type SubjectCheck,
+  type SubjectRef,
+  type Subjects
+} from "better-apps"
 import { CommentsError } from "./errors.js"
 import type { CommentRules } from "./options.js"
 import type { CommentThread } from "./schema.js"
@@ -50,11 +60,29 @@ export function isDeclaredVisibility(rules: CommentRules, visibility: string): b
   return visibility === "default" || (rules.visibility !== undefined && Object.hasOwn(rules.visibility, visibility))
 }
 
-/** The visibilities an actor can see on a subject, `default` first. */
-export async function visibleTo(rules: CommentRules, args: SubjectArgs): Promise<string[]> {
+/**
+ * Whether someone who can see a subject sees more of it than the public does. An extra visibility often asks only for a
+ * role, which people have in their own organization, so on a public subject it opens nothing to anyone else's.
+ */
+async function isInsider(
+  subjects: Pick<Subjects, "isPublic">,
+  { actor, subjectType, subjectId }: SubjectArgs,
+  orgId: string | null
+): Promise<boolean> {
+  return isInOwningOrg(actor, orgId) || !(await subjects.isPublic({ subjectType, subjectId }))
+}
+
+/** The visibilities an actor can see on a subject in an organization, `default` first. */
+export async function visibleTo(
+  rules: CommentRules,
+  subjects: Subjects,
+  args: SubjectArgs,
+  orgId: string
+): Promise<string[]> {
   const declared = Object.entries(rules.visibility ?? {})
   const passed = await Promise.all(declared.map(async ([, check]) => check(args)))
-  return ["default", ...declared.flatMap(([name], index) => (passed[index] ? [name] : []))]
+  const names = declared.flatMap(([name], index) => (passed[index] ? [name] : []))
+  return names.length > 0 && (await isInsider(subjects, args, orgId)) ? ["default", ...names] : ["default"]
 }
 
 /**
@@ -127,8 +155,23 @@ async function accessByRules(
   if (!view || !visible) {
     return nothing
   }
-  const [comment, moderate] = await Promise.all([rules.canComment(args), rules.canModerate?.(args) ?? false])
+  if (check && !(await isInsider(subjects, args, await subjects.getOrgId(ref, actor)))) {
+    return nothing
+  }
+  const [comment, moderate] = await Promise.all([rules.canComment(args), moderates(rules, subjects, args)])
   return { ...nothing, view: true, comment, moderate, asPublic: false }
+}
+
+/**
+ * Whether someone who can see a subject moderates its threads. `canModerate` often asks only for a role, which people
+ * have in their own organization, so nobody moderates another one's.
+ */
+async function moderates({ canModerate }: CommentRules, subjects: Subjects, args: SubjectArgs): Promise<boolean> {
+  const { actor, ...ref } = args
+  if (canModerate === undefined || !(await canModerate(args))) {
+    return false
+  }
+  return isInOwningOrg(actor, await subjects.getOrgId(ref, actor))
 }
 
 /** The error for something that isn't there. It's the same for what's there and can't be seen. */
@@ -308,10 +351,11 @@ async function viewThreadsByRules(
       }
       const declared = rules[thread.subjectType]?.visibility ?? {}
       const check = Object.hasOwn(declared, thread.visibility) ? declared[thread.visibility] : undefined
-      allowed[index] =
-        actor !== null &&
-        check !== undefined &&
-        Boolean(await check({ actor, subjectType: thread.subjectType, subjectId: thread.subjectId }))
+      if (actor === null || check === undefined) {
+        return
+      }
+      const args = { actor, subjectType: thread.subjectType, subjectId: thread.subjectId }
+      allowed[index] = (await check(args)) && (await isInsider(subjects, args, thread.orgId))
     })
   )
   return allowed

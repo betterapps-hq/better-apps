@@ -1,7 +1,7 @@
 import { eventModel } from "better-apps"
 import { describe, expect, it } from "vite-plus/test"
 import { z } from "zod"
-import { day, refusal, setup, stepOf, stopTheClock, type UserId } from "../test/app.js"
+import { day, refusal, setup, setupVersioned, stepOf, stopTheClock, type UserId } from "../test/app.js"
 import type { Flow, WorkflowsOptions } from "./index.js"
 import { WorkflowsError } from "./index.js"
 import { runModel } from "./schema.js"
@@ -123,10 +123,10 @@ describe("an approval that was renewed", () => {
 
   it.each([
     { was: "v1", now: "v2", isReplaced: false },
-    { was: "v1", now: undefined, isReplaced: true },
+    { was: "v1", now: undefined, isReplaced: false },
     { was: undefined, now: "v1", isReplaced: false },
     { was: undefined, now: undefined, isReplaced: true }
-  ])("counts as replaced only for every version it covered: $was, then $now", async ({ was, now, isReplaced }) => {
+  ])("counts as replaced only by a run for the same version: $was, then $now", async ({ was, now, isReplaced }) => {
     const { api, as, after, events } = setup({ review: contract })
     const ids = []
     for (const version of [was, now]) {
@@ -135,7 +135,7 @@ describe("an approval that was renewed", () => {
       await after(day)
     }
     await after(28 * day)
-    expect(await api.status({ ...input, version: was ?? "v3" })).toMatchObject({ approved: isReplaced })
+    expect(await api.status({ ...input, version: was })).toMatchObject({ approved: isReplaced })
     await after(0)
     expect(events("run.lapsed").map(({ data }) => (data as { run: { id: string } }).run.id)).toEqual(
       isReplaced ? [] : [ids[0]]
@@ -218,6 +218,15 @@ describe("renew", () => {
     expect(run.validUntil).toEqual(from(30 * day))
     await after(5 * day)
     expect(await isApproved()).toBe(true)
+  })
+
+  it("asks about the record as it is now, when the app says which version that is", async () => {
+    const { api, as, now } = setupVersioned({ review: contract }, "1")
+    const started = await api.start(record, as("dana"))
+    await api.respond({ decision: "approve", stepId: stepOf(started) }, as("lea"))
+    now.version = "2"
+    const { run } = await api.renew({ runId: started.run.id }, as("dana"))
+    expect(run.version).toBe("2")
   })
 
   it("takes the approval away when the new run is rejected", async () => {

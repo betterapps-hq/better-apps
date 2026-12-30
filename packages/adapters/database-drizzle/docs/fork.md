@@ -34,6 +34,7 @@ those files too.
 - An optional field with `onUpdate` and no default starts empty on create, instead of taking the value Drizzle's
   `$onUpdate()` writes on insert.
 - A write runs again when PostgreSQL or MySQL ended it so that another could go on.
+- The errors of failed queries leave out the values they had (`src/query-errors.ts`).
 - Joins, the Drizzle schema check, debug logging and the `transaction` option are gone. Better Apps doesn't use them,
   and batches choose `batch()` or a transaction on their own. `batch: false` forces the transaction for sqlite-proxy
   without a batch callback.

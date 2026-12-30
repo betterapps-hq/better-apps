@@ -15,9 +15,15 @@ export interface FileLimits {
 
 /** How attachments work on one subject type, such as `invoice` or comments' `comments.comment`. */
 export interface AttachmentRules extends FileLimits {
-  /** Whether the actor can add files to a record, and reorder them. Everyone who can see the record, by default. */
+  /**
+   * Whether the actor can add files to a record, and reorder them. Everyone who can see the record, by default, and for
+   * a public one, only people acting in its organization.
+   */
   canUpload?: ((args: SubjectArgs) => boolean | Promise<boolean>) | undefined
-  /** Whether the actor can take anyone's files off a record, such as an admin. Nobody, by default. */
+  /**
+   * Whether the actor can take anyone's files off a record, such as an admin. Nobody, by default. Only people acting in
+   * the record's organization ever can.
+   */
   canModerate?: ((args: SubjectArgs) => boolean | Promise<boolean>) | undefined
   /** How many files one record holds, from 1 to 30. 10 by default. */
   maxFiles?: number | undefined

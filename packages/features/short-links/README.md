@@ -44,10 +44,14 @@ with a catch-all route at `/s` in TanStack Start.
   record lives: a path, resolved against the link's address, or an absolute URL. It runs each time a link opens.
   `canShare` says who can make which links to a record, and `metadata` lets browsers store the app's own data on them,
   as [Who can share](#who-can-share) and [The app's own data](#the-apps-own-data) describe.
-- `validateUrl({ url, actor, orgId })` checks URL targets, returning `true`, or `false` or a message to refuse one.
-  Without it, any URL is allowed, but not `javascript:`, `data:`, `vbscript:` and `file:` ones.
-- `canManage({ actor, orgId })` says who manages an organization's links, the ones it owns and the ones its members made
-  in it, and who makes its URL links: every member, by default. Who shares records is up to `canShare`.
+- `validateUrl({ url, actor, orgId })` lets people make links to web addresses, and checks each one. It returns `true`,
+  or `false` or a message to refuse it. Without it, only server code makes them. See
+  [Links to web addresses](#links-to-web-addresses).
+- `canManage({ actor, orgId, subject })` says who manages an organization's links, the ones it owns and the ones its
+  members made in it, and who makes its URL links: people with the `owner` or `admin` role, by default. Everyone manages
+  the links they made, and who shares records is up to `canShare`. `subject` is the record the links open, so
+  `isAdmin(actor) || subject?.subjectType === "poll"` lets every member look after the links to polls. It's `null` for
+  links to web addresses, and when it asks who lists all of the organization's links.
 - `path` is where links open, `/s` by default. `baseUrl`, such as `https://go.example.com`, is where the short URLs
   actions return start, before the path and code: the request's origin, by default.
 - `hosts` opens links on organizations' own domains, each only its organization's, and shares them there, with codes of
@@ -96,6 +100,24 @@ canShare: ({ actor, subjectId, link }) =>
   people's links give.
 - It's asked again when a link's metadata changes, and when a link that grants access is turned back on or given a later
   expiry.
+
+### Links to web addresses
+
+A link to any address sends people to it under the app's name, which is just what a scam needs. So browsers can't make
+one until the app says which addresses are fine:
+
+```ts
+validateUrl: ({ url, actor }) => {
+  if (actor?.anonymous) return "Sign in to make this link."
+  return url.hostname.endsWith(".example.com") || "Links can go to example.com only."
+}
+```
+
+- `actor` is whoever makes the link, or `null` for trusted server code. With anonymous sign-in, anyone can be an
+  `anonymous` one, so an app that allows any address refuses them.
+- `update` checks a new address the same way.
+- No link goes to a `javascript:`, `data:`, `vbscript:` or `file:` URL, whatever `validateUrl` says.
+- Links to records don't need it.
 
 ## Codes
 
@@ -242,6 +264,10 @@ await app.api.shortLinks.create({ target: { subjectType: "invoice", subjectId: "
 - No rule is asked, and it keeps working whoever leaves.
 - An organization's managers see it, turn it off and remove it like the organization's other links. The app's links are
   managed by people who can see the record and whom `canShare` allows, and show in the record's `list`.
+- When it lets people see the record, its code is for whomever the server sends it to. So `code` and `shortUrl` are
+  `null` for its managers and in events, except for a manager who sees the record and whom `canShare` lets make the same
+  link. For links nobody else should open, such as the one someone changes their own answer with, use
+  `canShare: () => false`.
 
 ## Actions
 
@@ -271,9 +297,11 @@ Each action answers at [an address of its own](docs/spec.md#actions), such as `G
 - `create`, `get` and `update` return the link as `{ link }`, and `list` returns `{ links, cursor }`. Each has its `id`,
   `code`, `shortUrl`, `owner` as `{ type, id }`, `orgId`, `createdBy`, `target`, `grantsView`, `metadata`, `for`,
   `signIn`, `enabled`, `expiresAt`, `clicks`, `lastClickedAt`, `createdAt` and `updatedAt`. `code` and `shortUrl` are
-  `null` for [a person who doesn't sign in](#links-for-a-person-who-doesnt-sign-in). With `hosts`, `shortUrl` is also
-  `null` for a link on an organization's domain while `origin` returns `null` for the organization, or while the cookie
-  wouldn't reach the record the link grants access to from the domain `origin` gives.
+  `null` for [a person who doesn't sign in](#links-for-a-person-who-doesnt-sign-in), and for a
+  [link the server made for itself](#links-the-server-makes-for-itself) that lets people in, unless the caller could
+  make it. With `hosts`, `shortUrl` is also `null` for a link on an organization's domain while `origin` returns `null`
+  for the organization, or while the cookie wouldn't reach the record the link grants access to from the domain `origin`
+  gives.
 - Errors are `ShortLinksError`s: `UNAUTHENTICATED`, `FORBIDDEN` when a rule refuses, `NOT_FOUND` for links and records
   the caller can't see or manage, `INVALID_INPUT`, and `TAKEN` for a code that's taken in the link's scope.
 
@@ -419,9 +447,10 @@ with them. Until then, a link to a deleted record still redirects, and the app's
 ## Events
 
 `link.created`, `link.updated` and `link.removed` carry the link, without the code of one for a person who doesn't sign
-in. `link.updated` also has what `changed`, such as `["enabled"]`, and an update that changes nothing doesn't emit it.
-`subject.removed` carries the record, `owner.removed` the owner and `person.removed` the person's `id`, and any `orgId`,
-whose links went. Opening a link with `GET`, never `HEAD`, emits these after the response:
+in, or of one the server made for itself that lets people in. `link.updated` also has what `changed`, such as
+`["enabled"]`, and an update that changes nothing doesn't emit it. `subject.removed` carries the record, `owner.removed`
+the owner and `person.removed` the person's `id`, and any `orgId`, whose links went. Opening a link with `GET`, never
+`HEAD`, emits these after the response:
 
 - `link.clicked`: an open, with the link's id, owner, organization, record and `metadata`, the host, the `outcome`
   (`opened`, `granted` or `hopped`), the visitor's country from Cloudflare, the site they came from and the time. It
@@ -500,7 +529,7 @@ const stop = (linkId: string) => client.update({ linkId, enabled: false })
 ```
 
 `code` and `shortUrl` are `null` on a link for a person who doesn't sign in, so show `link.for?.name` instead of its
-address.
+address. They're also `null` on a link the server made that lets people in, unless this person could make it.
 
 ### `useShortLinks`
 

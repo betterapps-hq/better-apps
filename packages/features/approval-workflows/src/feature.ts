@@ -90,7 +90,7 @@ export function workflows<const Options extends WorkflowsOptions>(options: Optio
     flow: FlowKey
   }
   type VersionedRecord = FlowRecord & {
-    /** What must be approved. Needed when the record's runs have one. */
+    /** What must be approved. What `getVersion` says, by default. Needed when the runs have one and it says nothing. */
     version?: string | undefined
   }
   const config = resolveConfig(options)
@@ -210,7 +210,8 @@ export function workflows<const Options extends WorkflowsOptions>(options: Optio
        * @throws UNAUTHENTICATED The caller isn't signed in.
        * @throws FORBIDDEN The caller can't start this flow on this record.
        * @throws NOT_FOUND The record doesn't exist, or the caller can't see it.
-       * @throws CONFLICT The flow already has an open run here, or too many people started it at once.
+       * @throws CONFLICT The flow already has an open run here, the record has changed since the `version` that was sent,
+       * or too many people started it at once.
        * @throws REJECTED_BY_HOOK The app refused it.
        */
       start: action<StartInputOf<Options>>()(inputs.start, startOne),
@@ -246,10 +247,13 @@ export function workflows<const Options extends WorkflowsOptions>(options: Optio
       /**
        * Says whether a record is approved, and how its newest run stands.
        *
-       * With a `version`, the last run decided for that version counts, or one decided without a version, since that
-       * covers every version. So a decision about another version changes nothing. Without a `version`, the last run
-       * decided counts, and `approved` is `false` when that run has one. A run that's open or was cancelled doesn't
+       * With a `version`, the last run decided for that version counts, so a run about another version, or without one,
+       * changes nothing. Without a `version`, it's the one the app says there is now. When the app doesn't say, the last
+       * run decided counts, and `approved` is `false` when that run has one. A run that's open or was cancelled doesn't
        * count, so an approval still stands while a newer run is open.
+       *
+       * Someone who can see the record only because it's public, or through its link, gets the answer for a record
+       * without a run, unless they started the run or it asks them.
        * @throws INVALID_INPUT The app has no workflows for this type of record.
        * @throws UNAUTHENTICATED The caller isn't signed in, and visitors can't see the record.
        * @throws NOT_FOUND The record doesn't exist, the caller can't see it, or this type of record can't have the

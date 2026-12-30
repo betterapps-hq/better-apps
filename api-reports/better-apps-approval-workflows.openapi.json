@@ -246,7 +246,7 @@
                     "maxLength": 64
                   },
                   "version": {
-                    "description": "The app's name for what's being approved, such as a revision's id.",
+                    "description": "The app's name for what's being approved, such as a revision's id. What `getVersion` says, by default.",
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 255
@@ -447,7 +447,7 @@
             }
           },
           "409": {
-            "description": "`CONFLICT`: The flow already has an open run here, or too many people started it at once.",
+            "description": "`CONFLICT`: The flow already has an open run here, the record has changed since the `version` that was sent, or too many people started it at once.",
             "content": {
               "application/json": {
                 "schema": {
@@ -604,7 +604,7 @@
                           "maxLength": 64
                         },
                         "version": {
-                          "description": "The app's name for what's being approved, such as a revision's id.",
+                          "description": "The app's name for what's being approved, such as a revision's id. What `getVersion` says, by default.",
                           "type": "string",
                           "minLength": 1,
                           "maxLength": 255
@@ -1104,7 +1104,7 @@
           "Flows"
         ],
         "summary": "Says whether a record is approved, and how its newest run stands.",
-        "description": "With a `version`, the last run decided for that version counts, or one decided without a version, since that covers every version. So a decision about another version changes nothing. Without a `version`, the last run decided counts, and `approved` is `false` when that run has one. A run that's open or was cancelled doesn't count, so an approval still stands while a newer run is open.",
+        "description": "With a `version`, the last run decided for that version counts, so a run about another version, or without one, changes nothing. Without a `version`, it's the one the app says there is now. When the app doesn't say, the last run decided counts, and `approved` is `false` when that run has one. A run that's open or was cancelled doesn't count, so an approval still stands while a newer run is open.\n\nSomeone who can see the record only because it's public, or through its link, gets the answer for a record without a run, unless they started the run or it asks them.",
         "parameters": [
           {
             "name": "subjectType",
@@ -1152,7 +1152,7 @@
           {
             "name": "version",
             "in": "query",
-            "description": "What must be approved. Needed when the record's runs have one.",
+            "description": "What must be approved. What `getVersion` says, by default. Needed when the runs have one and it says nothing.",
             "schema": {
               "type": "string",
               "minLength": 1,
@@ -1256,7 +1256,7 @@
                           "maxLength": 64
                         },
                         "version": {
-                          "description": "What must be approved. Needed when the record's runs have one.",
+                          "description": "What must be approved. What `getVersion` says, by default. Needed when the runs have one and it says nothing.",
                           "type": "string",
                           "minLength": 1,
                           "maxLength": 255
@@ -1370,7 +1370,7 @@
                     "maxLength": 64
                   },
                   "version": {
-                    "description": "The app's name for what's being approved, such as a revision's id.",
+                    "description": "The app's name for what's being approved, such as a revision's id. What `getVersion` says, by default.",
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 255
@@ -9328,7 +9328,7 @@
               "state",
               "version"
             ],
-            "description": "The newest run, or `null` when there's none."
+            "description": "The newest run, or `null` when there's none the caller may know of."
           }
         },
         "required": [

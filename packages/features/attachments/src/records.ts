@@ -1,5 +1,5 @@
 // Files on records: attaching, taking off, reordering and listing them, a person's own files, and deleting files.
-import type { Actor, SubjectRef, WriteOperation } from "better-apps"
+import { isInOwningOrg, type Actor, type SubjectRef, type WriteOperation } from "better-apps"
 import {
   canPlaceIn,
   canSeeFiles,
@@ -64,13 +64,26 @@ export interface ListOwnFilesResult {
 
 const fileNotFound = () => new AttachmentsError("NOT_FOUND", "That file doesn't exist, or you can't see it.")
 
+/** Whether someone who can see a record may add files to it. A public one is for its organization, by default. */
+async function canUpload(
+  { rules }: Settings,
+  { subjects }: Pick<Context, "subjects">,
+  actor: Actor,
+  ref: SubjectRef
+): Promise<boolean> {
+  if (rules.canUpload) {
+    return rules.canUpload({ actor, ...ref })
+  }
+  return !(await subjects.isPublic(ref)) || isInOwningOrg(actor, await orgOf(subjects, ref, actor))
+}
+
 /** The signed-in user who may add files to a record, or the error that says why they can't. */
 export async function requireUploader(settings: Settings, context: Context, ref: SubjectRef): Promise<Actor> {
   const actor = requireActor(context, "Sign in to add files.")
   if (!(await context.subjects.canView(actor, ref))) {
     throw new AttachmentsError("NOT_FOUND", "That record doesn't exist, or you can't see it.")
   }
-  if (settings.rules.canUpload && !(await settings.rules.canUpload({ actor, ...ref }))) {
+  if (!(await canUpload(settings, context, actor, ref))) {
     throw new AttachmentsError("FORBIDDEN", "You can't add files here.")
   }
   return actor
@@ -296,12 +309,13 @@ export async function detach(config: Config, context: Context): Promise<void> {
   const moderator =
     trusted ||
     (actor !== null &&
+      isInOwningOrg(actor, orgId) &&
       settings.rules.canModerate !== undefined &&
       (await settings.rules.canModerate({ actor, ...ref })))
   if (!own && !moderator) {
     throw new AttachmentsError("FORBIDDEN", "You can't remove other people's files here.")
   }
-  if (!moderator && actor && settings.rules.canUpload && !(await settings.rules.canUpload({ actor, ...ref }))) {
+  if (!moderator && actor && !(await canUpload(settings, context, actor, ref))) {
     throw new AttachmentsError("FORBIDDEN", "You can't remove files here.")
   }
   try {

@@ -13,7 +13,7 @@ export function InvitePanel() {
   const { id, people } = useSpace()
   const { links, state, client } = useLinks<LinkSubjectType>(spaceSubject(id))
   const [role, setRole] = useState<InvitedRole>("writer")
-  const link = links.find(({ metadata }) => (metadata as Invitation).role === role)
+  const link = links.find(({ metadata }) => (metadata as Invitation | null)?.role === role)
   return (
     <div className="invite-panel">
       {link ? (
