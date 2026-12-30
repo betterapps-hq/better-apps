@@ -114,19 +114,17 @@ reactions stay hidden, and don't count toward anyone's limit there, until server
 `app.api.reactions.moveSubject({ subjectType, subjectId, toOrgId })`. A person who reacted with the same emoji in both
 organizations keeps one, and the other is removed with the reason `merged`. Call
 `removeSubject({ subjectType, subjectId })` when a record is deleted, and `removeUser({ userId, orgId? })` when a person
-leaves the app, or one organization. These actions are server only. Each call does one page, removing up to 100
-reactions or moving up to 30, and returns `done`, so no request outgrows a database's limits however busy the record or
-person; call again, such as from a queue or a scheduled job, until `done` is `true`. A page whose batch fails, such as
-one that lost a race with another removal, is read again. Each page's removal rows go in one `createMany`, a few
-statements per page.
+leaves the app, or one organization. These actions are server only. Each call does one page, removing or moving up to
+100 reactions, and returns `done`, so no request takes long however busy the record or person. Call again, such as from
+a queue or a scheduled job, until `done` is `true`. A page whose batch fails, such as one that lost a race with another
+removal, is read again.
 
 With reactions on comments' threads or comments, reactions follow comments' events instead: a deleted comment or thread
 loses its reactions, a deleted comment can't get new ones, even one saved while it was being deleted, and a thread that
-moves takes its and its comments' reactions along. Each delivery handles one page's worth of reactions: up to 100
-removed, reading at most ten lists of 90 ids to find them, or up to 15 moved, reading at most five. A move's page is
-tried once, and one whose writes fail, such as on a reaction that landed meanwhile, waits for the next run. A delivery
-of a thread of any size stays under D1's 50 queries per request on its free plan, and the rest continues with reactions'
-own `cleanup.continued` event in the next `app.deliverEvents()` run, so call it from a scheduled job.
+moves takes its and its comments' reactions along. Each delivery handles one page of up to 100 reactions, however many
+comments the thread has. A move's page is tried once, and one whose writes fail, such as on a reaction that landed
+meanwhile, waits for the next run. What's left continues with reactions' own `cleanup.continued` event in the next
+`app.deliverEvents()` run, so call it from a scheduled job.
 
 Reactions keep where they expect each thread they follow to be in `reactionMove`: the organization of the move they're
 following, or deleted. A move takes that place only when the thread is in its organization, since the move that

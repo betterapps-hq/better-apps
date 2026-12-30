@@ -399,15 +399,16 @@ describe("an event type at a location", () => {
     expect(updated.eventType.scheduleId).toBe(homes.get("south"))
   })
 
-  it("fits a year of dates, and a move, in what Cloudflare D1 allows per request", async () => {
+  it("takes few queries for a year of dates, and for a move", async () => {
     const yearly = { recurrence: "FREQ=WEEKLY", maxOccurrences: 52, availableDaysInFuture: 400 }
     const { test, book } = await openLesson({ settings: yearly })
-    const counted = limitQueries(test.database, 50)
+    const counted = limitQueries(test.database)
     const year = await counted(async () => book("2027-01-05T10:00", { recurrenceCount: 52 }))
     expect(year.result.events).toHaveLength(52)
     const { booking, events, key } = year.result
     const move = { bookingId: booking.id, eventId: events[30]!.id, key: key!, startTime: at("2027-08-03T10:00") }
-    await counted(async () => test.api.rescheduleBooking(move, guest))
+    const moved = await counted(async () => test.api.rescheduleBooking(move, guest))
+    expect(Math.max(year.queries, moved.queries)).toBeLessThanOrEqual(30)
     expect(test.errors).toEqual([])
   })
 

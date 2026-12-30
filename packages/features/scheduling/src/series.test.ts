@@ -504,7 +504,7 @@ describe("finding series", () => {
   it("takes a few queries, also for many and with a year of dates", async () => {
     const test = setup() as TestApp
     const maya = test.as("maya")
-    const counted = limitQueries(test.database, 50)
+    const counted = limitQueries(test.database)
     const { result: made } = await counted(async () =>
       test.api.createEvent({ ...evenings, recurrence: "FREQ=DAILY" }, maya)
     )

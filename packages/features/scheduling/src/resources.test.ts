@@ -19,7 +19,6 @@ import {
 } from "../test/app.js"
 import { checkEverything } from "../test/check.js"
 import { openClub, whyNot } from "../test/club.js"
-import { decodeCursor } from "./cursor.js"
 import type { SchedulingOptions } from "./options.js"
 
 stopTheClock()
@@ -470,6 +469,8 @@ describe("an event's resources", () => {
       } while (cursor !== null)
       return { ids: ids.sort(), cursors }
     }
+    /** What a cursor is about. Anybody can read one. */
+    const idIn = (cursor: string) => (JSON.parse(Buffer.from(cursor, "base64url").toString()) as string[]).at(-1)!
     const made = { events, series, eventTypes }
     for (const [list, ids] of Object.entries(made) as [keyof typeof made, string[]][]) {
       const open = ids.filter((_, index) => isOpen[index])
@@ -477,7 +478,7 @@ describe("an event's resources", () => {
         const { ids: found, cursors } = await readAll(list, as)
         expect(found).toEqual(inOrder(...open))
         // One for the first page only, and it's about what was on that.
-        expect(cursors.map((cursor) => open.includes(decodeCursor(cursor).id))).toEqual([true])
+        expect(cursors.map((cursor) => open.includes(idIn(cursor)))).toEqual([true])
       }
       expect((await readAll(list, maya)).ids).toEqual(inOrder(...ids))
     }
@@ -1008,7 +1009,7 @@ describe("booking a time with a room", () => {
     await checkEverything(test, { all: ids, over: ids })
   })
 
-  it("fits a year of dates with two rooms, and any change to them, in what D1 allows", async () => {
+  it("takes few queries for a year of dates with two rooms, and for any change to them", async () => {
     const { test, api, maya, theo, hallA, hallB, addHall, make, book } = await openLessons(
       ({ hallA: a, hallB: b }) => ({
         recurrence: "FREQ=DAILY",
@@ -1021,7 +1022,13 @@ describe("booking a time with a room", () => {
       const startTime = new Date(at("2027-01-06T18:00").getTime() + week * 7 * 86_400_000)
       await make("2027-01-06T18:00", [hallA], { startTime } as object, theo)
     }
-    const counted = limitQueries(test.database, 50)
+    const limited = limitQueries(test.database)
+    const taken: number[] = []
+    const counted = async <Result>(call: () => Promise<Result>) => {
+      const answer = await limited(call)
+      taken.push(answer.queries)
+      return answer
+    }
     const year = await counted(async () => book("2027-01-05T10:00", { recurrenceCount: 250 }))
     expect(year.result.events).toHaveLength(250)
     const { booking, events, key } = year.result
@@ -1038,6 +1045,7 @@ describe("booking a time with a room", () => {
       api.updateSeries({ seriesId: seriesId!, resourceIds: [hallA, hallC], startTime: at("2027-01-05T14:00") }, maya)
     )
     await counted(async () => api.cancelSeries({ seriesId: seriesId! }, maya))
+    expect(Math.max(...taken)).toBeLessThanOrEqual(35)
     expect(test.errors).toEqual([])
   })
 })

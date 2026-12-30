@@ -40,6 +40,7 @@
   "dependencies": {
     "@better-apps/cli": "workspace:*",
     "@better-apps/database-drizzle": "workspace:*",
+    "@neondatabase/serverless": "1.2.2",
     "better-apps": "workspace:*",
     "drizzle-kit": "0.31.11",
     "miniflare": "5.20261217.1",
@@ -78,6 +79,7 @@
     "sqlite",
     "d1",
     "postgres",
+    "neon",
     "mysql"
   ]
 }

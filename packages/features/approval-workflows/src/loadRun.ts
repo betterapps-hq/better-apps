@@ -11,7 +11,7 @@ import type {
 import type { Config } from "./config.js"
 import type { workflowsEvents } from "./events.js"
 import { getStep, keyOf, planFlow, type Plan, type Requirement, type Step } from "./flow.js"
-import { chunks, isSomeone, partyOf, type Party } from "./people.js"
+import { isSomeone, partyOf, type Party } from "./people.js"
 import {
   assignmentModel,
   responseModel,
@@ -35,13 +35,15 @@ export type Engine = {
   author: Author | null
   /** The event being handled, so the history can say which one made a change. */
   eventId: string | null
+  /** Whether a long job can do another part now. A call only does a small one. */
+  canDoMore: () => boolean
 }
 
 export type Context = ActionContext<unknown, typeof workflowsEvents>
 
 export function engineOf(config: Config, context: Context): Engine {
   const { db, identity, subjects, emit, now, author } = context
-  return { config, db, identity, subjects, emit, now, author, eventId: null }
+  return { config, db, identity, subjects, emit, now, author, eventId: null, canDoMore: () => true }
 }
 
 /** The engine for an event workflows sent themselves, whose changes are nobody's. */
@@ -50,8 +52,8 @@ export function engineFor(
   event: BetterAppsEvent,
   context: EventContext<typeof workflowsEvents>
 ): Engine {
-  const { db, identity, subjects, emit } = context
-  return { config, db, identity, subjects, emit, now: new Date(), author: null, eventId: event.id }
+  const { db, identity, subjects, emit, canStart: canDoMore } = context
+  return { config, db, identity, subjects, emit, now: new Date(), author: null, eventId: event.id, canDoMore }
 }
 
 /** A run with the step it's at, and what's been said there. */
@@ -74,12 +76,8 @@ export async function findIn<Row extends Record<string, unknown>>(
   values: readonly string[],
   where: readonly Where[] = []
 ): Promise<Row[]> {
-  const pages = await Promise.all(
-    chunks([...new Set(values)]).map(async (value) =>
-      db.findMany<Row>({ model, where: [{ field, operator: "in", value }, ...where] })
-    )
-  )
-  return pages.flat()
+  const value = [...new Set(values)]
+  return value.length === 0 ? [] : db.findMany<Row>({ model, where: [{ field, operator: "in", value }, ...where] })
 }
 
 export async function findRun(db: DatabaseAdapter, id: string): Promise<RunRow | null> {

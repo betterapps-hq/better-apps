@@ -173,6 +173,38 @@ describe("mentions", () => {
     expect((await list("ada")).mentions.map((mention) => mention.subjectId).sort()).toEqual(["acme/n1", "acme/n2"])
   })
 
+  it("fills its pages past the mentions someone can't see, and says nothing of those", async () => {
+    const { app, list } = setup()
+    // Fifty of the sixty are in notes that are hidden now, in between the others and after them.
+    const all = Array.from({ length: 60 }, (_, index) => `acme/many-${String(index).padStart(2, "0")}`)
+    await app.db.createMany({
+      model: mentionModel,
+      data: all.map((subjectId, index) => ({
+        userId: "bob",
+        orgId: "acme",
+        feature: "notes",
+        subjectType: "note",
+        subjectId,
+        authorId: "ada",
+        createdAt: new Date(Date.UTC(2026, 0, 1, 0, 60 - index))
+      }))
+    })
+    const isShown = (index: number) => index % 5 === 4 && index < 50
+    all.filter((_, index) => !isShown(index)).forEach((subjectId) => hidden.add(subjectId))
+    const shown = all.filter((_, index) => isShown(index))
+
+    const whole = await list("bob")
+    expect(whole.mentions.map(({ subjectId }) => subjectId)).toEqual(shown)
+    expect(whole.cursor).toBeNull()
+
+    const first = await list("bob", { limit: 5 })
+    const second = await list("bob", { limit: 5, cursor: first.cursor ?? undefined })
+    expect(first.mentions.map(({ subjectId }) => subjectId)).toEqual(shown.slice(0, 5))
+    expect(second.mentions.map(({ subjectId }) => subjectId)).toEqual(shown.slice(5))
+    // Ten hidden ones follow, and nobody who can't see them learns that.
+    expect(second.cursor).toBeNull()
+  })
+
   it("lists mentions in records a grant the request carries reaches, such as a share link", async () => {
     const { app, identity, write, list } = setup()
     await write("acme/n1", "x", ["ada"])
@@ -240,7 +272,18 @@ describe("mentions", () => {
     await expect(app.api.mentions.listMentions(undefined, { actor: null })).rejects.toMatchObject({
       code: "UNAUTHENTICATED"
     })
-    await expect(list("ada", { cursor: "nope" })).rejects.toMatchObject({ code: "INVALID_INPUT" })
+    // Every database would take some of these and fail on others.
+    const id = crypto.randomUUID()
+    const time = new Date().toISOString()
+    const broken = [
+      [time, "a\0b"],
+      [time, "\ud800"],
+      ["+275760-09-13T00:00:00.000Z", id],
+      ["-000001-01-01T00:00:00.000Z", id]
+    ]
+    for (const cursor of ["nope", ...broken.map((values) => btoa(JSON.stringify(values)))]) {
+      await expect(list("ada", { cursor })).rejects.toMatchObject({ code: "INVALID_INPUT" })
+    }
     await write("acme/n1", "x", ["ada"])
     await app.api.mentions.removeUser({ userId: "bob" })
     expect(await rows()).toEqual([])

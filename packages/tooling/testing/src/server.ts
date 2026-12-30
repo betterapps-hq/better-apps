@@ -1,9 +1,9 @@
 // What `testDatabase()` gives an app when the tests run on a database that isn't SQLite in memory.
 import { drizzleAdapter } from "@better-apps/database-drizzle"
-import type { DatabaseAdapter, DatabaseSchema, Row } from "better-apps"
+import type { DatabaseAdapter, DatabaseLimits, DatabaseSchema, Row } from "better-apps"
 import { afterAll } from "vite-plus/test"
 import { closeConnections, takeDatabase } from "./connections.js"
-import type { Opened, StatementListener } from "./database.js"
+import { mostD1Queries, type Opened, type StatementListener } from "./database.js"
 import { databaseKind, providers } from "./kinds.js"
 
 afterAll(closeConnections)
@@ -13,7 +13,11 @@ type Transactions = {
 }
 
 /** A database that isn't SQLite in memory. It's made when it's first used, and everything waits for that. */
-export function openServer(schema: DatabaseSchema, heard: StatementListener): Opened {
+export function openServer(
+  schema: DatabaseSchema,
+  heard: StatementListener,
+  limits: DatabaseLimits = databaseKind === "d1" ? { queriesPerRequest: mostD1Queries } : {}
+): Opened {
   const kind = databaseKind
   if (kind === "sqlite") {
     throw new Error("SQLite in memory has no server.")
@@ -23,15 +27,17 @@ export function openServer(schema: DatabaseSchema, heard: StatementListener): Op
   let current: DatabaseAdapter | undefined
   let drizzleDb: Transactions | undefined
   const open = async () => {
-    const { db, tables } = await takeDatabase(schema, kind, heard)
-    drizzleDb = db as unknown as Transactions
-    current = drizzleAdapter(db, { provider, schema: tables })({ schema })
+    const { db, tables, withTransactions } = await takeDatabase(schema, kind, heard)
+    drizzleDb = withTransactions as unknown as Transactions
+    current = drizzleAdapter(db, { provider, schema: tables, limits })({ schema })
     return current
   }
   const opened = async () => (ready ??= open())
   const adapter: DatabaseAdapter = {
     id: "drizzle",
     options: { provider },
+    schema,
+    limits,
     create: async (input) => (await opened()).create(input),
     createMany: async (input) => (await opened()).createMany(input),
     findOne: async (input) => (await opened()).findOne(input),

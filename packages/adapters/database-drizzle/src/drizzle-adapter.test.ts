@@ -1,7 +1,8 @@
 import { DatabaseSync } from "node:sqlite"
 import { inspect } from "node:util"
-import type { DatabaseAdapter, JsonWhere, Row, Where, WriteOperation } from "better-apps"
+import type { DatabaseAdapter, DatabaseLimits, JsonWhere, Row, Where, WriteOperation } from "better-apps"
 import { sql, type SQL } from "drizzle-orm"
+import { drizzle as drizzleD1 } from "drizzle-orm/d1"
 import { index, mysqlTable, varchar } from "drizzle-orm/mysql-core"
 import { drizzle as drizzleMysql } from "drizzle-orm/mysql-proxy"
 import { customType, integer, sqliteTable, text } from "drizzle-orm/sqlite-core"
@@ -141,7 +142,8 @@ describe.each(databases)("drizzleAdapter on $name", ({ name, connect, dispose, u
       )
 
       const said = inspect(error, { depth: 10, showHidden: true })
-      expect(said).toContain("insert into")
+      // Drizzle only adds the query to it for a driver that answers with promises.
+      expect(said).toMatch(/insert into|UNIQUE constraint failed: comment\.id/)
       expect(said).not.toContain("Robin")
     })
 
@@ -1651,6 +1653,34 @@ describe("drizzleAdapter", () => {
     await database.close?.()
   })
 
+  it("goes straight to a later page, however many rows come before it", async () => {
+    const database = await databases[0]!.connect()
+    const adapter = drizzleAdapter(database.db, { provider: "sqlite", schema: database.schema })({ schema })
+    const sqlite = vi.spyOn(DatabaseSync.prototype, "prepare")
+    /** How a page after the first is found by the index on a comment's id. */
+    const planOf = async (direction: "asc" | "desc") => {
+      sqlite.mockClear()
+      await adapter.findMany({
+        model: "comment",
+        sortBy: [
+          { field: "id", direction },
+          { field: "score", direction }
+        ],
+        after: { id: "m", score: 1 },
+        limit: 2
+      })
+      const [query] = sqlite.mock.calls[0]!
+      const plan = (sqlite.mock.contexts[0] as DatabaseSync)
+        .prepare(`explain query plan ${query}`)
+        .all(...Array.from(query.matchAll(/\?/g), () => "any"))
+      return plan.map(({ detail }) => String(detail))
+    }
+    expect(await planOf("asc")).toContainEqual(expect.stringMatching(/^SEARCH comment USING INDEX \S+ \(id>\?\)$/))
+    expect(await planOf("desc")).toContainEqual(expect.stringMatching(/^SEARCH comment USING INDEX \S+ \(id<\?\)$/))
+    sqlite.mockRestore()
+    await database.close?.()
+  })
+
   it("keeps SQLite from an index that finds far more, also without statistics", async () => {
     const order = sqliteTable("order", {
       id: text("id").primaryKey(),
@@ -1786,6 +1816,44 @@ describe("drizzleAdapter", () => {
       id: "from-schema"
     })
     await database.close?.()
+  })
+
+  describe("the queries that a request can make", () => {
+    const limitsOf = (db: TestDatabase["db"], limits?: DatabaseLimits) =>
+      drizzleAdapter(db, { provider: "sqlite", schema: {}, limits })({ schema: {} }).limits
+    // What D1 is isn't asked of it, so there's no database behind it.
+    const d1 = drizzleD1({} as Parameters<typeof drizzleD1>[0])
+
+    it("are 1,000 on D1, unless the app says otherwise", () => {
+      expect(limitsOf(d1)).toEqual({ queriesPerRequest: 1000 })
+      expect(limitsOf(d1, { queriesPerRequest: 10_000 })).toEqual({ queriesPerRequest: 10_000 })
+      expect(limitsOf(d1, {})).toEqual({ queriesPerRequest: 1000 })
+    })
+
+    it("have no limit on another database, unless the app says so", async () => {
+      const { db } = await databases.find(({ name }) => name === "SQLite with batch()")!.connect()
+      expect(limitsOf(db)).toEqual({ queriesPerRequest: undefined })
+      expect(limitsOf(db, { queriesPerRequest: 20 })).toEqual({ queriesPerRequest: 20 })
+    })
+
+    it("are known of a D1 that's only there once a request has started", () => {
+      const request: { db?: object } = {}
+      const db = new Proxy({} as TestDatabase["db"], {
+        get: (_none, key) => {
+          if (!request.db) {
+            throw new Error("There's no request yet.")
+          }
+          return Reflect.get(request.db, key) as unknown
+        }
+      })
+      const adapter = drizzleAdapter(db, { provider: "sqlite", schema: {} })({ schema: {} })
+      request.db = d1
+      expect(adapter.limits).toEqual({ queriesPerRequest: 1000 })
+    })
+
+    it.each([0, -1, Number.NaN])("can't be %s", (queriesPerRequest) => {
+      expect(() => limitsOf(d1, { queriesPerRequest })).toThrow("at least 1")
+    })
   })
 
   describe("a write that the database ends so another can go on", () => {

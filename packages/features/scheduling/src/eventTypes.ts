@@ -1,10 +1,9 @@
-import type { Actor, SubjectRef, Where } from "better-apps"
+import { readPage, type Actor, type SubjectRef, type Where } from "better-apps"
 import { placementFor, showsOneOf } from "./access.js"
 import type { EventTypeHostInput } from "./callInputs.js"
 import { byStaff, change, claim, create, logEventType, need, send, type Draft } from "./change.js"
 import { changesIn } from "./changesIn.js"
 import { checkData, keptData, withoutUndefined, type Config } from "./config.js"
-import { fillPage } from "./cursor.js"
 import {
   engineOf,
   findById,
@@ -337,34 +336,25 @@ export async function listEventTypes(
   }
   const fill = async (where: readonly Where[]) => {
     const matchAny = await waysToSeeEventTypes(engine, org)
-    return fillPage({
-      read: async (after, count) =>
-        engine.db.findMany<EventTypeRow>({
-          model: eventTypeModel,
-          where: [
-            { field: "orgId", value: org },
-            { field: "archivedAt", operator: isArchived ? "ne" : "eq", value: null },
-            ...where
-          ],
-          matchAny,
-          sortBy: [
-            { field: "createdAt", direction: "asc" },
-            { field: "id", direction: "asc" }
-          ],
-          after: after && { createdAt: after.time, id: after.id },
-          limit: count
-        }),
-      show,
-      timeOf: ({ createdAt }) => createdAt,
+    return readPage<EventTypeRow, EventTypePage["eventTypes"][number]>(engine.db, {
+      model: eventTypeModel,
+      where: [
+        { field: "orgId", value: org },
+        { field: "archivedAt", operator: isArchived ? "ne" : "eq", value: null },
+        ...where
+      ],
+      matchAny,
+      sortBy: { field: "createdAt", direction: "asc" },
       cursor,
-      limit
+      limit,
+      show
     })
   }
   const [filled, canCreate] = await Promise.all([
-    uses ? fill(uses) : { page: [], cursor: null },
+    uses ? fill(uses) : { items: [], cursor: null },
     canCreateIn(engine, org)
   ])
-  return { eventTypes: filled.page, canCreate, cursor: filled.cursor }
+  return { eventTypes: filled.items, canCreate, cursor: filled.cursor }
 }
 
 function hostRow({ now }: Engine, { id }: Pick<EventTypeRow, "id">, host: EventTypeHostInput): EventTypeHostRow {

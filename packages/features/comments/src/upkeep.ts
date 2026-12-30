@@ -1,4 +1,4 @@
-import type { WriteOperation } from "better-apps"
+import { readPage, type WriteOperation } from "better-apps"
 import { subjectOf } from "./access.js"
 import { limits } from "./content.js"
 import type { Config, Context } from "./runtime.js"
@@ -12,7 +12,7 @@ export interface UpkeepStep {
   done: boolean
 }
 
-const step = limits.maxThreadsPerPage
+const step = limits.threadsPerRecount
 const usersStep = 90
 
 async function subjectThreads(context: Context, subjectType: string, subjectId: string, orgIdNot?: string) {
@@ -213,19 +213,19 @@ export async function recountThreads(
   } else {
     const subjectType = input.subjectType as string
     subjectOf(config.subjects, subjectType)
-    const threads = await context.db.findMany<CommentThread>({
+    const page = await readPage<CommentThread>(context.db, {
       model: threadModel,
       where: [
         { field: "subjectType", value: subjectType },
-        { field: "subjectId", value: input.subjectId as string },
-        ...(input.cursor === undefined ? [] : [{ field: "id", operator: "gt" as const, value: input.cursor }])
+        { field: "subjectId", value: input.subjectId as string }
       ],
       sortBy: { field: "id", direction: "asc" },
-      limit: step,
-      select: ["id"]
+      select: ["id"],
+      cursor: input.cursor,
+      limit: step
     })
-    ids = threads.map((thread) => thread.id)
-    cursor = ids.length === step ? (ids.at(-1) ?? null) : null
+    ids = page.items.map((thread) => thread.id)
+    ;({ cursor } = page)
   }
   if (ids.length === 0) {
     return { done: true, cursor: null }

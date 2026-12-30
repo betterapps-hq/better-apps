@@ -486,7 +486,7 @@ describe("a group event", () => {
     expect(list.result.current.counts?.status.invited).toBe(131)
     expect(list.result.current.hasMore).toBe(true)
     await act(async () => list.result.current.loadMore())
-    expect(list.result.current.attendees.length).toBeGreaterThan(50)
+    expect(list.result.current.attendees).toHaveLength(40)
 
     // Everyone on the page, in one click.
     const shown = list.result.current.attendees
@@ -663,6 +663,7 @@ describe("a series", () => {
     expect(desk.asked().filter((request) => request === "POST /series/:id/attendees").length).toBeGreaterThan(2)
     await waitFor(() => expect(result.current.list.counts?.status.confirmed).toBe(60))
     expect(result.current.list).toMatchObject({ hasMore: true })
+    await act(async () => result.current.list.loadMore())
     await act(async () => result.current.list.loadMore())
     expect(result.current.list.attendees).toHaveLength(60)
 

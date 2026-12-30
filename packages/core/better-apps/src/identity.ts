@@ -104,7 +104,7 @@ export interface Identity {
   listMembers?(options: { orgId: string | null; role: string; limit: number }): Promise<RoleMembers>
 }
 
-/** How many users are looked up at once, under the 100 bound parameters that D1 takes. */
+/** How many users are looked up at once. An app's own `getUsers` can be a query that takes no more, as on D1. */
 const lookupSize = 90
 
 /**

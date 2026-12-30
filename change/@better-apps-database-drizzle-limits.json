@@ -1,0 +1,7 @@
+{
+  "type": "minor",
+  "comment": "Says that Cloudflare D1 allows 1,000 queries in a request, as on its free plan. An app on a paid plan can set `limits` to 10,000, so each run gets more done",
+  "packageName": "@better-apps/database-drizzle",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}

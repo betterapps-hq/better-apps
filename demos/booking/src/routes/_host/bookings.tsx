@@ -62,6 +62,7 @@ function useFoundBookings({ q, type, host, via }: Search, tabId: string) {
   const tab = bookingTabs.find(({ id }) => id === tabId)!
   const isLatestFirst = tabId === "past" || tabId === "cancelled"
   const list = useBookings({
+    limit: 50,
     status: tab.status,
     search: q?.trim() || undefined,
     eventTypeId: type,

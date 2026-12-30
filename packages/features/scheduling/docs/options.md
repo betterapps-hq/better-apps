@@ -257,16 +257,15 @@ export type SchedulingLimits = {
 - **`rowsPerChange` is what a change to a series does at a time**, which takes 0.1 to 0.2 seconds on SQLite. One event
   needs no such limit, since [everyone in it moves at once](spec.md#big-changes).
 - **Inviting 100 people sends 100 messages**, and each takes two queries to send. They go out after the answer. On D1's
-  free plan, which allows 50 queries a request, the rest wait for the next `app.deliverEvents()`. An app with bigger
-  series runs it every minute, or uses D1's paid plan.
+  free plan more than 200 go out at once, and the rest wait for the next `app.deliverEvents()`. An app that sends more
+  runs it every minute, or uses D1's paid plan.
 
-Six numbers are fixed. Finding busy times quickly depends on the first two, and no app gains from changing the others:
+Five numbers are fixed. Finding busy times quickly depends on the first two, and no app gains from changing the others:
 
-| Number | What                                                                                                    |
-| ------ | ------------------------------------------------------------------------------------------------------- |
-| 14     | The days one event can last. Something longer is a series with a date for each day                      |
-| 1      | The days a break before or after an event can last                                                      |
-| 10     | The dates a booking shows in a list. `getBooking` has them all                                          |
-| 10     | Seconds that a change [waits for its turn](tables.md#many-people-at-once) before it's a `CONFLICT`      |
-| 20     | The changes that one server works out at a time. The others wait for theirs                             |
-| 100    | The values one database statement takes on D1. Longer lists are read in parts, which nobody has to know |
+| Number | What                                                                                               |
+| ------ | -------------------------------------------------------------------------------------------------- |
+| 14     | The days one event can last. Something longer is a series with a date for each day                 |
+| 1      | The days a break before or after an event can last                                                 |
+| 10     | The dates a booking shows in a list. `getBooking` has them all                                     |
+| 10     | Seconds that a change [waits for its turn](tables.md#many-people-at-once) before it's a `CONFLICT` |
+| 20     | The changes that one server works out at a time. The others wait for theirs                        |

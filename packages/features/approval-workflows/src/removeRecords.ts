@@ -4,7 +4,6 @@ import { rulesFor, type Config } from "./config.js"
 import type { workflowsEvents } from "./events.js"
 import type { FollowData } from "./events.js"
 import { engineFor, engineOf, findIn, type Context, type Engine } from "./loadRun.js"
-import { runQueries, shareOf, type Share } from "./queries.js"
 import { assignmentModel, flowModel, logModel, responseModel, runModel, stepModel, type RunRow } from "./schema.js"
 import { findLatest, runKey } from "./startRun.js"
 import { eventRun, keepRunInEvents, note, tell, updateRun, type Draft } from "./updateRun.js"
@@ -12,12 +11,9 @@ import { eventRun, keepRunInEvents, note, tell, updateRun, type Draft } from "./
 /** Whether a removal is done. Each call does a bounded part, so an app calls again until it is. */
 export type RemovalStep = { done: boolean }
 
-/** The most runs one call removes, in a few queries whatever their number, and the most it looks at to move. */
+/** The most runs one call removes, in a few queries whatever their number, and the most it moves one by one. */
 const removedPerStep = 50
 const movedPerStep = 10
-
-/** What removing a page of runs takes: finding it, five deletes, and the events. */
-const removalQueries = 12
 
 /** How many of comments' records one delivery looks for runs on, in a query for each 90 of them. */
 const followedPerDelivery = 900
@@ -123,7 +119,7 @@ async function moveDraft(draft: Draft, toOrgId: string): Promise<void> {
   tell(draft, "run.moved", { fromOrgId })
 }
 
-async function moveRuns({ engine, hasRoomFor }: Share, ref: SubjectRef, toOrgId: string): Promise<RemovalStep> {
+async function moveRuns(engine: Engine, ref: SubjectRef, toOrgId: string): Promise<RemovalStep> {
   // The newest first, so each goes behind the ones that have already moved.
   const runs = await engine.db.findMany<RunRow>({
     model: runModel,
@@ -136,10 +132,10 @@ async function moveRuns({ engine, hasRoomFor }: Share, ref: SubjectRef, toOrgId:
     limit: movedPerStep
   })
   for (const { id } of runs) {
-    if (!hasRoomFor(runQueries)) {
+    await updateRun(engine, id, async (draft) => moveDraft(draft, toOrgId))
+    if (!engine.canDoMore()) {
       return { done: false }
     }
-    await updateRun(engine, id, async (draft) => moveDraft(draft, toOrgId))
   }
   return { done: runs.length < movedPerStep }
 }
@@ -151,7 +147,7 @@ export async function moveSubject(
   { toOrgId, ...ref }: SubjectRef & { toOrgId: string | null }
 ): Promise<RemovalStep> {
   rulesFor(config, ref.subjectType)
-  return moveRuns(shareOf(engineOf(config, context)), ref, toOrgId ?? "")
+  return moveRuns(engineOf(config, context), ref, toOrgId ?? "")
 }
 
 /** The subject types comments declares for its own records. */
@@ -179,22 +175,21 @@ async function withRuns(db: Engine["db"], records: readonly SubjectRef[]): Promi
 }
 
 /** Removes or moves the runs of comments' records with them, and leaves what's too much for one delivery to the next. */
-export async function follow(given: Engine, { records, moved }: FollowData): Promise<void> {
-  const share = shareOf(given)
-  const { engine, hasRoomFor } = share
+export async function follow(engine: Engine, { records, moved }: FollowData): Promise<void> {
   const left = await withRuns(engine.db, records.slice(0, followedPerDelivery))
   const follows = async (ref: SubjectRef): Promise<RemovalStep> => {
     if (!moved) {
       return removeRuns(engine, onRecord(ref), () => engine.emit("subject.removed", ref))
     }
     // Where it is now, which may be no organization, so an event that comes late can't move them back.
-    return moveRuns(share, ref, (await engine.subjects.getOrgId(ref, null)) ?? "")
+    return moveRuns(engine, ref, (await engine.subjects.getOrgId(ref, null)) ?? "")
   }
-  // Finding a moved record's organization and its runs takes two more.
-  const needed = moved ? runQueries + 2 : removalQueries
-  for (let ref = left[0]; ref && hasRoomFor(needed); ref = left[0]) {
+  for (let ref = left[0]; ref; ref = left[0]) {
     if ((await follows(ref)).done) {
       left.shift()
+    }
+    if (!engine.canDoMore()) {
+      break
     }
   }
   const rest = [...left, ...records.slice(followedPerDelivery)]

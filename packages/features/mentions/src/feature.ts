@@ -2,8 +2,10 @@ import {
   BetterAppsError,
   defineAction,
   defineFeature,
+  largestPage,
   lookupProfiles,
   maxIdLength,
+  readPage,
   type BetterAppsEvent,
   type DatabaseAdapter,
   type EventContext,
@@ -129,13 +131,13 @@ export interface MentionsOptions {
 export interface ListMentionsInput {
   /** Where the page starts, from the page before it. */
   cursor?: string | undefined
-  /** How many to read at once, 20 by default and at most 50. */
+  /** How many to read at once, 20 by default and at most 100. */
   limit?: number | undefined
 }
 
 /** A page of the signed-in user's mentions, newest first, with the users they name. */
 export interface MentionPage {
-  /** Only mentions in records the user can still see. A page may hold fewer than the limit. */
+  /** Only mentions in records the user can still see. */
   mentions: ListedMention[]
   /** The cursor for the next page, or `null` on the last one. */
   cursor: string | null
@@ -168,36 +170,6 @@ export const mentionsSchema: FeatureSchema = {
       { fields: ["authorId"] }
     ]
   }
-}
-
-/** Splits ids into lists of at most 90, under D1's limit of 100 bound parameters. */
-function chunks<Item>(items: readonly Item[], size = 90): Item[][] {
-  const lists: Item[][] = []
-  for (let start = 0; start < items.length; start += size) {
-    lists.push(items.slice(start, start + size))
-  }
-  return lists
-}
-
-// A page cursor holds the last row's time and id, so rows that share a time are never skipped or repeated.
-function encodeCursor(time: Date, id: string): string {
-  return btoa(JSON.stringify([time.toISOString(), id]))
-    .replace(/\+/g, "-")
-    .replace(/\//g, "_")
-    .replace(/=+$/, "")
-}
-
-function decodeCursor(cursor: string): { time: Date; id: string } {
-  try {
-    const [time, id] = JSON.parse(atob(cursor.replace(/-/g, "+").replace(/_/g, "/"))) as unknown[]
-    const date = new Date(String(time))
-    if (typeof time === "string" && typeof id === "string" && !Number.isNaN(date.getTime())) {
-      return { time: date, id }
-    }
-  } catch {
-    // Reported below.
-  }
-  throw new BetterAppsError("INVALID_INPUT", "That page cursor isn't valid.")
 }
 
 const excerptOf = (text: string | null | undefined) => (text ? truncateText(text, excerptLength) : null)
@@ -325,25 +297,20 @@ async function applyChanges(delivery: Delivery, changes: MentionChanges): Promis
   for (const ref of changes.remove ?? []) {
     await db.deleteMany({ model: mentionModel, where: inRecord(ref) })
   }
-  for (const groups of chunks(changes.removeGroups ?? [])) {
+  const { removeGroups = [], removeUsers = [] } = changes
+  const named = [
+    { field: "groupId", value: removeGroups },
+    { field: "userId", value: removeUsers },
+    { field: "authorId", value: removeUsers }
+  ]
+  for (const { field, value } of named.filter(({ value }) => value.length > 0)) {
     await db.deleteMany({
       model: mentionModel,
       where: [
         { field: "feature", value: feature },
-        { field: "groupId", operator: "in", value: groups }
+        { field, operator: "in", value }
       ]
     })
-  }
-  for (const users of chunks(changes.removeUsers ?? [])) {
-    for (const field of ["userId", "authorId"]) {
-      await db.deleteMany({
-        model: mentionModel,
-        where: [
-          { field: "feature", value: feature },
-          { field, operator: "in", value: users }
-        ]
-      })
-    }
   }
 }
 
@@ -369,7 +336,7 @@ function handlersOf(sources: readonly MentionSource[]) {
 const listInput: z.ZodType<ListMentionsInput | undefined, ListMentionsInput | undefined> = z
   .strictObject({
     cursor: z.string().min(1).max(512).optional(),
-    limit: z.number().int().min(1).max(50).optional()
+    limit: z.number().int().min(1).max(largestPage).optional()
   })
   .optional()
 
@@ -390,7 +357,7 @@ export function mentions(options: MentionsOptions) {
        * Lists where the caller was mentioned in the organization they're in now, the newest first.
        *
        * Someone who isn't in an organization gets the ones outside any. Mentions in records they can no longer see are left
-       * out, so a page can hold fewer than `limit` and still have a next one.
+       * out.
        * @throws UNAUTHENTICATED The caller isn't signed in.
        * @throws INVALID_INPUT The `cursor` isn't valid.
        */
@@ -400,31 +367,26 @@ export function mentions(options: MentionsOptions) {
           if (!actor) {
             throw new BetterAppsError("UNAUTHENTICATED", "Sign in to see your mentions.")
           }
-          const limit = input?.limit ?? 20
-          const after = input?.cursor === undefined ? undefined : decodeCursor(input.cursor)
-          const rows = await db.findMany<Mention>({
+          const { items: shown, cursor } = await readPage<Mention>(db, {
             model: mentionModel,
             where: [
               { field: "userId", value: actor.userId },
               { field: "orgId", value: actor.orgId ?? "" }
             ],
-            sortBy: [
-              { field: "createdAt", direction: "desc" },
-              { field: "id", direction: "desc" }
-            ],
-            after: after && { createdAt: after.time, id: after.id },
-            limit: limit + 1
+            sortBy: { field: "createdAt", direction: "desc" },
+            cursor: input?.cursor,
+            limit: input?.limit,
+            show: async (rows) => {
+              // Mentions in subject types nobody declares any more, such as a removed source's, are skipped.
+              const known = rows.filter((mention) => subjects.has(mention.subjectType))
+              // The request counts, so mentions in records a share link the user opened reaches show too.
+              const visible = await subjects.canViewMany(
+                known.map(({ subjectType, subjectId }) => ({ actor, subjectType, subjectId, request }))
+              )
+              const seen = new Set(known.filter((_, index) => visible[index]))
+              return rows.map((mention) => (seen.has(mention) ? mention : null))
+            }
           })
-          const page = rows.slice(0, limit)
-          const last = page.at(-1)
-          const cursor = rows.length > limit && last ? encodeCursor(last.createdAt, last.id) : null
-          // Mentions in subject types nobody declares any more, such as a removed source's, are skipped.
-          const known = page.filter((mention) => subjects.has(mention.subjectType))
-          // The request counts, so mentions in records a share link the user opened reaches show too.
-          const visible = await subjects.canViewMany(
-            known.map(({ subjectType, subjectId }) => ({ actor, subjectType, subjectId, request }))
-          )
-          const shown = known.filter((_, index) => visible[index])
           const ids = shown.flatMap(({ authorId, excerpt }) => [authorId ?? "", ...parseMentions(excerpt ?? "")])
           return {
             mentions: shown.map((mention) => ({ ...mention, orgId: mention.orgId || null })),

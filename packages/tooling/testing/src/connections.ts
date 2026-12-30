@@ -5,14 +5,18 @@ import { basename } from "node:path"
 import type { DrizzleDatabase } from "@better-apps/database-drizzle"
 import type { DatabaseSchema } from "better-apps"
 import type { Miniflare } from "miniflare"
+import type { Pool } from "pg"
 import type { StatementListener } from "./database.js"
 import { providers, type ServerKind } from "./kinds.js"
+import { createNeonFetch } from "./neonFetch.js"
 import { makeTables, type TableSet } from "./tables.js"
 
 /** One of the databases that tests take turns with. */
 interface Connection {
   /** Drizzle's database, which tells of every statement. */
   open(heard: StatementListener): DrizzleDatabase
+  /** The same database through a driver that can keep a transaction open, for one that can't. */
+  withTransactions?: DrizzleDatabase
   /** Runs statements one after the other. */
   run(statements: readonly string[]): Promise<void>
   /** Whether it had its tables already, from the last time. */
@@ -42,9 +46,9 @@ function databaseName({ hash }: TableSet, index: number): string {
   return `${name}_${place}_${hash}_${process.env["VITEST_POOL_ID"] ?? "0"}_${index}`
 }
 
-async function openPostgres(set: TableSet, index: number): Promise<Connection> {
-  const [{ default: pg }, { drizzle }] = await Promise.all([import("pg"), import("drizzle-orm/node-postgres")])
-  const name = databaseName(set, index)
+/** Makes a database on the PostgreSQL server, unless it's there from the last time. */
+async function openPool(name: string): Promise<Omit<Connection, "open"> & { pool: Pool }> {
+  const { default: pg } = await import("pg")
   const admin = new pg.Client(`${servers.postgres}/better_apps`)
   await admin.connect()
   const { rowCount } = await admin.query("SELECT 1 FROM pg_database WHERE datname = $1", [name])
@@ -57,11 +61,49 @@ async function openPostgres(set: TableSet, index: number): Promise<Connection> {
   // All of them are made at once, so any of them tells.
   const { rows } = await pool.query("SELECT 1 FROM pg_tables WHERE schemaname = 'public' LIMIT 1")
   return {
-    open: (heard) => drizzle({ client: pool, schema: set.tables, logger: { logQuery: heard } }),
+    pool,
     run: async (statements) => {
       await pool.query(statements.join(";\n"))
     },
     hasTables: rows.length > 0
+  }
+}
+
+async function openPostgres(set: TableSet, index: number): Promise<Connection> {
+  const { drizzle } = await import("drizzle-orm/node-postgres")
+  const { pool, ...connection } = await openPool(databaseName(set, index))
+  return {
+    ...connection,
+    open: (heard) => drizzle({ client: pool, schema: set.tables, logger: { logQuery: (sql) => heard(sql, 0) } })
+  }
+}
+
+const neonPools = new Map<string, Pool>()
+
+/** PostgreSQL through Neon's driver for HTTP. Its tables are made and emptied without that, so only an app's work is. */
+async function openNeon(set: TableSet, index: number): Promise<Connection> {
+  const [{ neon, neonConfig }, { drizzle }, { drizzle: drizzlePool }] = await Promise.all([
+    import("@neondatabase/serverless"),
+    import("drizzle-orm/neon-http"),
+    import("drizzle-orm/node-postgres")
+  ])
+  neonConfig.fetchFunction = createNeonFetch(neonPools)
+  const name = `neon_${databaseName(set, index)}`
+  const { pool, ...connection } = await openPool(name)
+  neonPools.set(name, pool)
+  const client = neon(`${servers.postgres}/${name}`)
+  return {
+    ...connection,
+    open: (heard) => {
+      // Drizzle's logger isn't told of the statements in a batch, so the client is what tells of them all.
+      const query: typeof client.query = (sql, ...rest) => {
+        heard(sql, 0)
+        return client.query(sql, ...rest)
+      }
+      const telling = { query, transaction: client.transaction } as unknown as typeof client
+      return drizzle({ client: telling, schema: set.tables })
+    },
+    withTransactions: drizzlePool({ client: pool, schema: set.tables })
   }
 }
 
@@ -87,7 +129,8 @@ async function openMysql(set: TableSet, index: number): Promise<Connection> {
   const pool = createPool({ uri: `${servers.mysql}/${name}`, connectionLimit: 6 })
   closing.push(async () => pool.end())
   return {
-    open: (heard) => drizzle({ client: pool, schema: set.tables, mode: "default", logger: { logQuery: heard } }),
+    open: (heard) =>
+      drizzle({ client: pool, schema: set.tables, mode: "default", logger: { logQuery: (sql) => heard(sql, 0) } }),
     run: async (statements) => {
       // Settings such as the one for foreign keys are of one connection.
       const connection = await pool.getConnection()
@@ -149,7 +192,8 @@ async function openD1(set: TableSet): Promise<Connection> {
   lastD1 += 1
   const id = `DB${lastD1 % databasesPerRuntime}`
   const runtime = await (runtimes[Math.floor(lastD1 / databasesPerRuntime)] ??= startRuntime())
-  const send = async (call: D1Call, statements: readonly Statement[]) => {
+  const send = async (call: D1Call, statements: readonly Statement[], heard?: StatementListener) => {
+    statements.forEach(({ sql }, place) => heard?.(sql, place))
     const body = JSON.stringify({ id, call, statements })
     const response = await runtime.dispatchFetch("http://localhost/", { method: "POST", body })
     const answer = (await response.json()) as { result: unknown } | { error: string }
@@ -158,22 +202,24 @@ async function openD1(set: TableSet): Promise<Connection> {
     }
     return answer.result
   }
-  const statement = (sql: string, params: readonly unknown[] = []) => ({
+  const statement = (heard: StatementListener, sql: string, params: readonly unknown[] = []) => ({
     sql,
     params,
-    bind: (...values: unknown[]) => statement(sql, values),
-    all: async () => send("all", [{ sql, params }]),
-    raw: async () => send("raw", [{ sql, params }]),
-    run: async () => send("run", [{ sql, params }])
+    bind: (...values: unknown[]) => statement(heard, sql, values),
+    all: async () => send("all", [{ sql, params }], heard),
+    raw: async () => send("raw", [{ sql, params }], heard),
+    run: async () => send("run", [{ sql, params }], heard)
   })
   return {
     open: (heard) => {
       const d1 = {
-        prepare: (sql: string) => {
-          heard(sql)
-          return statement(sql)
-        },
-        batch: async (statements: readonly Statement[]) => send("batch", statements)
+        prepare: (sql: string) => statement(heard, sql),
+        batch: async (statements: readonly Statement[]) =>
+          send(
+            "batch",
+            statements.map(({ sql, params }) => ({ sql, params })),
+            heard
+          )
       }
       return drizzle(d1 as unknown as Parameters<typeof drizzle>[0], { schema: set.tables })
     },
@@ -187,7 +233,7 @@ async function openD1(set: TableSet): Promise<Connection> {
   }
 }
 
-const openers = { d1: openD1, postgres: openPostgres, mysql: openMysql }
+const openers = { d1: openD1, postgres: openPostgres, neon: openNeon, mysql: openMysql }
 
 /** Statements that take every row out of some tables. */
 function emptied(names: readonly string[], kind: ServerKind): string[] {
@@ -215,5 +261,6 @@ export async function takeDatabase(schema: DatabaseSchema, kind: ServerKind, hea
   const connection = await (group.connections[index] ??= openers[kind](set, index))
   await connection.run(connection.hasTables ? emptied(set.names, kind) : set.statements)
   connection.hasTables = true
-  return { db: connection.open(heard), tables: set.tables }
+  const db = connection.open(heard)
+  return { db, tables: set.tables, withTransactions: connection.withTransactions ?? db }
 }

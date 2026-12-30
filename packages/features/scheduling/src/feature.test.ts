@@ -1,4 +1,4 @@
-// Scheduling over HTTP, on Cloudflare D1's free plan, and next to other features.
+// Scheduling over HTTP, how few queries its calls take, and next to other features.
 import type { SubjectRef } from "better-apps"
 import { describe, expect, expectTypeOf, it } from "vite-plus/test"
 import { z } from "zod"
@@ -103,8 +103,8 @@ describe("over HTTP", () => {
   })
 })
 
-describe("on Cloudflare D1's free plan", () => {
-  it("does every call in 50 queries", async () => {
+describe("a booking's calls", () => {
+  it("each take few queries", async () => {
     const test = setup({ canViewBooking: ({ actor }) => actor.roles.includes("admin") })
     const { id: eventTypeId } = await openForBooking(test, {
       reminders: [{ minutesBeforeEvent: 60, recipient: "attendees" }]
@@ -126,7 +126,7 @@ describe("on Cloudflare D1's free plan", () => {
       async () => test.api.cancelBooking({ bookingId: about.bookingId }, test.as("sam"))
     ]
     for (const call of calls) {
-      expect((await counted<unknown>(call)).queries).toBeLessThanOrEqual(45)
+      expect((await counted<unknown>(call)).queries).toBeLessThanOrEqual(25)
     }
   })
 })

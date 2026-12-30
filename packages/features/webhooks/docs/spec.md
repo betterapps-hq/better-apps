@@ -714,7 +714,8 @@ on: {
   So the others always have room.
 - **Two jobs at once**, or a job and a first try, don't send the same thing: each delivery is taken by one of them, for
   a minute. When that one stops halfway, the next takes it over.
-- **A job starts nothing new after 30 seconds**, so jobs don't pile up. What's left is for the next one.
+- **A job starts nothing new after 30 seconds**, so jobs don't pile up, or on D1 once it made half of the queries that
+  one request can. What's left is for the next one.
 - **Something goes wrong in one destination's turn**, such as somebody removing it meanwhile. That goes to `onError`,
   and the job goes on with the others.
 - **Many webhooks at once from one sender.** Each costs one write before its answer and one after it, and the app's own
@@ -723,16 +724,17 @@ on: {
 - **The app's code fails for what comes in.** The job makes the later tries, 5 at a time for each source, so one source
   never holds up another. One customer gets at most 2 of those 5, so they don't hold up another customer.
 
-| Platform           | Limit                                                | So                                                                                                                   |
-| ------------------ | ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| Workers            | 6 connections that wait for an answer                | 6 requests at a time. Elsewhere it's 50, and `maxConcurrentSends` changes both                                       |
-| Workers            | About 30 seconds of work after a page has its answer | A first try takes 15 at most. One that's cut off is made again by the job                                            |
-| Workers, free plan | 50 requests to other servers in one call             | When the platform refuses one more, sending stops there, and nothing counts as a failed try                          |
-| D1                 | One thing at a time, 100 values in a statement       | No write is long. An event with 1 destination takes 14 statements, and one with 10 takes 41, core's own included     |
-| D1                 | 10 GB                                                | 1 million events of 1 KB take 2.2 to 3.4 GB. So 100,000 a day, kept for 30 days, nearly fill it                      |
-| PostgreSQL, MySQL  | Changes to the same row wait for each other          | A busy address's row is written to about twice a minute and a busy queue's a few times a second, not for every event |
-| D1                 | 2 MB in a row                                        | A webhook that comes in is 1 MB at most, unless `maxBodySize` says otherwise                                         |
-| All                | 2,000 old events are cleaned up in one run           | That's 2.9 million a day, and as many that came in                                                                   |
+| Platform           | Limit                                                | So                                                                                                                                                         |
+| ------------------ | ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Workers            | 6 connections that wait for an answer                | 6 requests at a time. Elsewhere it's 50, and `maxConcurrentSends` changes both                                                                             |
+| Workers            | About 30 seconds of work after a page has its answer | A first try takes 15 at most. One that's cut off is made again by the job                                                                                  |
+| Workers, free plan | 50 requests to other servers in one call             | When the platform refuses one more, sending stops there, and nothing counts as a failed try                                                                |
+| D1                 | One thing at a time, 100 values in a statement       | No write is long. An event with 1 destination takes 14 statements, and one with 10 takes 41, core's own included                                           |
+| D1                 | 1,000 queries in one request, 10,000 on a paid plan  | A run of the job sends about 100, and the next run goes on. With [`limits`](../../../adapters/database-drizzle/README.md#usage) at 10,000 it's about 1,000 |
+| D1                 | 10 GB                                                | 1 million events of 1 KB take 2.2 to 3.4 GB. So 100,000 a day, kept for 30 days, nearly fill it                                                            |
+| PostgreSQL, MySQL  | Changes to the same row wait for each other          | A busy address's row is written to about twice a minute and a busy queue's a few times a second, not for every event                                       |
+| D1                 | 2 MB in a row                                        | A webhook that comes in is 1 MB at most, unless `maxBodySize` says otherwise                                                                               |
+| All                | 2,000 old events are cleaned up in one run           | That's 2.9 million a day, and as many that came in                                                                                                         |
 
 An app that comes near D1's limit keeps a shorter log with `retentionDays`.
 

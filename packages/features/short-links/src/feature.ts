@@ -1,7 +1,9 @@
 import {
-  setupFeature,
   guestCookie,
+  largestPage,
   maxIdLength,
+  readPage,
+  setupFeature,
   type ActionContext,
   type Actor,
   type EventContext,
@@ -14,7 +16,6 @@ import {
 } from "better-apps"
 import { z } from "zod"
 import { clickOf, grant, passed, perMinuteLimit, sampled, siteOf, type ClickRecord } from "./activity.js"
-import { chunks } from "./chunks.js"
 import { codeLimits, generateCode, isValidCode, normalizeCode, reportedCode } from "./codes.js"
 import { httpUrl, resolve, rulesFor, rulesOf, type Config } from "./config.js"
 import { grantCookie, grantEntries, grantKey, reachesHost } from "./cookie.js"
@@ -51,7 +52,7 @@ import type {
   SubjectTypeOf,
   UpdateLinkInput
 } from "./options.js"
-import { decodeCursor, encodeCursor, readPage } from "./pages.js"
+import { readParts, sortKeys } from "./pages.js"
 import { clickModel, linkModel, shortLinksSchema, type ClickRow, type LinkRow } from "./schema.js"
 import { allowsLink, awaitsSignIn, grantsFor } from "./shares.js"
 
@@ -107,8 +108,6 @@ export interface ClicksBy {
 
 /** Size limits. */
 export const limits = {
-  linksPerPage: 20,
-  maxLinksPerPage: 50,
   urlLength: 2048,
   /** The most the app's own data on a link takes, as JSON. */
   metadataBytes: 4 * 1024,
@@ -611,7 +610,7 @@ const days = {
   to: day,
   timeZone: z.string().min(1).max(64).optional()
 }
-const linkIds = z.array(id).min(1).max(limits.maxLinksPerPage)
+const linkIds = z.array(id).min(1).max(largestPage)
 
 interface Inputs {
   create: z.ZodType<Parsed<CreateLinkInput>, CreateLinkInput>
@@ -650,7 +649,7 @@ const inputs: Inputs = {
     owner: owner.optional(),
     sort: z.enum(["createdAt", "clicks"]).optional(),
     cursor: z.string().min(1).max(512).optional(),
-    limit: z.int().min(1).max(limits.maxLinksPerPage).optional()
+    limit: z.int().min(1).max(largestPage).optional()
   }),
   update: z.strictObject({
     linkId: id,
@@ -918,33 +917,27 @@ async function list(config: Config, context: Context): Promise<LinkPage> {
   } else if (ref === null) {
     throw new ShortLinksError("INVALID_INPUT", "Server code without an actor lists one record's links at a time.")
   }
-  const limit = input.limit ?? limits.linksPerPage
-  const sort = input.sort ?? "createdAt"
   const isListed = async (row: LinkRow) =>
     row.owner !== appOwner || context.trusted || (actor && ref ? couldMake(config, actor, ref, row) : false)
-  let after = input.cursor === undefined ? undefined : decodeCursor(input.cursor, sort)
-  let rows: LinkRow[]
-  let more: boolean
-  // A cursor says when its link was made and how often it was opened, so it's never one the caller can't list. Links
-  // they can't are read past until there's one they can.
-  do {
-    const page = await readPage(
-      context.db,
-      parts.map((part) => [...part, ...record]),
-      { sort, after, limit }
-    )
-    const listed = await Promise.all(page.rows.map(isListed))
-    rows = page.rows.filter((_, index) => listed[index])
-    more = page.more
-    after = page.rows.at(-1)
-  } while (more && rows.length === 0)
+  const { items: rows, cursor } = await readPage<LinkRow>(context.db, {
+    model: linkModel,
+    sortBy: sortKeys[input.sort ?? "createdAt"],
+    cursor: input.cursor,
+    limit: input.limit,
+    read: async (page) =>
+      readParts(
+        context.db,
+        parts.map((part) => [...part, ...record]),
+        page
+      ),
+    show: async (read) => {
+      const listed = await Promise.all(read.map(isListed))
+      return read.map((row, index) => (listed[index] ? row : null))
+    }
+  })
   const prefix = prefixer(config, context.request)
   const codes = await mayHaveCodes(config, context, rows)
-  const last = rows.at(-1)
-  return {
-    links: await Promise.all(rows.map(async (row, index) => present(prefix, row, codes[index]))),
-    cursor: more && last ? encodeCursor(last, sort) : null
-  }
+  return { links: await Promise.all(rows.map(async (row, index) => present(prefix, row, codes[index]))), cursor }
 }
 
 const linkFields = ["target", "grantsView", "metadata", "enabled", "expiresAt"] as const satisfies readonly LinkField[]
@@ -1350,8 +1343,8 @@ function within(range: { start: Date; end: Date }): Where[] {
 }
 
 /**
- * Links' clicks over a range of days: one read for the links and one count, each 90 links to a query. Links the caller
- * doesn't manage, and ids of no link, are left out, so they look alike.
+ * Links' clicks over a range of days: one read for the links and one count. Links the caller doesn't manage, and ids of
+ * no link, are left out, so they look alike.
  */
 async function clickTotals(config: Config, context: Context): Promise<ClickTotals> {
   const input = context.input as ClickTotalsInput
@@ -1361,35 +1354,41 @@ async function clickTotals(config: Config, context: Context): Promise<ClickTotal
   const range = rangeOf(input)
   const ids = [...new Set(input.linkIds)]
   const byId = await managedLinks(config, context, ids)
-  const counted = await Promise.all(
-    chunks([...byId.keys()]).map(async (list) =>
-      context.db.countGroups({
-        model: clickModel,
-        where: [{ field: "linkId", operator: "in", value: list }, ...within(range)],
-        groupBy: ["linkId"]
-      })
-    )
-  )
-  const clicksOf = new Map(counted.flat().map(({ group, count }) => [group.linkId as string, count]))
+  const counted = await countClicks(context, byId, range, "linkId")
+  const clicksOf = new Map(counted.map(({ group, count }) => [group.linkId as string, count]))
   const links = ids.flatMap((id) => (byId.has(id) ? [{ id, clicks: clicksOf.get(id) ?? 0 }] : []))
   return { links, total: links.reduce((sum, link) => sum + link.clicks, 0) }
 }
 
-/** The links of these ids that the caller manages, by id, in one read for each 90. */
+/** How many clicks some links got in a range of days, for each value of a column. */
+async function countClicks(
+  context: Context,
+  links: ReadonlyMap<string, LinkRow>,
+  range: ReturnType<typeof rangeOf>,
+  by: "linkId" | ClickDimension
+) {
+  return links.size === 0
+    ? []
+    : context.db.countGroups({
+        model: clickModel,
+        where: [{ field: "linkId", operator: "in", value: [...links.keys()] }, ...within(range)],
+        groupBy: [by]
+      })
+}
+
+/** The links of these ids that the caller manages, by id. */
 async function managedLinks(config: Config, context: Context, ids: readonly string[]): Promise<Map<string, LinkRow>> {
-  const read = await Promise.all(
-    chunks([...ids]).map(async (list) =>
-      context.db.findMany<LinkRow>({ model: linkModel, where: [{ field: "id", operator: "in", value: list }] })
-    )
-  )
-  const rows = read.flat()
+  const rows = await context.db.findMany<LinkRow>({
+    model: linkModel,
+    where: [{ field: "id", operator: "in", value: ids }]
+  })
   const managed = await Promise.all(rows.map(async (row) => manages(config, context, row)))
   return new Map(rows.filter((_, index) => managed[index]).map((row) => [row.id, row]))
 }
 
 /**
- * Links' clicks over a range of days by host, country, referring site or outcome: one read for the links and one count,
- * each 90 links to a query. Links the caller doesn't manage, and ids of no link, are left out, so they look alike.
+ * Links' clicks over a range of days by host, country, referring site or outcome: one read for the links and one count.
+ * Links the caller doesn't manage, and ids of no link, are left out, so they look alike.
  */
 async function clicksBy(config: Config, context: Context): Promise<ClicksBy> {
   const input = context.input as ClicksByInput
@@ -1399,22 +1398,9 @@ async function clicksBy(config: Config, context: Context): Promise<ClicksBy> {
   const range = rangeOf(input)
   const by: ClickDimension = input.by
   const byId = await managedLinks(config, context, [...new Set(input.linkIds)])
-  const counted = await Promise.all(
-    chunks([...byId.keys()]).map(async (list) =>
-      context.db.countGroups({
-        model: clickModel,
-        where: [{ field: "linkId", operator: "in", value: list }, ...within(range)],
-        groupBy: [by]
-      })
-    )
-  )
-  const clicksOf = new Map<string | null, number>()
-  for (const { group, count } of counted.flat()) {
-    const value = (group[by] as string | null | undefined) ?? null
-    clicksOf.set(value, (clicksOf.get(value) ?? 0) + count)
-  }
-  const values = [...clicksOf]
-    .map(([value, clicks]) => ({ value, clicks }))
+  const counted = await countClicks(context, byId, range, by)
+  const values = counted
+    .map(({ group, count }) => ({ value: (group[by] as string | null | undefined) ?? null, clicks: count }))
     .sort((a, b) => b.clicks - a.clicks || order(a.value, b.value))
   return {
     values: values.slice(0, input.limit ?? limits.clickValues),
@@ -1469,13 +1455,7 @@ async function recordClicks(config: Config, context: Context): Promise<{ link: S
   if (!updated || typeof updated !== "object") {
     // Without enforced foreign keys, the batch wrote the rows of a link removed since it was read. They go again.
     const ids = writes.flatMap((write) => (write.type === "createMany" ? write.data.map((data) => data.id) : []))
-    await context.db.batch(
-      chunks(ids).map((list) => ({
-        type: "deleteMany" as const,
-        model: clickModel,
-        where: [{ field: "id", operator: "in" as const, value: list }]
-      }))
-    )
+    await context.db.deleteMany({ model: clickModel, where: [{ field: "id", operator: "in", value: ids }] })
     throw missingLink()
   }
   return { link: await present(prefixer(config, context.request), updated as LinkRow, context.trusted) }
@@ -1549,8 +1529,7 @@ export function shortLinks<const Options extends ShortLinksOptions>(options: Opt
        * Lists the links the caller manages, or the ones to one record, newest or most opened first.
        *
        * Those are the ones made in their current organization that they manage, and their own made outside any. One
-       * record's also include the app's own, when the caller could have made them, so a page can hold fewer than
-       * `limit`.
+       * record's also include the app's own, when the caller could have made them.
        * @throws UNAUTHENTICATED The caller isn't signed in.
        * @throws INVALID_INPUT Only one of `subjectType` and `subjectId` was sent, links can't point to that type of record,
        * or the `cursor` isn't valid or is from another `sort`.

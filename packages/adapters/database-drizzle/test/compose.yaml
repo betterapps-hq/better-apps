@@ -10,6 +10,8 @@ services:
     environment:
       POSTGRES_PASSWORD: postgres
       POSTGRES_DB: better_apps
+      # Neon's proxy checks the password again for every query, and this makes that quick.
+      POSTGRES_INITDB_ARGS: --set scram_iterations=1
     ports:
       - "15432:5432"
     tmpfs:
@@ -32,6 +34,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+        # The proxy keeps a table of its own in the Postgres it starts with.
+        restart: true
     healthcheck:
       test:
         - CMD

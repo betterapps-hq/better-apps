@@ -14,8 +14,5 @@ export const limits = {
   /** The fewest characters of a check's token, which works for every organization's records. */
   tokenLength: 32,
   /** Runs in one `startMany`, steps in one `approveMany` and records in one `statusMany`. */
-  bulk: 50,
-  page: 20,
-  maxPage: 50,
-  inboxCount: 100
+  bulk: 50
 } as const

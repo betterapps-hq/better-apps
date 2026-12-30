@@ -1,6 +1,6 @@
 // The lists. Each is one query for everything the caller can see: their own, what they host, and what the app's rule
 // lets through. So the database never gives a row that has to be left out.
-import type { RelatedWhere, Where } from "better-apps"
+import { readPage, type Page, type PageRequest, type RelatedWhere, type Where } from "better-apps"
 import {
   canBookEvent,
   eventViewer,
@@ -19,7 +19,6 @@ import {
 } from "./access.js"
 import { withoutUndefined, type Config } from "./config.js"
 import { canCreateEvent } from "./createEvent.js"
-import { fillPage } from "./cursor.js"
 import { engineOf, findIn, orgOf, requireActor, unique, type Context, type Engine } from "./engine.js"
 import { asList, ofEvent, startingAt, startsFor, whereAnswer, whereOf } from "./filters.js"
 import type { Parsed } from "./inputs.js"
@@ -86,14 +85,14 @@ async function findPage<Row extends { id: string }, Shown>(
   rows: SeenRows,
   { time, starts = [], distinct, waysIn, isNearFirst = false, where, show }: Finding<Row, Shown>,
   input: ListInput
-): Promise<{ page: Shown[]; cursor: string | null }> {
+): Promise<Page<Shown>> {
   const { orgId, mine, cursor, limit, direction = "asc", seriesId, eventTypeId, resourceId } = input
   const isNamed = seriesId !== undefined || ("eventId" in input && input.eventId !== undefined)
   const hasEventType = eventTypeId === undefined ? input.hasEventType : true
   const isPlaced = resourceId !== undefined
   const waysWith = await waysToSee(engine, rows, { orgId, isMine: mine, isNamed, hasEventType, isPlaced })
-  type Asked = Parameters<Parameters<typeof fillPage<Row, Shown>>[0]["read"]>
-  const find = async (times: readonly Where[], [after, count]: Asked) => {
+  type Asked = Parameters<NonNullable<PageRequest<Row, Shown>["read"]>>[0]
+  const find = async (times: readonly Where[], page: Asked) => {
     const matchAny = waysWith(times, waysIn)
     return matchAny.length === 0
       ? []
@@ -102,21 +101,22 @@ async function findPage<Row extends { id: string }, Shown>(
           where: [...times, ...startingAt(rows, where, times)],
           matchAny,
           distinct,
-          sortBy: [
-            { field: time, direction },
-            { field: "id", direction }
-          ],
-          after: after && { [time]: after.time, id: after.id },
-          limit: count
+          ...page
         })
   }
-  const read = async (...asked: Asked) => {
-    const [after, count] = asked
-    const isNear = isNearFirst ? whereNear(input, after?.time, engine.now) : null
-    const first = isNear ? await find([...starts, isNear], asked) : []
-    return first.length === count ? first : find(starts, asked)
+  const read = async (page: Asked) => {
+    const isNear = isNearFirst ? whereNear(input, page.after?.[time] as Date | undefined, engine.now) : null
+    const first = isNear ? await find([...starts, isNear], page) : []
+    return first.length === page.limit ? first : find(starts, page)
   }
-  return fillPage({ read, show, timeOf: (row: Row) => row[time] as Date, cursor, limit })
+  return readPage<Row, Shown>(engine.db, {
+    model: modelOf[rows],
+    sortBy: { field: time, direction },
+    cursor,
+    limit,
+    read,
+    show
+  })
 }
 
 const filterOf = ({ hostId, eventTypeId, hasEventType, seriesId, resourceId, metadata }: ListInput) =>
@@ -170,8 +170,8 @@ export async function listEvents(config: Config, context: Context, asked: Parsed
     )
   }
   const where = [...ends, ...filters, ...whereListed(input, status)]
-  const { page, cursor } = await findPage(engine, "event", { time: "startTime", starts, where, show }, input)
-  return { events: page, canCreate, cursor }
+  const { items: events, cursor } = await findPage(engine, "event", { time: "startTime", starts, where, show }, input)
+  return { events, canCreate, cursor }
 }
 
 export type SeriesPage = { series: (EventSeries & { viewer: Viewer })[]; cursor: string | null }
@@ -201,8 +201,8 @@ export async function listSeries(config: Config, context: Context, asked: Parsed
       return one && showsOneOf(one.series, input.resourceId) ? { ...one.series, viewer: one.viewer } : null
     })
   }
-  const { page, cursor } = await findPage(engine, "series", { time: "firstStartTime", where, show }, input)
-  return { series: page, cursor }
+  const { items: series, cursor } = await findPage(engine, "series", { time: "firstStartTime", where, show }, input)
+  return { series, cursor }
 }
 
 const ofBooking = (...matches: Where[]): RelatedWhere => ({ field: "bookingId", matches })
@@ -419,7 +419,7 @@ export async function listBookings(
     const byId = new Map<string | null, ShownBooking>(shown.map((one) => [one.booking.id, one]))
     return rows.map(({ bookingId }) => byId.get(bookingId) ?? null)
   }
-  const { page, cursor } = await findPage<AttendeeRow, ShownBooking>(
+  const { items: bookings, cursor } = await findPage<AttendeeRow, ShownBooking>(
     engine,
     "place",
     {
@@ -443,5 +443,5 @@ export async function listBookings(
     },
     input
   )
-  return { bookings: page, cursor }
+  return { bookings, cursor }
 }

@@ -769,8 +769,8 @@ describe("a waitlist that closed a moment ago", () => {
   )
 })
 
-describe.each(["by the date", "as a whole"])("the waitlist of a series booked %s, on Cloudflare D1", (kind) => {
-  it("takes few enough queries for one request, with 52 dates and 40 people waiting", async () => {
+describe.each(["by the date", "as a whole"])("the waitlist of a series booked %s", (kind) => {
+  it("takes few queries with 52 dates and 40 people waiting", async () => {
     const most: Record<string, number> = {}
     let isBusy = false
     const note = (name: string, queries: number) => {
@@ -793,7 +793,7 @@ describe.each(["by the date", "as a whole"])("the waitlist of a series booked %s
       }
     )
     const ref = { seriesId: seriesId! }
-    const counted = limitQueries(test.database, 50)
+    const counted = limitQueries(test.database)
     lap = counted.lap
     /** Makes a call as one request, and delivers what it sent after it. */
     const call = async <Result>(name: string, work: (more: object) => Promise<Result>): Promise<Result> => {
@@ -840,24 +840,35 @@ describe.each(["by the date", "as a whole"])("the waitlist of a series booked %s
     expect((await see()).every(({ coming, waitlisted }) => coming === 20 && waitlisted === 0)).toBe(true)
     await checkEverything(test)
     expect(test.errors).toEqual([])
-    expect(Object.entries(most).filter(([, queries]) => queries > 50)).toEqual([])
+    expect(Object.entries(most).filter(([, queries]) => queries > 35)).toEqual([])
   }, 240_000)
 })
 
-describe("a waitlist, on Cloudflare D1", () => {
-  it("passes places on within what one request can do", async () => {
-    const { test, join, leave, update, see } = await open({ capacity: 1, waitlist: { mustConfirm: false } })
+describe("a long waitlist", () => {
+  it("tells everyone who got a place over several runs when a request can make few queries", async () => {
+    const mostQueries = 60
+    const { test, join, leave, update, see } = await open(
+      { capacity: 1, waitlist: { mustConfirm: false } },
+      {},
+      { mostQueries }
+    )
     const ann = await join("Ann")
     for (let index = 0; index < 60; index++) {
       await join(`P${index}`)
     }
     await test.forget()
-    const counted = limitQueries(test.database, 50)
+    const counted = limitQueries(test.database, mostQueries)
     await counted(async () => leave(ann))
     await counted(async () => update({ capacity: 61 }))
-    await test.app.deliverEvents()
     expect(await see()).toMatchObject({ coming: 60, waitlisted: 0 })
-    expect(await test.sent("booking.confirmed")).toHaveLength(60)
+    let [runs, told] = [0, 0]
+    while (told < 60 && runs < 20) {
+      told = (await counted(async () => test.sent("booking.confirmed"))).result.length
+      runs += 1
+    }
+    expect(runs).toBeGreaterThan(1)
+    expect(told).toBe(60)
+    expect(test.errors).toEqual([])
     await checkEverything(test, undefined, { isPassedOn: true })
   })
 })

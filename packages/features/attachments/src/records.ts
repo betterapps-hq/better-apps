@@ -1,5 +1,5 @@
 // Files on records: attaching, taking off, reordering and listing them, a person's own files, and deleting files.
-import { isInOwningOrg, type Actor, type SubjectRef, type WriteOperation } from "better-apps"
+import { isInOwningOrg, readPage, type Actor, type SubjectRef, type WriteOperation } from "better-apps"
 import {
   canPlaceIn,
   canSeeFiles,
@@ -15,7 +15,7 @@ import {
   type Context
 } from "./access.js"
 import { freeSlots } from "./cleanup.js"
-import { checkLimits, limits, settingsOf, type Config, type Settings } from "./config.js"
+import { checkLimits, settingsOf, type Config, type Settings } from "./config.js"
 import { AttachmentsError } from "./errors.js"
 import type {
   AttachInput,
@@ -408,27 +408,6 @@ export async function getFile(config: Config, context: Context): Promise<GetFile
   return { file: sight === "full" ? shown : withoutUsers(shown) }
 }
 
-// A page cursor holds the last row's time and id, so files that share a time are never skipped or repeated.
-function encodeCursor(file: AttachmentFile): string {
-  return btoa(JSON.stringify([file.createdAt.toISOString(), file.id]))
-    .replace(/\+/g, "-")
-    .replace(/\//g, "_")
-    .replace(/=+$/, "")
-}
-
-function decodeCursor(cursor: string): { createdAt: Date; id: string } {
-  try {
-    const [time, id] = JSON.parse(atob(cursor.replace(/-/g, "+").replace(/_/g, "/"))) as unknown[]
-    const createdAt = new Date(String(time))
-    if (typeof time === "string" && typeof id === "string" && !Number.isNaN(createdAt.getTime())) {
-      return { createdAt, id }
-    }
-  } catch {
-    // Reported below.
-  }
-  throw new AttachmentsError("INVALID_INPUT", "That page cursor isn't valid.")
-}
-
 /** A page of the caller's own files, or their organization's, newest first. */
 export async function listOwnFiles(config: Config, context: Context): Promise<ListOwnFilesResult> {
   const input = context.input as ListOwnFilesInput
@@ -438,25 +417,20 @@ export async function listOwnFiles(config: Config, context: Context): Promise<Li
     return { files: [], cursor: null }
   }
   const owner = input.owner === "org" ? orgOwner(orgId) : userOwner(actor.userId)
-  const limit = input.limit ?? limits.ownFilesPerPage
-  const rows = await context.db.findMany<AttachmentFile>({
+  const { items, cursor } = await readPage<AttachmentFile>(context.db, {
     model: fileModel,
     where: [
       { field: "owner", value: owner },
       { field: "status", value: "ready" }
     ],
-    sortBy: [
-      { field: "createdAt", direction: "desc" },
-      { field: "id", direction: "desc" }
-    ],
-    after: input.cursor ? decodeCursor(input.cursor) : undefined,
-    limit: limit + 1
+    sortBy: { field: "createdAt", direction: "desc" },
+    cursor: input.cursor,
+    limit: input.limit
   })
-  const page = rows.slice(0, limit)
   const now = Date.now()
   return {
-    files: await Promise.all(page.map(async (file) => present(config, file, now))),
-    cursor: rows.length > limit ? encodeCursor(page.at(-1) as AttachmentFile) : null
+    files: await Promise.all(items.map(async (file) => present(config, file, now))),
+    cursor
   }
 }
 

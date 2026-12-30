@@ -12,18 +12,6 @@ export type Context = ActionContext<unknown, typeof attachmentEvents>
 /** What access checks read: the database and the app's subjects. */
 export type Reader = { db: DatabaseAdapter; subjects: Subjects }
 
-/** How many ids one `in` list holds, under D1's limit of 100 bound parameters. */
-export const chunkSize = 90
-
-/** Splits ids into lists of at most `chunkSize`. */
-export function chunks<Item>(items: readonly Item[], size = chunkSize): Item[][] {
-  const lists: Item[][] = []
-  for (let start = 0; start < items.length; start += size) {
-    lists.push(items.slice(start, start + size))
-  }
-  return lists
-}
-
 /** The organization that owns a subject, or `""` when the app has none. */
 export async function orgOf(subjects: Subjects, ref: SubjectRef, actor: Actor | null): Promise<string> {
   return (await subjects.getOrgId(ref, actor)) ?? ""
@@ -117,14 +105,12 @@ export function isUnkept(file: AttachmentFile): boolean {
   return file.owner === null && file.expiresAt !== null
 }
 
-/** The attachments of some files, at most 90 files a query. */
+/** The attachments of some files. */
 export async function attachmentsOfFiles(db: DatabaseAdapter, fileIds: readonly string[]): Promise<Attachment[]> {
-  const lists = await Promise.all(
-    chunks([...new Set(fileIds)]).map(async (list) =>
-      db.findMany<Attachment>({ model: attachmentModel, where: [{ field: "fileId", operator: "in", value: list }] })
-    )
-  )
-  return lists.flat()
+  const value = [...new Set(fileIds)]
+  return value.length === 0
+    ? []
+    : db.findMany<Attachment>({ model: attachmentModel, where: [{ field: "fileId", operator: "in", value }] })
 }
 
 /**

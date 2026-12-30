@@ -45,7 +45,7 @@ describe("loading", () => {
       { ...onInvoice, comment: { text: "One" } },
       { ...as("bob"), createdAt: at(1) }
     )
-    for (let minute = 2; minute <= 52; minute += 1) {
+    for (let minute = 2; minute <= 22; minute += 1) {
       await api.reply({ threadId: thread.id, text: `#${minute}` }, { ...as("ada"), createdAt: at(minute) })
     }
     await comments.loadThread(thread.id)
@@ -55,13 +55,13 @@ describe("loading", () => {
     })
     await comments.loadMoreComments(thread.id)
     const loaded = comments.store.getSnapshot().threadComments[thread.id]
-    expect(loaded?.ids).toHaveLength(52)
+    expect(loaded?.ids).toHaveLength(22)
     expect(loaded?.cursor).toBeNull()
     await comments.loadMoreComments(thread.id)
     expect(comments.store.getSnapshot().comments[loaded?.ids[0] ?? ""]?.createdAt).toEqual(at(1))
     // The first page comes with the thread, and only the rest is asked for after it.
     expect(requests).toEqual([`GET /threads/${thread.id}`, `GET /threads/${thread.id}/comments`])
-    expect(comments.store.getSnapshot().threads[thread.id]?.commentCount).toBe(52)
+    expect(comments.store.getSnapshot().threads[thread.id]?.commentCount).toBe(22)
   })
 
   it("counts records with long ids in as many calls as their addresses need", async () => {

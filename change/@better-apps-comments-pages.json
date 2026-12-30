@@ -1,0 +1,7 @@
+{
+  "type": "minor",
+  "comment": "Lists have 20 items on a page by default and up to 100, so `getThread` returns the first 20 comments. A cursor that's broken, or from another list or order, always gets `INVALID_INPUT`",
+  "packageName": "@better-apps/comments",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}

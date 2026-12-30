@@ -129,12 +129,25 @@ export type WriteOperation =
  */
 export type WriteResult = Row | null | number
 
+/** What a database takes. A limit that's left out is one it doesn't have. */
+export interface DatabaseLimits {
+  /**
+   * The most queries that one request can make, or one `app.deliverEvents()`, as Cloudflare D1 has. A batch counts as
+   * one. Delivery and scheduled work stop well before that, and leave the rest for the next run.
+   */
+  queriesPerRequest?: number | undefined
+}
+
 /** Reads and writes feature tables. Every method takes a table's model, such as `comments.thread`, and its field names. */
 export interface DatabaseAdapter {
   /** The adapter's name, such as `drizzle`. */
   id: string
   /** The adapter's configuration, which schema generators read. */
   options: Record<string, unknown>
+  /** The tables it reads and writes, by their models. */
+  schema: DatabaseSchema
+  /** What the database takes. It's read for each request, since some are only there once one has started. */
+  readonly limits?: DatabaseLimits | undefined
   /** Creates a row. An `id` in `data` is kept, so callers can make retries safe; otherwise one is generated. */
   create<T extends Row = Row>(input: { model: string; data: Row }): Promise<T>
   /** Creates rows in one atomic write. */

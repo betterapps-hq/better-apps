@@ -116,25 +116,7 @@ describe("grant cookies", () => {
         { actor: null, ...acmeInvoice, request: holding(cookie) }
       ])
     ).toEqual([false, true, false, true])
-    // Read by record, as when many visitors hold more codes than reading by code would take in a query.
-    const reads = vi.spyOn(app.db, "findMany")
-    // Each visitor holds 19 other codes, so five of them hold more than 90 between them.
-    const filler = (visitor: number) =>
-      Array.from({ length: 19 }, (_, index) => `filler${visitor}${String(index).padStart(4, "0")}`).join(".")
-    const entries = [cookie, globexEntry, ...[2, 3, 4].map(() => "better-apps-links=")]
-    expect(
-      await app.subjects.canViewMany(
-        entries.map((held, visitor) => {
-          const [name, value] = held.split("=")
-          return { actor: null, ...globexInvoice, request: holding(`${name}=${filler(visitor)}.${value ?? ""}`) }
-        })
-      )
-    ).toEqual([false, true, false, false, false])
-    const linkReads = reads.mock.calls.filter(([query]) => query.model === "shortLinks.link")
-    expect(linkReads).toHaveLength(1)
-    expect(linkReads[0]?.[0].where?.[0]?.field).toBe("subjectType")
-    reads.mockRestore()
-    // Globex's own link grants its invoice, read by record or by code alike.
+    // Someone who holds both sees both.
     const both = `better-apps-links=samecode1234~${btoa("globex").replace(/=+$/, "")}.${cookie.split("=")[1] ?? ""}`
     expect(
       await app.subjects.canViewMany([

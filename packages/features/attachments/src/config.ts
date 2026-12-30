@@ -4,14 +4,12 @@ import type { AttachmentRules, AttachmentsOptions, PreviewOptions, StandaloneRul
 import type { StorageAdapter } from "./storage.js"
 import { createSigner, type Signer } from "./tokens.js"
 
-/** Size and count limits. Lists of ids stay under D1's 100 bound parameters a statement. */
+/** Size and count limits. */
 export const limits = {
   /** Records one `listFiles` call reads. */
   subjectsPerList: 20,
-  ownFilesPerPage: 20,
-  maxOwnFilesPerPage: 50,
   maxFiles: 10,
-  /** The most `maxFiles` can be, so a reorder's updates stay under D1's 50 queries a request. */
+  /** The most `maxFiles` can be. A reorder writes each file's place on its own, so it stays quick. */
   maxFilesLimit: 30,
   maxSize: 25 * 1024 * 1024,
   nameLength: 1024

@@ -1,10 +1,9 @@
 // Who's in an event, for its hosts and for each other, and who came.
-import type { CountGroup, Where } from "better-apps"
+import { readPage, type CountGroup, type Where, type WriteOperation } from "better-apps"
 import { isStaff, knowsWhere, openEvent, type OpenEvent } from "./access.js"
 import { byStaff, send } from "./change.js"
 import { requireStaffOf } from "./changeEvent.js"
 import type { Config } from "./config.js"
-import { decodeCursor, pageLimit, toPage } from "./cursor.js"
 import { engineOf, findIn, isPresent, requireActor, type Context, type Engine } from "./engine.js"
 import { forbid, SchedulingError } from "./errors.js"
 import { whereAnswer } from "./filters.js"
@@ -22,7 +21,6 @@ import {
 } from "./load.js"
 import { makeChange } from "./makeChange.js"
 import { hasStarted, refuse } from "./notice.js"
-import { pagesOf } from "./pagesOf.js"
 import type { Attendee, AttendeeCounts, BookingStatus } from "./records.js"
 import { runHook } from "./rules.js"
 import {
@@ -139,11 +137,6 @@ async function readAhead(
 const containsText = (fields: readonly string[], search: string): Where[] =>
   fields.map((field) => ({ field, operator: "contains", value: search, mode: "insensitive", connector: "OR" }))
 
-const inOrder = [
-  { field: "createdAt", direction: "asc" },
-  { field: "id", direction: "asc" }
-] as const
-
 /** Counts whoever ran out of time, by what they had until then. */
 function countRunOut({ status }: Pick<AttendeeCounts, "status">, late: readonly CountGroup[]): void {
   for (const { group, count } of late) {
@@ -250,31 +243,26 @@ export async function listAttendees(
   requireSeen(engine, opened, input)
   const { event, series } = opened.loaded
   const isForStaff = isStaff(opened.standing)
-  const after = cursor === undefined ? undefined : decodeCursor(cursor)
   const standing = standingOf(event, series, engine.now)
   const named = containsText(isForStaff ? ["name", "email"] : ["name"], search ?? "")
   const ways = waysToHave(isForStaff ? (status ?? listed) : ["confirmed"], standing, engine.now)
-  const readRows = async () =>
-    ways.length === 0 || answer?.length === 0
-      ? []
-      : engine.db.findMany<AttendeeRow>({
-          model: attendeeModel,
-          where: [
-            ...inEvent(event),
-            ...(answer ? [whereAnswer(answer)] : []),
-            ...(attended === undefined ? [] : [{ field: "attended", value: attended === "none" ? null : attended }]),
-            ...(search ? [{ field: "bookingId", matches: named }] : [])
-          ],
-          matchAny: ways,
-          sortBy: inOrder,
-          after: after && { createdAt: after.time, id: after.id },
-          limit: pageLimit(limit) + 1
-        })
-  const [rows, counts] = await Promise.all([
-    readRows(),
+  const [{ items: page, cursor: next }, counts] = await Promise.all([
+    readPage<AttendeeRow>(engine.db, {
+      model: attendeeModel,
+      where: [
+        ...inEvent(event),
+        ...(answer ? [whereAnswer(answer)] : []),
+        ...(attended === undefined ? [] : [{ field: "attended", value: attended === "none" ? null : attended }]),
+        ...(search ? [{ field: "bookingId", matches: named }] : [])
+      ],
+      matchAny: ways,
+      sortBy: { field: "createdAt", direction: "asc" },
+      cursor,
+      limit,
+      read: ways.length === 0 || answer?.length === 0 ? async () => [] : undefined
+    }),
     isForStaff && cursor === undefined ? countAttendees(engine, event, standing) : null
   ])
-  const { page, cursor: next } = toPage(rows, limit, ({ createdAt }) => createdAt)
   page.forEach((row) => endIfRunOut(row, opened.loaded, engine.now))
   const isWhole = isInWhole(opened.loaded)
   const [people, aheadOf] = await Promise.all([
@@ -344,7 +332,6 @@ export async function listSeriesAttendees(
       "This series is booked by the date. Use `listAttendees` for one date, or `listBookings` with its `seriesId`."
     )
   }
-  const after = cursor === undefined ? undefined : decodeCursor(cursor)
   const inSeries = standingOfSeries(series, engine.now)
   const ways = waysToHave(status, inSeries, engine.now)
   const answered = await readAnsweredDate(engine, seriesId)
@@ -353,24 +340,22 @@ export async function listSeriesAttendees(
     field: "bookingId",
     matches: [...inEvent(about), whereAnswer(one)]
   })
-  const [rows, counts] = await Promise.all([
-    ways.length === 0 || answer?.length === 0
-      ? []
-      : engine.db.findMany<BookingRow>({
-          model: bookingModel,
-          where: [
-            { field: "seriesId", value: seriesId },
-            ...(answer && answered ? [hasAnswered(answered, answer)] : []),
-            ...(search ? containsText(["name", "email"], search) : [])
-          ],
-          matchAny: ways,
-          sortBy: inOrder,
-          after: after && { createdAt: after.time, id: after.id },
-          limit: pageLimit(limit) + 1
-        }),
+  const [{ items: page, cursor: next }, counts] = await Promise.all([
+    readPage<BookingRow>(engine.db, {
+      model: bookingModel,
+      where: [
+        { field: "seriesId", value: seriesId },
+        ...(answer && answered ? [hasAnswered(answered, answer)] : []),
+        ...(search ? containsText(["name", "email"], search) : [])
+      ],
+      matchAny: ways,
+      sortBy: { field: "createdAt", direction: "asc" },
+      cursor,
+      limit,
+      read: ways.length === 0 || answer?.length === 0 ? async () => [] : undefined
+    }),
     cursor === undefined ? countInSeries(engine, series, inSeries, answered) : null
   ])
-  const { page, cursor: next } = toPage(rows, limit, ({ createdAt }) => createdAt)
   page.forEach((booking) => withoutRunOut(booking, series, engine.now))
   const [places, aheadOf] = await Promise.all([
     answered
@@ -443,7 +428,7 @@ export async function markAttendance(
         for (const attended of [true, false, null]) {
           const ids = changed.map(({ place }) => place.id).filter((id) => wanted.get(id) === attended)
           if (ids.length > 0) {
-            draft.first.push(...markAll(ids, isMarked, { attended, updatedAt: engine.now }))
+            draft.first.push(markAll(ids, isMarked, { attended, updatedAt: engine.now }))
           }
         }
         changed.forEach(({ place }) => Object.assign(place, { attended: wanted.get(place.id) ?? null }))
@@ -458,13 +443,9 @@ export async function markAttendance(
   return { attendees: people.map((one) => toAttendee(event, one, 0)) }
 }
 
-/** The people in one statement. D1 takes 100 values in it, and the rest of it has some too. */
-const markedAtOnce = 85
-
-const markAll = (ids: readonly string[], where: readonly Where[], update: Partial<AttendeeRow>) =>
-  pagesOf(ids, markedAtOnce).map((value) => ({
-    type: "updateMany" as const,
-    model: attendeeModel,
-    where: [{ field: "id", operator: "in" as const, value }, ...where],
-    update
-  }))
+const markAll = (ids: readonly string[], where: readonly Where[], update: Partial<AttendeeRow>): WriteOperation => ({
+  type: "updateMany",
+  model: attendeeModel,
+  where: [{ field: "id", operator: "in", value: ids }, ...where],
+  update
+})

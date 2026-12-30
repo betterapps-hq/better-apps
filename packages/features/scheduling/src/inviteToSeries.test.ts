@@ -156,7 +156,7 @@ describe("inviting people to a series", () => {
     await checkEverything(test)
   })
 
-  it("asks a hundred people for ten dates within what Cloudflare D1 allows", async () => {
+  it("asks a hundred people for ten dates in few queries", async () => {
     const { test, maya, seriesId } = await open({ recurrence: "FREQ=WEEKLY;COUNT=10" })
     const people = Array.from({ length: 100 }, (_, index) => typed(`Person${index}`))
     const limited = limitQueries(test.database)
@@ -167,19 +167,20 @@ describe("inviting people to a series", () => {
     )
     await delivery
     expect(result.bookings).toHaveLength(100)
-    expect(queries).toBeLessThanOrEqual(50)
+    expect(queries).toBeLessThanOrEqual(25)
     const again = await limited(async () => test.api.inviteToSeries({ seriesId, people }, maya))
     expect(again.result.alreadyIn).toHaveLength(100)
     await checkEverything(test)
   })
 
-  it("takes a yes to every date of a year within that too", async () => {
+  it("takes a yes to every date of a year in few queries too", async () => {
     const { test, maya, seriesId } = await open({ recurrence: "FREQ=WEEKLY;COUNT=52" })
     const { bookings } = await test.api.inviteToSeries({ seriesId, people: [{ userId: "theo" }] }, maya)
     const { id: bookingId } = bookings[0]!
-    const { result } = await limitQueries(test.database)(async () =>
+    const { result, queries } = await limitQueries(test.database)(async () =>
       test.api.answerInvitation({ bookingId, answer: "yes" }, test.as("theo"))
     )
+    expect(queries).toBeLessThanOrEqual(20)
     expect(new Set(result.events.map(({ status }) => status))).toEqual(new Set(["confirmed"]))
     await checkEverything(test)
   })

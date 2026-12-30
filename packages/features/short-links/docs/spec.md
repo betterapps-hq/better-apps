@@ -211,13 +211,12 @@ needs. [Who a link is for](#who-a-link-is-for) says whom it lets in.
    `signIn`, also sets core's cookie for a guest, which keeps the secret the browser already has.
 2. The feature declares a core access grant (see [Access grants](../../../core/better-apps/README.md#access-grants)).
    Core asks it once per check about every request in the check, such as one per live viewer. It reads their links by
-   code, 90 codes to a query, or by record when the check names fewer records than that takes, and reads nothing when no
-   request has the cookie. A link counts only for a cookie entry with both its code and its scope, so
-   `pricing-k3j9x0a1bz7q` in one organization's scope never matches the same code in another's. It grants viewing a
-   record to a request when a link in that request's cookie points to it, is turned on, hasn't expired, its subject type
-   has `canShare` or the server made it for itself, and the record's organization, looked up once per record, is still
-   the link's and owns it. A link with `signIn` also needs the right person signed in. Each such link is one share, with
-   its `metadata` and the `person` it's for, and the one opened last comes last.
+   code in one query, and reads nothing when no request has the cookie. A link counts only for a cookie entry with both
+   its code and its scope, so `pricing-k3j9x0a1bz7q` in one organization's scope never matches the same code in
+   another's. It grants viewing a record to a request when a link in that request's cookie points to it, is turned on,
+   hasn't expired, its subject type has `canShare` or the server made it for itself, and the record's organization,
+   looked up once per record, is still the link's and owns it. A link with `signIn` also needs the right person signed
+   in. Each such link is one share, with its `metadata` and the `person` it's for, and the one opened last comes last.
 3. Read checks that pass the request, such as `app.subjects.canView(actor, ref, { request })`, then allow the record,
    for signed-in people and signed-out visitors alike.
 
@@ -353,17 +352,16 @@ longer than 24 hours, and a day a zone skipped, such as 30 December 2011 in Samo
 - `clicksByDay({ linkId, from, to, timeZone? })` counts one link's clicks on each day: one `countGroups` query by
   `slot`, which returns at most one group per 15 minutes, however many clicks there were. It returns `{ days, total }`,
   with every day of the range in `days` as `{ date, clicks }`, days without clicks included.
-- `clickTotals({ linkIds, from, to, timeZone? })` counts up to 50 links' clicks over the range, such as a page of `list`
-  or a dashboard's top links: one read for the links and one `countGroups` query by `linkId`, each 90 to a query. It
-  returns `{ links, total }`, with `links` as `{ id, clicks }` in the order asked. Ids of no link and links the caller
-  doesn't manage are left out alike, so the answer doesn't tell them apart.
-- `clicksBy({ linkIds, by, from, to, timeZone?, limit? })` counts up to 50 links' clicks over the range by `host`,
+- `clickTotals({ linkIds, from, to, timeZone? })` counts up to 100 links' clicks over the range, such as a page of
+  `list` or a dashboard's top links: one read for the links and one `countGroups` query by `linkId`. It returns
+  `{ links, total }`, with `links` as `{ id, clicks }` in the order asked. Ids of no link and links the caller doesn't
+  manage are left out alike, so the answer doesn't tell them apart.
+- `clicksBy({ linkIds, by, from, to, timeZone?, limit? })` counts up to 100 links' clicks over the range by `host`,
   `country`, `referrer` or `outcome`, such as a dashboard's top domains, countries and referring sites: one read for the
-  links and one `countGroups` query by that field, each 90 to a query. It returns `{ values, total }`, with `values` as
-  `{ value, clicks }`, the most clicked first and ties in alphabetical order, up to `limit`, 10 by default and 50 at
-  most. `null` counts the clicks without a value, such as visits with no `Referer`, after the others with as many.
-  `total` counts every click of the links over the range, including those past `limit`. It leaves out links like
-  `clickTotals` does.
+  links and one `countGroups` query by that field. It returns `{ values, total }`, with `values` as `{ value, clicks }`,
+  the most clicked first and ties in alphabetical order, up to `limit`, 10 by default and 50 at most. `null` counts the
+  clicks without a value, such as visits with no `Referer`, after the others with as many. `total` counts every click of
+  the links over the range, including those past `limit`. It leaves out links like `clickTotals` does.
 
 The three are actions with the permissions of `get`: a link's managers, and trusted server code. They take links by
 their `id`, as `recordClicks` does, since an id names one link however its code is shared. Lifetime counts are each
@@ -375,11 +373,11 @@ link's `clicks`, and `list({ sort: "clicks" })` lists the most opened links firs
 `{ at, host?, country?, referrer? }`: a time, a hostname, two capital letters or digits, and an http or https address
 whose origin is kept. Its outcome is `granted` for a link that grants access and `opened` for any other. It writes their
 rows, adds them to `clicks`, and sets `lastClickedAt` to the latest of them and the link's last click, in one batch, so
-a seeded link's counter, last click and chart agree. The rows take about 20 statements at most, well under D1's limit of
-queries per invocation. It refuses times later than now or before 2011, and links the caller doesn't manage, including
-one removed while the batch runs, and returns the link. Where foreign keys aren't enforced, such a batch writes the rows
-anyway, and they're deleted again before `NOT_FOUND`. It reads the link's last click before the batch, so a live click
-in between can leave `lastClickedAt` at the latest recorded time rather than that click's.
+a seeded link's counter, last click and chart agree. It refuses times later than now or before 2011, and links the
+caller doesn't manage, including one removed while the batch runs, and returns the link. Where foreign keys aren't
+enforced, such a batch writes the rows anyway, and they're deleted again before `NOT_FOUND`. It reads the link's last
+click before the batch, so a live click in between can leave `lastClickedAt` at the latest recorded time rather than
+that click's.
 
 ## The page a link opens
 
@@ -461,7 +459,7 @@ every field and answer.
   `target` has, and `for` as `{ email, name }`. `for` and `signIn` need `grantsView`.
 - The actions that manage a link take its `id`, since a code is only unique within its scope, so one person can manage
   two links with the same code.
-- `list` pages through links newest first, 20 by default, up to 50: a record's links, or every link, that the caller
+- `list` pages through links newest first, 20 by default, up to 100: a record's links, or every link, that the caller
   manages. Those are the links made in their current organization that they manage, and their own made outside any, such
   as before they joined one. `owner` narrows it to the caller's own, `user`, or their organization's, `org`.
 - `list` with `sort: "clicks"` lists the most opened first, then the newest, such as for top links. `createdAt` is the
@@ -519,14 +517,13 @@ Errors are `ShortLinksError`s:
 - `orgId` is part of the owner and maker indexes for the same reason. With `(owner, createdAt)`, SQLite without
   statistics rates that index and `(orgId, createdAt)` equal, and can take the second.
 - The app's own links are read only for someone who can see the record, when its type has `canShare`. That's then asked
-  about each one on the page, and those it refuses are left out, so a page can hold fewer than `limit` and still have a
-  next one.
+  about each one that's read, and those it refuses are left out. The page reads on until it's full, or there are none
+  left.
 - Each query has the page's order, cursor and size, so the first links of their answers together are the page. A link in
   two answers, such as one a member both owns and made, is listed once.
 - Links that tie on every key but `id` are put in order by one more query for those ids. Databases compare strings in
   their own ways, and the next page starts after an id as the database compares it, so an order made in JavaScript could
-  skip or repeat a link. A page where more than 90 links tie is read in halves, to stay under D1's limit of 100 bound
-  parameters.
+  skip or repeat a link.
 
 ## Events
 
@@ -577,9 +574,8 @@ Events nobody subscribes to aren't written, as with every feature.
   10 emits it. Each event carries `sampleRate`, so a subscriber estimates opens as events divided by `sampleRate`. Exact
   totals stay in `clicks`. Sampling needs no storage or scheduled job, which batching clicks into one event would.
 - An open's events go in the batch that counts its click. On D1, an open is one read before the response, or two on an
-  organization's domain when the first misses, then one batch after it, and each delivered event adds two statements,
-  one to claim it and one to remove it, besides what its subscribers do. That's well under D1's limit of 50 queries a
-  request. Event rows go in one insert, split to stay under 100 bound parameters a statement.
+  organization's domain when the first misses, then one batch after it, and each delivered event adds two queries, one
+  to claim it and one to remove it, besides what its subscribers do.
 - `link.granted` is emitted once per visitor and link, until their cookie forgets it, after 30 days by default or 20
   newer links.
 - `link.notFound` is limited to `events.notFoundPerMinute` a host each minute, 10 by default. It's counted in memory, so

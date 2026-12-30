@@ -60,7 +60,3 @@ export const defaultLimits: SchedulingLimits = {
 export const longestEvent = 14 * 24 * 60
 /** The minutes a break before or after an event can last. */
 export const longestBreak = 24 * 60
-
-/** The rows in a page of a list, unless the call says. */
-export const pageSize = 50
-export const largestPage = 100

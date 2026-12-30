@@ -3,7 +3,6 @@ import type { Config } from "./config.js"
 import { engineOf, isPresent, unique, type Context, type Engine } from "./engine.js"
 import type { Parsed } from "./inputs.js"
 import { keepNumbers } from "./numbers.js"
-import { pagesOf } from "./pagesOf.js"
 import type { RemovalStep } from "./removePeople.js"
 import {
   attendeeModel,
@@ -21,8 +20,6 @@ import {
 const deletedAtOnce = 20
 /** The people a part takes out of them. Each can leave a number, a message and a booking. */
 const peopleAtOnce = 100
-/** The rows that go in one statement. D1 takes 100 values in it. */
-const idsAtOnce = 80
 
 /** The bookings that only had some places that go. One with more dates goes with the last of them. */
 async function endedWith({ db }: Engine, gone: readonly AttendeeRow[]): Promise<string[]> {
@@ -57,11 +54,7 @@ export async function removeOrganization(
     db.findMany<Row>({ model, where: [{ field: "orgId", value: orgId }], limit: deletedAtOnce, select })
   const idsIn = async (model: string) => (await page<{ id: string }>(model, ["id"])).map(({ id }) => id)
   const remove = (model: string, ids: readonly string[]): WriteOperation[] =>
-    pagesOf(ids, idsAtOnce).map((value) => ({
-      type: "deleteMany",
-      model,
-      where: [{ field: "id", operator: "in", value }]
-    }))
+    ids.length === 0 ? [] : [{ type: "deleteMany", model, where: [{ field: "id", operator: "in", value: ids }] }]
 
   const events = await page<Pick<EventRow, "id" | "lastNumber">>(eventModel, ["id", "lastNumber"])
   if (events.length > 0) {

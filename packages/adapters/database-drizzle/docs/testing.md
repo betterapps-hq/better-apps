@@ -8,6 +8,7 @@ writes for each dialect.
 | ----------------------- | --------------------------------------------------- | ------------------------ |
 | SQLite, with `batch()`  | `sqlite-proxy` on `node:sqlite`                     | Always                   |
 | SQLite, transactions    | `sqlite-proxy` on `node:sqlite`, without `batch()`  | Always                   |
+| SQLite, answers at once | `durable-sqlite` on `node:sqlite`                   | Always                   |
 | Cloudflare D1           | `d1` on a local D1 database in Miniflare            | Always                   |
 | MySQL dialect on SQLite | `mysql-proxy` on `node:sqlite`, with small rewrites | Always                   |
 | PostgreSQL              | `node-postgres`, as with Hyperdrive                 | With `pnpm test:servers` |
@@ -21,7 +22,7 @@ writes for each dialect.
 pnpm --filter @better-apps/database-drizzle test:servers
 ```
 
-It starts PostgreSQL 17, MySQL 8.4 and Neon's proxy from `test/compose.yaml`, then runs every test against all eight
+It starts PostgreSQL 17, MySQL 8.4 and Neon's proxy from `test/compose.yaml`, then runs every test against all nine
 databases. The servers keep their data in memory and stay up for the next run. Stop them with `pnpm test:servers:down`.
 They listen on ports 15432, 13306 and 14444, outside the ranges Windows reserves for Hyper-V.
 

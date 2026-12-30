@@ -1,6 +1,6 @@
-import { maxIdLength } from "better-apps"
+import { largestPage, maxIdLength } from "better-apps"
 import { z } from "zod"
-import { largestPage, longestBreak, longestEvent, type SchedulingLimits } from "./limits.js"
+import { longestBreak, longestEvent, type SchedulingLimits } from "./limits.js"
 import { addDays, datesBetween, isDate, isInCalendar, isTimeZone, localTimePattern, minutesOf } from "./localTime.js"
 import type { BookingStatus, Reminder, Waitlist } from "./records.js"
 

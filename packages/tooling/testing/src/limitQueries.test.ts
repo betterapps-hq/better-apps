@@ -13,7 +13,7 @@ function setup(most?: number) {
       await app.db.count({ model: "notes.note" })
     }
   }
-  return { database, query, inRequest: limitQueries(database, most) }
+  return { app, database, query, inRequest: limitQueries(database, most) }
 }
 
 /** Why a request was refused. Drizzle keeps that as the cause of its own error, but not on D1. */
@@ -35,10 +35,17 @@ describe.skipIf(!countsQueries)("limitQueries, where queries are counted", () =>
     expect(answer).toEqual({ result: "done", queries: 3 })
   })
 
-  it("allows a request 50 queries, and refuses the next", async () => {
+  it("allows a request 1,000 queries, and refuses the next", async () => {
     const { query, inRequest } = setup()
-    expect(await inRequest(async () => query(50))).toMatchObject({ queries: 50 })
-    expect(await refusal(inRequest(async () => query(51)))).toBe(tooMany)
+    expect(await inRequest(async () => query(1000))).toMatchObject({ queries: 1000 })
+    expect(await refusal(inRequest(async () => query(1001)))).toBe(tooMany)
+  })
+
+  it("counts a batch as one", async () => {
+    const { app, inRequest } = setup()
+    const write = (text: string) => ({ type: "create", model: "notes.note", data: { text } }) as const
+    const { queries } = await inRequest(async () => app.db.batch([write("one"), write("two"), write("three")]))
+    expect(queries).toBe(1)
   })
 
   it("takes another limit for every request, or for one", async () => {

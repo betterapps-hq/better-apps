@@ -73,13 +73,13 @@ describe("what someone has booked in this browser", () => {
 
   it("comes in parts when there’s a lot", async () => {
     const studio = await openStudio()
-    const { dates } = await studio.addClass({ recurrence: "FREQ=DAILY;COUNT=60" })
-    for (const eventId of dates.slice(0, 52)) {
+    const { dates } = await studio.addClass({ recurrence: "FREQ=DAILY;COUNT=30" })
+    for (const eventId of dates.slice(0, 22)) {
       await studio.scheduling.book({ eventId, ...guestCalled("Robin Vale") }, studio.as("robin"))
     }
     await openPage(studio, address, "robin")
-    expect(await listed("Coming up")).toHaveLength(50)
+    expect(await listed("Coming up")).toHaveLength(20)
     await press("Show more")
-    await waitFor(async () => expect(await listed("Coming up")).toHaveLength(52))
+    await waitFor(async () => expect(await listed("Coming up")).toHaveLength(22))
   })
 })

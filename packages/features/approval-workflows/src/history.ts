@@ -1,6 +1,6 @@
+import { readPage } from "better-apps"
 import type { Config } from "./config.js"
-import { WorkflowsError, refuseInput } from "./errors.js"
-import { limits } from "./limits.js"
+import { WorkflowsError } from "./errors.js"
 import { findIn, findRun, type Context } from "./loadRun.js"
 import type { PageInput, RunInput } from "./options.js"
 import { isSomeone, partyOf, type Party } from "./people.js"
@@ -86,31 +86,6 @@ function detailsFor(row: LogRow, seen: SeenRun): LogDetails {
   }
 }
 
-/** A page of a run's rows the caller can see. A page is only short when it's the last, so none shows what's left out. */
-async function readPage(
-  { db }: Context,
-  runId: string,
-  isVisible: (row: LogRow) => boolean,
-  { before, limit }: { before: number | null; limit: number }
-): Promise<{ rows: LogRow[]; hasMore: boolean }> {
-  const rows: LogRow[] = []
-  let position = before
-  for (;;) {
-    const page = await db.findMany<LogRow>({
-      model: logModel,
-      where: [{ field: "runId", value: runId }],
-      sortBy: { field: "number", direction: "desc" },
-      after: position === null ? undefined : { number: position },
-      limit: limit + 1
-    })
-    rows.push(...page.filter(isVisible))
-    if (rows.length > limit || page.length <= limit) {
-      return { rows: rows.slice(0, limit), hasMore: rows.length > limit }
-    }
-    position = page.at(-1)?.number ?? null
-  }
-}
-
 /** Describes rows of runs the caller can see the history of. */
 export async function describeRows(
   config: Config,
@@ -165,7 +140,7 @@ export async function describeRows(
 export async function history(
   config: Config,
   context: Context,
-  { runId, cursor, limit = limits.page }: RunInput & PageInput
+  { runId, cursor, limit }: RunInput & PageInput
 ): Promise<HistoryPage> {
   const run = (await findRun(context.db, runId)) ?? unseen(context)
   const [seen] = await seeRuns(config, context, [run])
@@ -175,15 +150,14 @@ export async function history(
   if (seen.level !== "manage" && seen.level !== "all") {
     throw new WorkflowsError("FORBIDDEN", "You can see the steps that asked you, but not the whole history.")
   }
-  let before: number | null = null
-  if (cursor !== undefined) {
-    const last = await context.db.findOne<LogRow>({ model: logModel, where: [{ field: "id", value: cursor }] })
-    before = last?.runId === runId ? last.number : refuseInput("That page cursor isn't valid.")
-  }
-  const isVisible = await findVisible(config, context, seen)
-  const { rows, hasMore } = await readPage(context, runId, isVisible, { before, limit })
-  return {
-    entries: await describeRows(config, context, rows, new Map([[runId, seen]])),
-    cursor: hasMore ? (rows.at(-1)?.id ?? null) : null
-  }
+  const isShown = await findVisible(config, context, seen)
+  const page = await readPage<LogRow>(context.db, {
+    model: logModel,
+    where: [{ field: "runId", value: runId }],
+    sortBy: { field: "number", direction: "desc" },
+    cursor,
+    limit,
+    show: (rows) => rows.map((row) => (isShown(row) ? row : null))
+  })
+  return { entries: await describeRows(config, context, page.items, new Map([[runId, seen]])), cursor: page.cursor }
 }

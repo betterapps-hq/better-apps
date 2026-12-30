@@ -891,7 +891,7 @@ describe("a series with very many people", () => {
     await checkEverything(test)
   })
 
-  it("moves within what Cloudflare D1 allows per request", async () => {
+  it("moves in few queries", async () => {
     const { test, seriesId, join } = await open({
       recurrence: "FREQ=WEEKLY;COUNT=52",
       reminders: [{ minutesBeforeEvent: 60, recipient: "attendees" }]
@@ -900,7 +900,7 @@ describe("a series with very many people", () => {
       await join(name)
     }
     await test.forget()
-    const counted = limitQueries(test.database, 50)
+    const counted = limitQueries(test.database)
     let delivery: Promise<unknown> = Promise.resolve()
     const waitUntil = (promise: Promise<unknown>) => void (delivery = promise)
     const input = { seriesId, startTime: at("2027-01-06T17:00"), location: "Hall 2", hosts: hostedBy("maya", "theo") }
@@ -908,7 +908,7 @@ describe("a series with very many people", () => {
       test.api.updateSeries(input, { ...test.as("ada"), waitUntil })
     )
     await delivery
-    expect(queries).toBeLessThanOrEqual(50)
+    expect(queries).toBeLessThanOrEqual(30)
     expect(result.series.lastStartTime).toEqual(at("2027-12-29T17:00"))
     await checkEverything(test)
   })

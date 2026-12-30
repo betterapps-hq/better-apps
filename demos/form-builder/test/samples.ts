@@ -30,11 +30,16 @@ export function startOver(): void {
   setClock(opening)
 }
 
-/** Moves the clock, and lets what was waiting for that time happen. */
+/**
+ * Moves the clock, and lets what was waiting for that time happen. The job that does it runs every minute, and leaves
+ * what's more than D1 takes in one request, such as a hundred copies, to its next run.
+ */
 export async function goTo(moment: Date): Promise<void> {
   setClock(moment)
-  await app.deliverEvents()
-  await workDone()
+  for (let run = 1; run <= 2; run++) {
+    await app.deliverEvents()
+    await workDone()
+  }
 }
 
 /** Signs in the way the sign-in page does. */

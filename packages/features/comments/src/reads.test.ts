@@ -64,7 +64,11 @@ describe("listThreads", () => {
     expect(await ids({ hasAnchor: false })).toEqual([plain.thread.id])
     expect(await ids({ additionalFields: { priority: "high" } })).toEqual([plain.thread.id])
     await expectCode(api.listThreads({ ...onInvoice, additionalFields: { label: "x" } }, as("bob")), "INVALID_INPUT")
-    await expectCode(api.listThreads({ ...onInvoice, cursor: "nope" }, as("bob")), "INVALID_INPUT")
+    const { cursor } = await api.listThreads({ ...onInvoice, limit: 1, sort: "createdAt" }, as("bob"))
+    // A place in one order means nothing in another.
+    for (const refused of ["nope", cursor ?? ""]) {
+      await expectCode(api.listThreads({ ...onInvoice, cursor: refused }, as("bob")), "INVALID_INPUT")
+    }
   })
 
   it("refuses other organizations and asks signed-out readers to sign in", async () => {

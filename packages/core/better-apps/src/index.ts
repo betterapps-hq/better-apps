@@ -26,6 +26,7 @@ export {
   type CountGroup,
   type DatabaseAdapter,
   type DatabaseAdapterFactory,
+  type DatabaseLimits,
   type FieldWhere,
   type JsonScalar,
   type JsonWhere,
@@ -78,6 +79,8 @@ export type { ActionHttp, FeatureHttp, HeaderField, QueryKind } from "./http.js"
 export type { BetterAppsOptions } from "./options.js"
 export type { DeliverOptions, DeliveryReport, ErrorContext } from "./outbox.js"
 export { guestCookie, type GuestCookieOptions } from "./guest.js"
+export { largestPage, pageSize } from "./page-size.js"
+export { pageCursor, readPage, type CursorFields, type CursorPosition, type Page, type PageRequest } from "./page.js"
 export {
   defineRoute,
   type RouteAnswer,

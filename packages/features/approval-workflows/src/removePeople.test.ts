@@ -1,4 +1,4 @@
-import { eventModel, type BetterApp } from "better-apps"
+import { eventModel, type BetterApp, type DatabaseLimits } from "better-apps"
 import { describe, expect, it } from "vite-plus/test"
 import {
   crashOn,
@@ -54,8 +54,13 @@ async function finish(remove: () => Promise<{ done: boolean }>, app: Pick<Better
   }
 }
 
-async function started(flow: Flow = review, audited?: readonly string[], chosen: object = approvers) {
-  const app = setup({ review: flow }, {}, audited)
+async function started(
+  flow: Flow = review,
+  audited?: readonly string[],
+  chosen: object = approvers,
+  limits?: DatabaseLimits
+) {
+  const app = setup({ review: flow }, limits ? { limits } : {}, audited)
   const { api, as, app: created } = app
   const view = await api.start({ ...record, approvers: chosen } as never, as("dana"))
   /** Every row of every table, as text. */
@@ -163,22 +168,25 @@ describe("removeUser", () => {
     ])
   })
 
-  describe("when a request may only make so many queries", () => {
+  describe("when a delivery may only make so many queries", () => {
+    /** Far fewer than any database allows, so a few rows are already too many for one delivery. */
+    const mostQueries = 100
+
     /** An app that hears when someone's gone, and nothing else, so only approvals' own queries count. */
     async function limited(flow: Flow = review, chosen?: object) {
-      const app = await started(flow, ["user.removed"], chosen)
-      return { ...app, inRequest: inRequests(app.database) }
+      const app = await started(flow, ["user.removed"], chosen, { queriesPerRequest: mostQueries })
+      return { ...app, inRequest: inRequests(app.database), inDelivery: inRequests(app.database, mostQueries) }
     }
 
     type Limited = Awaited<ReturnType<typeof limited>>
 
     /** Runs the job in a request each time until someone's gone, and returns how many that took. */
-    async function deliverWithin({ app, inRequest, errors, events, after }: Limited): Promise<number> {
+    async function deliverWithin({ app, inDelivery, errors, events, after }: Limited): Promise<number> {
       let deliveries = 0
       while (events("user.removed").length === 0 && deliveries < 60) {
         deliveries += 1
         // A delivery that fails is tried again within the hour.
-        await inRequest(async () => after(hour))
+        await inDelivery(async () => after(hour))
       }
       expect(errors).toEqual([])
       expect(events("user.removed")).toHaveLength(1)
@@ -293,7 +301,7 @@ describe("removeUser", () => {
 
     it("goes through every run when few of them name them", async () => {
       const made = await limited()
-      await addOld(made, 850, { starterUserId: "gus" })
+      await addOld(made, 1200, { starterUserId: "gus" })
       const { deliveries } = await removeWithin(made, { userId: "gus" })
       expect(deliveries).toBeGreaterThan(1)
       const missed = [
@@ -303,7 +311,7 @@ describe("removeUser", () => {
       expect(await made.app.db.count({ model: runModel, where: missed })).toBe(0)
     })
 
-    it("erases more notes than one request could", async () => {
+    it("erases more notes than one delivery has queries", async () => {
       const made = await limited()
       const { api, app, as, id, stored } = made
       await api.cancel({ runId: id, note: "Not now." }, as("ada"))

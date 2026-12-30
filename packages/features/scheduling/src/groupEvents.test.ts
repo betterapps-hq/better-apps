@@ -854,10 +854,10 @@ describe("on Cloudflare D1", () => {
     expect(await join1("Last")).toBe(first)
     const count = async (call: () => Promise<unknown>) => (await limited(call)).queries
     const maya = test.as("maya")
-    expect(await count(async () => test.api.updateEvent({ eventId, startTime: eleven }, maya))).toBeLessThanOrEqual(45)
-    expect(await count(async () => test.api.cancelEvent({ eventId }, maya))).toBeLessThanOrEqual(45)
+    expect(await count(async () => test.api.updateEvent({ eventId, startTime: eleven }, maya))).toBeLessThanOrEqual(20)
+    expect(await count(async () => test.api.cancelEvent({ eventId }, maya))).toBeLessThanOrEqual(20)
     expect(await count(async () => test.api.updateEvent({ eventId, status: "scheduled" }, maya))).toBeLessThanOrEqual(
-      45
+      20
     )
     const { event } = await test.api.getEvent({ eventId }, maya)
     expect(event).toMatchObject({ coming: 999, startTime: eleven, status: "scheduled" })

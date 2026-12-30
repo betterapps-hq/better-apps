@@ -1,13 +1,11 @@
-import type { Where } from "better-apps"
+import { readPage, type Where } from "better-apps"
 import { readOwner, requireDestination } from "./access.js"
 import type { DestinationPage } from "./calls.js"
 import type { Config } from "./config.js"
 import type { Context } from "./context.js"
-import { toPage, toPageQuery } from "./cursor.js"
 import { toDestinationsWithCounts } from "./destinations.js"
 import { refuseInput } from "./errors.js"
 import type { Parsed } from "./inputs.js"
-import { pageSize } from "./limits.js"
 import type { WebhookDestinationWithCounts } from "./records.js"
 import { destinationModel, type DestinationRow } from "./schema.js"
 import { is, isIn } from "./where.js"
@@ -23,10 +21,10 @@ function toConditions(config: Config, filter: Record<string, (string | number | 
 export async function listDestinations(
   config: Config,
   context: Context,
-  { status, metadata, direction = "asc", cursor, limit = pageSize, ...whose }: NonNullable<Parsed<"list">> = {}
+  { status, metadata, direction = "asc", cursor, limit, ...whose }: NonNullable<Parsed<"list">> = {}
 ): Promise<DestinationPage> {
   const { orgId, allOrgs } = await readOwner(config, context, whose)
-  const rows = await context.db.findMany<DestinationRow>({
+  const { items, cursor: next } = await readPage<DestinationRow>(context.db, {
     model: destinationModel,
     where: [
       is("orgId", orgId),
@@ -35,10 +33,11 @@ export async function listDestinations(
       ...(status ? [isIn("status", status)] : []),
       ...toConditions(config, metadata)
     ],
-    ...toPageQuery("createdAt", { direction, cursor, limit })
+    sortBy: { field: "createdAt", direction },
+    cursor,
+    limit
   })
-  const { page, cursor: next } = toPage("createdAt", rows, limit)
-  return { destinations: await toDestinationsWithCounts(context.db, page), cursor: next }
+  return { destinations: await toDestinationsWithCounts(context.db, items), cursor: next }
 }
 
 export async function getDestination(

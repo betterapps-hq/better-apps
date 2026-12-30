@@ -1,6 +1,6 @@
 import type { Actor, DatabaseAdapter, Share, SubjectContext, SubjectDefinition, SubjectGrants } from "better-apps"
 import { canViewThreads, isThreadRestricted, sharesOfThreads } from "./access.js"
-import { chunks, type Config } from "./runtime.js"
+import type { Config } from "./runtime.js"
 import { commentModel, threadModel, type Comment, type CommentThread } from "./schema.js"
 
 /**
@@ -12,11 +12,10 @@ export const commentSubjectTypes = { thread: "comments.thread", comment: "commen
 type FindThreads = (db: DatabaseAdapter, ids: readonly string[]) => Promise<Map<string, CommentThread>>
 
 async function findRows<Row extends { id: string }>(db: DatabaseAdapter, model: string, ids: readonly string[]) {
-  const lists = chunks([...new Set(ids)])
-  const rows = await Promise.all(
-    lists.map(async (list) => db.findMany<Row>({ model, where: [{ field: "id", operator: "in", value: list }] }))
-  )
-  return new Map(rows.flat().map((row) => [row.id, row]))
+  const value = [...new Set(ids)]
+  const rows =
+    value.length === 0 ? [] : await db.findMany<Row>({ model, where: [{ field: "id", operator: "in", value }] })
+  return new Map(rows.map((row) => [row.id, row]))
 }
 
 const threadsById: FindThreads = async (db, ids) => findRows<CommentThread>(db, threadModel, ids)

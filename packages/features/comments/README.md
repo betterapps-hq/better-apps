@@ -80,10 +80,12 @@ Paths start at `/api/apps/comments`. Server code calls the same actions as `app.
 | `suggestMentions`             | `GET /threads/:threadId/mention-suggestions`                | `{ users }`                                   |
 | `suggestMentionsForNewThread` | `GET /subjects/:subjectType/:subjectId/mention-suggestions` | `{ users }`                                   |
 
-- `listThreads({ subjectType, subjectId })` lists a record's threads, 20 a page. `sort` is `lastActivityAt`, the
-  default, or `createdAt`, and either way the latest come first. `status`, `anchorKind` and `additionalFields` narrow it
-  down, and `hasAnchor` picks the threads pinned to a spot, or with `false`, the ones on the whole record.
-- `getThread` returns the first 50 comments, oldest first, and `listComments` the ones after its `cursor`.
+- `listThreads({ subjectType, subjectId })` lists a record's threads, 20 a page unless `limit` says, up to 100. `sort`
+  is `lastActivityAt`, the default, or `createdAt`, and either way the latest come first. `status`, `anchorKind` and
+  `additionalFields` narrow it down, and `hasAnchor` picks the threads pinned to a spot, or with `false`, the ones on
+  the whole record.
+- `getThread` returns the first 20 comments, oldest first, and `listComments` the ones after its `cursor`, 20 a page or
+  up to 100.
 - `countThreads({ subjectType, subjectIds })` counts up to 50 records in one grouped query. Each has `{ open, total }`
   by its id, or `null` when it doesn't exist or the caller can't see it.
 - `suggestMentions` suggests people for a comment in a thread, and `suggestMentionsForNewThread` for one that starts a

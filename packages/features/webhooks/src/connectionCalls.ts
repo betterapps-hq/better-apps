@@ -1,4 +1,5 @@
 // Listing, adding and changing the systems that customers connect.
+import { readPage } from "better-apps"
 import { notFound, readOrg, requireConnection } from "./access.js"
 import type { ConnectionPage } from "./calls.js"
 import { checkCount } from "./checkCount.js"
@@ -6,10 +7,8 @@ import type { Config } from "./config.js"
 import { readConnection, toConnection, toConnectionChange, toConnections } from "./connections.js"
 import { chooseSecret, toConnectionSecret } from "./connectionSecrets.js"
 import type { Context } from "./context.js"
-import { toPage, toPageQuery } from "./cursor.js"
 import { refuseInput } from "./errors.js"
 import type { Parsed } from "./inputs.js"
-import { pageSize } from "./limits.js"
 import type { NewWebhookConnectionSecret, WebhookConnection } from "./records.js"
 import type { Source } from "./resolveSources.js"
 import { connectionModel, secretModel, type ConnectionRow } from "./schema.js"
@@ -19,17 +18,18 @@ import { is } from "./where.js"
 export async function listConnections(
   config: Config,
   context: Context,
-  { orgId: asked, direction = "asc", cursor, limit = pageSize }: NonNullable<Parsed<"listConnections">> = {}
+  { orgId: asked, direction = "asc", cursor, limit }: NonNullable<Parsed<"listConnections">> = {}
 ): Promise<ConnectionPage> {
   const { db } = context
   const orgId = await readOrg(config, context, asked)
-  const rows = await db.findMany<ConnectionRow>({
+  const { items, cursor: next } = await readPage<ConnectionRow>(db, {
     model: connectionModel,
     where: [is("orgId", orgId), is("removedAt", null)],
-    ...toPageQuery("createdAt", { direction, cursor, limit })
+    sortBy: { field: "createdAt", direction },
+    cursor,
+    limit
   })
-  const { page, cursor: next } = toPage("createdAt", rows, limit)
-  return { connections: await toConnections(config, db, page), cursor: next }
+  return { connections: await toConnections(config, db, items), cursor: next }
 }
 
 /** A source that customers can connect. */

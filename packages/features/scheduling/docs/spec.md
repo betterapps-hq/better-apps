@@ -1454,7 +1454,7 @@ its rule, its first and last date, and its seats when it's booked as a whole. Bo
 - **A series is in `listSeries` until its last date starts.** Since `from` is now unless it's given, one that's over
   needs an earlier `from`. `hostId` and `mine` find it for whoever hosts one of its dates, so a stand-in sees it too.
   They don't become a host of the series, and their `role` in it is `null`.
-- **They come soonest first**, a page at a time, and only what the caller can see is found. A page has 50, or as many as
+- **They come soonest first**, a page at a time, and only what the caller can see is found. A page has 20, or as many as
   `limit` says, up to 100. It's only shorter, and only has no `cursor`, when there's nothing more to find. Both go by
   what the caller gets, so neither gives away that there's something they [can't see](#what-someone-can-see), or that's
   [in a room they aren't told about](#the-apps-rules).
@@ -1823,8 +1823,9 @@ address, and `removeOrganization`. The first two take an `orgId` to cover only o
 while (!(await app.api.scheduling.removeUser({ userId })).done);
 ```
 
-- **Each call does a part and returns `{ done }`.** Call it until that's `true`. A part is small enough for one request
-  on Cloudflare D1's free plan, so there each call needs a request of its own, such as from a queue.
+- **Each call does a part and returns `{ done }`.** Call it until that's `true`. A part ends at most 10 bookings, or
+  clears at most 100, so no call takes long. For someone with a lot of bookings, call it from a queue or a scheduled
+  job.
 - **The last call leaves the rest to `app.deliverEvents()`**, such as giving their places to whoever is next and
   clearing its own log. `user.removed`, `person.removed` or `organization.removed` says when that's done.
 - **`removePerson` takes the address as `id`**, as in the other features: `removePerson({ id: "sam@client.example" })`.
@@ -1874,8 +1875,6 @@ A change writes a row for each person on each date, so 100 people in a series of
 - **A message with very many people goes out in parts.** Each has the same `event` or `series` and some of the `people`,
   so an email still reaches everyone once. That's how it goes for each part of a change to a series, and for a message
   that would be over 1 MB, such as when 1,000 people each filled in a long form.
-- **On D1's free plan, the people in a big series take a while.** A run of `app.deliverEvents()` gets to about two parts
-  there, before the 50 queries of a request are used. The paid plan allows 1,000.
 - **Booking is never split.** One person takes every date of a series, or none.
 
 ## Compared with Nylas and Cal.com

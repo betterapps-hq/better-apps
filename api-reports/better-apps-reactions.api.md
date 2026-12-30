@@ -72,8 +72,6 @@ export function isEmoji(value: string): boolean;
 // @public
 export const limits: {
     readonly subjectsPerList: 50;
-    readonly reactorsPerPage: 20;
-    readonly maxReactorsPerPage: 50;
     readonly maxPerUser: 20;
     readonly maxEmojis: 50;
     readonly emojiLength: 64;
@@ -634,7 +632,7 @@ export interface UserReactionTarget<Types extends ReactionsTypes = ReactionsType
 
 // Warnings were encountered during analysis:
 //
-// dist/feature.d.ts:148:9 - (ae-forgotten-export) The symbol "CommentsData" needs to be exported by the entry point index.d.ts
+// dist/feature.d.ts:146:9 - (ae-forgotten-export) The symbol "CommentsData" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
 

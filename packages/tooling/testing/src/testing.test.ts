@@ -64,7 +64,7 @@ const tasks = taskFeature.defineFeature({
 })
 
 /** What Drizzle says of one query that breaks a rule, or SQLite and D1 of a batch. */
-const refused = /Failed query|constraint failed/
+const refused = /Failed query|constraint failed|duplicate key/
 
 describe("testDatabase", () => {
   it("creates every table and stores every field type", async () => {
@@ -446,6 +446,6 @@ describe("databaseTests", () => {
   })
 
   it("refuses a database it doesn't know, instead of running on SQLite", () => {
-    expect(() => databaseTests("postgress")).toThrow("Use one of sqlite, d1, postgres, mysql.")
+    expect(() => databaseTests("postgress")).toThrow("Use one of sqlite, d1, postgres, neon, mysql.")
   })
 })

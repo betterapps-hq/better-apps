@@ -93,16 +93,8 @@ export function partyColumns({ userId, personId, name, email }: Party) {
 /** Users' verified email addresses in lowercase, by user id. */
 export type Addresses = ReadonlyMap<string, string>
 
+/** How many users are looked up at once. An app's own `getUsers` can be a query that takes no more, as on D1. */
 const lookupSize = 90
-
-/** Splits ids into lists of at most 90, under D1's limit of 100 bound parameters. */
-export function chunks<Item>(items: readonly Item[], size = lookupSize): Item[][] {
-  const lists: Item[][] = []
-  for (let start = 0; start < items.length; start += size) {
-    lists.push(items.slice(start, start + size))
-  }
-  return lists
-}
 
 export async function getUsers(identity: Identity, userIds: Iterable<string>) {
   const unique = [...new Set(userIds)]
@@ -110,7 +102,10 @@ export async function getUsers(identity: Identity, userIds: Iterable<string>) {
     return []
   }
   const { getUsers: lookup } = identity
-  const found = await Promise.all(chunks(unique).map(async (list) => lookup.call(identity, list)))
+  const lists = Array.from({ length: Math.ceil(unique.length / lookupSize) }, (_, index) =>
+    unique.slice(index * lookupSize, (index + 1) * lookupSize)
+  )
+  const found = await Promise.all(lists.map(async (list) => lookup.call(identity, list)))
   return found.flat()
 }
 

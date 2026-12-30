@@ -1,11 +1,12 @@
 // Bulk jobs: the sweep of expired and deleted files, removing and moving a record's files, removing a person's files, and
-// following comments' threads and comments. Each call or delivery does one page, so no request outgrows D1's limits.
+// following comments' threads and comments. Each call or delivery does one page.
 import type { EventHandlers, SubjectRef, WriteOperation } from "better-apps"
-import { chunks, orgsOf, userOwner, type Context } from "./access.js"
+import { orgsOf, userOwner, type Context } from "./access.js"
 import { settingsOf, type Config } from "./config.js"
 import type { attachmentEvents } from "./events.js"
 import { eventFile } from "./present.js"
 import {
+  bulkPage,
   deleteFiles,
   filesById,
   lateUploadMs,
@@ -13,7 +14,6 @@ import {
   markDeleted,
   purge,
   remember,
-  removalPage,
   removeLinks,
   retried,
   settleMs,
@@ -29,29 +29,8 @@ import {
   type AttachmentMove
 } from "./schema.js"
 
-/**
- * How many attachments one page of a move takes. Each takes its own update statement, so a page stays under D1's 50
- * queries a request on its free plan.
- */
-const movePageSize = 30
 /** How many of a person's files one call of `removeUser` deletes, with the records each is on. */
 const userPageSize = 20
-/** How many lists of ids one delivery of a removal cleanup reads looking for attachments. */
-const cleanupReads = 10
-/** How many batches of removals one delivery of a cleanup writes. */
-const cleanupBatches = 3
-/**
- * One delivery of a move cleanup's share: up to 20 attachments, reading at most five lists of ids, in one batch, tried
- * once, so a failed batch leaves its page for the next run rather than reading it again. Taking the turn takes five
- * queries, or checking it two. A batch of r attachments, w of them withdrawn, takes three lookups, two statements that
- * hold the turn, four for withdrawn attachments, an update for each that moves, one for the files' organization, and an
- * insert per eight of its events: a `subject.moved` per record that moves, and an `attachment.removed`,
- * `subject.changed` and `file.deleted` per withdrawn one, so r + 2w events. Then one more: the withdrawn files' rows, or
- * a read of a lost turn. Without withdrawn attachments, their files' lookup and those four statements go, so the most is
- * with one: 10 + r + (r + 2) / 8, rounded up, so 33. With the outbox's own three, that's at most 46 queries, under D1's
- * 50 per request on its free plan. A second batch would add a dozen more, so a delivery writes one.
- */
-const moveCleanup = { room: 20, reads: 5, batches: 1 } as const
 /** How long a record's move row is kept after a move last wrote it, which only needs to outlast moves under way. */
 const moveMemoryMs = 30 * 24 * 60 * 60_000
 
@@ -77,11 +56,11 @@ export async function sweep(config: Config, writer: Writer): Promise<SweepResult
         { field: "status", value: "deleted" },
         { field: "uploadClosesAt", operator: "lt", value: new Date(now - lateUploadMs) }
       ],
-      limit: removalPage
+      limit: bulkPage
     })
     const settled = new Date(now - settleMs)
     const expired =
-      leftovers.length < removalPage
+      leftovers.length < bulkPage
         ? await db.findMany<AttachmentFile>({
             model: fileModel,
             where: [
@@ -89,7 +68,7 @@ export async function sweep(config: Config, writer: Writer): Promise<SweepResult
               { field: "expiresAt", operator: "lt", value: settled }
             ],
             sortBy: { field: "expiresAt", direction: "asc" },
-            limit: removalPage - leftovers.length
+            limit: bulkPage - leftovers.length
           })
         : []
     let marked = expired
@@ -116,51 +95,8 @@ export async function sweep(config: Config, writer: Writer): Promise<SweepResult
     }
     const gone = [...leftovers, ...marked]
     await purge(config, db, gone)
-    return { removed: gone.length, done: leftovers.length + expired.length < removalPage }
+    return { removed: gone.length, done: leftovers.length + expired.length < bulkPage }
   })
-}
-
-/**
- * Finds a page of attachments on some records of one subject type, reading at most `maxReads` lists of ids. Each record's
- * come in its order, record by record, so a move that takes several pages keeps the order.
- */
-async function pageOf(
-  db: Context["db"],
-  subjectType: string,
-  subjectIds: readonly string[],
-  limit: number,
-  { notOrgId, maxReads = Infinity }: { notOrgId?: string | undefined; maxReads?: number } = {}
-): Promise<{ rows: Attachment[]; rest: string[]; reads: number }> {
-  const ids = [...new Set(subjectIds)]
-  const rows: Attachment[] = []
-  let reads = 0
-  for (const [index, list] of chunks(ids).entries()) {
-    if (reads >= maxReads) {
-      return { rows, rest: ids.slice(index * 90), reads }
-    }
-    reads += 1
-    rows.push(
-      ...(await db.findMany<Attachment>({
-        model: attachmentModel,
-        where: [
-          { field: "subjectType", value: subjectType },
-          { field: "subjectId", operator: "in", value: list },
-          ...(notOrgId === undefined ? [] : [{ field: "orgId", operator: "ne" as const, value: notOrgId }])
-        ],
-        sortBy: [
-          { field: "subjectId", direction: "asc" },
-          { field: "position", direction: "asc" },
-          { field: "id", direction: "asc" }
-        ],
-        limit: limit - rows.length
-      }))
-    )
-    if (rows.length >= limit) {
-      // This list may hold more, so it's read again next time; lists before it are done.
-      return { rows, rest: ids.slice(index * 90), reads }
-    }
-  }
-  return { rows, rest: [], reads }
 }
 
 /** Removes a page of attachments `find` returns, marked `bulk`. */
@@ -170,9 +106,9 @@ async function removePage(
   find: (limit: number) => Promise<Attachment[]>
 ): Promise<{ removed: number } & BulkStep> {
   return retried(async () => {
-    const rows = await find(removalPage)
+    const rows = await find(bulkPage)
     await removeLinks(config, writer, rows, "subjectRemoved", { bulk: true })
-    return { removed: rows.length, done: rows.length < removalPage }
+    return { removed: rows.length, done: rows.length < bulkPage }
   })
 }
 
@@ -191,9 +127,8 @@ export function freeSlots(taken: ReadonlySet<number>, maxFiles: number, wanted: 
  * Moves a page of a record's attachments to another organization. One that's already there, or has no free place there,
  * is removed as `withdrawn`. The files the record keeps move with it. Each record the page touched gets `subject.moved`,
  * written with the page. A job that follows another record's move, such as a thread's, is given that move's turn, and its
- * page is tried once, so a delivery stays within its share of queries. When the page's batch fails, it reports `again` while
- * the move still holds the turn, for the next run to read the page again, or `superseded` once a newer move or the
- * record's deletion has taken it. Without a turn, a failed page is read again, up to three times.
+ * page is tried once. When the page's batch fails, it reports `again` while the move still holds the turn, for the next run
+ * to read the page again, or `superseded` once a newer move or the record's deletion has taken it. Without a turn, a failed page is read again, up to three times.
  */
 async function movePage(
   config: Config,
@@ -206,25 +141,19 @@ async function movePage(
   const { db } = writer
   const settings = settingsOf(config, subjectType)
   const page = async (): Promise<MoveStep> => {
-    const rows = await find(movePageSize)
+    const rows = await find(bulkPage)
     if (rows.length === 0) {
       return { moved: 0, done: true }
     }
     const subjectIds = [...new Set(rows.map((row) => row.subjectId))]
-    const there = (
-      await Promise.all(
-        chunks(subjectIds).map(async (ids) =>
-          db.findMany<Attachment>({
-            model: attachmentModel,
-            where: [
-              { field: "subjectType", value: subjectType },
-              { field: "subjectId", operator: "in", value: ids },
-              { field: "orgId", value: toOrgId }
-            ]
-          })
-        )
-      )
-    ).flat()
+    const there = await db.findMany<Attachment>({
+      model: attachmentModel,
+      where: [
+        { field: "subjectType", value: subjectType },
+        { field: "subjectId", operator: "in", value: subjectIds },
+        { field: "orgId", value: toOrgId }
+      ]
+    })
     const moves: { row: Attachment; slot: number; position: number }[] = []
     const dropped: Attachment[] = []
     for (const subjectId of subjectIds) {
@@ -263,7 +192,7 @@ async function movePage(
     // deletion has taken it. The withdrawn attachments and the files' new organization go in the same batch, so a
     // stopped page writes none of them.
     const held = turn ? holdTurn(turn) : []
-    const writes = [
+    const writes: WriteOperation[] = [
       ...held,
       ...removal.writes,
       ...moves.map(({ row, slot, position }): WriteOperation => ({
@@ -275,12 +204,12 @@ async function movePage(
         ],
         update: { orgId: toOrgId, slot, position }
       })),
-      ...chunks(kept).map((ids): WriteOperation => ({
+      {
         type: "updateMany",
         model: fileModel,
-        where: [{ field: "id", operator: "in", value: ids }],
+        where: [{ field: "id", operator: "in", value: kept }],
         update: { orgId: toOrgId }
-      }))
+      }
     ]
     try {
       await db.batch(writes)
@@ -293,7 +222,7 @@ async function movePage(
         : { moved: 0, done: true, superseded: true }
     }
     await purge(config, db, removal.doomed)
-    return { moved: moves.length, done: rows.length < movePageSize }
+    return { moved: moves.length, done: rows.length < bulkPage }
   }
   return turn ? page() : retried(page)
 }
@@ -402,17 +331,33 @@ async function endTurns(db: Context["db"], subject: SubjectRef): Promise<void> {
   ])
 }
 
-/** Finds a page of one record's attachments, from every organization or all but one. */
+/**
+ * Finds a page of the attachments on some records of one subject type, from every organization or all but one. They come
+ * record by record, each in its order, so a move that takes several pages keeps the order.
+ */
 const attachmentsOn =
-  (db: Context["db"], subjectType: string, subjectId: string, notOrgId?: string) =>
+  (db: Context["db"], subjectType: string, subjectIds: readonly string[], notOrgId?: string) =>
   async (limit: number): Promise<Attachment[]> =>
-    (await pageOf(db, subjectType, [subjectId], limit, { notOrgId })).rows
+    db.findMany<Attachment>({
+      model: attachmentModel,
+      where: [
+        { field: "subjectType", value: subjectType },
+        { field: "subjectId", operator: "in", value: subjectIds },
+        ...(notOrgId === undefined ? [] : [{ field: "orgId", operator: "ne" as const, value: notOrgId }])
+      ],
+      sortBy: [
+        { field: "subjectId", direction: "asc" },
+        { field: "position", direction: "asc" },
+        { field: "id", direction: "asc" }
+      ],
+      limit
+    })
 
 /** Takes every file off a deleted record, a page a call, deleting the files it kept. */
 export async function removeSubject(config: Config, context: Context): Promise<{ removed: number } & BulkStep> {
   const input = context.input as { subjectType: string; subjectId: string }
   settingsOf(config, input.subjectType)
-  const step = await removePage(config, context, attachmentsOn(context.db, input.subjectType, input.subjectId))
+  const step = await removePage(config, context, attachmentsOn(context.db, input.subjectType, [input.subjectId]))
   if (step.done) {
     context.emit("subject.removed", { subjectType: input.subjectType, subjectId: input.subjectId })
   }
@@ -427,7 +372,7 @@ export async function moveSubject(config: Config, context: Context): Promise<{ m
     config,
     context,
     input.subjectType,
-    attachmentsOn(context.db, input.subjectType, input.subjectId, toOrgId),
+    attachmentsOn(context.db, input.subjectType, [input.subjectId], toOrgId),
     toOrgId
   )
 }
@@ -516,11 +461,10 @@ export interface Cleanup {
 }
 
 /**
- * Removes or moves the attachments on records that went away or moved, such as comments' threads: one page of them a
- * delivery, reading at most `cleanupReads` lists of ids to find a removal's, or `moveCleanup.reads` to find a move's.
- * What's left continues with a `cleanup.continued` event in the next `app.deliverEvents()` run. Subject types
- * attachments are no longer set up on are skipped. `turnTaken` says the caller just took the move's turn, which checked
- * the record's organization too.
+ * Removes or moves the attachments on records that went away or moved, such as comments' threads, a page in each
+ * delivery. What's left continues with a `cleanup.continued` event in the next `app.deliverEvents()` run. Subject
+ * types attachments are no longer set up on are skipped. `turnTaken` says the caller just took the move's turn, which
+ * checked the record's organization too.
  */
 export async function cleanUp(config: Config, writer: Writer, job: Cleanup, turnTaken = false): Promise<void> {
   const toOrgId = job.move?.toOrgId
@@ -543,39 +487,21 @@ export async function cleanUp(config: Config, writer: Writer, job: Cleanup, turn
       return
     }
   }
-  let room: number = toOrgId === undefined ? removalPage : moveCleanup.room
-  let reads: number = toOrgId === undefined ? cleanupReads : moveCleanup.reads
-  const maxBatches = toOrgId === undefined ? cleanupBatches : moveCleanup.batches
-  for (let batches = 0; batches < maxBatches && room > 0 && reads > 0 && records.length > 0;) {
-    const record = records[0] as Cleanup["records"][number]
-    let rest: string[] = []
-    let found = 0
-    const find = async (limit: number) => {
-      const page = await pageOf(writer.db, record.subjectType, record.subjectIds, Math.min(limit, room), {
-        notOrgId: toOrgId,
-        maxReads: reads
-      })
-      rest = page.rest
-      found = page.rows.length
-      reads -= page.reads
-      return page.rows
-    }
+  for (let record = records[0]; record; record = records[0]) {
+    const { subjectType, subjectIds } = record
+    const find = attachmentsOn(writer.db, subjectType, subjectIds, toOrgId)
     const step = await (toOrgId === undefined
       ? removePage(config, writer, find)
-      : movePage(config, writer, record.subjectType, find, toOrgId, turn))
+      : movePage(config, writer, subjectType, find, toOrgId, turn))
     if ("superseded" in step && step.superseded === true) {
       return
     }
-    if ("again" in step && step.again === true) {
-      // The page's batch failed, such as on an attachment that landed meanwhile: the next run reads it again.
+    // A full page is enough for one delivery, and one whose batch failed, such as on an attachment that landed meanwhile, is
+    // read again in the next.
+    if (!step.done) {
       break
     }
-    room -= found
-    batches += found > 0 ? 1 : 0
-    records[0] = { ...record, subjectIds: rest }
-    if (rest.length === 0) {
-      records.shift()
-    }
+    records.shift()
   }
   if (records.length > 0) {
     writer.emit("cleanup.continued", { ...job, records } satisfies Cleanup, { later: true })

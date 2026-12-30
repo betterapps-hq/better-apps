@@ -463,8 +463,8 @@ const { entries: thisYear } = useOrganizationHistory({ from: startOfYear })
 - **After a write, whatever it changed is read again**, and so is anything that comes back on screen. For everyone
   else's changes, call `refresh()`, or `createWorkflowsClient(client).refresh()` for all of it, such as from a live
   update. When a list is read again, the `useWorkflow` of each run in it is brought up to date too.
-- `hasMore` and `loadMore()` page through the inbox, both histories and an admin's list. A list keeps as much as it had
-  when it's read again.
+- `hasMore` and `loadMore()` page through the inbox, both histories and an admin's list, 20 at a time or as many as
+  `limit` says, up to 100. A list keeps as much as it had when it's read again.
 - When someone else signs in without a page load, call `createWorkflowsClient(client).reset()`.
 - To place a pin, pass a run to `useAnchorPosition` from [`@better-apps/anchors/react`](../anchors/README.md).
 
@@ -538,9 +538,8 @@ Nothing here is removed by itself, so the app's server says when a record, a per
 while (!(await app.api.workflows.removeSubject({ subjectType: "design", subjectId })).done);
 ```
 
-Each call does a part and returns `{ done }`. Call it until that's `true`. A part is small enough for one request on
-Cloudflare D1's free plan, which allows 50 queries, so there each call needs a request of its own, such as from a queue.
-That holds while no step asks more than 150 people.
+Each call does a part and returns `{ done }`. Call it until that's `true`. Cloudflare D1 limits the queries of a
+request, so for a record with hundreds of runs there, give each call a request of its own, such as from a queue.
 
 - **`removeSubject({ subjectType, subjectId })`** removes a record's runs, with everything under them.
 - **`moveSubject({ subjectType, subjectId, toOrgId })`** moves them to another organization, and cancels the open ones.

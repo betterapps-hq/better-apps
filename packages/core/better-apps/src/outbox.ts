@@ -2,8 +2,8 @@ import { appId } from "./app-events.js"
 import type { DatabaseAdapter, Row, WriteOperation, WriteResult } from "./database.js"
 import { eventModel, type BetterAppsEvent, type EmitOptions } from "./events.js"
 import type { BetterAppsFeature } from "./feature.js"
-import type { Actor, Author, Identity } from "./identity.js"
-import type { Subjects } from "./subjects.js"
+import type { Actor, Author } from "./identity.js"
+import type { Run } from "./run.js"
 import { createSubscribers } from "./subscribers.js"
 import { takeTurns } from "./turns.js"
 import { reportingWaitUntil, type WaitUntil } from "./wait-until.js"
@@ -77,21 +77,20 @@ function toEvent(row: Row): BetterAppsEvent {
 }
 
 /** Writes events to the outbox in the same batch as the change that caused them, and delivers them once written. */
-export function createOutbox(options: {
-  db: DatabaseAdapter
+export function createOutbox({
+  features,
+  onError
+}: {
   features: readonly BetterAppsFeature[]
-  identity: Identity
-  subjects: Subjects
   onError: (error: unknown, context: ErrorContext, waitUntil?: WaitUntil) => void
 }) {
-  const { db, identity, subjects, onError } = options
-  const subscribers = createSubscribers({ features: options.features, subjects })
+  const subscribers = createSubscribers(features)
 
   /** Leaves out the events that turn out to have nobody who wants them. It's asked right before they're written. */
-  async function keepWanted(rows: Row[], from: { db: DatabaseAdapter; waitUntil?: WaitUntil | undefined }) {
+  async function keepWanted(rows: Row[], { db, waitUntil }: Pick<Run, "db" | "waitUntil">) {
     const unwanted = await subscribers.findUnwanted(rows.map(toEvent), {
-      db: from.db,
-      reportError: (error, feature) => onError(error, { feature }, from.waitUntil)
+      db,
+      reportError: (error, feature) => onError(error, { feature }, waitUntil)
     })
     return rows.filter((row) => !unwanted.has(String(row.id)))
   }
@@ -103,11 +102,8 @@ export function createOutbox(options: {
   function track(
     feature: BetterAppsFeature,
     scope: EventScope,
-    {
-      holdLater = false,
-      db = options.db,
-      waitUntil
-    }: { holdLater?: boolean; db?: DatabaseAdapter; waitUntil?: WaitUntil | undefined } = {}
+    { db, waitUntil }: Pick<Run, "db" | "waitUntil">,
+    { holdLater = false }: { holdLater?: boolean } = {}
   ) {
     const pending: Row[] = []
     const written: string[] = []
@@ -198,7 +194,12 @@ export function createOutbox(options: {
    * Claims an event, runs its subscribers, and removes it once they all succeed. One that fails doesn't keep the event
    * from the others, and they all get it again when it's retried. Returns the events they emitted.
    */
-  async function deliverOne(id: string, report: DeliveryReport, waitUntil?: WaitUntil): Promise<string[]> {
+  async function deliverOne(
+    id: string,
+    report: DeliveryReport,
+    { run, canStart }: { run: Run; canStart: () => boolean }
+  ): Promise<string[]> {
+    const { db, identity, subjects, waitUntil } = run
     const now = new Date()
     const row = await db.incrementOne({
       model: eventModel,
@@ -226,7 +227,8 @@ export function createOutbox(options: {
       const scope = track(
         feature,
         { actor: event.actor, author: event.author, now: new Date(), silent: event.silent },
-        { holdLater: true, waitUntil }
+        run,
+        { holdLater: true }
       )
       try {
         await handle(event, {
@@ -234,7 +236,8 @@ export function createOutbox(options: {
           identity,
           subjects,
           emit: scope.emit,
-          waitUntil: reportingWaitUntil(waitUntil, reportError)
+          waitUntil: reportingWaitUntil(waitUntil, reportError),
+          canStart
         })
         await scope.flush()
         // A feature can handle the event twice, in `on` and in `onAny`, so its later events are counted across both.
@@ -251,7 +254,7 @@ export function createOutbox(options: {
     if (failures.length === 0) {
       try {
         // Another run can have claimed the event after this one's lease ran out, and delivered it first.
-        if (await finish(id, await keepWanted(later, { db, waitUntil }))) {
+        if (await finish(db, id, await keepWanted(later, run))) {
           report.delivered += 1
         }
         return emitted
@@ -277,7 +280,7 @@ export function createOutbox(options: {
    * events were already delivered and gone by then, the second batch goes through but removes no event, and its copies
    * are taken back at once.
    */
-  async function finish(id: string, later: readonly Row[]): Promise<boolean> {
+  async function finish(db: DatabaseAdapter, id: string, later: readonly Row[]): Promise<boolean> {
     const removal: WriteOperation = { type: "deleteMany", model: eventModel, where: [{ field: "id", value: id }] }
     let results: WriteResult[]
     try {
@@ -302,33 +305,35 @@ export function createOutbox(options: {
   }
 
   /**
-   * Delivers the given events, then any they cause. It never throws; failures are reported through `onError`, whose
-   * reports are handed to `waitUntil` so they aren't cut off when the run ends.
+   * Delivers the given events, then any they cause, until the run can start nothing new. The rest wait for the next
+   * one. It never throws; failures are reported through `onError`, whose reports are handed to `waitUntil` so they
+   * aren't cut off when the run ends.
    */
-  async function deliver(ids: readonly string[], waitUntil?: WaitUntil): Promise<DeliveryReport> {
+  async function deliver(ids: readonly string[], run: Run): Promise<DeliveryReport> {
     const report: DeliveryReport = { delivered: 0, failed: 0 }
     const queue = [...ids]
     const letOthersIn = takeTurns()
-    for (let count = 0; queue.length > 0 && count < maxDeliveriesPerRun; count += 1) {
+    const canStart = run.startWork()
+    for (let count = 0; queue.length > 0 && count < maxDeliveriesPerRun && canStart(); count += 1) {
       await letOthersIn()
       const id = queue.shift() as string
       try {
-        queue.push(...(await deliverOne(id, report, waitUntil)))
+        queue.push(...(await deliverOne(id, report, { run, canStart })))
       } catch (error) {
         // The outbox itself couldn't be read or written. The event stays for the next run.
         report.failed += 1
-        onError(error, {}, waitUntil)
+        onError(error, {}, run.waitUntil)
       }
     }
     return report
   }
 
   /** Delivers events that are due: new ones a crash left behind, and failed ones whose backoff has passed. */
-  async function deliverPending({ limit = 100, waitUntil }: DeliverOptions = {}): Promise<DeliveryReport> {
+  async function deliverPending(run: Run, { limit = 100 }: Pick<DeliverOptions, "limit"> = {}) {
     if (!subscribers.isListening) {
       return { delivered: 0, failed: 0 }
     }
-    const due = await db.findMany<{ id: string }>({
+    const due = await run.db.findMany<{ id: string }>({
       model: eventModel,
       where: [{ field: "availableAt", operator: "lte", value: new Date() }],
       sortBy: [
@@ -340,7 +345,7 @@ export function createOutbox(options: {
     })
     return deliver(
       due.map((row) => row.id),
-      waitUntil
+      run
     )
   }
 

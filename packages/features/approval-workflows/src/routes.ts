@@ -48,7 +48,11 @@ function callerOf(
   config: Config,
   { db, identity, subjects, emit, now, request }: RouteContext<typeof workflowsEvents>
 ): CheckCaller {
-  return { engine: { config, db, identity, subjects, emit, now, author: null, eventId: null }, actor: null, request }
+  return {
+    engine: { config, db, identity, subjects, emit, now, author: null, eventId: null, canDoMore: () => true },
+    actor: null,
+    request
+  }
 }
 
 /**

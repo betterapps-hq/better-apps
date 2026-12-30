@@ -94,7 +94,7 @@ jobs:
       fail-fast: false
       matrix:
         name: [scheduling, webhooks, the other features]
-        database: [d1, postgres, mysql]
+        database: [d1, postgres, neon, mysql]
         include:
           - name: scheduling
             packages: "@better-apps/scheduling"

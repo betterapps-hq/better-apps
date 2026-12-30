@@ -6,6 +6,7 @@ import type {
   CountGroup,
   DatabaseAdapter,
   DatabaseAdapterFactory,
+  DatabaseLimits,
   DatabaseSchema,
   FieldAttribute,
   FieldValue,
@@ -125,6 +126,8 @@ export interface AdapterFactoryConfig {
   id: string
   /** The adapter's configuration, which schema generators read. */
   options: Record<string, unknown>
+  /** What the database takes, asked for each request. */
+  getLimits: () => DatabaseLimits
   /** Whether the database stores JSON natively. Otherwise JSON is stored as text. */
   supportsJSON: boolean
   /** Whether the database stores arrays natively. Otherwise arrays are stored as JSON text. */
@@ -500,6 +503,10 @@ export function createAdapterFactory(config: AdapterFactoryConfig, driver: Adapt
     return {
       id: config.id,
       options: config.options,
+      schema,
+      get limits() {
+        return config.getLimits()
+      },
       async create<T extends Row = Row>({ model, data }: { model: string; data: Row }) {
         const row = await driver.create({ table: getTableName(model), data: await toRow(model, data, "create") })
         return (await fromRow(model, row)) as T

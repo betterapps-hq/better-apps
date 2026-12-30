@@ -3,7 +3,8 @@ import {
   type AppEvents,
   type BetterApp,
   type BetterAppsFeature,
-  type CreateBetterAppsOptions
+  type CreateBetterAppsOptions,
+  type DatabaseLimits
 } from "better-apps"
 import { testDatabase, type TestDatabase } from "./database.js"
 import { testIdentity, type TestIdentity, type TestUser } from "./identity.js"
@@ -19,6 +20,8 @@ export type CreateTestAppOptions<
   Events extends AppEvents = Record<never, never>
 > = Omit<CreateBetterAppsOptions<Features, Events>, "database" | "identity"> & {
   users?: readonly TestUser[] | undefined
+  /** What the database takes, for tests of what happens then. SQLite and D1 have those of D1's free plan without it. */
+  limits?: DatabaseLimits | undefined
 }
 
 /** Creates an app on a fresh database, with a test identity for the given users. */
@@ -27,13 +30,14 @@ export function createTestApp<
   const Events extends AppEvents = Record<never, never>
 >({
   users = [],
+  limits,
   ...options
 }: CreateTestAppOptions<Features, Events>): {
   app: BetterApp<Features, Events>
   database: TestDatabase
   identity: TestIdentity
 } {
-  const database = testDatabase()
+  const database = testDatabase({ limits })
   const identity = testIdentity(users)
   const app = createBetterApps<Features, Events>({ ...options, database, identity } as CreateBetterAppsOptions<
     Features,

@@ -1,9 +1,12 @@
 // Which database the tests run on. It's SQLite in memory, unless `vp test run --mode <database>` names another one.
 
 /** The databases that tests can run on. */
-export const databaseKinds = ["sqlite", "d1", "postgres", "mysql"] as const
+export const databaseKinds = ["sqlite", "d1", "postgres", "neon", "mysql"] as const
 
-/** A database that tests can run on. `sqlite` is in memory, and `d1` is Cloudflare's own runtime on this computer. */
+/**
+ * A database that tests can run on. `sqlite` is in memory, and `d1` is Cloudflare's own runtime on this computer. `neon`
+ * is PostgreSQL through Neon's driver for HTTP, where a transaction can't stay open between queries.
+ */
 export type DatabaseKind = (typeof databaseKinds)[number]
 
 /** A database that isn't SQLite in memory, so its tables take a moment to be there. */
@@ -22,7 +25,10 @@ export const databaseKind: DatabaseKind = databaseKinds.find((kind) => kind === 
 export const isSqlite = databaseKind === "sqlite"
 
 /** Drizzle's names for them. */
-export const providers = { sqlite: "sqlite", d1: "sqlite", postgres: "pg", mysql: "mysql" } as const satisfies Record<
-  DatabaseKind,
-  "sqlite" | "pg" | "mysql"
->
+export const providers = {
+  sqlite: "sqlite",
+  d1: "sqlite",
+  postgres: "pg",
+  neon: "pg",
+  mysql: "mysql"
+} as const satisfies Record<DatabaseKind, "sqlite" | "pg" | "mysql">

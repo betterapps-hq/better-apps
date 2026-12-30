@@ -630,8 +630,6 @@ export interface GetFileResult {
 // @public
 export const limits: {
     readonly subjectsPerList: 20;
-    readonly ownFilesPerPage: 20;
-    readonly maxOwnFilesPerPage: 50;
     readonly maxFiles: 10;
     readonly maxFilesLimit: 30;
     readonly maxSize: number;

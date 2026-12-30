@@ -1,6 +1,6 @@
-// A series of a whole year with many people in it, on what Cloudflare D1's free plan allows per request.
+// A series of a whole year with many people in it, on a database that allows few queries in each request.
 import { describe, expect, it, vi } from "vite-plus/test"
-import { countsQueries, at, guest, limitQueries, setup, stopTheClock } from "../test/app.js"
+import { at, guest, limitQueries, setup, stopTheClock } from "../test/app.js"
 import { checkEverything } from "../test/check.js"
 
 stopTheClock()
@@ -8,10 +8,12 @@ stopTheClock()
 type Told = { bookingId: string; eventIds: string[] }
 
 const count = 45
+/** The most in a request. A run stops about halfway, so a change takes several. */
+const mostQueries = 100
 
 /** A series every week of a year, with 45 people in all of its dates. Two of them fit in a part. */
 async function open() {
-  const test = setup({ limits: { rowsPerChange: 104 } })
+  const test = setup({ limits: { rowsPerChange: 104 } }, { mostQueries })
   const maya = test.as("maya")
   const { seriesId } = await test.api.createEvent(
     {
@@ -34,7 +36,7 @@ async function open() {
   // A change reaches them in this order.
   booked.sort((a, b) => (a.bookingId < b.bookingId ? -1 : 1))
   await test.forget()
-  const counted = limitQueries(test.database, 50)
+  const counted = limitQueries(test.database, mostQueries)
   const calls: Promise<unknown>[] = []
   const actor = { ...maya, waitUntil: (promise: Promise<unknown>) => void calls.push(promise) }
   /** Changes the series, and leaves what doesn't fit in the request to a timer that fires each minute. */
@@ -56,6 +58,7 @@ async function open() {
       more = now === reached ? more + 1 : 0
       reached = now
     }
+    expect(test.errors).toEqual([])
     return { first, people: await told() }
   }
   return { test, ref, booked, actor, change }
@@ -76,10 +79,9 @@ describe("a series of a whole year", () => {
         }
       }
     )
-    // A database that doesn't count queries has it all done at once.
-    expect(first).toBeLessThan(countsQueries ? 10 : count + 1)
-    // Then those who left had heard it before they did.
-    const told = countsQueries ? booked.slice(0, -2) : booked
+    expect(first).toBeLessThan(count - leaving.length)
+    // Those who left before it reached them don't hear of it.
+    const told = booked.slice(0, -leaving.length)
     expect(people.map(({ bookingId }) => bookingId).sort()).toEqual(told.map(({ bookingId }) => bookingId))
     expect(new Set(people.map(({ eventIds }) => eventIds.length))).toEqual(new Set([52]))
     await checkEverything(test)
@@ -92,8 +94,7 @@ describe("a series of a whole year", () => {
       "series.cancelled",
       async () => undefined
     )
-    // A database that doesn't count queries has it all done at once.
-    expect(first).toBeLessThan(countsQueries ? 10 : count + 1)
+    expect(first).toBeLessThan(count)
     expect(people.map(({ bookingId }) => bookingId).sort()).toEqual(booked.map(({ bookingId }) => bookingId))
     expect(new Set(people.map(({ eventIds }) => eventIds.length))).toEqual(new Set([52]))
     await checkEverything(test)

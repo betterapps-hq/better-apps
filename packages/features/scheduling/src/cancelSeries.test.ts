@@ -250,21 +250,21 @@ describe("cancelling a series with very many people", () => {
     await checkEverything(test)
   })
 
-  it("keeps to what Cloudflare D1 allows per request", async () => {
+  it("takes few queries", async () => {
     const { test, seriesId, join } = await open({ recurrence: "FREQ=DAILY;COUNT=200" })
     await test.api.updateSeries({ seriesId, hosts: hostedBy("maya", "theo") }, test.as("ada"))
     for (const name of names.slice(0, 3)) {
       await join(name)
     }
     await test.forget()
-    const counted = limitQueries(test.database, 50)
+    const counted = limitQueries(test.database)
     let delivery: Promise<unknown> = Promise.resolve()
     const waitUntil = (promise: Promise<unknown>) => void (delivery = promise)
     const { result, queries } = await counted(async () =>
       test.api.cancelSeries({ seriesId }, { ...test.as("ada"), waitUntil })
     )
     await delivery
-    expect(queries).toBeLessThanOrEqual(50)
+    expect(queries).toBeLessThanOrEqual(25)
     expect(result.series.status).toBe("cancelled")
     await checkEverything(test)
   })

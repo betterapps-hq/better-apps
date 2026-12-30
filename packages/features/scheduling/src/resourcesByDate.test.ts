@@ -197,15 +197,15 @@ describe("changing a series with another room on some dates", () => {
     await checkEverything(test)
   })
 
-  it("fits a year of dates that each have their own in what D1 allows", async () => {
+  it("takes few queries for a year of dates that each have their own", async () => {
     const { test, api, maya, hallA, hallB, create } = await openEpee()
     const days = Array.from({ length: 365 }, (_, index) =>
       new Date(at("2027-02-01T12:00").getTime() + index * 86_400_000).toISOString().slice(0, 10)
     )
-    const counted = limitQueries(test.database, 50)
+    const counted = limitQueries(test.database)
     const inHalls = (first: string, second: string) =>
       days.map((date, index) => ({ date, resourceIds: [index % 2 === 0 ? first : second] }))
-    const { result } = await counted(async () =>
+    const { result, queries } = await counted(async () =>
       create({
         startTime: at("2027-02-01T12:00"),
         recurrence: "FREQ=DAILY;COUNT=365",
@@ -213,7 +213,9 @@ describe("changing a series with another room on some dates", () => {
       })
     )
     const swapped = { seriesId: result.seriesId!, resourcesByDate: inHalls(hallB, hallA) }
-    expect((await counted(async () => api.updateSeries(swapped, maya))).result.overlaps).toEqual([])
+    const swap = await counted(async () => api.updateSeries(swapped, maya))
+    expect(swap.result.overlaps).toEqual([])
+    expect(Math.max(queries, swap.queries)).toBeLessThanOrEqual(30)
     expect(test.errors).toEqual([])
   })
 })

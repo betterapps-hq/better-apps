@@ -115,6 +115,30 @@ describe("inbox", () => {
     expect(items.map(({ run }) => run.spot)).toEqual(["4"])
   })
 
+  it("has full pages, and says there's more only when there is, however much they've answered", async () => {
+    const { api, as } = setup({ quick: within(1, [{ role: "account-manager", count: 2 }]) })
+    const isAnswered = (index: number) => index < 40 || index % 2 === 0
+    const runs = Array.from({ length: 50 }, (_, index) => ({
+      ...record,
+      flow: "quick" as const,
+      spot: String(index).padStart(2, "0")
+    }))
+    const { results } = await api.startMany({ runs }, as("dana"))
+    const started = results.flatMap((result) => (result.ok ? [stepOf(result)] : []))
+    // The order of the inbox, since runs that started together have the same deadline.
+    const stepIds = started.sort()
+    await api.approveMany({ stepIds: stepIds.filter((_, index) => isAnswered(index)) }, as("mia"))
+    const waits = stepIds.filter((_, index) => !isAnswered(index))
+    const page = async (cursor?: string | null) => {
+      const { items, cursor: next } = await api.inbox({ limit: 3, ...(cursor ? { cursor } : {}) }, as("mia"))
+      return { ids: items.map(({ run }) => run.step?.id), cursor: next }
+    }
+    const first = await page()
+    expect(first).toEqual({ ids: waits.slice(0, 3), cursor: expect.any(String) })
+    expect(await page(first.cursor)).toEqual({ ids: waits.slice(3), cursor: null })
+    expect(await api.inboxCount(undefined, as("mia"))).toEqual({ count: 5 })
+  })
+
   it("is for people who are signed in", async () => {
     const { api, send } = await waiting()
     expect(await refusal(api.inbox(undefined, { actor: null }))).toMatchObject({ code: "UNAUTHENTICATED" })

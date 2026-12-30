@@ -40,7 +40,7 @@ export interface BetterAppsFeature<Events = NoEvents> {
   /**
    * The feature's own due work, such as retries, done in each `app.deliverEvents()` after the events, also when nobody
    * listens to any. It does one part at a time: while it returns `{ hasMore: true }`, it's called again in the same run,
-   * after the events of that part were handled, until `context.until`. A failure goes to the app's `onError`.
+   * after the events of that part were handled, as long as `context.canStart()`. A failure goes to the app's `onError`.
    */
   scheduled?: ScheduledWork<Events> | undefined
   /**

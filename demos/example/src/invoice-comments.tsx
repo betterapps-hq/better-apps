@@ -625,7 +625,7 @@ interface ThreadCardProps extends Pick<ThreadStopProps, "thread" | "onGone"> {
 /** What was said in a thread, with a way to reply and what can be done with it for whoever can comment. */
 function ThreadCard({ thread, titleId, author, onGone }: ThreadCardProps) {
   const { commenter, setOpened } = useInvoiceComments()
-  const { comments, state, isPending } = useThread<CommentTypes>(thread.id)
+  const { comments, state, isPending, hasMore, loadMore } = useThread<CommentTypes>(thread.id)
   const { nameOf, authorOf } = useNames(thread.id)
   const reply = useReply()
   const resolve = useResolveThread()
@@ -731,6 +731,18 @@ function ThreadCard({ thread, titleId, author, onGone }: ThreadCardProps) {
           </li>
         ))}
       </ol>
+      {hasMore && (
+        <div className="thread-actions">
+          <Button
+            variant="ghost"
+            size="xs"
+            aria-describedby={titleId}
+            onClick={() => void loadMore().catch(() => undefined)}
+          >
+            Show more replies
+          </Button>
+        </div>
+      )}
       {canComment && isReplying && (
         <CommentBox
           id={`thread-${thread.id}-reply`}

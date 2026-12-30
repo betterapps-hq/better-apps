@@ -24,6 +24,16 @@ const adapter = createDatabaseAdapter({
 `provider` is `pg`, `mysql` or `sqlite`. D1 and libSQL are `sqlite`. When the tables aren't in the schema passed to
 `drizzle()`, pass them as `schema` instead.
 
+Cloudflare D1 limits how many queries a request can make: 1,000 on the free plan and 10,000 on a paid one, where a batch
+is one query. The adapter recognizes D1 and tells the core that it's 1,000, so long jobs stop in time and go on in the
+next run. On a paid plan, say so, and each run gets more done:
+
+```ts
+drizzleAdapter(db, { provider: "sqlite", limits: { queriesPerRequest: 10_000 } })
+```
+
+Other databases have no such limit.
+
 ## Behavior
 
 - `findMany` sorts on one or more fields. `after` takes the previous page's last row and returns the rows that follow
@@ -68,12 +78,12 @@ const adapter = createDatabaseAdapter({
   field in `min`, such as when each group began.
 - `batch` runs its writes atomically. D1, libSQL, Neon's HTTP driver and `sqlite-proxy` with a batch callback send them
   in one `batch()` call. Other drivers run them in a transaction. sqlite-proxy without a batch callback still has a
-  `batch()` that fails, so pass `batch: false` to use transactions there. better-sqlite3, Bun's SQLite driver and
-  Durable Objects only have synchronous transactions, so batches of more than one write fail on them, before anything is
-  saved.
+  `batch()` that fails, so pass `batch: false` to use transactions there. SQLite drivers that answer at once, such as
+  better-sqlite3's, Bun's and the one for Durable Objects, run them in one of their own transactions.
 - `batchWith` runs the app's own Drizzle inserts, updates and deletes and then other writes, the same way. When the
   first of them all changes no row, nothing is saved. A `batch()` can't stop halfway, so there a check after the first
-  write makes it fail. `withTransaction` takes the `tx` of your own `db.transaction`.
+  write makes it fail. `withTransaction` takes the `tx` of your own `db.transaction`. On a driver that answers at once,
+  a transaction ends before an event could be saved in it, so it refuses. Use `batch` there.
 - When PostgreSQL or MySQL ends a write because it and another waited for each other, nothing of it was saved, so it
   runs again after a short wait, up to ten times. A write in a transaction of your own doesn't, since your whole
   transaction is over then. Run that again yourself.

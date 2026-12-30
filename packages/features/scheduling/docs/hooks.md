@@ -59,8 +59,8 @@ What each `book` takes, besides `name`, `email`, `timeZone`, `person` and `addit
   loaded again, `state` stays `ready` and `isRefreshing` is true until the answer is there, so the page doesn't jump.
   `days` still has the last month until then, so a calendar takes the month it names from `days`. When loading fails,
   `state` is `error`, and what was there stays.
-- **With `from` and `to`, `useEvents` has everything in that time before it's `ready`.** Lists come 50 at a time, and a
-  week with 70 events would otherwise show an empty Friday. Without a `to`, it's a page at a time, as in other lists.
+- **With `from` and `to`, `useEvents` has everything in that time before it's `ready`.** Lists come 20 at a time, and a
+  week with 30 events would otherwise show an empty Friday. Without a `to`, it's a page at a time, as in other lists.
 - **`useBusyTimes` has everything from `from` to `to` before it's `ready`** too, since a room would look free in the
   part that's missing.
 - **`useSchedules(null)` waits**, as in every hook, so [every location's hours](spec.md#hours-of-a-location) come from

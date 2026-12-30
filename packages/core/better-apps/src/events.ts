@@ -133,12 +133,16 @@ export interface EventContext<Events = NoEvents> {
    * the server code that delivers the event, gave no `waitUntil`, so wait for the work then.
    */
   waitUntil: ((promise: Promise<unknown>) => void) | undefined
+  /**
+   * Whether to start more of a long job. It's `false` once the run has gone on for 30 seconds, or has made about half of
+   * the queries that the database allows. Do at least one part, and leave what's left for the next run, such as with an
+   * event that's `later`.
+   */
+  canStart: () => boolean
 }
 
 /** What a feature's `scheduled` receives. */
 export interface ScheduledContext<Events = NoEvents> extends EventContext<Events> {
-  /** When to start nothing new. What's left is for the next run. */
-  until: Date
   /** Reports an error the work recovered from, such as one of many items that failed, to the app's `onError`. */
   reportError(error: unknown): void
 }

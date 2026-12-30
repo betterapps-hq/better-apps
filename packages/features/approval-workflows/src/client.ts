@@ -4,6 +4,8 @@ import type { BetterApp } from "better-apps"
 import {
   BetterAppsClientError,
   createStore,
+  largestPage,
+  pageSize,
   untilRemoved,
   type BetterAppsClient,
   type CallOptions,
@@ -178,7 +180,7 @@ async function readPages<Item>(
   const items: Item[] = []
   let next = cursor
   do {
-    const limit = Math.min(limits.maxPage, wanted - items.length)
+    const limit = Math.min(largestPage, wanted - items.length)
     const page = await readPage(next === null ? { limit } : { limit, cursor: next }, { signal })
     items.push(...page.items)
     next = page.cursor
@@ -292,7 +294,7 @@ function isRefusal(error: unknown): boolean {
 /** How many items a longer list has, or a first page's worth. */
 function heldItems(read: Read | undefined): number {
   const { items = [] } = (read?.data ?? {}) as Partial<Loaded<unknown>>
-  return Math.max(limits.page, items.length)
+  return Math.max(pageSize, items.length)
 }
 
 const missing: Read = { state: "loading", data: null, error: null, stale: true }
@@ -526,7 +528,7 @@ function createClientFor(api: Api): WorkflowsClient {
       const isCurrent = !stale && !latestCalls.has(key)
       try {
         await fill([key], async (signal) => {
-          const more = (await callFor(refOf(key), { signal, cursor, wanted: limits.page })) as Loaded<unknown>
+          const more = (await callFor(refOf(key), { signal, cursor, wanted: pageSize })) as Loaded<unknown>
           const data = { items: [...held.items, ...more.items], cursor: more.cursor }
           return [{ data, runs: runsIn(refOf(key), more) }]
         })

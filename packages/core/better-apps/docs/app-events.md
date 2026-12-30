@@ -67,8 +67,8 @@ if (!isPaid) {
 - **The app makes the ids** that the event names, since its data has to be known before the writes run.
 
 D1, libSQL, Neon over HTTP and `sqlite-proxy` with a batch callback save the list in one `batch()`. Other drivers use
-one transaction. better-sqlite3, Bun's SQLite driver and Durable Objects can't keep a transaction open for it, so
-`batch` fails there before anything is saved.
+one transaction. That includes SQLite drivers that answer at once, such as better-sqlite3, Bun's and the one for Durable
+Objects.
 
 An app that gave Drizzle a query cache calls `db.$cache.invalidate({ tables: [invoices, invoiceHistory] })` afterwards,
 because Drizzle doesn't see which tables these writes changed.
@@ -120,7 +120,7 @@ await db.transaction(async (tx) => {
 - Without `tx`, an event sent inside a transaction is saved on its own, and stays when the transaction is undone.
 - D1 and Neon over HTTP have no such transactions. Use `batch` there.
 - better-sqlite3, Bun's SQLite driver and Durable Objects don't wait for an async transaction, so its writes can be
-  saved without the event. `tx` can't be used there.
+  saved without the event. `app.emit` refuses `tx` there, so use `batch`.
 
 ## Options
 
@@ -141,10 +141,12 @@ await db.transaction(async (tx) => {
 
 - `on` has the handlers for each feature's events under its id, and those for the app's own under `app`. The data's type
   comes from the features and from `events`, so a name that doesn't exist doesn't compile.
-- A handler gets the event and the same context as a feature's: `db`, `identity`, `subjects`, `emit` and `waitUntil`.
-  Its `emit` sends the app's own events, and keeps who did it and `silent`. Use it there in place of `app.emit`.
+- A handler gets the event and the same context as a feature's: `db`, `identity`, `subjects`, `emit`, `waitUntil` and
+  `canStart`. Its `emit` sends the app's own events, and keeps who did it and `silent`. Use it there in place of
+  `app.emit`.
 - `waitUntil` keeps work running after the handler is done, and is `undefined` when whoever delivers the event gave
   none.
+- `canStart()` says whether there's room for more of a long job. Leave the rest for the next run once it's `false`.
 - Each handler gets the event, also when another one fails. Then they all get it again later, so skip an event `id` that
   a handler has already handled.
 - A handler that calls `app` needs braces, as in the example. TypeScript can't work out the type of a short one that

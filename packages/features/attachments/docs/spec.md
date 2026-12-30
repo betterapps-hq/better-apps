@@ -331,10 +331,8 @@ under way. Each page marks the expired ones `deleted` in one batch with their `f
 `expiresAt`, so a file is never deleted without its event. Then it deletes their bytes in one storage call, and their
 rows and any attachments left pointing at them. A page that stops partway leaves nothing half done: either the batch
 wrote the files and their events, and the next sweep deletes their bytes, or it wrote nothing. It returns `done`. Call
-it a few pages a run from its own cron trigger, apart from `app.deliverEvents()`, since D1 allows 50 queries a Worker
-invocation on the Free plan. A page takes up to about ten, not counting its events: when a feature subscribes to them,
-such as to `file.deleted`, they're delivered in the same invocation, a few queries each, and any that don't fit stay in
-the outbox for `deliverEvents`. A backlog, such as many drafts expiring at once, drains over the next runs.
+it a few pages a run from its own cron trigger, apart from `app.deliverEvents()`, so a backlog of files never holds up
+events. A backlog, such as many drafts expiring at once, drains over the next runs.
 
 A deleted file's bytes go at once, but its row stays `deleted` until an hour after `uploadClosesAt`, since a signed
 upload address keeps working until it expires, and a slow upload that started in time may finish later still. The sweep
@@ -350,10 +348,10 @@ record keeps, in their order. Files kept on their own stay with their owner, and
 `removeSubject({ subjectType, subjectId })` takes every file off a deleted record and deletes the files it kept.
 `removeUser({ userId })` deletes a person's own files and drafts, and their uploads that haven't finished, including
 ones for their organization. Files they attached to records stay with the records, including a draft an attach put on a
-record while the removal was under way. These are server only. Each call does one page, removing up to 100 attachments
-or moving up to 30, and returns `done`, so no request outgrows D1's limits of 100 bound parameters a statement and 50
-queries a request; call again until `done` is `true`. A page whose batch fails, such as one that lost a race with
-another removal, is read again.
+record while the removal was under way. These are server only. Each call does one page, removing or moving up to 100
+attachments, or deleting up to 20 of a person's files, and returns `done`, so no request takes long however busy the
+record is. Call again until `done` is `true`. A page whose batch fails, such as one that lost a race with another
+removal, is read again.
 
 `moveUser({ userId, toUserId })`, also server only, hands a person's files to another user: the files they keep on their
 own, their drafts and unfinished uploads, and the attachments they made. Call it when one user becomes another, such as
@@ -364,12 +362,10 @@ the move fails rather than landing under them. It moves everything in one call, 
 `{ files, attachments }`, how many files they uploaded and attachments they made.
 
 With files on comments' threads or comments, attachments follow comments' events, as reactions do: a deleted comment or
-thread loses its files, and a moved thread takes its and its comments' files along. Each delivery handles one page: up
-to 100 attachments removed, reading at most ten lists of 90 ids to find them, or up to 20 moved in one batch, reading at
-most five. A move's page is tried once, and one whose writes fail, such as on an attachment that landed meanwhile, waits
-for the next run. A move's delivery stays under D1's 50 queries per request on its free plan, however big the thread.
-What's left continues with attachments' own `cleanup.continued` event, emitted `{ later: true }` for the next
-`app.deliverEvents()` run.
+thread loses its files, and a moved thread takes its and its comments' files along. Each delivery handles one page of up
+to 100 attachments, however many comments the thread has. A move's page is tried once, and one whose writes fail, such
+as on an attachment that landed meanwhile, waits for the next run. What's left continues with attachments' own
+`cleanup.continued` event, emitted `{ later: true }` for the next `app.deliverEvents()` run.
 
 Attachments keep where they expect each thread they follow to be in `attachmentMove`: the organization of the move
 they're following, or deleted. A move takes that place only when the thread is in its organization, since the move that
