@@ -1,8 +1,21 @@
 # Change Log - @better-apps/database-drizzle
 
-<!-- This log was last generated on Wed, 30 Dec 2026 07:49:56 GMT and should not be manually modified. -->
+<!-- This log was last generated on Wed, 30 Dec 2026 14:07:44 GMT and should not be manually modified. -->
 
 <!-- Start content -->
+
+## 0.24.0
+
+Wed, 30 Dec 2026 14:07:44 GMT
+
+### Minor changes
+
+- Batches work on SQLite drivers that answer at once, such as better-sqlite3 and the one for Durable Objects
+  (ajcraswell@gmail.com)
+- Later pages of a list are as fast as the first, however many rows come before them (ajcraswell@gmail.com)
+- Says that Cloudflare D1 allows 1,000 queries in a request, as on its free plan. An app on a paid plan can set `limits`
+  to 10,000, so each run gets more done (ajcraswell@gmail.com)
+- Bump better-apps to v0.24.0
 
 ## 0.23.0
 

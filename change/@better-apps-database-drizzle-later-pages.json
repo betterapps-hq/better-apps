@@ -1,7 +1,0 @@
-{
-  "type": "minor",
-  "comment": "Later pages of a list are as fast as the first, however many rows come before them",
-  "packageName": "@better-apps/database-drizzle",
-  "email": "ajcraswell@gmail.com",
-  "dependentChangeType": "patch"
-}

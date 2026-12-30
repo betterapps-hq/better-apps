@@ -1,7 +1,0 @@
-{
-  "type": "minor",
-  "comment": "Adds `readPage`, which reads a page of a feature's list and always fills it, also when some of the rows are hidden from the caller, and `pageCursor` for other lists. Pages have 20 items by default and at most 100, as `pageSize` and `largestPage` say",
-  "packageName": "better-apps",
-  "email": "ajcraswell@gmail.com",
-  "dependentChangeType": "patch"
-}

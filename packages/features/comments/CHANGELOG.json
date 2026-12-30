@@ -2,6 +2,53 @@
   "name": "@better-apps/comments",
   "entries": [
     {
+      "date": "Wed, 30 Dec 2026 14:07:44 GMT",
+      "version": "0.10.0",
+      "tag": "@better-apps/comments_v0.10.0",
+      "comments": {
+        "none": [
+          {
+            "author": "ajcraswell@gmail.com",
+            "package": "@better-apps/comments",
+            "commit": "e414604497a574c8d604df0a658181eedec21813",
+            "comment": "Update Vite+, which the package is built and tested with"
+          }
+        ],
+        "minor": [
+          {
+            "author": "ajcraswell@gmail.com",
+            "package": "@better-apps/comments",
+            "commit": "6da48c5c696757b9b51c5d167a0a5f6930bad024",
+            "comment": "Lists have 20 items on a page by default and up to 100, so `getThread` returns the first 20 comments. A cursor that's broken, or from another list or order, always gets `INVALID_INPUT`"
+          },
+          {
+            "author": "beachball",
+            "package": "@better-apps/comments",
+            "comment": "Bump @better-apps/anchors to v0.5.1",
+            "commit": "not available"
+          },
+          {
+            "author": "beachball",
+            "package": "@better-apps/comments",
+            "comment": "Bump @better-apps/mentions to v0.7.0",
+            "commit": "not available"
+          },
+          {
+            "author": "beachball",
+            "package": "@better-apps/comments",
+            "comment": "Bump @better-apps/react to v0.24.0",
+            "commit": "not available"
+          },
+          {
+            "author": "beachball",
+            "package": "@better-apps/comments",
+            "comment": "Bump better-apps to v0.24.0",
+            "commit": "not available"
+          }
+        ]
+      }
+    },
+    {
       "date": "Wed, 30 Dec 2026 07:49:56 GMT",
       "version": "0.9.0",
       "tag": "@better-apps/comments_v0.9.0",

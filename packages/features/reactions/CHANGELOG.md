@@ -1,8 +1,23 @@
 # Change Log - @better-apps/reactions
 
-<!-- This log was last generated on Wed, 30 Dec 2026 07:49:56 GMT and should not be manually modified. -->
+<!-- This log was last generated on Wed, 30 Dec 2026 14:07:44 GMT and should not be manually modified. -->
 
 <!-- Start content -->
+
+## 0.7.0
+
+Wed, 30 Dec 2026 14:07:44 GMT
+
+### Minor changes
+
+- A page of the people who reacted can have up to 100. A broken cursor always gets `INVALID_INPUT`
+  (ajcraswell@gmail.com)
+- Bump @better-apps/react to v0.24.0
+- Bump better-apps to v0.24.0
+
+### Patches
+
+- Removes or moves up to 100 reactions in each delivery on every database, in fewer queries (ajcraswell@gmail.com)
 
 ## 0.6.0
 

@@ -1,8 +1,18 @@
 # Change Log - @better-apps/mentions
 
-<!-- This log was last generated on Wed, 30 Dec 2026 07:49:56 GMT and should not be manually modified. -->
+<!-- This log was last generated on Wed, 30 Dec 2026 14:07:44 GMT and should not be manually modified. -->
 
 <!-- Start content -->
+
+## 0.7.0
+
+Wed, 30 Dec 2026 14:07:44 GMT
+
+### Minor changes
+
+- A page of mentions is full when there are enough that the user can see, also when others are hidden, and can have up
+  to 100. A broken cursor always gets `INVALID_INPUT` (ajcraswell@gmail.com)
+- Bump better-apps to v0.24.0
 
 ## 0.6.0
 

@@ -2,6 +2,35 @@
   "name": "better-apps",
   "entries": [
     {
+      "date": "Wed, 30 Dec 2026 14:07:44 GMT",
+      "version": "0.24.0",
+      "tag": "better-apps_v0.24.0",
+      "comments": {
+        "minor": [
+          {
+            "author": "ajcraswell@gmail.com",
+            "package": "better-apps",
+            "commit": "6da48c5c696757b9b51c5d167a0a5f6930bad024",
+            "comment": "A database adapter says how many queries one request can make, in `limits.queriesPerRequest`. Only an app on such a database, as Cloudflare D1, has its work split up to stay below that. A feature's event handlers and scheduled work get `canStart`, which says whether there's room for more"
+          },
+          {
+            "author": "ajcraswell@gmail.com",
+            "package": "better-apps",
+            "commit": "6da48c5c696757b9b51c5d167a0a5f6930bad024",
+            "comment": "Adds `readPage`, which reads a page of a feature's list and always fills it, also when some of the rows are hidden from the caller, and `pageCursor` for other lists. Pages have 20 items by default and at most 100, as `pageSize` and `largestPage` say"
+          }
+        ],
+        "none": [
+          {
+            "author": "ajcraswell@gmail.com",
+            "package": "better-apps",
+            "commit": "e414604497a574c8d604df0a658181eedec21813",
+            "comment": "Update Vite+, which the package is built and tested with"
+          }
+        ]
+      }
+    },
+    {
       "date": "Wed, 30 Dec 2026 07:49:56 GMT",
       "version": "0.23.0",
       "tag": "better-apps_v0.23.0",

@@ -1,8 +1,21 @@
 # Change Log - better-apps
 
-<!-- This log was last generated on Wed, 30 Dec 2026 07:49:56 GMT and should not be manually modified. -->
+<!-- This log was last generated on Wed, 30 Dec 2026 14:07:44 GMT and should not be manually modified. -->
 
 <!-- Start content -->
+
+## 0.24.0
+
+Wed, 30 Dec 2026 14:07:44 GMT
+
+### Minor changes
+
+- A database adapter says how many queries one request can make, in `limits.queriesPerRequest`. Only an app on such a
+  database, as Cloudflare D1, has its work split up to stay below that. A feature's event handlers and scheduled work
+  get `canStart`, which says whether there's room for more (ajcraswell@gmail.com)
+- Adds `readPage`, which reads a page of a feature's list and always fills it, also when some of the rows are hidden
+  from the caller, and `pageCursor` for other lists. Pages have 20 items by default and at most 100, as `pageSize` and
+  `largestPage` say (ajcraswell@gmail.com)
 
 ## 0.23.0
 

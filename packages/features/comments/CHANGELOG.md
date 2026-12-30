@@ -1,8 +1,21 @@
 # Change Log - @better-apps/comments
 
-<!-- This log was last generated on Wed, 30 Dec 2026 07:49:56 GMT and should not be manually modified. -->
+<!-- This log was last generated on Wed, 30 Dec 2026 14:07:44 GMT and should not be manually modified. -->
 
 <!-- Start content -->
+
+## 0.10.0
+
+Wed, 30 Dec 2026 14:07:44 GMT
+
+### Minor changes
+
+- Lists have 20 items on a page by default and up to 100, so `getThread` returns the first 20 comments. A cursor that's
+  broken, or from another list or order, always gets `INVALID_INPUT` (ajcraswell@gmail.com)
+- Bump @better-apps/anchors to v0.5.1
+- Bump @better-apps/mentions to v0.7.0
+- Bump @better-apps/react to v0.24.0
+- Bump better-apps to v0.24.0
 
 ## 0.9.0
 

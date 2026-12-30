@@ -2,6 +2,47 @@
   "name": "@better-apps/database-drizzle",
   "entries": [
     {
+      "date": "Wed, 30 Dec 2026 14:07:44 GMT",
+      "version": "0.24.0",
+      "tag": "@better-apps/database-drizzle_v0.24.0",
+      "comments": {
+        "none": [
+          {
+            "author": "ajcraswell@gmail.com",
+            "package": "@better-apps/database-drizzle",
+            "commit": "e414604497a574c8d604df0a658181eedec21813",
+            "comment": "Update Vite+, which the package is built and tested with"
+          }
+        ],
+        "minor": [
+          {
+            "author": "ajcraswell@gmail.com",
+            "package": "@better-apps/database-drizzle",
+            "commit": "6da48c5c696757b9b51c5d167a0a5f6930bad024",
+            "comment": "Batches work on SQLite drivers that answer at once, such as better-sqlite3 and the one for Durable Objects"
+          },
+          {
+            "author": "ajcraswell@gmail.com",
+            "package": "@better-apps/database-drizzle",
+            "commit": "6da48c5c696757b9b51c5d167a0a5f6930bad024",
+            "comment": "Later pages of a list are as fast as the first, however many rows come before them"
+          },
+          {
+            "author": "ajcraswell@gmail.com",
+            "package": "@better-apps/database-drizzle",
+            "commit": "6da48c5c696757b9b51c5d167a0a5f6930bad024",
+            "comment": "Says that Cloudflare D1 allows 1,000 queries in a request, as on its free plan. An app on a paid plan can set `limits` to 10,000, so each run gets more done"
+          },
+          {
+            "author": "beachball",
+            "package": "@better-apps/database-drizzle",
+            "comment": "Bump better-apps to v0.24.0",
+            "commit": "not available"
+          }
+        ]
+      }
+    },
+    {
       "date": "Wed, 30 Dec 2026 07:49:56 GMT",
       "version": "0.23.0",
       "tag": "@better-apps/database-drizzle_v0.23.0",
