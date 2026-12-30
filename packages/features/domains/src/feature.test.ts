@@ -1,3 +1,4 @@
+import { eventModel } from "better-apps"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 import { setup, type UserId } from "../test/app.js"
 import { evictedError, expiredError, lookupError, releaseLeaseMs, releasingError } from "./checks.js"
@@ -194,7 +195,7 @@ describe("custom domains", () => {
     ])
     // Nothing reaches the provider until the organization proves it owns the hostname.
     expect(provider.hostnames.size).toBe(0)
-    expect(scheduled()).toEqual([{ domainId: domain.id, token: expect.any(String), dueAt: minutes(1) }])
+    expect(await scheduled()).toEqual([{ domainId: domain.id, token: expect.any(String), dueAt: minutes(1) }])
     await expect(api.lookup({ hostname: "links.acme.com" })).resolves.toBeNull()
   })
 
@@ -259,20 +260,22 @@ describe("custom domains", () => {
   it("keep to the limits when several are added at once", async () => {
     const { api, as, events, scheduled } = setup({ maxPerOrg: 3 })
     const outcomes = async (adds: Promise<unknown>[]) =>
-      (await Promise.allSettled(adds)).map((result) => (result.status === "fulfilled" ? "added" : result.reason.code))
+      (await Promise.allSettled(adds))
+        .map((result) => (result.status === "fulfilled" ? "added" : result.reason.code))
+        .sort()
     await expect(
       outcomes([
         api.add({ kind: "subdomain", label: "acme" }, as("ada")),
         api.add({ kind: "subdomain", label: "acme-two" }, as("ada"))
       ])
-    ).resolves.toEqual(["added", "LIMIT_EXCEEDED"])
+    ).resolves.toEqual(["LIMIT_EXCEEDED", "added"])
     // All three choose the same free place. One takes it, the next takes the place after it, and the last finds none.
     await expect(
       outcomes(["a", "b", "c"].map((name) => api.add({ kind: "custom", hostname: `${name}.acme.com` }, as("ada"))))
-    ).resolves.toEqual(["added", "added", "LIMIT_EXCEEDED"])
+    ).resolves.toEqual(["LIMIT_EXCEEDED", "added", "added"])
     expect((await api.list(undefined, as("ada"))).domains).toHaveLength(3)
     expect(events("domain.added")).toHaveLength(3)
-    expect(scheduled()).toHaveLength(2)
+    expect(await scheduled()).toHaveLength(2)
   })
 })
 
@@ -716,7 +719,7 @@ describe("check", () => {
     })
     vi.setSystemTime(minutes(2))
     await t.app.deliverEvents()
-    expect(t.scheduled()).toEqual([])
+    expect(await t.scheduled()).toEqual([])
   })
 
   it("fails a domain the provider refuses to register again", async () => {
@@ -769,7 +772,7 @@ describe("scheduled rechecks", () => {
     await app.deliverEvents()
     const daily = later(minutes(18), recheckMs)
     expect(await domain()).toMatchObject({ status: "active", primary: true, nextCheckAt: daily })
-    expect(scheduled()).toEqual([{ domainId: added.id, token: expect.any(String), dueAt: daily }])
+    expect(await scheduled()).toEqual([{ domainId: added.id, token: expect.any(String), dueAt: daily }])
     vi.setSystemTime(daily)
     await app.deliverEvents()
     expect(await domain()).toMatchObject({
@@ -777,7 +780,7 @@ describe("scheduled rechecks", () => {
       lastCheckedAt: daily,
       nextCheckAt: later(daily, recheckMs)
     })
-    expect(scheduled()).toHaveLength(1)
+    expect(await scheduled()).toHaveLength(1)
   })
 
   it("fail a ready domain that stopped pointing at the app for 7 days", async () => {
@@ -838,17 +841,17 @@ describe("scheduled rechecks", () => {
     await app.deliverEvents()
     const [domain] = (await api.list(undefined, as("ada"))).domains
     expect(domain).toMatchObject({ status: "failed", error: expiredError, nextCheckAt: null })
-    expect(scheduled()).toEqual([])
+    expect(await scheduled()).toEqual([])
   })
 
   it("stop the older schedule when someone checks now", async () => {
     const { api, as, app, scheduled } = setup()
     const { domain: added } = await api.add({ kind: "custom", hostname: "links.acme.com" }, as("ada"))
     await api.check({ domainId: added.id }, as("ada"))
-    expect(scheduled()).toHaveLength(2)
+    expect(await scheduled()).toHaveLength(2)
     vi.setSystemTime(minutes(2))
     await app.deliverEvents()
-    expect(scheduled()).toHaveLength(1)
+    expect(await scheduled()).toHaveLength(1)
   })
 
   it("leave a check the provider couldn't make in the outbox", async () => {
@@ -862,19 +865,21 @@ describe("scheduled rechecks", () => {
   })
 
   it("pass on a check delivered again after its domain was checked", async () => {
-    const { api, as, app, database, scheduled } = setup()
+    const { api, as, app, scheduled } = setup()
     const { domain: added } = await api.add({ kind: "custom", hostname: "links.acme.com" }, as("ada"))
     vi.setSystemTime(minutes(1))
     await app.deliverEvents()
     // As though the run stopped after saving the check but before the outbox heard: the event is due again at once.
-    const [event] = scheduled()
-    database.sqlite
-      .prepare("UPDATE betterAppsEvent SET availableAt = ? WHERE type = 'check.scheduled'")
-      .run(minutes(1).getTime())
+    const [event] = await scheduled()
+    await app.db.updateMany({
+      model: eventModel,
+      where: [{ field: "type", value: "check.scheduled" }],
+      update: { availableAt: minutes(1) }
+    })
     vi.setSystemTime(minutes(2))
     await app.deliverEvents()
     expect((await api.list(undefined, as("ada"))).domains[0]).toMatchObject({ lastCheckedAt: minutes(1) })
-    expect(scheduled()).toEqual([{ domainId: added.id, token: event?.token, dueAt: minutes(3) }])
+    expect(await scheduled()).toEqual([{ domainId: added.id, token: event?.token, dueAt: minutes(3) }])
   })
 
   it("aren't delivered before they're due", async () => {
@@ -930,7 +935,7 @@ describe("scheduled rechecks", () => {
     await api.remove({ domainId: added.id }, as("ada"))
     vi.setSystemTime(minutes(1))
     await app.deliverEvents()
-    expect(scheduled()).toEqual([])
+    expect(await scheduled()).toEqual([])
   })
 })
 
@@ -1182,13 +1187,14 @@ describe("setPrimary", () => {
     t.route("links.acme.com")
     await api.check({ domainId: added.id }, as("ada"))
     advance()
-    database.sqlite.exec(`
-      CREATE TRIGGER stop BEFORE UPDATE OF primaryOf ON ${domainModel} WHEN NEW.primaryOf IS NOT NULL
-      BEGIN SELECT RAISE(ABORT, 'stopped'); END
-    `)
+    const recover = database.onWrite((operation) => {
+      if ("update" in operation && operation.model === domainModel && operation.update?.primaryOf) {
+        throw new Error("stopped")
+      }
+    })
     await expect(api.check({ domainId: added.id }, as("ada"))).rejects.toThrow("stopped")
     await expect(api.get({ domainId: added.id }, as("ada"))).resolves.toMatchObject({ domain: { status: "pending" } })
-    database.sqlite.exec("DROP TRIGGER stop")
+    recover()
     advance()
     await expect(api.check({ domainId: added.id }, as("ada"))).resolves.toMatchObject({
       domain: { status: "active", primary: true }
@@ -1210,29 +1216,25 @@ describe("setPrimary", () => {
       const changes = t.events("domain.primary.changed").length
       vi.setSystemTime(minutes(2))
       // The subdomain becomes primary right after the check read that no domain is.
-      const { sqlite } = database
-      const prepare = sqlite.prepare.bind(sqlite)
-      const takePlace = `UPDATE ${domainModel} SET primaryOf = 'acme' WHERE id = '${subdomain.id}'`
-      vi.spyOn(sqlite, "prepare").mockImplementation((sql) => {
-        const statement = prepare(sql)
-        if (/^select .*"primaryOf" = \?/.test(sql)) {
-          const all = statement.all.bind(statement)
-          vi.spyOn(statement, "all").mockImplementation((...values) => {
-            const rows = all(...(values as string[]))
-            sqlite.exec(takePlace)
-            return rows
-          })
+      let isRead = false
+      database.onStatement((sql) => {
+        isRead ||= /^select .*primary_?of["`] = /i.test(sql)
+      })
+      const stop = database.onWrite(async () => {
+        if (isRead) {
+          stop()
+          const where = [{ field: "id", value: subdomain.id }]
+          await app.db.update({ model: domainModel, where, update: { primaryOf: "acme" } })
         }
-        return statement
       })
       await (kind === "is scheduled" ? app.deliverEvents() : api.check({ domainId: added.id }, as("ada")))
-      vi.restoreAllMocks()
+      expect(isRead).toBe(true)
       const { domains: listed } = await api.list(undefined, as("ada"))
       expect(listed.map(({ hostname, status, primary }) => [hostname, status, primary])).toEqual([
         [subdomain.hostname, "active", true],
         ["links.acme.com", "active", false]
       ])
-      const current = scheduled().filter(({ dueAt }) => dueAt.getTime() === minutes(2).getTime() + recheckMs)
+      const current = (await scheduled()).filter(({ dueAt }) => dueAt.getTime() === minutes(2).getTime() + recheckMs)
       expect(current).toHaveLength(1)
       expect(t.events("domain.primary.changed")).toHaveLength(changes)
     }

@@ -7,6 +7,7 @@ on:
 permissions:
   contents: read
 jobs:
+  # `pnpm verify` without its tests, which the tests job runs.
   ci-verify:
     uses: betterapps-hq/pipelines/.github/workflows/ci-verify.yml@main
     with:
@@ -16,7 +17,40 @@ jobs:
         if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
           pnpm check:change
         fi
-        pnpm verify
+        pnpm check && pnpm check:unused && pnpm check:api && pnpm build
+  # Every package's tests on SQLite, with their coverage. Those that take minutes each have a runner to themselves. The
+  # last one tests all that isn't named here, so a new package is tested without a change to this file.
+  tests:
+    name: tests (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: scheduling
+            packages: "@better-apps/scheduling"
+          - name: booking
+            packages: "@better-apps/booking"
+          - name: collab-editor
+            packages: "@better-apps/collab-editor-demo"
+          - name: example
+            packages: "@better-apps/example"
+          - name: form-builder
+            packages: "@better-apps/form-builder"
+          - name: everything else
+            packages: >-
+              !better-apps-monorepo !@better-apps/scheduling !@better-apps/booking !@better-apps/collab-editor-demo
+              !@better-apps/example !@better-apps/form-builder
+    steps:
+      - uses: betterapps-hq/pipelines/github/actions/setup@main
+      - name: Test ${{ matrix.name }}
+        env:
+          PACKAGES: ${{ matrix.packages }}
+        run: |
+          pnpm build:packages
+          read -ra packages <<< "$PACKAGES"
+          pnpm exec vp run --fail-if-no-match "${packages[@]/#/--filter=}" test:coverage
   # Every story of the demos in a browser: it renders, passes an accessibility check and does what its play says.
   stories:
     runs-on: ubuntu-latest
@@ -28,17 +62,18 @@ jobs:
       - name: Test the stories
         run: pnpm test:stories
   # Branch protection requires a check named verify, and a reusable workflow's checks are named after the calling job,
-  # such as "ci-verify / Verify (ubuntu-latest)". This job reports ci-verify's result, and the stories', as verify.
+  # such as "ci-verify / Verify (ubuntu-latest)". This job reports the checks', the tests' and the stories' results as
+  # verify.
   verify:
-    needs: [ci-verify, stories]
+    needs: [ci-verify, tests, stories]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Require ci-verify and the stories to pass
+      - name: Require the checks, the tests and the stories to pass
         env:
           RESULTS: ${{ join(needs.*.result, ' ') }}
-        run: test "$RESULTS" = "success success"
+        run: test "$RESULTS" = "success success success"
   adapter-databases:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -48,24 +83,39 @@ jobs:
         run:
           pnpm exec vp run --filter "@better-apps/database-drizzle^..." build && pnpm --filter
           @better-apps/database-drizzle test:servers
-  # These rely on what a database does when much happens at once, so all of their tests run on each kind.
+  # What a database does when much happens at once, and how it stores and sorts things, differs. So every feature with
+  # tables runs all of its tests on each kind. The small ones share a runner, with core's delivery of events, and a new
+  # feature joins them without a change to this file.
   feature-databases:
+    name: feature-databases (${{ matrix.name }}, ${{ matrix.database }})
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        feature: [scheduling, webhooks]
+        name: [scheduling, webhooks, the other features]
         database: [d1, postgres, mysql]
+        include:
+          - name: scheduling
+            packages: "@better-apps/scheduling"
+          - name: webhooks
+            packages: "@better-apps/webhooks"
+          # Anchors and presence have no tables.
+          - name: the other features
+            packages: >-
+              @better-apps/testing ./packages/features/* !@better-apps/scheduling !@better-apps/webhooks
+              !@better-apps/anchors !@better-apps/presence
     steps:
       - uses: betterapps-hq/pipelines/github/actions/setup@main
-      - name: Test ${{ matrix.feature }} on ${{ matrix.database }}
+      - name: Test ${{ matrix.name }} on ${{ matrix.database }}
         env:
-          FEATURE: ${{ matrix.feature }}
+          PACKAGES: ${{ matrix.packages }}
           DATABASE: ${{ matrix.database }}
-        run:
-          pnpm exec vp run --filter "@better-apps/$FEATURE^..." build && pnpm --filter "@better-apps/$FEATURE"
-          "test:$DATABASE"
+        # One package at a time, as each one's tests already keep every core busy.
+        run: |
+          pnpm build:packages
+          read -ra packages <<< "$PACKAGES"
+          pnpm "${packages[@]/#/--filter=}" --fail-if-no-match --workspace-concurrency=1 exec vp test run --mode "$DATABASE"
   # Branch protection requires a check named databases.
   databases:
     needs: [adapter-databases, feature-databases]

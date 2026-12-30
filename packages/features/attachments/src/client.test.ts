@@ -8,7 +8,7 @@ import { attachmentsHttp } from "./http.js"
 const key1 = subjectKey("invoice", "inv-1")
 const tick = (ms = 0) => new Promise((resolve) => setTimeout(resolve, ms))
 /** Waits until a check passes, however slow the computer is, short of the test's own timeout. */
-const until = (check: () => void) => vi.waitFor(check, { interval: 5, timeout: 20_000 })
+const until = (check: () => void | Promise<void>) => vi.waitFor(check, { interval: 5, timeout: 20_000 })
 
 describe("attachments client", () => {
   it("is one per Better Apps client", () => {
@@ -134,11 +134,11 @@ describe("attachments client", () => {
     stallUploads(true)
     const started = attachments.startUpload(pick("slow"), inv1)
     await until(() => expect(progress).toHaveLength(1))
-    expect(count("attachmentFile")).toBe(1)
+    expect(await count("attachmentFile")).toBe(1)
     attachments.cancel(started.id)
     await expect(started.done).rejects.toMatchObject({ code: "ABORTED" })
     expect(attachments.store.getSnapshot().uploads[started.id]?.state).toBe("cancelled")
-    await until(() => expect(count("attachmentFile")).toBe(0))
+    await until(async () => expect(await count("attachmentFile")).toBe(0))
     expect(requests).toContain("deleteFile")
     attachments.dismiss([started.id])
     expect(attachments.store.getSnapshot().uploads).toEqual({})
@@ -400,7 +400,7 @@ describe("attachments client", () => {
     await attachments.attach(inv1, [file.id])
     expect(attachments.store.getSnapshot().subjects[key1]?.files.map((entry) => entry.id)).toEqual([file.id])
     await attachments.deleteFile(file.id)
-    expect(count("attachmentFile")).toBe(0)
+    expect(await count("attachmentFile")).toBe(0)
     expect(attachments.store.getSnapshot().subjects[key1]?.files).toEqual([])
   })
 

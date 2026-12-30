@@ -34,10 +34,10 @@
       "entry": ["src/index.ts", "src/client.ts", "src/react.tsx"]
     },
     "packages/features/scheduling": {
-      "entry": ["src/index.ts", "src/client.ts", "src/react.ts", "src/http.ts", "test/prepare.ts"]
+      "entry": ["src/index.ts", "src/client.ts", "src/react.ts", "src/http.ts"]
     },
     "packages/features/webhooks": {
-      "entry": ["src/index.ts", "src/http.ts", "src/sources.ts", "src/verify.ts", "test/prepare.ts", "test/worker.ts"]
+      "entry": ["src/index.ts", "src/http.ts", "src/sources.ts", "src/verify.ts", "test/worker.ts"]
     },
     "packages/features/presence": {
       "entry": ["src/index.ts", "src/client.ts", "src/react.ts", "src/room.ts"]
@@ -85,7 +85,7 @@
       "entry": ["src/index.ts", "src/bin.ts", "test/fixtures/*.config.ts"]
     },
     "packages/tooling/testing": {
-      "entry": ["src/index.ts"]
+      "entry": ["src/index.ts", "src/config.ts", "src/server.ts", "src/startServer.ts"]
     },
     "demos/example": {
       "entry": [

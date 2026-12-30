@@ -30,4 +30,5 @@ serves the serverless driver's HTTP and WebSocket protocols, so no Neon account 
 digest.
 
 CI runs `test:servers` in its `adapter-databases` job on Linux. Its `databases` check sums that up with
-[scheduling's tests on each database](../../../features/scheduling/docs/testing.md), and releases wait for it.
+[the features' tests on each database](../../../tooling/testing/README.md#choosing-the-database), and releases wait for
+it.

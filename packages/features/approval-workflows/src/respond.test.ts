@@ -40,7 +40,7 @@ describe("a response's `data`", () => {
     )
     await api.respond({ decision: "reject", stepId, data: { at: new Date("2026-03-01T00:00:00.000Z") } }, as("lea"))
     isDown = false
-    await app.db.updateMany({ model: eventModel, where: [], update: { availableAt: new Date(0) } })
+    await app.db.updateMany({ model: eventModel, where: [], update: { availableAt: new Date("2000-01-01") } })
     await app.deliverEvents()
     expect(seen.length).toBeGreaterThan(1)
     for (const data of seen) {
@@ -287,7 +287,7 @@ describe("who can respond", () => {
     const people = [{ userId: "lea" }, { name: "Lea", email: "lea@acme.test" }, { userId: "lou" }]
     const { api, as, stepId } = await started(separate, {}, people)
     const next = await api.respond({ decision: "approve", stepId }, as("lea"))
-    expect(next.run?.step?.waitingOn?.people.map(({ userId }) => userId)).toEqual(["lou", "mia", "max"])
+    expect(next.run?.step?.waitingOn?.people.map(({ userId }) => userId)).toEqual(["lou", "max", "mia"])
     expect(await refusal(api.respond({ decision: "approve", stepId: stepOf(next) }, as("lea")))).toMatchObject({
       code: "FORBIDDEN"
     })

@@ -4,7 +4,6 @@ import { testDatabase, testIdentity } from "@better-apps/testing"
 import { createBetterApps, defineFeature, type EventHandler } from "better-apps"
 import { describe, expect, it } from "vite-plus/test"
 import { at, guest, openForBooking, refusal, stopTheClock, users, visitor } from "../test/app.js"
-import { isSqlite } from "../test/databases.js"
 import { scheduling, type SchedulingEventData } from "./index.js"
 
 stopTheClock()
@@ -107,8 +106,7 @@ async function asked() {
   return { ...test, booking, ref, eventId: events[0]!.id, say, current }
 }
 
-// The other databases that tests run on only have the tables of scheduling.
-describe.skipIf(!isSqlite)("an appointment that needs an approval", () => {
+describe("an appointment that needs an approval", () => {
   it("is confirmed once it's approved, and declined once it's rejected", async () => {
     const yes = await asked()
     expect((await yes.current()).status).toBe("pending")

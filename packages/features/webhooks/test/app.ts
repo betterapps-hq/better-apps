@@ -1,6 +1,6 @@
 // A test app that bills two organizations, Acme and Globex, and sends webhooks. A `feed` feature records every one of
 // webhooks' own events that it's delivered.
-import { testIdentity, type TestUser } from "@better-apps/testing"
+import { testDatabase, testIdentity, type TestUser } from "@better-apps/testing"
 import {
   createBetterApps,
   defineEvent,
@@ -25,7 +25,6 @@ import type {
   ReceivedRow,
   SecretRow
 } from "../src/schema.js"
-import { openDatabase } from "./databases.js"
 import { createReceivers } from "./receivers.js"
 
 export const users = [
@@ -129,7 +128,7 @@ export function setup<
     id: "feed",
     on: { webhooks: Object.fromEntries(Object.keys(webhooksEvents()).map((type) => [type, record])) }
   })
-  const database = openDatabase()
+  const database = testDatabase()
   let reader: DatabaseAdapter | undefined
   const kept: DatabaseAdapterFactory = (given) => {
     reader = beside?.db ?? database(given)

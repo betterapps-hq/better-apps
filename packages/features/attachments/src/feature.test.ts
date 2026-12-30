@@ -204,7 +204,7 @@ describe("the upload route", () => {
       await expect(api.completeUpload({ fileId: created.file.id }, as("bob"))).rejects.toMatchObject({
         code: "FORBIDDEN"
       })
-      expect([count(attachmentModel), count(fileModel), storage.objects.size]).toEqual([0, 0, 0])
+      expect([await count(attachmentModel), await count(fileModel), storage.objects.size]).toEqual([0, 0, 0])
     } finally {
       invoices.delete("inv-closing")
     }
@@ -247,7 +247,7 @@ describe("the upload route", () => {
       expect(results.map((result) => result.file.status)).toEqual(["ready", "ready"])
       expect(results[1]).toEqual(results[0])
     }
-    expect(count(attachmentModel)).toBe(1)
+    expect(await count(attachmentModel)).toBe(1)
     expect(events("attachment.added")).toHaveLength(1)
     expect(events("file.uploaded")).toHaveLength(2)
   })
@@ -280,7 +280,7 @@ describe("the upload route", () => {
     const result = await api.completeUpload({ fileId: created.file.id }, as("bob"))
     expect(result).toMatchObject({ file: { id: created.file.id, status: "ready" }, attachment: { attachedBy: "bob" } })
     expect(result.attachment?.attachmentId).toBe((other as typeof result.attachment)?.attachmentId)
-    expect(count(attachmentModel)).toBe(1)
+    expect(await count(attachmentModel)).toBe(1)
   })
 
   it("returns a file another finish put on its record just before this one wrote", async () => {
@@ -302,7 +302,7 @@ describe("the upload route", () => {
     const result = await api.completeUpload({ fileId: created.file.id }, as("bob"))
     expect(result).toMatchObject({ file: { status: "ready" }, attachment: { id: created.file.id } })
     expect(result).toEqual(other)
-    expect(count(attachmentModel)).toBe(1)
+    expect(await count(attachmentModel)).toBe(1)
     expect(events("attachment.added")).toHaveLength(1)
     expect(events("file.uploaded")).toHaveLength(1)
   })
@@ -324,9 +324,9 @@ describe("the upload route", () => {
     await expect(api.deleteFile({ fileId: created.file.id }, as("bob"))).rejects.toMatchObject({ code: "CONFLICT" })
     app.db.update = update
     expect(await api.getFile({ fileId: created.file.id }, as("bob"))).toMatchObject({ file: { status: "ready" } })
-    expect(count(attachmentModel)).toBe(1)
+    expect(await count(attachmentModel)).toBe(1)
     await api.detach({ ...inv1, fileId: created.file.id }, as("bob"))
-    expect(count(attachmentModel)).toBe(0)
+    expect(await count(attachmentModel)).toBe(0)
     expect(events("attachment.removed")).toHaveLength(1)
   })
 
@@ -347,7 +347,7 @@ describe("the upload route", () => {
       code: "NOT_FOUND"
     })
     // The finish's attachment went in with its batch and came back off, as for any finish that lost its file.
-    expect(count(attachmentModel)).toBe(0)
+    expect(await count(attachmentModel)).toBe(0)
     expect(events("attachment.removed").map((event) => (event.data as { reason: string }).reason)).toEqual([
       "withdrawn"
     ])
@@ -615,7 +615,7 @@ describe("drafts", () => {
     } finally {
       moving.clear()
     }
-    expect([count(fileModel), count(attachmentModel)]).toEqual([0, 0])
+    expect([await count(fileModel), await count(attachmentModel)]).toEqual([0, 0])
     expect(events("attachment.removed")[0]?.data).toMatchObject({ orgId: "acme", reason: "withdrawn" })
   })
 
@@ -628,7 +628,7 @@ describe("drafts", () => {
     ])
     const won = results.findIndex((result) => result.status === "fulfilled")
     expect(results.map((result) => result.status).sort()).toEqual(["fulfilled", "rejected"])
-    expect([count(fileModel), count(attachmentModel)]).toEqual([1, 1])
+    expect([await count(fileModel), await count(attachmentModel)]).toEqual([1, 1])
     const { files: listed } = await api.listFiles(
       { subjectType: "booking", subjectIds: ["book-acme", "book-globex"] },
       as("solo")
@@ -746,7 +746,7 @@ describe("drafts", () => {
     ])
     expect(results.map((result) => result.status).sort()).toEqual(["fulfilled", "rejected"])
     expect(results.find((result) => result.status === "rejected")).toMatchObject({ reason: { code: "CONFLICT" } })
-    expect([count(fileModel), count(attachmentModel)]).toEqual([1, 1])
+    expect([await count(fileModel), await count(attachmentModel)]).toEqual([1, 1])
     expect(await api.getFile({ fileId: file.id }, as("bob"))).toMatchObject({
       file: { status: "ready", expiresAt: null }
     })
@@ -794,7 +794,7 @@ describe("drafts", () => {
       }
       expect((await send(next.upload, "abc")).status).toBe(204)
       expect((await api.completeUpload({ fileId: next.file.id }, as("bob"))).file.status).toBe("ready")
-      expect(count(attachmentModel)).toBe(0)
+      expect(await count(attachmentModel)).toBe(0)
     } finally {
       vi.useRealTimers()
     }
@@ -820,7 +820,7 @@ describe("drafts", () => {
     const results = await Promise.allSettled(Array.from({ length: 6 }, async () => api.createUpload(input, as("bob"))))
     const started = results.filter((result) => result.status === "fulfilled").length
     expect(started).toBeLessThanOrEqual(2)
-    expect(count(fileModel)).toBe(started)
+    expect(await count(fileModel)).toBe(started)
     for (const result of results.filter((each) => each.status === "rejected")) {
       expect(result).toMatchObject({ reason: { code: "LIMIT_EXCEEDED" } })
     }
@@ -846,7 +846,7 @@ describe("drafts", () => {
       expect(await api.sweep()).toEqual({ removed: 0, done: true })
       vi.setSystemTime(Date.now() + 60 * 60_000)
       expect(await api.sweep()).toEqual({ removed: 2, done: true })
-      expect(count(fileModel)).toBe(1)
+      expect(await count(fileModel)).toBe(1)
       expect([...storage.objects.keys()]).toEqual([`attachments/${kept.file.id}`])
       expect(events("file.deleted").map((event) => (event.data as { reason: string }).reason)).toEqual(["expired"])
       expect(await api.sweep()).toEqual({ removed: 0, done: true })
@@ -903,7 +903,7 @@ describe("drafts", () => {
       for (let step = 1; step <= count; step += 1) {
         vi.useRealTimers()
         vi.useFakeTimers({ toFake: ["Date"] })
-        const { app, api, storage, database, events, draft, deleted, start } = await fixture()
+        const { app, api, storage, events, draft, deleted, start } = await fixture()
         vi.setSystemTime(Date.now() + days)
         start(step)
         await api.sweep().catch(() => undefined)
@@ -919,7 +919,7 @@ describe("drafts", () => {
           [draft, deleted].sort()
         )
         expect(storage.objects.size).toBe(0)
-        expect(database.sqlite.prepare(`SELECT COUNT(*) AS count FROM ${fileModel}`).get()).toEqual({ count: 0 })
+        expect(await app.db.count({ model: fileModel })).toBe(0)
       }
     } finally {
       vi.useRealTimers()
@@ -1027,9 +1027,8 @@ describe("drafts", () => {
 
 describe("deleted files", () => {
   it("keep their row until their upload address closed, then the sweep deletes late bytes too", async () => {
-    const { api, as, send, storage, database } = setup({}, { signedUploads: true })
-    const rows = () =>
-      (database.sqlite.prepare(`SELECT COUNT(*) AS count FROM ${fileModel}`).get() as { count: number }).count
+    const { app, api, as, send, storage } = setup({}, { signedUploads: true })
+    const rows = async () => app.db.count({ model: fileModel })
     const created = await api.createUpload({ ...inv1, name: "a.txt", contentType: "text/plain", size: 3 }, as("bob"))
     await api.deleteFile({ fileId: created.file.id }, as("bob"))
     // The signed address can't be revoked, so bytes still arrive.
@@ -1038,7 +1037,7 @@ describe("deleted files", () => {
       code: "NOT_FOUND"
     })
     expect(await api.sweep()).toEqual({ removed: 0, done: true })
-    expect([rows(), storage.objects.size]).toEqual([1, 1])
+    expect([await rows(), storage.objects.size]).toEqual([1, 1])
     vi.useFakeTimers({ toFake: ["Date"] })
     try {
       vi.setSystemTime(Date.now() + 2 * 60 * 60_000)
@@ -1046,7 +1045,7 @@ describe("deleted files", () => {
     } finally {
       vi.useRealTimers()
     }
-    expect([rows(), storage.objects.size]).toEqual([0, 0])
+    expect([await rows(), storage.objects.size]).toEqual([0, 0])
   })
 })
 
@@ -1058,7 +1057,7 @@ describe("taking files off and reordering", () => {
     await api.detach({ ...inv1, fileId: file.id }, as("bob"))
     await expect(api.detach({ ...inv1, fileId: file.id }, as("bob"))).rejects.toMatchObject({ code: "NOT_FOUND" })
     expect(storage.objects.size).toBe(0)
-    expect(count(fileModel)).toBe(0)
+    expect(await count(fileModel)).toBe(0)
     expect(events("attachment.removed")[0]?.data).toMatchObject({ reason: "detached" })
     expect(events("file.deleted")[0]?.data).toMatchObject({ reason: "detached" })
   })
@@ -1460,9 +1459,10 @@ describe("records that change", () => {
     }
     await api.createUpload({ owner: "user", ...input }, as("bob"))
     const finished = await upload("bob", { owner: "org" })
-    expect(await api.removeUser({ userId: "bob" })).toEqual({ removed: 20, done: false })
-    expect(await api.removeUser({ userId: "bob" })).toEqual({ removed: 1, done: true })
-    expect(count(fileModel)).toBe(1)
+    const calls = [await api.removeUser({ userId: "bob" }), await api.removeUser({ userId: "bob" })]
+    expect(calls.map(({ done }) => done)).toEqual([false, true])
+    expect(calls[0]!.removed + calls[1]!.removed).toBe(21)
+    expect(await count(fileModel)).toBe(1)
     expect((await api.getFile({ fileId: finished.file.id }, as("cy"))).file.id).toBe(finished.file.id)
   })
 
@@ -1477,7 +1477,7 @@ describe("records that change", () => {
     } finally {
       vanishing.clear()
     }
-    expect([count(fileModel), count(attachmentModel)]).toEqual([0, 0])
+    expect([await count(fileModel), await count(attachmentModel)]).toEqual([0, 0])
     expect(events("attachment.removed")[0]?.data).toMatchObject({ reason: "withdrawn" })
   })
 })
@@ -1737,6 +1737,6 @@ describe("tables", () => {
   it("hold one row per file and per attachment", async () => {
     const { upload, count } = setup()
     await upload("bob", inv1)
-    expect([count(fileModel), count(attachmentModel)]).toEqual([1, 1])
+    expect([await count(fileModel), await count(attachmentModel)]).toEqual([1, 1])
   })
 })

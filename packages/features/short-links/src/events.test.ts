@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, expectTypeOf, it, vi } from "vite-plus/test"
-import { cookieOf, setup } from "../test/app.js"
+import { cookieOf, expire, setup } from "../test/app.js"
 import type { ShortLinksEventData } from "./events.js"
-import { shortLinks, type LinkHosts } from "./index.js"
+import { clickModel, shortLinks, type LinkHosts } from "./index.js"
 
 const inv1 = { subjectType: "invoice", subjectId: "inv-1" } as const
 const docs = { url: "https://docs.test/start" }
@@ -132,7 +132,7 @@ describe("link.clicked", () => {
     ])
     expect((await t.api.get({ linkId: link.id }, t.as("ada"))).link.clicks).toBe(1)
     // Only the counted open writes a click row, so the rows match the count.
-    expect(t.database.sqlite.prepare(`SELECT "linkId" FROM "shortLinkClick"`).all()).toHaveLength(1)
+    expect(await t.app.db.count({ model: clickModel })).toBe(1)
   })
 })
 
@@ -182,7 +182,7 @@ describe("link.notFound", () => {
     const { link: off } = await t.api.create({ target: docs }, t.as("ada"))
     await t.api.update({ linkId: off.id, enabled: false }, t.as("ada"))
     const { link: expired } = await t.api.create({ target: docs, expiresAt: new Date(Date.now() + hour) }, t.as("ada"))
-    t.database.sqlite.prepare("UPDATE shortLink SET expiresAt = ? WHERE code = ?").run(Date.now() - 1000, expired.code)
+    await expire(t.app, expired.code)
     for (const code of ["missing1", off.code, expired.code]) {
       await openOn(t, "app.test", code)
     }

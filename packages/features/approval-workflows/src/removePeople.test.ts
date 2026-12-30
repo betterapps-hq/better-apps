@@ -1,8 +1,9 @@
 import { eventModel, type BetterApp } from "better-apps"
 import { describe, expect, it } from "vite-plus/test"
 import {
+  crashOn,
   hour,
-  limitQueries,
+  inRequests,
   named,
   pathOf,
   refusal,
@@ -166,7 +167,7 @@ describe("removeUser", () => {
     /** An app that hears when someone's gone, and nothing else, so only approvals' own queries count. */
     async function limited(flow: Flow = review, chosen?: object) {
       const app = await started(flow, ["user.removed"], chosen)
-      return { ...app, inRequest: limitQueries(app.database) }
+      return { ...app, inRequest: inRequests(app.database) }
     }
 
     type Limited = Awaited<ReturnType<typeof limited>>
@@ -355,13 +356,10 @@ describe("removeUser", () => {
   })
 
   it("changes each run once when the server stops halfway and its event comes again", async () => {
-    const { api, as, database, id, after, read, removeUser } = await started()
-    database.sqlite.exec(
-      `CREATE TRIGGER crash BEFORE DELETE ON ${eventModel} WHEN OLD.type = 'person.forget' ` +
-        "BEGIN SELECT RAISE(ABORT, 'The server stopped.'); END"
-    )
+    const { app, api, as, database, id, after, read, removeUser } = await started()
+    const recover = crashOn({ app, database }, ["person.forget"])
     await removeUser({ userId: "mia" })
-    database.sqlite.exec("DROP TRIGGER crash")
+    recover()
     await after(hour)
     const { entries } = await api.history({ runId: id }, as("ada"))
     expect(entries.filter(({ type }) => type === "person.removed")).toHaveLength(1)

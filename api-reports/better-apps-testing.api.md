@@ -10,13 +10,14 @@ import { BetterApp } from 'better-apps';
 import { BetterAppsFeature } from 'better-apps';
 import { CreateBetterAppsOptions } from 'better-apps';
 import type { DatabaseAdapterFactory } from 'better-apps';
-import type { DatabaseSchema } from 'better-apps';
 import { DatabaseSync } from 'node:sqlite';
 import type { Identity } from 'better-apps';
+import type { Row } from 'better-apps';
 import { SqliteRemoteDatabase } from 'drizzle-orm/sqlite-proxy';
+import type { WriteOperation } from 'better-apps';
 
 // @public
-export function createStatements(schema: DatabaseSchema): string[];
+export const countsQueries: boolean;
 
 // @public
 export function createTestApp<const Features extends readonly BetterAppsFeature[], const Events extends AppEvents = Record<never, never>>(input: CreateTestAppOptions<Features, Events>): {
@@ -31,7 +32,33 @@ export type CreateTestAppOptions<Features extends readonly BetterAppsFeature[], 
 };
 
 // @public
+export type DatabaseKind = (typeof databaseKinds)[number];
+
+// @public
+export const databaseKind: DatabaseKind;
+
+// @public
+export const databaseKinds: readonly ["sqlite", "d1", "postgres", "mysql"];
+
+// @public
+export const isSqlite: boolean;
+
+// @public
+export function limitQueries(database: TestDatabase, most?: number): (<Result>(request: () => Promise<Result>, limit?: number) => Promise<{
+    result: Result;
+    queries: number;
+}>) & {
+    lap: () => number;
+};
+
+// @public
+export type StatementListener = (sql: string) => void;
+
+// @public
 export type TestDatabase = DatabaseAdapterFactory & {
+    onWrite(listener: WriteListener): () => void;
+    onStatement(listener: StatementListener): () => void;
+    readAtOnce(models: readonly string[]): Promise<Row[][]>;
     readonly sqlite: DatabaseSync;
     readonly db: SqliteRemoteDatabase<Record<string, unknown>>;
 };
@@ -69,6 +96,9 @@ export interface TestUser {
 
 // @public
 export const testUserHeader = "x-better-apps-test-user";
+
+// @public
+export type WriteListener = (operation: WriteOperation) => void | Promise<void>;
 
 // (No @packageDocumentation comment for this package)
 

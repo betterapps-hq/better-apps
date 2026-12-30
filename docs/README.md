@@ -7,6 +7,7 @@
 - [The app's own events: sending them with the app's writes, and listening](../packages/core/better-apps/docs/app-events.md)
 - [Short links spec, with links and their own codes on organizations' domains](../packages/features/short-links/docs/spec.md)
 - [Public API reports, and an OpenAPI spec of each feature's calls](../api-reports/README.md)
+- [Architecture spec: what's being built for timers, retries, removals, table names, paging and tests before launch](architecture-spec.md)
 - [Releases](releases.md)
 - [Deploying on Void](deploy-plan.md)
 - [Approval flows: steps, who they ask, votes and where they lead](../packages/features/approval-workflows/docs/flows.md)

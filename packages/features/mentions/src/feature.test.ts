@@ -120,7 +120,7 @@ function setup() {
     emit("note.written", { noteId, boardId: "acme/b1", orgId: "acme", authorId, text, userIds })
   const list = (userId: string, input?: { cursor?: string; limit?: number }) =>
     app.api.mentions.listMentions(input, { actor: identity.actor(userId) })
-  const rows = () => app.db.findMany<Mention>({ model: mentionModel })
+  const rows = () => app.db.findMany<Mention>({ model: mentionModel, sortBy: { field: "subjectId", direction: "asc" } })
   return { app, identity, database, emit, write, list, rows }
 }
 

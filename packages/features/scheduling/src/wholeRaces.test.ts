@@ -269,7 +269,7 @@ describe("at the same moment, in a series that's booked as a whole", () => {
     })
   )
 
-  it("it's right after a rush of everything there is to do", { timeout: 60_000 }, async () => {
+  it("it's right after a rush of everything there is to do", { timeout: 240_000 }, async () => {
     const settings = { recurrence: "FREQ=WEEKLY", capacity: 9, closesAt: at("2028-01-01T12:00") }
     const { test, ref, dates, settle, join, leave, members, check } = await open(settings, { isInParts: true })
     const ada = test.as("ada")

@@ -1,3 +1,4 @@
+import { isSqlite } from "@better-apps/testing"
 // Rooms and anything else that only one event can use at a time.
 import { describe, expect, it, vi } from "vite-plus/test"
 import { z } from "zod"
@@ -18,7 +19,6 @@ import {
 } from "../test/app.js"
 import { checkEverything } from "../test/check.js"
 import { openClub, whyNot } from "../test/club.js"
-import { isSqlite } from "../test/databases.js"
 import { decodeCursor } from "./cursor.js"
 import type { SchedulingOptions } from "./options.js"
 

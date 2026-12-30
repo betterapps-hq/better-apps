@@ -1,7 +1,7 @@
 import { createTestApp } from "@better-apps/testing"
 import { defineEvent, eventModel, setupFeature, type SubjectDefinition } from "better-apps"
 import { describe, expect, it, vi } from "vite-plus/test"
-import { day, hour, limitQueries, refusal, setup, stepOf, stopTheClock, users } from "../test/app.js"
+import { day, hour, inRequests, refusal, setup, stepOf, stopTheClock, users } from "../test/app.js"
 import { workflows, type Flow } from "./index.js"
 import { assignmentModel, flowModel, logModel, responseModel, runModel, stepModel } from "./schema.js"
 
@@ -191,7 +191,7 @@ describe("moveSubject", () => {
     const { api, as, app: created } = made
     const spots = Array.from({ length: 12 }, (_, index) => ({ ...record, spot: `spot-${index}` }))
     await api.startMany({ runs: spots }, as("dana"))
-    const inRequest = limitQueries(made.database)
+    const inRequest = inRequests(made.database)
     expect(await callsFor(async () => inRequest(async () => api.moveSubject(toGlobex)))).toBeGreaterThan(1)
     expect(await created.db.count({ model: runModel, where: [{ field: "orgId", value: "globex" }] })).toBe(12)
   })
@@ -313,7 +313,7 @@ describe("with comments", () => {
       await start("comments.comment", id)
     }
     orgs.set("t-1", "globex")
-    const inRequest = limitQueries(database)
+    const inRequest = inRequests(database)
     await inRequest(async () => emit({ type, data: { thread: { id: "t-1", orgId: "globex" }, commentIds } }))
     for (let runs = 0; runs < 20; runs += 1) {
       vi.setSystemTime(Date.now() + hour * 1000)

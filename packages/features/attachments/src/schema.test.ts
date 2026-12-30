@@ -1,20 +1,21 @@
 import { generateSchema } from "@better-apps/cli"
 import { drizzleAdapter } from "@better-apps/database-drizzle"
+import { isSqlite } from "@better-apps/testing"
 import { drizzle as drizzleMysql } from "drizzle-orm/mysql-proxy"
 import { drizzle as drizzlePg } from "drizzle-orm/pg-proxy"
-import { describe, expect, it, vi } from "vite-plus/test"
+import { describe, expect, it } from "vite-plus/test"
 import { setup } from "../test/app.js"
 import { attachments, memoryStorage } from "./index.js"
 
 describe("the attachments tables", () => {
-  it("find a person's files and attachments by index when they go to another user", async () => {
+  it.skipIf(!isSqlite)("find a person's files and attachments by index when they go to another user", async () => {
     const { api, database } = setup()
-    const { sqlite } = database
-    const prepare = vi.spyOn(sqlite, "prepare")
+    const statements: string[] = []
+    const stop = database.onStatement((sql) => void statements.push(sql))
     await api.moveUser({ userId: "solo", toUserId: "bob" })
-    const updates = prepare.mock.calls.map(([sql]) => sql).filter((sql) => sql.startsWith('update "attachment'))
-    prepare.mockRestore()
-    const plans = updates.flatMap((sql) => sqlite.prepare(`EXPLAIN QUERY PLAN ${sql}`).all())
+    stop()
+    const updates = statements.filter((sql) => sql.startsWith('update "attachment'))
+    const plans = updates.flatMap((sql) => database.sqlite.prepare(`EXPLAIN QUERY PLAN ${sql}`).all())
     expect(plans.map(({ detail }) => detail)).toEqual([
       expect.stringContaining("INDEX attachment_file_by_owner (owner=?)"),
       expect.stringContaining("INDEX attachment_file_by_creator (createdBy=?)"),
