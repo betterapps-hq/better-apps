@@ -5,8 +5,10 @@ name: better-apps-drizzle-test
 services:
   postgres:
     image: postgres:17
-    # Each test file that runs at the same time has a few databases, with several connections each.
-    command: postgres -c max_connections=500
+    # Each test file that runs at the same time has a few databases, with several connections each. Autovacuum also takes
+    # statistics, and when it does while a test's first rows are being saved, PostgreSQL takes the table for empty. A
+    # query can then take minutes instead of a second, until the next statistics.
+    command: postgres -c max_connections=500 -c autovacuum=off
     environment:
       POSTGRES_PASSWORD: postgres
       POSTGRES_DB: better_apps
