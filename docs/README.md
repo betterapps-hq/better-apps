@@ -28,6 +28,10 @@
   [the features' events](../packages/features/webhooks/docs/events.md)
 - [Domains spec, with the one-time Cloudflare for SaaS setup](../packages/features/domains/docs/spec.md)
 - [Presence spec: who's on a record, cursors, selected text, typing and custom values](../packages/features/presence/docs/spec.md)
+- [Components spec: ready-made screens for every feature, a design that isn't built](components/spec.md), with
+  [how they're built](components/building.md), [comments, files, reactions and presence](components/collaboration.md),
+  [approvals](components/approvals.md), [scheduling](components/scheduling.md) and
+  [domains, webhooks and short links](components/settings.md)
 - [The website: its pages, the Cloud waitlist, how to deploy it and how to add a feature page](../apps/website/README.md)
 - [Demo addresses: HTTPS names for the demos, the website and each worktree](demo-addresses.md)
 - [Better Pages, a demo where people write pages together](../demos/collab-editor/README.md)
