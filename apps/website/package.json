@@ -5,7 +5,7 @@
   "license": "MIT",
   "type": "module",
   "engines": {
-    "node": ">=24"
+    "node": ">=26.12.0"
   },
   "scripts": {
     "dev": "dev-domains run website",
@@ -26,7 +26,7 @@
   },
   "devDependencies": {
     "@repo/typescript-config": "workspace:*",
-    "@types/node": "24.19.5",
+    "@types/node": "26.6.12",
     "@vitest/coverage-v8": "catalog:",
     "cf": "1.4.0",
     "typescript": "catalog:",

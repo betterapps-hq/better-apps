@@ -5,10 +5,6 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 10
-    ignore:
-      # Packages support Node.js 24 and later, so their types stay on 24. Raise both together.
-      - dependency-name: "@types/node"
-        update-types: ["version-update:semver-major"]
     groups:
       # One PR for routine minor/patch bumps to keep noise down.
       dependencies:
