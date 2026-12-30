@@ -34,7 +34,9 @@ export const AddARoom: Story = {
 export const RoomMenu: Story = {
   play: async ({ userEvent }) => {
     await press(userEvent, "More for Hall")
-    await expect(await screen.findByRole("menuitem", { name: "Edit room" })).toBeVisible()
+    const item = await screen.findByRole("menuitem", { name: "Edit room" })
+    // The menu is see-through in its first frame.
+    await waitFor(() => expect(item).toBeVisible())
   }
 }
 
