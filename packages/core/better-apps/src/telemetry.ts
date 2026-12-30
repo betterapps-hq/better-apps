@@ -91,9 +91,13 @@ export function createRecorder(telemetry: Telemetry | undefined, onError: (error
       onError(error)
     }
   }
-  const safely = (note: () => void) => {
+  const safely = (note: () => unknown) => {
     try {
-      note()
+      const noted = note()
+      // A function that returns nothing may still be an `async` one, whose error would stop the server.
+      if (noted instanceof Promise) {
+        noted.catch(report)
+      }
     } catch (error) {
       report(error)
     }
@@ -134,16 +138,32 @@ export function createRecorder(telemetry: Telemetry | undefined, onError: (error
         }
       }
     }
-    let running: Promise<Result> | undefined
-    let done: Promise<Result>
+    // The caller gets what the work itself came to, and the work is done once, whatever the monitoring does around it.
+    const started: { work?: Promise<Result> } = {}
     try {
-      done = telemetry.startSpan(name, { ...attributes, ...details }, (span) => (running = follow(span)))
+      const done: unknown = telemetry.startSpan(
+        name,
+        { ...attributes, ...details },
+        (span) => (started.work ??= follow(span))
+      )
+      if (!started.work) {
+        // It starts the work later, such as once it has loaded.
+        await done
+      } else if (done !== started.work) {
+        void reportOther(done, started.work)
+      }
     } catch (error) {
-      // The work never throws here, only its promise fails, so this is from the monitoring. The work is done once.
-      report(error)
-      done = running ?? follow(unrecorded)
+      await reportOther(Promise.reject(error), started.work)
     }
-    return done
+    return started.work ?? follow(unrecorded)
+  }
+
+  /** Reports an error of the monitoring's own, and not one of the work that it passes on. */
+  async function reportOther(done: unknown, work: Promise<unknown> | undefined): Promise<void> {
+    const [monitoring, own] = await Promise.allSettled([done, work])
+    if (monitoring.status === "rejected" && !(own.status === "rejected" && own.reason === monitoring.reason)) {
+      report(monitoring.reason)
+    }
   }
 
   /** Records a call or a route, which refuse people for good reasons. */

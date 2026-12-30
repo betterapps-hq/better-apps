@@ -21,6 +21,7 @@ import {
   normalizeLabel
 } from "./hostname.js"
 import { domainsHttp } from "./http.js"
+import { measured } from "./measured.js"
 import type { AddDomainInput, DomainInput, DomainsOptions, ListDomainsInput, SetPrimaryInput } from "./options.js"
 import type { HostnameProvider } from "./provider.js"
 import { publicOrg, summary, toDomain, type Domain } from "./rows.js"
@@ -493,7 +494,7 @@ export function domains<const Options extends DomainsOptions>(options: Options) 
     // Scheduled checks are domains' own events, delivered by later `app.deliverEvents()` runs.
     on: {
       domains: {
-        "check.scheduled": ({ data }, context) => scheduledCheck(config, context, data)
+        "check.scheduled": ({ data }, context) => scheduledCheck(measured(config, context.measure), context, data)
       } satisfies EventHandlers<DomainsEventData, typeof domainEvents>
     },
     options,
@@ -560,7 +561,7 @@ export function domains<const Options extends DomainsOptions>(options: Options) 
        */
       remove: defineAction({
         input: inputs.domain,
-        handler: (context): Promise<void> => remove(config, context, context.input)
+        handler: (context): Promise<void> => remove(measured(config, context.measure), context, context.input)
       }),
       /**
        * Looks up a domain's DNS records now, instead of at its next scheduled check.
@@ -577,7 +578,7 @@ export function domains<const Options extends DomainsOptions>(options: Options) 
       check: defineAction({
         input: inputs.domain,
         handler: async (context): Promise<{ domain: Domain }> => ({
-          domain: await check(config, context, context.input)
+          domain: await check(measured(config, context.measure), context, context.input)
         })
       }),
       lookup: defineAction({
@@ -593,7 +594,8 @@ export function domains<const Options extends DomainsOptions>(options: Options) 
       removeAll: defineAction({
         input: inputs.org,
         serverOnly: true,
-        handler: (context): Promise<{ removed: number }> => removeAll(config, context, context.input)
+        handler: (context): Promise<{ removed: number }> =>
+          removeAll(measured(config, context.measure), context, context.input)
       })
     }
   })

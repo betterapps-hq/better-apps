@@ -45,9 +45,16 @@ A **span** is one piece of work, with its start, its end and what it was part of
 | A feature's scheduled work            | `webhooks scheduled`               | `better_apps.feature`                                                                                         |
 | A question to the sign-in provider    | `identity.getUsers`                | `better_apps.user_count`, for the questions that name people                                                  |
 | Sending a webhook                     | `webhooks.send`                    | `better_apps.feature`, `better_apps.destination_type` (`url` or a kind of queue), `http.response.status_code` |
+| Asking file storage for something     | `attachments.storage.get`          | `better_apps.feature`                                                                                         |
+| Making an image preview               | `attachments.preview`              | `better_apps.feature`, `http.response.status_code`                                                            |
+| Asking the provider of custom domains | `domains.provider.create`          | `better_apps.feature`                                                                                         |
+| A DNS lookup                          | `domains.dns.resolve`              | `better_apps.feature`                                                                                         |
+| Asking presence's rooms for something | `presence.rooms.join`              | `better_apps.feature`                                                                                         |
 
 - A batch of writes to several tables is called `batch`, without a table.
 - A webhook call to a queue is one span, however many events it carries.
+- Reading a file from storage ends when its first bytes are there, so sending it on to the browser isn't in the span.
+- An upload that the browser breaks off, or that has the wrong size, is a failed `attachments.storage.put`.
 
 A **metric** is a number over time, for charts and alerts. There are two, both in seconds:
 

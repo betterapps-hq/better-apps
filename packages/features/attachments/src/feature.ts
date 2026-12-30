@@ -25,6 +25,7 @@ import {
 import { limits, resolve, type Config } from "./config.js"
 import { attachmentEvents, type AttachmentsEventData } from "./events.js"
 import { attachmentsHttp } from "./http.js"
+import { measured } from "./measured.js"
 import type {
   AttachInput,
   AttachmentsOptions,
@@ -229,7 +230,7 @@ export function attachments<const Options extends AttachmentsOptions>(options: O
     defineAction<StandardSchemaV1<Input, Input>, Output, ServerOnly>({
       input: (schema ?? unchecked<Input>()) as StandardSchemaV1<Input, Input>,
       serverOnly,
-      handler: async (context) => run(config, context)
+      handler: async (context) => run(measured(config, context.measure), context)
     })
   const serverAction = <Input, Output>(
     schema: StandardSchemaV1 | null,
@@ -250,7 +251,7 @@ export function attachments<const Options extends AttachmentsOptions>(options: O
       ? {
           comments,
           attachments: {
-            "cleanup.continued": ({ data }, context) => cleanUp(config, context, data)
+            "cleanup.continued": ({ data }, context) => cleanUp(measured(config, context.measure), context, data)
           } satisfies EventHandlers<AttachmentsEventData, typeof attachmentEvents>
         }
       : undefined,
@@ -274,7 +275,7 @@ export function attachments<const Options extends AttachmentsOptions>(options: O
           body: { type: "*/*", description: "The file, with the content type `createUpload` was told." },
           answers: { 204: { description: "The bytes are stored." } }
         },
-        handler: async (context) => upload(config, context)
+        handler: async (context) => upload(measured(config, context.measure), context)
       }),
       /**
        * Downloads a file, or shows it in the browser when its type is safe to show.
@@ -335,7 +336,7 @@ export function attachments<const Options extends AttachmentsOptions>(options: O
             }
           }
         },
-        handler: async (context) => download(config, context)
+        handler: async (context) => download(measured(config, context.measure), context)
       })
     },
     options,

@@ -15,6 +15,8 @@ import { DatabaseSync } from 'node:sqlite';
 import type { Identity } from 'better-apps';
 import type { Row } from 'better-apps';
 import { SqliteRemoteDatabase } from 'drizzle-orm/sqlite-proxy';
+import type { Telemetry } from 'better-apps';
+import type { TelemetryAttributes } from 'better-apps';
 import type { WriteOperation } from 'better-apps';
 
 // @public
@@ -51,6 +53,16 @@ export function limitQueries(database: TestDatabase, most?: number): (<Result>(r
     queries: number;
 }>) & {
     lap: () => number;
+};
+
+// @public
+export function recordTelemetry(): {
+    telemetry: Telemetry;
+    spans: {
+        name: string;
+        attributes: TelemetryAttributes;
+        isFailed: boolean;
+    }[];
 };
 
 // @public

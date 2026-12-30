@@ -14,6 +14,7 @@ import {
   type ErrorContext,
   type Identity,
   type StandardSchemaV1,
+  type RecordedSpan,
   type Telemetry,
   type TelemetrySpan
 } from "./index.js"
@@ -612,6 +613,59 @@ describe("an app's monitoring that fails", () => {
       expect(onError.mock.calls).toEqual([[new Error(`${part} failed.`), {}]])
     }
   )
+
+  const span: RecordedSpan = { setAttributes: () => undefined, setFailed: () => undefined, end: () => undefined }
+  const failed = new Error("The export failed.")
+  // A promise is taken for whatever the work returns, so types allow all of these.
+  const slow: Record<string, (work: (into: RecordedSpan) => unknown) => Promise<unknown>> = {
+    "after the work": async (work) => {
+      await work(span)
+      throw failed
+    },
+    "before it starts the work": async () => {
+      await Promise.resolve()
+      throw failed
+    },
+    "once it started the work late": async (work) => {
+      await Promise.resolve()
+      await work(span)
+      throw failed
+    },
+    "when it ends the span": async (work) => work({ ...span, end: async () => Promise.reject(failed) })
+  }
+
+  it.each(Object.keys(slow))(
+    "with a promise, %s, changes nothing for the app, which hears of it once",
+    async (when) => {
+      const startSpan = (_name: string, _attributes: unknown, work: never) => slow[when]!(work)
+      const { app, memory, onError } = setup({ telemetry: { startSpan } as unknown as Telemetry })
+      const { id } = await app.api.teamNotes.add({ text: "one" })
+      expect(await app.api.teamNotes.open({ id })).toMatchObject({ text: "one" })
+      const error = new RangeError("No.")
+      await expect(app.api.teamNotes.break({ error })).rejects.toBe(error)
+      expect(memory.tables.get("teamNotes.note")).toHaveLength(1)
+      await vi.waitFor(() => expect(onError.mock.calls).toEqual([[failed, {}]]))
+    }
+  )
+
+  it("doesn't tell the app of an error of its own work as one of the monitoring's", async () => {
+    const startSpan = async (_name: string, _attributes: unknown, work: (into: RecordedSpan) => unknown) => work(span)
+    const { app, onError } = setup({ telemetry: { startSpan } as unknown as Telemetry })
+    const error = new RangeError("No.")
+    await expect(app.api.teamNotes.break({ error })).rejects.toBe(error)
+    await new Promise((done) => void setTimeout(done))
+    expect(onError).not.toHaveBeenCalled()
+  })
+
+  it("does the work once when it asks for it twice, or never", async () => {
+    for (const times of [0, 2]) {
+      const startSpan = (_name: string, _attributes: unknown, work: (into: RecordedSpan) => unknown) =>
+        Array.from({ length: times }, () => work(span))[0]
+      const { app, memory } = setup({ telemetry: { startSpan } as unknown as Telemetry })
+      expect(await app.api.teamNotes.add({ text: "one" })).toEqual({ id: expect.any(String) as string })
+      expect(memory.tables.get("teamNotes.note")).toHaveLength(1)
+    }
+  })
 })
 
 describe("without telemetry", () => {

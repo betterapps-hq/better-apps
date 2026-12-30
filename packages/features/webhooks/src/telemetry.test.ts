@@ -1,21 +1,28 @@
+import { recordTelemetry } from "@better-apps/testing"
 import { describe, expect, it } from "vite-plus/test"
 import { add, minutes, receiver, setup, stopTheClock, travel } from "../test/app.js"
 import { messagesOf, queueUrl, testQueue } from "../test/queues.js"
-import { recordTelemetry } from "../test/telemetry.js"
 import { QueueSetupError } from "./index.js"
 
 stopTheClock()
 
 const token = "a token that nobody may see"
 
+function record() {
+  const { telemetry, spans } = recordTelemetry()
+  const sends = () =>
+    spans.filter(({ name }) => name === "webhooks.send").map(({ attributes, isFailed }) => ({ attributes, isFailed }))
+  return { telemetry, spans, sends }
+}
+
 function open() {
-  const recorded = recordTelemetry()
+  const recorded = record()
   return { ...recorded, t: setup({}, { telemetry: recorded.telemetry }) }
 }
 
 /** An app with a queue that takes several events in a call. */
 async function openQueue(changes: Parameters<typeof testQueue>[0] = {}) {
-  const recorded = recordTelemetry()
+  const recorded = record()
   const t = setup({ queues: [testQueue(changes)] }, { telemetry: recorded.telemetry })
   const { destination } = await t.api.create(
     { queue: { type: "testQueue", name: "bookings", token }, events: ["*"] },
