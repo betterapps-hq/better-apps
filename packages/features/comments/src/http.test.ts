@@ -23,8 +23,8 @@ function calling(extra: Parameters<typeof setup>[0] = {}) {
     const text = await response.text()
     return { response, status: response.status, json: (text === "" ? null : JSON.parse(text)) as Answer }
   }
-  const start = async (body = "First") =>
-    (await call("POST", "/threads", { ...onInvoice, comment: { body } })).json as Pick<Answer, "thread" | "comment">
+  const start = async (text = "First") =>
+    (await call("POST", "/threads", { ...onInvoice, comment: { text } })).json as Pick<Answer, "thread" | "comment">
   return { ...app, call, start }
 }
 
@@ -37,7 +37,7 @@ describe("the addresses of threads", () => {
       id,
       anchor,
       additionalFields: { priority: "high" },
-      comment: { id: ulid(), body: "Is this right?", additionalFields: { source: "email" } }
+      comment: { id: ulid(), text: "Is this right?", additionalFields: { source: "email" } }
     })
     expect(created.status).toBe(201)
     expect(created.response.headers.get("location")).toBe(`/api/apps/comments/threads/${id}`)
@@ -92,14 +92,14 @@ describe("the addresses of threads", () => {
     const { call, api, as } = calling()
     const at = (minute: number) => ({ ...as("bob"), createdAt: new Date(Date.UTC(2026, 0, 1, 0, minute)) })
     const old = await api.createThread(
-      { ...onInvoice, additionalFields: { priority: "high" }, comment: { body: "Old" } },
+      { ...onInvoice, additionalFields: { priority: "high" }, comment: { text: "Old" } },
       at(1)
     )
     const pinned = await api.createThread(
-      { ...onInvoice, anchor: { kind: "element", value: { selector: "#a" } }, comment: { body: "Pinned" } },
+      { ...onInvoice, anchor: { kind: "element", value: { selector: "#a" } }, comment: { text: "Pinned" } },
       at(2)
     )
-    await api.reply({ threadId: old.thread.id, body: "Bump" }, at(3))
+    await api.reply({ threadId: old.thread.id, text: "Bump" }, at(3))
     const list = async (query: string) => {
       const { json } = await call("GET", `/threads?subjectType=invoice&subjectId=inv-1${query}`)
       return { ids: json.threads.map((thread) => thread.id), cursor: json.cursor }
@@ -127,13 +127,13 @@ describe("the addresses of comments", () => {
   it("add one with 201 and where it is, then read, change and delete it", async () => {
     const { call, start } = calling()
     const { thread, comment: first } = await start()
-    const created = await call("POST", `/threads/${thread.id}/comments`, { body: "Second" }, "ada")
+    const created = await call("POST", `/threads/${thread.id}/comments`, { text: "Second" }, "ada")
     expect(created.status).toBe(201)
     const path = `/comments/${created.json.comment.id}`
     expect(created.response.headers.get("location")).toBe(`/api/apps/comments${path}`)
     expect(created.json).toEqual({
       thread: expect.objectContaining({ id: thread.id, commentCount: 2 }),
-      comment: expect.objectContaining({ body: "Second", authorId: "ada", mine: true }),
+      comment: expect.objectContaining({ text: "Second", authorId: "ada", mine: true }),
       droppedMentions: []
     })
 
@@ -144,7 +144,7 @@ describe("the addresses of comments", () => {
       "GET",
       `/threads/${thread.id}/comments?limit=1&cursor=${encodeURIComponent(listed.json.cursor ?? "")}`
     )
-    expect(rest.json).toMatchObject({ comments: [{ body: "Second" }], cursor: null })
+    expect(rest.json).toMatchObject({ comments: [{ text: "Second" }], cursor: null })
 
     const read = await call("GET", path)
     expect(read.status).toBe(200)
@@ -154,20 +154,20 @@ describe("the addresses of comments", () => {
       viewer: expect.objectContaining({ canComment: true })
     })
 
-    const edited = await call("PATCH", path, { body: "Second, edited" }, "ada")
+    const edited = await call("PATCH", path, { text: "Second, edited" }, "ada")
     expect(edited.status).toBe(200)
     expect(edited.json).toEqual({
-      comment: expect.objectContaining({ body: "Second, edited", format: "text" }),
+      comment: expect.objectContaining({ text: "Second, edited", body: null }),
       droppedMentions: []
     })
 
     const deleted = await call("DELETE", path, undefined, "ada")
     expect(deleted.status).toBe(200)
     expect(deleted.json).toEqual({
-      comment: expect.objectContaining({ body: null, bodyText: "" }),
+      comment: expect.objectContaining({ text: "", body: null }),
       threadDeleted: false
     })
-    const refused = await call("PATCH", path, { body: "Back again" }, "ada")
+    const refused = await call("PATCH", path, { text: "Back again" }, "ada")
     expect(refused.status).toBe(409)
     expect(refused.json.error.code).toBe("CONFLICT")
     expect((await call("GET", path)).json.comment).toMatchObject({ body: null })
@@ -195,22 +195,22 @@ describe("what a call refuses", () => {
     const { call, start } = calling()
     const { thread, comment } = await start()
     const refused: [string, string, unknown?][] = [
-      ["POST", "/threads", { ...onInvoice, body: "Hi" }],
-      ["POST", "/threads", { ...onInvoice, comment: { body: "Hi", visibility: "staff" } }],
-      ["POST", "/threads", { ...onInvoice, comment: { body: "Hi" }, orgId: "globex" }],
+      ["POST", "/threads", { ...onInvoice, text: "Hi" }],
+      ["POST", "/threads", { ...onInvoice, comment: { text: "Hi", visibility: "staff" } }],
+      ["POST", "/threads", { ...onInvoice, comment: { text: "Hi" }, orgId: "globex" }],
       ["GET", `/threads/${thread.id}?limit=5`],
       ["PATCH", `/threads/${thread.id}`, { status: "resolved" }],
-      ["PATCH", `/comments/${comment.id}`, { format: "text" }],
-      ["PATCH", `/comments/${comment.id}`, { body: "Hi", metadata: {} }],
+      ["PATCH", `/comments/${comment.id}`, { body: {} }],
+      ["PATCH", `/comments/${comment.id}`, { text: "Hi", metadata: {} }],
       ["DELETE", `/comments/${comment.id}?force=true`],
       // The author has a header, so one in the body never counts.
-      ["POST", `/threads/${thread.id}/comments`, { body: "Hi", author: { type: "user", userId: "bob" } }]
+      ["POST", `/threads/${thread.id}/comments`, { text: "Hi", author: { type: "user", userId: "bob" } }]
     ]
     for (const [method, path, body] of refused) {
       const { status, json } = await call(method, path, body)
       expect([method, path, status, json.error.code]).toEqual([method, path, 400, "INVALID_INPUT"])
     }
-    expect((await call("POST", "/createThread", { ...onInvoice, comment: { body: "Hi" } })).status).toBe(404)
+    expect((await call("POST", "/createThread", { ...onInvoice, comment: { text: "Hi" } })).status).toBe(404)
   })
 })
 
@@ -228,11 +228,11 @@ describe("the Shown-Author header", () => {
       (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`
     )
     const path = `/threads/${thread.id}/comments`
-    const answered = await send("POST", path, { body: "Yes" }, null, { ...visitor, "shown-author": shownAuthor })
+    const answered = await send("POST", path, { text: "Yes" }, null, { ...visitor, "shown-author": shownAuthor })
     expect(answered.status).toBe(201)
     expect(((await answered.json()) as Answer).comment).toMatchObject({ authorType: "guest", authorName: "José 田中" })
     // A visitor who doesn't say who the page showed isn't guessed at.
-    expect((await send("POST", path, { body: "Yes" }, null, visitor)).status).toBe(401)
+    expect((await send("POST", path, { text: "Yes" }, null, visitor)).status).toBe(401)
   })
 
   it("refuses a write once someone else is there, on a call without a body too", async () => {

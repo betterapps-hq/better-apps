@@ -14,7 +14,7 @@ async function fillLog(t: TestApp, destinationId: string, count: number, orgId =
   for (let index = 0; index < count; index += 50) {
     const part = ids.slice(index, index + 50)
     await t.db.createMany({
-      model: "webhookEvent",
+      model: "webhooks.event",
       data: part.map((id) => ({
         id,
         type: "invoice.paid",
@@ -26,7 +26,7 @@ async function fillLog(t: TestApp, destinationId: string, count: number, orgId =
       }))
     })
     await t.db.createMany({
-      model: "webhookDelivery",
+      model: "webhooks.delivery",
       data: part.map((eventId) => ({
         id: crypto.randomUUID(),
         eventId,
@@ -47,10 +47,10 @@ describe("removing a destination with a long log", () => {
     await fillLog(t, destination.id, 1200)
     await t.api.remove({ destinationId: destination.id }, t.as("alex"))
     expect((await t.api.list(undefined, t.as("alex"))).destinations).toEqual([])
-    expect(await t.db.count({ model: "webhookDelivery" })).toBe(700)
+    expect(await t.db.count({ model: "webhooks.delivery" })).toBe(700)
     expect(await t.secretRows()).toEqual([])
     await t.run()
-    expect(await t.db.count({ model: "webhookDelivery" })).toBe(0)
+    expect(await t.db.count({ model: "webhooks.delivery" })).toBe(0)
     expect(await t.destinationRows()).toEqual([])
     expect(t.events("destination.removed")).toHaveLength(1)
     expect(t.errors).toEqual([])
@@ -69,7 +69,7 @@ describe("removing a destination with a long log", () => {
     await t.runFor(minutes(5))
     expect(t.errors).toEqual([])
     expect(t.receivers.requests).toHaveLength(1)
-    expect(await t.db.count({ model: "webhookAttempt" })).toBe(0)
+    expect(await t.db.count({ model: "webhooks.attempt" })).toBe(0)
   })
 })
 

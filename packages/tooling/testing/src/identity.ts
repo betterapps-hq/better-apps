@@ -30,10 +30,7 @@ export const testUserHeader = "x-better-apps-test-user"
  * An identity for tests, with a fixed list of users, each in at most one organization. A request acts as the user its
  * `x-better-apps-test-user` header names. It trusts that header, so never use it outside tests.
  */
-export function testIdentity(
-  users: readonly TestUser[],
-  options: { userTable?: string | undefined } = {}
-): TestIdentity {
+export function testIdentity(users: readonly TestUser[]): TestIdentity {
   const byId = new Map(users.map((user) => [user.id, user]))
   const toActor = (user: TestUser): Actor => ({
     userId: user.id,
@@ -86,7 +83,6 @@ export function testIdentity(
     listMembers: async ({ orgId, role, limit }) => {
       const members = users.filter((user) => (user.orgId ?? null) === orgId && user.roles?.includes(role))
       return { userIds: members.slice(0, limit).map((user) => user.id), hasMore: members.length > limit }
-    },
-    userTable: options.userTable
+    }
   }
 }

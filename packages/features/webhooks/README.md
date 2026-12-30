@@ -355,13 +355,13 @@ the app's handlers with the next `deliverEvents()`.
 
 ## Tables
 
-- `webhookDestination` has one row for each address or queue, with its status, and `webhookSubscription` the events it
-  chose.
-- `webhookConnection` has one row for each system that an organization connected.
-- `webhookSecret` has the secrets, encrypted and each tied to its destination or connection.
-- `webhookEvent` has each event once, as it's sent, `webhookEventSubject` the records it's about, `webhookDelivery` one
-  row for each destination that gets it, and `webhookAttempt` one for each try.
-- `webhookReceivedEvent` has each event that came in, with what was sent and how handling it went.
+- `btap_webhooks_destination` has one row for each address or queue, with its status, and `btap_webhooks_subscription`
+  the events it chose.
+- `btap_webhooks_connection` has one row for each system that an organization connected.
+- `btap_webhooks_secret` has the secrets, encrypted and each tied to its destination or connection.
+- `btap_webhooks_event` has each event once, as it's sent, `btap_webhooks_event_subject` the records it's about,
+  `btap_webhooks_delivery` one row for each destination that gets it, and `btap_webhooks_attempt` one for each try.
+- `btap_webhooks_received_event` has each event that came in, with what was sent and how handling it went.
 
 An event is deleted with its deliveries and attempts after `retentionDays`, and so is what came in.
 [Tables](docs/tables.md) has the diagram and what each index is for.

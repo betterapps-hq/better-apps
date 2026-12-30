@@ -66,13 +66,15 @@ pnpm prisma migrate dev`,
 }
 
 // Added by better-apps generate
-model Comment {
+model BtapCommentsComment {
   id       String @id
   threadId String
-  bodyText String
+  text     String
   // and the rest of its fields
+
+  @@map("btap_comments_comment")
 }`,
-      marked: [6, 7, 8, 9, 10, 11, 12]
+      marked: [6, 7, 8, 9, 10, 11, 12, 13, 14]
     }
   }
 ]
@@ -80,7 +82,7 @@ model Comment {
 /** The same comment thread in the last step, whatever the database. */
 export const component = `const { threads, viewer } = useThreads(invoice)
 const createThread = useCreateThread()
-const post = (body) =>
-  createThread.mutate({ ...invoice, comment: { body } })
+const post = (text) =>
+  createThread.mutate({ ...invoice, comment: { text } })
 
 return viewer?.canComment && <Composer onPost={post} />`

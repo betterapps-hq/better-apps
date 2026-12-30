@@ -32,13 +32,13 @@ const adapter = createDatabaseAdapter({
 
   ```ts
   await db.findMany({
-    model: "task",
+    model: "tasks.task",
     where: [
       { field: "settings", path: "level", operator: "in", value: ["beginner", "open"] },
       // Tasks whose project is active.
       { field: "projectId", matches: [{ field: "status", value: "active" }] },
       // Tasks with a comment by Ada.
-      { from: "comment", field: "taskId", matches: [{ field: "authorId", value: "ada" }] }
+      { from: "tasks.comment", field: "taskId", matches: [{ field: "authorId", value: "ada" }] }
     ]
   })
   ```

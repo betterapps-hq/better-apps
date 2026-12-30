@@ -11,19 +11,19 @@ import type {
   WeeklyHours
 } from "./records.js"
 
-export const scheduleModel = "schedule"
-export const eventTypeModel = "eventType"
-export const eventTypeHostModel = "eventTypeHost"
-export const seriesModel = "eventSeries"
-export const seriesHostModel = "eventSeriesHost"
-export const eventModel = "scheduledEvent"
-export const resourceModel = "resource"
-export const eventTypeResourceModel = "eventTypeResource"
-export const seriesResourceModel = "eventSeriesResource"
-export const eventResourceModel = "eventResource"
-export const bookingModel = "booking"
-export const attendeeModel = "eventAttendee"
-export const logModel = "eventLog"
+export const scheduleModel = "scheduling.schedule"
+export const eventTypeModel = "scheduling.eventType"
+export const eventTypeHostModel = "scheduling.eventTypeHost"
+export const seriesModel = "scheduling.eventSeries"
+export const seriesHostModel = "scheduling.eventSeriesHost"
+export const eventModel = "scheduling.event"
+export const resourceModel = "scheduling.resource"
+export const eventTypeResourceModel = "scheduling.eventTypeResource"
+export const seriesResourceModel = "scheduling.eventSeriesResource"
+export const eventResourceModel = "scheduling.eventResource"
+export const bookingModel = "scheduling.booking"
+export const attendeeModel = "scheduling.eventAttendee"
+export const logModel = "scheduling.eventLog"
 
 const text = { type: "string", required: true } as const
 const optionalText = { type: "string", required: false } as const
@@ -37,7 +37,7 @@ const number = { type: "number", required: true } as const
 const optionalNumber = { type: "number", required: false } as const
 
 export const schedulingSchema = {
-  [scheduleModel]: {
+  schedule: {
     fields: {
       /** Whose hours they are. Empty for a location's. */
       userId: optionalText,
@@ -57,14 +57,14 @@ export const schedulingSchema = {
     indexes: [{ fields: ["userId"] }, { fields: ["orgId"] }]
   },
   /** Something that only one event can use at a time. What it is, only the app knows. */
-  [resourceModel]: {
+  resource: {
     fields: {
       /** `""` without an organization, so an index finds those too. */
       orgId: text,
       /** When it's open. Empty when that's always. */
       scheduleId: {
         ...optionalText,
-        references: { model: scheduleModel, field: "id", onDelete: "restrict" },
+        references: { model: "schedule", field: "id", onDelete: "restrict" },
         index: true
       },
       /** The number of the last change that gave it to an event or a series, or that moved an event that has it. */
@@ -72,7 +72,7 @@ export const schedulingSchema = {
     },
     indexes: [{ fields: ["orgId"] }]
   },
-  [eventTypeModel]: {
+  eventType: {
     fields: {
       /** `""` without an organization, so an index finds those too. */
       orgId: text,
@@ -80,7 +80,7 @@ export const schedulingSchema = {
       /** The hours of the location it's at. They can't be deleted while it is. */
       scheduleId: {
         ...optionalText,
-        references: { model: scheduleModel, field: "id", onDelete: "restrict" },
+        references: { model: "schedule", field: "id", onDelete: "restrict" },
         index: true
       },
       settings: json,
@@ -94,14 +94,14 @@ export const schedulingSchema = {
     },
     indexes: [{ fields: ["orgId", "createdAt"] }]
   },
-  [eventTypeHostModel]: {
+  eventTypeHost: {
     fields: {
-      eventTypeId: { ...text, references: { model: eventTypeModel, field: "id", onDelete: "cascade" } },
+      eventTypeId: { ...text, references: { model: "eventType", field: "id", onDelete: "cascade" } },
       userId: text,
       /** Empty for their default schedule. */
       scheduleId: {
         ...optionalText,
-        references: { model: scheduleModel, field: "id", onDelete: "set null" },
+        references: { model: "schedule", field: "id", onDelete: "set null" },
         index: true
       },
       /** Whether they attend every time, and not in turns. */
@@ -115,20 +115,20 @@ export const schedulingSchema = {
     indexes: [{ fields: ["eventTypeId", "userId"], unique: true }, { fields: ["userId"] }]
   },
   /** What each event that's booked from an event type uses. */
-  [eventTypeResourceModel]: {
+  eventTypeResource: {
     fields: {
-      eventTypeId: { ...text, references: { model: eventTypeModel, field: "id", onDelete: "cascade" } },
-      resourceId: { ...text, references: { model: resourceModel, field: "id", onDelete: "restrict" } }
+      eventTypeId: { ...text, references: { model: "eventType", field: "id", onDelete: "cascade" } },
+      resourceId: { ...text, references: { model: "resource", field: "id", onDelete: "restrict" } }
     },
     indexes: [{ fields: ["eventTypeId", "resourceId"], unique: true }, { fields: ["resourceId"] }]
   },
-  [seriesModel]: {
+  eventSeries: {
     fields: {
       orgId: text,
       /** The event type of appointments that repeat. Empty for what a host made. */
       eventTypeId: {
         ...optionalText,
-        references: { model: eventTypeModel, field: "id", onDelete: "set null" },
+        references: { model: "eventType", field: "id", onDelete: "set null" },
         index: true
       },
       status: text,
@@ -159,28 +159,28 @@ export const schedulingSchema = {
     indexes: [{ fields: ["orgId", "lastStartTime"] }]
   },
   /** Who hosts the dates that are added to a series. */
-  [seriesHostModel]: {
+  eventSeriesHost: {
     fields: {
-      seriesId: { ...text, references: { model: seriesModel, field: "id", onDelete: "cascade" } },
+      seriesId: { ...text, references: { model: "eventSeries", field: "id", onDelete: "cascade" } },
       userId: text,
       createdAt: date
     },
     indexes: [{ fields: ["seriesId", "userId"], unique: true }, { fields: ["userId"] }]
   },
   /** What the dates that are added to a series use. */
-  [seriesResourceModel]: {
+  eventSeriesResource: {
     fields: {
-      seriesId: { ...text, references: { model: seriesModel, field: "id", onDelete: "cascade" } },
-      resourceId: { ...text, references: { model: resourceModel, field: "id", onDelete: "cascade" } }
+      seriesId: { ...text, references: { model: "eventSeries", field: "id", onDelete: "cascade" } },
+      resourceId: { ...text, references: { model: "resource", field: "id", onDelete: "cascade" } }
     },
     indexes: [{ fields: ["seriesId", "resourceId"], unique: true }, { fields: ["resourceId"] }]
   },
-  [eventModel]: {
+  event: {
     fields: {
       orgId: text,
       /** Empty for an event that a host made. */
-      eventTypeId: { ...optionalText, references: { model: eventTypeModel, field: "id", onDelete: "set null" } },
-      seriesId: { ...optionalText, references: { model: seriesModel, field: "id", onDelete: "set null" } },
+      eventTypeId: { ...optionalText, references: { model: "eventType", field: "id", onDelete: "set null" } },
+      seriesId: { ...optionalText, references: { model: "eventSeries", field: "id", onDelete: "set null" } },
       /** Which date of its series it is. Unique, so two changes can't add the same one. */
       position: optionalNumber,
       /** The start that the rule of its series gave it. */
@@ -218,14 +218,14 @@ export const schedulingSchema = {
     ]
   },
   /** What an event uses. Only these say that a resource is taken, from the event's start to its end. */
-  [eventResourceModel]: {
+  eventResource: {
     fields: {
-      eventId: { ...text, references: { model: eventModel, field: "id", onDelete: "cascade" } },
-      resourceId: { ...text, references: { model: resourceModel, field: "id", onDelete: "cascade" } }
+      eventId: { ...text, references: { model: "event", field: "id", onDelete: "cascade" } },
+      resourceId: { ...text, references: { model: "resource", field: "id", onDelete: "cascade" } }
     },
     indexes: [{ fields: ["eventId", "resourceId"], unique: true }, { fields: ["resourceId"] }]
   },
-  [bookingModel]: {
+  booking: {
     fields: {
       /** Opens it without an account. */
       key: { ...text, unique: true },
@@ -242,7 +242,7 @@ export const schedulingSchema = {
        * The series it's for, when that's booked as a whole. Empty when it's for dates, which have all of this
        * themselves.
        */
-      seriesId: { ...optionalText, references: { model: seriesModel, field: "id", onDelete: "cascade" } },
+      seriesId: { ...optionalText, references: { model: "eventSeries", field: "id", onDelete: "cascade" } },
       /** What they have in the series, such as `confirmed`. Their row on each date that's left says the same. */
       status: optionalText,
       /** Their number on the waitlist of the series. It stays when they get a place, which then came from there. */
@@ -263,12 +263,12 @@ export const schedulingSchema = {
       { fields: ["seriesId", "status", "waitNumber", "answerBy"] }
     ]
   },
-  [attendeeModel]: {
+  eventAttendee: {
     fields: {
       /** Empty on a row that only keeps one of someone's numbers. */
-      eventId: { ...optionalText, references: { model: eventModel, field: "id", onDelete: "cascade" } },
+      eventId: { ...optionalText, references: { model: "event", field: "id", onDelete: "cascade" } },
       /** Empty for a host. */
-      bookingId: { ...optionalText, references: { model: bookingModel, field: "id", onDelete: "cascade" } },
+      bookingId: { ...optionalText, references: { model: "booking", field: "id", onDelete: "cascade" } },
       // The event's own, since an index can't cover two tables.
       orgId: text,
       startTime: date,
@@ -320,18 +320,22 @@ export const schedulingSchema = {
       { fields: ["userId", "busyNumber"], unique: true }
     ]
   },
-  [logModel]: {
+  eventLog: {
     fields: {
       eventTypeId: {
         ...optionalText,
-        references: { model: eventTypeModel, field: "id", onDelete: "cascade" },
+        references: { model: "eventType", field: "id", onDelete: "cascade" },
         index: true
       },
-      eventId: { ...optionalText, references: { model: eventModel, field: "id", onDelete: "cascade" }, index: true },
-      seriesId: { ...optionalText, references: { model: seriesModel, field: "id", onDelete: "cascade" }, index: true },
+      eventId: { ...optionalText, references: { model: "event", field: "id", onDelete: "cascade" }, index: true },
+      seriesId: {
+        ...optionalText,
+        references: { model: "eventSeries", field: "id", onDelete: "cascade" },
+        index: true
+      },
       bookingId: {
         ...optionalText,
-        references: { model: bookingModel, field: "id", onDelete: "cascade" },
+        references: { model: "booking", field: "id", onDelete: "cascade" },
         index: true
       },
       /**

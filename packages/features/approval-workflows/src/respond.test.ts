@@ -80,7 +80,7 @@ describe("approving", () => {
     const again = await api.respond({ decision: "approve", stepId }, as("lea"))
     expect(again.run?.step?.key).toBe("client")
     expect(events("response.recorded")).toHaveLength(1)
-    expect(await app.db.count({ model: "workflowResponse" })).toBe(1)
+    expect(await app.db.count({ model: "workflows.response" })).toBe(1)
     expect(await refusal(api.respond({ decision: "reject", stepId }, as("lea")))).toMatchObject({ code: "CLOSED" })
   })
 
@@ -120,7 +120,7 @@ describe("approving", () => {
       api.respond({ decision: "approve", stepId }, as("lou"))
     ])
     expect(pathOf(await api.getLatest(record, as("dana")))).toBe("legal approved > client open > running")
-    expect(await app.db.count({ model: "workflowResponse" })).toBe(2)
+    expect(await app.db.count({ model: "workflows.response" })).toBe(2)
     expect(events("step.opened")).toHaveLength(2)
     expect(events("response.recorded")).toHaveLength(2)
   })
@@ -134,7 +134,7 @@ describe("approving", () => {
     ])
     expect(calls.filter(({ status }) => status === "fulfilled")).toHaveLength(1)
     const rows = await app.db.findMany<{ type: string; number: number }>({
-      model: "workflowLog",
+      model: "workflows.log",
       sortBy: { field: "number", direction: "asc" }
     })
     expect(rows.map(({ number }) => number)).toEqual(rows.map((_, index) => index + 1))
@@ -212,7 +212,7 @@ describe("sending the same response again", () => {
     const approve = async () => api.respond({ decision: "approve", stepId, note: "Fine." }, as("lea"))
     const [first, second] = await Promise.all([approve(), approve()])
     expect(first).toEqual(second)
-    expect(await app.db.count({ model: "workflowResponse" })).toBe(1)
+    expect(await app.db.count({ model: "workflows.response" })).toBe(1)
   })
 
   it("counts again once the first was taken back", async () => {
@@ -227,7 +227,7 @@ describe("sending the same response again", () => {
   it("never shows anyone what it's compared with", async () => {
     const { api, as, stepId, runId, app, delivered } = await started(flowOf(both))
     const view = await api.respond({ decision: "approve", stepId, note: "Fine." }, as("lea"))
-    const rows = await app.db.findMany<ResponseRow>({ model: "workflowResponse" })
+    const rows = await app.db.findMany<ResponseRow>({ model: "workflows.response" })
     const hash = rows[0]?.sentHash
     expect(hash).toEqual(expect.any(String))
     const { entries } = await api.history({ runId })

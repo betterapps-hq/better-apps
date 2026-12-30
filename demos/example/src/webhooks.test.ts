@@ -63,8 +63,8 @@ it("is nothing about a change that wasn't saved, or that changes nothing", async
 it("is what people say and decide about an invoice, but not what's only for the team", async () => {
   const secret = await addWebhook()
   const about = { subjectType: "invoice", subjectId: "inv-1009" }
-  await call("grace", "POST /comments/threads", { ...about, comment: { body: "Thank you!" } })
-  await call("grace", "POST /comments/threads", { ...about, visibility: "team", comment: { body: "They pay late" } })
+  await call("grace", "POST /comments/threads", { ...about, comment: { text: "Thank you!" } })
+  await call("grace", "POST /comments/threads", { ...about, visibility: "team", comment: { text: "They pay late" } })
   await approve("inv-1013")
   const events = await heard(secret, 4)
   expect(events.map(({ type }) => type).sort()).toEqual([

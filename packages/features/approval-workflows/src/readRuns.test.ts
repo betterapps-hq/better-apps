@@ -58,7 +58,7 @@ describe("get", () => {
     expect(responded.run.steps).toHaveLength(1)
     expect(later.run?.steps[0]?.responses).toMatchObject([{ decision: "approve", person: { userId: "cleo" } }])
     expect(await refusal(api.get({ runId: id }, { actor: identity.actor("gus") }))).toMatchObject({ code: "NOT_FOUND" })
-    expect(await app.db.count({ model: "workflowResponse" })).toBe(1)
+    expect(await app.db.count({ model: "workflows.response" })).toBe(1)
   })
 
   it("shows a client its own step and answers, and nothing about the others", async () => {

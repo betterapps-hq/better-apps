@@ -45,7 +45,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 255
+              "maxLength": 150
             }
           },
           {
@@ -58,7 +58,7 @@
               "items": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 255
+                "maxLength": 150
               },
               "maxItems": 50
             }
@@ -107,7 +107,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 255
+              "maxLength": 150
             }
           },
           {
@@ -118,7 +118,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 255
+              "maxLength": 150
             }
           },
           {
@@ -226,7 +226,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 255
+              "maxLength": 150
             }
           },
           {
@@ -237,7 +237,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 255
+              "maxLength": 150
             }
           }
         ],
@@ -305,7 +305,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 255
+              "maxLength": 150
             }
           },
           {
@@ -316,7 +316,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 255
+              "maxLength": 150
             }
           },
           {
@@ -412,7 +412,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 255
+              "maxLength": 150
             }
           },
           {
@@ -423,7 +423,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 255
+              "maxLength": 150
             }
           },
           {
@@ -502,7 +502,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 255
+              "maxLength": 150
             }
           },
           {
@@ -513,7 +513,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 255
+              "maxLength": 150
             }
           }
         ],
@@ -591,7 +591,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 255
+              "maxLength": 150
             }
           },
           {
@@ -602,7 +602,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 255
+              "maxLength": 150
             }
           },
           {
@@ -691,7 +691,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 255
+              "maxLength": 150
             }
           },
           {
@@ -702,7 +702,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 255
+              "maxLength": 150
             }
           },
           {
@@ -713,7 +713,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 255
+              "maxLength": 150
             }
           }
         ],
@@ -791,7 +791,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 255
+              "maxLength": 150
             }
           },
           {
@@ -802,7 +802,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 255
+              "maxLength": 150
             }
           },
           {
@@ -813,7 +813,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 255
+              "maxLength": 150
             }
           },
           {

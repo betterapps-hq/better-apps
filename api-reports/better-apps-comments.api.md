@@ -51,6 +51,7 @@ export interface BeforeHooks<Types extends CommentsTypes = CommentsTypes> {
     deleteComment?: Hook<CommentTarget> | undefined;
     // (undocumented)
     deleteThread?: Hook<ThreadTarget> | undefined;
+    // (undocumented)
     editComment?: Hook<EditCommentInput<Types>> | undefined;
     // (undocumented)
     removeAnchor?: Hook<ThreadTarget> | undefined;
@@ -63,16 +64,6 @@ export interface BeforeHooks<Types extends CommentsTypes = CommentsTypes> {
     updateAnchor?: Hook<UpdateAnchorInput<Types>> | undefined;
     // (undocumented)
     updateThread?: Hook<UpdateThreadInput<Types>> | undefined;
-}
-
-// @public
-export interface BodyFormat<Name extends string = string, Body = unknown> {
-    mentions(body: Body): string[];
-    // (undocumented)
-    name: Name;
-    sanitize?(body: Body): Body;
-    schema: StandardSchemaV1<unknown, Body>;
-    toText(body: Body, names?: (userId: string) => string | undefined): string;
 }
 
 // @public
@@ -95,9 +86,8 @@ type Comment_2 = {
     authorType: Author["type"];
     authorId: string;
     authorName: string | null;
-    format: string;
+    text: string;
     body: unknown;
-    bodyText: string;
     createdAt: Date;
     editedAt: Date | null;
     deletedAt: Date | null;
@@ -119,12 +109,12 @@ export const commentEvents: {
     }>;
     "comment.created": OrgEventDefinition<CommentEventData>;
     "comment.edited": OrgEventDefinition<CommentEventData & {
-    previousFormat: string;
+    previousText: string;
     previousBody: unknown;
     }>;
     "comment.deleted": OrgEventDefinition<CommentEventData & {
-    previousBody: unknown;
     previousText: string;
+    previousBody: unknown;
     }>;
     "comment.mentioned": OrgEventDefinition<CommentEventData & {
     userId: string;
@@ -155,7 +145,7 @@ export const commentEvents: {
 export const commentMentions: MentionSource;
 
 // @public (undocumented)
-export const commentModel = "comment";
+export const commentModel = "comments.comment";
 
 // @public
 export interface CommentPage<Message = ShownComment> {
@@ -341,14 +331,18 @@ export function comments<const Options extends CommentsOptions>(options: Options
         thread: infer Fields;
         } ? InferFields<Fields> : Record<never, never>>, ShownComment<Options["additionalFields"] extends {
         comment: infer Fields_1;
-        } ? InferFields<Fields_1> : Record<never, never>>>, Readonly<Record<never, never>>> & {
+        } ? InferFields<Fields_1> : Record<never, never>, Options extends {
+        body: StandardSchemaV1<unknown, infer Body>;
+        } ? Body : unknown>>, Readonly<Record<never, never>>> & {
             serverOnly?: false | undefined;
         };
         getThread: ActionDefinition<StandardSchemaV1<ThreadTarget, ThreadTarget>, ThreadWithComments<ShownThread<Options["additionalFields"] extends {
         thread: infer Fields;
         } ? InferFields<Fields> : Record<never, never>>, ShownComment<Options["additionalFields"] extends {
         comment: infer Fields_1;
-        } ? InferFields<Fields_1> : Record<never, never>>>, Readonly<Record<never, never>>> & {
+        } ? InferFields<Fields_1> : Record<never, never>, Options extends {
+        body: StandardSchemaV1<unknown, infer Body>;
+        } ? Body : unknown>>, Readonly<Record<never, never>>> & {
             serverOnly?: false | undefined;
         };
         updateThread: ActionDefinition<StandardSchemaV1<UpdateThreadInput<TypesOf<Options>> & ShownAuthor, UpdateThreadInput<TypesOf<Options>> & ShownAuthor>, {
@@ -391,29 +385,63 @@ export function comments<const Options extends CommentsOptions>(options: Options
         };
         listComments: ActionDefinition<StandardSchemaV1<ListCommentsInput, ListCommentsInput>, CommentPage<ShownComment<Options["additionalFields"] extends {
         comment: infer Fields_1;
-        } ? InferFields<Fields_1> : Record<never, never>>>, Readonly<Record<never, never>>> & {
+        } ? InferFields<Fields_1> : Record<never, never>, Options extends {
+        body: StandardSchemaV1<unknown, infer Body>;
+        } ? Body : unknown>>, Readonly<Record<never, never>>> & {
             serverOnly?: false | undefined;
         };
-        reply: ActionDefinition<StandardSchemaV1<ReplyInput<TypesOf<Options>> & ShownAuthor, ReplyInput<TypesOf<Options>> & ShownAuthor>, WriteResult<ShownThread<Options["additionalFields"] extends {
+        reply: ActionDefinition<StandardSchemaV1<ContentInput<Options extends {
+        body: StandardSchemaV1<unknown, infer Body>;
+        } ? Body : unknown> & {
+        threadId: string;
+        id?: string | undefined;
+        additionalFields?: Partial<Options["additionalFields"] extends {
+        comment: infer Fields_1;
+        } ? InferFields<Fields_1> : Record<never, never>> | undefined;
+        } & ShownAuthor, ContentInput<Options extends {
+        body: StandardSchemaV1<unknown, infer Body>;
+        } ? Body : unknown> & {
+        threadId: string;
+        id?: string | undefined;
+        additionalFields?: Partial<Options["additionalFields"] extends {
+        comment: infer Fields_1;
+        } ? InferFields<Fields_1> : Record<never, never>> | undefined;
+        } & ShownAuthor>, WriteResult<ShownThread<Options["additionalFields"] extends {
         thread: infer Fields;
         } ? InferFields<Fields> : Record<never, never>>, ShownComment<Options["additionalFields"] extends {
         comment: infer Fields_1;
-        } ? InferFields<Fields_1> : Record<never, never>>>, Readonly<Record<never, never>>> & {
+        } ? InferFields<Fields_1> : Record<never, never>, Options extends {
+        body: StandardSchemaV1<unknown, infer Body>;
+        } ? Body : unknown>>, Readonly<Record<never, never>>> & {
             serverOnly?: false | undefined;
         };
         getComment: ActionDefinition<StandardSchemaV1<CommentTarget, CommentTarget>, CommentWithUsers<ShownComment<Options["additionalFields"] extends {
         comment: infer Fields_1;
-        } ? InferFields<Fields_1> : Record<never, never>>>, Readonly<Record<never, never>>> & {
+        } ? InferFields<Fields_1> : Record<never, never>, Options extends {
+        body: StandardSchemaV1<unknown, infer Body>;
+        } ? Body : unknown>>, Readonly<Record<never, never>>> & {
             serverOnly?: false | undefined;
         };
-        editComment: ActionDefinition<StandardSchemaV1<EditCommentInput<TypesOf<Options>> & ShownAuthor, EditCommentInput<TypesOf<Options>> & ShownAuthor>, EditResult<ShownComment<Options["additionalFields"] extends {
+        editComment: ActionDefinition<StandardSchemaV1<ContentInput<Options extends {
+        body: StandardSchemaV1<unknown, infer Body>;
+        } ? Body : unknown> & {
+        commentId: string;
+        } & ShownAuthor, ContentInput<Options extends {
+        body: StandardSchemaV1<unknown, infer Body>;
+        } ? Body : unknown> & {
+        commentId: string;
+        } & ShownAuthor>, EditResult<ShownComment<Options["additionalFields"] extends {
         comment: infer Fields_1;
-        } ? InferFields<Fields_1> : Record<never, never>>>, Readonly<Record<never, never>>> & {
+        } ? InferFields<Fields_1> : Record<never, never>, Options extends {
+        body: StandardSchemaV1<unknown, infer Body>;
+        } ? Body : unknown>>, Readonly<Record<never, never>>> & {
             serverOnly?: false | undefined;
         };
         deleteComment: ActionDefinition<StandardSchemaV1<CommentTarget & ShownAuthor, CommentTarget & ShownAuthor>, DeleteResult<ShownComment<Options["additionalFields"] extends {
         comment: infer Fields_1;
-        } ? InferFields<Fields_1> : Record<never, never>>>, Readonly<Record<never, never>>> & {
+        } ? InferFields<Fields_1> : Record<never, never>, Options extends {
+        body: StandardSchemaV1<unknown, infer Body>;
+        } ? Body : unknown>>, Readonly<Record<never, never>>> & {
             serverOnly?: false | undefined;
         };
         countThreads: ActionDefinition<StandardSchemaV1<CountThreadsInput<keyof Options["subjects"] & string>, CountThreadsInput<keyof Options["subjects"] & string>>, {
@@ -528,12 +556,12 @@ export function comments<const Options extends CommentsOptions>(options: Options
         }>;
         "comment.created": OrgEventDefinition<CommentEventData>;
         "comment.edited": OrgEventDefinition<CommentEventData & {
-        previousFormat: string;
+        previousText: string;
         previousBody: unknown;
         }>;
         "comment.deleted": OrgEventDefinition<CommentEventData & {
-        previousBody: unknown;
         previousText: string;
+        previousBody: unknown;
         }>;
         "comment.mentioned": OrgEventDefinition<CommentEventData & {
         userId: string;
@@ -586,7 +614,7 @@ export interface CommentsOptions {
     // (undocumented)
     additionalFields?: AdditionalFields | undefined;
     anchors?: readonly AnchorKind[] | undefined;
-    formats?: readonly BodyFormat[] | undefined;
+    body?: StandardSchemaV1 | undefined;
     // (undocumented)
     hooks?: {
         before?: BeforeHooks | undefined;
@@ -602,12 +630,9 @@ export interface CommentsTypes {
     // (undocumented)
     anchor: AnchorInput;
     // (undocumented)
-    commentFields: Record<string, unknown>;
+    body: unknown;
     // (undocumented)
-    content: {
-        format?: string | undefined;
-        body: unknown;
-    };
+    commentFields: Record<string, unknown>;
     // (undocumented)
     subjectType: string;
     // (undocumented)
@@ -658,6 +683,12 @@ export interface CommentWithUsers<Message = ShownComment> {
 }
 
 // @public
+export interface ContentInput<Body = unknown> {
+    body?: Body | null | undefined;
+    text: string;
+}
+
+// @public
 export interface CountThreadsInput<SubjectType extends string = string> {
     subjectIds: readonly string[];
     subjectType: SubjectType;
@@ -676,18 +707,13 @@ export interface CreateThreadInput<Types extends CommentsTypes = CommentsTypes> 
 }
 
 // @public
-export function defineFormat<const Name extends string, Body>(format: BodyFormat<Name, Body>): BodyFormat<Name, Body>;
-
-// @public
 export interface DeleteResult<Message = ShownComment> {
     comment: Message;
     threadDeleted: boolean;
 }
 
-// Warning: (ae-forgotten-export) The symbol "ChangedContent" needs to be exported by the entry point index.d.ts
-//
 // @public
-export type EditCommentInput<Types extends CommentsTypes = CommentsTypes> = ChangedContent<Types["content"]> & {
+export type EditCommentInput<Types extends CommentsTypes = CommentsTypes> = ContentInput<Types["body"]> & {
     commentId: string;
 };
 
@@ -699,17 +725,10 @@ export interface EditResult<Message = ShownComment> {
 }
 
 // @public
-export type FirstCommentInput<Types extends CommentsTypes = CommentsTypes> = Types["content"] & {
+export type FirstCommentInput<Types extends CommentsTypes = CommentsTypes> = ContentInput<Types["body"]> & {
     id?: string | undefined;
     additionalFields?: Partial<Types["commentFields"]> | undefined;
 };
-
-// @public
-export interface FormattedInput<Format extends string = string, Body = unknown> {
-    body: Body;
-    // (undocumented)
-    format: Format;
-}
 
 // @public
 export interface HookArgs<Input> {
@@ -733,6 +752,7 @@ export function isUlid(value: unknown): value is string;
 
 // @public
 export const limits: {
+    readonly textBytes: number;
     readonly bodyBytes: number;
     readonly anchorBytes: number;
     readonly metadataBytes: number;
@@ -781,7 +801,7 @@ export interface PersonRemovedData {
 }
 
 // @public
-export type ReplyInput<Types extends CommentsTypes = CommentsTypes> = Types["content"] & {
+export type ReplyInput<Types extends CommentsTypes = CommentsTypes> = ContentInput<Types["body"]> & {
     threadId: string;
     id?: string | undefined;
     additionalFields?: Partial<Types["commentFields"]> | undefined;
@@ -799,9 +819,10 @@ export interface ShownAuthor {
 }
 
 // @public
-export type ShownComment<Fields = unknown> = Omit<Comment_2, "orgId" | "authorId"> & {
+export type ShownComment<Fields = unknown, Body = unknown> = Omit<Comment_2, "orgId" | "authorId" | "body"> & {
     orgId: string | null;
     authorId: string | null;
+    body: Body | null;
     mine: boolean;
 } & Fields;
 
@@ -836,15 +857,6 @@ export interface SuggestMentionsInput {
 }
 
 // @public
-export const textFormat: BodyFormat<"text", string>;
-
-// @public
-export interface TextInput {
-    body: string;
-    format?: "text" | undefined;
-}
-
-// @public
 export interface ThreadCounts {
     open: number;
     total: number;
@@ -868,7 +880,7 @@ export interface ThreadEventData {
 }
 
 // @public (undocumented)
-export const threadModel = "commentThread";
+export const threadModel = "comments.thread";
 
 // @public
 export interface ThreadMovedData extends ThreadDeletedData {
@@ -903,13 +915,13 @@ export interface TypesOf<Options extends CommentsOptions> {
     // (undocumented)
     anchor: AnchorOf<Options["anchors"]>;
     // (undocumented)
+    body: Options extends {
+        body: StandardSchemaV1<unknown, infer Body>;
+    } ? Body : unknown;
+    // (undocumented)
     commentFields: Options["additionalFields"] extends {
         comment: infer Fields;
     } ? InferFields<Fields> : Record<never, never>;
-    // Warning: (ae-forgotten-export) The symbol "ContentOf" needs to be exported by the entry point index.d.ts
-    //
-    // (undocumented)
-    content: ContentOf<Options["formats"]>;
     // (undocumented)
     subjectType: keyof Options["subjects"] & string;
     // (undocumented)

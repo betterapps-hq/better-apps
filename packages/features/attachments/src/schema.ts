@@ -1,16 +1,16 @@
 import type { FeatureSchema } from "better-apps"
 
 /** The model of the files table. */
-export const fileModel = "attachmentFile"
+export const fileModel = "attachments.file"
 
 /** The model of the table that puts files on records. */
-export const attachmentModel = "attachment"
+export const attachmentModel = "attachments.attachment"
 
 /** The model of the table that remembers attachments just removed, so each removal is reported once. */
-export const removalModel = "attachmentRemoval"
+export const removalModel = "attachments.removal"
 
 /** The model of the table that holds where attachments expect each record whose moves they follow to be. */
-export const moveModel = "attachmentMove"
+export const moveModel = "attachments.move"
 
 /** The subject type attachments declares for files, so other features can attach to one, such as comments on it. */
 export const fileSubjectType = "attachments.file"
@@ -88,7 +88,7 @@ export type Attachment = {
 
 /** The attachments tables. */
 export const attachmentsSchema: FeatureSchema = {
-  [fileModel]: {
+  file: {
     fields: {
       orgId: { type: "string", defaultValue: "" },
       owner: { type: "string", required: false },
@@ -109,15 +109,15 @@ export const attachmentsSchema: FeatureSchema = {
       uploadedAt: { type: "date", required: false }
     },
     indexes: [
-      { fields: ["owner", "createdAt"], name: "attachment_file_by_owner" },
-      { fields: ["createdBy", "status"], name: "attachment_file_by_creator" },
-      { fields: ["status", "expiresAt"], name: "attachment_file_by_expiry" },
-      { fields: ["status", "uploadClosesAt"], name: "attachment_file_by_closing" }
+      { fields: ["owner", "createdAt"] },
+      { fields: ["createdBy", "status"] },
+      { fields: ["status", "expiresAt"] },
+      { fields: ["status", "uploadClosesAt"] }
     ]
   },
-  [attachmentModel]: {
+  attachment: {
     fields: {
-      fileId: { type: "string", references: { model: fileModel, field: "id", onDelete: "cascade" } },
+      fileId: { type: "string", references: { model: "file", field: "id", onDelete: "cascade" } },
       orgId: { type: "string", defaultValue: "" },
       subjectType: { type: "string" },
       subjectId: { type: "string" },
@@ -127,27 +127,27 @@ export const attachmentsSchema: FeatureSchema = {
       createdAt: { type: "date" }
     },
     indexes: [
-      { fields: ["subjectType", "subjectId", "orgId", "fileId"], name: "attachment_by_file_on_record", unique: true },
-      { fields: ["subjectType", "subjectId", "orgId", "slot"], name: "attachment_slot", unique: true },
-      { fields: ["fileId"], name: "attachment_by_file" },
-      { fields: ["createdBy"], name: "attachment_by_creator" }
+      { fields: ["subjectType", "subjectId", "orgId", "fileId"], unique: true },
+      { fields: ["subjectType", "subjectId", "orgId", "slot"], unique: true },
+      { fields: ["fileId"] },
+      { fields: ["createdBy"] }
     ]
   },
   // A removal writes a row keyed by the attachment's id, so a second removal of it, such as a cleanup racing a person
   // taking the file off, fails and its events are never written. Rows older than an hour are cleared as removals run.
-  [removalModel]: {
+  removal: {
     fields: { createdAt: { type: "date" } },
-    indexes: [{ fields: ["createdAt"], name: "attachment_removal_by_time" }]
+    indexes: [{ fields: ["createdAt"] }]
   },
   // One row per record whose move or deletion attachments followed. Rows nothing has written for 30 days are cleared as
   // moves start or records are deleted.
-  [moveModel]: {
+  move: {
     fields: {
       toOrgId: { type: "string", defaultValue: "" },
       deleted: { type: "boolean", defaultValue: false },
       claim: { type: "string" },
       heldAt: { type: "date" }
     },
-    indexes: [{ fields: ["heldAt"], name: "attachment_move_by_time" }]
+    indexes: [{ fields: ["heldAt"] }]
   }
 }

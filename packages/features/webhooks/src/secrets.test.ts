@@ -227,7 +227,7 @@ describe("a new encryptionKey", () => {
       {
         beside: earlier,
         onQuery: (method, [query]) => {
-          if (method === "updateMany" && (query as { model: string }).model === "webhookSecret") {
+          if (method === "updateMany" && (query as { model: string }).model === "webhooks.secret") {
             travel(20_000)
           }
         }
@@ -247,7 +247,7 @@ describe("a new encryptionKey", () => {
     const [damaged, fine] = await earlier.secretRows()
     const encryptedSecret = damaged!.encryptedSecret.slice(0, 30)
     await earlier.db.updateMany({
-      model: "webhookSecret",
+      model: "webhooks.secret",
       where: [{ field: "id", value: damaged!.id }],
       update: { encryptedSecret }
     })
@@ -266,7 +266,7 @@ describe("a new encryptionKey", () => {
     const rows = await t.secretRows()
     const stolen = rows.find(({ destinationId }) => destinationId === other.destination.id)!
     await t.db.updateMany({
-      model: "webhookSecret",
+      model: "webhooks.secret",
       where: [{ field: "destinationId", value: mine.destination.id }],
       update: { encryptedSecret: stolen.encryptedSecret }
     })
@@ -281,7 +281,7 @@ describe("a new encryptionKey", () => {
     travel(1)
     const encryptedSecret = "AAAAAAAA.AAAA.AAAA"
     await t.db.updateMany({
-      model: "webhookSecret",
+      model: "webhooks.secret",
       where: [{ field: "id", value: secret.id }],
       update: { encryptedSecret }
     })
@@ -301,7 +301,7 @@ describe("a new encryptionKey", () => {
     const [row] = await t.secretRows()
     // As if the app started with a key that didn't store this secret.
     await t.db.updateMany({
-      model: "webhookSecret",
+      model: "webhooks.secret",
       where: [{ field: "id", value: row!.id }],
       update: { encryptedSecret: row!.encryptedSecret.replace(/^[^.]+/, "AAAAAAAA") }
     })
@@ -316,7 +316,7 @@ describe("a new encryptionKey", () => {
     expect(await t.deliveryRows()).toMatchObject([{ status: "pending", attemptCount: 0 }])
 
     await t.db.updateMany({
-      model: "webhookSecret",
+      model: "webhooks.secret",
       where: [{ field: "id", value: row!.id }],
       update: { encryptedSecret: row!.encryptedSecret }
     })

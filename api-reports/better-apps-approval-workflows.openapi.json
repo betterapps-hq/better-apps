@@ -82,7 +82,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 255
+              "maxLength": 150
             }
           },
           {
@@ -231,7 +231,7 @@
                     "description": "The record's id.",
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 255
+                    "maxLength": 150
                   },
                   "spot": {
                     "description": "The part of the record, such as `frame:hero`. The whole record, without one.",
@@ -309,7 +309,7 @@
                                 "description": "A user's id.",
                                 "type": "string",
                                 "minLength": 1,
-                                "maxLength": 255
+                                "maxLength": 150
                               }
                             },
                             "required": [
@@ -329,7 +329,7 @@
                               "email": {
                                 "description": "The address they're known by, for a person without an account.",
                                 "type": "string",
-                                "maxLength": 255,
+                                "maxLength": 254,
                                 "format": "email"
                               }
                             },
@@ -352,7 +352,7 @@
                                 "description": "What the app knows them by, for a person without an account or an email address.",
                                 "type": "string",
                                 "minLength": 1,
-                                "maxLength": 255
+                                "maxLength": 150
                               }
                             },
                             "required": [
@@ -589,7 +589,7 @@
                           "description": "The record's id.",
                           "type": "string",
                           "minLength": 1,
-                          "maxLength": 255
+                          "maxLength": 150
                         },
                         "spot": {
                           "description": "The part of the record, such as `frame:hero`. The whole record, without one.",
@@ -667,7 +667,7 @@
                                       "description": "A user's id.",
                                       "type": "string",
                                       "minLength": 1,
-                                      "maxLength": 255
+                                      "maxLength": 150
                                     }
                                   },
                                   "required": [
@@ -687,7 +687,7 @@
                                     "email": {
                                       "description": "The address they're known by, for a person without an account.",
                                       "type": "string",
-                                      "maxLength": 255,
+                                      "maxLength": 254,
                                       "format": "email"
                                     }
                                   },
@@ -710,7 +710,7 @@
                                       "description": "What the app knows them by, for a person without an account or an email address.",
                                       "type": "string",
                                       "minLength": 1,
-                                      "maxLength": 255
+                                      "maxLength": 150
                                     }
                                   },
                                   "required": [
@@ -1006,7 +1006,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 255
+              "maxLength": 150
             }
           },
           {
@@ -1125,7 +1125,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 255
+              "maxLength": 150
             }
           },
           {
@@ -1241,7 +1241,7 @@
                           "description": "The record's id.",
                           "type": "string",
                           "minLength": 1,
-                          "maxLength": 255
+                          "maxLength": 150
                         },
                         "spot": {
                           "description": "The part of the record, such as `frame:hero`. The whole record, without one.",
@@ -1355,7 +1355,7 @@
                     "description": "The record's id.",
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 255
+                    "maxLength": 150
                   },
                   "spot": {
                     "description": "The part of the record, such as `frame:hero`. The whole record, without one.",
@@ -1409,7 +1409,7 @@
                                 "description": "A user's id.",
                                 "type": "string",
                                 "minLength": 1,
-                                "maxLength": 255
+                                "maxLength": 150
                               }
                             },
                             "required": [
@@ -1429,7 +1429,7 @@
                               "email": {
                                 "description": "The address they're known by, for a person without an account.",
                                 "type": "string",
-                                "maxLength": 255,
+                                "maxLength": 254,
                                 "format": "email"
                               }
                             },
@@ -1452,7 +1452,7 @@
                                 "description": "What the app knows them by, for a person without an account or an email address.",
                                 "type": "string",
                                 "minLength": 1,
-                                "maxLength": 255
+                                "maxLength": 150
                               }
                             },
                             "required": [
@@ -1968,7 +1968,7 @@
                           "description": "Their id.",
                           "type": "string",
                           "minLength": 1,
-                          "maxLength": 255
+                          "maxLength": 150
                         }
                       },
                       "required": [
@@ -1993,7 +1993,7 @@
                           "description": "Tells them apart from others on the same record. It never shows the address the app knows them by.",
                           "type": "string",
                           "minLength": 1,
-                          "maxLength": 255
+                          "maxLength": 254
                         }
                       },
                       "required": [
@@ -2171,7 +2171,7 @@
                           "description": "Their id.",
                           "type": "string",
                           "minLength": 1,
-                          "maxLength": 255
+                          "maxLength": 150
                         }
                       },
                       "required": [
@@ -2196,7 +2196,7 @@
                           "description": "Tells them apart from others on the same record. It never shows the address the app knows them by.",
                           "type": "string",
                           "minLength": 1,
-                          "maxLength": 255
+                          "maxLength": 254
                         }
                       },
                       "required": [
@@ -2320,7 +2320,7 @@
                           "description": "Their id.",
                           "type": "string",
                           "minLength": 1,
-                          "maxLength": 255
+                          "maxLength": 150
                         }
                       },
                       "required": [
@@ -2345,7 +2345,7 @@
                           "description": "Tells them apart from others on the same record. It never shows the address the app knows them by.",
                           "type": "string",
                           "minLength": 1,
-                          "maxLength": 255
+                          "maxLength": 254
                         }
                       },
                       "required": [
@@ -2520,7 +2520,7 @@
                             "description": "A user's id.",
                             "type": "string",
                             "minLength": 1,
-                            "maxLength": 255
+                            "maxLength": 150
                           }
                         },
                         "required": [
@@ -2540,7 +2540,7 @@
                           "email": {
                             "description": "The address they're known by, for a person without an account.",
                             "type": "string",
-                            "maxLength": 255,
+                            "maxLength": 254,
                             "format": "email"
                           }
                         },
@@ -2563,7 +2563,7 @@
                             "description": "What the app knows them by, for a person without an account or an email address.",
                             "type": "string",
                             "minLength": 1,
-                            "maxLength": 255
+                            "maxLength": 150
                           }
                         },
                         "required": [
@@ -2584,7 +2584,7 @@
                             "description": "A user's id.",
                             "type": "string",
                             "minLength": 1,
-                            "maxLength": 255
+                            "maxLength": 150
                           }
                         },
                         "required": [
@@ -2604,7 +2604,7 @@
                           "email": {
                             "description": "The address they're known by, for a person without an account.",
                             "type": "string",
-                            "maxLength": 255,
+                            "maxLength": 254,
                             "format": "email"
                           }
                         },
@@ -2627,7 +2627,7 @@
                             "description": "What the app knows them by, for a person without an account or an email address.",
                             "type": "string",
                             "minLength": 1,
-                            "maxLength": 255
+                            "maxLength": 150
                           }
                         },
                         "required": [
@@ -3769,7 +3769,7 @@
                                                   "description": "A user's id.",
                                                   "type": "string",
                                                   "minLength": 1,
-                                                  "maxLength": 255
+                                                  "maxLength": 150
                                                 }
                                               },
                                               "required": [
@@ -3789,7 +3789,7 @@
                                                 "email": {
                                                   "description": "The address they're known by, for a person without an account.",
                                                   "type": "string",
-                                                  "maxLength": 255,
+                                                  "maxLength": 254,
                                                   "format": "email"
                                                 }
                                               },
@@ -3812,7 +3812,7 @@
                                                   "description": "What the app knows them by, for a person without an account or an email address.",
                                                   "type": "string",
                                                   "minLength": 1,
-                                                  "maxLength": 255
+                                                  "maxLength": 150
                                                 }
                                               },
                                               "required": [
@@ -4726,7 +4726,7 @@
                                                   "description": "A user's id.",
                                                   "type": "string",
                                                   "minLength": 1,
-                                                  "maxLength": 255
+                                                  "maxLength": 150
                                                 }
                                               },
                                               "required": [
@@ -4746,7 +4746,7 @@
                                                 "email": {
                                                   "description": "The address they're known by, for a person without an account.",
                                                   "type": "string",
-                                                  "maxLength": 255,
+                                                  "maxLength": 254,
                                                   "format": "email"
                                                 }
                                               },
@@ -4769,7 +4769,7 @@
                                                   "description": "What the app knows them by, for a person without an account or an email address.",
                                                   "type": "string",
                                                   "minLength": 1,
-                                                  "maxLength": 255
+                                                  "maxLength": 150
                                                 }
                                               },
                                               "required": [
@@ -5923,7 +5923,7 @@
                                                   "description": "A user's id.",
                                                   "type": "string",
                                                   "minLength": 1,
-                                                  "maxLength": 255
+                                                  "maxLength": 150
                                                 }
                                               },
                                               "required": [
@@ -5943,7 +5943,7 @@
                                                 "email": {
                                                   "description": "The address they're known by, for a person without an account.",
                                                   "type": "string",
-                                                  "maxLength": 255,
+                                                  "maxLength": 254,
                                                   "format": "email"
                                                 }
                                               },
@@ -5966,7 +5966,7 @@
                                                   "description": "What the app knows them by, for a person without an account or an email address.",
                                                   "type": "string",
                                                   "minLength": 1,
-                                                  "maxLength": 255
+                                                  "maxLength": 150
                                                 }
                                               },
                                               "required": [
@@ -6880,7 +6880,7 @@
                                                   "description": "A user's id.",
                                                   "type": "string",
                                                   "minLength": 1,
-                                                  "maxLength": 255
+                                                  "maxLength": 150
                                                 }
                                               },
                                               "required": [
@@ -6900,7 +6900,7 @@
                                                 "email": {
                                                   "description": "The address they're known by, for a person without an account.",
                                                   "type": "string",
-                                                  "maxLength": 255,
+                                                  "maxLength": 254,
                                                   "format": "email"
                                                 }
                                               },
@@ -6923,7 +6923,7 @@
                                                   "description": "What the app knows them by, for a person without an account or an email address.",
                                                   "type": "string",
                                                   "minLength": 1,
-                                                  "maxLength": 255
+                                                  "maxLength": 150
                                                 }
                                               },
                                               "required": [

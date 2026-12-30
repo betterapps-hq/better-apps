@@ -10,6 +10,17 @@ const eleven = at("2027-01-05T11:00")
 const evening = at("2027-01-05T19:00")
 
 describe("book", () => {
+  it("takes the longest email address there is, on every database", async () => {
+    const test = setup()
+    const { id: eventTypeId } = await openForBooking(test)
+    const email = `${"a".repeat(64)}@${"b".repeat(61)}.${"c".repeat(61)}.${"d".repeat(60)}.test`
+    expect(email).toHaveLength(254)
+    const { booking } = await test.api.book({ eventTypeId, startTime: ten, ...visitor, email }, guest)
+    expect(booking.email).toBe(email)
+    const longer = { eventTypeId, startTime: eleven, ...visitor, email: email.replace("test", "tests") }
+    expect(await refusal(test.api.book(longer, guest))).toBe("INVALID_INPUT")
+  })
+
   it("books an open slot for a visitor, and answers with the key to it", async () => {
     const test = setup()
     const { id: eventTypeId } = await openForBooking(test, { location: "Room 2", description: "Say hello." })

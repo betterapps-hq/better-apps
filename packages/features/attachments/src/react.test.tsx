@@ -128,7 +128,7 @@ describe("attachments hooks", () => {
     })
     expect(result.current.drafts.uploads).toEqual([])
     await waitFor(() => expect(result.current.files.files.map((file) => file.name)).toEqual(["notes.txt"]))
-    await waitFor(async () => expect(await count("attachmentFile")).toBe(1))
+    await waitFor(async () => expect(await count("attachments.file")).toBe(1))
   })
 
   it("clear drafts, deleting the ones that finished", async () => {
@@ -139,7 +139,7 @@ describe("attachments hooks", () => {
     })
     act(() => result.current.clear())
     expect(result.current.uploads).toEqual([])
-    await waitFor(async () => expect(await count("attachmentFile")).toBe(0))
+    await waitFor(async () => expect(await count("attachments.file")).toBe(0))
   })
 
   it("load the limits for a picker", async () => {

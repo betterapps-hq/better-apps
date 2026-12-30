@@ -14,12 +14,12 @@ describe("the attachments tables", () => {
     const stop = database.onStatement((sql) => void statements.push(sql))
     await api.moveUser({ userId: "solo", toUserId: "bob" })
     stop()
-    const updates = statements.filter((sql) => sql.startsWith('update "attachment'))
+    const updates = statements.filter((sql) => sql.startsWith('update "btapAttachments'))
     const plans = updates.flatMap((sql) => database.sqlite.prepare(`EXPLAIN QUERY PLAN ${sql}`).all())
     expect(plans.map(({ detail }) => detail)).toEqual([
-      expect.stringContaining("INDEX attachment_file_by_owner (owner=?)"),
-      expect.stringContaining("INDEX attachment_file_by_creator (createdBy=?)"),
-      expect.stringContaining("INDEX attachment_by_creator (createdBy=?)")
+      expect.stringContaining("INDEX btapAttachmentsFile_owner_createdAt_idx (owner=?)"),
+      expect.stringContaining("INDEX btapAttachmentsFile_createdBy_status_idx (createdBy=?)"),
+      expect.stringContaining("INDEX btapAttachmentsAttachment_createdBy_idx (createdBy=?)")
     ])
   })
 
@@ -51,8 +51,10 @@ describe("the attachments tables", () => {
       { subjectType: "booking", name: "film.mp4", contentType: "video/mp4", size },
       as("bob")
     )
-    expect(await app.db.findOne({ model: "attachmentFile", where: [{ field: "id", value: file.id }] })).toMatchObject({
-      size
-    })
+    expect(await app.db.findOne({ model: "attachments.file", where: [{ field: "id", value: file.id }] })).toMatchObject(
+      {
+        size
+      }
+    )
   })
 })

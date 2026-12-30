@@ -1,20 +1,21 @@
 # Scheduling tables
 
-Thirteen tables. This page has the diagram, the one rule that stops double booking, and what was tested.
+Thirteen tables. This page has the diagram, the one rule that stops double booking, and what was tested. In the
+database, each name starts with `btap_scheduling_`, such as `btap_scheduling_event_type`.
 
 ```mermaid
 erDiagram
   eventType ||--|{ eventTypeHost : "is hosted by"
   schedule |o--o{ eventTypeHost : "gives hours to"
-  eventType |o--o{ scheduledEvent : "is booked as"
+  eventType |o--o{ event : "is booked as"
   eventType |o--o{ eventSeries : "can repeat as"
   eventSeries ||--|{ eventSeriesHost : "gives new dates to"
-  eventSeries |o--o{ scheduledEvent : "has dates"
+  eventSeries |o--o{ event : "has dates"
   eventSeries |o--o{ booking : "has a place for"
-  scheduledEvent |o--|{ eventAttendee : "has hosts and attendees"
+  event |o--|{ eventAttendee : "has hosts and attendees"
   booking |o--|{ eventAttendee : "holds places for"
   eventType |o--o{ eventLog : "remembers"
-  scheduledEvent |o--o{ eventLog : "remembers"
+  event |o--o{ eventLog : "remembers"
   eventSeries |o--o{ eventLog : "remembers"
   booking |o--o{ eventLog : "is remembered in"
   schedule |o--o{ eventType : "gives a location's hours to"
@@ -23,7 +24,7 @@ erDiagram
   resource ||--o{ eventTypeResource : "is used by"
   eventSeries ||--o{ eventSeriesResource : "gives new dates"
   resource ||--o{ eventSeriesResource : "is used by"
-  scheduledEvent ||--o{ eventResource : "takes"
+  event ||--o{ eventResource : "takes"
   resource ||--o{ eventResource : "is taken by"
 
   schedule {
@@ -84,7 +85,7 @@ erDiagram
     string seriesId FK
     string userId
   }
-  scheduledEvent {
+  event {
     string id PK
     string orgId
     string eventTypeId FK
@@ -289,11 +290,11 @@ erDiagram
 
 [The settings](spec.md#settings) that have no column of their own:
 
-| Table            | Has every setting it can take, except                                                                                                                                 |
-| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `eventType`      | `title`, `scheduleId` and `metadata`, `hosts`, which are in `eventTypeHost`, `resourceIds`, which are in `eventTypeResource`, and `isArchived`, which is `archivedAt` |
-| `eventSeries`    | `title`, `description`, `hosts`, which are in `eventSeriesHost`, `resourceIds`, which are in `eventSeriesResource`, `recurrence`, `bookedAsWhole` and `metadata`      |
-| `scheduledEvent` | `title`, `description`, `metadata`, `hosts`, which are in `eventAttendee`, `resourceIds`, which are in `eventResource`, and `durationMinutes`, which its times say    |
+| Table         | Has every setting it can take, except                                                                                                                                 |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `eventType`   | `title`, `scheduleId` and `metadata`, `hosts`, which are in `eventTypeHost`, `resourceIds`, which are in `eventTypeResource`, and `isArchived`, which is `archivedAt` |
+| `eventSeries` | `title`, `description`, `hosts`, which are in `eventSeriesHost`, `resourceIds`, which are in `eventSeriesResource`, `recurrence`, `bookedAsWhole` and `metadata`      |
+| `event`       | `title`, `description`, `metadata`, `hosts`, which are in `eventAttendee`, `resourceIds`, which are in `eventResource`, and `durationMinutes`, which its times say    |
 
 An event that a booking made has a copy of its event type's settings, breaks included.
 
@@ -308,7 +309,7 @@ Besides the primary keys and the unique columns in the diagram:
 | `eventTypeHost`       | `eventTypeId, userId`, which is unique, `userId` and `scheduleId`                                                                                                                                                                           |
 | `eventSeries`         | `orgId, lastStartTime` and `eventTypeId`                                                                                                                                                                                                    |
 | `eventSeriesHost`     | `seriesId, userId`, which is unique, and `userId`                                                                                                                                                                                           |
-| `scheduledEvent`      | `seriesId, position`, which is unique, `orgId, startTime`, `eventTypeId, startTime` and `seriesId, startTime`                                                                                                                               |
+| `event`               | `seriesId, position`, which is unique, `orgId, startTime`, `eventTypeId, startTime` and `seriesId, startTime`                                                                                                                               |
 | `booking`             | `userId`, `email` and `seriesId, status, answerBy`                                                                                                                                                                                          |
 | `eventAttendee`       | `eventId`, `userId, startTime`, `email, startTime`, `orgId, startTime, bookingId`, `orgId, status, startTime`, `bookingId, startTime`, `eventTypeId, startTime`, `eventTypeId, userId, createdAt` and `userId, busyNumber`, which is unique |
 | `resource`            | `orgId` and `scheduleId`                                                                                                                                                                                                                    |
@@ -342,7 +343,7 @@ each is there for a search or a check that would be slow or wrong without it:
 | `userId` and `email` of an `eventAttendee`                                                                                                          | Its booking, unless it's a host                               | One search finds everything that keeps a person busy                                              |
 | What an `eventAttendee` says about a request or a place in a series booked as a whole: `status`, `requestId`, `answerBy`, `reason` and who ended it | Its booking, while the date is ahead                          | One search finds what keeps a person busy, and a date that's over keeps who was in it             |
 | `busyFrom` and `busyTo`                                                                                                                             | Its event's times, and for a host its breaks                  | Overlaps are found by them                                                                        |
-| `orgId` and `eventTypeId` of a `scheduledEvent` in a series                                                                                         | Its series                                                    | One index finds an organization's or an event type's events, in a series or not                   |
+| `orgId` and `eventTypeId` of a `event` in a series                                                                                                  | Its series                                                    | One index finds an organization's or an event type's events, in a series or not                   |
 | `firstStartTime` and `lastStartTime` of a series                                                                                                    | Its dates                                                     | A list of series goes by the first, and leaves out the ones that are over                         |
 | `lastTurnAt`                                                                                                                                        | The newest event the host has of that type                    | With 20,000 past calls, working it out took 48 ms on SQLite, for every visitor who opens the page |
 | `nextDueAt`                                                                                                                                         | The start, the reminders and the other times something is due | A timer that was set before a move has to know that it's old                                      |
@@ -367,14 +368,14 @@ Only `deleteSchedule`, `deleteResource`, and [removing someone or an organizatio
 these rows. Everything else is archived or cancelled, and stays. Core deletes the rows that point to a deleted one
 unless a table says otherwise, so each of them says:
 
-| When this is deleted | This goes with it                                    | This stays, with an empty link  |
-| -------------------- | ---------------------------------------------------- | ------------------------------- |
-| `schedule`           | Nothing                                              | `eventTypeHost`                 |
-| `eventType`          | `eventTypeHost`, `eventTypeResource`, `eventLog`     | `eventSeries`, `scheduledEvent` |
-| `eventSeries`        | `eventSeriesHost`, `eventSeriesResource`, `eventLog` | `scheduledEvent`, `booking`     |
-| `scheduledEvent`     | `eventAttendee`, `eventResource`, `eventLog`         | Nothing                         |
-| `booking`            | `eventAttendee`, `eventLog`                          | Nothing                         |
-| `resource`           | `eventSeriesResource`, `eventResource`               | Nothing                         |
+| When this is deleted | This goes with it                                    | This stays, with an empty link |
+| -------------------- | ---------------------------------------------------- | ------------------------------ |
+| `schedule`           | Nothing                                              | `eventTypeHost`                |
+| `eventType`          | `eventTypeHost`, `eventTypeResource`, `eventLog`     | `eventSeries`, `event`         |
+| `eventSeries`        | `eventSeriesHost`, `eventSeriesResource`, `eventLog` | `event`, `booking`             |
+| `event`              | `eventAttendee`, `eventResource`, `eventLog`         | Nothing                        |
+| `booking`            | `eventAttendee`, `eventLog`                          | Nothing                        |
+| `resource`           | `eventSeriesResource`, `eventResource`               | Nothing                        |
 
 - **A host whose schedule is deleted stays a host**, with the hours of their default schedule.
 - **`deleteSchedule` refuses a location's schedule that a resource or an event type uses**, and `deleteResource` one
@@ -390,19 +391,19 @@ unless a table says otherwise, so each of them says:
 
 It's the call every visitor makes, so it asks the database the same few questions for 1 host as for 50:
 
-| Reads                                                                                    | From                                     | By                         |
-| ---------------------------------------------------------------------------------------- | ---------------------------------------- | -------------------------- |
-| The event type                                                                           | `eventType`                              | `id`                       |
-| Who can host it, and whose turn it is                                                    | `eventTypeHost`                          | `eventTypeId`              |
-| All of those hosts' hours                                                                | `schedule`                               | `userId`                   |
-| When they and the `attendeeIds` are busy, and how many each host has that day            | `eventAttendee`                          | `userId, startTime`        |
-| Its other events, for seats and for how many of them a host has that day                 | `scheduledEvent`                         | `eventTypeId, startTime`   |
-| The resources of the event type                                                          | `eventTypeResource`                      | `eventTypeId`              |
-| Which schedule each of those follows                                                     | `resource`                               | `id`                       |
-| When those and the event type's own location are open                                    | `schedule`                               | `id`                       |
-| What the organization has on in that time that's in one of those resources               | `scheduledEvent` and its `eventResource` | `orgId, startTime`         |
-| Which requests for those have run out                                                    | `eventAttendee`                          | `orgId, status, startTime` |
-| How many places are taken in its events, who hosts them, and which requests have run out | `eventAttendee`                          | `eventTypeId, startTime`   |
+| Reads                                                                                    | From                            | By                         |
+| ---------------------------------------------------------------------------------------- | ------------------------------- | -------------------------- |
+| The event type                                                                           | `eventType`                     | `id`                       |
+| Who can host it, and whose turn it is                                                    | `eventTypeHost`                 | `eventTypeId`              |
+| All of those hosts' hours                                                                | `schedule`                      | `userId`                   |
+| When they and the `attendeeIds` are busy, and how many each host has that day            | `eventAttendee`                 | `userId, startTime`        |
+| Its other events, for seats and for how many of them a host has that day                 | `event`                         | `eventTypeId, startTime`   |
+| The resources of the event type                                                          | `eventTypeResource`             | `eventTypeId`              |
+| Which schedule each of those follows                                                     | `resource`                      | `id`                       |
+| When those and the event type's own location are open                                    | `schedule`                      | `id`                       |
+| What the organization has on in that time that's in one of those resources               | `event` and its `eventResource` | `orgId, startTime`         |
+| Which requests for those have run out                                                    | `eventAttendee`                 | `orgId, status, startTime` |
+| How many places are taken in its events, who hosts them, and which requests have run out | `eventAttendee`                 | `eventTypeId, startTime`   |
 
 - **An event type without resources, a location or a `capacity` skips the reads for those**, so an app that doesn't use
   rooms pays for one lookup.

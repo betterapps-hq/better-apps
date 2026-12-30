@@ -162,14 +162,14 @@ describe("subjects", () => {
         note: {
           getOrgId: async ({ subjectId }, { db }) => {
             const note = await db.findOne<{ id: string; invoiceId: string }>({
-              model: "note",
+              model: "notes.note",
               where: [{ field: "id", value: subjectId }]
             })
             return note ? (orgs[note.invoiceId] ?? null) : null
           },
           canView: async ({ actor, subjectId }, { db, subjects }) => {
             const note = await db.findOne<{ id: string; invoiceId: string }>({
-              model: "note",
+              model: "notes.note",
               where: [{ field: "id", value: subjectId }]
             })
             return note !== null && subjects.canView(actor, { subjectType: "invoice", subjectId: note.invoiceId })
@@ -191,7 +191,7 @@ describe("subjects", () => {
       subjects: { invoice },
       features: [notes]
     })
-    await app.db.create({ model: "note", data: { id: "n-1", invoiceId: "inv-1" } })
+    await app.db.create({ model: "notes.note", data: { id: "n-1", invoiceId: "inv-1" } })
     expect(await app.api.notes.canSee("n-1", { actor: ada })).toBe(true)
     expect(await app.api.notes.canSee("n-1", { actor: gus })).toBe(false)
     expect(await app.api.notes.canSee("n-2", { actor: ada })).toBe(false)

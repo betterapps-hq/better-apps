@@ -4,9 +4,10 @@
 // against them, and `pnpm test` skips those databases.
 import { DatabaseSync, type SQLInputValue } from "node:sqlite"
 import { neon, neonConfig, Pool as NeonPool } from "@neondatabase/serverless"
-import { defineFeature } from "better-apps"
+import { defineFeature, type DatabaseSchema, type FeatureSchema } from "better-apps"
+import { sql } from "drizzle-orm"
 import { drizzle as drizzleD1 } from "drizzle-orm/d1"
-import { bigint, boolean, int, json, mysqlTable, text as mysqlText, timestamp, varchar } from "drizzle-orm/mysql-core"
+import { bigint, boolean, datetime, int, json, mysqlTable, text as mysqlText, varchar } from "drizzle-orm/mysql-core"
 import { drizzle as drizzleMysqlProxy } from "drizzle-orm/mysql-proxy"
 import { drizzle as drizzleMysql } from "drizzle-orm/mysql2"
 import { drizzle as drizzleNeonHttp } from "drizzle-orm/neon-http"
@@ -20,33 +21,38 @@ import { createConnection, createPool } from "mysql2/promise"
 import pg from "pg"
 import type { DrizzleAdapterConfig, DrizzleDatabase } from "../src/index.js"
 
-export const comments = defineFeature({
-  id: "comments",
-  schema: {
-    comment: {
-      fields: {
-        subjectId: { type: "string", required: true },
-        body: { type: "string", required: true },
-        authorName: { type: "string", required: false, fieldName: "author" },
-        score: { type: "number", required: true, defaultValue: 0 },
-        views: { type: "number", required: false, bigint: true },
-        pinned: { type: "boolean", required: true, defaultValue: false },
-        tags: { type: "string[]", required: false },
-        metadata: { type: "json", required: false },
-        createdAt: { type: "date", required: true, defaultValue: () => new Date() },
-        updatedAt: { type: "date", required: false, onUpdate: () => new Date() }
-      }
-    },
-    reaction: {
-      fields: {
-        commentId: { type: "string", required: true, references: { model: "comment", field: "id" } },
-        emoji: { type: "string", required: true },
-        place: { type: "number", required: false }
-      },
-      indexes: [{ fields: ["commentId", "place"], name: "reaction_place", unique: true }]
+const commentTables = {
+  comment: {
+    fields: {
+      subjectId: { type: "string", required: true },
+      body: { type: "string", required: true },
+      authorName: { type: "string", required: false, fieldName: "author" },
+      score: { type: "number", required: true, defaultValue: 0 },
+      views: { type: "number", required: false, bigint: true },
+      pinned: { type: "boolean", required: true, defaultValue: false },
+      tags: { type: "string[]", required: false },
+      metadata: { type: "json", required: false },
+      createdAt: { type: "date", required: true, defaultValue: () => new Date() },
+      updatedAt: { type: "date", required: false, onUpdate: () => new Date() }
     }
+  },
+  reaction: {
+    fields: {
+      commentId: { type: "string", required: true, references: { model: "comment", field: "id" } },
+      emoji: { type: "string", required: true },
+      place: { type: "number", required: false }
+    },
+    indexes: [{ fields: ["commentId", "place"], unique: true }]
   }
-})
+} as const satisfies FeatureSchema
+
+/** Tables as an adapter is told of them, each with the same name as its model, whatever features call theirs. */
+export const tablesOf = (schema: FeatureSchema): DatabaseSchema =>
+  Object.fromEntries(Object.entries(schema).map(([model, table]) => [model, { ...table, modelName: model }]))
+
+export const schema = tablesOf(commentTables)
+/** A feature with these tables, which Drizzle's schema needs under the names that core gives them. */
+export const comments = defineFeature({ id: "comments", schema: commentTables })
 
 // The tables follow what `better-apps generate` writes for each dialect.
 const comment = sqliteTable("comment", {
@@ -70,7 +76,7 @@ const reaction = sqliteTable("reaction", {
   emoji: text("emoji").notNull(),
   place: integer("place")
 })
-const betterAppsEvent = sqliteTable("better_apps_event", {
+const btapEvent = sqliteTable("btap_event", {
   id: text("id").primaryKey(),
   feature: text("feature").notNull(),
   type: text("type").notNull(),
@@ -83,7 +89,7 @@ const betterAppsEvent = sqliteTable("better_apps_event", {
   attempts: integer("attempts").default(0).notNull(),
   lastError: text("last_error")
 })
-export const sqliteSchema = { comment, reaction, betterAppsEvent }
+export const sqliteSchema = { comment, reaction, btapEvent }
 
 const pgComment = pgCore.pgTable("comment", {
   id: pgCore.text("id").primaryKey(),
@@ -107,7 +113,7 @@ const pgReaction = pgCore.pgTable("reaction", {
   emoji: pgCore.text("emoji").notNull(),
   place: pgCore.integer("place")
 })
-const pgBetterAppsEvent = pgCore.pgTable("better_apps_event", {
+const pgEvent = pgCore.pgTable("btap_event", {
   id: pgCore.text("id").primaryKey(),
   feature: pgCore.text("feature").notNull(),
   type: pgCore.text("type").notNull(),
@@ -120,7 +126,7 @@ const pgBetterAppsEvent = pgCore.pgTable("better_apps_event", {
   attempts: pgCore.integer("attempts").default(0).notNull(),
   lastError: pgCore.text("last_error")
 })
-const pgSchema = { comment: pgComment, reaction: pgReaction, betterAppsEvent: pgBetterAppsEvent }
+const pgSchema = { comment: pgComment, reaction: pgReaction, btapEvent: pgEvent }
 
 function defineMysqlSchema(jsonType: "json" | "text") {
   const jsonColumn = (name: string) => (jsonType === "json" ? json(name) : mysqlText(name))
@@ -134,8 +140,10 @@ function defineMysqlSchema(jsonType: "json" | "text") {
     pinned: boolean("pinned").default(false).notNull(),
     tags: mysqlText("tags"),
     metadata: jsonColumn("metadata"),
-    createdAt: timestamp("created_at", { fsp: 3 }).defaultNow().notNull(),
-    updatedAt: timestamp("updated_at", { fsp: 3 }).$onUpdate(() => new Date())
+    createdAt: datetime("created_at", { fsp: 3 })
+      .default(sql`(utc_timestamp(3))`)
+      .notNull(),
+    updatedAt: datetime("updated_at", { fsp: 3 }).$onUpdate(() => new Date())
   })
   const reaction = mysqlTable("reaction", {
     id: varchar("id", { length: 36 }).primaryKey(),
@@ -145,7 +153,7 @@ function defineMysqlSchema(jsonType: "json" | "text") {
     emoji: mysqlText("emoji").notNull(),
     place: int("place")
   })
-  const betterAppsEvent = mysqlTable("better_apps_event", {
+  const btapEvent = mysqlTable("btap_event", {
     id: varchar("id", { length: 36 }).primaryKey(),
     feature: mysqlText("feature").notNull(),
     type: mysqlText("type").notNull(),
@@ -153,12 +161,12 @@ function defineMysqlSchema(jsonType: "json" | "text") {
     actor: jsonColumn("actor"),
     author: jsonColumn("author"),
     silent: boolean("silent").default(false).notNull(),
-    createdAt: timestamp("created_at", { fsp: 3 }).notNull(),
-    availableAt: timestamp("available_at", { fsp: 3 }).notNull(),
+    createdAt: datetime("created_at", { fsp: 3 }).notNull(),
+    availableAt: datetime("available_at", { fsp: 3 }).notNull(),
     attempts: int("attempts").default(0).notNull(),
     lastError: mysqlText("last_error")
   })
-  return { comment, reaction, betterAppsEvent }
+  return { comment, reaction, btapEvent }
 }
 const mysqlSchema = defineMysqlSchema("json")
 // MySQL drivers such as mysql2 parse a json column, and the SQLite stand-in can't, so it stores JSON as text.
@@ -175,7 +183,7 @@ const sqliteTables = [
     place INTEGER
   )`,
   `CREATE UNIQUE INDEX reaction_place ON reaction (comment_id, place)`,
-  `CREATE TABLE better_apps_event (
+  `CREATE TABLE btap_event (
     id TEXT PRIMARY KEY, feature TEXT NOT NULL, type TEXT NOT NULL, data TEXT, actor TEXT, author TEXT,
     silent INTEGER DEFAULT false NOT NULL, created_at INTEGER NOT NULL, available_at INTEGER NOT NULL,
     attempts INTEGER DEFAULT 0 NOT NULL, last_error TEXT
@@ -183,7 +191,7 @@ const sqliteTables = [
 ]
 
 const postgresTables = `
-  DROP TABLE IF EXISTS reaction, comment, better_apps_event;
+  DROP TABLE IF EXISTS reaction, comment, btap_event;
   CREATE TABLE comment (
     id text PRIMARY KEY, subject_id text NOT NULL, body text NOT NULL, author text, score integer DEFAULT 0 NOT NULL,
     views bigint, pinned boolean DEFAULT false NOT NULL, tags text[], metadata jsonb,
@@ -194,7 +202,7 @@ const postgresTables = `
     place integer
   );
   CREATE UNIQUE INDEX reaction_place ON reaction (comment_id, place);
-  CREATE TABLE better_apps_event (
+  CREATE TABLE btap_event (
     id text PRIMARY KEY, feature text NOT NULL, type text NOT NULL, data jsonb, actor jsonb, author jsonb,
     silent boolean DEFAULT false NOT NULL, created_at timestamp NOT NULL, available_at timestamp NOT NULL,
     attempts integer DEFAULT 0 NOT NULL, last_error text
@@ -202,19 +210,19 @@ const postgresTables = `
 `
 
 const mysqlTables = `
-  DROP TABLE IF EXISTS reaction, comment, better_apps_event;
+  DROP TABLE IF EXISTS reaction, comment, btap_event;
   CREATE TABLE comment (
     id varchar(36) PRIMARY KEY, subject_id text NOT NULL, body text NOT NULL, author text, score int DEFAULT 0 NOT NULL,
     views bigint, pinned boolean DEFAULT false NOT NULL, tags text, metadata json,
-    created_at timestamp(3) DEFAULT CURRENT_TIMESTAMP(3) NOT NULL, updated_at timestamp(3) NULL
+    created_at datetime(3) DEFAULT (utc_timestamp(3)) NOT NULL, updated_at datetime(3)
   );
   CREATE TABLE reaction (
     id varchar(36) PRIMARY KEY, comment_id varchar(36) NOT NULL, emoji text NOT NULL, place int,
     UNIQUE KEY reaction_place (comment_id, place), FOREIGN KEY (comment_id) REFERENCES comment(id) ON DELETE CASCADE
   );
-  CREATE TABLE better_apps_event (
+  CREATE TABLE btap_event (
     id varchar(36) PRIMARY KEY, feature text NOT NULL, type text NOT NULL, data json, actor json, author json,
-    silent boolean DEFAULT false NOT NULL, created_at timestamp(3) NOT NULL, available_at timestamp(3) NOT NULL,
+    silent boolean DEFAULT false NOT NULL, created_at datetime(3) NOT NULL, available_at datetime(3) NOT NULL,
     attempts int DEFAULT 0 NOT NULL, last_error text
   );
 `
@@ -281,7 +289,7 @@ async function openD1() {
     ]
   })
   const d1 = await miniflare.getD1Database("DB")
-  const drop = ["reaction", "comment", "better_apps_event"].map((table) => `DROP TABLE IF EXISTS ${table}`)
+  const drop = ["reaction", "comment", "btap_event"].map((table) => `DROP TABLE IF EXISTS ${table}`)
   await d1.batch([...drop, ...sqliteTables].map((sql) => d1.prepare(sql)))
   return d1
 }

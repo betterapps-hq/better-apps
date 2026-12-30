@@ -24,7 +24,7 @@ import type { SubjectRef } from 'better-apps';
 export type ClickDimension = "host" | "country" | "referrer" | "outcome";
 
 // @public
-export const clickModel = "shortLinkClick";
+export const clickModel = "shortLinks.click";
 
 // @public
 export type ClickOutcome = "opened" | "granted" | "hopped";
@@ -192,7 +192,7 @@ export interface LinkInput {
 }
 
 // @public
-export const linkModel = "shortLink";
+export const linkModel = "shortLinks.link";
 
 // @public
 export interface LinkNotFound {

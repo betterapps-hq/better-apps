@@ -2,7 +2,7 @@ import type { FeatureSchema } from "better-apps"
 import type { CertificateStatus, DnsRecord } from "./provider.js"
 
 /** The model of the domains table. */
-export const domainModel = "domain"
+export const domainModel = "domains.domain"
 
 /** What kind of domain: a subdomain of the app's zone, or a domain the organization owns. */
 export type DomainKind = "subdomain" | "custom"
@@ -67,7 +67,7 @@ export type DomainRow = {
 
 /** The domains table: one row per hostname an organization added, of which one domain holds the hostname. */
 export const domainsSchema: FeatureSchema = {
-  [domainModel]: {
+  domain: {
     fields: {
       orgId: { type: "string", defaultValue: "" },
       hostname: { type: "string" },
@@ -93,10 +93,10 @@ export const domainsSchema: FeatureSchema = {
       createdBy: { type: "string", required: false }
     },
     indexes: [
-      { fields: ["orgId", "createdAt"], name: "domain_by_org" },
-      { fields: ["orgId", "hostname"], name: "domain_org_hostname", unique: true },
-      { fields: ["orgId", "slot"], name: "domain_org_slot", unique: true },
-      { fields: ["orgId", "kind", "kindSlot"], name: "domain_org_kind_slot", unique: true }
+      { fields: ["orgId", "createdAt"] },
+      { fields: ["orgId", "hostname"], unique: true },
+      { fields: ["orgId", "slot"], unique: true },
+      { fields: ["orgId", "kind", "kindSlot"], unique: true }
     ]
   }
 }

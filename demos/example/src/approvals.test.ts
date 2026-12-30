@@ -265,7 +265,7 @@ describe("asking for changes and rejecting", () => {
     })
     const { body } = await call("ada", `GET /comments/threads/${thread.id}/comments`)
     // What she typed isn't a mention, though it looks like one.
-    expect(body.comments.map((comment: { body: string }) => comment.body)).toEqual([
+    expect(body.comments.map((comment: { text: string }) => comment.text)).toEqual([
       "Wrong rate, see \\@[user:ada]\nAsk Alan"
     ])
     expect(await commentsOn(large, await visitorOf(large, "comment"))).toEqual([])
@@ -349,10 +349,10 @@ it("posts one comment when an answer's event arrives twice, and keeps what it wa
   const arriveAgain = async () => postReason({ run, response: run.steps[0].responses[0] } as never, new Date())
 
   await arriveAgain()
-  await call("grace", `PATCH /comments/comments/${id}`, { body: "Wrong address" })
+  await call("grace", `PATCH /comments/comments/${id}`, { text: "Wrong address" })
   await arriveAgain()
 
   expect(await commentsOn(large)).toHaveLength(1)
   const { body } = await call("ada", `GET /comments/threads/${id}/comments`)
-  expect(body.comments.map((comment: { body: string }) => comment.body)).toEqual(["Wrong address"])
+  expect(body.comments.map((comment: { text: string }) => comment.text)).toEqual(["Wrong address"])
 })

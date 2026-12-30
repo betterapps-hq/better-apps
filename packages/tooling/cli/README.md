@@ -34,7 +34,9 @@ the same output without writing a file.
 ## Behavior
 
 - Schema generation supports the [Drizzle adapter](../../adapters/database-drizzle/README.md). Its `provider`,
-  `usePlural`, `camelCase` and `schemaName` options shape the generated tables.
+  `camelCase` and `schemaName` options shape the generated tables.
+- Each table's name starts with `btap` and its feature's id. The feature above gets `btap_comments_comment` in the
+  database, and `btapCommentsComment` in your code.
 - The schema is formatted with Prettier when the app has it installed. Otherwise it's written unformatted.
 - The config is loaded with Node's own TypeScript support. Relative imports need their file extension, such as
   `./db.ts`, and the config can't use syntax that Node can't strip, such as enums.

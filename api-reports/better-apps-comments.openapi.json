@@ -60,7 +60,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 255
+              "maxLength": 150
             }
           },
           {
@@ -233,7 +233,7 @@
           "Threads"
         ],
         "summary": "Starts a thread on a record with its first comment.",
-        "description": "To try again safely, send an `id` for the thread and one for its comment. The same ones, with the same body, answer with the thread that was already made.",
+        "description": "To try again safely, send an `id` for the thread and one for its comment. The same ones, with the same comment, answer with the thread that was already made.",
         "parameters": [
           {
             "name": "Shown-Author",
@@ -255,7 +255,7 @@
                           "description": "Their id.",
                           "type": "string",
                           "minLength": 1,
-                          "maxLength": 255
+                          "maxLength": 150
                         }
                       },
                       "required": [
@@ -280,7 +280,7 @@
                           "description": "One the app assigns, such as an email address, so features can tell that author's writes apart.",
                           "type": "string",
                           "minLength": 1,
-                          "maxLength": 255
+                          "maxLength": 150
                         }
                       },
                       "required": [
@@ -306,7 +306,7 @@
                           "description": "Tells them apart from other guests on the same record.",
                           "type": "string",
                           "minLength": 1,
-                          "maxLength": 255
+                          "maxLength": 150
                         }
                       },
                       "required": [
@@ -332,7 +332,7 @@
                           "description": "One the app assigns.",
                           "type": "string",
                           "minLength": 1,
-                          "maxLength": 255
+                          "maxLength": 150
                         }
                       },
                       "required": [
@@ -372,7 +372,7 @@
                     "description": "The record's id.",
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 255
+                    "maxLength": 150
                   },
                   "visibility": {
                     "description": "Who can see it: `default`, for everyone who can see the record, or a visibility the app set up.",
@@ -446,18 +446,16 @@
                         },
                         "additionalProperties": {}
                       },
-                      "format": {
-                        "description": "The format the body is in: `text`, the default, or one the app set up.",
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 64
+                      "text": {
+                        "description": "What it says as plain text, for search, emails and notifications too. It mentions someone with a token, `@[user:ID]`. At most 16 KB.",
+                        "type": "string"
                       },
                       "body": {
-                        "description": "What it says, as its format describes it. `text` mentions someone with a token, `@[user:ID]`. At most 16 KB."
+                        "description": "The app's own JSON for the same words, such as from its editor. It's given back as it is. At most 16 KB."
                       }
                     },
                     "required": [
-                      "body"
+                      "text"
                     ],
                     "additionalProperties": false
                   }
@@ -512,7 +510,7 @@
             }
           },
           "400": {
-            "description": "`INVALID_INPUT`: Something is missing or wrong. When it's about a field, `issues` says which.\n\n`INVALID_INPUT`: The app has no such `subjectType`, `visibility`, `format` or kind of anchor, something doesn't fit what the app set up, or an `id` can't be used. Or the comment is over 16 KB, it mentions more than 20 people, or the anchor, the `metadata` or a column's value is over 4 KB.\n\n`REJECTED_BY_HOOK`: The app refused it.",
+            "description": "`INVALID_INPUT`: Something is missing or wrong. When it's about a field, `issues` says which.\n\n`INVALID_INPUT`: The app has no such `subjectType`, `visibility` or kind of anchor, something doesn't fit what the app set up, or an `id` can't be used. Or the comment has no text, its `text` or `body` is over 16 KB, it mentions more than 20 people, or the anchor, the `metadata` or a column's value is over 4 KB.\n\n`REJECTED_BY_HOOK`: The app refused it.",
             "content": {
               "application/json": {
                 "schema": {
@@ -532,7 +530,7 @@
             }
           },
           "403": {
-            "description": "`FORBIDDEN`: The caller can't comment here, can't mention people, or can't send `metadata`.",
+            "description": "`FORBIDDEN`: The caller can't comment here, or can't send `metadata`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -726,7 +724,7 @@
                           "description": "Their id.",
                           "type": "string",
                           "minLength": 1,
-                          "maxLength": 255
+                          "maxLength": 150
                         }
                       },
                       "required": [
@@ -751,7 +749,7 @@
                           "description": "One the app assigns, such as an email address, so features can tell that author's writes apart.",
                           "type": "string",
                           "minLength": 1,
-                          "maxLength": 255
+                          "maxLength": 150
                         }
                       },
                       "required": [
@@ -777,7 +775,7 @@
                           "description": "Tells them apart from other guests on the same record.",
                           "type": "string",
                           "minLength": 1,
-                          "maxLength": 255
+                          "maxLength": 150
                         }
                       },
                       "required": [
@@ -803,7 +801,7 @@
                           "description": "One the app assigns.",
                           "type": "string",
                           "minLength": 1,
-                          "maxLength": 255
+                          "maxLength": 150
                         }
                       },
                       "required": [
@@ -977,7 +975,7 @@
                           "description": "Their id.",
                           "type": "string",
                           "minLength": 1,
-                          "maxLength": 255
+                          "maxLength": 150
                         }
                       },
                       "required": [
@@ -1002,7 +1000,7 @@
                           "description": "One the app assigns, such as an email address, so features can tell that author's writes apart.",
                           "type": "string",
                           "minLength": 1,
-                          "maxLength": 255
+                          "maxLength": 150
                         }
                       },
                       "required": [
@@ -1028,7 +1026,7 @@
                           "description": "Tells them apart from other guests on the same record.",
                           "type": "string",
                           "minLength": 1,
-                          "maxLength": 255
+                          "maxLength": 150
                         }
                       },
                       "required": [
@@ -1054,7 +1052,7 @@
                           "description": "One the app assigns.",
                           "type": "string",
                           "minLength": 1,
-                          "maxLength": 255
+                          "maxLength": 150
                         }
                       },
                       "required": [
@@ -1172,7 +1170,7 @@
                           "description": "Their id.",
                           "type": "string",
                           "minLength": 1,
-                          "maxLength": 255
+                          "maxLength": 150
                         }
                       },
                       "required": [
@@ -1197,7 +1195,7 @@
                           "description": "One the app assigns, such as an email address, so features can tell that author's writes apart.",
                           "type": "string",
                           "minLength": 1,
-                          "maxLength": 255
+                          "maxLength": 150
                         }
                       },
                       "required": [
@@ -1223,7 +1221,7 @@
                           "description": "Tells them apart from other guests on the same record.",
                           "type": "string",
                           "minLength": 1,
-                          "maxLength": 255
+                          "maxLength": 150
                         }
                       },
                       "required": [
@@ -1249,7 +1247,7 @@
                           "description": "One the app assigns.",
                           "type": "string",
                           "minLength": 1,
-                          "maxLength": 255
+                          "maxLength": 150
                         }
                       },
                       "required": [
@@ -1429,7 +1427,7 @@
                           "description": "Their id.",
                           "type": "string",
                           "minLength": 1,
-                          "maxLength": 255
+                          "maxLength": 150
                         }
                       },
                       "required": [
@@ -1454,7 +1452,7 @@
                           "description": "One the app assigns, such as an email address, so features can tell that author's writes apart.",
                           "type": "string",
                           "minLength": 1,
-                          "maxLength": 255
+                          "maxLength": 150
                         }
                       },
                       "required": [
@@ -1480,7 +1478,7 @@
                           "description": "Tells them apart from other guests on the same record.",
                           "type": "string",
                           "minLength": 1,
-                          "maxLength": 255
+                          "maxLength": 150
                         }
                       },
                       "required": [
@@ -1506,7 +1504,7 @@
                           "description": "One the app assigns.",
                           "type": "string",
                           "minLength": 1,
-                          "maxLength": 255
+                          "maxLength": 150
                         }
                       },
                       "required": [
@@ -1638,7 +1636,7 @@
                           "description": "Their id.",
                           "type": "string",
                           "minLength": 1,
-                          "maxLength": 255
+                          "maxLength": 150
                         }
                       },
                       "required": [
@@ -1663,7 +1661,7 @@
                           "description": "One the app assigns, such as an email address, so features can tell that author's writes apart.",
                           "type": "string",
                           "minLength": 1,
-                          "maxLength": 255
+                          "maxLength": 150
                         }
                       },
                       "required": [
@@ -1689,7 +1687,7 @@
                           "description": "Tells them apart from other guests on the same record.",
                           "type": "string",
                           "minLength": 1,
-                          "maxLength": 255
+                          "maxLength": 150
                         }
                       },
                       "required": [
@@ -1715,7 +1713,7 @@
                           "description": "One the app assigns.",
                           "type": "string",
                           "minLength": 1,
-                          "maxLength": 255
+                          "maxLength": 150
                         }
                       },
                       "required": [
@@ -1845,7 +1843,7 @@
                           "description": "Their id.",
                           "type": "string",
                           "minLength": 1,
-                          "maxLength": 255
+                          "maxLength": 150
                         }
                       },
                       "required": [
@@ -1870,7 +1868,7 @@
                           "description": "One the app assigns, such as an email address, so features can tell that author's writes apart.",
                           "type": "string",
                           "minLength": 1,
-                          "maxLength": 255
+                          "maxLength": 150
                         }
                       },
                       "required": [
@@ -1896,7 +1894,7 @@
                           "description": "Tells them apart from other guests on the same record.",
                           "type": "string",
                           "minLength": 1,
-                          "maxLength": 255
+                          "maxLength": 150
                         }
                       },
                       "required": [
@@ -1922,7 +1920,7 @@
                           "description": "One the app assigns.",
                           "type": "string",
                           "minLength": 1,
-                          "maxLength": 255
+                          "maxLength": 150
                         }
                       },
                       "required": [
@@ -2140,12 +2138,11 @@
           "Threads"
         ],
         "summary": "Adds a comment to a thread. A reply to a resolved thread opens it again.",
-        "description": "To try again safely, send an `id`. The same one, with the same body, answers with the comment that was already made.",
+        "description": "To try again safely, send an `id`. The same one, with the same comment, answers with the comment that was already made.",
         "parameters": [
           {
             "name": "threadId",
             "in": "path",
-            "description": "The thread's id.",
             "required": true,
             "schema": {
               "type": "string",
@@ -2173,7 +2170,7 @@
                           "description": "Their id.",
                           "type": "string",
                           "minLength": 1,
-                          "maxLength": 255
+                          "maxLength": 150
                         }
                       },
                       "required": [
@@ -2198,7 +2195,7 @@
                           "description": "One the app assigns, such as an email address, so features can tell that author's writes apart.",
                           "type": "string",
                           "minLength": 1,
-                          "maxLength": 255
+                          "maxLength": 150
                         }
                       },
                       "required": [
@@ -2224,7 +2221,7 @@
                           "description": "Tells them apart from other guests on the same record.",
                           "type": "string",
                           "minLength": 1,
-                          "maxLength": 255
+                          "maxLength": 150
                         }
                       },
                       "required": [
@@ -2250,7 +2247,7 @@
                           "description": "One the app assigns.",
                           "type": "string",
                           "minLength": 1,
-                          "maxLength": 255
+                          "maxLength": 150
                         }
                       },
                       "required": [
@@ -2277,29 +2274,25 @@
                 "additionalProperties": false,
                 "properties": {
                   "id": {
-                    "description": "The comment's ULID, so a retry can't create it twice. The server makes one when it's left out.",
                     "type": "string"
                   },
                   "additionalFields": {
-                    "description": "Values for the app's own columns on the comment.",
                     "type": "object",
                     "propertyNames": {
                       "type": "string"
                     },
                     "additionalProperties": {}
                   },
-                  "format": {
-                    "description": "The format the body is in: `text`, the default, or one the app set up.",
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 64
+                  "text": {
+                    "description": "What it says as plain text, for search, emails and notifications too. It mentions someone with a token, `@[user:ID]`. At most 16 KB.",
+                    "type": "string"
                   },
                   "body": {
-                    "description": "What it says, as its format describes it. `text` mentions someone with a token, `@[user:ID]`. At most 16 KB."
+                    "description": "The app's own JSON for the same words, such as from its editor. It's given back as it is. At most 16 KB."
                   }
                 },
                 "required": [
-                  "body"
+                  "text"
                 ]
               }
             }
@@ -2346,7 +2339,7 @@
             }
           },
           "400": {
-            "description": "`INVALID_INPUT`: Something is missing or wrong. When it's about a field, `issues` says which.\n\n`INVALID_INPUT`: The app has no such `format`, something doesn't fit what the app set up, or the `id` can't be used. Or the comment is over 16 KB, it mentions more than 20 people, or a column's value is over 4 KB.\n\n`REJECTED_BY_HOOK`: The app refused it.",
+            "description": "`INVALID_INPUT`: Something is missing or wrong. When it's about a field, `issues` says which.\n\n`INVALID_INPUT`: Something doesn't fit what the app set up, or the `id` can't be used. Or the comment has no text, its `text` or `body` is over 16 KB, it mentions more than 20 people, or a column's value is over 4 KB.\n\n`REJECTED_BY_HOOK`: The app refused it.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2366,7 +2359,7 @@
             }
           },
           "403": {
-            "description": "`FORBIDDEN`: The caller can't comment here, or can't mention people.",
+            "description": "`FORBIDDEN`: The caller can't comment here.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2511,12 +2504,11 @@
           "Comments"
         ],
         "summary": "Changes what a comment says.",
-        "description": "Without a `format`, the comment keeps the one it has. Only people it didn't mention before are told.",
+        "description": "Its `text` and `body` both take the place of what it had, so without a `body` it has none. Only people it didn't mention before are told.",
         "parameters": [
           {
             "name": "commentId",
             "in": "path",
-            "description": "The comment's id.",
             "required": true,
             "schema": {
               "type": "string",
@@ -2544,7 +2536,7 @@
                           "description": "Their id.",
                           "type": "string",
                           "minLength": 1,
-                          "maxLength": 255
+                          "maxLength": 150
                         }
                       },
                       "required": [
@@ -2569,7 +2561,7 @@
                           "description": "One the app assigns, such as an email address, so features can tell that author's writes apart.",
                           "type": "string",
                           "minLength": 1,
-                          "maxLength": 255
+                          "maxLength": 150
                         }
                       },
                       "required": [
@@ -2595,7 +2587,7 @@
                           "description": "Tells them apart from other guests on the same record.",
                           "type": "string",
                           "minLength": 1,
-                          "maxLength": 255
+                          "maxLength": 150
                         }
                       },
                       "required": [
@@ -2621,7 +2613,7 @@
                           "description": "One the app assigns.",
                           "type": "string",
                           "minLength": 1,
-                          "maxLength": 255
+                          "maxLength": 150
                         }
                       },
                       "required": [
@@ -2647,18 +2639,16 @@
                 "type": "object",
                 "additionalProperties": false,
                 "properties": {
-                  "format": {
-                    "description": "The format the body is in. Without one, it's the format the comment has.",
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 64
+                  "text": {
+                    "description": "What it says as plain text, for search, emails and notifications too. It mentions someone with a token, `@[user:ID]`. At most 16 KB.",
+                    "type": "string"
                   },
                   "body": {
-                    "description": "What it says now, as its format describes it. At most 16 KB."
+                    "description": "The app's own JSON for the same words, such as from its editor. It's given back as it is. At most 16 KB."
                   }
                 },
                 "required": [
-                  "body"
+                  "text"
                 ]
               }
             }
@@ -2692,7 +2682,7 @@
             }
           },
           "400": {
-            "description": "`INVALID_INPUT`: Something is missing or wrong. When it's about a field, `issues` says which.\n\n`INVALID_INPUT`: The app has no such `format`, or the `body` doesn't fit it, is over 16 KB, or mentions more than 20 people.\n\n`REJECTED_BY_HOOK`: The app refused it.",
+            "description": "`INVALID_INPUT`: Something is missing or wrong. When it's about a field, `issues` says which.\n\n`INVALID_INPUT`: The comment has no text, its `text` or `body` is over 16 KB, the `body` doesn't fit what the app set up, or it mentions more than 20 people.\n\n`REJECTED_BY_HOOK`: The app refused it.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2712,7 +2702,7 @@
             }
           },
           "403": {
-            "description": "`FORBIDDEN`: Only the comment's author can edit it, while they can comment here. Or the caller can't mention people.",
+            "description": "`FORBIDDEN`: Only the comment's author can edit it, while they can comment here.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2809,7 +2799,7 @@
                           "description": "Their id.",
                           "type": "string",
                           "minLength": 1,
-                          "maxLength": 255
+                          "maxLength": 150
                         }
                       },
                       "required": [
@@ -2834,7 +2824,7 @@
                           "description": "One the app assigns, such as an email address, so features can tell that author's writes apart.",
                           "type": "string",
                           "minLength": 1,
-                          "maxLength": 255
+                          "maxLength": 150
                         }
                       },
                       "required": [
@@ -2860,7 +2850,7 @@
                           "description": "Tells them apart from other guests on the same record.",
                           "type": "string",
                           "minLength": 1,
-                          "maxLength": 255
+                          "maxLength": 150
                         }
                       },
                       "required": [
@@ -2886,7 +2876,7 @@
                           "description": "One the app assigns.",
                           "type": "string",
                           "minLength": 1,
-                          "maxLength": 255
+                          "maxLength": 150
                         }
                       },
                       "required": [
@@ -3015,7 +3005,7 @@
               "items": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 255
+                "maxLength": 150
               },
               "minItems": 1,
               "maxItems": 50
@@ -3186,7 +3176,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 255
+              "maxLength": 150
             }
           },
           {
@@ -3352,7 +3342,7 @@
         ]
       },
       "ShownComment": {
-        "description": "A comment as reads, writes and live events return it, with the columns the app added. Visitors, and people only a share lets in, get no user ids and no metadata: `authorId` is `null`, `authorName` is also there for users, and `body` is `null` in comments that aren't their own, whose `bodyText` has names in place of mentions.",
+        "description": "A comment as reads, writes and live events return it, with the columns the app added. `body` has the type the app's schema gives it. Visitors, and people only a share lets in, get no user ids and no metadata: `authorId` is `null`, `authorName` is also there for users, `text` has names in place of mentions, and `body` is `null` in comments that aren't their own.",
         "type": "object",
         "properties": {
           "id": {
@@ -3378,16 +3368,9 @@
             ],
             "description": "The name of anyone but a user, whom the identity adapter looks up. `\"\"` is a guest who gave none, and `null` a user, or someone whose name was erased."
           },
-          "format": {
+          "text": {
             "type": "string",
-            "description": "The format of `body`, such as `text`."
-          },
-          "body": {
-            "description": "`null` once the comment is deleted, or its author removed."
-          },
-          "bodyText": {
-            "type": "string",
-            "description": "Plain text from the format, with mentions as tokens. Empty once deleted."
+            "description": "What it says, as plain text with mentions as tokens. Empty once the comment is deleted, or its author removed."
           },
           "createdAt": {
             "type": "string",
@@ -3431,6 +3414,9 @@
             ],
             "description": "A user id, a guest's id, or the id of an external or system author. `null` without one, and for visitors."
           },
+          "body": {
+            "description": "The app's own JSON for what it says. `null` without any, once it's deleted, and in what others say to visitors."
+          },
           "mine": {
             "type": "boolean",
             "description": "Whether it belongs to whoever asked, so they can edit and delete it while they can comment."
@@ -3441,15 +3427,14 @@
           "threadId",
           "authorType",
           "authorName",
-          "format",
-          "body",
-          "bodyText",
+          "text",
           "createdAt",
           "editedAt",
           "deletedAt",
           "metadata",
           "orgId",
           "authorId",
+          "body",
           "mine"
         ]
       },

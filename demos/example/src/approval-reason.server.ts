@@ -25,7 +25,7 @@ export async function postReason(
         visibility: "team",
         metadata: { decision },
         // What was typed is plain text, so nothing in it counts as a mention.
-        comment: { id, body: note.trim().replaceAll("@[", "\\@[") }
+        comment: { id, text: note.trim().replaceAll("@[", "\\@[") }
       },
       { author: { type: "user", userId: person.userId }, createdAt }
     )

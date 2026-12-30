@@ -24,7 +24,9 @@ const tasks = taskFeature.defineFeature({
       handler: async ({ input, db, actor, emit }) => {
         const id = crypto.randomUUID()
         emit("task.added", { taskId: id })
-        await db.batch([{ type: "create", model: "task", data: { id, title: input.title, ownerId: actor?.userId } }])
+        await db.batch([
+          { type: "create", model: "tasks.task", data: { id, title: input.title, ownerId: actor?.userId } }
+        ])
         return { id }
       }
     }),

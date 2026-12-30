@@ -49,7 +49,7 @@ function setup() {
     failNext: (type: "comment.mentioned" | "thread.moved") => void failing.add(type),
     mentionBob: () =>
       app.api.comments.createThread(
-        { ...onPlan, comment: { body: `Hi ${mentionToken("bob")}` } },
+        { ...onPlan, comment: { text: `Hi ${mentionToken("bob")}` } },
         {
           actor: identity.actor("ada")
         }

@@ -48,7 +48,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 255
+              "maxLength": 150
             }
           },
           {
@@ -58,7 +58,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 255
+              "maxLength": 150
             }
           },
           {
@@ -192,13 +192,13 @@
                             "description": "What kind of record it is, such as `invoice`.",
                             "type": "string",
                             "minLength": 1,
-                            "maxLength": 255
+                            "maxLength": 150
                           },
                           "subjectId": {
                             "description": "The record's id in the app.",
                             "type": "string",
                             "minLength": 1,
-                            "maxLength": 255
+                            "maxLength": 150
                           }
                         },
                         "required": [
@@ -382,7 +382,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 255
+              "maxLength": 150
             }
           }
         ],
@@ -449,7 +449,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 255
+              "maxLength": 150
             }
           }
         ],
@@ -600,7 +600,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 255
+              "maxLength": 150
             }
           }
         ],
@@ -654,7 +654,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 255
+              "maxLength": 150
             }
           },
           {
@@ -665,7 +665,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 255
+              "maxLength": 150
             }
           }
         ],
@@ -720,7 +720,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 255
+              "maxLength": 150
             }
           },
           {
@@ -820,7 +820,7 @@
               "items": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 255
+                "maxLength": 150
               },
               "minItems": 1,
               "maxItems": 50
@@ -913,7 +913,7 @@
               "items": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 255
+                "maxLength": 150
               },
               "minItems": 1,
               "maxItems": 50

@@ -7,6 +7,7 @@ import {
   defineEvent,
   defineFeature,
   defineRoute,
+  eventModel,
   setupFeature,
   type BetterAppsEvent,
   type Actor,
@@ -227,7 +228,7 @@ describe("routes", () => {
           Promise.resolve().then(async () => {
             emit("clicked", { code })
             emit("unheard", null)
-            await db.batch([{ type: "create", model: "click", data: { code } }])
+            await db.batch([{ type: "create", model: "links.click", data: { code } }])
           })
         )
         return new Response(null, { status: 302 })
@@ -239,12 +240,12 @@ describe("routes", () => {
       expect(response.status).toBe(302)
       expect(delivered).toEqual([])
       await Promise.all(kept)
-      expect(rows("click")).toHaveLength(1)
+      expect(rows("links.click")).toHaveLength(1)
       expect(delivered).toEqual([
         expect.objectContaining({ feature: "links", type: "clicked", data: { code: "abc" }, actor: null, author: null })
       ])
       // Nobody subscribes to `unheard`, and delivered events leave the outbox.
-      expect(rows("betterAppsEvent")).toEqual([])
+      expect(rows(eventModel)).toEqual([])
     })
 
     it("written once the kept work settles when no batch takes them, and the response waits without waitUntil", async () => {
@@ -264,14 +265,14 @@ describe("routes", () => {
         if (params.code === "crash") {
           throw new Error("crashed")
         }
-        waitUntil(db.batch([{ type: "create", model: "click", data: { code: params.code } }]))
+        waitUntil(db.batch([{ type: "create", model: "links.click", data: { code: params.code } }]))
         return new Response("ok")
       })
       expect((await app.handler(get("/s/crash"))).status).toBe(500)
       memory.failNextWrite(new Error("write failed"))
       expect((await app.handler(get("/s/fails"))).status).toBe(200)
       expect(delivered).toEqual([])
-      expect(rows("betterAppsEvent")).toEqual([])
+      expect(rows(eventModel)).toEqual([])
       expect(onError).toHaveBeenCalledTimes(2)
     })
 

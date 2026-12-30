@@ -1,7 +1,6 @@
 import type { AnchorKind } from "@better-apps/anchors"
 import { setupFeature, type Actor, type BetterAppsEvent, type UserProfile, type StandardSchemaV1 } from "better-apps"
 import { commentEvents } from "./events.js"
-import { textFormat, type BodyFormat } from "./formats.js"
 import { commentsHttp } from "./http.js"
 import { inputs } from "./inputs.js"
 import type {
@@ -41,7 +40,7 @@ import {
   type ThreadWithComments
 } from "./reads.js"
 import type { Config, Context } from "./runtime.js"
-import { commentModel, commentsSchema, threadModel } from "./schema.js"
+import { commentsSchema } from "./schema.js"
 import type { ShownComment, ShownThread } from "./shown.js"
 import { commentGrants, commentSubjects } from "./subjects.js"
 import { moveSubject, recountThreads, removePerson, removeSubject, removeUser, type UpkeepStep } from "./upkeep.js"
@@ -84,22 +83,11 @@ export interface DeleteResult<Message = ShownComment> {
   threadDeleted: boolean
 }
 
-const reserved = new Set([
-  ...Object.keys(commentsSchema()[threadModel]?.fields ?? {}),
-  ...Object.keys(commentsSchema()[commentModel]?.fields ?? {}),
-  "id"
-])
+const reserved = new Set(["id", ...Object.values(commentsSchema()).flatMap(({ fields }) => Object.keys(fields))])
 
 function resolve(options: CommentsOptions): Config {
   if (Object.keys(options.subjects).length === 0) {
     throw new Error("Comments need at least one subject type.")
-  }
-  const formats = new Map<string, BodyFormat>([[textFormat.name, textFormat as BodyFormat]])
-  for (const format of options.formats ?? []) {
-    if (formats.has(format.name)) {
-      throw new Error(`The "${format.name}" body format is registered twice.`)
-    }
-    formats.set(format.name, format)
   }
   const anchors = new Map<string, AnchorKind>()
   for (const anchor of options.anchors ?? []) {
@@ -118,7 +106,7 @@ function resolve(options: CommentsOptions): Config {
   return {
     subjects: options.subjects,
     anchors,
-    formats,
+    body: options.body,
     hooks: options.hooks?.before ?? {},
     threadFields,
     commentFields
@@ -131,13 +119,13 @@ const unchecked = <Input>(): StandardSchemaV1<Input, Input> => ({
 
 /**
  * Comment threads on records the app owns, optionally pinned to a spot inside them. Set up at least one of the app's
- * subject types; anchor kinds, body formats, before hooks and additional fields are optional. Threads and comments are
+ * subject types; anchor kinds, a body schema, before hooks and additional fields are optional. Threads and comments are
  * subject types too, `comments.thread` and `comments.comment`, so other features can attach to them.
  */
 export function comments<const Options extends CommentsOptions>(options: Options) {
   type Types = TypesOf<Options>
   type Thread = ShownThread<Types["threadFields"]>
-  type Message = ShownComment<Types["commentFields"]>
+  type Message = ShownComment<Types["commentFields"], Types["body"]>
   type Kind = Types["anchor"]["kind"]
   const config = resolve(options)
   // `serverOnly` keeps its literal type, so the browser client leaves server-only actions out.
@@ -182,18 +170,18 @@ export function comments<const Options extends CommentsOptions>(options: Options
       /**
        * Starts a thread on a record with its first comment.
        *
-       * To try again safely, send an `id` for the thread and one for its comment. The same ones, with the same body,
-       * answer with the thread that was already made.
+       * To try again safely, send an `id` for the thread and one for its comment. The same ones, with the same
+       * comment, answer with the thread that was already made.
        *
        * @throws UNAUTHENTICATED The caller isn't signed in, and visitors can't comment here or didn't say who they are.
-       * @throws FORBIDDEN The caller can't comment here, can't mention people, or can't send `metadata`.
+       * @throws FORBIDDEN The caller can't comment here, or can't send `metadata`.
        * @throws NOT_FOUND The record doesn't exist, or the caller can't see it, or can't see threads with this
        * `visibility`.
        * @throws CONFLICT The caller already used the `id` for another thread, or is no longer the author their page
        * showed, which `Shown-Author` says.
-       * @throws INVALID_INPUT The app has no such `subjectType`, `visibility`, `format` or kind of anchor, something
-       * doesn't fit what the app set up, or an `id` can't be used. Or the comment is over 16 KB, it mentions more than
-       * 20 people, or the anchor, the `metadata` or a column's value is over 4 KB.
+       * @throws INVALID_INPUT The app has no such `subjectType`, `visibility` or kind of anchor, something doesn't fit what
+       * the app set up, or an `id` can't be used. Or the comment has no text, its `text` or `body` is over 16 KB, it
+       * mentions more than 20 people, or the anchor, the `metadata` or a column's value is over 4 KB.
        * @throws RATE_LIMITED The app limits how often people write, and this is over it.
        * @throws REJECTED_BY_HOOK The app refused it.
        */
@@ -297,16 +285,16 @@ export function comments<const Options extends CommentsOptions>(options: Options
       /**
        * Adds a comment to a thread. A reply to a resolved thread opens it again.
        *
-       * To try again safely, send an `id`. The same one, with the same body, answers with the comment that was already
-       * made.
+       * To try again safely, send an `id`. The same one, with the same comment, answers with the comment that was
+       * already made.
        *
        * @throws UNAUTHENTICATED The caller isn't signed in, and visitors can't comment here or didn't say who they are.
-       * @throws FORBIDDEN The caller can't comment here, or can't mention people.
+       * @throws FORBIDDEN The caller can't comment here.
        * @throws NOT_FOUND The thread doesn't exist, or the caller can't see it.
        * @throws CONFLICT The caller already used the `id` for another comment, or is no longer the author their page
        * showed, which `Shown-Author` says.
-       * @throws INVALID_INPUT The app has no such `format`, something doesn't fit what the app set up, or the `id`
-       * can't be used. Or the comment is over 16 KB, it mentions more than 20 people, or a column's value is over 4 KB.
+       * @throws INVALID_INPUT Something doesn't fit what the app set up, or the `id` can't be used. Or the comment has no
+       * text, its `text` or `body` is over 16 KB, it mentions more than 20 people, or a column's value is over 4 KB.
        * @throws RATE_LIMITED The app limits how often people write, and this is over it.
        * @throws REJECTED_BY_HOOK The app refused it.
        */
@@ -321,16 +309,16 @@ export function comments<const Options extends CommentsOptions>(options: Options
       /**
        * Changes what a comment says.
        *
-       * Without a `format`, the comment keeps the one it has. Only people it didn't mention before are told.
+       * Its `text` and `body` both take the place of what it had, so without a `body` it has none. Only people it didn't
+       * mention before are told.
        *
        * @throws UNAUTHENTICATED The caller isn't signed in, and visitors can't comment here or didn't say who they are.
-       * @throws FORBIDDEN Only the comment's author can edit it, while they can comment here. Or the caller can't
-       * mention people.
+       * @throws FORBIDDEN Only the comment's author can edit it, while they can comment here.
        * @throws NOT_FOUND The comment doesn't exist, or the caller can't see it.
        * @throws CONFLICT The comment was deleted, or the caller is no longer the author their page showed, which
        * `Shown-Author` says.
-       * @throws INVALID_INPUT The app has no such `format`, or the `body` doesn't fit it, is over 16 KB, or mentions
-       * more than 20 people.
+       * @throws INVALID_INPUT The comment has no text, its `text` or `body` is over 16 KB, the `body` doesn't fit what
+       * the app set up, or it mentions more than 20 people.
        * @throws RATE_LIMITED The app limits how often people write, and this is over it.
        * @throws REJECTED_BY_HOOK The app refused it.
        */

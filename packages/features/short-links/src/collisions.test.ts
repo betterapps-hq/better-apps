@@ -130,7 +130,7 @@ describe("grant cookies", () => {
         })
       )
     ).toEqual([false, true, false, false, false])
-    const linkReads = reads.mock.calls.filter(([query]) => query.model === "shortLink")
+    const linkReads = reads.mock.calls.filter(([query]) => query.model === "shortLinks.link")
     expect(linkReads).toHaveLength(1)
     expect(linkReads[0]?.[0].where?.[0]?.field).toBe("subjectType")
     reads.mockRestore()

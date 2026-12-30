@@ -640,8 +640,4 @@ describe("workosIdentity", () => {
       )
     })
   })
-
-  it("has no local user table", () => {
-    expect(workosIdentity({ workos: mockWorkOS([]), cookiePassword }).userTable).toBeUndefined()
-  })
 })

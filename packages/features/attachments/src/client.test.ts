@@ -36,7 +36,7 @@ describe("attachments client", () => {
 
   it("splits a load whose ids don't fit in one address, and shows no files for records that aren't there", async () => {
     const { attachments, requests } = browser()
-    const ids = Array.from({ length: 15 }, (_, index) => `${"é".repeat(200)}${index}`)
+    const ids = Array.from({ length: 20 }, (_, index) => `${"é".repeat(140)}${index}`)
     await attachments.load("invoice", ids)
     expect(requests.length).toBeGreaterThan(1)
     const { subjects } = attachments.store.getSnapshot()
@@ -134,11 +134,11 @@ describe("attachments client", () => {
     stallUploads(true)
     const started = attachments.startUpload(pick("slow"), inv1)
     await until(() => expect(progress).toHaveLength(1))
-    expect(await count("attachmentFile")).toBe(1)
+    expect(await count("attachments.file")).toBe(1)
     attachments.cancel(started.id)
     await expect(started.done).rejects.toMatchObject({ code: "ABORTED" })
     expect(attachments.store.getSnapshot().uploads[started.id]?.state).toBe("cancelled")
-    await until(async () => expect(await count("attachmentFile")).toBe(0))
+    await until(async () => expect(await count("attachments.file")).toBe(0))
     expect(requests).toContain("deleteFile")
     attachments.dismiss([started.id])
     expect(attachments.store.getSnapshot().uploads).toEqual({})
@@ -400,7 +400,7 @@ describe("attachments client", () => {
     await attachments.attach(inv1, [file.id])
     expect(attachments.store.getSnapshot().subjects[key1]?.files.map((entry) => entry.id)).toEqual([file.id])
     await attachments.deleteFile(file.id)
-    expect(await count("attachmentFile")).toBe(0)
+    expect(await count("attachments.file")).toBe(0)
     expect(attachments.store.getSnapshot().subjects[key1]?.files).toEqual([])
   })
 

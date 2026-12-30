@@ -284,8 +284,7 @@ export function betterAuthIdentity(auth: BetterAuthInstance, options: BetterAuth
         }
       }
       return { userIds: userIds.slice(0, limit), hasMore: userIds.length > limit }
-    },
-    userTable: auth.options.user?.modelName ?? "user"
+    }
   }
 }
 

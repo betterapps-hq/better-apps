@@ -1,12 +1,12 @@
 // Threads and comments as whoever asks may see them. Reads, writes and live events all answer through these, so none of
 // them shows more than another.
 import type { Anchor } from "@better-apps/anchors"
-import { replaceMentions } from "@better-apps/mentions"
+import { parseMentions, replaceMentions } from "@better-apps/mentions"
 import { lookupProfiles, type UserProfile } from "better-apps"
 import type { ThreadView } from "./access.js"
 import { wrote } from "./authors.js"
-import { escapeMentions, textFormat } from "./formats.js"
-import type { Config, Context } from "./runtime.js"
+import { escapeMentions } from "./content.js"
+import type { Context } from "./runtime.js"
 import type { Comment, CommentThread } from "./schema.js"
 
 /**
@@ -26,15 +26,18 @@ export type ShownThread<Fields = unknown> = Omit<
 } & Fields
 
 /**
- * A comment as reads, writes and live events return it, with the columns the app added. Visitors, and people only a
- * share lets in, get no user ids and no metadata: `authorId` is `null`, `authorName` is also there for users, and
- * `body` is `null` in comments that aren't their own, whose `bodyText` has names in place of mentions.
+ * A comment as reads, writes and live events return it, with the columns the app added. `body` has the type the app's
+ * schema gives it. Visitors, and people only a
+ * share lets in, get no user ids and no metadata: `authorId` is `null`, `authorName` is also there for users, `text` has
+ * names in place of mentions, and `body` is `null` in comments that aren't their own.
  */
-export type ShownComment<Fields = unknown> = Omit<Comment, "orgId" | "authorId"> & {
+export type ShownComment<Fields = unknown, Body = unknown> = Omit<Comment, "orgId" | "authorId" | "body"> & {
   /** The organization that owns the record, or `null` when the app has none. */
   orgId: string | null
   /** A user id, a guest's id, or the id of an external or system author. `null` without one, and for visitors. */
   authorId: string | null
+  /** The app's own JSON for what it says. `null` without any, once it's deleted, and in what others say to visitors. */
+  body: Body | null
   /** Whether it belongs to whoever asked, so they can edit and delete it while they can comment. */
   mine: boolean
 } & Fields
@@ -49,12 +52,11 @@ export function threadUsers(thread: CommentThread): string[] {
 }
 
 /** The users comments name: user authors, and everyone mentioned. */
-export function commentUsers(config: Config, comments: readonly Comment[]): string[] {
-  return comments.flatMap((comment) => {
-    const format = config.formats.get(comment.format)
-    const mentioned = comment.body === null || !format ? [] : format.mentions(comment.body)
-    return comment.authorType === "user" ? [comment.authorId, ...mentioned] : mentioned
-  })
+export function commentUsers(comments: readonly Comment[]): string[] {
+  return comments.flatMap(({ authorType, authorId, text }) => [
+    ...(authorType === "user" ? [authorId] : []),
+    ...parseMentions(text)
+  ])
 }
 
 /** A thread as its viewer may see it. The public gets no user ids or metadata. */
@@ -73,11 +75,10 @@ export function showThread(
 }
 
 /**
- * A comment as its viewer may see it. The public gets text with names filled in, no user ids and no metadata, and the
- * body of their own comments, so they can edit them.
+ * A comment as its viewer may see it. The public gets text with names filled in, no user ids and no metadata. Nobody
+ * knows what a `body` holds, so they only get that of their own comments, to edit them, when it mentions nobody.
  */
 export function showComment(
-  config: Config,
   { asPublic, author }: ThreadView,
   comment: Comment,
   users: Record<string, UserProfile>
@@ -87,34 +88,22 @@ export function showComment(
   if (!asPublic) {
     return shown
   }
-  const format = config.formats.get(comment.format)
-  const names = (userId: string) => users[userId]?.name ?? undefined
+  const mentionsNobody = parseMentions(comment.text).length === 0
   return {
     ...shown,
     authorId: null,
     authorName: comment.authorType === "user" ? (users[comment.authorId]?.name ?? null) : comment.authorName,
-    body: mine ? publicBody(config, comment, names) : null,
-    bodyText: comment.body === null || !format ? comment.bodyText : format.toText(comment.body, names),
+    // Still in the notation of a comment's text, so everyone's is shown the same way, and a name can't read as a mention.
+    text: mentionsNobody
+      ? comment.text
+      : escapeMentions(replaceMentions(comment.text, (userId) => users[userId]?.name ?? undefined)),
+    body: mine && mentionsNobody ? comment.body : null,
     metadata: null
   }
 }
 
-/** A body without user ids: text has names where it mentioned someone, and a body in another format isn't given. */
-function publicBody(config: Config, comment: Comment, names: (userId: string) => string | undefined): unknown {
-  const { body } = comment
-  if (body === null || (config.formats.get(comment.format)?.mentions(body) ?? []).length === 0) {
-    return body
-  }
-  return comment.format === textFormat.name ? escapeMentions(replaceMentions(String(body), names)) : null
-}
-
 /** A comment a write changed, as its writer may see it. */
-export async function showWritten(
-  config: Config,
-  context: Context,
-  view: ThreadView,
-  comment: Comment
-): Promise<ShownComment> {
-  const users = view.asPublic ? await lookupProfiles(context.identity, commentUsers(config, [comment])) : {}
-  return showComment(config, view, comment, users)
+export async function showWritten(context: Context, view: ThreadView, comment: Comment): Promise<ShownComment> {
+  const users = view.asPublic ? await lookupProfiles(context.identity, commentUsers([comment])) : {}
+  return showComment(view, comment, users)
 }

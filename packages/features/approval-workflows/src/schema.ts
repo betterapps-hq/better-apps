@@ -2,12 +2,12 @@ import type { FeatureSchema } from "better-apps"
 import type { Flow, Person } from "./flow.js"
 import type { Progress } from "./moveRun.js"
 
-export const flowModel = "workflow"
-export const runModel = "workflowRun"
-export const stepModel = "workflowStep"
-export const assignmentModel = "workflowAssignment"
-export const responseModel = "workflowResponse"
-export const logModel = "workflowLog"
+export const flowModel = "workflows.flow"
+export const runModel = "workflows.run"
+export const stepModel = "workflows.step"
+export const assignmentModel = "workflows.assignment"
+export const responseModel = "workflows.response"
+export const logModel = "workflows.log"
 
 export const runStates = ["running", "approved", "rejected", "cancelled", "lapsed"] as const
 /** Where a run is: waiting at a step, or how it ended. */
@@ -283,12 +283,12 @@ export type LogRow = {
 const optionalString = { type: "string", required: false } as const
 const optionalDate = { type: "date", required: false } as const
 const optionalJson = { type: "json", required: false } as const
-const ofRun = { type: "string", references: { model: runModel, field: "id", onDelete: "cascade" } } as const
-const ofStep = { type: "string", references: { model: stepModel, field: "id", onDelete: "cascade" } } as const
+const ofRun = { type: "string", references: { model: "run", field: "id", onDelete: "cascade" } } as const
+const ofStep = { type: "string", references: { model: "step", field: "id", onDelete: "cascade" } } as const
 
 /** The tables workflows store. Removing a run removes everything under it. */
 export const workflowsSchema: FeatureSchema = {
-  [flowModel]: {
+  flow: {
     fields: {
       orgId: { type: "string", defaultValue: "" },
       key: { type: "string" },
@@ -298,9 +298,9 @@ export const workflowsSchema: FeatureSchema = {
       enabled: { type: "boolean", defaultValue: true },
       version: { type: "number" }
     },
-    indexes: [{ fields: ["orgId", "key"], name: "workflow_by_key", unique: true }]
+    indexes: [{ fields: ["orgId", "key"], unique: true }]
   },
-  [runModel]: {
+  run: {
     fields: {
       orgId: { type: "string", defaultValue: "" },
       subjectType: { type: "string" },
@@ -338,11 +338,11 @@ export const workflowsSchema: FeatureSchema = {
       validUntil: optionalDate
     },
     indexes: [
-      { fields: ["subjectType", "subjectId", "flow", "number"], name: "workflow_run_by_record" },
-      { fields: ["orgId", "state", "blocked", "startedAt"], name: "workflow_run_by_org" }
+      { fields: ["subjectType", "subjectId", "flow", "number"] },
+      { fields: ["orgId", "state", "blocked", "startedAt"] }
     ]
   },
-  [stepModel]: {
+  step: {
     fields: {
       runId: ofRun,
       key: { type: "string" },
@@ -356,9 +356,9 @@ export const workflowsSchema: FeatureSchema = {
       openedAt: { type: "date" },
       endedAt: optionalDate
     },
-    indexes: [{ fields: ["runId", "number"], name: "workflow_step_by_number", unique: true }]
+    indexes: [{ fields: ["runId", "number"], unique: true }]
   },
-  [assignmentModel]: {
+  assignment: {
     fields: {
       runId: ofRun,
       stepId: ofStep,
@@ -375,15 +375,15 @@ export const workflowsSchema: FeatureSchema = {
       dueBy: { type: "date" }
     },
     indexes: [
-      { fields: ["stepId"], name: "workflow_assignment_by_step" },
-      { fields: ["runId"], name: "workflow_assignment_by_run" },
-      { fields: ["userId", "open", "dueBy"], name: "workflow_assignment_by_user" },
-      { fields: ["personId", "open", "dueBy"], name: "workflow_assignment_by_person" },
-      { fields: ["orgId", "role", "open", "dueBy"], name: "workflow_assignment_by_role" },
-      { fields: ["check", "open", "dueBy"], name: "workflow_assignment_by_check" }
+      { fields: ["stepId"] },
+      { fields: ["runId"] },
+      { fields: ["userId", "open", "dueBy"] },
+      { fields: ["personId", "open", "dueBy"] },
+      { fields: ["orgId", "role", "open", "dueBy"] },
+      { fields: ["check", "open", "dueBy"] }
     ]
   },
-  [responseModel]: {
+  response: {
     fields: {
       runId: ofRun,
       stepId: ofStep,
@@ -401,13 +401,9 @@ export const workflowsSchema: FeatureSchema = {
       createdAt: { type: "date" },
       retractedAt: optionalDate
     },
-    indexes: [
-      { fields: ["runId"], name: "workflow_response_by_run" },
-      { fields: ["userId"], name: "workflow_response_by_user" },
-      { fields: ["personId"], name: "workflow_response_by_person" }
-    ]
+    indexes: [{ fields: ["runId"] }, { fields: ["userId"] }, { fields: ["personId"] }]
   },
-  [logModel]: {
+  log: {
     fields: {
       runId: ofRun,
       orgId: { type: "string", defaultValue: "" },
@@ -426,9 +422,6 @@ export const workflowsSchema: FeatureSchema = {
       eventId: optionalString,
       createdAt: { type: "date" }
     },
-    indexes: [
-      { fields: ["runId", "number"], name: "workflow_log_by_number", unique: true },
-      { fields: ["orgId", "createdAt"], name: "workflow_log_by_org" }
-    ]
+    indexes: [{ fields: ["runId", "number"], unique: true }, { fields: ["orgId", "createdAt"] }]
   }
 }

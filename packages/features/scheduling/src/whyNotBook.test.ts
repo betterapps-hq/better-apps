@@ -157,7 +157,7 @@ describe("why someone can't book an event", () => {
     await test.api.cancelEvent({ eventId }, maya)
     expect(await event(eventId, theo)).toEqual(no("cancelled"))
     expect(await codeOf(test.api.book({ eventId }, theo))).toBe("CONFLICT")
-    expect(await test.rows("booking")).toHaveLength(1)
+    expect(await test.rows("scheduling.booking")).toHaveLength(1)
   })
 
   it("is nothing on a booking, which has nothing to book", async () => {

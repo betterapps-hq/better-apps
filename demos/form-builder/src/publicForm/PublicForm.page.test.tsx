@@ -6,7 +6,7 @@ import {
   formResponse,
   formVersion,
   sendingLimit,
-  shortLink
+  btapShortLinksLink
 } from "@schema"
 import { act, fireEvent, screen, waitFor } from "@testing-library/react"
 import { addHours } from "date-fns"
@@ -475,7 +475,7 @@ it("leads from a short link to its form, until it’s turned off", async () => {
   const opened = await answer("/s/library")
   expect(opened.status).toBe(302)
   expect(opened.headers.get("location")).toContain("/whats-broken?via=library")
-  await db.update(shortLink).set({ enabled: false }).where(eq(shortLink.code, "library"))
+  await db.update(btapShortLinksLink).set({ enabled: false }).where(eq(btapShortLinksLink.code, "library"))
   await openPage("/s/library")
   await screen.findByRole("heading", { name: "This link is off" })
   expect(await isShown(/^Harbor Repair Café turned it off/)).toBe(true)

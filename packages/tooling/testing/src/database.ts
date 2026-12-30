@@ -6,7 +6,6 @@ import type {
   DatabaseSchema,
   FieldAttribute,
   Row,
-  TableSchema,
   WriteOperation
 } from "better-apps"
 import { integer, sqliteTable, text, type SQLiteColumnBuilderBase } from "drizzle-orm/sqlite-core"
@@ -82,14 +81,6 @@ function drizzleColumn(name: string, field: FieldAttribute): SQLiteColumnBuilder
   return column as unknown as SQLiteColumnBuilderBase
 }
 
-function findTable(schema: DatabaseSchema, model: string): TableSchema {
-  const table = schema[model] ?? Object.values(schema).find((candidate) => candidate.modelName === model)
-  if (!table) {
-    throw new Error(`A field references the "${model}" model, which no feature declares.`)
-  }
-  return table
-}
-
 /** The CREATE TABLE and CREATE INDEX statements for every table, with the same column names as the Drizzle tables. */
 function createStatements(schema: DatabaseSchema): string[] {
   const statements: string[] = []
@@ -106,7 +97,7 @@ function createStatements(schema: DatabaseSchema): string[] {
         column += " UNIQUE"
       }
       if (field.references) {
-        const target = findTable(schema, field.references.model)
+        const target = schema[field.references.model]!
         const targetField = target.fields[field.references.field]
         const targetColumn = targetField ? columnName(field.references.field, targetField) : field.references.field
         const onDelete = (field.references.onDelete ?? "cascade").toUpperCase()
@@ -124,10 +115,9 @@ function createStatements(schema: DatabaseSchema): string[] {
         const field = table.fields[key]
         return field ? columnName(key, field) : key
       })
-      const indexName = index.name ?? `${table.modelName}_${names.join("_")}_idx`
       const unique = index.unique ? "UNIQUE " : ""
       indexes.push(
-        `CREATE ${unique}INDEX ${quote(indexName)} ON ${quote(table.modelName)} (${names.map(quote).join(", ")})`
+        `CREATE ${unique}INDEX ${quote(`${table.modelName}_${names.join("_")}_idx`)} ON ${quote(table.modelName)} (${names.map(quote).join(", ")})`
       )
     }
     statements.push(`CREATE TABLE ${quote(table.modelName)} (${columns.join(", ")})`, ...indexes)

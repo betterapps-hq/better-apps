@@ -1,7 +1,8 @@
-import { createTestApp, databaseKind, type TestDatabase } from "@better-apps/testing"
+import { createTestApp, type TestDatabase } from "@better-apps/testing"
 import {
   defineEvent,
   defineFeature,
+  maxIdLength,
   setupFeature,
   type BetterAppsEvent,
   type DatabaseAdapter,
@@ -778,16 +779,15 @@ describe("toClientEvent", () => {
   })
 })
 
-// MySQL's columns for the ids of records are shorter.
-describe.skipIf(databaseKind === "mysql")("a record with a 255-character id", () => {
+describe("a record with the longest id", () => {
   it("gets rows whose own ids fit MySQL's id columns", async () => {
     const { app, api, as, database } = setup()
-    const page = { subjectType: "page", subjectId: "p".repeat(255) } as const
+    const page = { subjectType: "page", subjectId: "p".repeat(maxIdLength) } as const
     await api.react({ ...page, emoji: "👍" }, as("ada"))
     await api.react({ ...page, emoji: "👍" }, as("bob"))
     await api.unreact({ ...page, emoji: "👍" }, as("bob"))
     await api.moveSubject({ ...page, toOrgId: "globex" })
-    const models = [reactionModel, "reactionRemoval"]
+    const models = [reactionModel, "reactions.removal"]
     expect(await Promise.all(models.map(async (model) => app.db.count({ model })))).toEqual([1, 1])
     expect(await longIds(database, models)).toEqual([])
   })
@@ -993,7 +993,7 @@ describe("with comments", () => {
     let isRead = false
     let landed = false
     database.onStatement((sql) => {
-      isRead ||= /^select .* from ["`]reaction_?[mM]ove["`]/.test(sql)
+      isRead ||= /^select .* from ["`]btap_?reactions_?move["`]/i.test(sql)
     })
     database.onWrite(async ({ type, model }) => {
       if (isRead && !landed && model === moveModel && type !== "deleteMany") {
@@ -1098,12 +1098,12 @@ describe("with comments", () => {
     await setup.api.react({ ...comment(commentId), emoji: "👍" }, setup.as("bob"))
     setup.threads.set(threadId, { orgId: "globex", comments: new Set([commentId]) })
     await setup.emit(moved(threadId, "globex", [commentId]))
-    expect(await longIds(setup.database, [reactionModel, moveModel, "reactionRemoval"])).toEqual([])
+    expect(await longIds(setup.database, [reactionModel, moveModel, "reactions.removal"])).toEqual([])
     expect(await setup.turn(threadId)).toEqual({ toOrgId: "globex", deleted: false })
     setup.threads.delete(threadId)
     const thread = { id: threadId, orgId: "globex" }
     await setup.emit({ type: "thread.deleted", data: { thread, commentIds: [commentId] } })
-    expect(await longIds(setup.database, [reactionModel, moveModel, "reactionRemoval"])).toEqual([])
+    expect(await longIds(setup.database, [reactionModel, moveModel, "reactions.removal"])).toEqual([])
     expect(await setup.turn(threadId)).toEqual({ toOrgId: "", deleted: true })
   })
 

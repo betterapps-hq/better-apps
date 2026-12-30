@@ -1,4 +1,4 @@
-import { shortLink } from "@schema"
+import { btapShortLinksLink } from "@schema"
 import { db, eq } from "void/db"
 import { linkNotes } from "../links/linkNotes"
 import { app } from "./app.server"
@@ -17,7 +17,10 @@ export async function linkNames(formId: string): Promise<Map<string, string>> {
 
 /** Whether no link has an ending yet. Every organization's links share one domain. */
 export async function isEndingFree(code: string): Promise<boolean> {
-  const [taken] = await db.select({ id: shortLink.id }).from(shortLink).where(eq(shortLink.code, code.toLowerCase()))
+  const [taken] = await db
+    .select({ id: btapShortLinksLink.id })
+    .from(btapShortLinksLink)
+    .where(eq(btapShortLinksLink.code, code.toLowerCase()))
   return !taken
 }
 

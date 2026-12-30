@@ -6,7 +6,12 @@ import { click, dialog, itemsIn, load, openPage, press, textOf, type } from "../
 import { startReceiver, type Receiver } from "../test/receiver"
 import { as, call } from "../test/visitor"
 import { app, db } from "../test/workspace"
-import { webhookAttempt, webhookDelivery, webhookDestination, webhookEvent } from "./db/better-apps-schema"
+import {
+  btapWebhooksAttempt,
+  btapWebhooksDelivery,
+  btapWebhooksDestination,
+  btapWebhooksEvent
+} from "./db/better-apps-schema"
 import type { InvoiceStatus } from "./db/schema"
 import { setInvoiceStatus } from "./invoices.functions"
 import { webhookEvents } from "./webhook-events"
@@ -290,7 +295,7 @@ describe("a webhook's page", () => {
     await call("grace", "POST /comments/threads", {
       subjectType: "invoice",
       subjectId: "inv-1009",
-      comment: { body: "Thank you!" }
+      comment: { text: "Thank you!" }
     })
     await deliver()
     await received(3)
@@ -339,7 +344,7 @@ describe("a webhook's page", () => {
     expect(
       await screen.findByText(/^Answered 503 in \d+ ms\. Tried 2 times\. Next try: \d+:\d\d [AP]M UTC$/)
     ).toBeDefined()
-    await db.update(webhookDelivery).set({ status: "failed", nextAttemptTime: null })
+    await db.update(btapWebhooksDelivery).set({ status: "failed", nextAttemptTime: null })
     await move("inv-1009", "sent")
     await deliver()
     await load("/settings/webhooks")
@@ -354,9 +359,9 @@ describe("a webhook's page", () => {
     await call("ada", `PATCH /webhooks/destinations/${id}`, { status: "paused" })
     await move("inv-1009", "paid")
     await deliver()
-    const [waiting] = await db.select().from(webhookDelivery)
+    const [waiting] = await db.select().from(btapWebhooksDelivery)
     const startTime = new Date(Date.now() + 1000)
-    await db.insert(webhookAttempt).values({
+    await db.insert(btapWebhooksAttempt).values({
       id: crypto.randomUUID(),
       deliveryId: waiting!.id,
       startTime,
@@ -364,10 +369,10 @@ describe("a webhook's page", () => {
       statusCode: 401
     })
     // More than a page of others came after it, and none of those was tried yet.
-    const [event] = await db.select().from(webhookEvent)
+    const [event] = await db.select().from(btapWebhooksEvent)
     const later = Array.from({ length: 60 }, (_, index) => `later_${index}`)
-    await db.insert(webhookEvent).values(later.map((eventId) => ({ ...event!, id: eventId })))
-    await db.insert(webhookDelivery).values(
+    await db.insert(btapWebhooksEvent).values(later.map((eventId) => ({ ...event!, id: eventId })))
+    await db.insert(btapWebhooksDelivery).values(
       later.map((eventId) => ({
         ...waiting!,
         id: crypto.randomUUID(),
@@ -375,7 +380,7 @@ describe("a webhook's page", () => {
         createdAt: new Date(waiting!.createdAt.getTime() + 500)
       }))
     )
-    await db.update(webhookDestination).set({ statusReason: "failing", failingSince: startTime })
+    await db.update(btapWebhooksDestination).set({ statusReason: "failing", failingSince: startTime })
 
     await openPage(page, "ada")
     expect(await screen.findByText("Cloudflare no longer accepts the API token")).toBeDefined()
@@ -472,7 +477,7 @@ describe("a webhook's page", () => {
     { to: "queue", status: "disabled", statusReason: "gone", text: /^We turned it off because Cloudflare says/ }
   ] as const)("says why it's $status when nobody did that to a $to", async ({ to, text, ...change }) => {
     const { page } = to === "queue" ? await addQueue() : await addWebhook()
-    await db.update(webhookDestination).set(change)
+    await db.update(btapWebhooksDestination).set(change)
     await openPage(page, "ada")
     expect(await screen.findByText(text)).toBeDefined()
     await press("Turn on")

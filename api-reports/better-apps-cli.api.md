@@ -5,13 +5,22 @@
 ```ts
 
 import { BetterAppsOptions } from 'better-apps';
+import { DatabaseSchema } from 'better-apps';
 
 // @public
 export function generateSchema(input: GenerateSchemaOptions): Promise<SchemaGeneratorResult>;
 
 // @public
-export interface GenerateSchemaOptions extends BetterAppsOptions {
+export interface GenerateSchemaOptions extends BetterAppsOptions, Pick<GenerateTablesOptions, "file"> {
+}
+
+// @public
+export function generateTables(input: GenerateTablesOptions): Promise<SchemaGeneratorResult>;
+
+// @public
+export interface GenerateTablesOptions extends Pick<BetterAppsOptions, "database"> {
     file?: string | undefined;
+    tables: DatabaseSchema;
 }
 
 // @public (undocumented)

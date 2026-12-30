@@ -14,9 +14,7 @@ export interface TestIdentity extends Identity {
 }
 
 // @public
-export function testIdentity(users: readonly TestUser[], options?: {
-    userTable?: string | undefined;
-}): TestIdentity;
+export function testIdentity(users: readonly TestUser[]): TestIdentity;
 
 // @public
 export interface TestUser {

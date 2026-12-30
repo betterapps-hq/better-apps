@@ -1,15 +1,16 @@
+import { maxIdLength } from "better-apps"
 import { z } from "zod"
 import { largestPage, longestBreak, longestEvent, type SchedulingLimits } from "./limits.js"
 import { addDays, datesBetween, isDate, isInCalendar, isTimeZone, localTimePattern, minutesOf } from "./localTime.js"
 import type { BookingStatus, Reminder, Waitlist } from "./records.js"
 
 // An id is whatever the app's identity provider or scheduling itself made.
-const id = z.string().min(1).max(255)
+const id = z.string().min(1).max(maxIdLength)
 const title = z.string().trim().min(1).max(200)
 const description = z.string().max(10_000)
 const location = z.string().max(2000)
 const personName = z.string().trim().min(1).max(200)
-const email = z.string().trim().max(320).toLowerCase().pipe(z.email())
+const email = z.string().trim().max(254).toLowerCase().pipe(z.email())
 const timeZone = z.string().max(100).refine(isTimeZone, "Use a time zone such as Europe/London.")
 /** A moment: a `Date`, or ISO text with its offset. Not coerced, or a number would pass for one. */
 const moment = z.union(
@@ -587,7 +588,7 @@ export function createInputs(limits: SchedulingLimits, usual?: unknown) {
       .strictObject({ fromUserId: id, toUserId: id })
       .refine(({ fromUserId, toUserId }) => fromUserId !== toUserId, "Name two different people."),
     removeUser: z.strictObject({ userId: id, orgId: id.optional() }),
-    removePerson: z.strictObject({ id: z.string().trim().min(1).max(320).toLowerCase(), orgId: id.optional() }),
+    removePerson: z.strictObject({ id: z.string().trim().min(1).max(254).toLowerCase(), orgId: id.optional() }),
     removeOrganization: z.strictObject({ orgId: id })
   }
 }

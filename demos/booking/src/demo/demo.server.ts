@@ -1,6 +1,15 @@
 import { schedulingSubjectTypes } from "@better-apps/scheduling"
 import { delay } from "@buildkitgg/typescript-utils"
-import { attachmentFile, demoSeed, domain, location, member, organization, shortLink, user } from "@schema"
+import {
+  btapAttachmentsFile,
+  demoSeed,
+  btapDomainsDomain,
+  btapLocationsLocation,
+  member,
+  organization,
+  btapShortLinksLink,
+  user
+} from "@schema"
 import type { Actor } from "better-apps"
 import { subMilliseconds } from "date-fns"
 import { waitUntil } from "void"
@@ -107,9 +116,9 @@ async function clearSamples(): Promise<void> {
       isDone = (await app.api.scheduling.removeOrganization({ orgId: id })).done
     }
     await db.batch([
-      db.delete(shortLink).where(eq(shortLink.orgId, id)),
-      db.delete(attachmentFile).where(eq(attachmentFile.orgId, id)),
-      db.delete(location).where(eq(location.orgId, id)),
+      db.delete(btapShortLinksLink).where(eq(btapShortLinksLink.orgId, id)),
+      db.delete(btapAttachmentsFile).where(eq(btapAttachmentsFile.orgId, id)),
+      db.delete(btapLocationsLocation).where(eq(btapLocationsLocation.orgId, id)),
       db.delete(organization).where(eq(organization.id, id))
     ])
   }
@@ -192,7 +201,7 @@ async function addDomains(orgId: string): Promise<void> {
       // the last one is forgotten.
       await app.deliverEvents()
       await domains.check({ domainId: added.id, orgId })
-      await db.update(domain).set({ lastCheckedAt: null }).where(eq(domain.id, added.id))
+      await db.update(btapDomainsDomain).set({ lastCheckedAt: null }).where(eq(btapDomainsDomain.id, added.id))
       await domains.check({ domainId: added.id, orgId })
     }
     if (isPrimary) {

@@ -28,9 +28,9 @@ async function openReply() {
 }
 
 /** What the last comment in a thread has as its text. */
-async function lastBody(threadId: string) {
+async function lastText(threadId: string) {
   const { comments } = await clientOf(day.grace).comments.listComments({ threadId })
-  return comments.at(-1)?.body
+  return comments.at(-1)?.text
 }
 
 const messages = () => [...document.querySelectorAll(".messages > li")]
@@ -68,7 +68,7 @@ describe("what isn't sent yet", () => {
     }
 
     await pressKey(field, "Control+Enter")
-    await waitFor(async () => expect(await lastBody(thread.id)).toBe("Half a reply"))
+    await waitFor(async () => expect(await lastText(thread.id)).toBe("Half a reply"))
     expect((await screen.findByRole("list", { name: "Files" })).textContent).toBe("plan.pdf2 KB")
   })
 
@@ -113,7 +113,7 @@ describe("mentioning someone", () => {
           .at(-1)
       ).toContain("Ask @Grace about it.")
     )
-    expect(await lastBody(thread.id)).toBe(`Ask ${mentionToken(day.grace.id)} about it.`)
+    expect(await lastText(thread.id)).toBe(`Ask ${mentionToken(day.grace.id)} about it.`)
     await finishWork()
     const answer = await day.grace.ask(() => getSpace())
     expect(answer).toMatchObject({ space: { mentions: [{ pageId, text: "Ask @Grace about it.", isNew: true }] } })
@@ -215,7 +215,7 @@ describe("mentioning someone", () => {
     await pressKey(field, "Control+Enter")
 
     await waitFor(() => expect(messages()).toHaveLength(2))
-    expect(await lastBody(thread.id)).toBe("Ask @gr")
+    expect(await lastText(thread.id)).toBe("Ask @gr")
   })
 
   it("offers nobody while people can't be looked up, and takes the comment all the same", async () => {
@@ -235,7 +235,7 @@ describe("mentioning someone", () => {
     await pressKey(field, "Control+Enter")
 
     await waitFor(() => expect(messages()).toHaveLength(2))
-    expect(await lastBody(thread.id)).toBe("Ask @grace")
+    expect(await lastText(thread.id)).toBe("Ask @grace")
   })
 
   it("shows at most five people", async () => {
@@ -275,7 +275,7 @@ describe("what people type", () => {
     await pressKey(field, "Control+Enter")
 
     await waitFor(() => expect(messages()).toHaveLength(2))
-    expect(await lastBody(thread.id)).toBe("Mail info\\@[museum]\nor call.\nThanks!")
+    expect(await lastText(thread.id)).toBe("Mail info\\@[museum]\nor call.\nThanks!")
     expect(messages()[1]?.querySelector(".comment-text")?.textContent).toBe("Mail info@[museum]\nor call.\nThanks!")
   })
 })
@@ -365,7 +365,7 @@ describe("files with a comment", () => {
         .getAllByRole("link")
         .map((link) => link.textContent)
     ).toEqual(["photo.png1 KB"])
-    expect(await lastBody(thread.id)).toBe("Only a photo.")
+    expect(await lastText(thread.id)).toBe("Only a photo.")
   })
 
   it("say why they can't go along", async () => {

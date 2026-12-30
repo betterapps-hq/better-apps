@@ -201,8 +201,14 @@ describe("handling something again", () => {
 
     latch = createLatch()
     travel(1000)
-    const presses = [press(), press(), press()]
-    await vi.waitFor(() => expect(handle).toHaveBeenCalledTimes(2))
+    let answers = 0
+    const presses = Array.from({ length: 3 }, async () => {
+      await press()
+      answers += 1
+    })
+    // One of them runs it, and the others are told so while it's still going on.
+    await vi.waitFor(() => expect(answers).toBe(2), { timeout: 10_000 })
+    expect(handle).toHaveBeenCalledTimes(2)
     latch.open()
     await Promise.all(presses)
     expect(handle).toHaveBeenCalledTimes(2)
@@ -261,7 +267,7 @@ describe("handling something again", () => {
     let isGone = false
     const t: ReturnType<typeof withSources> = withSources(async ({ db }) => {
       if (isGone) {
-        await db.deleteMany({ model: "webhookReceivedEvent", where: [] })
+        await db.deleteMany({ model: "webhooks.receivedEvent", where: [] })
       }
     })
     await t.post("stripe", fromStripe())

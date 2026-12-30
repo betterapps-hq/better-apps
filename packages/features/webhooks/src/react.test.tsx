@@ -300,9 +300,9 @@ describe("the log", () => {
     const [event] = await t.eventRows()
     const [delivery] = await t.deliveryRows()
     const ids = Array.from({ length: 119 }, () => ({ event: crypto.randomUUID(), delivery: crypto.randomUUID() }))
-    await t.db.createMany({ model: "webhookEvent", data: ids.map((made) => ({ ...event, id: made.event })) })
+    await t.db.createMany({ model: "webhooks.event", data: ids.map((made) => ({ ...event, id: made.event })) })
     await t.db.createMany({
-      model: "webhookDelivery",
+      model: "webhooks.delivery",
       data: ids.map((made) => ({ ...delivery, id: made.delivery, eventId: made.event }))
     })
     const { show, asked } = page(t)

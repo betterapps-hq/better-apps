@@ -47,13 +47,13 @@ export const app = createBetterApps({
 })
 
 const { thread } = await app.api.comments.createThread(
-  { subjectType: "invoice", subjectId: "inv_42", comment: { body: "Is this total right?" } },
+  { subjectType: "invoice", subjectId: "inv_42", comment: { text: "Is this total right?" } },
   { request }
 )
 ```
 
 Browsers call the same actions through `app.handler`, at [the addresses below](#actions). Run `better-apps generate` to
-add the `commentThread` and `comment` tables to your schema.
+add its tables, `btap_comments_thread` and `btap_comments_comment`, to your schema.
 
 ## Actions
 
@@ -175,9 +175,10 @@ comments({
 
 ### What they see
 
-Names, but no user ids, no metadata and no staff threads, in reads, writes and live events alike. Others' comments come
-as `bodyText`, without a `body`. Their own keep theirs, so they can edit them. A mention they type stays plain text, and
-`suggestMentions` refuses them with `FORBIDDEN`, since it would list an organization's members.
+Names, but no user ids, no metadata and no staff threads, in reads, writes and live events alike. Mentions in a `text`
+come as names. Others' comments have no `body`, since the app's JSON can hold anything, and their own keep theirs, so
+they can edit them. A mention they type stays plain text, and `suggestMentions` refuses them with `FORBIDDEN`, since it
+would list an organization's members.
 
 Where the subject type has a `metadata` schema, they can give a thread metadata when they start it. Changing it later is
 `FORBIDDEN`, since they'd replace what others stored there without seeing it.
@@ -220,9 +221,10 @@ hooks: {
 
 - A hook that throws a `CommentsError` returns its code; any other error returns `REJECTED_BY_HOOK`. A link for anyone
   can attract spam, so an app that lets guests comment should limit them here.
-- `createThread`'s input has the first comment in `comment`, so a check on what people write reads `input.comment.body`
-  there and `input.body` in `reply` and `editComment`.
-- `editComment`'s input always has a `format`: the comment's own when the edit leaves it out.
+- `createThread`'s input has the first comment in `comment`, so a check on what people write reads `input.comment.text`
+  there and `input.text` in `reply` and `editComment`.
+- A hook can also write the `text` itself, from the `body`. Then what search, emails and mentions go by always matches
+  what the page shows, whatever a browser sent.
 - Moving a thread runs `updateAnchor`, and taking it off its spot runs `removeAnchor`.
 - What's already done runs no hook, so a repeat isn't refused: deleting a deleted comment, resolving a resolved thread,
   reopening an open one, and taking a thread off its spot when it has none.
@@ -238,15 +240,34 @@ hooks: {
 - `updateThread`, `updateAnchor`, `removeAnchor` and `editComment` write nothing and emit no event when nothing would
   change.
 - Replying to a resolved thread reopens it, running the `reopenThread` hook too.
-- Bodies are capped at 16 KB, anchors and metadata at 4 KB, and mentions at 20 per comment. More is `INVALID_INPUT`.
-  Mentioned users who can't view the thread aren't notified; only moderators are told who was dropped.
+- A comment's `text` and `body` are capped at 16 KB each, anchors and metadata at 4 KB, and mentions at 20 per comment.
+  More is `INVALID_INPUT`. Mentioned users who can't view the thread aren't notified; only moderators are told who was
+  dropped.
 
-## Formats and anchors
+## What a comment says
 
-- The built-in `text` format is plain text with mention tokens such as `@[user:u_123]`, from
-  [`@better-apps/mentions`](../mentions/README.md) (`mentionToken(id)` builds one). A literal `@[` is written `\@[`. Add
-  others with `defineFormat({ name, schema, sanitize, toText, mentions })`. An edit without a `format` keeps the one the
-  comment has.
+Every comment has a `text`, which is plain text. Search, emails and mentions go by it. It can also have a `body`, which
+is any JSON the app wants to keep with it, such as what its editor writes:
+
+```ts
+await app.api.comments.reply(
+  { threadId, text: `Can ${mentionToken("sam")} check the tax?`, body: editor.getJSON() },
+  { request }
+)
+```
+
+- Comments store the `body` and hand it back. They never look inside it, so the app decides what's in it and how to show
+  it. Without one it's `null`, and the app shows the `text`.
+- A mention is a token in the `text`, such as `@[user:u_123]`, which `mentionToken(id)` from
+  [`@better-apps/mentions`](../mentions/README.md) builds. A literal `@[` is written `\@[`. An editor that keeps
+  mentions in its own way writes them as tokens in the `text` too, or nobody hears about them.
+- An edit replaces both, so an edit without a `body` leaves the comment without one.
+- With `comments({ body: schema })`, any [Standard Schema](https://standardschema.dev) such as Zod's checks the `body`
+  before it's saved. What it returns is what's stored, so it can also drop what the app doesn't show. It gives the
+  `body` its type, in calls, hooks and answers. Comments saved before the schema changed are returned as they are.
+
+## Anchors
+
 - Anchors come from [`@better-apps/anchors`](../anchors/README.md). `elementAnchor()` pins threads to an element, found
   with a selector that may use only ids, data attributes, tag names and structural positions. Add others with
   `defineAnchor({ kind, schema })`.
@@ -294,7 +315,7 @@ function InvoiceComments({ invoiceId }: { invoiceId: string }) {
   const invoice = { subjectType: "invoice", subjectId: invoiceId }
   const { threads, viewer } = useThreads(invoice)
   const createThread = useCreateThread()
-  const post = (body: string, guestName?: string) => createThread.mutate({ ...invoice, comment: { body }, guestName })
+  const post = (text: string, guestName?: string) => createThread.mutate({ ...invoice, comment: { text }, guestName })
   return (
     <>
       {viewer?.canComment && <Composer askName={viewer.author?.type === "guest"} onPost={post} />}
@@ -361,13 +382,13 @@ const { suggestions, search } = useSuggestMentions({ threadId })
 await search("priya")
 
 const createThread = useCreateThread()
-await createThread.mutate({ ...invoice, comment: { body: "Is this total right?" }, guestName: "Kim" })
+await createThread.mutate({ ...invoice, comment: { text: "Is this total right?" }, guestName: "Kim" })
 
 const reply = useReply()
-await reply.mutate({ threadId, body: "Yes, it includes tax." })
+await reply.mutate({ threadId, text: "Yes, it includes tax." })
 
 const editComment = useEditComment()
-await editComment.mutate({ commentId, body: "Yes, tax is in it." })
+await editComment.mutate({ commentId, text: "Yes, tax is in it." })
 
 const deleteComment = useDeleteComment()
 await deleteComment.mutate({ commentId })
@@ -398,8 +419,8 @@ useEffect(() => comments.onReset(() => router.invalidate()), [comments])
 ## Events
 
 `thread.created`, `thread.updated`, `comment.created`, `comment.edited` and `comment.deleted` (both with the previous
-body), `comment.mentioned` (one per mention), `thread.resolved`, `thread.reopened`, `thread.anchorUpdated` (with the
-previous anchor), `thread.deleted`, `thread.moved`, `subject.moved`, `subject.removed`, `user.removed` and
+`text` and `body`), `comment.mentioned` (one per mention), `thread.resolved`, `thread.reopened`, `thread.anchorUpdated`
+(with the previous anchor), `thread.deleted`, `thread.moved`, `subject.moved`, `subject.removed`, `user.removed` and
 `person.removed`. They're written to the core's outbox in the same batch as the change and delivered at least once, with
 the `author` whose write it was. One can arrive after a newer one, such as an edit after the comment's deletion, so
 check the comment before acting on its text. They stay on the server; `toClientEvent({ event, viewer, request? })` turns
@@ -421,8 +442,8 @@ that [hears every event](../../core/better-apps/README.md#hearing-every-event) g
 - **Restricted**: everything in a thread that only some people see, such as one for staff, and in one on a record that
   the app says is restricted. So is the update that opens a thread to everyone, since `previous` can have what only
   staff saw until then.
-- **Left out**: what a comment said before it was edited or deleted, in `previousFormat`, `previousBody` and
-  `previousText`, and `fromOrgId`.
+- **Left out**: what a comment said before it was edited or deleted, in `previousText` and `previousBody`, and
+  `fromOrgId`.
 - **Stays inside**: `subject.moved`, `subject.removed`, `user.removed` and `person.removed`.
 
 `comments.thread` and `comments.comment` answer `isRestricted` by the same rule, and for one that's gone, so what other

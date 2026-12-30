@@ -12,6 +12,12 @@ export interface DatabaseTestSettings {
     // (undocumented)
     env: Record<string, string>;
     // (undocumented)
+    expect: {
+        poll: {
+            timeout: number;
+        };
+    };
+    // (undocumented)
     globalSetup?: string[];
     // (undocumented)
     hookTimeout: number;

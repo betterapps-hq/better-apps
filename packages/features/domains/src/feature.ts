@@ -1,5 +1,6 @@
 import {
   setupFeature,
+  maxIdLength,
   type ActionContext,
   type Actor,
   type DatabaseAdapter,
@@ -102,8 +103,8 @@ async function requireDomain(db: DatabaseAdapter, orgId: string, domainId: strin
 }
 
 /** The organization, which only server code without an actor names. */
-const orgInput = z.string().max(200).nullable().optional().meta({ serverOnly: true })
-const domainId = z.string().min(1).max(200)
+const orgInput = z.string().max(maxIdLength).nullable().optional().meta({ serverOnly: true })
+const domainId = z.string().min(1).max(maxIdLength)
 
 interface Inputs {
   list: z.ZodType<ListDomainsInput | undefined, ListDomainsInput | undefined>
@@ -123,7 +124,7 @@ const inputs: Inputs = {
   domain: z.strictObject({ domainId, orgId: orgInput }),
   setPrimary: z.strictObject({ domainId, primary: z.boolean(), orgId: orgInput }),
   lookup: z.object({ hostname: z.string().max(maxHostnameLength + 50) }),
-  org: z.object({ orgId: z.string().max(200).nullable() })
+  org: z.object({ orgId: z.string().max(maxIdLength).nullable() })
 }
 
 async function list(config: Config, context: Context, input: ListDomainsInput) {

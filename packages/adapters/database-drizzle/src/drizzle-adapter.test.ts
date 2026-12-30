@@ -1,19 +1,12 @@
 import { DatabaseSync } from "node:sqlite"
 import { inspect } from "node:util"
-import {
-  createDatabaseAdapter,
-  type DatabaseAdapter,
-  type JsonWhere,
-  type Row,
-  type Where,
-  type WriteOperation
-} from "better-apps"
+import type { DatabaseAdapter, JsonWhere, Row, Where, WriteOperation } from "better-apps"
 import { sql, type SQL } from "drizzle-orm"
 import { index, mysqlTable, varchar } from "drizzle-orm/mysql-core"
 import { drizzle as drizzleMysql } from "drizzle-orm/mysql-proxy"
 import { customType, integer, sqliteTable, text } from "drizzle-orm/sqlite-core"
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
-import { comments, databases, type TestDatabase } from "../test/databases.js"
+import { databases, schema, tablesOf, type TestDatabase } from "../test/databases.js"
 import { drizzleAdapter, type DrizzleAdapterConfig } from "./index.js"
 
 // Batches report the database's error as is. Drizzle wraps the error of a single query and names the query.
@@ -32,10 +25,7 @@ describe.each(databases)("drizzleAdapter on $name", ({ name, connect, dispose, u
   let adapter: DatabaseAdapter
 
   const createAdapter = (config: Partial<DrizzleAdapterConfig> = {}) =>
-    createDatabaseAdapter({
-      database: drizzleAdapter(database.db, { provider: database.provider, ...database.config, ...config }),
-      features: [comments]
-    })
+    drizzleAdapter(database.db, { provider: database.provider, ...database.config, ...config })({ schema })
   const addComment = (data: Row) =>
     adapter.create({ model: "comment", data: { subjectId: "post", body: "Hi", ...data } })
   const ids = (rows: Row[]) => rows.map((row) => row.id)
@@ -116,20 +106,13 @@ describe.each(databases)("drizzleAdapter on $name", ({ name, connect, dispose, u
     })
 
     it("rejects unknown models and fields", async () => {
-      await expect(adapter.create({ model: "post", data: {} })).rejects.toThrow('The "post" model isn\'t in the schema')
+      await expect(adapter.create({ model: "post", data: {} })).rejects.toThrow('There\'s no "post" table.')
       await expect(addComment({ title: "Hi" })).rejects.toThrow('The "comment" model has no "title" field')
     })
 
     it("names a table missing from the Drizzle schema", async () => {
       adapter = createAdapter({ schema: {} })
       await expect(addComment({})).rejects.toThrow('The Drizzle schema has no "comment" table')
-    })
-
-    it("finds plural table exports", async () => {
-      const { comment, reaction } = database.schema
-      adapter = createAdapter({ usePlural: true, schema: { comments: comment, reactions: reaction } })
-      await addComment({ id: "c1" })
-      expect(await adapter.count({ model: "comment" })).toBe(1)
     })
   })
 
@@ -1515,17 +1498,14 @@ describe.each(databases)("drizzleAdapter on $name", ({ name, connect, dispose, u
 
   it("describes its configuration for schema generators", () => {
     expect(adapter.id).toBe("drizzle")
-    expect(adapter.options).toMatchObject({ provider: database.provider, adapterConfig: { usePlural: false } })
+    expect(adapter.options).toMatchObject({ provider: database.provider })
   })
 })
 
 describe("drizzleAdapter", () => {
   it("asks MySQL to find the rows with the same value before anything about their other rows", async () => {
     const database = await databases.find(({ name }) => name === "MySQL dialect on SQLite")!.connect()
-    const adapter = createDatabaseAdapter({
-      database: drizzleAdapter(database.db, { provider: "mysql", schema: database.schema }),
-      features: [comments]
-    })
+    const adapter = drizzleAdapter(database.db, { provider: "mysql", schema: database.schema })({ schema })
     const isOnPost: Where = { field: "commentId", isMany: false, matches: [{ field: "subjectId", value: "post" }] }
     const prepare = vi.spyOn(DatabaseSync.prototype, "prepare")
     await adapter.findMany({ model: "reaction", where: [isOnPost], distinct: "emoji" })
@@ -1562,19 +1542,13 @@ describe("drizzleAdapter", () => {
       },
       { schema }
     )
-    const adapter = createDatabaseAdapter({
-      database: drizzleAdapter(db, { provider: "mysql" }),
-      features: [
-        {
-          id: "tasks",
-          schema: {
-            team: { fields: { name: text } },
-            project: { fields: { teamId: of("team") } },
-            task: { fields: { projectId: of("project"), title: { ...text, index: true } } },
-            note: { fields: { taskId: of("task"), by: text } }
-          }
-        }
-      ]
+    const adapter = drizzleAdapter(db, { provider: "mysql" })({
+      schema: tablesOf({
+        team: { fields: { name: text } },
+        project: { fields: { teamId: of("team") } },
+        task: { fields: { projectId: of("project"), title: { ...text, index: true } } },
+        note: { fields: { taskId: of("task"), by: text } }
+      })
     })
     const ofTeam: Where = { field: "projectId", matches: [{ field: "teamId", value: "a" }] }
     const isNamed: Where = { field: "projectId", isMany: true, matches: [{ field: "id", operator: "ne", value: "b" }] }
@@ -1612,19 +1586,13 @@ describe("drizzleAdapter", () => {
         await db.run(sql`create index ${sql.identifier(`${name}_parent`)} on ${sql.identifier(name)} (parent_id)`)
       })
     )
-    const adapter = createDatabaseAdapter({
-      database: drizzleAdapter(database.db, { provider: "sqlite", schema }),
-      features: [
-        {
-          id: "teams",
-          schema: {
-            team: { fields: fields("team") },
-            member: { fields: fields("team") },
-            project: { fields: fields("team") },
-            task: { fields: fields("project") }
-          }
-        }
-      ]
+    const adapter = drizzleAdapter(database.db, { provider: "sqlite", schema })({
+      schema: tablesOf({
+        team: { fields: fields("team") },
+        member: { fields: fields("team") },
+        project: { fields: fields("team") },
+        task: { fields: fields("project") }
+      })
     })
     const add = async (model: string, rows: Row[]) => adapter.createMany({ model, data: rows })
     await add("team", [{ id: "red" }, { id: "blue" }])
@@ -1698,24 +1666,18 @@ describe("drizzleAdapter", () => {
     // SQLite takes the last of two that look as good.
     await db.run(sql`create index order_shop on "order" (shop_id, at)`)
     await db.run(sql`create index order_coupon on "order" (coupon_id, at)`)
-    const adapter = createDatabaseAdapter({
-      database: drizzleAdapter(database.db, { provider: "sqlite", schema: { order, shop } }),
-      features: [
-        {
-          id: "shops",
-          schema: {
-            shop: { fields: { city: { type: "string" } } },
-            order: {
-              fields: {
-                shopId: { type: "string", references: { model: "shop", field: "id" } },
-                couponId: { type: "string", required: false },
-                at: { type: "number" }
-              },
-              indexes: [{ fields: ["shopId", "at"] }, { fields: ["couponId", "at"] }]
-            }
-          }
+    const adapter = drizzleAdapter(database.db, { provider: "sqlite", schema: { order, shop } })({
+      schema: tablesOf({
+        shop: { fields: { city: { type: "string" } } },
+        order: {
+          fields: {
+            shopId: { type: "string", references: { model: "shop", field: "id" } },
+            couponId: { type: "string", required: false },
+            at: { type: "number" }
+          },
+          indexes: [{ fields: ["shopId", "at"] }, { fields: ["couponId", "at"] }]
         }
-      ]
+      })
     })
     await adapter.create({ model: "shop", data: { id: "north", city: "Oslo" } })
     await adapter.createMany({
@@ -1765,14 +1727,8 @@ describe("drizzleAdapter", () => {
     const db = database.db as unknown as { run: (query: SQL) => Promise<unknown> }
     await db.run(sql`create table visit (id text primary key, person text not null, at integer)`)
     await db.run(sql`create index visit_person_at on visit (person, at)`)
-    const adapter = createDatabaseAdapter({
-      database: drizzleAdapter(database.db, { provider: "sqlite", schema: { visit } }),
-      features: [
-        {
-          id: "visits",
-          schema: { visit: { fields: { person: { type: "string" }, at: { type: "date", required: false } } } }
-        }
-      ]
+    const adapter = drizzleAdapter(database.db, { provider: "sqlite", schema: { visit } })({
+      schema: tablesOf({ visit: { fields: { person: { type: "string" }, at: { type: "date", required: false } } } })
     })
     await adapter.createMany({
       model: "visit",
@@ -1823,9 +1779,8 @@ describe("drizzleAdapter", () => {
       createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull()
     })
     const database = await databases[0]!.connect()
-    const adapter = createDatabaseAdapter({
-      database: drizzleAdapter(database.db, { provider: "sqlite", generateId: false, schema: { comment } }),
-      features: [comments]
+    const adapter = drizzleAdapter(database.db, { provider: "sqlite", generateId: false, schema: { comment } })({
+      schema
     })
     expect(await adapter.create({ model: "comment", data: { subjectId: "post", body: "Hi" } })).toMatchObject({
       id: "from-schema"
@@ -1853,12 +1808,9 @@ describe("drizzleAdapter", () => {
         }
         return (db as unknown as { insert: (...args: unknown[]) => unknown }).insert(...given)
       }
-      const adapter = createDatabaseAdapter({
-        database: drizzleAdapter(Object.assign(Object.create(db) as typeof db, { insert, ...more }), {
-          provider: "sqlite"
-        }),
-        features: [comments]
-      })
+      const adapter = drizzleAdapter(Object.assign(Object.create(db) as typeof db, { insert, ...more }), {
+        provider: "sqlite"
+      })({ schema })
       const add = async () => adapter.create({ model: "comment", data: { id: "a", subjectId: "post", body: "Hi" } })
       return { add, close, tries: () => tries }
     }
@@ -1899,9 +1851,8 @@ describe("drizzleAdapter", () => {
       body: { type: "string", required: true },
       version: { type: "string", required: false, unique: true, onUpdate: () => versions.shift() ?? null }
     } as const
-    const adapter = createDatabaseAdapter({
-      database: drizzleAdapter(database.db, { provider: "sqlite", schema: { versioned } }),
-      features: [{ id: "versioned", schema: { versioned: { fields } } }]
+    const adapter = drizzleAdapter(database.db, { provider: "sqlite", schema: { versioned } })({
+      schema: tablesOf({ versioned: { fields } })
     })
     const rows = [
       { id: "a", body: "Hi", version: "first" },
@@ -1927,9 +1878,8 @@ describe("drizzleAdapter", () => {
     const db = database.db as unknown as { run: (query: SQL) => Promise<unknown> }
     await db.run(sql`create table numbered (id integer primary key, body text not null)`)
     const numbered = sqliteTable("numbered", { id, body: text("body").notNull() })
-    const adapter = createDatabaseAdapter({
-      database: drizzleAdapter(database.db, { provider: "sqlite", generateId: false, schema: { numbered } }),
-      features: [{ id: "numbered", schema: { numbered: { fields: { body: { type: "string", required: true } } } } }]
+    const adapter = drizzleAdapter(database.db, { provider: "sqlite", generateId: false, schema: { numbered } })({
+      schema: tablesOf({ numbered: { fields: { body: { type: "string", required: true } } } })
     })
     const made = await Promise.all(
       ["one", "two"].map(async (body) => adapter.create<{ id: string }>({ model: "numbered", data: { body } }))

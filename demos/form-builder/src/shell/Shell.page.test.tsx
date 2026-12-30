@@ -1,4 +1,4 @@
-import { domain, member, organization, user as account } from "@schema"
+import { btapDomainsDomain, member, organization, user as account } from "@schema"
 import { screen, waitFor, within } from "@testing-library/react"
 import { expect, it } from "vite-plus/test"
 import { db, eq } from "void/db"
@@ -36,7 +36,7 @@ it("makes another organization with a free address and a logo", async () => {
   await wentTo("/")
   const [made] = await db.select().from(organization).where(eq(organization.name, "Garden Club"))
   expect(await db.select().from(member).where(eq(member.organizationId, made!.id))).toMatchObject([{ role: "owner" }])
-  expect(await db.select().from(domain).where(eq(domain.orgId, made!.id))).toMatchObject([
+  expect(await db.select().from(btapDomainsDomain).where(eq(btapDomainsDomain.orgId, made!.id))).toMatchObject([
     { hostname: expect.stringContaining("garden-club") }
   ])
   expect((await readBrand(made!.id)).logoName).toBe("flower.png")

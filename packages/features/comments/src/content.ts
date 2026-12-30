@@ -1,11 +1,12 @@
 import type { AnchorKind } from "@better-apps/anchors"
+import { parseMentions } from "@better-apps/mentions"
 import type { FieldAttribute, StandardSchemaV1 } from "better-apps"
 import { z } from "zod"
 import { CommentsError } from "./errors.js"
-import { escapeMentions, textFormat, type BodyFormat } from "./formats.js"
 
 /** Size and count limits. Queries that pass lists of ids stay under D1's 100 bound parameters. */
 export const limits = {
+  textBytes: 16 * 1024,
   bodyBytes: 16 * 1024,
   anchorBytes: 4 * 1024,
   metadataBytes: 4 * 1024,
@@ -44,56 +45,44 @@ async function check<Output>(schema: StandardSchemaV1<unknown, Output>, value: u
   return result.value
 }
 
-function capped(value: unknown, bytes: number, what: string): void {
-  if (jsonBytes(value) > bytes) {
+function capped(value: unknown, bytes: number, what: string, size = jsonBytes(value)): void {
+  if (size > bytes) {
     throw new CommentsError("INVALID_INPUT", `The ${what} is over ${bytes / 1024} KB.`)
   }
 }
 
-/** A comment body after its format checked and sanitized it, with its text and mentions. */
+/** What a comment says, as it's stored, and the ids of the users it mentions. */
 export interface CheckedContent {
-  format: string
+  text: string
   body: unknown
-  bodyText: string
   mentions: string[]
 }
 
-/** Checks, sanitizes and measures a body in a registered format. */
+/** Text with each `@[` written as the literal `\@[`, so nothing in it reads as a mention. */
+export function escapeMentions(text: string): string {
+  return text.replace(/\\?@\[/g, "\\@[")
+}
+
+/** Checks and measures what a comment says. Only the app's schema, when it has one, looks into its `body`. */
 export async function checkContent(
-  formats: ReadonlyMap<string, BodyFormat>,
-  formatName: string | undefined,
-  body: unknown
+  schema: StandardSchemaV1 | undefined,
+  { text, body }: { text: string; body?: unknown }
 ): Promise<CheckedContent> {
-  const name = formatName ?? "text"
-  const format = formats.get(name)
-  if (!format) {
-    throw new CommentsError("INVALID_INPUT", `Comments aren't set up for the "${name}" body format.`)
+  const trimmed = text.replace(/\r\n?/g, "\n").trim()
+  if (trimmed === "") {
+    throw new CommentsError("INVALID_INPUT", "A comment needs some text.")
   }
-  const checked = await check(format.schema, body, "comment body")
-  const sanitized = format.sanitize ? format.sanitize(checked) : checked
-  capped(sanitized, limits.bodyBytes, "comment")
-  const mentions = format.mentions(sanitized)
+  capped(trimmed, limits.textBytes, "comment", encoder.encode(trimmed).length)
+  const mentions = parseMentions(trimmed)
   if (mentions.length > limits.mentions) {
     throw new CommentsError("INVALID_INPUT", `A comment can mention at most ${limits.mentions} people.`)
   }
-  return { format: name, body: sanitized, bodyText: format.toText(sanitized), mentions }
-}
-
-/**
- * A checked body from someone who can't mention anyone, such as a guest. In text, their mentions stay as they typed
- * them. A body in another format can't have any, since a reader would see the user's name.
- */
-export async function withoutMentions(
-  formats: ReadonlyMap<string, BodyFormat>,
-  content: CheckedContent
-): Promise<CheckedContent> {
-  if (content.mentions.length === 0) {
-    return content
+  if (body === undefined || body === null) {
+    return { text: trimmed, body: null, mentions }
   }
-  if (content.format !== textFormat.name) {
-    throw new CommentsError("FORBIDDEN", "You can't mention people here.")
-  }
-  return checkContent(formats, content.format, escapeMentions(content.body as string))
+  const checked = schema ? await check(schema, body, "comment body") : body
+  capped(checked, limits.bodyBytes, "comment body")
+  return { text: trimmed, body: checked, mentions }
 }
 
 /** A thread's anchor as stored. */

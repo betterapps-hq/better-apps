@@ -17,7 +17,6 @@ export interface DrizzleAdapterConfig {
     provider: "pg" | "mysql" | "sqlite";
     schema?: Record<string, unknown> | undefined;
     schemaName?: string | undefined;
-    usePlural?: boolean | undefined;
 }
 
 // @public

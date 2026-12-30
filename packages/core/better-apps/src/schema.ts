@@ -1,6 +1,12 @@
 // Forked from Better Auth's db/type.ts and db/plugin.ts, so features declare tables the way Better Auth plugins do
 // without depending on Better Auth. Attributes that only Better Auth's API layer reads are left out.
 
+/**
+ * The longest id that fits every table on every database: a user's, an organization's or a record's. MySQL limits how
+ * long an index is, and one can have five of these.
+ */
+export const maxIdLength = 150
+
 /** How a field is stored. A list of strings is an enum stored as a string. */
 export type FieldType = "string" | "number" | "boolean" | "date" | "json" | "string[]" | "number[]" | readonly string[]
 
@@ -33,7 +39,10 @@ export interface FieldAttribute {
         output?: ((value: FieldValue) => FieldValue | Promise<FieldValue>) | undefined
       }
     | undefined
-  /** A field of another table this one references. Deleting the referenced row cascades unless `onDelete` says otherwise. */
+  /**
+   * A field of another of the feature's tables that this one refers to. Deleting that row cascades unless `onDelete` says
+   * otherwise.
+   */
   references?:
     | {
         model: string
@@ -55,30 +64,30 @@ export interface FieldAttribute {
 export interface TableIndex {
   /** One to sixteen field names, in index order. */
   fields: readonly [string, ...string[]]
-  /** A portable index name of at most 63 UTF-8 bytes. */
-  name?: string | undefined
   unique?: boolean | undefined
 }
 
-/** Tables a feature adds, keyed by logical model name. */
+/**
+ * Tables a feature adds, keyed by their names without the feature, such as `thread`. The core puts the rest in front, so
+ * that one of `comments` is `btap_comments_thread` in the database, and `comments.thread` is its model in queries.
+ */
 export type FeatureSchema = {
   [table: string]: {
     fields: Record<string, FieldAttribute>
     indexes?: readonly TableIndex[] | undefined
-    /** The table name, when it differs from the model name. */
-    modelName?: string | undefined
     /** Leaves the table out of generated schemas, for tables the app creates itself. */
     disableMigration?: boolean | undefined
   }
 }
 
-/** One table after every feature's declarations are merged. */
+/** A table as the database has it. */
 export interface TableSchema {
+  /** Its name in the ORM's schema, such as `btapCommentsThread`. The database has it in snake_case. */
   modelName: string
   fields: Record<string, FieldAttribute>
   indexes?: readonly TableIndex[] | undefined
   disableMigrations?: boolean | undefined
 }
 
-/** Every table the enabled features declare, keyed by logical model name. */
+/** Every table the enabled features declare, keyed by model, such as `comments.thread`. What fields refer to are models too. */
 export type DatabaseSchema = Record<string, TableSchema>

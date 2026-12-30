@@ -1,7 +1,8 @@
-import { createTestApp, databaseKind, type TestDatabase } from "@better-apps/testing"
+import { createTestApp, type TestDatabase } from "@better-apps/testing"
 import {
   defineEvent,
   defineFeature,
+  maxIdLength,
   setupFeature,
   type BetterAppsEvent,
   type DatabaseAdapter,
@@ -119,7 +120,7 @@ function beforeTurnWrite(
   let isRead = false
   let landed = false
   database.onStatement((sql) => {
-    isRead ||= /^select .* from ["`]attachment_?[mM]ove["`]/.test(sql)
+    isRead ||= /^select .* from ["`]btap_?attachments_?move["`]/i.test(sql)
   })
   database.onWrite(async ({ type, model }) => {
     if (isRead && !landed && model === moveModel && type !== "deleteMany") {
@@ -515,18 +516,17 @@ describe("with comments", () => {
   })
 })
 
-// MySQL's columns for the ids of records are shorter.
-describe.skipIf(databaseKind === "mysql")("a record with a 255-character id", () => {
+describe("a record with the longest id", () => {
   it("gets rows whose own ids fit MySQL's id columns", async () => {
     const { api, upload, database, count } = setupApp()
-    const page = { subjectType: "page", subjectId: "p".repeat(255) } as const
+    const page = { subjectType: "page", subjectId: "p".repeat(maxIdLength) } as const
     await upload("bob", page)
     await api.moveSubject({ ...page, toOrgId: "globex" })
     expect(await count(attachmentModel)).toBe(1)
-    expect(await longIds(database, [attachmentModel, fileModel, "attachmentRemoval"])).toEqual([])
+    expect(await longIds(database, [attachmentModel, fileModel, "attachments.removal"])).toEqual([])
     await api.removeSubject(page)
-    expect(await count("attachmentRemoval")).toBeGreaterThan(0)
-    expect(await longIds(database, [attachmentModel, fileModel, "attachmentRemoval"])).toEqual([])
+    expect(await count("attachments.removal")).toBeGreaterThan(0)
+    expect(await longIds(database, [attachmentModel, fileModel, "attachments.removal"])).toEqual([])
   })
 })
 

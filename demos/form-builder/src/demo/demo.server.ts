@@ -1,7 +1,7 @@
 import { chunk, delay } from "@buildkitgg/typescript-utils"
 import {
   demoSeed,
-  domain,
+  btapDomainsDomain,
   form,
   formAddress,
   formAnswer,
@@ -255,7 +255,7 @@ async function addOwnDomain(orgId: string, hostname: string): Promise<void> {
   // last one is forgotten.
   await app.deliverEvents()
   await domains.check({ domainId: added.id, orgId })
-  await db.update(domain).set({ lastCheckedAt: null }).where(eq(domain.id, added.id))
+  await db.update(btapDomainsDomain).set({ lastCheckedAt: null }).where(eq(btapDomainsDomain.id, added.id))
   await domains.check({ domainId: added.id, orgId })
   await domains.setPrimary({ domainId: added.id, primary: true, orgId })
 }

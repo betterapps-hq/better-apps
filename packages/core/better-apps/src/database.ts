@@ -50,13 +50,13 @@ export interface JsonWhere {
 
 /**
  * A condition on another row that a reference joins to this one. `{ field: "projectId", matches: […] }` matches tasks
- * whose project does. With `from`, it's a row that points here: `{ from: "task", field: "projectId", matches: […] }`
+ * whose project does. With `from`, it's a row that points here: `{ from: "work.task", field: "projectId", matches: […] }`
  * matches projects with at least one such task.
  */
 export interface RelatedWhere {
   /** The field with the `references`, on this row, or on the `from` model's. */
   field: string
-  /** The model whose rows point to this one. */
+  /** The model whose rows point to this one, such as `comments.comment`. */
   from?: string | undefined
   /**
    * Whether very many of the other rows can match, such as everything a busy room was ever used for. They aren't found
@@ -129,7 +129,7 @@ export type WriteOperation =
  */
 export type WriteResult = Row | null | number
 
-/** Reads and writes feature tables. Every method takes logical model and field names. */
+/** Reads and writes feature tables. Every method takes a table's model, such as `comments.thread`, and its field names. */
 export interface DatabaseAdapter {
   /** The adapter's name, such as `drizzle`. */
   id: string

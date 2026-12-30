@@ -1,8 +1,8 @@
 import { relations } from "drizzle-orm"
-import { sqliteTable, text, integer, index, uniqueIndex } from "drizzle-orm/sqlite-core"
+import { foreignKey, sqliteTable, text, integer, index, uniqueIndex } from "drizzle-orm/sqlite-core"
 
-export const note = sqliteTable(
-  "note",
+export const btapNotesNote = sqliteTable(
+  "btap_notes_note",
   {
     id: text("id").primaryKey(),
     orgId: text("org_id").notNull(),
@@ -10,11 +10,11 @@ export const note = sqliteTable(
     authorId: text("author_id"),
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull()
   },
-  (table) => [index("note_orgId_createdAt_idx").on(table.orgId, table.createdAt)]
+  (table) => [index("btapNotesNote_orgId_createdAt_idx").on(table.orgId, table.createdAt)]
 )
 
-export const commentThread = sqliteTable(
-  "comment_thread",
+export const btapCommentsThread = sqliteTable(
+  "btap_comments_thread",
   {
     id: text("id").primaryKey(),
     orgId: text("org_id").default("").notNull(),
@@ -46,40 +46,52 @@ export const commentThread = sqliteTable(
     metadata: text("metadata", { mode: "json" })
   },
   (table) => [
-    index("comment_thread_by_activity").on(table.subjectType, table.subjectId, table.orgId, table.lastActivityAt),
-    index("comment_thread_by_creation").on(table.subjectType, table.subjectId, table.orgId, table.createdAt)
+    index("btapCommentsThread_subjectType_subjectId_orgId_las_35ea03de_idx").on(
+      table.subjectType,
+      table.subjectId,
+      table.orgId,
+      table.lastActivityAt
+    ),
+    index("btapCommentsThread_subjectType_subjectId_orgId_createdAt_idx").on(
+      table.subjectType,
+      table.subjectId,
+      table.orgId,
+      table.createdAt
+    )
   ]
 )
 
-export const comment = sqliteTable(
-  "comment",
+export const btapCommentsComment = sqliteTable(
+  "btap_comments_comment",
   {
     id: text("id").primaryKey(),
-    threadId: text("thread_id")
-      .notNull()
-      .references(() => commentThread.id, { onDelete: "cascade" }),
+    threadId: text("thread_id").notNull(),
     orgId: text("org_id").default("").notNull(),
     authorType: text("author_type", {
       enum: ["user", "external", "guest", "system"]
     }).notNull(),
     authorId: text("author_id").notNull(),
     authorName: text("author_name"),
-    format: text("format").default("text").notNull(),
+    text: text("text").default("").notNull(),
     body: text("body", { mode: "json" }),
-    bodyText: text("body_text").default("").notNull(),
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
     editedAt: integer("edited_at", { mode: "timestamp_ms" }),
     deletedAt: integer("deleted_at", { mode: "timestamp_ms" }),
     metadata: text("metadata", { mode: "json" })
   },
   (table) => [
-    index("comment_by_thread").on(table.threadId, table.createdAt),
-    index("comment_by_author").on(table.authorType, table.authorId)
+    foreignKey({
+      name: "btap_comments_comment_thread_id_fk",
+      columns: [table.threadId],
+      foreignColumns: [btapCommentsThread.id]
+    }).onDelete("cascade"),
+    index("btapCommentsComment_threadId_createdAt_idx").on(table.threadId, table.createdAt),
+    index("btapCommentsComment_authorType_authorId_idx").on(table.authorType, table.authorId)
   ]
 )
 
-export const reaction = sqliteTable(
-  "reaction",
+export const btapReactionsReaction = sqliteTable(
+  "btap_reactions_reaction",
   {
     id: text("id").primaryKey(),
     orgId: text("org_id").default("").notNull(),
@@ -91,24 +103,42 @@ export const reaction = sqliteTable(
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull()
   },
   (table) => [
-    uniqueIndex("reaction_by_user").on(table.subjectType, table.subjectId, table.orgId, table.userId, table.emoji),
-    uniqueIndex("reaction_slot").on(table.subjectType, table.subjectId, table.orgId, table.userId, table.slot),
-    index("reaction_by_emoji").on(table.subjectType, table.subjectId, table.orgId, table.emoji, table.createdAt),
-    index("reaction_of_user").on(table.userId)
+    uniqueIndex("btapReactionsReaction_subjectType_subjectId_orgId_1b3b2db9_uidx").on(
+      table.subjectType,
+      table.subjectId,
+      table.orgId,
+      table.userId,
+      table.emoji
+    ),
+    uniqueIndex("btapReactionsReaction_subjectType_subjectId_orgId_a35e873f_uidx").on(
+      table.subjectType,
+      table.subjectId,
+      table.orgId,
+      table.userId,
+      table.slot
+    ),
+    index("btapReactionsReaction_subjectType_subjectId_orgId__f31a0553_idx").on(
+      table.subjectType,
+      table.subjectId,
+      table.orgId,
+      table.emoji,
+      table.createdAt
+    ),
+    index("btapReactionsReaction_userId_idx").on(table.userId)
   ]
 )
 
-export const reactionRemoval = sqliteTable(
-  "reaction_removal",
+export const btapReactionsRemoval = sqliteTable(
+  "btap_reactions_removal",
   {
     id: text("id").primaryKey(),
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull()
   },
-  (table) => [index("reaction_removal_by_time").on(table.createdAt)]
+  (table) => [index("btapReactionsRemoval_createdAt_idx").on(table.createdAt)]
 )
 
-export const reactionMove = sqliteTable(
-  "reaction_move",
+export const btapReactionsMove = sqliteTable(
+  "btap_reactions_move",
   {
     id: text("id").primaryKey(),
     toOrgId: text("to_org_id").default("").notNull(),
@@ -116,11 +146,11 @@ export const reactionMove = sqliteTable(
     claim: text("claim").notNull(),
     heldAt: integer("held_at", { mode: "timestamp_ms" }).notNull()
   },
-  (table) => [index("reaction_move_by_time").on(table.heldAt)]
+  (table) => [index("btapReactionsMove_heldAt_idx").on(table.heldAt)]
 )
 
-export const workflow = sqliteTable(
-  "workflow",
+export const btapWorkflowsFlow = sqliteTable(
+  "btap_workflows_flow",
   {
     id: text("id").primaryKey(),
     orgId: text("org_id").default("").notNull(),
@@ -131,11 +161,11 @@ export const workflow = sqliteTable(
     enabled: integer("enabled", { mode: "boolean" }).default(true).notNull(),
     version: integer("version").notNull()
   },
-  (table) => [uniqueIndex("workflow_by_key").on(table.orgId, table.key)]
+  (table) => [uniqueIndex("btapWorkflowsFlow_orgId_key_uidx").on(table.orgId, table.key)]
 )
 
-export const workflowRun = sqliteTable(
-  "workflow_run",
+export const btapWorkflowsRun = sqliteTable(
+  "btap_workflows_run",
   {
     id: text("id").primaryKey(),
     orgId: text("org_id").default("").notNull(),
@@ -178,18 +208,26 @@ export const workflowRun = sqliteTable(
     validUntil: integer("valid_until", { mode: "timestamp_ms" })
   },
   (table) => [
-    index("workflow_run_by_record").on(table.subjectType, table.subjectId, table.flow, table.number),
-    index("workflow_run_by_org").on(table.orgId, table.state, table.blocked, table.startedAt)
+    index("btapWorkflowsRun_subjectType_subjectId_flow_number_idx").on(
+      table.subjectType,
+      table.subjectId,
+      table.flow,
+      table.number
+    ),
+    index("btapWorkflowsRun_orgId_state_blocked_startedAt_idx").on(
+      table.orgId,
+      table.state,
+      table.blocked,
+      table.startedAt
+    )
   ]
 )
 
-export const workflowStep = sqliteTable(
-  "workflow_step",
+export const btapWorkflowsStep = sqliteTable(
+  "btap_workflows_step",
   {
     id: text("id").primaryKey(),
-    runId: text("run_id")
-      .notNull()
-      .references(() => workflowRun.id, { onDelete: "cascade" }),
+    runId: text("run_id").notNull(),
     key: text("key").notNull(),
     number: integer("number").notNull(),
     state: text("state", {
@@ -203,19 +241,22 @@ export const workflowStep = sqliteTable(
     openedAt: integer("opened_at", { mode: "timestamp_ms" }).notNull(),
     endedAt: integer("ended_at", { mode: "timestamp_ms" })
   },
-  (table) => [uniqueIndex("workflow_step_by_number").on(table.runId, table.number)]
+  (table) => [
+    foreignKey({
+      name: "btap_workflows_step_run_id_fk",
+      columns: [table.runId],
+      foreignColumns: [btapWorkflowsRun.id]
+    }).onDelete("cascade"),
+    uniqueIndex("btapWorkflowsStep_runId_number_uidx").on(table.runId, table.number)
+  ]
 )
 
-export const workflowAssignment = sqliteTable(
-  "workflow_assignment",
+export const btapWorkflowsAssignment = sqliteTable(
+  "btap_workflows_assignment",
   {
     id: text("id").primaryKey(),
-    runId: text("run_id")
-      .notNull()
-      .references(() => workflowRun.id, { onDelete: "cascade" }),
-    stepId: text("step_id")
-      .notNull()
-      .references(() => workflowStep.id, { onDelete: "cascade" }),
+    runId: text("run_id").notNull(),
+    stepId: text("step_id").notNull(),
     orgId: text("org_id").default("").notNull(),
     requirement: text("requirement").notNull(),
     userId: text("user_id"),
@@ -229,25 +270,31 @@ export const workflowAssignment = sqliteTable(
     dueBy: integer("due_by", { mode: "timestamp_ms" }).notNull()
   },
   (table) => [
-    index("workflow_assignment_by_step").on(table.stepId),
-    index("workflow_assignment_by_run").on(table.runId),
-    index("workflow_assignment_by_user").on(table.userId, table.open, table.dueBy),
-    index("workflow_assignment_by_person").on(table.personId, table.open, table.dueBy),
-    index("workflow_assignment_by_role").on(table.orgId, table.role, table.open, table.dueBy),
-    index("workflow_assignment_by_check").on(table.check, table.open, table.dueBy)
+    foreignKey({
+      name: "btap_workflows_assignment_run_id_fk",
+      columns: [table.runId],
+      foreignColumns: [btapWorkflowsRun.id]
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "btap_workflows_assignment_step_id_fk",
+      columns: [table.stepId],
+      foreignColumns: [btapWorkflowsStep.id]
+    }).onDelete("cascade"),
+    index("btapWorkflowsAssignment_stepId_idx").on(table.stepId),
+    index("btapWorkflowsAssignment_runId_idx").on(table.runId),
+    index("btapWorkflowsAssignment_userId_open_dueBy_idx").on(table.userId, table.open, table.dueBy),
+    index("btapWorkflowsAssignment_personId_open_dueBy_idx").on(table.personId, table.open, table.dueBy),
+    index("btapWorkflowsAssignment_orgId_role_open_dueBy_idx").on(table.orgId, table.role, table.open, table.dueBy),
+    index("btapWorkflowsAssignment_check_open_dueBy_idx").on(table.check, table.open, table.dueBy)
   ]
 )
 
-export const workflowResponse = sqliteTable(
-  "workflow_response",
+export const btapWorkflowsResponse = sqliteTable(
+  "btap_workflows_response",
   {
     id: text("id").primaryKey(),
-    runId: text("run_id")
-      .notNull()
-      .references(() => workflowRun.id, { onDelete: "cascade" }),
-    stepId: text("step_id")
-      .notNull()
-      .references(() => workflowStep.id, { onDelete: "cascade" }),
+    runId: text("run_id").notNull(),
+    stepId: text("step_id").notNull(),
     orgId: text("org_id").default("").notNull(),
     userId: text("user_id"),
     personId: text("person_id"),
@@ -265,19 +312,27 @@ export const workflowResponse = sqliteTable(
     retractedAt: integer("retracted_at", { mode: "timestamp_ms" })
   },
   (table) => [
-    index("workflow_response_by_run").on(table.runId),
-    index("workflow_response_by_user").on(table.userId),
-    index("workflow_response_by_person").on(table.personId)
+    foreignKey({
+      name: "btap_workflows_response_run_id_fk",
+      columns: [table.runId],
+      foreignColumns: [btapWorkflowsRun.id]
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "btap_workflows_response_step_id_fk",
+      columns: [table.stepId],
+      foreignColumns: [btapWorkflowsStep.id]
+    }).onDelete("cascade"),
+    index("btapWorkflowsResponse_runId_idx").on(table.runId),
+    index("btapWorkflowsResponse_userId_idx").on(table.userId),
+    index("btapWorkflowsResponse_personId_idx").on(table.personId)
   ]
 )
 
-export const workflowLog = sqliteTable(
-  "workflow_log",
+export const btapWorkflowsLog = sqliteTable(
+  "btap_workflows_log",
   {
     id: text("id").primaryKey(),
-    runId: text("run_id")
-      .notNull()
-      .references(() => workflowRun.id, { onDelete: "cascade" }),
+    runId: text("run_id").notNull(),
     orgId: text("org_id").default("").notNull(),
     number: integer("number").notNull(),
     type: text("type").notNull(),
@@ -295,13 +350,18 @@ export const workflowLog = sqliteTable(
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull()
   },
   (table) => [
-    uniqueIndex("workflow_log_by_number").on(table.runId, table.number),
-    index("workflow_log_by_org").on(table.orgId, table.createdAt)
+    foreignKey({
+      name: "btap_workflows_log_run_id_fk",
+      columns: [table.runId],
+      foreignColumns: [btapWorkflowsRun.id]
+    }).onDelete("cascade"),
+    uniqueIndex("btapWorkflowsLog_runId_number_uidx").on(table.runId, table.number),
+    index("btapWorkflowsLog_orgId_createdAt_idx").on(table.orgId, table.createdAt)
   ]
 )
 
-export const shortLink = sqliteTable(
-  "short_link",
+export const btapShortLinksLink = sqliteTable(
+  "btap_short_links_link",
   {
     id: text("id").primaryKey(),
     code: text("code").notNull(),
@@ -326,22 +386,24 @@ export const shortLink = sqliteTable(
     updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull()
   },
   (table) => [
-    uniqueIndex("short_link_code").on(table.code, table.scope),
-    index("short_link_by_owner").on(table.owner, table.orgId, table.createdAt),
-    index("short_link_by_maker").on(table.createdBy, table.orgId, table.createdAt),
-    index("short_link_by_org").on(table.orgId, table.createdAt),
-    index("short_link_by_subject").on(table.subjectType, table.subjectId, table.createdAt),
-    index("short_link_by_person").on(table.forEmail, table.orgId)
+    uniqueIndex("btapShortLinksLink_code_scope_uidx").on(table.code, table.scope),
+    index("btapShortLinksLink_owner_orgId_createdAt_idx").on(table.owner, table.orgId, table.createdAt),
+    index("btapShortLinksLink_createdBy_orgId_createdAt_idx").on(table.createdBy, table.orgId, table.createdAt),
+    index("btapShortLinksLink_orgId_createdAt_idx").on(table.orgId, table.createdAt),
+    index("btapShortLinksLink_subjectType_subjectId_createdAt_idx").on(
+      table.subjectType,
+      table.subjectId,
+      table.createdAt
+    ),
+    index("btapShortLinksLink_forEmail_orgId_idx").on(table.forEmail, table.orgId)
   ]
 )
 
-export const shortLinkClick = sqliteTable(
-  "short_link_click",
+export const btapShortLinksClick = sqliteTable(
+  "btap_short_links_click",
   {
     id: text("id").primaryKey(),
-    linkId: text("link_id")
-      .notNull()
-      .references(() => shortLink.id, { onDelete: "cascade" }),
+    linkId: text("link_id").notNull(),
     clickedAt: integer("clicked_at", { mode: "timestamp_ms" }).notNull(),
     host: text("host"),
     country: text("country"),
@@ -349,11 +411,18 @@ export const shortLinkClick = sqliteTable(
     outcome: text("outcome").default("opened").notNull(),
     slot: integer("slot", { mode: "timestamp_ms" }).notNull()
   },
-  (table) => [index("short_link_click_by_link").on(table.linkId, table.slot)]
+  (table) => [
+    foreignKey({
+      name: "btap_short_links_click_link_id_fk",
+      columns: [table.linkId],
+      foreignColumns: [btapShortLinksLink.id]
+    }).onDelete("cascade"),
+    index("btapShortLinksClick_linkId_slot_idx").on(table.linkId, table.slot)
+  ]
 )
 
-export const domain = sqliteTable(
-  "domain",
+export const btapDomainsDomain = sqliteTable(
+  "btap_domains_domain",
   {
     id: text("id").primaryKey(),
     orgId: text("org_id").default("").notNull(),
@@ -380,15 +449,15 @@ export const domain = sqliteTable(
     createdBy: text("created_by")
   },
   (table) => [
-    index("domain_by_org").on(table.orgId, table.createdAt),
-    uniqueIndex("domain_org_hostname").on(table.orgId, table.hostname),
-    uniqueIndex("domain_org_slot").on(table.orgId, table.slot),
-    uniqueIndex("domain_org_kind_slot").on(table.orgId, table.kind, table.kindSlot)
+    index("btapDomainsDomain_orgId_createdAt_idx").on(table.orgId, table.createdAt),
+    uniqueIndex("btapDomainsDomain_orgId_hostname_uidx").on(table.orgId, table.hostname),
+    uniqueIndex("btapDomainsDomain_orgId_slot_uidx").on(table.orgId, table.slot),
+    uniqueIndex("btapDomainsDomain_orgId_kind_kindSlot_uidx").on(table.orgId, table.kind, table.kindSlot)
   ]
 )
 
-export const webhookDestination = sqliteTable(
-  "webhook_destination",
+export const btapWebhooksDestination = sqliteTable(
+  "btap_webhooks_destination",
   {
     id: text("id").primaryKey(),
     orgId: text("org_id"),
@@ -409,43 +478,56 @@ export const webhookDestination = sqliteTable(
     removedAt: integer("removed_at", { mode: "timestamp_ms" })
   },
   (table) => [
-    index("webhookDestination_orgId_createdAt_idx").on(table.orgId, table.createdAt),
-    index("webhookDestination_nextSendTime_idx").on(table.nextSendTime)
+    index("btapWebhooksDestination_orgId_createdAt_idx").on(table.orgId, table.createdAt),
+    index("btapWebhooksDestination_nextSendTime_idx").on(table.nextSendTime)
   ]
 )
 
-export const webhookSubscription = sqliteTable(
-  "webhook_subscription",
+export const btapWebhooksSubscription = sqliteTable(
+  "btap_webhooks_subscription",
   {
     id: text("id").primaryKey(),
-    destinationId: text("destination_id")
-      .notNull()
-      .references(() => webhookDestination.id, { onDelete: "cascade" }),
+    destinationId: text("destination_id").notNull(),
     eventType: text("event_type").notNull()
   },
-  (table) => [uniqueIndex("webhookSubscription_destinationId_eventType_uidx").on(table.destinationId, table.eventType)]
+  (table) => [
+    foreignKey({
+      name: "btap_webhooks_subscription_destination_id_fk",
+      columns: [table.destinationId],
+      foreignColumns: [btapWebhooksDestination.id]
+    }).onDelete("cascade"),
+    uniqueIndex("btapWebhooksSubscription_destinationId_eventType_uidx").on(table.destinationId, table.eventType)
+  ]
 )
 
-export const webhookSecret = sqliteTable(
-  "webhook_secret",
+export const btapWebhooksSecret = sqliteTable(
+  "btap_webhooks_secret",
   {
     id: text("id").primaryKey(),
-    destinationId: text("destination_id").references(() => webhookDestination.id, { onDelete: "cascade" }),
-    connectionId: text("connection_id").references(() => webhookConnection.id, {
-      onDelete: "cascade"
-    }),
+    destinationId: text("destination_id"),
+    connectionId: text("connection_id"),
     encryptedSecret: text("encrypted_secret").notNull(),
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
     expiresAt: integer("expires_at", { mode: "timestamp_ms" })
   },
   (table) => [
-    index("webhookSecret_destinationId_idx").on(table.destinationId),
-    index("webhookSecret_connectionId_idx").on(table.connectionId)
+    foreignKey({
+      name: "btap_webhooks_secret_destination_id_fk",
+      columns: [table.destinationId],
+      foreignColumns: [btapWebhooksDestination.id]
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "btap_webhooks_secret_connection_id_fk",
+      columns: [table.connectionId],
+      foreignColumns: [btapWebhooksConnection.id]
+    }).onDelete("cascade"),
+    index("btapWebhooksSecret_destinationId_idx").on(table.destinationId),
+    index("btapWebhooksSecret_connectionId_idx").on(table.connectionId)
   ]
 )
 
-export const webhookEvent = sqliteTable(
-  "webhook_event",
+export const btapWebhooksEvent = sqliteTable(
+  "btap_webhooks_event",
   {
     id: text("id").primaryKey(),
     type: text("type").notNull(),
@@ -456,60 +538,74 @@ export const webhookEvent = sqliteTable(
     timestamp: integer("timestamp", { mode: "timestamp_ms" }).notNull(),
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull()
   },
-  (table) => [index("webhookEvent_createdAt_idx").on(table.createdAt), index("webhookEvent_orgId_idx").on(table.orgId)]
+  (table) => [
+    index("btapWebhooksEvent_createdAt_idx").on(table.createdAt),
+    index("btapWebhooksEvent_orgId_idx").on(table.orgId)
+  ]
 )
 
-export const webhookEventSubject = sqliteTable(
-  "webhook_event_subject",
+export const btapWebhooksEventSubject = sqliteTable(
+  "btap_webhooks_event_subject",
   {
     id: text("id").primaryKey(),
-    eventId: text("event_id")
-      .notNull()
-      .references(() => webhookEvent.id, { onDelete: "cascade" }),
+    eventId: text("event_id").notNull(),
     subjectType: text("subject_type").notNull(),
     subjectId: text("subject_id").notNull(),
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull()
   },
   (table) => [
-    index("webhookEventSubject_subjectId_subjectType_createdAt_idx").on(
+    foreignKey({
+      name: "btap_webhooks_event_subject_event_id_fk",
+      columns: [table.eventId],
+      foreignColumns: [btapWebhooksEvent.id]
+    }).onDelete("cascade"),
+    index("btapWebhooksEventSubject_subjectId_subjectType_createdAt_idx").on(
       table.subjectId,
       table.subjectType,
       table.createdAt
     ),
-    index("webhookEventSubject_eventId_idx").on(table.eventId)
+    index("btapWebhooksEventSubject_eventId_idx").on(table.eventId)
   ]
 )
 
-export const webhookDelivery = sqliteTable(
-  "webhook_delivery",
+export const btapWebhooksDelivery = sqliteTable(
+  "btap_webhooks_delivery",
   {
     id: text("id").primaryKey(),
-    eventId: text("event_id")
-      .notNull()
-      .references(() => webhookEvent.id, { onDelete: "cascade" }),
-    destinationId: text("destination_id")
-      .notNull()
-      .references(() => webhookDestination.id, { onDelete: "cascade" }),
+    eventId: text("event_id").notNull(),
+    destinationId: text("destination_id").notNull(),
     status: text("status").notNull(),
     attemptCount: integer("attempt_count").default(0).notNull(),
     nextAttemptTime: integer("next_attempt_time", { mode: "timestamp_ms" }),
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull()
   },
   (table) => [
-    uniqueIndex("webhookDelivery_eventId_destinationId_uidx").on(table.eventId, table.destinationId),
-    index("webhookDelivery_destinationId_nextAttemptTime_idx").on(table.destinationId, table.nextAttemptTime),
-    index("webhookDelivery_destinationId_createdAt_idx").on(table.destinationId, table.createdAt),
-    index("webhookDelivery_destinationId_status_createdAt_idx").on(table.destinationId, table.status, table.createdAt)
+    foreignKey({
+      name: "btap_webhooks_delivery_event_id_fk",
+      columns: [table.eventId],
+      foreignColumns: [btapWebhooksEvent.id]
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "btap_webhooks_delivery_destination_id_fk",
+      columns: [table.destinationId],
+      foreignColumns: [btapWebhooksDestination.id]
+    }).onDelete("cascade"),
+    uniqueIndex("btapWebhooksDelivery_eventId_destinationId_uidx").on(table.eventId, table.destinationId),
+    index("btapWebhooksDelivery_destinationId_nextAttemptTime_idx").on(table.destinationId, table.nextAttemptTime),
+    index("btapWebhooksDelivery_destinationId_createdAt_idx").on(table.destinationId, table.createdAt),
+    index("btapWebhooksDelivery_destinationId_status_createdAt_idx").on(
+      table.destinationId,
+      table.status,
+      table.createdAt
+    )
   ]
 )
 
-export const webhookAttempt = sqliteTable(
-  "webhook_attempt",
+export const btapWebhooksAttempt = sqliteTable(
+  "btap_webhooks_attempt",
   {
     id: text("id").primaryKey(),
-    deliveryId: text("delivery_id")
-      .notNull()
-      .references(() => webhookDelivery.id, { onDelete: "cascade" }),
+    deliveryId: text("delivery_id").notNull(),
     isManual: integer("is_manual", { mode: "boolean" }).default(false).notNull(),
     startTime: integer("start_time", { mode: "timestamp_ms" }).notNull(),
     durationMs: integer("duration_ms").notNull(),
@@ -517,11 +613,18 @@ export const webhookAttempt = sqliteTable(
     error: text("error"),
     responseBody: text("response_body")
   },
-  (table) => [index("webhookAttempt_deliveryId_startTime_idx").on(table.deliveryId, table.startTime)]
+  (table) => [
+    foreignKey({
+      name: "btap_webhooks_attempt_delivery_id_fk",
+      columns: [table.deliveryId],
+      foreignColumns: [btapWebhooksDelivery.id]
+    }).onDelete("cascade"),
+    index("btapWebhooksAttempt_deliveryId_startTime_idx").on(table.deliveryId, table.startTime)
+  ]
 )
 
-export const webhookConnection = sqliteTable(
-  "webhook_connection",
+export const btapWebhooksConnection = sqliteTable(
+  "btap_webhooks_connection",
   {
     id: text("id").primaryKey(),
     source: text("source").notNull(),
@@ -537,19 +640,17 @@ export const webhookConnection = sqliteTable(
     removedAt: integer("removed_at", { mode: "timestamp_ms" })
   },
   (table) => [
-    index("webhookConnection_orgId_createdAt_idx").on(table.orgId, table.createdAt),
-    index("webhookConnection_removedAt_idx").on(table.removedAt)
+    index("btapWebhooksConnection_orgId_createdAt_idx").on(table.orgId, table.createdAt),
+    index("btapWebhooksConnection_removedAt_idx").on(table.removedAt)
   ]
 )
 
-export const webhookReceivedEvent = sqliteTable(
-  "webhook_received_event",
+export const btapWebhooksReceivedEvent = sqliteTable(
+  "btap_webhooks_received_event",
   {
     id: text("id").primaryKey(),
     source: text("source").notNull(),
-    connectionId: text("connection_id").references(() => webhookConnection.id, {
-      onDelete: "cascade"
-    }),
+    connectionId: text("connection_id"),
     externalId: text("external_id").notNull(),
     type: text("type").notNull(),
     orgId: text("org_id"),
@@ -563,22 +664,31 @@ export const webhookReceivedEvent = sqliteTable(
     handledAt: integer("handled_at", { mode: "timestamp_ms" })
   },
   (table) => [
-    index("webhookReceivedEvent_source_nextAttemptTime_orgId_idx").on(table.source, table.nextAttemptTime, table.orgId),
-    index("webhookReceivedEvent_source_createdAt_idx").on(table.source, table.createdAt),
-    index("webhookReceivedEvent_source_status_createdAt_idx").on(table.source, table.status, table.createdAt),
-    index("webhookReceivedEvent_connectionId_createdAt_idx").on(table.connectionId, table.createdAt),
-    index("webhookReceivedEvent_connectionId_status_createdAt_idx").on(
+    foreignKey({
+      name: "btap_webhooks_received_event_connection_id_fk",
+      columns: [table.connectionId],
+      foreignColumns: [btapWebhooksConnection.id]
+    }).onDelete("cascade"),
+    index("btapWebhooksReceivedEvent_source_nextAttemptTime_orgId_idx").on(
+      table.source,
+      table.nextAttemptTime,
+      table.orgId
+    ),
+    index("btapWebhooksReceivedEvent_source_createdAt_idx").on(table.source, table.createdAt),
+    index("btapWebhooksReceivedEvent_source_status_createdAt_idx").on(table.source, table.status, table.createdAt),
+    index("btapWebhooksReceivedEvent_connectionId_createdAt_idx").on(table.connectionId, table.createdAt),
+    index("btapWebhooksReceivedEvent_connectionId_status_createdAt_idx").on(
       table.connectionId,
       table.status,
       table.createdAt
     ),
-    index("webhookReceivedEvent_createdAt_idx").on(table.createdAt),
-    index("webhookReceivedEvent_orgId_idx").on(table.orgId)
+    index("btapWebhooksReceivedEvent_createdAt_idx").on(table.createdAt),
+    index("btapWebhooksReceivedEvent_orgId_idx").on(table.orgId)
   ]
 )
 
-export const attachmentFile = sqliteTable(
-  "attachment_file",
+export const btapAttachmentsFile = sqliteTable(
+  "btap_attachments_file",
   {
     id: text("id").primaryKey(),
     orgId: text("org_id").default("").notNull(),
@@ -603,20 +713,18 @@ export const attachmentFile = sqliteTable(
     uploadedAt: integer("uploaded_at", { mode: "timestamp_ms" })
   },
   (table) => [
-    index("attachment_file_by_owner").on(table.owner, table.createdAt),
-    index("attachment_file_by_creator").on(table.createdBy, table.status),
-    index("attachment_file_by_expiry").on(table.status, table.expiresAt),
-    index("attachment_file_by_closing").on(table.status, table.uploadClosesAt)
+    index("btapAttachmentsFile_owner_createdAt_idx").on(table.owner, table.createdAt),
+    index("btapAttachmentsFile_createdBy_status_idx").on(table.createdBy, table.status),
+    index("btapAttachmentsFile_status_expiresAt_idx").on(table.status, table.expiresAt),
+    index("btapAttachmentsFile_status_uploadClosesAt_idx").on(table.status, table.uploadClosesAt)
   ]
 )
 
-export const attachment = sqliteTable(
-  "attachment",
+export const btapAttachmentsAttachment = sqliteTable(
+  "btap_attachments_attachment",
   {
     id: text("id").primaryKey(),
-    fileId: text("file_id")
-      .notNull()
-      .references(() => attachmentFile.id, { onDelete: "cascade" }),
+    fileId: text("file_id").notNull(),
     orgId: text("org_id").default("").notNull(),
     subjectType: text("subject_type").notNull(),
     subjectId: text("subject_id").notNull(),
@@ -626,24 +734,39 @@ export const attachment = sqliteTable(
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull()
   },
   (table) => [
-    uniqueIndex("attachment_by_file_on_record").on(table.subjectType, table.subjectId, table.orgId, table.fileId),
-    uniqueIndex("attachment_slot").on(table.subjectType, table.subjectId, table.orgId, table.slot),
-    index("attachment_by_file").on(table.fileId),
-    index("attachment_by_creator").on(table.createdBy)
+    foreignKey({
+      name: "btap_attachments_attachment_file_id_fk",
+      columns: [table.fileId],
+      foreignColumns: [btapAttachmentsFile.id]
+    }).onDelete("cascade"),
+    uniqueIndex("btapAttachmentsAttachment_subjectType_subjectId_o_ac0db685_uidx").on(
+      table.subjectType,
+      table.subjectId,
+      table.orgId,
+      table.fileId
+    ),
+    uniqueIndex("btapAttachmentsAttachment_subjectType_subjectId_orgId_slot_uidx").on(
+      table.subjectType,
+      table.subjectId,
+      table.orgId,
+      table.slot
+    ),
+    index("btapAttachmentsAttachment_fileId_idx").on(table.fileId),
+    index("btapAttachmentsAttachment_createdBy_idx").on(table.createdBy)
   ]
 )
 
-export const attachmentRemoval = sqliteTable(
-  "attachment_removal",
+export const btapAttachmentsRemoval = sqliteTable(
+  "btap_attachments_removal",
   {
     id: text("id").primaryKey(),
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull()
   },
-  (table) => [index("attachment_removal_by_time").on(table.createdAt)]
+  (table) => [index("btapAttachmentsRemoval_createdAt_idx").on(table.createdAt)]
 )
 
-export const attachmentMove = sqliteTable(
-  "attachment_move",
+export const btapAttachmentsMove = sqliteTable(
+  "btap_attachments_move",
   {
     id: text("id").primaryKey(),
     toOrgId: text("to_org_id").default("").notNull(),
@@ -651,11 +774,11 @@ export const attachmentMove = sqliteTable(
     claim: text("claim").notNull(),
     heldAt: integer("held_at", { mode: "timestamp_ms" }).notNull()
   },
-  (table) => [index("attachment_move_by_time").on(table.heldAt)]
+  (table) => [index("btapAttachmentsMove_heldAt_idx").on(table.heldAt)]
 )
 
-export const betterAppsEvent = sqliteTable(
-  "better_apps_event",
+export const btapEvent = sqliteTable(
+  "btap_event",
   {
     id: text("id").primaryKey(),
     feature: text("feature").notNull(),
@@ -669,150 +792,150 @@ export const betterAppsEvent = sqliteTable(
     attempts: integer("attempts").default(0).notNull(),
     lastError: text("last_error")
   },
-  (table) => [index("betterAppsEvent_availableAt_idx").on(table.availableAt)]
+  (table) => [index("btapEvent_availableAt_idx").on(table.availableAt)]
 )
 
-export const commentThreadRelations = relations(commentThread, ({ many }) => ({
-  comments: many(comment)
+export const btapCommentsThreadRelations = relations(btapCommentsThread, ({ many }) => ({
+  btapCommentsComments: many(btapCommentsComment)
 }))
 
-export const commentRelations = relations(comment, ({ one }) => ({
-  commentThread: one(commentThread, {
-    fields: [comment.threadId],
-    references: [commentThread.id]
+export const btapCommentsCommentRelations = relations(btapCommentsComment, ({ one }) => ({
+  btapCommentsThread: one(btapCommentsThread, {
+    fields: [btapCommentsComment.threadId],
+    references: [btapCommentsThread.id]
   })
 }))
 
-export const workflowRunRelations = relations(workflowRun, ({ many }) => ({
-  workflowSteps: many(workflowStep),
-  workflowAssignments: many(workflowAssignment),
-  workflowResponses: many(workflowResponse),
-  workflowLogs: many(workflowLog)
+export const btapWorkflowsRunRelations = relations(btapWorkflowsRun, ({ many }) => ({
+  btapWorkflowsSteps: many(btapWorkflowsStep),
+  btapWorkflowsAssignments: many(btapWorkflowsAssignment),
+  btapWorkflowsResponses: many(btapWorkflowsResponse),
+  btapWorkflowsLogs: many(btapWorkflowsLog)
 }))
 
-export const workflowStepRelations = relations(workflowStep, ({ one, many }) => ({
-  workflowRun: one(workflowRun, {
-    fields: [workflowStep.runId],
-    references: [workflowRun.id]
+export const btapWorkflowsStepRelations = relations(btapWorkflowsStep, ({ one, many }) => ({
+  btapWorkflowsRun: one(btapWorkflowsRun, {
+    fields: [btapWorkflowsStep.runId],
+    references: [btapWorkflowsRun.id]
   }),
-  workflowAssignments: many(workflowAssignment),
-  workflowResponses: many(workflowResponse)
+  btapWorkflowsAssignments: many(btapWorkflowsAssignment),
+  btapWorkflowsResponses: many(btapWorkflowsResponse)
 }))
 
-export const workflowAssignmentRelations = relations(workflowAssignment, ({ one }) => ({
-  workflowRun: one(workflowRun, {
-    fields: [workflowAssignment.runId],
-    references: [workflowRun.id]
+export const btapWorkflowsAssignmentRelations = relations(btapWorkflowsAssignment, ({ one }) => ({
+  btapWorkflowsRun: one(btapWorkflowsRun, {
+    fields: [btapWorkflowsAssignment.runId],
+    references: [btapWorkflowsRun.id]
   }),
-  workflowStep: one(workflowStep, {
-    fields: [workflowAssignment.stepId],
-    references: [workflowStep.id]
+  btapWorkflowsStep: one(btapWorkflowsStep, {
+    fields: [btapWorkflowsAssignment.stepId],
+    references: [btapWorkflowsStep.id]
   })
 }))
 
-export const workflowResponseRelations = relations(workflowResponse, ({ one }) => ({
-  workflowRun: one(workflowRun, {
-    fields: [workflowResponse.runId],
-    references: [workflowRun.id]
+export const btapWorkflowsResponseRelations = relations(btapWorkflowsResponse, ({ one }) => ({
+  btapWorkflowsRun: one(btapWorkflowsRun, {
+    fields: [btapWorkflowsResponse.runId],
+    references: [btapWorkflowsRun.id]
   }),
-  workflowStep: one(workflowStep, {
-    fields: [workflowResponse.stepId],
-    references: [workflowStep.id]
+  btapWorkflowsStep: one(btapWorkflowsStep, {
+    fields: [btapWorkflowsResponse.stepId],
+    references: [btapWorkflowsStep.id]
   })
 }))
 
-export const workflowLogRelations = relations(workflowLog, ({ one }) => ({
-  workflowRun: one(workflowRun, {
-    fields: [workflowLog.runId],
-    references: [workflowRun.id]
+export const btapWorkflowsLogRelations = relations(btapWorkflowsLog, ({ one }) => ({
+  btapWorkflowsRun: one(btapWorkflowsRun, {
+    fields: [btapWorkflowsLog.runId],
+    references: [btapWorkflowsRun.id]
   })
 }))
 
-export const shortLinkRelations = relations(shortLink, ({ many }) => ({
-  shortLinkClicks: many(shortLinkClick)
+export const btapShortLinksLinkRelations = relations(btapShortLinksLink, ({ many }) => ({
+  btapShortLinksClicks: many(btapShortLinksClick)
 }))
 
-export const shortLinkClickRelations = relations(shortLinkClick, ({ one }) => ({
-  shortLink: one(shortLink, {
-    fields: [shortLinkClick.linkId],
-    references: [shortLink.id]
+export const btapShortLinksClickRelations = relations(btapShortLinksClick, ({ one }) => ({
+  btapShortLinksLink: one(btapShortLinksLink, {
+    fields: [btapShortLinksClick.linkId],
+    references: [btapShortLinksLink.id]
   })
 }))
 
-export const webhookDestinationRelations = relations(webhookDestination, ({ many }) => ({
-  webhookSubscriptions: many(webhookSubscription),
-  webhookSecrets: many(webhookSecret),
-  webhookDeliverys: many(webhookDelivery)
+export const btapWebhooksDestinationRelations = relations(btapWebhooksDestination, ({ many }) => ({
+  btapWebhooksSubscriptions: many(btapWebhooksSubscription),
+  btapWebhooksSecrets: many(btapWebhooksSecret),
+  btapWebhooksDeliverys: many(btapWebhooksDelivery)
 }))
 
-export const webhookSubscriptionRelations = relations(webhookSubscription, ({ one }) => ({
-  webhookDestination: one(webhookDestination, {
-    fields: [webhookSubscription.destinationId],
-    references: [webhookDestination.id]
+export const btapWebhooksSubscriptionRelations = relations(btapWebhooksSubscription, ({ one }) => ({
+  btapWebhooksDestination: one(btapWebhooksDestination, {
+    fields: [btapWebhooksSubscription.destinationId],
+    references: [btapWebhooksDestination.id]
   })
 }))
 
-export const webhookSecretRelations = relations(webhookSecret, ({ one }) => ({
-  webhookDestination: one(webhookDestination, {
-    fields: [webhookSecret.destinationId],
-    references: [webhookDestination.id]
+export const btapWebhooksSecretRelations = relations(btapWebhooksSecret, ({ one }) => ({
+  btapWebhooksDestination: one(btapWebhooksDestination, {
+    fields: [btapWebhooksSecret.destinationId],
+    references: [btapWebhooksDestination.id]
   }),
-  webhookConnection: one(webhookConnection, {
-    fields: [webhookSecret.connectionId],
-    references: [webhookConnection.id]
+  btapWebhooksConnection: one(btapWebhooksConnection, {
+    fields: [btapWebhooksSecret.connectionId],
+    references: [btapWebhooksConnection.id]
   })
 }))
 
-export const webhookEventRelations = relations(webhookEvent, ({ many }) => ({
-  webhookEventSubjects: many(webhookEventSubject),
-  webhookDeliverys: many(webhookDelivery)
+export const btapWebhooksEventRelations = relations(btapWebhooksEvent, ({ many }) => ({
+  btapWebhooksEventSubjects: many(btapWebhooksEventSubject),
+  btapWebhooksDeliverys: many(btapWebhooksDelivery)
 }))
 
-export const webhookEventSubjectRelations = relations(webhookEventSubject, ({ one }) => ({
-  webhookEvent: one(webhookEvent, {
-    fields: [webhookEventSubject.eventId],
-    references: [webhookEvent.id]
+export const btapWebhooksEventSubjectRelations = relations(btapWebhooksEventSubject, ({ one }) => ({
+  btapWebhooksEvent: one(btapWebhooksEvent, {
+    fields: [btapWebhooksEventSubject.eventId],
+    references: [btapWebhooksEvent.id]
   })
 }))
 
-export const webhookDeliveryRelations = relations(webhookDelivery, ({ one, many }) => ({
-  webhookEvent: one(webhookEvent, {
-    fields: [webhookDelivery.eventId],
-    references: [webhookEvent.id]
+export const btapWebhooksDeliveryRelations = relations(btapWebhooksDelivery, ({ one, many }) => ({
+  btapWebhooksEvent: one(btapWebhooksEvent, {
+    fields: [btapWebhooksDelivery.eventId],
+    references: [btapWebhooksEvent.id]
   }),
-  webhookDestination: one(webhookDestination, {
-    fields: [webhookDelivery.destinationId],
-    references: [webhookDestination.id]
+  btapWebhooksDestination: one(btapWebhooksDestination, {
+    fields: [btapWebhooksDelivery.destinationId],
+    references: [btapWebhooksDestination.id]
   }),
-  webhookAttempts: many(webhookAttempt)
+  btapWebhooksAttempts: many(btapWebhooksAttempt)
 }))
 
-export const webhookAttemptRelations = relations(webhookAttempt, ({ one }) => ({
-  webhookDelivery: one(webhookDelivery, {
-    fields: [webhookAttempt.deliveryId],
-    references: [webhookDelivery.id]
+export const btapWebhooksAttemptRelations = relations(btapWebhooksAttempt, ({ one }) => ({
+  btapWebhooksDelivery: one(btapWebhooksDelivery, {
+    fields: [btapWebhooksAttempt.deliveryId],
+    references: [btapWebhooksDelivery.id]
   })
 }))
 
-export const webhookConnectionRelations = relations(webhookConnection, ({ many }) => ({
-  webhookSecrets: many(webhookSecret),
-  webhookReceivedEvents: many(webhookReceivedEvent)
+export const btapWebhooksConnectionRelations = relations(btapWebhooksConnection, ({ many }) => ({
+  btapWebhooksSecrets: many(btapWebhooksSecret),
+  btapWebhooksReceivedEvents: many(btapWebhooksReceivedEvent)
 }))
 
-export const webhookReceivedEventRelations = relations(webhookReceivedEvent, ({ one }) => ({
-  webhookConnection: one(webhookConnection, {
-    fields: [webhookReceivedEvent.connectionId],
-    references: [webhookConnection.id]
+export const btapWebhooksReceivedEventRelations = relations(btapWebhooksReceivedEvent, ({ one }) => ({
+  btapWebhooksConnection: one(btapWebhooksConnection, {
+    fields: [btapWebhooksReceivedEvent.connectionId],
+    references: [btapWebhooksConnection.id]
   })
 }))
 
-export const attachmentFileRelations = relations(attachmentFile, ({ many }) => ({
-  attachments: many(attachment)
+export const btapAttachmentsFileRelations = relations(btapAttachmentsFile, ({ many }) => ({
+  btapAttachmentsAttachments: many(btapAttachmentsAttachment)
 }))
 
-export const attachmentRelations = relations(attachment, ({ one }) => ({
-  attachmentFile: one(attachmentFile, {
-    fields: [attachment.fileId],
-    references: [attachmentFile.id]
+export const btapAttachmentsAttachmentRelations = relations(btapAttachmentsAttachment, ({ one }) => ({
+  btapAttachmentsFile: one(btapAttachmentsFile, {
+    fields: [btapAttachmentsAttachment.fileId],
+    references: [btapAttachmentsFile.id]
   })
 }))

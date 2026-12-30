@@ -296,7 +296,7 @@ describe("a series", () => {
     expect(of("booking.removed")).toHaveLength(2)
     expect(of("series.removed")).toHaveLength(2)
     expect(of("series.removed")).toContainEqual({ seriesId, orgId: "acme" })
-    expect(await everything(test, /eventSeries|scheduledEvent|^.*booking$/i)).toBe("[[],[],[],[],[]]")
+    expect(await everything(test, /\.(eventSeries\w*|event|booking)$/)).toBe("[[],[],[],[],[]]")
     // Its timer finds nothing to do.
     test.errors.length = 0
     await test.goTo(dayAt(29))
@@ -314,7 +314,7 @@ describe("a series", () => {
     const { events } = await test.api.listEvents({ seriesId, direction: "desc", limit: 1 }, test.as("ada"))
     expect(events[0]?.startTime).toEqual(at("2028-01-18T18:00"))
     expect(events[0]?.hosts.map(({ userId }) => userId)).toEqual(["theo"])
-    expect(await everything(test, /eventSeries|scheduledEvent|log$/i)).not.toContain("maya")
+    expect(await everything(test, /\.(eventSeries\w*|event|eventLog)$/)).not.toContain("maya")
   })
 
   it("lets go of someone with hundreds of dates, a part at a time", async () => {

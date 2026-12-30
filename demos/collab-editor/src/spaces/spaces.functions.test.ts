@@ -1,4 +1,4 @@
-import { shortLink } from "@schema"
+import { btapShortLinksLink } from "@schema"
 import { describe, expect, it, vi } from "vite-plus/test"
 import { db, eq } from "void/db"
 import { Browser } from "../../test/browser"
@@ -299,7 +299,7 @@ describe("what people may do", () => {
     await day.alan.fetch(day.links.commenter)
     await day.dorothy.fetch(day.links.writer)
     await changeLinks({ metadata: { role: "writer", guests: false } }, day.links.writer)
-    const changed = await db.select().from(shortLink).where(eq(shortLink.subjectId, day.spaceId))
+    const changed = await db.select().from(btapShortLinksLink).where(eq(btapShortLinksLink.subjectId, day.spaceId))
 
     await day.ada.ask(() => removePerson({ data: { userId: day.alan.id } }))
 
@@ -310,7 +310,7 @@ describe("what people may do", () => {
     const links = await linksOf(day.ada, day.spaceId)
     expect(Object.keys(links).toSorted()).toEqual(["commenter", "viewer", "writer"])
     expect(await joinWith(day.noor, links.commenter)).toBeNull()
-    const rows = await db.select().from(shortLink).where(eq(shortLink.subjectId, day.spaceId))
+    const rows = await db.select().from(btapShortLinksLink).where(eq(btapShortLinksLink.subjectId, day.spaceId))
     expect(rows).toHaveLength(3)
     expect(rows.map(({ metadata }) => metadata)).toEqual(
       expect.arrayContaining(changed.map(({ metadata }) => metadata))
@@ -318,7 +318,8 @@ describe("what people may do", () => {
   })
 
   it("keeps a link off that was turned off, also when it's reset on its own", async () => {
-    const readLinks = async () => db.select().from(shortLink).where(eq(shortLink.subjectId, day.spaceId))
+    const readLinks = async () =>
+      db.select().from(btapShortLinksLink).where(eq(btapShortLinksLink.subjectId, day.spaceId))
     const before = await readLinks()
     await changeLinks({ enabled: false }, day.links.writer)
 

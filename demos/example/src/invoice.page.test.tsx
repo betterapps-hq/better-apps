@@ -243,7 +243,7 @@ describe("the timeline", () => {
     await call("alan", "POST /comments/threads", {
       subjectType: "invoice",
       subjectId: "inv-1003",
-      comment: { body: "They pay tomorrow" }
+      comment: { text: "They pay tomorrow" }
     })
     vi.setSystemTime("2026-11-06T12:00:00Z")
     await openPage("/invoices/inv-1003", "grace")

@@ -9,7 +9,7 @@ import { listNotes } from "./notes.functions"
 import { getViewer } from "./viewer.functions"
 
 const invoice = (id: string) => ({ subjectType: "invoice", subjectId: id })
-const says = (body: string) => ({ comment: { body } })
+const says = (text: string) => ({ comment: { text } })
 
 /** The threads that someone can read on an invoice, by what starts each. */
 async function threadsFor(who: Someone, id: string): Promise<string[]> {
@@ -17,7 +17,7 @@ async function threadsFor(who: Someone, id: string): Promise<string[]> {
   const texts = await Promise.all(
     (body.threads ?? []).map(async (thread: { id: string }) => {
       const { body: page } = await call(who, `GET /comments/threads/${thread.id}/comments`)
-      return page.comments[0].bodyText
+      return page.comments[0].text
     })
   )
   return texts
@@ -66,10 +66,10 @@ describe("comments", () => {
     const { body } = await comment("alan", "inv-1013", "Rate agreed by phone")
     const path = `/comments/comments/${body.comment.id}` as const
 
-    expect((await call("grace", `PATCH ${path}`, { body: "Rate not agreed" })).status).toBe(403)
-    expect((await call("ada", `PATCH ${path}`, { body: "Rate not agreed" })).status).toBe(403)
+    expect((await call("grace", `PATCH ${path}`, { text: "Rate not agreed" })).status).toBe(403)
+    expect((await call("ada", `PATCH ${path}`, { text: "Rate not agreed" })).status).toBe(403)
     expect((await call("grace", `DELETE ${path}`)).status).toBe(403)
-    expect((await call("alan", `PATCH ${path}`, { body: "Rate agreed by email" })).status).toBe(200)
+    expect((await call("alan", `PATCH ${path}`, { text: "Rate agreed by email" })).status).toBe(200)
     expect(await threadsFor("grace", "inv-1013")).toEqual(["Rate agreed by email"])
     expect((await call("ada", `DELETE ${path}`)).status).toBe(200)
     expect(await threadsFor("grace", "inv-1013")).toEqual([])

@@ -1,8 +1,8 @@
-import { mentionToken } from "@better-apps/mentions"
+import { mentionToken, parseMentions } from "@better-apps/mentions"
 import { describe, expect, it } from "vite-plus/test"
-import { checkFields, jsonBytes, stableJson } from "./content.js"
+import { checkContent, checkFields, escapeMentions, jsonBytes, limits, stableJson } from "./content.js"
 import { decodeCursor, encodeCursor } from "./cursor.js"
-import { isUlid, textFormat, ulid } from "./index.js"
+import { isUlid, ulid } from "./index.js"
 
 describe("ulid", () => {
   it("encodes the time first, so ids sort by creation", () => {
@@ -47,26 +47,36 @@ describe("cursors", () => {
   })
 })
 
-describe("textFormat", () => {
-  const body = `Hi ${mentionToken("ada")} and ${mentionToken("bob")}, see \\@[user:ada] and ${mentionToken("ada")}`
+describe("what a comment says", () => {
+  const said = `Hi ${mentionToken("ada")} and ${mentionToken("bob")}, see \\@[user:ada] and ${mentionToken("ada")}`
 
-  it("reads each mention once, skipping escaped ones", () => {
-    expect(textFormat.mentions(body)).toEqual(["ada", "bob"])
+  it("mentions each person once, and nobody in escaped tokens", async () => {
+    expect(await checkContent(undefined, { text: said })).toEqual({ text: said, body: null, mentions: ["ada", "bob"] })
+    expect(parseMentions(escapeMentions(said))).toEqual([])
+    expect(escapeMentions(escapeMentions(said))).toBe(escapeMentions(said))
   })
 
-  it("keeps tokens without names, and fills in names with them", () => {
-    expect(textFormat.toText(body)).toBe(body)
-    expect(textFormat.toText(body, (id) => (id === "ada" ? "Ada" : undefined))).toBe(
-      "Hi @Ada and @Former user, see @[user:ada] and @Ada"
-    )
+  it("needs text, with line breaks written one way", async () => {
+    await expect(checkContent(undefined, { text: " \n ", body: { blocks: [] } })).rejects.toMatchObject({
+      code: "INVALID_INPUT",
+      message: "A comment needs some text."
+    })
+    expect((await checkContent(undefined, { text: " a\r\nb\rc " })).text).toBe("a\nb\nc")
   })
 
-  it("checks for text and normalizes line breaks", async () => {
-    const validate = (value: unknown) => textFormat.schema["~standard"].validate(value)
-    expect(await validate("  ")).toEqual({ issues: [{ message: "A text comment needs some text." }] })
-    expect(await validate(3)).toHaveProperty("issues")
-    expect(await validate("Hi")).toEqual({ value: "Hi" })
-    expect(textFormat.sanitize?.(" a\r\nb\rc ")).toBe("a\nb\nc")
+  it("keeps any JSON as its body, up to 16 KB for each of the two", async () => {
+    for (const body of [{ blocks: [1, null, "x"] }, ["a"], "**Hi**", 0, false]) {
+      expect((await checkContent(undefined, { text: "Hi", body })).body).toEqual(body)
+    }
+    const long = "é\n".repeat(limits.textBytes / 3)
+    expect((await checkContent(undefined, { text: `${long}x` })).text).toHaveLength(long.length + 1)
+    await expect(checkContent(undefined, { text: `${long}xx` })).rejects.toMatchObject({ code: "INVALID_INPUT" })
+    // A body counts as JSON, with the quotes around it.
+    const body = "x".repeat(limits.bodyBytes - 2)
+    expect((await checkContent(undefined, { text: "Hi", body })).body).toBe(body)
+    await expect(checkContent(undefined, { text: "Hi", body: `${body}x` })).rejects.toMatchObject({
+      code: "INVALID_INPUT"
+    })
   })
 })
 

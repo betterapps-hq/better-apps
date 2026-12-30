@@ -46,7 +46,7 @@ describe("the scheduled job", () => {
   })
 
   it("leaves what another server took a moment earlier", async () => {
-    let taken: "webhookDestination" | "webhookDelivery" | null = null
+    let taken: "webhooks.destination" | "webhooks.delivery" | null = null
     const later = () => new Date(Date.now() + minutes(1))
     const t = setup(
       {},
@@ -55,7 +55,7 @@ describe("the scheduled job", () => {
         onQuery: async (method, [query]) => {
           const { model } = query as { model?: string }
           if (taken === model && (method === "updateMany" || method === "incrementOne")) {
-            const field = taken === "webhookDestination" ? "nextSendTime" : "nextAttemptTime"
+            const field = taken === "webhooks.destination" ? "nextSendTime" : "nextAttemptTime"
             taken = null
             await t.db.updateMany({
               model,
@@ -68,7 +68,7 @@ describe("the scheduled job", () => {
     )
     await add(t)
     await payLater(t, 1)
-    for (const model of ["webhookDestination", "webhookDelivery"] as const) {
+    for (const model of ["webhooks.destination", "webhooks.delivery"] as const) {
       taken = model
       await t.run()
       expect(taken).toBe(null)
@@ -92,9 +92,9 @@ describe("the scheduled job", () => {
             const [event] = await t.eventRows()
             const [delivery] = await t.deliveryRows()
             const eventId = crypto.randomUUID()
-            await t.db.create({ model: "webhookEvent", data: { ...event, id: eventId } })
+            await t.db.create({ model: "webhooks.event", data: { ...event, id: eventId } })
             const late = { id: crypto.randomUUID(), eventId, status: "pending", nextAttemptTime: new Date() }
-            await t.db.create({ model: "webhookDelivery", data: { ...delivery, ...late, attemptCount: 0 } })
+            await t.db.create({ model: "webhooks.delivery", data: { ...delivery, ...late, attemptCount: 0 } })
           }
         }
       }
@@ -138,7 +138,7 @@ describe("the scheduled job", () => {
         {},
         {
           onQuery: async (method, [query]) => {
-            if (isGivingUp && method === step && (query as { model: string }).model === "webhookDelivery") {
+            if (isGivingUp && method === step && (query as { model: string }).model === "webhooks.delivery") {
               isGivingUp = false
               await t.api.update({ destinationId: destination.id, status: "enabled" }, t.as("alex"))
               await t.app.emit("invoice.paid", { invoice: { id: "new", orgId: "acme", paidAt: new Date() } })
@@ -187,7 +187,7 @@ describe("the scheduled job", () => {
       {},
       {
         onQuery: (method, args) => {
-          if (isBroken && method === "batchWith" && JSON.stringify(args).includes("webhookAttempt")) {
+          if (isBroken && method === "batchWith" && JSON.stringify(args).includes("webhooks.attempt")) {
             throw new Error("The database is away.")
           }
         }
@@ -536,7 +536,7 @@ describe("the log", () => {
       createdAt: old
     }))
     for (let index = 0; index < data.length; index += 50) {
-      await t.db.createMany({ model: "webhookEvent", data: data.slice(index, index + 50) })
+      await t.db.createMany({ model: "webhooks.event", data: data.slice(index, index + 50) })
     }
   }
 
@@ -560,9 +560,9 @@ describe("the log", () => {
     const t = setup()
     await fillWithOld(t, 2150)
     await t.run()
-    expect(await t.db.count({ model: "webhookEvent" })).toBe(150)
+    expect(await t.db.count({ model: "webhooks.event" })).toBe(150)
     await t.run()
-    expect(await t.db.count({ model: "webhookEvent" })).toBe(0)
+    expect(await t.db.count({ model: "webhooks.event" })).toBe(0)
   })
 
   it("leaves the rest for the next run after half a minute", async () => {
@@ -570,7 +570,7 @@ describe("the log", () => {
       {},
       {
         onQuery: (method, [query]) => {
-          if (method === "deleteMany" && (query as { model: string }).model === "webhookEvent") {
+          if (method === "deleteMany" && (query as { model: string }).model === "webhooks.event") {
             travel(20_000)
           }
         }
@@ -578,8 +578,8 @@ describe("the log", () => {
     )
     await fillWithOld(t, 350)
     await t.run()
-    expect(await t.db.count({ model: "webhookEvent" })).toBe(150)
+    expect(await t.db.count({ model: "webhooks.event" })).toBe(150)
     await t.run()
-    expect(await t.db.count({ model: "webhookEvent" })).toBe(0)
+    expect(await t.db.count({ model: "webhooks.event" })).toBe(0)
   })
 })

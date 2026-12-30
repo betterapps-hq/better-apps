@@ -1,8 +1,8 @@
 import { relations } from "drizzle-orm"
-import { sqliteTable, text, integer, index, uniqueIndex } from "drizzle-orm/sqlite-core"
+import { foreignKey, sqliteTable, text, integer, index, uniqueIndex } from "drizzle-orm/sqlite-core"
 
-export const commentThread = sqliteTable(
-  "comment_thread",
+export const btapCommentsThread = sqliteTable(
+  "btap_comments_thread",
   {
     id: text("id").primaryKey(),
     orgId: text("org_id").default("").notNull(),
@@ -34,40 +34,52 @@ export const commentThread = sqliteTable(
     metadata: text("metadata", { mode: "json" })
   },
   (table) => [
-    index("comment_thread_by_activity").on(table.subjectType, table.subjectId, table.orgId, table.lastActivityAt),
-    index("comment_thread_by_creation").on(table.subjectType, table.subjectId, table.orgId, table.createdAt)
+    index("btapCommentsThread_subjectType_subjectId_orgId_las_35ea03de_idx").on(
+      table.subjectType,
+      table.subjectId,
+      table.orgId,
+      table.lastActivityAt
+    ),
+    index("btapCommentsThread_subjectType_subjectId_orgId_createdAt_idx").on(
+      table.subjectType,
+      table.subjectId,
+      table.orgId,
+      table.createdAt
+    )
   ]
 )
 
-export const comment = sqliteTable(
-  "comment",
+export const btapCommentsComment = sqliteTable(
+  "btap_comments_comment",
   {
     id: text("id").primaryKey(),
-    threadId: text("thread_id")
-      .notNull()
-      .references(() => commentThread.id, { onDelete: "cascade" }),
+    threadId: text("thread_id").notNull(),
     orgId: text("org_id").default("").notNull(),
     authorType: text("author_type", {
       enum: ["user", "external", "guest", "system"]
     }).notNull(),
     authorId: text("author_id").notNull(),
     authorName: text("author_name"),
-    format: text("format").default("text").notNull(),
+    text: text("text").default("").notNull(),
     body: text("body", { mode: "json" }),
-    bodyText: text("body_text").default("").notNull(),
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
     editedAt: integer("edited_at", { mode: "timestamp_ms" }),
     deletedAt: integer("deleted_at", { mode: "timestamp_ms" }),
     metadata: text("metadata", { mode: "json" })
   },
   (table) => [
-    index("comment_by_thread").on(table.threadId, table.createdAt),
-    index("comment_by_author").on(table.authorType, table.authorId)
+    foreignKey({
+      name: "btap_comments_comment_thread_id_fk",
+      columns: [table.threadId],
+      foreignColumns: [btapCommentsThread.id]
+    }).onDelete("cascade"),
+    index("btapCommentsComment_threadId_createdAt_idx").on(table.threadId, table.createdAt),
+    index("btapCommentsComment_authorType_authorId_idx").on(table.authorType, table.authorId)
   ]
 )
 
-export const mention = sqliteTable(
-  "mention",
+export const btapMentionsMention = sqliteTable(
+  "btap_mentions_mention",
   {
     id: text("id").primaryKey(),
     orgId: text("org_id").default("").notNull(),
@@ -81,15 +93,19 @@ export const mention = sqliteTable(
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull()
   },
   (table) => [
-    index("mention_by_user").on(table.userId, table.orgId, table.createdAt),
-    uniqueIndex("mention_by_subject").on(table.subjectType, table.subjectId, table.userId),
-    index("mention_by_group").on(table.feature, table.groupId),
-    index("mention_by_author").on(table.authorId)
+    index("btapMentionsMention_userId_orgId_createdAt_idx").on(table.userId, table.orgId, table.createdAt),
+    uniqueIndex("btapMentionsMention_subjectType_subjectId_userId_uidx").on(
+      table.subjectType,
+      table.subjectId,
+      table.userId
+    ),
+    index("btapMentionsMention_feature_groupId_idx").on(table.feature, table.groupId),
+    index("btapMentionsMention_authorId_idx").on(table.authorId)
   ]
 )
 
-export const reaction = sqliteTable(
-  "reaction",
+export const btapReactionsReaction = sqliteTable(
+  "btap_reactions_reaction",
   {
     id: text("id").primaryKey(),
     orgId: text("org_id").default("").notNull(),
@@ -101,24 +117,42 @@ export const reaction = sqliteTable(
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull()
   },
   (table) => [
-    uniqueIndex("reaction_by_user").on(table.subjectType, table.subjectId, table.orgId, table.userId, table.emoji),
-    uniqueIndex("reaction_slot").on(table.subjectType, table.subjectId, table.orgId, table.userId, table.slot),
-    index("reaction_by_emoji").on(table.subjectType, table.subjectId, table.orgId, table.emoji, table.createdAt),
-    index("reaction_of_user").on(table.userId)
+    uniqueIndex("btapReactionsReaction_subjectType_subjectId_orgId_1b3b2db9_uidx").on(
+      table.subjectType,
+      table.subjectId,
+      table.orgId,
+      table.userId,
+      table.emoji
+    ),
+    uniqueIndex("btapReactionsReaction_subjectType_subjectId_orgId_a35e873f_uidx").on(
+      table.subjectType,
+      table.subjectId,
+      table.orgId,
+      table.userId,
+      table.slot
+    ),
+    index("btapReactionsReaction_subjectType_subjectId_orgId__f31a0553_idx").on(
+      table.subjectType,
+      table.subjectId,
+      table.orgId,
+      table.emoji,
+      table.createdAt
+    ),
+    index("btapReactionsReaction_userId_idx").on(table.userId)
   ]
 )
 
-export const reactionRemoval = sqliteTable(
-  "reaction_removal",
+export const btapReactionsRemoval = sqliteTable(
+  "btap_reactions_removal",
   {
     id: text("id").primaryKey(),
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull()
   },
-  (table) => [index("reaction_removal_by_time").on(table.createdAt)]
+  (table) => [index("btapReactionsRemoval_createdAt_idx").on(table.createdAt)]
 )
 
-export const reactionMove = sqliteTable(
-  "reaction_move",
+export const btapReactionsMove = sqliteTable(
+  "btap_reactions_move",
   {
     id: text("id").primaryKey(),
     toOrgId: text("to_org_id").default("").notNull(),
@@ -126,11 +160,11 @@ export const reactionMove = sqliteTable(
     claim: text("claim").notNull(),
     heldAt: integer("held_at", { mode: "timestamp_ms" }).notNull()
   },
-  (table) => [index("reaction_move_by_time").on(table.heldAt)]
+  (table) => [index("btapReactionsMove_heldAt_idx").on(table.heldAt)]
 )
 
-export const attachmentFile = sqliteTable(
-  "attachment_file",
+export const btapAttachmentsFile = sqliteTable(
+  "btap_attachments_file",
   {
     id: text("id").primaryKey(),
     orgId: text("org_id").default("").notNull(),
@@ -155,20 +189,18 @@ export const attachmentFile = sqliteTable(
     uploadedAt: integer("uploaded_at", { mode: "timestamp_ms" })
   },
   (table) => [
-    index("attachment_file_by_owner").on(table.owner, table.createdAt),
-    index("attachment_file_by_creator").on(table.createdBy, table.status),
-    index("attachment_file_by_expiry").on(table.status, table.expiresAt),
-    index("attachment_file_by_closing").on(table.status, table.uploadClosesAt)
+    index("btapAttachmentsFile_owner_createdAt_idx").on(table.owner, table.createdAt),
+    index("btapAttachmentsFile_createdBy_status_idx").on(table.createdBy, table.status),
+    index("btapAttachmentsFile_status_expiresAt_idx").on(table.status, table.expiresAt),
+    index("btapAttachmentsFile_status_uploadClosesAt_idx").on(table.status, table.uploadClosesAt)
   ]
 )
 
-export const attachment = sqliteTable(
-  "attachment",
+export const btapAttachmentsAttachment = sqliteTable(
+  "btap_attachments_attachment",
   {
     id: text("id").primaryKey(),
-    fileId: text("file_id")
-      .notNull()
-      .references(() => attachmentFile.id, { onDelete: "cascade" }),
+    fileId: text("file_id").notNull(),
     orgId: text("org_id").default("").notNull(),
     subjectType: text("subject_type").notNull(),
     subjectId: text("subject_id").notNull(),
@@ -178,24 +210,39 @@ export const attachment = sqliteTable(
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull()
   },
   (table) => [
-    uniqueIndex("attachment_by_file_on_record").on(table.subjectType, table.subjectId, table.orgId, table.fileId),
-    uniqueIndex("attachment_slot").on(table.subjectType, table.subjectId, table.orgId, table.slot),
-    index("attachment_by_file").on(table.fileId),
-    index("attachment_by_creator").on(table.createdBy)
+    foreignKey({
+      name: "btap_attachments_attachment_file_id_fk",
+      columns: [table.fileId],
+      foreignColumns: [btapAttachmentsFile.id]
+    }).onDelete("cascade"),
+    uniqueIndex("btapAttachmentsAttachment_subjectType_subjectId_o_ac0db685_uidx").on(
+      table.subjectType,
+      table.subjectId,
+      table.orgId,
+      table.fileId
+    ),
+    uniqueIndex("btapAttachmentsAttachment_subjectType_subjectId_orgId_slot_uidx").on(
+      table.subjectType,
+      table.subjectId,
+      table.orgId,
+      table.slot
+    ),
+    index("btapAttachmentsAttachment_fileId_idx").on(table.fileId),
+    index("btapAttachmentsAttachment_createdBy_idx").on(table.createdBy)
   ]
 )
 
-export const attachmentRemoval = sqliteTable(
-  "attachment_removal",
+export const btapAttachmentsRemoval = sqliteTable(
+  "btap_attachments_removal",
   {
     id: text("id").primaryKey(),
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull()
   },
-  (table) => [index("attachment_removal_by_time").on(table.createdAt)]
+  (table) => [index("btapAttachmentsRemoval_createdAt_idx").on(table.createdAt)]
 )
 
-export const attachmentMove = sqliteTable(
-  "attachment_move",
+export const btapAttachmentsMove = sqliteTable(
+  "btap_attachments_move",
   {
     id: text("id").primaryKey(),
     toOrgId: text("to_org_id").default("").notNull(),
@@ -203,11 +250,11 @@ export const attachmentMove = sqliteTable(
     claim: text("claim").notNull(),
     heldAt: integer("held_at", { mode: "timestamp_ms" }).notNull()
   },
-  (table) => [index("attachment_move_by_time").on(table.heldAt)]
+  (table) => [index("btapAttachmentsMove_heldAt_idx").on(table.heldAt)]
 )
 
-export const shortLink = sqliteTable(
-  "short_link",
+export const btapShortLinksLink = sqliteTable(
+  "btap_short_links_link",
   {
     id: text("id").primaryKey(),
     code: text("code").notNull(),
@@ -232,22 +279,24 @@ export const shortLink = sqliteTable(
     updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull()
   },
   (table) => [
-    uniqueIndex("short_link_code").on(table.code, table.scope),
-    index("short_link_by_owner").on(table.owner, table.orgId, table.createdAt),
-    index("short_link_by_maker").on(table.createdBy, table.orgId, table.createdAt),
-    index("short_link_by_org").on(table.orgId, table.createdAt),
-    index("short_link_by_subject").on(table.subjectType, table.subjectId, table.createdAt),
-    index("short_link_by_person").on(table.forEmail, table.orgId)
+    uniqueIndex("btapShortLinksLink_code_scope_uidx").on(table.code, table.scope),
+    index("btapShortLinksLink_owner_orgId_createdAt_idx").on(table.owner, table.orgId, table.createdAt),
+    index("btapShortLinksLink_createdBy_orgId_createdAt_idx").on(table.createdBy, table.orgId, table.createdAt),
+    index("btapShortLinksLink_orgId_createdAt_idx").on(table.orgId, table.createdAt),
+    index("btapShortLinksLink_subjectType_subjectId_createdAt_idx").on(
+      table.subjectType,
+      table.subjectId,
+      table.createdAt
+    ),
+    index("btapShortLinksLink_forEmail_orgId_idx").on(table.forEmail, table.orgId)
   ]
 )
 
-export const shortLinkClick = sqliteTable(
-  "short_link_click",
+export const btapShortLinksClick = sqliteTable(
+  "btap_short_links_click",
   {
     id: text("id").primaryKey(),
-    linkId: text("link_id")
-      .notNull()
-      .references(() => shortLink.id, { onDelete: "cascade" }),
+    linkId: text("link_id").notNull(),
     clickedAt: integer("clicked_at", { mode: "timestamp_ms" }).notNull(),
     host: text("host"),
     country: text("country"),
@@ -255,11 +304,18 @@ export const shortLinkClick = sqliteTable(
     outcome: text("outcome").default("opened").notNull(),
     slot: integer("slot", { mode: "timestamp_ms" }).notNull()
   },
-  (table) => [index("short_link_click_by_link").on(table.linkId, table.slot)]
+  (table) => [
+    foreignKey({
+      name: "btap_short_links_click_link_id_fk",
+      columns: [table.linkId],
+      foreignColumns: [btapShortLinksLink.id]
+    }).onDelete("cascade"),
+    index("btapShortLinksClick_linkId_slot_idx").on(table.linkId, table.slot)
+  ]
 )
 
-export const betterAppsEvent = sqliteTable(
-  "better_apps_event",
+export const btapEvent = sqliteTable(
+  "btap_event",
   {
     id: text("id").primaryKey(),
     feature: text("feature").notNull(),
@@ -273,38 +329,38 @@ export const betterAppsEvent = sqliteTable(
     attempts: integer("attempts").default(0).notNull(),
     lastError: text("last_error")
   },
-  (table) => [index("betterAppsEvent_availableAt_idx").on(table.availableAt)]
+  (table) => [index("btapEvent_availableAt_idx").on(table.availableAt)]
 )
 
-export const commentThreadRelations = relations(commentThread, ({ many }) => ({
-  comments: many(comment)
+export const btapCommentsThreadRelations = relations(btapCommentsThread, ({ many }) => ({
+  btapCommentsComments: many(btapCommentsComment)
 }))
 
-export const commentRelations = relations(comment, ({ one }) => ({
-  commentThread: one(commentThread, {
-    fields: [comment.threadId],
-    references: [commentThread.id]
+export const btapCommentsCommentRelations = relations(btapCommentsComment, ({ one }) => ({
+  btapCommentsThread: one(btapCommentsThread, {
+    fields: [btapCommentsComment.threadId],
+    references: [btapCommentsThread.id]
   })
 }))
 
-export const attachmentFileRelations = relations(attachmentFile, ({ many }) => ({
-  attachments: many(attachment)
+export const btapAttachmentsFileRelations = relations(btapAttachmentsFile, ({ many }) => ({
+  btapAttachmentsAttachments: many(btapAttachmentsAttachment)
 }))
 
-export const attachmentRelations = relations(attachment, ({ one }) => ({
-  attachmentFile: one(attachmentFile, {
-    fields: [attachment.fileId],
-    references: [attachmentFile.id]
+export const btapAttachmentsAttachmentRelations = relations(btapAttachmentsAttachment, ({ one }) => ({
+  btapAttachmentsFile: one(btapAttachmentsFile, {
+    fields: [btapAttachmentsAttachment.fileId],
+    references: [btapAttachmentsFile.id]
   })
 }))
 
-export const shortLinkRelations = relations(shortLink, ({ many }) => ({
-  shortLinkClicks: many(shortLinkClick)
+export const btapShortLinksLinkRelations = relations(btapShortLinksLink, ({ many }) => ({
+  btapShortLinksClicks: many(btapShortLinksClick)
 }))
 
-export const shortLinkClickRelations = relations(shortLinkClick, ({ one }) => ({
-  shortLink: one(shortLink, {
-    fields: [shortLinkClick.linkId],
-    references: [shortLink.id]
+export const btapShortLinksClickRelations = relations(btapShortLinksClick, ({ one }) => ({
+  btapShortLinksLink: one(btapShortLinksLink, {
+    fields: [btapShortLinksClick.linkId],
+    references: [btapShortLinksLink.id]
   })
 }))

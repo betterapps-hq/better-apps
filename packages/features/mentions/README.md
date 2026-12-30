@@ -61,4 +61,4 @@ createBetterApps({
   mentions in its threads follow.
 - `removeUser({ userId })`, from server code only, removes every mention a user made or received.
 
-Run `better-apps generate` to add the `mention` table to your schema.
+Run `better-apps generate` to add its table, `btap_mentions_mention`, to your schema.

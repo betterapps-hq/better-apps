@@ -29,7 +29,7 @@ async function saved(id: string, who: Parameters<typeof call>[0] = "ada") {
   return Promise.all(
     body.threads.map(async ({ id: threadId, visibility }: { id: string; visibility: string }) => {
       const { body: page } = await call(who, `GET /comments/threads/${threadId}/comments`)
-      return { visibility, says: page.comments.map(({ bodyText }: { bodyText: string }) => bodyText) }
+      return { visibility, says: page.comments.map(({ text }: { text: string }) => text) }
     })
   )
 }
@@ -373,7 +373,7 @@ it("shows the newest comments first when there are many, and the rest when asked
     await call("alan", "POST /comments/threads", {
       subjectType: "invoice",
       subjectId: "inv-1013",
-      comment: { body: `Note ${count}` }
+      comment: { text: `Note ${count}` }
     })
   }
   await openPage("/invoices/inv-1013", "alan")

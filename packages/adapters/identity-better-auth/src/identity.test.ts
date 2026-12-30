@@ -470,11 +470,4 @@ describe("betterAuthIdentity", () => {
       )
     })
   })
-
-  it("names Better Auth's user table so feature tables can reference it", async () => {
-    const { auth } = await createAuth()
-    expect(betterAuthIdentity(auth).userTable).toBe("user")
-    const renamed = await createAuth({ user: { modelName: "account_user" } })
-    expect(betterAuthIdentity(renamed.auth).userTable).toBe("account_user")
-  })
 })

@@ -19,12 +19,12 @@ describe("shareOf", () => {
   it("counts each read, and every statement of a batch", async () => {
     const { engine, left, db } = share()
     expect(left()).toBe(46)
-    await engine.db.findMany({ model: "run" })
+    await engine.db.findMany({ model: "workflows.run" })
     expect(left()).toBe(45)
     await engine.db.batch([
-      { type: "updateMany", model: "run", where: [], update: {} },
+      { type: "updateMany", model: "workflows.run", where: [], update: {} },
       // Ten columns, so ten rows to an insert.
-      { type: "createMany", model: "run", data: Array.from({ length: 21 }, () => row) }
+      { type: "createMany", model: "workflows.run", data: Array.from({ length: 21 }, () => row) }
     ])
     expect(left()).toBe(41)
     expect(db.batch).toHaveBeenCalledOnce()
@@ -37,7 +37,7 @@ describe("shareOf", () => {
     }
     expect(emit).toHaveBeenLastCalledWith("user.removed", { userId: "lea" }, { author: null })
     expect(left()).toBe(44)
-    await engine.db.batch([{ type: "deleteMany", model: "run", where: [] }])
+    await engine.db.batch([{ type: "deleteMany", model: "workflows.run", where: [] }])
     expect(left()).toBe(43)
   })
 })

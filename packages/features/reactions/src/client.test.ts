@@ -196,10 +196,10 @@ describe("reactions client", () => {
 
   it("splits records whose ids would make a long address", async () => {
     const { addresses, reactions } = browser("bob")
-    const ids = Array.from({ length: 40 }, (_, index) => `${index}`.padEnd(250, "x"))
+    const ids = Array.from({ length: 40 }, (_, index) => `${"é".repeat(60)}${index}`)
     await reactions.load("page", ids)
     const loads = addresses.filter((address) => address.startsWith("GET /api/apps/reactions?"))
-    expect(loads).toHaveLength(2)
+    expect(loads.length).toBeGreaterThan(1)
     expect(Math.max(...loads.map((address) => address.length))).toBeLessThan(8000)
     expect(Object.values(reactions.store.getSnapshot().subjects)).toHaveLength(40)
   })

@@ -368,7 +368,7 @@ describe("the log of a connection", () => {
     await t.settle()
     const [row] = await t.receivedRows()
     await t.db.updateMany({
-      model: "webhookReceivedEvent",
+      model: "webhooks.receivedEvent",
       where: [{ field: "id", value: row!.id }],
       update: { status: "pending", attemptCount: 74, nextAttemptTime: new Date(), handledAt: null }
     })
@@ -487,7 +487,7 @@ describe("a customer with much going on", () => {
       {
         onQuery: async (method, [query]) => {
           const { model, where } = query as { model?: string; where?: unknown }
-          if (method !== "findMany" || model !== "webhookReceivedEvent" || !JSON.stringify(where).includes("acme")) {
+          if (method !== "findMany" || model !== "webhooks.receivedEvent" || !JSON.stringify(where).includes("acme")) {
             return
           }
           looks += 1
@@ -530,7 +530,7 @@ describe("a connection that's removed", () => {
     await t.settle()
     const [example] = await t.receivedRows()
     await t.db.createMany({
-      model: "webhookReceivedEvent",
+      model: "webhooks.receivedEvent",
       data: Array.from({ length: 600 }, (_, index) => ({
         ...example,
         id: `row_${index}`,
@@ -572,7 +572,7 @@ describe("a connection that's removed", () => {
       {
         onQuery: async (method, [query]) => {
           const { model } = query as { model?: string }
-          if (method === "incrementOne" && model === "webhookReceivedEvent" && connectionId) {
+          if (method === "incrementOne" && model === "webhooks.receivedEvent" && connectionId) {
             removal ??= t.api.removeConnection({ connectionId }, t.as("alex"))
             await removal
           }

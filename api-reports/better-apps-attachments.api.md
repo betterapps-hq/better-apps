@@ -124,7 +124,7 @@ export type AttachmentFile = {
 };
 
 // @public
-export const attachmentModel = "attachment";
+export const attachmentModel = "attachments.attachment";
 
 // @public
 export type AttachmentMove = {
@@ -605,7 +605,7 @@ export interface FileLimits {
 }
 
 // @public
-export const fileModel = "attachmentFile";
+export const fileModel = "attachments.file";
 
 // @public
 export interface FileOwner {
@@ -682,7 +682,7 @@ export interface MemoryStorageOptions {
 }
 
 // @public
-export const moveModel = "attachmentMove";
+export const moveModel = "attachments.move";
 
 // @public
 export interface PreviewArgs {
@@ -712,7 +712,7 @@ export interface RecordData {
 }
 
 // @public
-export const removalModel = "attachmentRemoval";
+export const removalModel = "attachments.removal";
 
 // @public
 export interface ReorderInput<SubjectType extends string = string> extends AttachmentSubject<SubjectType> {

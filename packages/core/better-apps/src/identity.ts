@@ -102,8 +102,6 @@ export interface Identity {
    * for a vote. It finds the role before it applies the limit. Without an organization, it lists users outside any.
    */
   listMembers?(options: { orgId: string | null; role: string; limit: number }): Promise<RoleMembers>
-  /** The model of a local user table, such as Better Auth's `user`, so feature tables can reference it. */
-  userTable?: string | undefined
 }
 
 /** How many users are looked up at once, under the 100 bound parameters that D1 takes. */
