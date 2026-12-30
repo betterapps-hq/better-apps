@@ -53,7 +53,7 @@ Project-specific requirements below take precedence over shared recommendations 
 
 # Better Apps agent guidance
 
-Read [.github/copilot-instructions.md](.github/copilot-instructions.md) before changes. Use pnpm 12 on Node 24+, Vite+
+Read [.github/copilot-instructions.md](.github/copilot-instructions.md) before changes. Use pnpm 12 on Node 26+, Vite+
 (`vp` for lint, format, type checks, tests and tasks), native TypeScript, and knip. Run `pnpm verify` before finishing;
 never bypass Git hooks.
 
@@ -71,7 +71,7 @@ A Vite+ and pnpm monorepo of Better Apps packages: app features with their own t
   `vp check` runs both plus type checks, from the root.
 - **Type-check:** `vp check` type-checks every workspace with the pinned native TypeScript; packages build with `tsc`.
 - **Test:** Vitest through `vp test`, importing from `vite-plus/test`.
-- **Package manager:** pnpm (`>=12`) on Node `>=24`, enforced through root `engines` and `engine-strict`.
+- **Package manager:** pnpm (`>=12`) on Node `>=26`, enforced through root `engines` and `engine-strict`.
 - **Task runner:** `vp run`, which runs workspace scripts in dependency order. Don't use `--cache`: it can replay an old
   build.
 

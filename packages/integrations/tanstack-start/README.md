@@ -146,4 +146,4 @@ The reader gets the context the server entry passed, plus what global request mi
   and server route handlers from the browser bundle, with the imports only they use, and its import protection reports a
   server-only module that reaches the browser.
 
-`@tanstack/react-start`, `@tanstack/react-router` and `react` are peer dependencies. Needs Node 24 or later.
+`@tanstack/react-start`, `@tanstack/react-router` and `react` are peer dependencies. Needs Node 26 or later.
