@@ -1,4 +1,4 @@
-import { testIdentity } from "@better-apps/testing"
+import { testIdentity } from "@better-apps/testing/identity"
 import type { Actor } from "better-apps"
 import { describe, expect, it } from "vite-plus/test"
 import { checkMentions, mentionToken, parseMentions, replaceMentions, suggestMentions } from "./index.js"

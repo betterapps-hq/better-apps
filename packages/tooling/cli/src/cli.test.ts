@@ -37,6 +37,24 @@ describe("better-apps generate", () => {
     expect(readFileSync(file, "utf8")).toContain("body: text(")
   })
 
+  it("regenerates Prisma models separately and protects the app's own schema", async () => {
+    const local = { ...context, cwd: output }
+    writeFileSync(
+      join(output, "better-apps.config.ts"),
+      'export default { database: () => ({ id: "prisma" }), features: [{ id: "notes", schema: { entry: { fields: { tags: { type: "string[]" } } } } }] }'
+    )
+    expect(await run(["generate"], local)).toBe(0)
+    expect(stderr).toContain('ALTER TABLE "btap_notes_entry" ALTER COLUMN "tags" SET NOT NULL;')
+    const models = join(output, "prisma", "better-apps.prisma")
+    expect(readFileSync(models, "utf8")).toContain("model BtapEvent")
+    expect(await run(["generate"], local)).toBe(0)
+    const source = 'datasource db {\n  provider = "postgresql"\n}\n'
+    writeFileSync(join(output, "schema.prisma"), source)
+    expect(await run(["generate", "-o", "schema.prisma"], local)).toBe(1)
+    expect(stderr).toContain("Pass a separate file")
+    expect(readFileSync(join(output, "schema.prisma"), "utf8")).toBe(source)
+  })
+
   it("explains a missing config", async () => {
     expect(await run(["generate", "--config", "missing.config.ts"], context)).toBe(1)
     expect(stderr).toContain("Can't find missing.config.ts")
@@ -71,4 +89,19 @@ describe("better-apps generate", () => {
     expect(await run(args, context)).toBe(1)
     expect(stderr).toContain("Usage: better-apps generate")
   })
+})
+
+it("checks the configured database and returns failure on drift or unsupported drivers", async () => {
+  const local = { ...context, cwd: output }
+  const config = join(output, "better-apps.config.ts")
+  writeFileSync(config, 'export default {database:()=>({verifySchema:async()=>["Missing table notes."]}),features:[]}')
+  expect(await run(["check"], local)).toBe(1)
+  expect(stderr).toContain("Missing table notes.")
+  writeFileSync(join(output, "ok.ts"), "export default {database:()=>({verifySchema:async()=>[]}),features:[]}")
+  expect(await run(["check", "-c", "ok.ts"], local)).toBe(0)
+  expect(stdout).toContain("passed verification")
+  writeFileSync(join(output, "memory.ts"), "export default {database:()=>({}),features:[]}")
+  expect(await run(["check", "-c", "memory.ts"], local)).toBe(1)
+  expect(stderr).toContain("cannot check")
+  expect(await run(["check", "-o", "schema.ts"], local)).toBe(1)
 })

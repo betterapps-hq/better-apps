@@ -65,7 +65,6 @@
     "@uploadcn/react": "0.1.5",
     "@vitest/coverage-v8": "catalog:",
     "better-apps": "workspace:*",
-    "drizzle-orm": "0.45.4",
     "happy-dom": "^21.0.4",
     "react": "19.3.1",
     "react-dom": "19.3.1",

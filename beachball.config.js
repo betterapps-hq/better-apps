@@ -15,6 +15,11 @@ module.exports = {
       name: "better-apps-platform",
       include: [
         "packages/core/better-apps",
+        "packages/core/core",
+        "packages/tooling/adapter-test",
+        "packages/adapters/database-prisma",
+        "packages/adapters/database-kysely",
+        "packages/adapters/database-memory",
         "packages/adapters/database-drizzle",
         "packages/adapters/identity-better-auth",
         "packages/adapters/identity-clerk",

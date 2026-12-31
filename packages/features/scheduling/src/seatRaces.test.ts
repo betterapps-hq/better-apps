@@ -1,4 +1,4 @@
-import { isSqlite } from "@better-apps/testing"
+import { isSqlite } from "@better-apps/testing/database"
 // What people do at the same moment to a group event, with the reads and writes of each mixed up at random.
 import { describe, expect, it, vi } from "vite-plus/test"
 import {

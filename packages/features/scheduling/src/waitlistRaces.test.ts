@@ -1,4 +1,4 @@
-import { isSqlite } from "@better-apps/testing"
+import { isSqlite } from "@better-apps/testing/database"
 // What people do at the same moment to something with a waitlist, with the reads and writes of each mixed up at random.
 // Whatever comes first, nobody waits while there's a seat, nobody is skipped, and everyone hears once about their
 // place.

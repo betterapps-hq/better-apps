@@ -2,7 +2,9 @@
 // and public pages. An `audit` feature records every event it's delivered, and what it hears of those that say which
 // organization they're about. A `links` feature lets a request open the links its `x-links` header lists, the way a short
 // link does.
-import { createTestApp, limitQueries, type TestDatabase, type TestUser } from "@better-apps/testing"
+import { createTestApp } from "@better-apps/testing"
+import { limitQueries, type TestDatabase } from "@better-apps/testing/database"
+import type { TestUser } from "@better-apps/testing/identity"
 import {
   eventModel,
   type DatabaseAdapter,

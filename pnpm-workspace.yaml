@@ -13,6 +13,8 @@ catalog:
   "@vitest/browser-playwright": 5.1.2
   "@vitest/coverage-v8": 5.1.2
 overrides:
+  # Use the same prebuilt SQLite driver in both ORM test suites.
+  "@prisma/adapter-better-sqlite3>better-sqlite3": 13.2.0
   react: 19.3.1
   react-dom: 19.3.1
   vite@*: "catalog:"
@@ -26,6 +28,10 @@ overrides:
   "@rushstack/node-core-library>semver": ^7.8.6
   "rulesync>es-toolkit": ^1.53.1
 allowBuilds:
+  # The adapter tests generate clients explicitly for each database.
+  "@prisma/client": false
+  "@prisma/engines": false
+  prisma: false
   esbuild: true
   unrs-resolver: true
   "@parcel/watcher": false

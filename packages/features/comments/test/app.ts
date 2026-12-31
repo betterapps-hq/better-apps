@@ -3,7 +3,8 @@ import { elementAnchor } from "@better-apps/anchors"
 // pages anyone can read. An `audit` feature records every comments event it's delivered, and what it hears of those that
 // say which organization they're about. A `shares` feature shares the records a request's `x-shares` header lists, the
 // way the links its browser opened do.
-import { createTestApp, type TestUser } from "@better-apps/testing"
+import { createTestApp } from "@better-apps/testing"
+import type { TestUser } from "@better-apps/testing/identity"
 import {
   defineFeature,
   type BetterAppsEvent,

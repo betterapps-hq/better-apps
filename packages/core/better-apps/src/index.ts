@@ -21,7 +21,7 @@ export {
   type HandlerContext
 } from "./app.js"
 export {
-  createDatabaseAdapter,
+  type JoinOption,
   type AnyOfWhere,
   type CountGroup,
   type DatabaseAdapter,
@@ -37,7 +37,7 @@ export {
   type WhereOperator,
   type WriteOperation,
   type WriteResult
-} from "./database.js"
+} from "@better-apps/core"
 export { BetterAppsError, type ErrorCode, type InputIssue } from "./errors.js"
 export {
   defineEvent,
@@ -60,7 +60,7 @@ export {
   type ScheduledWork
 } from "./events.js"
 export { defineFeature, type BetterAppsFeature } from "./feature.js"
-export { hideQueryValues } from "./query-values.js"
+export { hideQueryValues } from "@better-apps/core"
 export { setupFeature, type FeatureSetup } from "./setup.js"
 export {
   isInOwningOrg,
@@ -101,7 +101,7 @@ export {
   type FieldValue,
   type TableIndex,
   type TableSchema
-} from "./schema.js"
+} from "@better-apps/core"
 export {
   defineSubject,
   type GrantArgs,
@@ -136,3 +136,4 @@ export type {
   TelemetrySpan
 } from "./telemetry.js"
 export { workersTracing, type WorkersTracing } from "./workers-tracing.js"
+export { createDatabaseAdapter } from "./database.js"

@@ -1,4 +1,4 @@
-import type { DatabaseAdapter } from "./database.js"
+import type { DatabaseAdapter } from "@better-apps/core"
 import { BetterAppsError } from "./errors.js"
 import { guestId } from "./guest.js"
 import type { Actor, Author, Identity } from "./identity.js"

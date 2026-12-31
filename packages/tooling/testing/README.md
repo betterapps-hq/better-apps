@@ -1,9 +1,16 @@
 # @better-apps/testing
 
-A test database and a test identity for testing [Better Apps](../../core/better-apps/README.md) features. The same tests
-run on SQLite, Cloudflare D1, PostgreSQL, Neon and MySQL, through
-[`@better-apps/database-drizzle`](../../adapters/database-drizzle/README.md) and with the same tables as
+Test [Better Apps](../../core/better-apps/README.md) features on SQLite, Cloudflare D1, PostgreSQL, Neon and MySQL
+through [`@better-apps/database-drizzle`](../../adapters/database-drizzle/README.md) and with the same tables as
 `better-apps generate` writes, so they run the queries an app does.
+
+| Import                           | What it provides                                                    |
+| -------------------------------- | ------------------------------------------------------------------- |
+| `@better-apps/testing`           | `createTestApp` builds an app with a fresh database and test users. |
+| `@better-apps/testing/database`  | `testDatabase`, database selection and query limits                 |
+| `@better-apps/testing/identity`  | `testIdentity`, test users and request headers                      |
+| `@better-apps/testing/telemetry` | `recordTelemetry` captures spans from a test app.                   |
+| `@better-apps/testing/vitest`    | `libraryTests` and `databaseTests` configure Vitest.                |
 
 ## Usage
 
@@ -34,20 +41,29 @@ For what a feature adds to the app's [telemetry](../../core/better-apps/docs/tel
 `createTestApp` takes the same options as `createBetterApps`, with `users` in place of `database` and `identity`. Use
 `testDatabase()` and `testIdentity(users)` on their own to pass them to `createBetterApps` yourself.
 
-## Choosing the database
+## Vitest configuration
 
-Spread `databaseTests(mode)` into the package's Vitest config:
+Use `libraryTests()` in a package's `vitest.config.ts` for Node tests. Set `tsx` to include TSX files in test discovery
+and coverage. Packages that need a DOM can also set the environment.
 
 ```ts
-import { databaseTests } from "@better-apps/testing/config"
+import { libraryTests } from "@better-apps/testing/vitest"
 import { defineConfig } from "vite-plus"
 
-export default defineConfig(({ mode }) => ({
-  test: {
-    ...databaseTests(mode),
-    include: ["src/**/*.test.ts"]
-  }
-}))
+export default defineConfig(libraryTests({ tsx: true, environment: "happy-dom" }))
+```
+
+`coverageExclude` adds paths to the test file exclusions. `coverageInclude` replaces the default source patterns.
+
+## Choosing the database
+
+Pass the mode to `databaseTests` for tests that use `createTestApp` or `testDatabase`.
+
+```ts
+import { databaseTests, libraryTests } from "@better-apps/testing/vitest"
+import { defineConfig } from "vite-plus"
+
+export default defineConfig(({ mode }) => libraryTests({ ...databaseTests(mode) }))
 ```
 
 Then name a database as the mode. Run these in the package's folder:

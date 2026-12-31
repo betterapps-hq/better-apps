@@ -4,6 +4,10 @@
 
 ```ts
 
+import type { DatabaseAdapter } from '@better-apps/core';
+import type { DatabaseAdapterFactory } from '@better-apps/core';
+import type { FeatureSchema } from '@better-apps/core';
+
 // Warning: (ae-forgotten-export) The symbol "BetterApp" needs to be exported by the entry point client.d.ts
 // Warning: (ae-forgotten-export) The symbol "FeaturesOf" needs to be exported by the entry point client.d.ts
 //

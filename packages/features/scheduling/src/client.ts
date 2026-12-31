@@ -374,8 +374,9 @@ function createClientFor(api: Record<CallName, (input: unknown, options: CallOpt
       }
       throw error
     } finally {
-      writes.delete(key)
       if (!signal.aborted) {
+        // A reset may already have started the same write for the next person.
+        writes.delete(key)
         setPending((pending) => {
           const left = [...pending]
           ids.forEach((id) => left.splice(left.indexOf(id), 1))

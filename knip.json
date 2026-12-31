@@ -6,6 +6,7 @@
     ".": {
       "entry": ["beachball.config.js", "dev-domains.config.ts"]
     },
+    "packages/core/core": { "entry": ["src/index.ts", "src/adapter.ts", "src/sql.ts"] },
     "packages/core/better-apps": {
       "entry": ["src/index.ts", "src/client.ts", "test/worker.ts"]
     },
@@ -41,6 +42,9 @@
     },
     "packages/features/presence": {
       "entry": ["src/index.ts", "src/client.ts", "src/react.ts", "src/room.ts"]
+    },
+    "packages/adapters/database-prisma": {
+      "entry": ["src/index.ts", "test/schema.prisma"]
     },
     "packages/adapters/database-drizzle": {
       "entry": ["src/index.ts"]
@@ -85,9 +89,17 @@
       "entry": ["src/index.ts", "src/bin.ts", "test/fixtures/*.config.ts"]
     },
     "packages/tooling/testing": {
-      "entry": ["src/index.ts", "src/config.ts", "src/server.ts", "src/startServer.ts"]
+      "entry": [
+        "src/index.ts",
+        "src/databases.ts",
+        "src/identity.ts",
+        "src/telemetry.ts",
+        "src/vitest.ts",
+        "src/server.ts",
+        "src/startServer.ts"
+      ]
     },
-    "demos/example": {
+    "demos/better-invoices": {
       "entry": [
         "better-apps.config.ts",
         "receiver.ts",
@@ -96,7 +108,7 @@
         ".storybook/vitest.config.ts"
       ]
     },
-    "demos/collab-editor": {
+    "demos/better-pages": {
       "entry": [
         "void.config.ts",
         "env.ts",
@@ -108,7 +120,7 @@
         ".storybook/vitest.config.ts"
       ]
     },
-    "demos/booking": {
+    "demos/better-booking": {
       "entry": [
         "void.config.ts",
         "env.ts",
@@ -119,7 +131,7 @@
         ".storybook/vitest.config.ts"
       ]
     },
-    "demos/form-builder": {
+    "demos/better-forms": {
       "entry": [
         "void.config.ts",
         "env.ts",

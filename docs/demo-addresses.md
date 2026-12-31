@@ -5,14 +5,14 @@ On your machine the demos below and the website each have an HTTPS address of th
 picks a free port and puts a local proxy, [Portless](https://github.com/vercel-labs/portless), in front of it.
 `dev-domains.config.ts` lists them and their names.
 
-| App                                              | Address                                     | In a worktree named `fix-login`                       |
-| ------------------------------------------------ | ------------------------------------------- | ----------------------------------------------------- |
-| [Example](../demos/example/README.md)            | `https://better-invoices.localhost`         | `https://better-invoices-fix-login.localhost`         |
-| The example's production build                   | `https://better-invoices-preview.localhost` | `https://better-invoices-preview-fix-login.localhost` |
-| [Better Pages](../demos/collab-editor/README.md) | `https://pages.localhost`                   | `https://pages-fix-login.localhost`                   |
-| [Better Booking](../demos/booking/README.md)     | `https://booking.localhost`                 | `https://booking-fix-login.localhost`                 |
-| [Better Forms](../demos/form-builder/README.md)  | `https://forms.localhost`                   | `https://forms-fix-login.localhost`                   |
-| [Website](../apps/website/README.md)             | `https://better-apps.localhost`             | `https://better-apps-fix-login.localhost`             |
+| App                                                   | Address                                     | In a worktree named `fix-login`                       |
+| ----------------------------------------------------- | ------------------------------------------- | ----------------------------------------------------- |
+| [Better Invoices](../demos/better-invoices/README.md) | `https://better-invoices.localhost`         | `https://better-invoices-fix-login.localhost`         |
+| Better Invoices production build                      | `https://better-invoices-preview.localhost` | `https://better-invoices-preview-fix-login.localhost` |
+| [Better Pages](../demos/better-pages/README.md)       | `https://pages.localhost`                   | `https://pages-fix-login.localhost`                   |
+| [Better Booking](../demos/better-booking/README.md)   | `https://booking.localhost`                 | `https://booking-fix-login.localhost`                 |
+| [Better Forms](../demos/better-forms/README.md)       | `https://forms.localhost`                   | `https://forms-fix-login.localhost`                   |
+| [Website](../apps/website/README.md)                  | `https://better-apps.localhost`             | `https://better-apps-fix-login.localhost`             |
 
 `dev` prints an app's address when it starts, and `pnpm exec dev-domains urls` lists them all. Copies in different
 worktrees can run at the same time, each with its own sign-ins.

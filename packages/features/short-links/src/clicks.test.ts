@@ -1,4 +1,4 @@
-import { isSqlite } from "@better-apps/testing"
+import { isSqlite } from "@better-apps/testing/database"
 import { describe, expect, it } from "vite-plus/test"
 import { cookieOf, expectCode, options, setup } from "../test/app.js"
 import { clickModel, shortLinks, shortLinksSchema, type LinkRules, type ShortLink } from "./index.js"

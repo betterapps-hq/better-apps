@@ -1,4 +1,4 @@
-import { recordTelemetry } from "@better-apps/testing"
+import { recordTelemetry } from "@better-apps/testing/telemetry"
 import { describe, expect, it } from "vite-plus/test"
 import { add, minutes, receiver, setup, stopTheClock, travel } from "../test/app.js"
 import { messagesOf, queueUrl, testQueue } from "../test/queues.js"

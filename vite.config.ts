@@ -3,7 +3,7 @@ import base from "./internal/oxlint-config/base.ts"
 
 // Lint and format run once from the workspace root; packages keep their own Vitest configs.
 export default defineConfig({
-  defaultPackage: "./demos/example",
+  defaultPackage: "./demos/better-invoices",
   // Vite+ 1.4.0 can save a build on Windows without the files it read, then replay it after they change. The packages
   // then keep their old build and the tests run against it. Building them all takes a few seconds, so nothing is cached.
   run: { cache: false },
@@ -43,7 +43,7 @@ export default defineConfig({
       "**/src/vendor/**",
       "**/routeTree.gen.ts",
       "**/.astro/**",
-      "demos/example/src/db/better-apps-schema.ts"
+      "demos/better-invoices/src/db/better-apps-schema.ts"
     ],
     options: { typeAware: true, typeCheck: true },
     jsPlugins: [{ name: "vite-plus", specifier: "vite-plus/oxlint-plugin" }],

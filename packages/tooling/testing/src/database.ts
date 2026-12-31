@@ -17,7 +17,9 @@ import { databaseKind } from "./kinds.js"
 export type StatementListener = (sql: string, place: number) => void
 
 /** Hears a write before it's saved, and can stop it or save something else first. */
-export type WriteListener = (operation: WriteOperation) => void | Promise<void>
+export type WriteListener = (
+  operation: WriteOperation | ({ type: "consumeOne" } & Parameters<DatabaseAdapter["consumeOne"]>[0])
+) => void | Promise<void>
 
 /**
  * A database factory for `createBetterApps`. Once the app is there, `app.db` counts, reads and changes its rows. What's
@@ -211,7 +213,7 @@ function openMemory(
 
 /** An adapter that tells of its writes. A plain object, so a test can replace what's in it. */
 function telling(adapter: DatabaseAdapter, listeners: ReadonlySet<WriteListener>): DatabaseAdapter {
-  const check = async (operations: readonly WriteOperation[]) => {
+  const check = async (operations: readonly Parameters<WriteListener>[0][]) => {
     for (const listener of listeners) {
       for (const operation of operations) {
         await listener(operation)
@@ -226,6 +228,7 @@ function telling(adapter: DatabaseAdapter, listeners: ReadonlySet<WriteListener>
     updateMany: async (input) => check([{ type: "updateMany", ...input }]).then(async () => adapter.updateMany(input)),
     incrementOne: async (input) =>
       check([{ type: "incrementOne", ...input }]).then(async () => adapter.incrementOne(input)),
+    consumeOne: async (input) => check([{ type: "consumeOne", ...input }]).then(async () => adapter.consumeOne(input)),
     deleteMany: async (input) => check([{ type: "deleteMany", ...input }]).then(async () => adapter.deleteMany(input)),
     batch: async (operations) => check(operations).then(async () => adapter.batch(operations)),
     batchWith: async (input) => check(input.operations).then(async () => adapter.batchWith(input)),

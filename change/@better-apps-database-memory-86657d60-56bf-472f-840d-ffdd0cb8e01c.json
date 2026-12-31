@@ -1,0 +1,7 @@
+{
+  "type": "minor",
+  "comment": "Use an isolated in-memory database with indexed pagination and relationship lookups.",
+  "packageName": "@better-apps/database-memory",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}

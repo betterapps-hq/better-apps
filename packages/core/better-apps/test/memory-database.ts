@@ -160,6 +160,12 @@ export function memoryDatabase(limits?: DatabaseLimits): MemoryDatabase {
       Object.assign(row, set)
       return { ...row } as never
     },
+    async consumeOne({ model, where }) {
+      checkFailure()
+      const list = rows(model),
+        i = list.findIndex((row) => matches(row, where))
+      return i < 0 ? null : (list.splice(i, 1)[0] as never)
+    },
     async deleteMany({ model, where }) {
       const kept = rows(model).filter((row) => !matches(row, where))
       const removed = rows(model).length - kept.length

@@ -1,6 +1,6 @@
 import { generateSchema } from "@better-apps/cli"
 import { drizzleAdapter } from "@better-apps/database-drizzle"
-import { isSqlite } from "@better-apps/testing"
+import { isSqlite } from "@better-apps/testing/database"
 import { drizzle as drizzleMysql } from "drizzle-orm/mysql-proxy"
 import { drizzle as drizzlePg } from "drizzle-orm/pg-proxy"
 import { describe, expect, it } from "vite-plus/test"

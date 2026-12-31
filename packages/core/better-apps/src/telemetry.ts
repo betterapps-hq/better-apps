@@ -1,7 +1,7 @@
-import type { DatabaseAdapter } from "./database.js"
+import type { DatabaseAdapter } from "@better-apps/core"
+import { toSnakeCase } from "@better-apps/core"
 import { BetterAppsError } from "./errors.js"
 import type { Identity } from "./identity.js"
-import { toSnakeCase } from "./string.js"
 
 /** What's known about a piece of work, by name. */
 export type TelemetryAttributes = Readonly<Record<string, string | number | boolean>>
@@ -228,6 +228,8 @@ export function createRecorder(telemetry: Telemetry | undefined, onError: (error
       updateMany: async (input) => query("updateMany", { model: input.model }, async () => db.updateMany(input)),
       incrementOne: async <T>(input: Parameters<DatabaseAdapter["incrementOne"]>[0]) =>
         query("incrementOne", { model: input.model }, async () => db.incrementOne(input)) as Promise<T | null>,
+      consumeOne: async <T>(input: Parameters<DatabaseAdapter["consumeOne"]>[0]) =>
+        query("consumeOne", { model: input.model }, async () => db.consumeOne(input)) as Promise<T | null>,
       deleteMany: async (input) => query("deleteMany", { model: input.model }, async () => db.deleteMany(input)),
       batch: async (operations) =>
         query(

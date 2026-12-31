@@ -1,5 +1,5 @@
-import { hideQueryValues } from "better-apps"
-import type { AdapterDriver } from "./factory.js"
+import { hideQueryValues } from "@better-apps/core"
+import type { AdapterDriver } from "@better-apps/core/db/adapter"
 
 /**
  * The driver, with the query's values taken out of what it throws. A feature's error can reach a log from anywhere the
@@ -26,6 +26,7 @@ export function withoutValuesInErrors(driver: AdapterDriver): AdapterDriver {
     update: guard(driver.update),
     updateMany: guard(driver.updateMany),
     incrementOne: guard(driver.incrementOne),
+    consumeOne: guard(driver.consumeOne),
     deleteMany: guard(driver.deleteMany),
     batch: guard(driver.batch),
     batchWith: guard(driver.batchWith),

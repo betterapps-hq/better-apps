@@ -43,7 +43,6 @@
     "@tanstack/start-storage-context": "1.167.42",
     "@types/node": "26.6.12",
     "@vitest/coverage-v8": "catalog:",
-    "drizzle-orm": "0.45.4",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "typescript": "catalog:",

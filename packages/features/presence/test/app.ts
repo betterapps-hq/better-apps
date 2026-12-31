@@ -1,6 +1,7 @@
 // A test app with presence on invoices, where each invoice belongs to an organization, and on public pages anyone can
 // read. A `shares` feature shares the records a request's `x-shares` header lists, the way links its browser opened do.
-import { createTestApp, type TestUser } from "@better-apps/testing"
+import { createTestApp } from "@better-apps/testing"
+import type { TestUser } from "@better-apps/testing/identity"
 import { defineFeature, type Share, type SubjectDefinition, type Telemetry } from "better-apps"
 import { z } from "zod"
 import {

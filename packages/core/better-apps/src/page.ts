@@ -1,7 +1,7 @@
-import type { DatabaseAdapter, Row, SortBy } from "./database.js"
+import type { DatabaseAdapter, Row, SortBy } from "@better-apps/core"
+import type { FieldAttribute } from "@better-apps/core"
 import { BetterAppsError } from "./errors.js"
 import { largestPage, pageSize } from "./page-size.js"
-import type { FieldAttribute } from "./schema.js"
 
 /** The most rows that are read at once to fill a page. */
 const mostAtOnce = 1000

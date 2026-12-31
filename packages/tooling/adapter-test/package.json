@@ -1,0 +1,68 @@
+{
+  "name": "@better-apps/adapter-test",
+  "version": "0.25.0",
+  "description": "Shared database adapter contract tests for Better Apps.",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=26.12.0"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist/**/*.js",
+    "dist/**/*.d.ts",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "prepack": "pnpm build",
+    "test": "vp test run",
+    "test:coverage": "vp test run --coverage"
+  },
+  "devDependencies": {
+    "@faker-js/faker": "10.6.0",
+    "@repo/typescript-config": "workspace:*",
+    "@types/mssql": "12.3.2",
+    "@types/node": "26.6.12",
+    "@types/pg": "8.23.1",
+    "@vitest/coverage-v8": "catalog:",
+    "fast-check": "5.0.1",
+    "mssql": "12.8.9",
+    "mysql2": "3.27.0",
+    "pg": "8.23.1",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vite-plus": "catalog:",
+    "vitest": "catalog:"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/betterapps-hq/better-apps.git",
+    "directory": "packages/tooling/adapter-test"
+  },
+  "homepage": "https://github.com/betterapps-hq/better-apps/tree/main/packages/tooling/adapter-test#readme",
+  "bugs": {
+    "url": "https://github.com/betterapps-hq/better-apps/issues"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "keywords": [
+    "better-apps",
+    "database",
+    "adapter-test"
+  ],
+  "dependencies": {
+    "@better-apps/core": "workspace:*"
+  }
+}

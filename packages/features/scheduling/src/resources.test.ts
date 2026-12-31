@@ -1,4 +1,4 @@
-import { isSqlite } from "@better-apps/testing"
+import { isSqlite } from "@better-apps/testing/database"
 // Rooms and anything else that only one event can use at a time.
 import { describe, expect, it, vi } from "vite-plus/test"
 import { z } from "zod"

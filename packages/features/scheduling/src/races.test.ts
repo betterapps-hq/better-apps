@@ -1,4 +1,4 @@
-import { isSqlite, databaseKind } from "@better-apps/testing"
+import { isSqlite, databaseKind } from "@better-apps/testing/database"
 // What people do at the same moment, with the reads and writes of each mixed up at random.
 import { describe, expect, it, vi } from "vite-plus/test"
 import {

@@ -68,11 +68,15 @@ function writeWhole(file: string, text: string): void {
 }
 
 /** Makes the tables of an app. drizzle-kit takes a second, so what it wrote is kept for the next time. */
-export async function makeTables(schema: DatabaseSchema, kind: ServerKind): Promise<TableSet> {
+export async function makeTables(
+  schema: DatabaseSchema,
+  kind: ServerKind | "sqlite",
+  schemaName?: string
+): Promise<TableSet> {
   const provider = providers[kind]
   const { generateTables } = await import("@better-apps/cli")
   const { code = "" } = await generateTables({
-    database: drizzleAdapter(await placeholders[provider](), { provider }),
+    database: drizzleAdapter(await placeholders[provider](), { provider, schemaName }),
     tables: schema
   })
   const hash = createHash("sha256").update(`${kit}\n${code}`).digest("hex").slice(0, 10)

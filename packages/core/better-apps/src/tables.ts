@@ -1,7 +1,7 @@
+import type { DatabaseSchema, FieldAttribute, TableSchema } from "@better-apps/core"
+import { toSnakeCase } from "@better-apps/core"
 import { eventTables } from "./events.js"
 import type { BetterAppsFeature } from "./feature.js"
-import type { DatabaseSchema, FieldAttribute, TableSchema } from "./schema.js"
-import { toSnakeCase } from "./string.js"
 
 /** What the name of every table starts with, so none of them is called the same as one of the app's own. */
 const prefix = "btap"

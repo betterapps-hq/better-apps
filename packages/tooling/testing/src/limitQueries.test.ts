@@ -1,7 +1,8 @@
 import { defineFeature } from "better-apps"
 import { sql } from "drizzle-orm"
 import { describe, expect, it } from "vite-plus/test"
-import { countsQueries, createTestApp, isSqlite, limitQueries } from "./index.js"
+import { countsQueries, isSqlite, limitQueries } from "./databases.js"
+import { createTestApp } from "./index.js"
 
 const notes = defineFeature({ id: "notes", schema: { note: { fields: { text: { type: "string" } } } } })
 

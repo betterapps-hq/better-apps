@@ -1,18 +1,20 @@
 import { existsSync, statSync } from "node:fs"
-import { mkdir, writeFile } from "node:fs/promises"
+import { mkdir, readFile, writeFile } from "node:fs/promises"
 import { dirname, relative, resolve } from "node:path"
 import { pathToFileURL } from "node:url"
 import { parseArgs } from "node:util"
-import type { BetterAppsOptions } from "better-apps"
+import { getFeatureTables, type BetterAppsOptions } from "better-apps"
 import { generateSchema } from "./generate.js"
+import { prismaHeader } from "./prisma.js"
 
 const usage = `Usage: better-apps generate [options]
 
-Writes the database schema for the features in your Better Apps config.
+Use better-apps check --config <path> to verify the live schema without writing files.
+Generate writes the database schema for the features in your Better Apps config.
 
 Options:
   -c, --config <path>  The config file to load. The default is better-apps.config.ts.
-  -o, --output <path>  The schema file to write. The default is better-apps-schema.ts.
+  -o, --output <path>  The schema file to write. The default depends on the adapter.
   -h, --help           Show this help.
 `
 
@@ -68,7 +70,7 @@ export async function run(args: readonly string[], context: CliContext): Promise
       allowPositionals: true,
       options: {
         config: { type: "string", short: "c", default: "better-apps.config.ts" },
-        output: { type: "string", short: "o", default: "better-apps-schema.ts" },
+        output: { type: "string", short: "o" },
         help: { type: "boolean", short: "h", default: false }
       }
     })
@@ -81,22 +83,58 @@ export async function run(args: readonly string[], context: CliContext): Promise
     context.stdout(usage)
     return 0
   }
-  if (positionals.length !== 1 || positionals[0] !== "generate") {
+  if (positionals.length !== 1 || (positionals[0] !== "generate" && positionals[0] !== "check")) {
     context.stderr(usage)
     return 1
   }
   try {
     const configPath = resolve(context.cwd, values.config)
-    const file = resolve(context.cwd, values.output)
-    if (isSameFile(file, configPath)) {
-      throw new Error(
-        `Can't write the schema to ${relative(context.cwd, file)}, which is the config file. Pass another path with --output.`
-      )
+    const output = values.output && resolve(context.cwd, values.output)
+    const checkPath = (file: string) => {
+      if (isSameFile(file, configPath)) {
+        throw new Error(
+          `Can't write the schema to ${relative(context.cwd, file)}, which is the config file. Pass another path with --output.`
+        )
+      }
+    }
+    if (output) {
+      checkPath(output)
     }
     const config = await loadConfig(configPath, context.cwd)
-    const { code } = await generateSchema({ ...config, file })
+    if (positionals[0] === "check") {
+      if (values.output !== undefined) {
+        throw new Error("The check command does not write a file. Omit --output.")
+      }
+      const db = config.database({ schema: getFeatureTables(config.features) })
+      if (!db.verifySchema) {
+        throw new Error("This adapter cannot check a live database schema.")
+      }
+      const issues = await db.verifySchema()
+      if (issues.length) {
+        context.stderr(issues.join("\n") + "\n")
+        return 1
+      }
+      context.stdout("The database schema passed verification.\n")
+      return 0
+    }
+    const { code, fileName, schemaProblems } = await generateSchema({ ...config, file: output })
+    const file = resolve(context.cwd, fileName)
+    if (!output) {
+      checkPath(file)
+    }
+    if (code?.startsWith(prismaHeader) && existsSync(file)) {
+      const current = await readFile(file, "utf8")
+      if (current.trim() && !current.startsWith(prismaHeader)) {
+        throw new Error(
+          `Can't replace ${relative(context.cwd, file)} with generated Prisma models. Pass a separate file with --output.`
+        )
+      }
+    }
     await mkdir(dirname(file), { recursive: true })
     await writeFile(file, code ?? "")
+    for (const problem of schemaProblems ?? []) {
+      context.stderr(problem + "\n")
+    }
     context.stdout(`Wrote the schema to ${relative(context.cwd, file)}.\n`)
     return 0
   } catch (error) {

@@ -1,6 +1,11 @@
 # Docs
 
 - [Packages and what each is for](../README.md#packages)
+- [Standalone database schemas, joins and adapter factory](../packages/core/core/README.md)
+- [Database adapter support, tested providers and bulk inserts](database-adapters.md)
+- [Database adapter contract tests, seed data for all features and benchmarks](../packages/tooling/adapter-test/README.md)
+- [Testing features with Vitest, test apps and databases](../packages/tooling/testing/README.md)
+- [Generate and check live database schemas for Drizzle, Kysely and Prisma](../packages/tooling/cli/README.md)
 - [Vendored Better Auth source in the CLI](../packages/tooling/cli/docs/vendoring.md)
 - [Forked Better Auth source in the Drizzle adapter](../packages/adapters/database-drizzle/docs/fork.md)
 - [Visitors and shared access: users, named people and guests, and what's shared with them](../packages/core/better-apps/docs/visitors.md)
@@ -35,6 +40,6 @@
   [domains, webhooks and short links](components/settings.md)
 - [The website: its pages, the Cloud waitlist, how to deploy it and how to add a feature page](../apps/website/README.md)
 - [Demo addresses: HTTPS names for the demos, the website and each worktree](demo-addresses.md)
-- [Better Pages, a demo where people write pages together](../demos/collab-editor/README.md)
-- [Better Booking spec: meetings and classes, booking pages on organizations' domains, short links and files](../demos/booking/docs/spec.md)
-- [Better Forms spec: making a form, answering it, sharing it, brands, domains and copies for other apps](../demos/form-builder/docs/spec.md)
+- [Better Pages, a demo where people write pages together](../demos/better-pages/README.md)
+- [Better Booking spec: meetings and classes, booking pages on organizations' domains, short links and files](../demos/better-booking/docs/spec.md)
+- [Better Forms spec: making a form, answering it, sharing it, brands, domains and copies for other apps](../demos/better-forms/docs/spec.md)

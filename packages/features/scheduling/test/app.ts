@@ -1,7 +1,8 @@
 // A test app where people book time with Maya and Theo at a studio, and with Hal, who works alone. An `audit` feature
 // records every message it's delivered, and what it hears of those that say which organization they're about. A `links`
 // feature lets a request open the links its `x-links` header lists, the way a short link does.
-import { testDatabase, testIdentity, type TestDatabase, type TestUser } from "@better-apps/testing"
+import { testDatabase, type TestDatabase } from "@better-apps/testing/database"
+import { testIdentity, type TestUser } from "@better-apps/testing/identity"
 import {
   createBetterApps,
   defineFeature,
@@ -16,7 +17,7 @@ import type { MaybeSchema } from "../src/data.js"
 import { schedulingEvents } from "../src/events.js"
 import { scheduling, type SchedulingOptions, type WeeklyHours } from "../src/index.js"
 
-export { limitQueries } from "@better-apps/testing"
+export { limitQueries } from "@better-apps/testing/database"
 
 export const users = [
   { id: "maya", name: "Maya Chen", email: "maya@acme.test", emailVerified: true, orgId: "acme", roles: ["teacher"] },

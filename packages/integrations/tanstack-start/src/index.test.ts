@@ -1,4 +1,5 @@
-import { createTestApp, type TestIdentity } from "@better-apps/testing"
+import { createTestApp } from "@better-apps/testing"
+import type { TestIdentity } from "@better-apps/testing/identity"
 import { createServerEntry } from "@tanstack/react-start/server"
 import { runWithStartContext, type StartStorageContext } from "@tanstack/start-storage-context"
 import { defineAction, defineEvent, defineFeature, setupFeature, type BetterAppsEvent } from "better-apps"

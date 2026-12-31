@@ -1,4 +1,5 @@
-import { createTestApp, type TestUser } from "@better-apps/testing"
+import { createTestApp } from "@better-apps/testing"
+import type { TestUser } from "@better-apps/testing/identity"
 import { defineEvent, defineFeature, getFeatureTables, setupFeature } from "better-apps"
 import { describe, expect, it } from "vite-plus/test"
 import {

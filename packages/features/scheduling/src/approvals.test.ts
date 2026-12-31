@@ -1,6 +1,7 @@
 // An appointment that someone has to approve, with the approvals feature and the wiring the spec shows.
 import { workflows, type WorkflowsEventData } from "@better-apps/approval-workflows"
-import { testDatabase, testIdentity } from "@better-apps/testing"
+import { testDatabase } from "@better-apps/testing/database"
+import { testIdentity } from "@better-apps/testing/identity"
 import { createBetterApps, defineFeature, type EventHandler } from "better-apps"
 import { describe, expect, it } from "vite-plus/test"
 import { at, guest, openForBooking, refusal, stopTheClock, users, visitor } from "../test/app.js"

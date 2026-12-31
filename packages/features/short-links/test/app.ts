@@ -3,7 +3,8 @@
 // invoice through a link, and a document's viewers may unless it isn't shareable. Nobody shares pages. Links can go to
 // any web address. A `feed` feature records every short links event it's delivered, and what it hears of those that say
 // which organization they're about.
-import { createTestApp, type TestUser } from "@better-apps/testing"
+import { createTestApp } from "@better-apps/testing"
+import type { TestUser } from "@better-apps/testing/identity"
 import {
   defineFeature,
   type BetterAppsEvent,

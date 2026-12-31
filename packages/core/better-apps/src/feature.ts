@@ -1,8 +1,8 @@
+import type { FeatureSchema } from "@better-apps/core"
 import type { ActionDefinition } from "./action.js"
 import type { EventDefinition, EventHandler, NoEvents, OnAny, ScheduledWork } from "./events.js"
 import type { FeatureHttp } from "./http.js"
 import type { RouteDefinition } from "./route.js"
-import type { FeatureSchema } from "./schema.js"
 import type { StandardSchemaV1 } from "./standard-schema.js"
 import type { SubjectDefinition, SubjectGrants } from "./subjects.js"
 

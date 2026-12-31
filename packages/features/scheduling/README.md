@@ -385,9 +385,12 @@ function BookCall({ eventTypeId, month }: BookCallProps) {
   when someone comes back to the page.
 
 [Hooks](docs/hooks.md) has the details. `@better-apps/scheduling/client` has the same without React:
-`createSchedulingClient(client)` is a store with `load`, `show` and `write`. `groupByDay` sorts slots into dates in any
-time zone, [`previewDates`](docs/spec.md#dates-before-its-saved) shows a form which dates a `recurrence` gives before
-it's saved, and [`hoursOn`](docs/spec.md#hours-of-a-location) says when a schedule is open on a date.
+`createSchedulingClient(client)` is a store with `load`, `show` and `write`. Identical writes share one request while it
+is in flight. `reset()` cancels those requests and clears the store when the person changes.
+
+`groupByDay` sorts slots into dates in any time zone, [`previewDates`](docs/spec.md#dates-before-its-saved) shows a form
+which dates a `recurrence` gives before it's saved, and [`hoursOn`](docs/spec.md#hours-of-a-location) says when a
+schedule is open on a date.
 
 ## The app's rules
 

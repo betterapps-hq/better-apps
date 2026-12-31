@@ -6,6 +6,7 @@ import { describe, expect, expectTypeOf, it } from "vite-plus/test"
 import { setup } from "../test/app.js"
 import { browser } from "../test/browser.js"
 import { countKey, createCommentsClient, listKey, type CommentsState } from "./client.js"
+import { exampleThread } from "./examples.js"
 import { commentsHttp } from "./http.js"
 
 const onInvoice = { subjectType: "invoice", subjectId: "inv-1" } as const
@@ -263,6 +264,61 @@ describe("optimistic writes", () => {
 })
 
 describe("applyEvent", () => {
+  it("keeps a live update to another thread when an optimistic change is refused", async () => {
+    const client = createBetterAppsClient({
+      http: { comments: commentsHttp },
+      fetch: async () => Response.json({ error: { code: "FORBIDDEN" } }, { status: 403 })
+    })
+    const comments = createCommentsClient(client)
+    const first = { ...exampleThread, anchor: null }
+    const other = { ...first, id: "other", metadata: { priority: "high" } }
+    comments.applyEvent({ id: "one", type: "thread.updated", thread: first })
+    comments.applyEvent({ id: "two", type: "thread.updated", thread: other })
+
+    const resolving = comments.resolveThread({ threadId: first.id })
+    expect(comments.store.getSnapshot().threads[first.id]?.status).toBe("resolved")
+    comments.applyEvent({ id: "three", type: "thread.updated", thread: { ...other, metadata: { priority: "low" } } })
+    expect(comments.store.getSnapshot().threads[other.id]?.metadata).toEqual({ priority: "low" })
+    await expect(resolving).rejects.toMatchObject({ code: "FORBIDDEN" })
+
+    const { threads } = comments.store.getSnapshot()
+    expect(threads[first.id]?.status).toBe("open")
+    expect(threads[other.id]?.metadata).toEqual({ priority: "low" })
+  })
+
+  it("keeps new list entries and their counts when a pending deletion fails", async () => {
+    const { api, as, comments, identity, events } = browser()
+    const original = await api.createThread({ ...onInvoice, comment: { text: "First" } }, as("bob"))
+    await comments.loadThreads(onInvoice)
+    await comments.loadCounts("invoice", ["inv-1"])
+    const other = await api.createThread({ ...onInvoice, comment: { text: "Second" } }, as("ada"))
+    const created = await api.toClientEvent({ event: events("thread.created").at(-1)!, viewer: identity.actor("bob") })
+    const deleting = comments.deleteThread({ threadId: original.thread.id })
+    comments.applyEvent(created!)
+    expect(ids(comments.store.getSnapshot())).toEqual([other.thread.id])
+    await expect(deleting).rejects.toMatchObject({ code: "FORBIDDEN" })
+    const state = comments.store.getSnapshot()
+    expect(ids(state)).toEqual([other.thread.id, original.thread.id])
+    expect(state.counts[countKey("invoice", "inv-1")]).toMatchObject({ open: 2, total: 2 })
+    expect(state.pending).toEqual({})
+  })
+
+  it("counts an optimistic thread only once if its live event arrives before confirmation", async () => {
+    const { comments } = browser()
+    await comments.loadThreads(onInvoice)
+    await comments.loadCounts("invoice", ["inv-1"])
+    const writing = comments.createThread({ ...onInvoice, comment: { text: "Hello" } })
+    const draft = comments.store.getSnapshot()
+    const thread = Object.values(draft.threads)[0]!
+    const comment = Object.values(draft.comments)[0]!
+    comments.applyEvent({ id: "echo", type: "thread.created", thread, comment })
+    await writing
+    const state = comments.store.getSnapshot()
+    expect(ids(state)).toEqual([thread.id])
+    expect(state.threadComments[thread.id]?.ids).toEqual([comment.id])
+    expect(state.counts[countKey("invoice", "inv-1")]).toMatchObject({ open: 1, total: 1 })
+  })
+
   it("applies live updates once, without duplicating what the client already has", async () => {
     const { api, as, identity, events, comments } = browser()
     await comments.loadThreads(onInvoice)

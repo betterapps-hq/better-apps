@@ -6,7 +6,7 @@ read and write their tables through it on PostgreSQL, MySQL, SQLite and Cloudfla
 ## Usage
 
 Generate the feature tables with `better-apps generate` from [`@better-apps/cli`](../../tooling/cli/README.md), then
-pass them to Drizzle and create the adapter:
+pass them to the adapter.
 
 ```ts
 import { drizzleAdapter } from "@better-apps/database-drizzle"
@@ -14,22 +14,22 @@ import { createDatabaseAdapter } from "better-apps"
 import { drizzle } from "drizzle-orm/d1"
 import * as schema from "./better-apps-schema"
 
-const db = drizzle(env.DB, { schema })
+const db = drizzle(env.DB)
 const adapter = createDatabaseAdapter({
-  database: drizzleAdapter(db, { provider: "sqlite" }),
+  database: drizzleAdapter(db, { schema, provider: "sqlite" }),
   features: [comments]
 })
 ```
 
-`provider` is `pg`, `mysql` or `sqlite`. D1 and libSQL are `sqlite`. When the tables aren't in the schema passed to
-`drizzle()`, pass them as `schema` instead.
+Use `pg`, `mysql` or `sqlite` as the provider. D1 and libSQL use `sqlite`. If you omit `schema`, the adapter looks for
+tables in the schema passed to `drizzle()`.
 
 Cloudflare D1 limits how many queries a request can make: 1,000 on the free plan and 10,000 on a paid one, where a batch
 is one query. The adapter recognizes D1 and tells the core that it's 1,000, so long jobs stop in time and go on in the
 next run. On a paid plan, say so, and each run gets more done:
 
 ```ts
-drizzleAdapter(db, { provider: "sqlite", limits: { queriesPerRequest: 10_000 } })
+drizzleAdapter(db, { schema, provider: "sqlite", limits: { queriesPerRequest: 10_000 } })
 ```
 
 Other databases have no such limit.
@@ -76,6 +76,10 @@ Other databases have no such limit.
   MySQL, a hint keeps it from starting with the conditions on other rows, which can match far more.
 - `countGroups` counts rows for each combination of the `groupBy` fields in one query, with the smallest value of each
   field in `min`, such as when each group began.
+- `join` on `findOne` and `findMany` loads related rows in the parent query. Each relation gets its own limit per
+  parent.
+- `consumeOne` deletes and returns one matching row. It uses `RETURNING` on PostgreSQL and SQLite. On MySQL it locks the
+  row and checks the filter again on deletion in the same transaction.
 - `batch` runs its writes atomically. D1, libSQL, Neon's HTTP driver and `sqlite-proxy` with a batch callback send them
   in one `batch()` call. Other drivers run them in a transaction. sqlite-proxy without a batch callback still has a
   `batch()` that fails, so pass `batch: false` to use transactions there. SQLite drivers that answer at once, such as

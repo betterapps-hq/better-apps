@@ -1,4 +1,4 @@
-import { recordTelemetry } from "@better-apps/testing"
+import { recordTelemetry } from "@better-apps/testing/telemetry"
 import { describe, expect, it } from "vite-plus/test"
 import { acmePage, inv1, setup } from "../test/app.js"
 import type { AttachmentsOptions } from "./index.js"

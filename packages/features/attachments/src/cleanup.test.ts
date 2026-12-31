@@ -1,4 +1,5 @@
-import { createTestApp, type TestDatabase } from "@better-apps/testing"
+import { createTestApp } from "@better-apps/testing"
+import type { TestDatabase } from "@better-apps/testing/database"
 import {
   defineEvent,
   defineFeature,

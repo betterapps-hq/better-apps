@@ -1,4 +1,4 @@
-import { recordTelemetry } from "@better-apps/testing"
+import { recordTelemetry } from "@better-apps/testing/telemetry"
 import { eventModel } from "better-apps"
 import { expect, it } from "vite-plus/test"
 import { setup } from "../test/app.js"

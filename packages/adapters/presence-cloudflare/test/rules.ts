@@ -1,5 +1,5 @@
 import type { PresenceSubjects } from "@better-apps/presence"
-import type { TestUser } from "@better-apps/testing"
+import type { TestUser } from "@better-apps/testing/identity"
 import type { SubjectDefinition } from "better-apps"
 import { z } from "zod"
 
