@@ -4,6 +4,41 @@ import { adapterTestSchema as schema } from "../../../tooling/adapter-test/src/i
 import { statement } from "./sql-query.js"
 import { sqlAdapter, type SqlConnection } from "./sql.js"
 
+it("preserves JSON primitives in SQLite without converting ordinary boolean columns to JSON", async () => {
+  const db = new DatabaseSync(":memory:")
+  db.exec(
+    "CREATE TABLE comment(id TEXT PRIMARY KEY,subject_id,body,author,score,views,pinned,tags,metadata,created_at,updated_at)"
+  )
+  const conn: SqlConnection = {
+    client: db,
+    bind: () => conn,
+    transaction: (run) => run(conn),
+    async query(sql, parameters) {
+      return db.prepare(sql).all(...(parameters as SQLInputValue[]))
+    },
+    async execute(sql, parameters) {
+      return Number(db.prepare(sql).run(...(parameters as SQLInputValue[])).changes)
+    }
+  }
+  const adapter = sqlAdapter("sqlite", conn, { provider: "sqlite" })({ schema })
+  const model = "comment"
+  try {
+    const values = ["123", "true", "null", "plain text", "", 123, true, false, null]
+    for (const [i, metadata] of values.entries()) {
+      const id = String(i)
+      const data = { id, subjectId: "s", body: "text", metadata, pinned: true }
+      expect(await adapter.create({ model, data })).toMatchObject(data)
+      expect(await adapter.findOne({ model, where: [{ field: "id", value: id }] })).toMatchObject(data)
+      expect(db.prepare("SELECT metadata, pinned FROM comment WHERE id=?").get(id)).toEqual({
+        metadata: metadata === null ? null : JSON.stringify(metadata),
+        pinned: 1
+      })
+    }
+  } finally {
+    db.close()
+  }
+})
+
 it("compiles mixed SQLite writes as one request and decodes their results in order", async () => {
   const db = new DatabaseSync(":memory:")
   db.exec(

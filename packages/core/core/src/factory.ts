@@ -235,7 +235,7 @@ export function createAdapterFactory(config: AdapterFactoryConfig, driver: Adapt
 
     function toStorage(table: string, column: string, field: FieldAttribute, value: unknown): unknown {
       let result = value
-      if (field.type === "json" && !config.supportsJSON && result !== null && typeof result === "object") {
+      if (field.type === "json" && !config.supportsJSON && result !== null && result !== undefined) {
         result = JSON.stringify(result)
       } else if (
         (field.type === "string[]" || field.type === "number[]") &&
