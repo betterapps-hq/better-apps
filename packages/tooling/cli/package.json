@@ -9,7 +9,7 @@
     "node": ">=26.12.0"
   },
   "bin": {
-    "better-apps": "./dist/bin.js"
+    "better-apps": "./bin.js"
   },
   "exports": {
     ".": {
@@ -19,6 +19,7 @@
   },
   "types": "./dist/index.d.ts",
   "files": [
+    "bin.js",
     "dist/**/*.js",
     "dist/**/*.d.ts",
     "README.md",
