@@ -212,6 +212,15 @@ describe.runIf(process.env.BETTER_APPS_TEST_EXTENDED === "1")("Prisma on MongoDB
   it("reads keys with dots, dates and large integers from documents", async () => {
     const adapter = open(),
       createdAt = new Date("2026-01-01T12:30:00.123Z")
+    await adapter.createMany({
+      model: "comment",
+      data: ["123", false, 42, [{ "a.b": true }], null, {}].map((metadata, i) => ({
+        id: String(i),
+        body: "x",
+        subjectId: "s",
+        metadata
+      }))
+    })
     await adapter.create({
       model: "comment",
       data: { id: "one", body: "x", subjectId: "s", createdAt, views: 4000000000, metadata: { "a.b": true } }
@@ -223,5 +232,6 @@ describe.runIf(process.env.BETTER_APPS_TEST_EXTENDED === "1")("Prisma on MongoDB
         where: [{ field: "metadata", path: "a.b", value: true }]
       })
     ).toEqual({ createdAt, views: 4000000000 })
+    expect(await adapter.count({ model: "comment", where: [{ field: "metadata", path: "a.b", value: true }] })).toBe(1)
   })
 })

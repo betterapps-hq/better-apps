@@ -138,7 +138,11 @@ it("uses mapped keys and treats user text as literal data in MongoDB expressions
           { $or: [{ author: { $regex: "a\\.\\*", $options: "i" } }] },
           {
             $expr: {
-              $in: [{ $getField: { field: { $literal: "$key" }, input: "$metadata" } }, { $literal: ["$value"] }]
+              $cond: [
+                { $eq: [{ $type: "$metadata" }, "object"] },
+                { $in: [{ $getField: { field: { $literal: "$key" }, input: "$metadata" } }, { $literal: ["$value"] }] },
+                false
+              ]
             }
           },
           { $or: [{ subject_id: { $in: ["a", "b"] } }, { $nor: [{ body: { $regex: "^none$", $options: "i" } }] }] }

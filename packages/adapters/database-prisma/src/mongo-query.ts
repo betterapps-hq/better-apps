@@ -68,8 +68,15 @@ export function filtered(where: ColumnWhere[], matchAny?: ColumnWhere[][]) {
       return comparison(w)
     }
     if (w.type === "json") {
+      const input = ref(w.column)
       return {
-        $expr: { $in: [{ $getField: { field: { $literal: w.path }, input: ref(w.column) } }, { $literal: w.values }] }
+        $expr: {
+          $cond: [
+            { $eq: [{ $type: input }, "object"] },
+            { $in: [{ $getField: { field: { $literal: w.path }, input } }, { $literal: w.values }] },
+            false
+          ]
+        }
       }
     }
     const as = "__match" + pipeline.length

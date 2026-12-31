@@ -662,14 +662,17 @@ function createCommentsClientFor<Types extends CommentsTypes>(
 
     async deleteComment(input: CommentTarget & ShownAuthor) {
       const { commentId } = input
-      const { comment, thread, author } = writtenBy(input)
+      const { author } = writtenBy(input)
+      const deletedAt = new Date()
       const output = await write<DeleteResult<unknown>>(
         () => run("deleteComment", { author, commentId }),
         (state) => {
+          const comment = state.comments[commentId]
+          const thread = comment && state.threads[comment.threadId]
           if (!comment || !thread || comment.deletedAt) {
             return state
           }
-          const deleted = { ...comment, text: "", body: null, deletedAt: new Date() }
+          const deleted = { ...comment, text: "", body: null, deletedAt }
           return putThread(putComment(state, deleted, false), { ...thread, commentCount: thread.commentCount - 1 })
         },
         [commentId],

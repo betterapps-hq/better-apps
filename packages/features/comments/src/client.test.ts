@@ -264,6 +264,24 @@ describe("optimistic writes", () => {
 })
 
 describe("applyEvent", () => {
+  it("keeps a live reply when a pending comment deletion succeeds", async () => {
+    const { comments } = browser("ada")
+    const { thread, comment } = await comments.createThread({ ...onInvoice, comment: { text: "First" } })
+    const { thread: current } = await comments.reply({ threadId: thread.id, text: "Second" })
+    const deleting = comments.deleteComment({ commentId: comment.id })
+    const live = { ...current, commentCount: 3, metadata: { priority: "high" } }
+    comments.applyEvent({
+      id: "reply",
+      type: "comment.created",
+      thread: live,
+      comment: { ...comment, id: "new", text: "Third" }
+    })
+    const snapshot = () => comments.store.getSnapshot().threads[thread.id]
+    expect(snapshot()).toMatchObject({ commentCount: 2, metadata: live.metadata })
+    await deleting
+    expect(snapshot()).toMatchObject({ commentCount: 2, metadata: live.metadata })
+    expect(comments.store.getSnapshot().comments.new?.text).toBe("Third")
+  })
   it("keeps a live update to another thread when an optimistic change is refused", async () => {
     const client = createBetterAppsClient({
       http: { comments: commentsHttp },
