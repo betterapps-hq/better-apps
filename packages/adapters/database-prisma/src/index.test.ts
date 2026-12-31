@@ -124,6 +124,25 @@ for (const provider of providers) {
       return featureCase("prisma-" + provider, open)
     }
     runAdapterTests(it, open)
+    it.runIf(provider === "sqlite" || provider === "mysql")(
+      "preserves JSON strings on both sides of a native join",
+      async () => {
+        const db = open()
+        for (const [i, metadata] of ["123", "true", "null", '"quoted"', "🐦 東京"].entries()) {
+          const commentId = String(i)
+          expect(
+            await db.create({ model: "comment", data: { id: commentId, subjectId: "s", body: "text", metadata } })
+          ).toMatchObject({ metadata })
+          await db.create({ model: "reaction", data: { id: commentId, commentId, emoji: "x" } })
+          const where = [{ field: "id", value: commentId }]
+          expect(await db.findOne({ model: "comment", where })).toMatchObject({ metadata })
+          expect(await db.findOne({ model: "comment", where, join: { reaction: true } })).toMatchObject({ metadata })
+          expect(await db.findOne({ model: "reaction", where, join: { comment: true } })).toMatchObject({
+            comment: { metadata }
+          })
+        }
+      }
+    )
     sqlTests("prisma-" + provider, open, (run) => client.$transaction(run))
   })
 }

@@ -11,6 +11,22 @@ if (fullRun) {
 }
 const open = () => memoryAdapter()({ schema })
 runAdapterTests(it, open)
+it("keeps the first row per timestamp across cursor pages", async () => {
+  const db = open()
+  const model = "comment"
+  await db.createMany({
+    model,
+    data: ["a", "b", "c"].map((id) => ({
+      id,
+      body: id,
+      subjectId: "s",
+      createdAt: new Date(id === "c" ? 1000 : 0)
+    }))
+  })
+  const query = { model, distinct: "createdAt", sortBy: { field: "id", direction: "desc" as const }, select: ["id"] }
+  expect(await db.findMany(query)).toEqual([{ id: "c" }, { id: "b" }])
+  expect(await db.findMany({ ...query, after: { id: "b" } })).toEqual([])
+})
 it.runIf(process.env.BETTER_APPS_BENCH === "1")(
   "measures the shared workload",
   async () => {

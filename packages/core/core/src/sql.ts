@@ -109,9 +109,28 @@ export function sqlAdapter(id: string, connection: SqlConnection, options: SqlOp
       ])
     )
     let supportsOpenJson: boolean | undefined
+    const jsonColumns = new Map(
+      Object.values(schema).map((t) => [
+        t.modelName,
+        new Set(
+          Object.entries(t.fields)
+            .filter(([, f]) => f.type === "json")
+            .map(([k, f]) => f.fieldName ?? k)
+        )
+      ])
+    )
+    // SQLite and MySQL clients may decode a JSON column before the factory sees it.
+    // Read it as text so even a JSON string like "123" is decoded exactly once.
+    function projectedValue(table: string, name: string, alias: string) {
+      const value = alias + column(name)
+      if ((provider === "sqlite" || provider === "mysql") && jsonColumns.get(table)?.has(name)) {
+        return `CAST(${value} AS ${provider === "mysql" ? "CHAR" : "TEXT"})`
+      }
+      return value
+    }
     function projection(table: string, select?: string[], alias = "") {
       const names = select?.length ? select : columns.get(table)!
-      return names.map((name) => alias + column(name) + " AS " + quote(name)).join(",")
+      return names.map((name) => projectedValue(table, name, alias) + " AS " + quote(name)).join(",")
     }
     function valueOf(q: Query, table: string, name: string, value: unknown) {
       if (provider !== "pg") {
@@ -157,7 +176,7 @@ export function sqlAdapter(id: string, connection: SqlConnection, options: SqlOp
           return `(SELECT TOP (${limit}) ${projection(table, undefined, "j.")} ${target} FOR JSON PATH, INCLUDE_NULL_VALUES) AS ${alias}`
         }
         const page = `(SELECT ${names.map(column).join(",")} ${target} LIMIT ${limit}) related`
-        const values = names.map((name) => "related." + column(name)).join(",")
+        const values = names.map((name) => projectedValue(table, name, "related.")).join(",")
         if (provider === "pg") {
           return `(SELECT json_agg(json_build_array(${values})) FROM ${page}) AS ${alias}`
         }

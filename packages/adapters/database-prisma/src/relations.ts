@@ -54,29 +54,42 @@ export function readRelations(
   }
   function fields(name: string) {
     const entry = Object.values(schema).find((t) => t.modelName === name)!
-    return new Map([["id", "id"], ...Object.entries(entry.fields).map(([k, f]) => [f.fieldName ?? k, k] as const)])
+    const columns = new Map([
+      ["id", "id"],
+      ...Object.entries(entry.fields).map(([k, f]) => [f.fieldName ?? k, k] as const)
+    ])
+    const json = new Set(meta.models?.[title(name)]?.fields.filter((f) => f.type === "Json").map((f) => f.name))
+    function rowOf(row: Row) {
+      const result: Row = Object.create(null)
+      for (const [key, field] of columns) {
+        if (!Object.hasOwn(row, field)) {
+          continue
+        }
+        const value = row[field]
+        // Non-PostgreSQL storage decodes strings once more in the factory. SQL Server's
+        // JSON fields are already text and appear in Prisma as String.
+        result[key] = !nativeLists && typeof value === "string" && json.has(field) ? JSON.stringify(value) : value
+      }
+      return result
+    }
+    return { columns, rowOf }
   }
-  const columns = fields(table)
-  function rowOf(row: Row, keys: Map<string, string>) {
-    return Object.fromEntries(
-      [...keys].filter(([, name]) => Object.hasOwn(row, name)).map(([key, name]) => [key, row[name]])
-    )
-  }
+  const { columns, rowOf } = fields(table)
   const selection: Row = Object.fromEntries(
     (select?.length ? select : [...columns.keys()]).map((key) => [columns.get(key)!, true])
   )
-  const links: { field: string; columns: Map<string, string> }[] = []
+  const links: { field: string; rowOf: (row: Row) => Row }[] = []
   for (const join of joins) {
     const relations = model.fields.filter((f) => f.kind === "object" && f.type === title(join.table))
     if (relations.length !== 1) {
       return
     }
     const field = relations[0]!.name
-    const keys = fields(join.table)
-    links.push({ field, columns: keys })
+    const child = fields(join.table)
+    links.push({ field, rowOf: child.rowOf })
     if (join.limit) {
       selection[field] = {
-        select: Object.fromEntries([...keys.values()].map((k) => [k, true])),
+        select: Object.fromEntries([...child.columns.values()].map((k) => [k, true])),
         ...(!join.unique ? { take: join.limit } : {})
       }
     }
@@ -98,9 +111,9 @@ export function readRelations(
             return []
           }
           const matches: Row[] = Array.isArray(value) ? value : [value as Row]
-          return matches.map((child) => rowOf(child, link.columns))
+          return matches.map(link.rowOf)
         })
-        return Object.assign(rowOf(row, columns), { [joinedRows]: children })
+        return Object.assign(rowOf(row), { [joinedRows]: children })
       })
     )
 }

@@ -234,10 +234,11 @@ export function createDriver(schema: DatabaseSchema): AdapterDriver {
           if (value === undefined || value === null) {
             return true
           }
-          if (seen.has(value)) {
+          const key = value instanceof Date ? value.getTime() : value
+          if (seen.has(key)) {
             return false
           }
-          seen.add(value)
+          seen.add(key)
           return true
         })
       }
