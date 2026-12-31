@@ -1,4 +1,4 @@
-import type { DatabaseAdapter } from "./database.js"
+import type { DatabaseAdapter } from "@better-apps/core"
 import type { Identity } from "./identity.js"
 import type { Subjects } from "./subjects.js"
 import type { WaitUntil } from "./wait-until.js"

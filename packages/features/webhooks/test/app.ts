@@ -1,6 +1,7 @@
 // A test app that bills two organizations, Acme and Globex, and sends webhooks. A `feed` feature records every one of
 // webhooks' own events that it's delivered.
-import { testDatabase, testIdentity, type TestUser } from "@better-apps/testing"
+import { testDatabase } from "@better-apps/testing/database"
+import { testIdentity, type TestUser } from "@better-apps/testing/identity"
 import {
   createBetterApps,
   defineEvent,

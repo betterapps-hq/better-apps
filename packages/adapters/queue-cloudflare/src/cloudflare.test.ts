@@ -1,4 +1,5 @@
-import { testDatabase, testIdentity } from "@better-apps/testing"
+import { testDatabase } from "@better-apps/testing/database"
+import { testIdentity } from "@better-apps/testing/identity"
 import { webhooks, type SendWebhook } from "@better-apps/webhooks"
 import { createApiMock } from "@buildkitgg/api-mocker"
 import { BetterAppsError, createBetterApps, defineEvent } from "better-apps"

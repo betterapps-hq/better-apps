@@ -1,5 +1,5 @@
+import type { DatabaseAdapter } from "@better-apps/core"
 import { appId } from "./app-events.js"
-import type { DatabaseAdapter } from "./database.js"
 import type { BetterAppsEvent, EventHandler, OrgEvent, OrgEventDefinition, OrgEventType } from "./events.js"
 import type { BetterAppsFeature } from "./feature.js"
 import type { Subjects } from "./subjects.js"

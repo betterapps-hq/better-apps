@@ -1,6 +1,7 @@
 // What we change in the Drizzle schema that Better Auth's generator writes, since that's an upstream copy we don't edit.
 // Each works on code with and without Prettier's formatting, which an app may not have.
-import type { DatabaseSchema, FieldAttribute, TableSchema } from "better-apps"
+import type { DatabaseSchema, TableSchema } from "better-apps"
+import { longestText } from "./mysql.js"
 import type { DBAdapter } from "./replacements/adapter.js"
 import { getDatabaseFieldIndexName } from "./vendor/better-auth/packages/core/src/db/database-index.js"
 import { toSnakeCase } from "./vendor/better-auth/packages/core/src/utils/string.js"
@@ -47,21 +48,6 @@ function eachTable(code: string, tables: DatabaseSchema, change: (block: string,
     changed = changed.slice(0, start) + change(changed.slice(start, end), table) + changed.slice(end)
   }
   return changed
-}
-
-/** The bytes that MySQL lets one index take. A character of text takes four. */
-const mysqlIndexBytes = 3072
-
-/** The bytes that columns without text take of an index. A number takes up to eight. */
-const bytesByType: Readonly<Record<string, number>> = { date: 7, boolean: 1 }
-
-const isText = ({ type }: FieldAttribute) => type === "string" || Array.isArray(type)
-
-/** The longest that every text column of an index can be, up to 255 characters. */
-function longestText(columns: readonly FieldAttribute[]): number {
-  const others = columns.filter((column) => !isText(column))
-  const left = others.reduce((bytes, { type }) => bytes - (bytesByType[String(type)] ?? 8), mysqlIndexBytes)
-  return Math.min(255, Math.floor(left / 4 / (columns.length - others.length)))
 }
 
 /**
@@ -120,7 +106,8 @@ export function finishDrizzleCode(code: string, { options }: DBAdapter, tables: 
   if (!provider) {
     return code
   }
-  const ofProvider =
-    provider === "mysql" ? withMysqlLengths(withMysqlDatetimes(withoutMysqlJsonMode(code)), tables) : code
-  return withNamedReferences(ofProvider, tables, provider, camelCase)
+  if (provider === "mysql") {
+    code = withMysqlLengths(withMysqlDatetimes(withoutMysqlJsonMode(code)), tables)
+  }
+  return withNamedReferences(code, tables, provider, camelCase)
 }

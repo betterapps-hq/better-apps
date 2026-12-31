@@ -22,7 +22,7 @@ SOFTWARE.
 
 ---
 
-src/drizzle-adapter.ts, src/factory.ts, src/query-builders.ts and src/date-columns.ts are derived from Better Auth
+src/drizzle-adapter.ts, src/query-builders.ts and src/date-columns.ts are derived from Better Auth
 (https://github.com/better-auth/better-auth), which is distributed under the following license:
 
 The MIT License (MIT)

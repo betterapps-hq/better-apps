@@ -1,4 +1,4 @@
-import type { DatabaseAdapterFactory } from "./database.js"
+import type { DatabaseAdapterFactory } from "@better-apps/core"
 import type { BetterAppsFeature } from "./feature.js"
 
 /** The database adapter and the features an app enables. */

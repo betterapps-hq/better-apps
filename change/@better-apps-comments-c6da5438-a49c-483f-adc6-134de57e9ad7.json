@@ -1,0 +1,7 @@
+{
+  "type": "patch",
+  "comment": "Preserve live changes and other pending edits when the server rejects an optimistic update.",
+  "packageName": "@better-apps/comments",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}

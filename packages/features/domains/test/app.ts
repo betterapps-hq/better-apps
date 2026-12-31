@@ -1,6 +1,7 @@
 // A test app with domains for two organizations, Acme and Globex, on the local provider. A `feed` feature records
 // every domains event it's delivered, and what it hears of those that say which organization they're about.
-import { createTestApp, type TestUser } from "@better-apps/testing"
+import { createTestApp } from "@better-apps/testing"
+import type { TestUser } from "@better-apps/testing/identity"
 import {
   defineFeature,
   eventModel,

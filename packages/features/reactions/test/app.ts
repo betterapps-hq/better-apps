@@ -2,7 +2,8 @@
 // pages anyone can read. A `feed` feature records every reactions event it's delivered, and what it hears of those that
 // say which organization they're about. A `shares` feature lets a request see the invoices its `x-share` header lists,
 // the way a share link does.
-import { createTestApp, type TestUser } from "@better-apps/testing"
+import { createTestApp } from "@better-apps/testing"
+import type { TestUser } from "@better-apps/testing/identity"
 import {
   defineFeature,
   type BetterAppsEvent,

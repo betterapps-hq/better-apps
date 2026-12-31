@@ -2,7 +2,8 @@
 // signed-in person can see, such as a guest booking with an organization, on public pages anyone can read, and on their
 // own. A `feed` feature records every attachments event it's delivered, and what it hears of those that say which
 // organization they're about.
-import { createTestApp, type TestUser } from "@better-apps/testing"
+import { createTestApp } from "@better-apps/testing"
+import type { TestUser } from "@better-apps/testing/identity"
 import {
   defineFeature,
   type BetterAppsEvent,

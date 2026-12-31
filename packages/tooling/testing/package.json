@@ -2,7 +2,7 @@
   "name": "@better-apps/testing",
   "version": "0.0.0",
   "private": true,
-  "description": "A test database and a test identity for testing Better Apps features.",
+  "description": "Test apps, databases, identities, telemetry and Vitest settings for Better Apps.",
   "license": "MIT",
   "type": "module",
   "sideEffects": false,
@@ -14,13 +14,21 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
-    "./config": {
-      "types": "./dist/config.d.ts",
-      "import": "./dist/config.js"
+    "./database": {
+      "types": "./dist/databases.d.ts",
+      "import": "./dist/databases.js"
     },
     "./identity": {
       "types": "./dist/identity.d.ts",
       "import": "./dist/identity.js"
+    },
+    "./telemetry": {
+      "types": "./dist/telemetry.d.ts",
+      "import": "./dist/telemetry.js"
+    },
+    "./vitest": {
+      "types": "./dist/vitest.d.ts",
+      "import": "./dist/vitest.js"
     }
   },
   "types": "./dist/index.d.ts",
@@ -43,20 +51,17 @@
     "@neondatabase/serverless": "1.2.2",
     "better-apps": "workspace:*",
     "drizzle-kit": "0.31.11",
+    "drizzle-orm": "0.45.4",
     "miniflare": "5.20261217.1",
     "mysql2": "3.27.0",
     "pg": "8.23.1",
     "vite-plus": "catalog:"
-  },
-  "peerDependencies": {
-    "drizzle-orm": "^0.45.2"
   },
   "devDependencies": {
     "@repo/typescript-config": "workspace:*",
     "@types/node": "26.6.12",
     "@types/pg": "8.23.1",
     "@vitest/coverage-v8": "catalog:",
-    "drizzle-orm": "0.45.4",
     "typescript": "catalog:",
     "vitest": "catalog:"
   },

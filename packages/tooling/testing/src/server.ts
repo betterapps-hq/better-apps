@@ -47,6 +47,7 @@ export function openServer(
     update: async (input) => (await opened()).update(input),
     updateMany: async (input) => (await opened()).updateMany(input),
     incrementOne: async (input) => (await opened()).incrementOne(input),
+    consumeOne: async (input) => (await opened()).consumeOne(input),
     deleteMany: async (input) => (await opened()).deleteMany(input),
     batch: async (operations) => (await opened()).batch(operations),
     batchWith: async (input) => (await opened()).batchWith(input),

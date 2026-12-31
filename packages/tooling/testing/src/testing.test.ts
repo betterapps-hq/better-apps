@@ -12,8 +12,11 @@ import {
 import { eq } from "drizzle-orm"
 import { sqliteTable, text } from "drizzle-orm/sqlite-core"
 import { describe, expect, it } from "vite-plus/test"
-import { databaseTests } from "./config.js"
-import { createTestApp, isSqlite, recordTelemetry, testDatabase, testIdentity, testUserHeader } from "./index.js"
+import { isSqlite, testDatabase } from "./databases.js"
+import { testIdentity, testUserHeader } from "./identity.js"
+import { createTestApp } from "./index.js"
+import { recordTelemetry } from "./telemetry.js"
+import { databaseTests, libraryTests } from "./vitest.js"
 
 const taskFeature = setupFeature({ events: { "task.created": defineEvent<{ taskId: string; title: string }>() } })
 const tasks = taskFeature.defineFeature({
@@ -206,6 +209,10 @@ describe("testDatabase", () => {
     [
       "incrementOne",
       async (db: DatabaseAdapter) => db.incrementOne({ model: "tasks.project", where: [], increment: { size: 1 } })
+    ],
+    [
+      "consumeOne",
+      async (db: DatabaseAdapter) => db.consumeOne({ model: "tasks.project", where: [{ field: "id", value: "one" }] })
     ],
     ["deleteMany", async (db: DatabaseAdapter) => db.deleteMany({ model: "tasks.project", where: [] })]
   ])("makes %s fail too", async (type, write) => {
@@ -443,6 +450,18 @@ describe("recordTelemetry", () => {
       isFailed: true
     })
     expect(spans.slice(1)).toMatchObject([{ name: "batch btap_tasks_task", isFailed: true }])
+  })
+})
+
+describe("libraryTests", () => {
+  it("keeps the database timeout and excludes tests when a package adds coverage exclusions", () => {
+    const { test } = libraryTests({ tsx: true, ...databaseTests("postgres"), coverageExclude: ["src/worker.ts"] })
+    expect(test?.testTimeout).toBe(120_000)
+    expect(test?.include).toEqual(["src/**/*.test.{ts,tsx}"])
+    expect(test?.coverage).toMatchObject({
+      include: ["src/**/*.{ts,tsx}"],
+      exclude: ["src/**/*.test.{ts,tsx}", "src/worker.ts"]
+    })
   })
 })
 

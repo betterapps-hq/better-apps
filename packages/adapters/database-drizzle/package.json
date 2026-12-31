@@ -33,7 +33,7 @@
     "upstream:changes": "node scripts/upstream-changes.ts"
   },
   "dependencies": {
-    "better-apps": "workspace:*"
+    "@better-apps/core": "workspace:*"
   },
   "peerDependencies": {
     "drizzle-orm": "^0.45.2"
@@ -50,7 +50,9 @@
     "pg": "8.23.1",
     "typescript": "catalog:",
     "vitest": "catalog:",
-    "vite-plus": "catalog:"
+    "vite-plus": "catalog:",
+    "better-apps": "workspace:*",
+    "@better-apps/adapter-test": "workspace:*"
   },
   "repository": {
     "type": "git",

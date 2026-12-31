@@ -373,6 +373,7 @@ describe("the database", () => {
     await db.update({ model, where, update: { text: "Hi" } })
     await db.updateMany({ model, where, update: { text: "Hi" } })
     await db.incrementOne({ model, where, increment: { size: 1 } })
+    await db.consumeOne({ model, where })
     await db.deleteMany({ model, where })
     await db.batch([
       { type: "create", model, data: {} },
@@ -397,6 +398,7 @@ describe("the database", () => {
       [`update ${table}`, undefined, undefined],
       [`updateMany ${table}`, undefined, undefined],
       [`incrementOne ${table}`, undefined, undefined],
+      [`consumeOne ${table}`, undefined, undefined],
       [`deleteMany ${table}`, undefined, undefined],
       ["batch", 2, undefined],
       [`batchWith ${table}`, 1, undefined],

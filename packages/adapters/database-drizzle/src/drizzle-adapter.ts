@@ -1,7 +1,18 @@
 // Forked from Better Auth's drizzle-adapter/src/drizzle-adapter.ts. It builds the Drizzle queries for the factory and
 // adds cursors on several columns, grouped counts, atomic batches, createMany, and conditions on JSON values and other
 // rows. See docs/fork.md for what changed.
-import type { DatabaseAdapterFactory, DatabaseLimits, Row, WriteResult } from "better-apps"
+import { toSnakeCase } from "@better-apps/core"
+import type { DatabaseAdapterFactory, DatabaseLimits, Row, WriteResult } from "@better-apps/core"
+import {
+  createAdapterFactory,
+  joinedRows,
+  type ColumnJoin,
+  type AdapterDriver,
+  type ColumnSort,
+  type ColumnWhere,
+  type ColumnWrite
+} from "@better-apps/core/db/adapter"
+import { verifySqlSchema } from "@better-apps/core/db/sql"
 import {
   aliasedTable,
   and,
@@ -33,14 +44,8 @@ import {
 } from "drizzle-orm"
 import { getTableConfig, type MySqlTable } from "drizzle-orm/mysql-core"
 import { fromDriverDate, toDriverDate } from "./date-columns.js"
-import {
-  createAdapterFactory,
-  type AdapterDriver,
-  type ColumnSort,
-  type ColumnWhere,
-  type ColumnWrite
-} from "./factory.js"
 import { fromDriverJson, toDriverJson } from "./json-columns.js"
+import { postgresInserts } from "./postgres-inserts.js"
 import {
   everyOf,
   escapedLike,
@@ -73,7 +78,7 @@ export interface DrizzleDatabase {
 export interface DrizzleAdapterConfig {
   /** The kind of database the Drizzle schema is for. */
   provider: "pg" | "mysql" | "sqlite"
-  /** The Drizzle schema that holds the feature tables. The default is the schema passed to `drizzle()`. */
+  /** The Drizzle schema that holds the feature tables. Defaults to the database's schema. */
   schema?: Record<string, unknown> | undefined
   /** Keeps camelCase table and column names in generated schemas instead of snake_case. Only the CLI reads it. */
   camelCase?: boolean | undefined
@@ -371,8 +376,11 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
     )
   }
 
+  function resolveTable(name: string) {
+    return (config.schema ?? root._?.fullSchema)?.[name]
+  }
   function getTable(name: string): Table {
-    const table = (config.schema ?? root._?.fullSchema)?.[name]
+    const table = resolveTable(name)
     if (!is(table, Table)) {
       throw new Error(
         `The Drizzle schema has no "${name}" table. Generate it with better-apps generate and pass the schema to drizzleAdapter.`
@@ -703,6 +711,55 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
     return select?.length ? Object.fromEntries(select.map((key) => [key, getColumn(table, name, key)])) : undefined
   }
 
+  function nativeFields(table: Table, name: string, select: string[] | undefined, joins: ColumnJoin[]) {
+    const fields: Record<string, unknown> = { ...(selection(table, name, select) ?? getTableColumns(table)) }
+    for (const [i, join] of joins.entries()) {
+      if (!join.limit) {
+        continue
+      }
+      const child = getTable(join.table)
+      const columns = Object.values(getTableColumns(child))
+      const names = sql.join(
+        columns.map((col) => sql.identifier(col.name)),
+        sql`, `
+      )
+      const outer = sql`${sql.identifier(getTableName(table))}.${sql.identifier(getColumn(table, name, join.from).name)}`
+      const target = sql.identifier(getColumn(child, join.table, join.to).name)
+      const page = sql`(select ${names} from ${child} as nested where nested.${target}=${outer} limit ${sql.raw(String(join.limit))}) as child_page`
+      let aggregate = sql`json_group_array(json_array(${names}))`
+      if (provider === "pg") {
+        aggregate = sql`json_agg(json_build_array(${names}))`
+      }
+      if (provider === "mysql") {
+        aggregate = sql`JSON_ARRAYAGG(json_array(${names}))`
+      }
+      fields["__relation_" + i] = sql`(select ${aggregate} from ${page})`
+    }
+    return fields
+  }
+  function unpack(row: Row, joins: ColumnJoin[]) {
+    if (!joins.length) {
+      return row
+    }
+    const nested = joins.map(({ table }, i) => {
+      const value = row["__relation_" + i]
+      const values: unknown[][] = typeof value === "string" ? JSON.parse(value) : ((value as unknown[][] | null) ?? [])
+      const keys = Object.entries(getTableColumns(getTable(table)))
+      return values.map((items) =>
+        Object.fromEntries(
+          keys.map(([key, column], index) => {
+            const cell = items[index]
+            if (cell === null) {
+              return [key, cell]
+            }
+            return [key, column.mapFromDriverValue(cell)]
+          })
+        )
+      )
+    })
+    return Object.assign(row, { [joinedRows]: nested })
+  }
+
   // Pins a write to the first matching row. The guard is repeated on the write itself: under READ COMMITTED,
   // PostgreSQL re-checks an UPDATE's own WHERE after waiting on a concurrent writer, but not an uncorrelated
   // subquery's, so without it every waiting compare-and-swap would succeed once the first committed.
@@ -758,6 +815,10 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
   // The rows of each insert into a table: on SQLite, as many as fit D1's limit of bound parameters. Drizzle writes a
   // value that's left out as NULL, which takes no parameter, unless the column has a default to use instead.
   function rowsOfInserts(table: Table, data: readonly Row[]): Row[][] {
+    if (provider === "pg") {
+      const width = Object.keys(getTableColumns(table)).length
+      return chunk(data, Math.min(maxRowsPerInsert, Math.max(1, Math.floor(30000 / width))))
+    }
     if (provider !== "sqlite") {
       return chunk(data, maxRowsPerInsert)
     }
@@ -802,6 +863,12 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
   // The inserts that create some rows on PostgreSQL and SQLite. D1 limits the parameters in a statement, so rows that
   // need several inserts go to SQLite as JSON, which is one parameter for all of them.
   function insertQueries(database: Database, table: Table, data: readonly Row[], fields?: Record<string, Column>) {
+    if (provider === "pg" && data.length >= 30) {
+      const batches = postgresInserts(table, data)
+      if (batches) {
+        return batches.map((select) => database.insert(table).select(select).returning(fields))
+      }
+    }
     const inserts = rowsOfInserts(table, data)
     if (provider === "sqlite" && inserts.length > 1) {
       // Drizzle leaves out the columns that the database works out.
@@ -1047,17 +1114,18 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
         }
         return data.map((row) => found.get(row.id)).filter((row): row is Row => row !== undefined)
       },
-      async findOne({ table: name, where, select }) {
+      async findOne({ table: name, where, select, joins = [] }) {
         const table = getTable(name)
-        return readOne(
+        const row = await readOne(
           database
-            .select(selection(table, name, select))
+            .select(joins.length ? nativeFields(table, name, select, joins) : selection(table, name, select))
             .from(table)
             .where(fitted(whereClause(table, name, where)))
             .limit(1)
         )
+        return row ? unpack(row, joins) : null
       },
-      async findMany({ table: name, where, matchAny, distinct, sortBy, after, limit, offset, select }) {
+      async findMany({ table: name, where, matchAny, distinct, sortBy, after, limit, offset, select, joins = [] }) {
         const table = getTable(name)
         const foundBy = (isFound = false): Nesting => ({ foundBy: isFound ? "condition" : undefined })
         const clause = and(
@@ -1099,10 +1167,8 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
         } else {
           found = fitted(and(clause, listed[0], isFirst))
         }
-        let query = database
-          .select(selection(table, name, select))
-          .from(table)
-          .where(found)
+        const fields = joins.length ? nativeFields(table, name, select, joins) : selection(table, name, select)
+        let query = database.select(fields).from(table).where(found)
         if (sortBy.length) {
           query = query.orderBy(...sortBy.map((key) => order(key, getColumn(table, name, key.column))))
         }
@@ -1113,7 +1179,8 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
         if (offset !== undefined) {
           query = query.offset(offset)
         }
-        return (await query) as Row[]
+        const rows = (await query) as Row[]
+        return joins.length ? rows.map((row) => unpack(row, joins)) : rows
       },
       async count({ table: name, where }) {
         const table = getTable(name)
@@ -1169,6 +1236,27 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
           )
         }
         return readOne(writeQuery(database, { type: "incrementOne", ...write }))
+      },
+      async consumeOne({ table: name, where }) {
+        const table = getTable(name)
+        const clause = whereClause(table, name, where)
+        if (provider !== "mysql") {
+          return readOne(
+            database
+              .delete(table)
+              .where(fitted(firstRow(database, table, name, clause)))
+              .returning()
+          )
+        }
+        const run = async (tx: Database) => {
+          const row = await readOne(tx.select().from(table).where(clause).for("update").limit(1))
+          if (!row) {
+            return null
+          }
+          const result = await tx.delete(table).where(and(eq(getColumn(table, name, "id"), row.id), clause))
+          return getAffectedRowCount(result) ? row : null
+        }
+        return inTransaction ? run(database) : transaction(run)
       },
       async deleteMany(write) {
         if (provider === "mysql") {
@@ -1306,6 +1394,30 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
     {
       id: "drizzle",
       options: { ...config },
+      verifySchema: (schema) =>
+        verifySqlSchema(
+          schema,
+          config.provider,
+          async (text, keys) => {
+            const query = sql.raw(text)
+            const response = await (provider === "sqlite" ? root.all!(query) : root.execute!(query))
+            const result = Array.isArray(response) ? response : (response as { rows: unknown[] }).rows
+            if (provider === "mysql" && Array.isArray(result[0])) {
+              return result[0]
+            }
+            return result.map((value) =>
+              Array.isArray(value) ? Object.fromEntries(keys.map((key, i) => [key, value[i]])) : value
+            )
+          },
+          config.schemaName,
+          (table, column) => {
+            const t = resolveTable(table)
+            if (!is(t, Table)) {
+              return toSnakeCase(column ?? table)
+            }
+            return column ? (getTableColumns(t)[column]?.name ?? toSnakeCase(column)) : getTableName(t)
+          }
+        ),
       getLimits: () => ({
         queriesPerRequest: queriesPerRequest ?? (nameOfClass(db) === "D1Database" ? mostD1Queries : undefined)
       }),
@@ -1340,6 +1452,7 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
             update: untilSaved(driver.update),
             updateMany: untilSaved(driver.updateMany),
             incrementOne: untilSaved(driver.incrementOne),
+            consumeOne: untilSaved(driver.consumeOne),
             deleteMany: untilSaved(driver.deleteMany),
             batch: untilSaved(driver.batch),
             batchWith: untilSaved(driver.batchWith)

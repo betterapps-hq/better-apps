@@ -64,5 +64,8 @@
     "better-apps",
     "drizzle",
     "schema"
-  ]
+  ],
+  "dependencies": {
+    "@better-apps/core": "workspace:*"
+  }
 }

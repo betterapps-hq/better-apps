@@ -30,18 +30,18 @@ jobs:
         include:
           - name: scheduling
             packages: "@better-apps/scheduling"
-          - name: booking
-            packages: "@better-apps/booking"
-          - name: collab-editor
-            packages: "@better-apps/collab-editor-demo"
-          - name: example
-            packages: "@better-apps/example"
-          - name: form-builder
-            packages: "@better-apps/form-builder"
+          - name: better-booking
+            packages: "@better-apps/better-booking"
+          - name: better-pages
+            packages: "@better-apps/better-pages"
+          - name: better-invoices
+            packages: "@better-apps/better-invoices"
+          - name: better-forms
+            packages: "@better-apps/better-forms"
           - name: everything else
             packages: >-
-              !better-apps-monorepo !@better-apps/scheduling !@better-apps/booking !@better-apps/collab-editor-demo
-              !@better-apps/example !@better-apps/form-builder
+              !better-apps-monorepo !@better-apps/scheduling !@better-apps/better-booking !@better-apps/better-pages
+              !@better-apps/better-invoices !@better-apps/better-forms
     steps:
       - uses: betterapps-hq/pipelines/github/actions/setup@main
       - name: Test ${{ matrix.name }}
@@ -49,6 +49,16 @@ jobs:
           PACKAGES: ${{ matrix.packages }}
         run: |
           pnpm build:packages
+          case "$PACKAGES" in
+            @better-apps/better-booking|@better-apps/better-pages|@better-apps/better-forms)
+              pnpm --filter "$PACKAGES" db:generate
+              if [[ -n "$(git status --porcelain -- 'demos/*/db')" ]]; then
+                git status --short -- 'demos/*/db'
+                echo "Run pnpm --filter $PACKAGES db:generate and commit the generated schema and migrations."
+                exit 1
+              fi
+              ;;
+          esac
           read -ra packages <<< "$PACKAGES"
           pnpm exec vp run --fail-if-no-match "${packages[@]/#/--filter=}" test:coverage
   # Every story of the demos in a browser: it renders, passes an accessibility check and does what its play says.
@@ -58,7 +68,7 @@ jobs:
     steps:
       - uses: betterapps-hq/pipelines/github/actions/setup@main
       - name: Install the browser
-        run: pnpm --filter @better-apps/booking exec playwright install --with-deps --only-shell chromium
+        run: pnpm --filter @better-apps/better-booking exec playwright install --with-deps --only-shell chromium
       - name: Test the stories
         run: pnpm test:stories
   # Branch protection requires a check named verify, and a reusable workflow's checks are named after the calling job,
@@ -75,14 +85,40 @@ jobs:
           RESULTS: ${{ join(needs.*.result, ' ') }}
         run: test "$RESULTS" = "success success success"
   adapter-databases:
+    strategy:
+      fail-fast: false
+      matrix:
+        adapter: [drizzle, kysely, prisma]
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 45
     steps:
       - uses: betterapps-hq/pipelines/github/actions/setup@main
+      - uses: oven-sh/setup-bun@v2
+        if: matrix.adapter == 'kysely'
+        with:
+          bun-version: "1.5.0"
+      - run: pnpm build:packages
+      - name: Test the Prisma and Kysely adapters on database servers
+        if: matrix.adapter == 'kysely' || matrix.adapter == 'prisma'
+        env:
+          ADAPTER: ${{ matrix.adapter }}
+          BETTER_APPS_TEST_SERVERS: "1"
+          BETTER_APPS_TEST_EXTENDED: "1"
+        run: |
+          export MSSQL_SA_PASSWORD="Test-$(openssl rand -hex 24)!"
+          echo "::add-mask::$MSSQL_SA_PASSWORD"
+          docker compose -f packages/adapters/database-drizzle/test/compose.yaml up -d --wait postgres mysql
+          services=(sqlserver cockroachdb)
+          if [ "$ADAPTER" = prisma ]; then services+=(mongo); fi
+          docker compose -f packages/tooling/adapter-test/test/compose.yaml up -d --wait "${services[@]}"
+          pnpm --filter "@better-apps/database-$ADAPTER" exec vp test run
+      - name: Test Kysely on Bun SQLite
+        if: matrix.adapter == 'kysely'
+        working-directory: packages/adapters/database-kysely
+        run: bun test/bun.mjs
       - name: Test the Drizzle adapter on PostgreSQL, Neon and MySQL servers
-        run:
-          pnpm exec vp run --filter "@better-apps/database-drizzle^..." build && pnpm --filter
-          @better-apps/database-drizzle test:servers
+        if: matrix.adapter == 'drizzle'
+        run: pnpm --filter @better-apps/database-drizzle test:servers
   # What a database does when much happens at once, and how it stores and sorts things, differs. So every feature with
   # tables runs all of its tests on each kind. The small ones share a runner, with core's delivery of events, and a new
   # feature joins them without a change to this file.

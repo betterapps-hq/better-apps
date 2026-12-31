@@ -1,4 +1,4 @@
-import type { DatabaseAdapter } from "./database.js"
+import type { DatabaseAdapter } from "@better-apps/core"
 import type { EmitOptions, EventData, NoEvents, OrgEventType } from "./events.js"
 import type { Actor, Author, Identity } from "./identity.js"
 import type { InferSchemaInput, InferSchemaOutput, StandardSchemaV1 } from "./standard-schema.js"

@@ -55,7 +55,7 @@ remotePresence({ url: () => env.PRESENCE_ROOMS_URL, secret: () => env.PRESENCE_S
 
 The presence spec has both setups [step by step with Void](../../features/presence/docs/spec.md#with-void), one app that
 deploys to either, and [what's been checked](../../features/presence/docs/spec.md#whats-been-checked) so far.
-[`demos/collab-editor`](../../../demos/collab-editor/README.md) runs them.
+[`demos/better-pages`](../../../demos/better-pages/README.md) runs them.
 
 ## When something's wrong
 

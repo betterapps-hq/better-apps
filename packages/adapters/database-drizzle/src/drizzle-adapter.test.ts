@@ -1,5 +1,6 @@
 import { DatabaseSync } from "node:sqlite"
 import { inspect } from "node:util"
+import { runAdapterTests } from "@better-apps/adapter-test"
 import type { DatabaseAdapter, DatabaseLimits, JsonWhere, Row, Where, WriteOperation } from "better-apps"
 import { sql, type SQL } from "drizzle-orm"
 import { drizzle as drizzleD1 } from "drizzle-orm/d1"
@@ -7,6 +8,7 @@ import { index, mysqlTable, varchar } from "drizzle-orm/mysql-core"
 import { drizzle as drizzleMysql } from "drizzle-orm/mysql-proxy"
 import { customType, integer, sqliteTable, text } from "drizzle-orm/sqlite-core"
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
+import { measureAdapter } from "../../../tooling/adapter-test/test/performance.js"
 import { databases, schema, tablesOf, type TestDatabase } from "../test/databases.js"
 import { drizzleAdapter, type DrizzleAdapterConfig } from "./index.js"
 
@@ -42,6 +44,18 @@ describe.each(databases)("drizzleAdapter on $name", ({ name, connect, dispose, u
     }
   })
   afterAll(async () => dispose?.())
+
+  runAdapterTests(it, () => adapter)
+  it.skipIf(name === "MySQL dialect on SQLite")("verifies the live schema", async () => {
+    expect(await adapter.verifySchema!()).toEqual([])
+  })
+  it.runIf(process.env.BETTER_APPS_BENCH === "1")(
+    "measures the shared workload",
+    async () => {
+      expect(await measureAdapter(adapter, name)).toEqual({ parents: 2000, children: 8000 })
+    },
+    180000
+  )
 
   describe("create", () => {
     it("generates an id, applies defaults and reads values back as their field types", async () => {
@@ -118,6 +132,23 @@ describe.each(databases)("drizzleAdapter on $name", ({ name, connect, dispose, u
   })
 
   describe("createMany", () => {
+    it.runIf(["PostgreSQL", "Neon over HTTP", "Neon over WebSockets"].includes(name))(
+      "rolls back a duplicate after a JSON payload boundary",
+      async () => {
+        const rows = Array.from({ length: 80 }, (_, i) => ({
+          id: String(i),
+          subjectId: "s",
+          body: "a".repeat(8000),
+          updatedAt: null,
+          createdAt: new Date(0),
+          pinned: false,
+          score: 0
+        }))
+        await expect(adapter.createMany({ model: "comment", data: [...rows, rows[0]!] })).rejects.toThrow(duplicateId)
+        expect(await adapter.count({ model: "comment" })).toBe(0)
+        expect(ids(await adapter.createMany({ model: "comment", data: rows }))).toEqual(ids(rows))
+      }
+    )
     it("creates rows in order across several statements", async () => {
       const data = Array.from({ length: 25 }, (_, index) => ({ id: `c${index}`, subjectId: "post", body: `${index}` }))
       const created = await adapter.createMany({ model: "comment", data })
@@ -180,6 +211,7 @@ describe.each(databases)("drizzleAdapter on $name", ({ name, connect, dispose, u
         subjectId: "post",
         body: "Hi",
         createdAt: new Date(Date.UTC(2027, 0, 1) + index),
+        updatedAt: null,
         ...values[index % values.length]
       }))
       const many = await adapter.createMany({ model: "comment", data })

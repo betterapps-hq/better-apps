@@ -2,9 +2,12 @@
 
 App features, such as comments, audit history and approval flows, that bring their own database tables, server actions
 and events. Better Apps runs them for any framework and any auth provider:
-[`@better-apps/cli`](../../tooling/cli/README.md) generates the features' schema for your ORM, the way Better Auth does
-for its plugins, and `createBetterApps` serves their actions over HTTP and to your server code. Apps don't need Better
-Auth to use it.
+[`@better-apps/cli`](../../tooling/cli/README.md) generates the features' Drizzle schema, the way Better Auth does for
+its plugins, and `createBetterApps` serves their actions over HTTP and to your server code. Apps don't need Better Auth
+to use it.
+
+See [database adapters](../core/README.md) for the available drivers and how to load related rows. The CLI generates
+Drizzle schemas.
 
 ## Usage
 

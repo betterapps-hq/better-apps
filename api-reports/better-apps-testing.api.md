@@ -9,18 +9,14 @@ import { AppEvents } from 'better-apps';
 import { BetterApp } from 'better-apps';
 import { BetterAppsFeature } from 'better-apps';
 import { CreateBetterAppsOptions } from 'better-apps';
+import type { DatabaseAdapter } from 'better-apps';
 import type { DatabaseAdapterFactory } from 'better-apps';
 import { DatabaseLimits } from 'better-apps';
 import { DatabaseSync } from 'node:sqlite';
 import type { Identity } from 'better-apps';
 import type { Row } from 'better-apps';
 import { SqliteRemoteDatabase } from 'drizzle-orm/sqlite-proxy';
-import type { Telemetry } from 'better-apps';
-import type { TelemetryAttributes } from 'better-apps';
 import type { WriteOperation } from 'better-apps';
-
-// @public
-export const countsQueries: boolean;
 
 // @public
 export function createTestApp<const Features extends readonly BetterAppsFeature[], const Events extends AppEvents = Record<never, never>>(input: CreateTestAppOptions<Features, Events>): {
@@ -36,36 +32,6 @@ export type CreateTestAppOptions<Features extends readonly BetterAppsFeature[], 
 };
 
 // @public
-export type DatabaseKind = (typeof databaseKinds)[number];
-
-// @public
-export const databaseKind: DatabaseKind;
-
-// @public
-export const databaseKinds: readonly ["sqlite", "d1", "postgres", "neon", "mysql"];
-
-// @public
-export const isSqlite: boolean;
-
-// @public
-export function limitQueries(database: TestDatabase, most?: number): (<Result>(request: () => Promise<Result>, limit?: number) => Promise<{
-    result: Result;
-    queries: number;
-}>) & {
-    lap: () => number;
-};
-
-// @public
-export function recordTelemetry(): {
-    telemetry: Telemetry;
-    spans: {
-        name: string;
-        attributes: TelemetryAttributes;
-        isFailed: boolean;
-    }[];
-};
-
-// @public
 export type StatementListener = (sql: string, place: number) => void;
 
 // @public
@@ -78,18 +44,10 @@ export type TestDatabase = DatabaseAdapterFactory & {
 };
 
 // @public
-export function testDatabase(input?: {
-    limits?: DatabaseLimits | undefined;
-}): TestDatabase;
-
-// @public
 export interface TestIdentity extends Identity {
     actor(userId: string): Actor;
     headers(userId: string): Record<string, string>;
 }
-
-// @public
-export function testIdentity(users: readonly TestUser[]): TestIdentity;
 
 // @public
 export interface TestUser {
@@ -109,10 +67,9 @@ export interface TestUser {
 }
 
 // @public
-export const testUserHeader = "x-better-apps-test-user";
-
-// @public
-export type WriteListener = (operation: WriteOperation) => void | Promise<void>;
+export type WriteListener = (operation: WriteOperation | ({
+    type: "consumeOne";
+} & Parameters<DatabaseAdapter["consumeOne"]>[0])) => void | Promise<void>;
 
 // (No @packageDocumentation comment for this package)
 

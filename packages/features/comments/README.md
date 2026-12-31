@@ -332,9 +332,10 @@ function InvoiceComments({ invoiceId }: { invoiceId: string }) {
 Hooks need a `BetterAppsProvider` from [`@better-apps/react`](../../integrations/react/README.md) around them.
 
 - Writes are optimistic: the client makes each new thread's and comment's ULID, so a change shows at once under its
-  final id, and a retry can't duplicate it. A refused write is rolled back and rethrown with the server's code.
-  `isPending(id)` from `useThread` says which items are still waiting. Deleting a thread that's already gone, such as in
-  another tab, counts as done.
+  final id, and a retry can't duplicate it. If the server refuses a write, the client removes that change and returns
+  the server's error. Live updates, completed reads and other pending writes remain visible. `isPending(id)` from
+  `useThread` says which items are still waiting. Deleting a thread that's already gone, such as in another tab, counts
+  as done.
 - `applyEvent` takes events from `toClientEvent`, such as from a live updates feature, and ignores ones it has applied
   and comments it already has. A thread that gets a new comment moves to the top of lists by activity.
 - `dehydrate()` and `hydrate(snapshot)` carry a server render's loads to the browser, so the first paint has threads.

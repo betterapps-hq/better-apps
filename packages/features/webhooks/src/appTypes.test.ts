@@ -1,6 +1,7 @@
 import { comments } from "@better-apps/comments"
 import { commentsHttp } from "@better-apps/comments/http"
-import { testDatabase, testIdentity } from "@better-apps/testing"
+import { testDatabase } from "@better-apps/testing/database"
+import { testIdentity } from "@better-apps/testing/identity"
 import { createBetterApps, defineEvent } from "better-apps"
 import { createBetterAppsClient, type JsonValue } from "better-apps/client"
 import { describe, expect, expectTypeOf, it } from "vite-plus/test"

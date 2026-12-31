@@ -1,0 +1,7 @@
+{
+  "type": "minor",
+  "comment": "Add a shared database adapter factory, reusable adapter tests and support for Kysely, Prisma and in-memory databases.",
+  "packageName": "better-apps",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}

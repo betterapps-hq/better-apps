@@ -219,7 +219,19 @@ function createCommentsClientFor<Types extends CommentsTypes>(
   const run = (action: string, input: unknown) => call("comments", action, input, { signal: calls.signal })
   const applied: string[] = []
   const resetListeners = new Set<() => void>()
-  const update = (change: (state: State) => State) => store.setState(change)
+  // Reads and live events update the confirmed state. A refused write removes only its own preview.
+  type Change = (state: State) => State
+  const previews = new Set<Change>()
+  let confirmed: State | undefined
+  const update = (change: Change) =>
+    store.setState((current) => {
+      let next = change(confirmed ?? current)
+      confirmed = previews.size ? next : undefined
+      for (const preview of previews) {
+        next = preview(next)
+      }
+      return next
+    })
   // reset() starts a new generation. Answers to requests made before it belong to the previous person, so an
   // operation applies its changes only while its generation is current.
   let generation = 0
@@ -246,6 +258,8 @@ function createCommentsClientFor<Types extends CommentsTypes>(
     calls.abort()
     calls = new AbortController()
     applied.length = 0
+    previews.clear()
+    confirmed = undefined
     readers.clear()
     guestName = ""
     store.setState(() => empty as State)
@@ -409,27 +423,6 @@ function createCommentsClientFor<Types extends CommentsTypes>(
     return next
   }
 
-  /** Applies a change now and returns a function that undoes it, for when the server refuses the write. */
-  const optimistic = (change: (state: State) => State, ids: readonly string[]) => {
-    const before = store.getSnapshot()
-    const apply = scoped()
-    apply((state) => {
-      const next = change(state)
-      return { ...next, pending: { ...next.pending, ...Object.fromEntries(ids.map((id) => [id, true as const])) } }
-    })
-    const settle = () => apply((state) => ({ ...state, pending: without(state.pending, ...ids) }))
-    const undo = () =>
-      apply((state) =>
-        named({
-          ...before,
-          // Keep what was loaded meanwhile; only the optimistic change is rolled back.
-          users: state.users,
-          pending: without(state.pending, ...ids)
-        })
-      )
-    return { settle, undo }
-  }
-
   /** Shows a write's change while `send` is under way, and undoes it when the server refuses it. */
   async function write<Output>(
     send: () => Promise<unknown>,
@@ -438,16 +431,20 @@ function createCommentsClientFor<Types extends CommentsTypes>(
     confirm: (state: State, output: Output) => State
   ): Promise<Output> {
     const apply = scoped()
-    const { settle, undo } = optimistic(change, ids)
+    const pending = Object.fromEntries(ids.map((id) => [id, true as const]))
+    const preview = (state: State) => ({ ...change(state), pending: { ...state.pending, ...pending } })
+    previews.add(preview)
+    apply((state) => state)
     let output: Output
     try {
       output = (await send()) as Output
     } catch (error) {
-      undo()
+      previews.delete(preview)
+      apply((state) => state)
       throw error
     }
-    apply((state) => confirm(state, output))
-    settle()
+    previews.delete(preview)
+    apply((state) => confirm(change(state), output))
     return output
   }
 
@@ -575,15 +572,19 @@ function createCommentsClientFor<Types extends CommentsTypes>(
       const output = await write<WriteResult<unknown, unknown>>(
         () => run("createThread", sent),
         (state) => {
-          let next = putComment(putThread(state, thread), comment, false)
-          next = {
-            ...next,
-            threadComments: {
-              ...next.threadComments,
-              [id]: { ids: [commentId], cursor: null, state: "ready", error: null, viewer: viewerOn(state, input) }
+          // A live event can deliver the new thread before the write returns.
+          const known = state.threads[id]
+          let next = known ? state : putComment(putThread(state, thread), comment, false)
+          if (!next.threadComments[id]) {
+            next = {
+              ...next,
+              threadComments: {
+                ...next.threadComments,
+                [id]: { ids: [commentId], cursor: null, state: "ready", error: null, viewer: viewerOn(state, input) }
+              }
             }
           }
-          return countChange(placeThread(next, thread, { isNew: true }), thread, 1, 1)
+          return known ? next : countChange(placeThread(next, thread, { isNew: true }), thread, 1, 1)
         },
         [id, commentId],
         (state, result) =>
@@ -612,7 +613,7 @@ function createCommentsClientFor<Types extends CommentsTypes>(
       const output = await write<WriteResult<unknown, unknown>>(
         () => run("reply", { author, threadId, id, text, body, additionalFields }),
         (state) => {
-          if (!thread) {
+          if (!thread || state.comments[id]) {
             return state
           }
           const comment = draftComment(id, thread, input, now, author)
@@ -661,14 +662,17 @@ function createCommentsClientFor<Types extends CommentsTypes>(
 
     async deleteComment(input: CommentTarget & ShownAuthor) {
       const { commentId } = input
-      const { comment, thread, author } = writtenBy(input)
+      const { author } = writtenBy(input)
+      const deletedAt = new Date()
       const output = await write<DeleteResult<unknown>>(
         () => run("deleteComment", { author, commentId }),
         (state) => {
+          const comment = state.comments[commentId]
+          const thread = comment && state.threads[comment.threadId]
           if (!comment || !thread || comment.deletedAt) {
             return state
           }
-          const deleted = { ...comment, text: "", body: null, deletedAt: new Date() }
+          const deleted = { ...comment, text: "", body: null, deletedAt }
           return putThread(putComment(state, deleted, false), { ...thread, commentCount: thread.commentCount - 1 })
         },
         [commentId],
@@ -1047,11 +1051,11 @@ function createCommentsClientFor<Types extends CommentsTypes>(
 
   /** Sends a write to a thread with the fields it changes, and shows what the thread becomes until it's saved. */
   async function confirmThread(action: string, input: ShownAuthor, fields: object, changed: Thread): Promise<Thread> {
-    const previous = store.getSnapshot().threads[changed.id]
     const author = writerOf(input, changed.id, changed)
     const output = await write<{ thread: unknown }>(
       () => run(action, { author, threadId: changed.id, ...fields }),
       (state) => {
+        const previous = state.threads[changed.id]
         let next = putThread(state, changed)
         if (previous && previous.status !== changed.status) {
           next = countChange(next, changed, 0, changed.status === "open" ? 1 : -1)

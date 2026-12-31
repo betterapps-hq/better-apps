@@ -1,8 +1,7 @@
 # @better-apps/cli
 
 Generates the database schema for the [Better Apps](../../core/better-apps/README.md) features an app enables. It reuses
-Better Auth's schema generator, so the output matches what Better Auth writes for its plugins, without Better Auth's own
-tables. It doesn't need Better Auth installed.
+Better Auth's Drizzle generator and index validation. You can run it without installing Better Auth.
 
 ## Usage
 
@@ -27,19 +26,53 @@ Then generate the schema:
 better-apps generate
 ```
 
-This writes `better-apps-schema.ts`, which `drizzle-kit` reads to create migrations. Pass `--config` to load another
-config file and `--output` to write the schema somewhere else. Code can call `generateSchema` from this package to get
-the same output without writing a file.
+Pass `--config` to load another config file and `--output` to choose the output path. The adapter determines the format.
+
+| Adapter                                              | Default output              | How to use it                                                                                                                                                                      |
+| ---------------------------------------------------- | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Drizzle](../../adapters/database-drizzle/README.md) | `better-apps-schema.ts`     | Point Drizzle Kit at the file to create migrations.                                                                                                                                |
+| [Kysely](../../adapters/database-kysely/README.md)   | `better-apps-schema.sql`    | Use the generated SQL in your initial migration. The CLI doesn't inspect an existing database or calculate changes.                                                                |
+| [Prisma](../../adapters/database-prisma/README.md)   | `prisma/better-apps.prisma` | Keep your datasource and generator in `prisma/schema.prisma`. Point Prisma at the folder with `prisma generate --schema ./prisma` and configure Prisma Migrate to use that folder. |
+
+For Prisma and Kysely, choose `"sqlite"`, `"mysql"`, `"mssql"`, `"cockroachdb"` or `"pg"` (default). Prisma calls SQL
+Server `sqlserver` and PostgreSQL `postgresql`. Only PostgreSQL accepts `schemaName`. Include it in the Prisma
+datasource's `schemas` list. For Prisma 6 with MongoDB use `"mongodb"` and `prisma db push`.
+
+SQLite, SQL Server, MongoDB and MySQL store lists as JSON text. PostgreSQL and CockroachDB use native arrays. Prisma
+Migrate allows nulls in PostgreSQL array columns. For required arrays the CLI prints the SQL to add to the migration
+that creates each column. MySQL doesn't support `ON DELETE SET DEFAULT`. Choose another delete action for MySQL tables.
+
+SQL Server permits one cascading path to each table. The CLI keeps foreign keys and reports each path it changes to
+`NO ACTION`. Clear any remaining references before deleting the parent. Kysely creates filtered unique indexes for
+nullable keys. For Prisma, enable `previewFeatures = ["partialIndexes"]` in the client generator when the CLI reports
+these keys. Multiple rows can then omit a key, while populated keys remain unique.
+
+For a new MongoDB database, run the CLI's printed `mongosh` commands after `prisma db push` and before accepting writes.
+They replace unique indexes on nullable fields with partial indexes. Check these indexes again after a schema push. On a
+populated collection, plan the index replacement with writes paused.
+
+Use `generateSchema` with a feature config or `generateTables` with a standalone schema to get the output without
+writing files. Both return `code` and `fileName`. Check `schemaProblems` for any additional migration steps.
 
 ## Behavior
 
-- Schema generation supports the [Drizzle adapter](../../adapters/database-drizzle/README.md). Its `provider`,
-  `camelCase` and `schemaName` options shape the generated tables.
+- Drizzle's `provider`, `camelCase` and `schemaName` options shape the generated tables.
 - Each table's name starts with `btap` and its feature's id. The feature above gets `btap_comments_comment` in the
   database, and `btapCommentsComment` in your code.
-- The schema is formatted with Prettier when the app has it installed. Otherwise it's written unformatted.
+- The Drizzle schema is formatted with Prettier when the app has it installed. Otherwise it's written unformatted.
 - The config is loaded with Node's own TypeScript support. Relative imports need their file extension, such as
   `./db.ts`, and the config can't use syntax that Node can't strip, such as enums.
-- An existing schema file is replaced.
+- The CLI replaces the output file. For Prisma it refuses to replace a nonempty file without the Better Apps header.
 
 See the [package docs](docs/README.md).
+
+## Check a live database
+
+Run `better-apps check --config better-apps.config.ts` with an adapter connected to the target database. Use the same
+config as `generate`. The command reads metadata and prints any mismatches. It exits with status 1 on drift, a
+connection error or an unsupported adapter. It writes no schema files and runs no migrations.
+
+For SQL, the check covers managed tables, column type families, nullability, unique IDs and declared indexes in column
+order. For MongoDB it checks collections and indexes, plus field and ObjectId mappings in the Prisma Client. It skips
+tables excluded from migrations. It does not inspect every MongoDB document or check SQL defaults, foreign keys or
+triggers. The memory adapter has no live catalog.

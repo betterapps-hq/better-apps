@@ -1,5 +1,5 @@
 import { mentionToken } from "@better-apps/mentions"
-import { isSqlite } from "@better-apps/testing"
+import { isSqlite } from "@better-apps/testing/database"
 import { describe, expect, it } from "vite-plus/test"
 import { expectCode, setup } from "../test/app.js"
 import { commentModel, threadModel, ulid, type CommentThread } from "./index.js"

@@ -1,5 +1,5 @@
+import type { DatabaseAdapter, Row, WriteOperation, WriteResult } from "@better-apps/core"
 import { appId } from "./app-events.js"
-import type { DatabaseAdapter, Row, WriteOperation, WriteResult } from "./database.js"
 import { eventModel, type BetterAppsEvent, type EmitOptions } from "./events.js"
 import type { BetterAppsFeature } from "./feature.js"
 import type { Actor, Author } from "./identity.js"

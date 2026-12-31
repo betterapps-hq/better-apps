@@ -1,4 +1,4 @@
-import { isSqlite } from "@better-apps/testing"
+import { isSqlite } from "@better-apps/testing/database"
 import type { Actor } from "better-apps"
 import { describe, expect, it } from "vite-plus/test"
 import {

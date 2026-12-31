@@ -1,0 +1,7 @@
+{
+  "type": "minor",
+  "comment": "Run Better Apps database operations through Kysely.",
+  "packageName": "@better-apps/database-kysely",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}

@@ -3,6 +3,7 @@
 // PostgreSQL, Neon and MySQL need the servers in test/compose.yaml: `pnpm test:servers` starts them and runs the tests
 // against them, and `pnpm test` skips those databases.
 import { DatabaseSync, type SQLInputValue } from "node:sqlite"
+import { testTables as commentTables } from "@better-apps/adapter-test"
 import { neon, neonConfig, Pool as NeonPool } from "@neondatabase/serverless"
 import { defineFeature, type DatabaseSchema, type FeatureSchema } from "better-apps"
 import { sql } from "drizzle-orm"
@@ -21,31 +22,6 @@ import { Miniflare } from "miniflare"
 import { createConnection, createPool } from "mysql2/promise"
 import pg from "pg"
 import type { DrizzleAdapterConfig, DrizzleDatabase } from "../src/index.js"
-
-const commentTables = {
-  comment: {
-    fields: {
-      subjectId: { type: "string", required: true },
-      body: { type: "string", required: true },
-      authorName: { type: "string", required: false, fieldName: "author" },
-      score: { type: "number", required: true, defaultValue: 0 },
-      views: { type: "number", required: false, bigint: true },
-      pinned: { type: "boolean", required: true, defaultValue: false },
-      tags: { type: "string[]", required: false },
-      metadata: { type: "json", required: false },
-      createdAt: { type: "date", required: true, defaultValue: () => new Date() },
-      updatedAt: { type: "date", required: false, onUpdate: () => new Date() }
-    }
-  },
-  reaction: {
-    fields: {
-      commentId: { type: "string", required: true, references: { model: "comment", field: "id" } },
-      emoji: { type: "string", required: true },
-      place: { type: "number", required: false }
-    },
-    indexes: [{ fields: ["commentId", "place"], unique: true }]
-  }
-} as const satisfies FeatureSchema
 
 /** Tables as an adapter is told of them, each with the same name as its model, whatever features call theirs. */
 export const tablesOf = (schema: FeatureSchema): DatabaseSchema =>
@@ -244,9 +220,9 @@ const d1Limits = {
   likePatternLength: 50
 }
 
-function open(limits: Partial<typeof d1Limits> = d1Limits) {
+export function open(limits: Partial<typeof d1Limits> = d1Limits, statements: readonly string[] = sqliteTables) {
   const sqlite = new DatabaseSync(":memory:", { limits })
-  sqlite.exec(["PRAGMA foreign_keys = ON", ...sqliteTables].join(";\n"))
+  sqlite.exec(["PRAGMA foreign_keys = ON", ...statements].join(";\n"))
   const query = (sql: string, params: unknown[], method: Method) => {
     const statement = sqlite.prepare(sql)
     const values = params as SQLInputValue[]
@@ -300,7 +276,7 @@ function open(limits: Partial<typeof d1Limits> = d1Limits) {
 // One local D1 runtime serves every D1 test; each test starts from empty tables.
 let miniflare: Miniflare | undefined
 
-async function openD1() {
+export async function openD1(statements: readonly string[] = sqliteTables) {
   miniflare ??= new Miniflare({
     workers: [
       {
@@ -315,8 +291,13 @@ async function openD1() {
   })
   const d1 = await miniflare.getD1Database("DB")
   const drop = ["reaction", "comment", "btap_event"].map((table) => `DROP TABLE IF EXISTS ${table}`)
-  await d1.batch([...drop, ...sqliteTables].map((sql) => d1.prepare(sql)))
+  await d1.batch([...drop, ...statements].map((sql) => d1.prepare(sql)))
   return d1
+}
+
+export async function closeD1() {
+  await miniflare?.dispose()
+  miniflare = undefined
 }
 
 const servers = process.env.BETTER_APPS_TEST_SERVERS === "1"
@@ -325,7 +306,7 @@ const postgresUrl = "postgres://postgres:postgres@localhost:15432/better_apps"
 const mysqlUrl = "mysql://root:mysql@localhost:13306/better_apps"
 // Neon's proxy takes the endpoint from the host name, so the driver connects to db.localtest.me. Requests go to the
 // local proxy, so the name is never looked up.
-const neonUrl = "postgres://postgres:postgres@db.localtest.me:5432/better_apps"
+export const neonUrl = "postgres://postgres:postgres@db.localtest.me:5432/better_apps"
 neonConfig.fetchEndpoint = () => "http://localhost:14444/sql"
 neonConfig.wsProxy = () => "localhost:14444/v1"
 neonConfig.useSecureWebSocket = false
@@ -420,10 +401,7 @@ export const databases: DatabaseTarget[] = [
       const db = drizzleD1(await openD1(), { schema: sqliteSchema })
       return { db, provider: "sqlite", schema: sqliteSchema, hasNoTransactions: true }
     },
-    async dispose() {
-      await miniflare?.dispose()
-      miniflare = undefined
-    }
+    dispose: closeD1
   },
   {
     // MySQL-dialect queries run on SQLite after small rewrites: SQLite has no DEFAULT in VALUES, no FOR UPDATE, no JSON
@@ -436,6 +414,7 @@ export const databases: DatabaseTarget[] = [
           query(
             sql
               .replaceAll(/\bdefault\b/g, "null")
+              .replaceAll("JSON_ARRAYAGG(", "json_group_array(")
               .replace(/ for update$/, "")
               .replace(/^insert ignore /, "insert or ignore ")
               // SQLite has no JSON type to cast to. Its -> returns JSON text, which compares the same way.
@@ -447,7 +426,18 @@ export const databases: DatabaseTarget[] = [
       )
       // Drizzle's MySQL proxy driver has no transactions, so the test supplies them.
       const tx: unknown = Object.create(db, { rollback: { value: () => undefined } })
-      Object.defineProperty(db, "transaction", { value: (run: (tx: unknown) => unknown) => atomic(() => run(tx)) })
+      // A single SQLite connection must finish a transaction before starting the next.
+      let ready = Promise.resolve()
+      Object.defineProperty(db, "transaction", {
+        value: (run: (tx: unknown) => unknown) => {
+          const result = ready.then(() => atomic(() => run(tx)))
+          ready = result.then(
+            () => undefined,
+            () => undefined
+          )
+          return result
+        }
+      })
       return {
         db,
         provider: "mysql",

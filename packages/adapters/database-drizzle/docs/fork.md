@@ -7,14 +7,14 @@ fixes can still be found and ported.
 
 ## Where the code came from
 
-| File                     | Upstream source in `better-auth/better-auth`                                                                                                                    |
-| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/factory.ts`         | `packages/core/src/db/adapter/factory.ts`, plus `get-default-model-name.ts`, `get-default-field-name.ts`, `get-model-name.ts` and `get-field-name.ts` beside it |
-| `src/drizzle-adapter.ts` | `packages/drizzle-adapter/src/drizzle-adapter.ts`                                                                                                               |
-| `src/query-builders.ts`  | `packages/drizzle-adapter/src/query-builders.ts`                                                                                                                |
-| `src/date-columns.ts`    | `packages/drizzle-adapter/src/date-columns.ts`                                                                                                                  |
+| File                                                | Upstream source in `better-auth/better-auth`                                                                                                                    |
+| --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Shared factory](../../../core/core/src/factory.ts) | `packages/core/src/db/adapter/factory.ts`, plus `get-default-model-name.ts`, `get-default-field-name.ts`, `get-model-name.ts` and `get-field-name.ts` beside it |
+| `src/drizzle-adapter.ts`                            | `packages/drizzle-adapter/src/drizzle-adapter.ts`                                                                                                               |
+| `src/query-builders.ts`                             | `packages/drizzle-adapter/src/query-builders.ts`                                                                                                                |
+| `src/date-columns.ts`                               | `packages/drizzle-adapter/src/date-columns.ts`                                                                                                                  |
 
-The `better-apps` package forks the schema types from `packages/core/src/db/type.ts` and `plugin.ts` into
+The `@better-apps/core` package forks the schema types from `packages/core/src/db/type.ts` and `plugin.ts` into
 `src/schema.ts`, and `toSnakeCase` from `packages/core/src/utils/string.ts` into `src/string.ts`. `upstream.json` tracks
 those files too.
 
@@ -35,9 +35,8 @@ those files too.
   `$onUpdate()` writes on insert.
 - A write runs again when PostgreSQL or MySQL ended it so that another could go on.
 - The errors of failed queries leave out the values they had (`src/query-errors.ts`).
-- Joins, the Drizzle schema check, debug logging and the `transaction` option are gone. Better Apps doesn't use them,
-  and batches choose `batch()` or a transaction on their own. `batch: false` forces the transaction for sqlite-proxy
-  without a batch callback.
+- The shared factory resolves joins from schema references and loads rows in batches.
+- The driver chooses `batch()` or a transaction. Use `batch: false` for sqlite-proxy without a batch callback.
 
 ## Finding upstream fixes
 

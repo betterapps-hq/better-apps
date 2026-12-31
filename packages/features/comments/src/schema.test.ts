@@ -1,4 +1,4 @@
-import { isSqlite } from "@better-apps/testing"
+import { isSqlite } from "@better-apps/testing/database"
 import { describe, expect, it } from "vite-plus/test"
 import { setup } from "../test/app.js"
 
