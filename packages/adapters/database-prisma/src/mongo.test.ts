@@ -68,14 +68,12 @@ ${code}`
       PrismaClient: new (config: { datasourceUrl: string; transactionOptions?: { timeout: number } }) => Client
     }
     db = new PrismaClient({ datasourceUrl: url, ...(fullRun ? { transactionOptions: { timeout: 120000 } } : {}) })
-    if (fullRun) {
-      const { mongoUniqueIndexes } = await import("../../../tooling/cli/src/prisma.js")
-      const { sqlTables } = await import("../../../tooling/cli/src/sql-schema.js")
-      const ids = objectId === true ? Object.keys(schemaForRun) : []
-      for (const commands of mongoUniqueIndexes(sqlTables(schemaForRun, "mongodb"), ids)) {
-        for (const command of commands) {
-          await db.$runCommandRaw(command)
-        }
+    const { mongoUniqueIndexes } = await import("../../../tooling/cli/src/prisma.js")
+    const { sqlTables } = await import("../../../tooling/cli/src/sql-schema.js")
+    const ids = objectId === true ? Object.keys(schemaForRun) : objectId || []
+    for (const commands of mongoUniqueIndexes(sqlTables(schemaForRun, "mongodb"), ids)) {
+      for (const command of commands) {
+        await db.$runCommandRaw(command)
       }
     }
   }, 90000)
@@ -168,6 +166,33 @@ describe.runIf(process.env.BETTER_APPS_TEST_EXTENDED === "1")("Prisma on MongoDB
     return featureCase("prisma-mongodb", open)
   }
   runAdapterTests(it, open)
+  it("uses case-insensitive ranges for reads and writes and excludes nulls", async () => {
+    const adapter = open()
+    const model = "comment"
+    await adapter.createMany({
+      model,
+      data: ["a", "M", "z", null].map((authorName, i) => ({
+        id: String(i),
+        subjectId: "s",
+        body: "test",
+        authorName
+      }))
+    })
+    const where = (operator: "lt" | "lte" | "gt" | "gte") => [
+      { field: "authorName", operator, mode: "insensitive" as const, value: "m" }
+    ]
+    for (const [op, expected] of [
+      ["lt", ["0"]],
+      ["lte", ["0", "1"]],
+      ["gt", ["2"]],
+      ["gte", ["1", "2"]]
+    ] as const) {
+      const rows = await adapter.findMany({ model, where: where(op) })
+      expect(rows.map((row) => row.id).sort()).toEqual(expected)
+    }
+    await adapter.deleteMany({ model, where: where("gt") })
+    expect((await adapter.findMany({ model })).map((row) => row.id).sort()).toEqual(["0", "1", "3"])
+  })
   it.runIf(process.env.BETTER_APPS_BENCH === "1")(
     "measures the shared workload",
     async () => {

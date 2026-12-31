@@ -57,6 +57,66 @@ function recordingMongo() {
 }
 
 const model = "comment"
+
+it("treats a dollar-prefixed range boundary as text", async () => {
+  const { db, pipelines } = recordingMongo()
+  await db.findMany({ model, where: [{ field: "authorName", operator: "gt", value: "$body", mode: "insensitive" }] })
+  expect(JSON.stringify(pipelines)).toContain(JSON.stringify({ $strcasecmp: ["$author", { $literal: "$body" }] }))
+})
+
+it("only accepts a partial unique index covering all non-null keys of the declared type", async () => {
+  const { client } = recordingMongo()
+  const check = async (partialFilterExpression: object, failure?: string) => {
+    const database = {
+      ...client,
+      _runtimeDataModel: {
+        models: {
+          Comment: {
+            fields: [
+              { name: "id", dbName: "_id" },
+              { name: "name", dbName: "alias" }
+            ]
+          }
+        }
+      },
+      async $runCommandRaw(command: Record<string, unknown>) {
+        if (command.listIndexes && failure) {
+          throw new Error(failure)
+        }
+        if (command.aggregate) {
+          const terms = Object.entries(partialFilterExpression).map(([k, predicate]) => ({
+            k,
+            rules: Object.entries(predicate).map(([k, v]) => ({ k, v }))
+          }))
+          return { cursor: { firstBatch: [{ key: { alias: 1 }, unique: true, terms }] } }
+        }
+        const index = { key: { alias: 1 }, unique: true, partialFilterExpression }
+        return { cursor: { firstBatch: command.listIndexes ? [index] : [{ name: "comment" }] } }
+      }
+    }
+    const adapter = prismaAdapter(database, { provider: "mongodb" })({
+      schema: {
+        comment: {
+          modelName: "comment",
+          fields: { name: { type: "string", fieldName: "alias", required: false, unique: true } }
+        }
+      }
+    })
+    return adapter.verifySchema!()
+  }
+  expect(await check({ alias: { $type: "string" } })).toEqual([])
+  expect(await check({ alias: { $type: "string" } }, "Unknown tagged value")).toEqual([])
+  await expect(check({}, "Permission denied")).rejects.toThrow("Permission denied")
+  for (const filter of [
+    { alias: { $type: "number" } },
+    { alias: { $type: "string", $gt: "m" } },
+    { alias: { $type: "string" }, active: true },
+    {}
+  ]) {
+    expect(await check(filter)).toEqual(["Missing unique index on comment (alias)."])
+    expect(await check(filter, "Unknown tagged value")).toEqual(["Missing unique index on comment (alias)."])
+  }
+})
 const where = [{ field: "id", value: "a" }]
 it("uses mapped keys and treats user text as literal data in MongoDB expressions", async () => {
   const { db, pipelines } = recordingMongo()

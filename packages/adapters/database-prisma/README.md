@@ -49,3 +49,12 @@ With an existing client the adapter detects `@db.ObjectId` on model IDs. For a n
 generate ObjectIds for every model, or pass a list such as `objectId: ["comments.thread"]`. The generator marks the IDs
 and references to them with `@db.ObjectId`. Unmarked models use string IDs. Both map to `_id`. Keep IDs immutable and
 pass ObjectIds as 24 hexadecimal characters. Omit the ID on create to generate one.
+
+Case-insensitive range comparisons use
+[MongoDB's `$strcasecmp`](https://www.mongodb.com/docs/manual/reference/operator/aggregation/strcasecmp/). MongoDB
+defines this ordering for ASCII strings only.
+
+For nullable unique keys, apply the partial indexes printed by the CLI. If Prisma cannot decode the `$type` predicates
+from `listIndexes`, schema verification reads the same definitions with
+[`$indexStats`](https://www.mongodb.com/docs/manual/reference/operator/aggregation/indexStats/). The account running
+verification needs permission for that operation.

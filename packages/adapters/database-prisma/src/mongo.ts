@@ -66,6 +66,87 @@ interface Delegate {
 type Context = { client: object }
 const id: FieldAttribute = { type: "string" }
 
+type MongoIndex = { key: Row; unique?: boolean; partialFilterExpression?: Row; sparse?: boolean }
+
+async function readIndexes(database: MongoDatabase, name: string): Promise<MongoIndex[]> {
+  try {
+    const result = (await database.$runCommandRaw!({ listIndexes: name })) as { cursor: { firstBatch: MongoIndex[] } }
+    return result.cursor.firstBatch
+  } catch (error) {
+    if (!(error instanceof Error && error.message === "Unknown tagged value")) {
+      throw error
+    }
+    // Prisma 6 interprets a document with a $type key as a tagged result. Return the
+    // operators as key/value pairs instead, preserving extra predicates for validation.
+    const result = (await database.$runCommandRaw!({
+      aggregate: name,
+      cursor: {},
+      pipeline: [
+        { $indexStats: {} },
+        {
+          $project: {
+            key: 1,
+            unique: "$spec.unique",
+            sparse: "$spec.sparse",
+            terms: {
+              $map: {
+                input: { $objectToArray: "$spec.partialFilterExpression" },
+                in: {
+                  k: "$$this.k",
+                  rules: { $cond: [{ $eq: [{ $type: "$$this.v" }, "object"] }, { $objectToArray: "$$this.v" }, []] }
+                }
+              }
+            }
+          }
+        }
+      ]
+    })) as { cursor: { firstBatch: (MongoIndex & { terms?: { k: string; rules: { k: string; v: unknown }[] }[] })[] } }
+    return result.cursor.firstBatch.map(({ terms, ...index }) => {
+      if (terms) {
+        index.partialFilterExpression = Object.fromEntries(
+          terms.map(({ k, rules }) => [k, Object.fromEntries(rules.map(({ k, v }) => [k, v]))])
+        )
+      }
+      return index
+    })
+  }
+}
+
+// Match only the nullable-key predicates emitted by the Prisma schema generator.
+function partialUniqueKey(filter: Row, columns: string[], types: Map<string, string>) {
+  const nullable = columns.filter((column) => types.has(column))
+  return (
+    nullable.length > 0 &&
+    Object.keys(filter).length === nullable.length &&
+    nullable.every((column) => {
+      const predicate = filter[column]
+      return (
+        !!predicate &&
+        typeof predicate === "object" &&
+        Object.keys(predicate).length === 1 &&
+        "$type" in predicate &&
+        predicate.$type === types.get(column)
+      )
+    })
+  )
+}
+
+function indexType(field: FieldAttribute, objectId: boolean) {
+  if (objectId) {
+    return "objectId"
+  }
+  switch (field.type) {
+    case "number":
+      return field.bigint ? "long" : "number"
+    case "boolean":
+      return "bool"
+    case "date":
+      return "date"
+    default:
+      return "string"
+  }
+}
+
 export function mongoAdapter(database: MongoDatabase, options: MongoOptions): DatabaseAdapterFactory {
   return ({ schema }) => {
     const metadata = "_runtimeDataModel" in database ? (database._runtimeDataModel as Metadata) : undefined
@@ -105,13 +186,25 @@ export function mongoAdapter(database: MongoDatabase, options: MongoOptions): Da
           issues.push("Missing collection " + name + ".")
           continue
         }
-        const indexes = (await database.$runCommandRaw({ listIndexes: name })) as {
-          cursor: { firstBatch: { key: Row; unique?: boolean; partialFilterExpression?: unknown; sparse?: boolean }[] }
-        }
+        const indexes = await readIndexes(database, name)
         const keyOf = (name: string) => key(table.fields[name]?.fieldName ?? name)
-        const actual = indexes.cursor.firstBatch
-          .filter((i) => !i.partialFilterExpression && !i.sparse)
-          .map((i) => ({ columns: Object.keys(i.key), unique: !!i.unique }))
+        const nullable = new Map<string, string>()
+        for (const [k, field] of Object.entries(table.fields)) {
+          const optional =
+            field.required === false ||
+            (field.required === undefined && !!field.onUpdate && field.defaultValue === undefined)
+          if (optional && field.type !== "json") {
+            nullable.set(keyOf(k), indexType(field, isObjectId(table.modelName, k, field)))
+          }
+        }
+        const actual = indexes.flatMap((index) => {
+          const columns = Object.keys(index.key)
+          const filter = index.partialFilterExpression
+          if (index.sparse || (filter && (!index.unique || !partialUniqueKey(filter, columns, nullable)))) {
+            return []
+          }
+          return [{ columns, unique: !!index.unique, filter: filter && JSON.stringify(filter) }]
+        })
         issues.push(...missingIndexes(name, expectedIndexes(table, keyOf), actual))
         const fields = modelFields(table.modelName)
         if (!fields) {

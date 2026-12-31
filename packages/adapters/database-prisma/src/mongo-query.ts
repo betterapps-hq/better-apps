@@ -18,8 +18,26 @@ function comparison(w: Extract<ColumnWhere, { type: "field" }>): Row {
   const { operator, value, mode } = w
   const pattern = operator === "contains" || operator === "starts_with" || operator === "ends_with"
   if (
+    mode === "insensitive" &&
+    typeof value === "string" &&
+    (operator === "gt" || operator === "gte" || operator === "lt" || operator === "lte")
+  ) {
+    const field = ref(w.column)
+    // Compare the sign, excluding missing and null fields even for a less-than predicate.
+    return {
+      $expr: {
+        $cond: [
+          { $eq: [{ $type: field }, "string"] },
+          { [operators[operator]]: [{ $strcasecmp: [field, { $literal: value }] }, 0] },
+          false
+        ]
+      }
+    }
+  }
+  if (
     pattern ||
     (mode === "insensitive" &&
+      (operator === "eq" || operator === "ne" || operator === "in" || operator === "not_in") &&
       (typeof value === "string" || (Array.isArray(value) && value.every((v) => typeof v === "string"))))
   ) {
     const values = Array.isArray(value) ? value : [value]
