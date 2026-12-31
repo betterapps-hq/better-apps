@@ -40,7 +40,7 @@
   "devDependencies": {
     "@better-apps/presence": "workspace:*",
     "@better-apps/testing": "workspace:*",
-    "@cloudflare/workers-types": "5.20261217.1",
+    "@cloudflare/workers-types": "5.20261223.1",
     "@repo/typescript-config": "workspace:*",
     "@types/node": "26.6.12",
     "@vitest/coverage-v8": "catalog:",

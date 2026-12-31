@@ -37,7 +37,7 @@
     "test:coverage": "vp test run --coverage"
   },
   "devDependencies": {
-    "@electric-sql/pglite": "0.4.3",
+    "@electric-sql/pglite": "0.6.4",
     "@repo/typescript-config": "workspace:*",
     "@types/node": "26.6.12",
     "@vitest/coverage-v8": "catalog:",
