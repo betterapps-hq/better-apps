@@ -29,8 +29,8 @@ Each app in [`demos`](demos) runs the features that fit it:
 
 - [Better Invoices](demos/better-invoices/README.md): approvals, comments, files and short links on invoices, with
   TanStack Start, Better Auth and SQLite.
-- [Better Pages](demos/better-pages/README.md): pages several people write together, with presence, on Cloudflare
-  Workers.
+- [Better Pages](demos/better-pages/README.md): collaborative editing and presence on Cloudflare Workers,
+  [AWS or Azure](demos/better-pages/hosted.md).
 - [Better Booking](demos/better-booking/README.md): one-on-one meetings and classes that guests book on an
   organization's own domain, with scheduling, short links and attachments, on Cloudflare Workers.
 - [Better Forms](demos/better-forms/README.md): forms that people answer without an account, on an organization's own

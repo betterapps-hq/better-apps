@@ -2,6 +2,7 @@
 import YProvider from "y-partyserver/provider"
 import { Awareness } from "y-protocols/awareness"
 import type { Doc } from "yjs"
+import { remoteEdit, syncLink, type Synchronize } from "./syncLink"
 import type { OpenedText } from "./textFeature"
 
 export interface TextLinkEvents {
@@ -26,9 +27,16 @@ const connectMs = 15_000
 const answerMs = 3000
 
 /** Whether a change to the text came from the room, by the origin Yjs reports. */
-export const isFromRoom = (origin: unknown) => origin instanceof YProvider
+export const isFromRoom = (origin: unknown) => origin === remoteEdit || origin instanceof YProvider
 
-export function createTextLink(doc: Doc, { address, ticket }: OpenedText, events: TextLinkEvents): TextLink {
+export function createTextLink(doc: Doc, opened: OpenedText, events: TextLinkEvents, sync?: Synchronize): TextLink {
+  if ("pageId" in opened) {
+    if (!sync) {
+      throw new Error("Set up page synchronization.")
+    }
+    return syncLink(doc, opened.pageId, opened.canWrite, sync, events)
+  }
+  const { address, ticket } = opened
   const url = new URL(address, location.href)
   // y-partyserver also shares who's here. Presence does that, so this stays empty.
   const nobody = new Awareness(doc)

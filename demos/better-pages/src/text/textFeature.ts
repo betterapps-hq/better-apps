@@ -4,14 +4,14 @@ import { BetterAppsError, defineAction, defineFeature, defineRoute, type ActionC
 import { z } from "zod"
 // With its extension, because generating the schema loads this file in Node without a bundler.
 import { pageSubject } from "../subjects.ts"
-import type { PageRooms } from "./rooms"
+import type { PageRooms, PageDocuments } from "./rooms"
 import { textsHttp } from "./textsHttp.ts"
 
 /** Where the app takes the WebSockets of the pages' rooms. */
 export const roomPath = "/api/apps/texts/rooms"
 
 export interface TextOptions {
-  rooms: PageRooms
+  rooms: PageRooms | PageDocuments | undefined
   /** Whether someone who can see a page can change it. Everyone else reads it. */
   canWrite(actor: Actor): boolean
   /** The rules of the room that shows who's here. Whoever can't join that one can't open the text either. */
@@ -19,14 +19,7 @@ export interface TextOptions {
 }
 
 /** How a tab connects to a page's text. */
-export interface OpenedText {
-  /** A path in this app. */
-  address: string
-  /** Works once, within a minute. */
-  ticket: string
-  /** Whether it may change the text. The room refuses its changes otherwise. */
-  canWrite: boolean
-}
+export type OpenedText = { canWrite: boolean } & ({ address: string; ticket: string } | { pageId: string })
 
 const input = z.object({ pageId: z.string().min(1).max(64) })
 
@@ -60,7 +53,27 @@ export function pageTexts(options: TextOptions) {
           if (!access) {
             throw new BetterAppsError("NOT_FOUND", "That page doesn’t exist, or you can’t open it.")
           }
+          if (!rooms) {
+            throw new Error("Configure the page text store.")
+          }
+          if ("sync" in rooms) {
+            return { pageId, ...access }
+          }
           return { address: rooms.addressOf(pageId), ticket: await rooms.admit(pageId, access), ...access }
+        }
+      }),
+      sync: defineAction({
+        input: input.extend({
+          vector: z.string().base64().max(65536),
+          update: z.string().base64().max(2_000_000).optional()
+        }),
+        handler: async (context) => {
+          const { pageId, vector, update } = context.input
+          const access = await accessOf(options, context, pageId)
+          if (!rooms || !("sync" in rooms) || !access || (update !== undefined && !access.canWrite)) {
+            throw new BetterAppsError("NOT_FOUND", "That page doesn’t exist, or you can’t open it.")
+          }
+          return { ...(await rooms.sync(pageId, vector, update)), ...access }
         }
       })
     },
@@ -68,7 +81,10 @@ export function pageTexts(options: TextOptions) {
       room: defineRoute({
         path: `${roomPath}/:pageId`,
         method: "GET",
-        handler: async ({ request, params }) => rooms.connect(request, params.pageId ?? "")
+        handler: async ({ request, params }) =>
+          rooms && "connect" in rooms
+            ? rooms.connect(request, params.pageId ?? "")
+            : new Response(null, { status: 404 })
       })
     }
   })

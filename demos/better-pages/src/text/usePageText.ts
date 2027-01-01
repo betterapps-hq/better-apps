@@ -4,6 +4,7 @@ import { useEffect, useEffectEvent, useState } from "react"
 import { Doc } from "yjs"
 import type { App } from "../appTypes"
 import { connectText, type TextStatus } from "./textConnection"
+import { createTextLink } from "./textLink"
 
 export interface PageText {
   /** This tab's copy of the page. */
@@ -33,6 +34,7 @@ export function usePageText(pageId: string, onSaved?: () => void): PageText {
           setCanWrite(opened.canWrite)
           return opened
         },
+        createLink: (document, opened, events) => createTextLink(document, opened, events, client.texts.sync),
         onStatus: setStatus,
         onSaved: () => saved()
       }),

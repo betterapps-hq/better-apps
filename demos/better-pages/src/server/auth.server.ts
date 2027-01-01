@@ -5,18 +5,19 @@ import { anonymous, organization } from "better-auth/plugins"
 import { asc, db, eq } from "void/db"
 import { sendEmail } from "void/email"
 import { env } from "void/env"
+import { hosted } from "../hosting"
 import { moveMemberships } from "../spaces/members.server"
 import { appUrl } from "./url"
-
 const month = 30 * 24 * 60 * 60
 
 /** Accounts with a password, guests who only gave a name, and the spaces both belong to, as organizations. */
 export const auth = betterAuth({
   baseURL: appUrl.origin,
   secret: env.BETTER_AUTH_SECRET ?? localSecret("better-auth"),
-  database: drizzleAdapter(db, { provider: "sqlite", schema }),
+  database: drizzleAdapter(db, { provider: hosted ? "pg" : "sqlite", schema }),
   emailAndPassword: {
     enabled: true,
+    disableSignUp: hosted,
     // Whoever has the old password may be signed in somewhere.
     revokeSessionsOnPasswordReset: true,
     sendResetPassword: async ({ user, url }) => {

@@ -62,7 +62,9 @@ export async function removePage(orgId: string, pageId: string): Promise<void> {
     while (!(await app.api.comments.removeSubject(pageSubject(pageId))).done) {
       // Each call removes some of them.
     }
-    await rooms.clear(pageId)
+    if ("clear" in rooms) {
+      await rooms.clear(pageId)
+    }
   } catch (error) {
     // Back in the lists, so whoever deleted it can do it again and take out what's left.
     await db.insert(page).values(deleted)

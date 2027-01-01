@@ -1,5 +1,5 @@
 import { XmlElement, XmlText, type Doc, type XmlFragment } from "yjs"
-import { textField } from "./protocol"
+import { textField } from "./protocol.ts"
 
 /** A page's title and words, as lists and search have them. */
 export interface PageOutline {

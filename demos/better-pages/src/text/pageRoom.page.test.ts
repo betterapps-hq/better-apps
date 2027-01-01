@@ -29,6 +29,14 @@ const room = () =>
     fetch(request: Request): Promise<Response>
   }
 
+async function openSocket() {
+  const opened = await clientOf(day.grace).texts.open({ pageId })
+  if (!("ticket" in opened)) {
+    throw new Error("Expected a WebSocket ticket.")
+  }
+  return opened
+}
+
 /** Knocks at the room with a ticket, or without one. */
 const knock = async (ticket?: string) =>
   room().fetch(
@@ -39,7 +47,7 @@ const knock = async (ticket?: string) =>
 
 describe("a ticket", () => {
   it("lets one tab in, once", async () => {
-    const { ticket, canWrite } = await clientOf(day.grace).texts.open({ pageId })
+    const { ticket, canWrite } = await openSocket()
     expect(canWrite).toBe(true)
 
     expect((await knock(ticket)).status).toBe(101)
@@ -47,7 +55,7 @@ describe("a ticket", () => {
   })
 
   it("works for a minute", async () => {
-    const { ticket } = await clientOf(day.grace).texts.open({ pageId })
+    const { ticket } = await openSocket()
 
     vi.setSystemTime(Date.now() + minute)
 
@@ -70,7 +78,7 @@ describe("a ticket", () => {
   })
 
   it("only lets a WebSocket through to the room", async () => {
-    const { address, ticket } = await clientOf(day.grace).texts.open({ pageId })
+    const { address, ticket } = await openSocket()
 
     expect((await day.grace.fetch(`${address}?ticket=${ticket}`)).status).toBe(426)
   })

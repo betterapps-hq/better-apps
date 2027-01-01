@@ -124,7 +124,9 @@ async function askAgain(orgId: string, userId: string): Promise<void> {
  */
 async function recheckPages(orgId: string): Promise<void> {
   const pages = await listPages(orgId)
-  await Promise.all(pages.map(async ({ id }) => rooms.recheck(id)))
+  if ("recheck" in rooms) {
+    await Promise.all(pages.map(async ({ id }) => rooms.recheck(id)))
+  }
 }
 
 interface InviteEmail {

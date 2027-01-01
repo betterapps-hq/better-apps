@@ -1,4 +1,4 @@
-import { attachments, type StorageAdapter } from "@better-apps/attachments"
+import { attachments, type AttachmentsOptions, type StorageAdapter } from "@better-apps/attachments"
 import { commentMentions, comments, commentSubjectTypes } from "@better-apps/comments"
 import { mentions } from "@better-apps/mentions"
 import { presence, type PresenceAdapter, type PresenceSubjects } from "@better-apps/presence"
@@ -11,7 +11,7 @@ import { wordsAnchor } from "../comments/wordsAnchor.ts"
 import { roomRules } from "../roomRules.ts"
 import { canComment, canWrite, invitedRoles, isOwner } from "../spaces/roles.ts"
 import { spaceSubject } from "../subjects.ts"
-import type { PageRooms } from "../text/rooms"
+import type { PageRooms, PageDocuments } from "../text/rooms"
 import { pageTexts } from "../text/textFeature.ts"
 import { linkAddress } from "./linkAddress.ts"
 
@@ -38,7 +38,7 @@ export interface FeatureOptions {
   /** The rooms that show who's here. */
   presence: PresenceAdapter
   /** The rooms that keep the pages' text. */
-  rooms: PageRooms
+  rooms?: PageRooms | PageDocuments | undefined
   /** The space each page is in, in the same order, or `null` for one that doesn't exist. */
   spacesOf(pageIds: readonly string[]): Promise<(string | null)[]>
 }
@@ -95,10 +95,37 @@ const pageRules = {
   canJoinWhenShared: ({ share }) => share.metadata?.guests === true
 } satisfies PresenceSubjects[string]
 
+type SharedOptions = Omit<FeatureOptions, "storage" | "presence">
+const subjects = { page: pageRules, space: roomRules.space }
+const files = (secret: string) =>
+  ({
+    secret,
+    maxSize,
+    contentTypes: ["application/pdf", "image/*", "text/plain"],
+    subjects: {
+      [commentSubjectTypes.comment]: {
+        canUpload: ({ actor }) => canComment(actor),
+        canModerate: ({ actor }) => isOwner(actor),
+        maxFiles: 4
+      }
+    }
+  }) satisfies Omit<AttachmentsOptions, "storage">
+
 export function createFeatures(options: FeatureOptions) {
-  const { url, storage, secret, rooms } = options
   return [
-    presence({ adapter: options.presence, subjects: { page: pageRules, space: roomRules.space } }),
+    presence({ subjects, adapter: options.presence }),
+    ...common(options),
+    attachments({ ...files(options.secret), storage: options.storage })
+  ] as const
+}
+
+export function managedFeatures(options: SharedOptions) {
+  return [presence({ subjects }), ...common(options), attachments(files(options.secret))] as const
+}
+
+function common(options: SharedOptions) {
+  const { rooms, url } = options
+  return [
     pageTexts({ rooms, canWrite, rules: pageRules }),
     linkedPages(options),
     comments({
@@ -110,19 +137,6 @@ export function createFeatures(options: FeatureOptions) {
       subjects: { [commentSubjectTypes.comment]: { canReact: ({ actor }) => canComment(actor) } },
       emojis: ["👍", "❤️", "🎉", "😄", "👀"],
       maxPerUser: 1
-    }),
-    attachments({
-      storage,
-      secret,
-      maxSize,
-      contentTypes: ["application/pdf", "image/*", "text/plain"],
-      subjects: {
-        [commentSubjectTypes.comment]: {
-          canUpload: ({ actor }) => canComment(actor),
-          canModerate: ({ actor }) => isOwner(actor),
-          maxFiles: 4
-        }
-      }
     }),
     shortLinks({
       subjects: {

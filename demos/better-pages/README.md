@@ -4,9 +4,10 @@ A space where people write pages together. You see everyone's caret, what they'v
 it, and you can comment on any words in a page. Whoever opens one of a space's invite links joins it, with an account or
 as a guest.
 
-It's a [TanStack Start](https://tanstack.com/start) app on Cloudflare Workers, built with [Void](https://void.cloud).
-The editor is [TipTap](https://tiptap.dev), and [Yjs](https://yjs.dev) merges what people write. People sign in with
-[Better Auth](https://www.better-auth.com), and each space is one of its organizations. These features run together:
+It runs on [TanStack Start](https://tanstack.com/start). Use [Void](https://void.cloud) for Cloudflare Workers or
+[deploy on AWS or Azure](hosted.md) with the Better Apps CLI. The editor is [TipTap](https://tiptap.dev), and
+[Yjs](https://yjs.dev) merges what people write. People sign in with [Better Auth](https://www.better-auth.com), and
+each space is one of its organizations. These features run together:
 
 - [`@better-apps/presence`](../../packages/features/presence/README.md) shows who's in the space, who's in each page and
   what they're doing there.

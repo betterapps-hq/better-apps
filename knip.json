@@ -123,6 +123,12 @@
     },
     "demos/better-pages": {
       "entry": [
+        "aws.config.ts",
+        "azure.config.ts",
+        "db/postgres.ts",
+        "db/postgres-columns.ts",
+        "seed-hosted.ts",
+        "src/hosted/database.server.ts",
         "void.config.ts",
         "env.ts",
         "better-apps.config.ts",

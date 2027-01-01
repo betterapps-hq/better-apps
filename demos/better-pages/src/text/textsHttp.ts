@@ -2,5 +2,6 @@
 import type { FeatureHttp } from "better-apps"
 
 export const textsHttp = {
-  open: { method: "POST", path: "/pages/:pageId/tickets" }
+  open: { method: "POST", path: "/pages/:pageId/tickets" },
+  sync: { method: "POST", path: "/pages/:pageId/sync" }
 } as const satisfies FeatureHttp

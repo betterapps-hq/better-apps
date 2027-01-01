@@ -50,3 +50,9 @@ export function ownRooms(path: string): PageRooms {
     }
   }
 }
+
+/** A PostgreSQL-backed document checks read and write access on every exchange. */
+export interface PageDocuments {
+  sync(pageId: string, vector: string, update?: string): Promise<{ vector: string; update: string }>
+  outline(pageId: string): Promise<PageOutline>
+}
