@@ -1,0 +1,7 @@
+{
+  "type": "minor",
+  "comment": "Accept a custom ID generator in the D1 adapter and preserve JSON types in SQL filters.",
+  "packageName": "@better-apps/database-kysely",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}
