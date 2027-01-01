@@ -40,19 +40,37 @@ describe("reactions client", () => {
     expect(reactions.store.getSnapshot().users).toEqual({})
   })
 
-  it("clears reaction summaries too when the reactor list reports a lost session", async () => {
-    const { client, api, as } = browser()
-    const target = { ...inv1, emoji: "👍" }
-    await api.react(target, as("ada"))
-    const call = vi.fn<typeof client.$call>(client.$call)
-    const reactions = createReactionsClient({ ...client, $call: call })
-    await reactions.load("invoice", ["inv-1"])
-    expect(reactions.store.getSnapshot().subjects[key1]?.reactions).toHaveLength(1)
-    const error = new BetterAppsClientError("UNAUTHENTICATED", "", { status: 401 })
-    call.mockRejectedValueOnce(error)
-    await expect(reactions.loadReactors(target)).rejects.toBe(error)
-    expect(reactions.store.getSnapshot().subjects[key1]?.reactions ?? []).toEqual([])
-  })
+  it.each(["reactors", "summaries"])(
+    "keeps every loaded list in the error state when %s return 401",
+    async (source) => {
+      const { client, api, as } = browser()
+      const target = { ...inv1, emoji: "👍" }
+      await api.react(target, as("ada"))
+      const call = vi.fn<typeof client.$call>(client.$call)
+      const reactions = createReactionsClient({ ...client, $call: call })
+      await reactions.load("invoice", ["inv-1"])
+      await reactions.loadReactors(target)
+      await reactions.loadReactors({ ...inv1, emoji: "🎉" })
+      expect(reactions.store.getSnapshot().subjects[key1]?.reactions).toHaveLength(1)
+      const error = new BetterAppsClientError("UNAUTHENTICATED", "", { status: 401 })
+      call.mockRejectedValueOnce(error)
+      await expect(
+        source === "reactors" ? reactions.loadReactors(target) : reactions.load("invoice", ["inv-1"])
+      ).rejects.toBe(error)
+      const state = reactions.store.getSnapshot()
+      expect(state.users).toEqual({})
+      for (const emoji of ["👍", "🎉"]) {
+        expect(state.reactors[reactionKey("invoice", "inv-1", emoji)]).toEqual({
+          state: "error",
+          error,
+          userIds: [],
+          cursor: null,
+          stale: false
+        })
+      }
+      expect(state.subjects[key1]).toEqual({ state: "error", error, reactions: [], pending: [] })
+    }
+  )
 
   it("keeps successful pages of a split request when another page is forbidden", async () => {
     const { client, api, as } = browser()

@@ -399,7 +399,7 @@ function createReactionsClientFor<Types extends ReactionsTypes>(
     return output
   }
 
-  function clear() {
+  function clear(next: ReactionsState = empty) {
     generation += 1
     calls.abort()
     calls = new AbortController()
@@ -420,10 +420,25 @@ function createReactionsClientFor<Types extends ReactionsTypes>(
     history.clear()
     asked.clear()
     refreshing.clear()
-    store.setState(() => empty)
+    store.setState(() => next)
     for (const listener of Array.from(resetListeners)) {
       listener()
     }
+  }
+
+  // A mounted hook loads a missing entry. Keep every list in the error state until an explicit retry or reset.
+  function expireSession(error: Error) {
+    const { subjects, reactors } = store.getSnapshot()
+    const failed = { state: "error" as const, error }
+    clear({
+      ...empty,
+      subjects: Object.fromEntries(
+        Object.keys(subjects).map((key) => [key, { ...failed, reactions: [], pending: nothing }])
+      ),
+      reactors: Object.fromEntries(
+        Object.keys(reactors).map((key) => [key, { ...failed, userIds: [], cursor: null, stale: false }])
+      )
+    })
   }
 
   function refuseReactors(state: ReactionsState, record: string, error: Error) {
@@ -479,13 +494,13 @@ function createReactionsClientFor<Types extends ReactionsTypes>(
     } catch (error) {
       if (started === generation) {
         const status = refusalStatus(error)
-        const keys =
-          status === 401 ? Object.keys(store.getSnapshot().subjects) : page.map((id) => subjectKey(subjectType, id))
         if (status === 401) {
-          clear()
+          expireSession(error as Error)
+          throw error
         }
         update((state) =>
-          keys.reduce((next, key) => {
+          page.reduce((next, id) => {
+            const key = subjectKey(subjectType, id)
             const failed = { state: "error" as const, error: error as Error }
             if (!status) {
               return next.subjects[key]?.state === "ready" ? next : setSubject(next, key, failed)
@@ -620,8 +635,8 @@ function createReactionsClientFor<Types extends ReactionsTypes>(
       })
     } catch (error) {
       if (started === generation && refusalStatus(error) === 401) {
-        clear()
-        update((state) => setReactors(state, key, { state: "error", error: error as Error }))
+        expireSession(error as Error)
+        throw error
       }
       apply((state) =>
         refusalStatus(error)

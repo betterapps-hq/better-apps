@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
 import { BetterAppsProvider } from "@better-apps/react"
 import { act, configure, renderHook, waitFor } from "@testing-library/react"
+import { BetterAppsClientError } from "better-apps/client"
 import type { ReactNode } from "react"
-import { describe, expect, it } from "vite-plus/test"
+import { describe, expect, it, vi } from "vite-plus/test"
 import { browser } from "../test/browser.js"
 import { useReactionSettings, useReactions, useReactors, useSubjectReactions } from "./react.js"
 
@@ -70,6 +71,20 @@ describe("reactions hooks", () => {
       await toggling
     })
     expect(result.current.writeError).toBeNull()
+  })
+
+  it("stop loading both open reactor lists after a 401", async () => {
+    const { client } = browser()
+    const error = new BetterAppsClientError("UNAUTHENTICATED", "", { status: 401 })
+    const call = vi.fn<typeof client.$call>(client.$call).mockRejectedValueOnce(error).mockRejectedValueOnce(error)
+    const expired = { ...client, $call: call }
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <BetterAppsProvider client={expired}>{children}</BetterAppsProvider>
+    )
+    const { result } = renderHook(() => [useReactors(inv1, "👍"), useReactors(inv1, "🎉")], { wrapper })
+    await waitFor(() => expect(result.current[0]?.state).toBe("error"))
+    expect(result.current[1]?.error).toBe(error)
+    expect(call).toHaveBeenCalledTimes(2)
   })
 
   it("load who reacted with an emoji", async () => {
