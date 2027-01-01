@@ -1,8 +1,8 @@
 // React hooks over the webhooks store, with no UI: apps bring their own forms, lists and buttons.
-import { useBetterApps, useStore } from "@better-apps/react"
+import { useBetterApps, useStore, useWriteError } from "@better-apps/react"
 import type { BetterApp } from "better-apps"
 import { BetterAppsClientError, type Serialized } from "better-apps/client"
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo } from "react"
 import {
   createWebhooksClient,
   readKey,
@@ -251,19 +251,12 @@ const hasCode = (error: unknown, code: string) => error instanceof BetterAppsCli
 
 /** Makes changes, and remembers why the latest was refused for as long as the hook is about the same thing. */
 function useWrites(webhooks: WebhooksClient, about: string, ids: readonly string[]) {
-  const [refused, setRefused] = useState<{ about: string; error: Error } | null>(null)
+  const { run, writeError } = useWriteError(about)
   const pending = useStore(webhooks.store, (state) => state.pending)
   const write = useCallback(
-    async <Name extends WriteName>(name: Name, input: unknown): Promise<OutputOf<BetterApp, Name> | null> => {
-      setRefused(null)
-      try {
-        return await webhooks.write(name, input as InputOf<BetterApp, Name>)
-      } catch (error) {
-        setRefused({ about, error: error instanceof Error ? error : new Error(String(error)) })
-        return null
-      }
-    },
-    [webhooks, about]
+    <Name extends WriteName>(name: Name, input: unknown): Promise<OutputOf<BetterApp, Name> | null> =>
+      run(() => webhooks.write(name, input as InputOf<BetterApp, Name>)),
+    [webhooks, run]
   )
   const joined = ids.join("\n")
   const isPending = useCallback(
@@ -271,7 +264,7 @@ function useWrites(webhooks: WebhooksClient, about: string, ids: readonly string
       id === undefined ? joined.split("\n").some((own) => pending.includes(own)) : pending.includes(id),
     [pending, joined]
   )
-  return { write, writes: { writeError: refused?.about === about ? refused.error : null, isPending } }
+  return { write, writes: { writeError, isPending } }
 }
 
 /** Whether they can manage what a list has is an answer too, so a page needn't treat a refusal as an error. */

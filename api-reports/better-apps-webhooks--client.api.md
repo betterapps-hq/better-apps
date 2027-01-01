@@ -18,12 +18,14 @@ import type { InferSchemaInput } from 'better-apps';
 import type { InferSchemaOutput } from 'better-apps';
 import { OrgEvent } from 'better-apps';
 import type { OrgEventDefinition } from 'better-apps';
+import { QueryRead as Read } from 'better-apps/client';
 import { RouteDefinition } from 'better-apps';
 import { ScheduledContext } from 'better-apps';
 import { Serialized } from 'better-apps/client';
 import { StandardSchemaV1 } from 'better-apps';
 import { Store } from 'better-apps/client';
 import type { SubjectRef } from 'better-apps';
+import { QueryState as WebhooksState } from 'better-apps/client';
 
 // @public
 export type ChosenEvent<App = BetterApp> = EventName<App> | "*";
@@ -58,14 +60,7 @@ export type OutputOf<App, Name extends CallName> = Outputs<App>[Name];
 // @public
 export type PagedName = "list" | "listDeliveries" | "listSubjectDeliveries" | "listAttempts" | "listSourceEvents" | "listConnections" | "listConnectionEvents";
 
-// @public
-export type Read<Answer = unknown> = {
-    state: "loading" | "ready" | "error";
-    data: Answer | null;
-    error: Error | null;
-    isLoading: boolean;
-    isStale: boolean;
-};
+export { Read }
 
 // @public
 export function readKey(name: ReadName, input: object): string;
@@ -167,12 +162,7 @@ export type WebhooksClient<App = BetterApp> = {
     reset(): void;
 };
 
-// @public (undocumented)
-export type WebhooksState = {
-    reads: Readonly<Record<string, Read>>;
-    pending: readonly string[];
-    person: number;
-};
+export { WebhooksState }
 
 // @public
 export type WriteName = Exclude<CallName, ReadName>;

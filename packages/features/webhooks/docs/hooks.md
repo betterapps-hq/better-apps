@@ -68,6 +68,8 @@ export const {
 
 - **Reading** gives `state` (`idle`, `loading`, `ready` or `error`), `error`, `refresh` and `isRefreshing`. Lists add
   `hasMore` and `loadMore`. Passing `null` waits, such as until someone picks a destination.
+- **`loadMore()` waits for a refresh** and uses the updated cursor. Overlapping calls share the next page. A failed
+  refresh or a client reset cancels the waiting request.
 - **Every list takes a `limit`**, which is how many rows a page has. It's 20 unless you say otherwise, and at most 100.
   `useWebhookDeliveries({ destinationId, status: ["delivered"], limit: 1 })` loads only the newest one that arrived.
 - **`useWebhookDeliveries` takes a destination, a record, or both**: a destination's own log, what was sent about
@@ -77,7 +79,8 @@ export const {
 - **Doing** takes what [its call](api.md#what-each-call-takes) takes, without the ids the hook was given. In a list, the
   first argument is the one it's about, such as `update(destination, { status: "paused" })`.
 - **Each returns what changed, or `null` when it was refused**, with the reason in `writeError`. `remove` and
-  `removeSecret` return `true` or `false`. `sendTest` and `resend` return the `delivery` and the `attempt`.
+  `removeSecret` return `true` or `false`. `sendTest` and `resend` return the `delivery` and the `attempt`. Only the
+  most recently started change can set `writeError`.
 - **`sendTest({ type })`** sends the example of that event, and `sendTest()` an empty one.
 - **`isPending()` is true from the click until the answer**, and `isPending(id)` says it for one in a list. A test or
   "Send again" waits for the receiver, so that can take 15 seconds.

@@ -20,6 +20,8 @@ import type { InferSchemaInput } from 'better-apps';
 import type { InferSchemaOutput } from 'better-apps';
 import { JsonValue } from 'better-apps/client';
 import { OrgEventDefinition } from 'better-apps';
+import { QueryRead as Read } from 'better-apps/client';
+import { QueryState as SchedulingState } from 'better-apps/client';
 import type { Serialized } from 'better-apps/client';
 import type { Share } from 'better-apps';
 import { StandardSchemaV1 } from 'better-apps';
@@ -88,14 +90,7 @@ export type PreviewDatesInput = {
     limit?: number | undefined;
 };
 
-// @public
-export type Read<Answer = unknown> = {
-    state: "loading" | "ready" | "error";
-    data: Answer | null;
-    error: Error | null;
-    isLoading: boolean;
-    isStale: boolean;
-};
+export { Read }
 
 // @public
 export type ReadInput<App, Name extends ReadName> = Name extends PagedName | "listBusyTimes" ? Omit<NonNullable<InputOf<App, Name>>, "cursor"> : NonNullable<InputOf<App, Name>>;
@@ -141,12 +136,7 @@ export type SchedulingLimits = {
     additionalFieldsSize: number;
 };
 
-// @public (undocumented)
-export type SchedulingState = {
-    reads: Readonly<Record<string, Read>>;
-    pending: readonly string[];
-    person: number;
-};
+export { SchedulingState }
 
 // @public
 export const schedulingSubjectTypes: {

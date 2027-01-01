@@ -438,6 +438,20 @@ await client.events.cancel({ eventId: "e1" })
 - `createStore(initial)` makes the store feature clients keep their state in: `getSnapshot`, `subscribe` and `setState`,
   which framework layers such as [`@better-apps/react`](../../integrations/react/README.md) bind to.
 
+### Shared queries
+
+Scheduling and webhooks each use one `createQueryStore` per client. A feature supplies its read function and describes
+which responses contain pages. It can also identify a record it already knows is gone. The store indexes reads by
+`queryKey(name, input)`, ignoring the order of top-level filters.
+
+- `show` keeps a read current while a view is open. Call the returned function when the view closes. `refresh` polls
+  visible reads and leaves requests in progress alone.
+- `loadMore` waits for a refresh and uses its new cursor. Concurrent requests share one next page. If the refresh fails,
+  the store records the error and skips the page. Access refusals clear the previous answer.
+- `write` shares a pending request by key and tracks the affected ids. After a successful change, the feature calls
+  `invalidate` to update cached records, discard obsolete responses and reload visible reads.
+- `reset` cancels requests, forgets cached data and reloads visible reads for the new session.
+
 ## Events
 
 ### Emitting
