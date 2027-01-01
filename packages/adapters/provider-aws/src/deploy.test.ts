@@ -186,6 +186,14 @@ it("isolates private data, credentials, tasks and scheduled jobs", () => {
     expect(Value).toMatch(/^[\w./=+-]{1,256}$/)
   }
   const infra = foundation(all, "pl-abc123").Resources
+  expect(infra.Tenants.Properties.DistributionConfig).toMatchObject({
+    ConnectionMode: "tenant-only",
+    ViewerCertificate: {
+      CloudFrontDefaultCertificate: true,
+      SslSupportMethod: "sni-only",
+      MinimumProtocolVersion: "TLSv1.2_2021"
+    }
+  })
   expect(infra.LoadBalancerGroup.Properties.SecurityGroupIngress).toEqual([
     { IpProtocol: "tcp", FromPort: 80, ToPort: 80, SourcePrefixListId: "pl-abc123" }
   ])

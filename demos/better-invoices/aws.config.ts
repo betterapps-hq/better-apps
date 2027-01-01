@@ -5,7 +5,7 @@ import { managedFeatures, subjects } from "./src/features.ts"
 
 export const deployment = {
   name: "better-invoices",
-  provider: aws({ region: "ap-southeast-2", web: "tanstack-start" }),
+  provider: aws({ region: "us-east-2", backupRetentionDays: 1, web: "tanstack-start" }),
   features: managedFeatures,
   subjects,
   events: appEvents

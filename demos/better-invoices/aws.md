@@ -1,8 +1,9 @@
 # Deploy Better Invoices on AWS
 
 Use the [AWS provider prerequisites](../../packages/adapters/provider-aws/README.md#deploy) and a separate environment.
-The [demo config](aws.config.ts) uses `ap-southeast-2` and the AWS-provided CloudFront hostname. Check that the region
-supports all the planned services. Run the commands from the repository root after building the workspace packages.
+The [demo config](aws.config.ts) uses `us-east-2`, one day of RDS backups and the AWS-provided CloudFront hostname.
+Check that the region supports all the planned services. Run the commands from the repository root after building the
+workspace packages.
 
 ```sh
 node packages/tooling/cli/bin.js deploy --config demos/better-invoices/aws.config.ts --env sandbox --plan --live

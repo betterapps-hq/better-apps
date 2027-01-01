@@ -160,7 +160,18 @@ export function foundation(plan: DeploymentPlan, originPrefix: string, backupRet
   const policies: object[] = []
   if (needs.hostnames) {
     add("Tenants", "CloudFront::Distribution", {
-      DistributionConfig: { ...distribution, Comment: n.hostnames, ConnectionMode: "tenant-only", TenantConfig: {} }
+      DistributionConfig: {
+        ...distribution,
+        Comment: n.hostnames,
+        ConnectionMode: "tenant-only",
+        TenantConfig: {},
+        // Use the default certificate until tenants validate their own hostnames.
+        ViewerCertificate: {
+          CloudFrontDefaultCertificate: true,
+          SslSupportMethod: "sni-only",
+          MinimumProtocolVersion: "TLSv1.2_2021"
+        }
+      }
     })
     add("RoutesGroup", "CloudFront::ConnectionGroup", { Name: n.hostnames, Enabled: true })
     out("Tenants", ref("Tenants"))
