@@ -256,11 +256,15 @@ function createCommentsClientFor<Types extends CommentsTypes>(
 
   // A list, thread and count for the same record can arrive in any order.
   let revision = 0
-  const refusedAt = new Map<string, number>()
-  const deniedSince = (subject: Subject, since: number) =>
-    (refusedAt.get(countKey(subject.subjectType, subject.subjectId)) ?? 0) > since
-  const threadDeniedSince = (thread: Thread, since: number) =>
-    deniedSince(thread, since) || (refusedAt.get(thread.id) ?? 0) > since
+  const refusals = new Map<string, { at: number; error: Error }>()
+  const refusalSince = (key: string, since: number) => {
+    const refusal = refusals.get(key)
+    return refusal && refusal.at > since ? refusal.error : null
+  }
+  const subjectRefusal = (subject: Subject, since: number) =>
+    refusalSince(countKey(subject.subjectType, subject.subjectId), since)
+  const threadRefusal = (thread: Thread, since: number) =>
+    refusalSince(thread.id, since) ?? subjectRefusal(thread, since)
 
   const clear = (next: State = empty as State) => {
     generation += 1
@@ -270,7 +274,7 @@ function createCommentsClientFor<Types extends CommentsTypes>(
     previews.clear()
     confirmed = undefined
     readers.clear()
-    refusedAt.clear()
+    refusals.clear()
     guestName = ""
     store.setState(() => next)
     for (const listener of Array.from(resetListeners)) {
@@ -455,13 +459,13 @@ function createCommentsClientFor<Types extends CommentsTypes>(
         if (!threadId) {
           return state
         }
-        refusedAt.set(threadId, ++revision)
+        refusals.set(threadId, { at: ++revision, error })
         return removeThread(state, threadId)
       }
       const matches = (item: Subject) =>
         item.subjectType === subject.subjectType && item.subjectId === subject.subjectId
       const key = countKey(subject.subjectType, subject.subjectId)
-      refusedAt.set(key, ++revision)
+      refusals.set(key, { at: ++revision, error })
       const denied = new Set(
         Object.values(state.threads)
           .filter(matches)
@@ -497,7 +501,7 @@ function createCommentsClientFor<Types extends CommentsTypes>(
     const since = revision
     // A refusal invalidates both the preview and its eventual confirmation. If the thread
     // was already gone when the write started, we cannot rule out a match by subject.
-    const refused = () => (thread ? threadDeniedSince(thread, since) : revision !== since)
+    const refused = () => (thread ? threadRefusal(thread, since) !== null : revision !== since)
     const pending = Object.fromEntries(ids.map((id) => [id, true as const]))
     const preview = (state: State) =>
       refused() ? state : { ...change(state), pending: { ...state.pending, ...pending } }
@@ -585,7 +589,7 @@ function createCommentsClientFor<Types extends CommentsTypes>(
                 ...state.counts,
                 ...Object.fromEntries(
                   page
-                    .filter((subjectId) => !deniedSince({ subjectType, subjectId }, since))
+                    .filter((subjectId) => !subjectRefusal({ subjectType, subjectId }, since))
                     .map((subjectId) => [
                       countKey(subjectType, subjectId),
                       { ...(counts[subjectId] ?? { open: 0, total: 0 }), state: "ready" as const }
@@ -1037,7 +1041,7 @@ function createCommentsClientFor<Types extends CommentsTypes>(
       }
       throw error
     }
-    if (started !== generation || deniedSince(subject, since)) {
+    if (started !== generation || subjectRefusal(subject, since)) {
       return
     }
     if (isSomeoneElse(subject, page.viewer.author)) {
@@ -1048,7 +1052,7 @@ function createCommentsClientFor<Types extends CommentsTypes>(
     }
     const threads = page.threads
       .map((thread) => reviveThread<Thread>(thread))
-      .filter((thread) => (refusedAt.get(thread.id) ?? 0) <= since)
+      .filter((thread) => !refusalSince(thread.id, since))
     const ids = threads.map((thread) => thread.id)
     showedTo(subject, page.viewer, ids, null)
     update((state) => {
@@ -1083,6 +1087,7 @@ function createCommentsClientFor<Types extends CommentsTypes>(
     const started = generation
     const apply = scoped()
     apply(change({ state: "loading", error: null }))
+    const loading = (confirmed ?? store.getSnapshot()).threadComments[threadId]
     let page: CommentPage<unknown> & { thread?: unknown }
     try {
       if (cursor === null) {
@@ -1103,7 +1108,15 @@ function createCommentsClientFor<Types extends CommentsTypes>(
     }
     // Later pages come without the thread, which the first one brought. It's gone when it was deleted meanwhile.
     const thread = page.thread ? reviveThread<Thread>(page.thread) : store.getSnapshot().threads[threadId]
-    if (!thread || threadDeniedSince(thread, since)) {
+    if (!thread) {
+      return
+    }
+    const error = threadRefusal(thread, since)
+    if (error) {
+      // The first page can be the first time we learn the subject. Only settle this load's own placeholder.
+      apply((state) =>
+        state.threadComments[threadId] === loading ? change({ ...blank, state: "error", error })(state) : state
+      )
       return
     }
     if (isSomeoneElse(thread, page.viewer.author)) {

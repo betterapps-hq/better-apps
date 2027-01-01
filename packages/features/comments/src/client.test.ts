@@ -84,12 +84,14 @@ describe("loading", () => {
     }
   })
 
-  it("ignores a thread response sent before its subject was refused", async () => {
+  async function refusedDuringLoad(scenario: "known thread" | "first load" | "counts") {
     const { client, api, as } = browser()
     const { thread } = await api.createThread({ ...onInvoice, comment: { text: "Hidden" } }, as("ada"))
     const call = vi.fn<typeof client.$call>(client.$call)
     const comments = createCommentsClient({ ...client, $call: call })
-    await comments.loadThreads(onInvoice)
+    if (scenario === "known thread") {
+      await comments.loadThreads(onInvoice)
+    }
     const snapshot = await client.$call("comments", "getThread", { threadId: thread.id })
     let release!: () => void
     call.mockReturnValueOnce(
@@ -100,11 +102,33 @@ describe("loading", () => {
     const loading = comments.loadThread(thread.id)
     const error = new BetterAppsClientError("FORBIDDEN", "", { status: 403 })
     call.mockRejectedValueOnce(error)
-    await expect(comments.loadThreads(onInvoice)).rejects.toBe(error)
-    release()
-    await loading
-    expect(comments.store.getSnapshot().threads).toEqual({})
-    expect(comments.store.getSnapshot().users).toEqual({})
+    const denied = scenario === "counts" ? comments.loadCounts("invoice", ["inv-1"]) : comments.loadThreads(onInvoice)
+    await expect(denied).rejects.toBe(error)
+    const finish = async () => {
+      release()
+      await loading
+      return comments.store.getSnapshot()
+    }
+    return { comments, thread, error, finish }
+  }
+
+  it.each(["known thread", "first load", "counts"] as const)(
+    "settles a thread load after a subject refusal (%s)",
+    async (scenario) => {
+      const { thread, error, finish } = await refusedDuringLoad(scenario)
+      const state = await finish()
+      expect(state.threads).toEqual({})
+      expect(state.users).toEqual({})
+      expect(state.threadComments[thread.id]).toEqual({ ids: [], cursor: null, state: "error", error, viewer: null })
+    }
+  )
+
+  it("keeps a successful retry when the refused load finishes last", async () => {
+    const { comments, thread, finish } = await refusedDuringLoad("first load")
+    await comments.loadThread(thread.id)
+    const state = await finish()
+    expect(state.threadComments[thread.id]).toMatchObject({ state: "ready", error: null })
+    expect(state.threads[thread.id]?.id).toBe(thread.id)
   })
 
   it("keeps counts from successful pages when a different batch is forbidden", async () => {
