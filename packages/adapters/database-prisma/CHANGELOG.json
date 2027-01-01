@@ -2,6 +2,33 @@
   "name": "@better-apps/database-prisma",
   "entries": [
     {
+      "date": "Fri, 01 Jan 2027 14:32:21 GMT",
+      "version": "0.26.1",
+      "tag": "@better-apps/database-prisma_v0.26.1",
+      "comments": {
+        "patch": [
+          {
+            "author": "ajcraswell@gmail.com",
+            "package": "@better-apps/database-prisma",
+            "commit": "5255efa7cee2e73ff0bba00eb99eb454dc60e041",
+            "comment": "Apply guarded increments to a single MongoDB document in one atomic command so concurrent writes can wait for the document lock."
+          },
+          {
+            "author": "beachball",
+            "package": "@better-apps/database-prisma",
+            "comment": "Bump @better-apps/core to v0.26.1",
+            "commit": "not available"
+          },
+          {
+            "author": "beachball",
+            "package": "@better-apps/database-prisma",
+            "comment": "Bump @better-apps/adapter-test to v0.26.1",
+            "commit": "not available"
+          }
+        ]
+      }
+    },
+    {
       "date": "Fri, 01 Jan 2027 13:52:11 GMT",
       "version": "0.26.0",
       "tag": "@better-apps/database-prisma_v0.26.0",

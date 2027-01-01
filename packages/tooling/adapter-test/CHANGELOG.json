@@ -2,6 +2,21 @@
   "name": "@better-apps/adapter-test",
   "entries": [
     {
+      "date": "Fri, 01 Jan 2027 14:32:21 GMT",
+      "version": "0.26.1",
+      "tag": "@better-apps/adapter-test_v0.26.1",
+      "comments": {
+        "patch": [
+          {
+            "author": "beachball",
+            "package": "@better-apps/adapter-test",
+            "comment": "Bump @better-apps/core to v0.26.1",
+            "commit": "not available"
+          }
+        ]
+      }
+    },
+    {
       "date": "Fri, 01 Jan 2027 13:52:11 GMT",
       "version": "0.26.0",
       "tag": "@better-apps/adapter-test_v0.26.0",

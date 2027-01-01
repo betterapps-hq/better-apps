@@ -1,6 +1,6 @@
 {
   "name": "@better-apps/database-prisma",
-  "version": "0.26.0",
+  "version": "0.26.1",
   "description": "A Prisma database adapter for Better Apps.",
   "license": "MIT",
   "type": "module",

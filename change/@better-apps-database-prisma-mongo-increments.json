@@ -1,7 +1,0 @@
-{
-  "type": "patch",
-  "comment": "Apply guarded increments to a single MongoDB document in one atomic command so concurrent writes can wait for the document lock.",
-  "packageName": "@better-apps/database-prisma",
-  "email": "ajcraswell@gmail.com",
-  "dependentChangeType": "patch"
-}
