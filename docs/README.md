@@ -4,7 +4,7 @@
 - [Shared client queries, pagination, cache invalidation and pending writes](../packages/core/better-apps/README.md#shared-queries)
 - [Write errors in React hooks](../packages/integrations/react/README.md#write-errors)
 - [Database schemas, field selection, joins, guarded counter updates and adapter factory](../packages/core/core/README.md)
-- [Database adapter support, JSON filters and bulk inserts](database-adapters.md)
+- [Database adapter support, atomic increments, JSON filters and bulk inserts](database-adapters.md)
 - [Database adapter contract tests, server suites, seed data and benchmarks](../packages/tooling/adapter-test/README.md)
 - [Testing features with Vitest, test apps and databases](../packages/tooling/testing/README.md)
 - [Generate and check live database schemas for Drizzle, Kysely and Prisma](../packages/tooling/cli/README.md)

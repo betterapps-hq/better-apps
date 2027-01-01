@@ -58,6 +58,65 @@ function recordingMongo() {
 
 const model = "comment"
 
+it("keeps counter types and literal assignments in the atomic update and returns null on a stale guard", async () => {
+  const commands: object[] = []
+  const database = {
+    ...recordingMongo().client,
+    async $runCommandRaw(command: object) {
+      commands.push(command)
+      return { value: null, ok: 1 }
+    }
+  }
+  const db = prismaAdapter(database, { provider: "mongodb" })({ schema })
+  const row = await db.incrementOne({
+    model,
+    where: [{ field: "score", operator: "lt", value: 3 }],
+    increment: { views: 2, score: 1 },
+    set: { authorName: "$body" }
+  })
+  expect(row).toBeNull()
+  expect(commands).toMatchObject([
+    {
+      update: [
+        {
+          $set: {
+            author: { $literal: "$body" },
+            score: { $add: [{ $ifNull: ["$score", 0] }, 1] },
+            views: { $add: [{ $ifNull: ["$views", 0] }, { $numberLong: "2" }] }
+          }
+        }
+      ]
+    }
+  ])
+})
+
+it("applies the entire increment guard in one command and never replays an uncertain result", async () => {
+  const commands: object[] = []
+  const database = {
+    async $transaction(): Promise<never> {
+      throw new Error("Unexpected transaction")
+    },
+    async $runCommandRaw(command: object) {
+      commands.push(command)
+      throw new Error("Lost response")
+    }
+  }
+  const db = prismaAdapter(database, { provider: "mongodb" })({ schema })
+  await expect(
+    db.incrementOne({
+      model,
+      where: [
+        { field: "authorName", value: "A" },
+        { field: "score", operator: "lt", value: 3 }
+      ],
+      increment: { score: 1 }
+    })
+  ).rejects.toThrow("Lost response")
+  expect(commands).toMatchObject([
+    { findAndModify: "comment", query: { $and: [{ author: { $eq: "A" } }, { score: { $lt: 3 } }] }, new: true }
+  ])
+})
+
 it("retries a transient MongoDB conflict only for an internal guarded write", async () => {
   const { client, db, tx, writes } = recordingMongo()
   let attempts = 0

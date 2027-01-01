@@ -11,7 +11,7 @@ import {
   type ColumnWhere,
   type FieldAttribute
 } from "@better-apps/core/db/adapter"
-import { filtered, selection, key } from "./mongo-query.js"
+import { filtered, incrementPipeline, selection, key } from "./mongo-query.js"
 
 export type MongoOptions = {
   provider: "mongodb"
@@ -283,6 +283,7 @@ export function mongoAdapter(database: MongoDatabase, options: MongoOptions): Da
           {
             encode,
             decode,
+            bigints: new Set([...columns].filter(([, { field }]) => field.bigint).map(([column]) => column)),
             delegate(client: object) {
               const name = modelName[0]!.toLowerCase() + modelName.slice(1)
               const delegate = (client as Record<string, Delegate>)[name]
@@ -404,7 +405,21 @@ export function mongoAdapter(database: MongoDatabase, options: MongoOptions): Da
           }))
         },
         update: (input) => update(input.table, input.where, input.update),
-        incrementOne: ({ table, where, set, increment }) => update(table, where, set, increment),
+        async incrementOne({ table, where, set, increment }) {
+          const stages = filtered(where)
+          // A related guard needs $lookup. Keep that read and write in one transaction, and respect caller transactions.
+          if (client !== database || !database.$runCommandRaw || stages.length !== 1 || !stages[0]?.$match) {
+            return update(table, where, set, increment)
+          }
+          const model = models.get(table)!
+          const result = (await database.$runCommandRaw({
+            findAndModify: toSnakeCase(table),
+            query: stages[0].$match,
+            update: incrementPipeline(set, increment, model.bigints),
+            new: true
+          })) as { value: Row | null }
+          return result.value === null ? null : model.decode(result.value, true)
+        },
         updateMany: ({ table, where, update }) =>
           atomic(async (tx) => {
             const model = models.get(table)!,
