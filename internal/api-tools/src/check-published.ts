@@ -7,7 +7,7 @@ export async function checkPublished(workspaces: Workspace[], request: typeof fe
   const packages = workspaces.filter((pkg) => !pkg.private)
   const results = await Promise.all(
     packages.map(async ({ name }) => {
-      const url = `https://registry.npmjs.org/${name.replace("/", "%2f")}`
+      const url = `https://registry.npmjs.org/${encodeURIComponent(name)}`
       const response = await request(url, {
         headers: { Accept: "application/vnd.npm.install-v1+json" },
         signal: AbortSignal.timeout(15_000)

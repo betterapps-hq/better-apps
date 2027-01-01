@@ -7,7 +7,7 @@ describe("first npm releases", () => {
     await checkPublished([{ name: "example" }, { name: "@org/core" }, { name: "local", private: true }], request)
     expect(request.mock.calls.map(([url]) => url)).toEqual([
       "https://registry.npmjs.org/example",
-      "https://registry.npmjs.org/@org%2fcore"
+      "https://registry.npmjs.org/%40org%2Fcore"
     ])
   })
 
