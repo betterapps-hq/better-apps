@@ -2,7 +2,9 @@
 import { describe, expect, it, vi } from "vite-plus/test"
 import { add, minutes, receiver, setup, stopTheClock } from "../test/app.js"
 import { browser } from "../test/browser.js"
+import { fromStripe, stripeEvent, stripeSecret } from "../test/senders.js"
 import { createWebhooksClient, readKey } from "./client.js"
+import { stripe } from "./sources.js"
 
 stopTheClock()
 
@@ -130,6 +132,114 @@ describe("a change", () => {
 })
 
 describe("a read", () => {
+  it("clears cached source logs and payloads without hiding the organization's destinations", async () => {
+    let allowed = true
+    const t = setup({
+      sources: { stripe: stripe({ secret: stripeSecret, handle: () => undefined }) },
+      canManageSources: () => allowed
+    })
+    await t.post("stripe", fromStripe({ body: stripeEvent("evt_1") }))
+    await t.settle()
+    const webhooks = createWebhooksClient(browser(t).client)
+    const log = { source: "stripe" } as const
+    await webhooks.load("list", {})
+    await webhooks.load("listSourceEvents", log)
+    const [event] = webhooks.find("listSourceEvents", log)!.data!.receivedEvents
+    const detail = { receivedEventId: event!.id }
+    await webhooks.load("getReceivedEvent", detail)
+    expect(webhooks.find("getReceivedEvent", detail)?.state).toBe("ready")
+    allowed = false
+    await webhooks.load("listSourceEvents", { ...log, limit: 2 })
+    expect(webhooks.find("listSourceEvents", { ...log, limit: 2 })?.error).toMatchObject({ code: "FORBIDDEN" })
+    expect(webhooks.find("listSourceEvents", log)).toBeUndefined()
+    expect(webhooks.find("getReceivedEvent", detail)).toBeUndefined()
+    expect(webhooks.find("list", {})?.state).toBe("ready")
+  })
+
+  it("clears both source and organization data when the session expires", async () => {
+    const t = setup({ canManageSources: () => true })
+    const { webhooks, session } = browser(t)
+    await webhooks.load("listSources", {})
+    await webhooks.load("list", {})
+    expect(webhooks.find("listSources", {})?.state).toBe("ready")
+    expect(webhooks.find("list", {})?.state).toBe("ready")
+    session.userId = null
+    await webhooks.load("listConnections", {})
+    expect(webhooks.find("listConnections", {})?.error).toMatchObject({ code: "UNAUTHENTICATED" })
+    expect(webhooks.find("listSources", {})).toBeUndefined()
+    expect(webhooks.find("list", {})).toBeUndefined()
+  })
+
+  it("clears the shared catalog but keeps independently authorized source logs", async () => {
+    let allowed = true
+    const t = setup({
+      sources: { stripe: stripe({ secret: stripeSecret, handle: () => undefined }) },
+      canManage: () => allowed,
+      canManageSources: () => true
+    })
+    const log = { source: "stripe" } as const
+    const { destination } = await add(t)
+    const one = { destinationId: destination.id }
+    const webhooks = createWebhooksClient(browser(t).client)
+    await webhooks.load("listSources", {})
+    await webhooks.load("getSource", log)
+    await webhooks.load("listSourceEvents", log)
+    expect(webhooks.find("getSource", log)?.state).toBe("ready")
+    await webhooks.load("get", one)
+    await webhooks.load("list", {})
+    expect(webhooks.find("get", one)?.data?.destination.id).toBe(destination.id)
+    allowed = false
+    await webhooks.load("listConnections", {})
+    expect(webhooks.find("listConnections", {})?.error).toMatchObject({ code: "FORBIDDEN" })
+    expect(webhooks.find("list", {})).toBeUndefined()
+    expect(webhooks.find("get", one)).toBeUndefined()
+    expect(webhooks.find("listSourceEvents", log)?.state).toBe("ready")
+    expect(webhooks.find("listSources", {})).toBeUndefined()
+    expect(webhooks.find("getSource", log)).toBeUndefined()
+    await webhooks.load("listSources", {})
+    expect(webhooks.find("listSources", {})?.state).toBe("ready")
+  })
+
+  it("clears management data when listing sources confirms both permissions are gone", async () => {
+    let allowed = true
+    const t = setup({ canManage: () => allowed, canManageSources: () => allowed })
+    const { webhooks } = browser(t)
+    await webhooks.load("list", {})
+    expect(webhooks.find("list", {})?.state).toBe("ready")
+    allowed = false
+    await webhooks.load("listSources", {})
+    expect(webhooks.find("listSources", {})?.error).toMatchObject({ code: "FORBIDDEN" })
+    expect(webhooks.find("list", {})).toBeUndefined()
+  })
+
+  it("clears a missing destination's cached log without clearing another destination", async () => {
+    const t = setup()
+    const first = { destinationId: (await add(t)).destination.id }
+    const other = { destinationId: (await add(t)).destination.id }
+    const { webhooks } = browser(t)
+    await webhooks.load("listDeliveries", first)
+    await webhooks.load("get", other)
+    expect(webhooks.find("listDeliveries", first)?.state).toBe("ready")
+    await t.api.remove(first, t.as("alex"))
+    await webhooks.load("get", first)
+    expect(webhooks.find("get", first)?.error).toMatchObject({ code: "NOT_FOUND" })
+    expect(webhooks.find("listDeliveries", first)).toBeUndefined()
+    expect(webhooks.find("get", other)?.data?.destination.id).toBe(other.destinationId)
+  })
+
+  it("keeps a destination and its other secrets when one secret is missing", async () => {
+    const t = setup()
+    const one = { destinationId: (await add(t)).destination.id }
+    const { webhooks } = browser(t)
+    await webhooks.load("get", one)
+    await webhooks.load("listSecrets", one)
+    const missing = { ...one, secretId: crypto.randomUUID() }
+    await webhooks.load("getSecret", missing)
+    expect(webhooks.find("getSecret", missing)?.error).toMatchObject({ code: "NOT_FOUND" })
+    expect(webhooks.find("get", one)?.data?.destination.id).toBe(one.destinationId)
+    expect(webhooks.find("listSecrets", one)?.data?.secrets).toHaveLength(1)
+  })
+
   it("loads the next page once from the refreshed cursor when a poll is still running", async () => {
     const t = setup()
     await add(t)

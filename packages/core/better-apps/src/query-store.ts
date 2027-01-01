@@ -32,12 +32,12 @@ export function queryKey(name: string, input: object): string {
 /** The feature supplies its transport and identifies the rows of a paged response. */
 export type QueryOptions<Name extends string> = {
   read(name: Name, input: QueryData, signal: AbortSignal): Promise<QueryData>
-  /** Reads with the same key lose their cached answers together when the server denies access. */
-  accessKey?(name: Name, input: QueryData): string
+  /** Reads with the same key lose their cached answers together. The refusal is the same for every key compared. */
+  accessKey?(name: Name, input: QueryData, refusal: { name: Name; status: 401 | 403 | 404 }): string
   /** Which list to append to, or undefined for a single response. */
   page?(name: Name, input: QueryData): { rows: string; all?: boolean; idOf?: (row: QueryData) => unknown } | undefined
-  /** A locally known error, such as an item removed by this client. */
-  errorFor?(input: QueryData): Error | undefined
+  /** A local error before a read, or a more specific error when a related read was refused. */
+  errorFor?(input: QueryData, relatedStatus?: 401 | 403 | 404): Error | undefined
 }
 
 /** Coordinates reads and writes for one feature without depending on a UI framework. */
@@ -59,11 +59,17 @@ export type QueryStore<Name extends string, Result> = {
 const missing: QueryRead = { state: "loading", data: null, error: null, isLoading: false, isStale: true }
 
 /** A proxy may refuse access before the app can send its own error code. */
-function isRefusal(error: Error | null | undefined): error is BetterAppsClientError {
-  return (
-    error instanceof BetterAppsClientError &&
-    ([401, 403, 404].includes(error.status) || ["UNAUTHENTICATED", "FORBIDDEN", "NOT_FOUND"].includes(error.code))
-  )
+function refusalStatus(error: Error) {
+  if (!(error instanceof BetterAppsClientError)) {
+    return undefined
+  }
+  if (error.status === 401 || error.code === "UNAUTHENTICATED") {
+    return 401
+  }
+  if (error.status === 403 || error.code === "FORBIDDEN") {
+    return 403
+  }
+  return error.status === 404 || error.code === "NOT_FOUND" ? 404 : undefined
 }
 
 /** Manage the requests and visible lists of one feature on one client. */
@@ -114,7 +120,7 @@ export function createQueryStore<Name extends string, Result>(options: QueryOpti
     return { ...first, cursor, [rows]: found }
   }
 
-  function refuse(key: string, name: Name, input: QueryData, error: Error) {
+  function refuse(key: string, name: Name, input: QueryData, error: Error, status: 401 | 403 | 404) {
     const failed: QueryRead = { ...missing, state: "error", isStale: false, error }
     const { accessKey } = options
     if (!accessKey) {
@@ -123,17 +129,18 @@ export function createQueryStore<Name extends string, Result>(options: QueryOpti
     }
 
     // Publish one snapshot so a view can't fall back to a related answer after the refusal.
-    const denied = accessKey(name, input)
+    const refusal = { name, status }
+    const denied = accessKey(name, input, refusal)
     const reads = { ...store.getSnapshot().reads }
     for (const other of Object.keys(reads)) {
       const [otherName, otherInput] = JSON.parse(other) as [Name, QueryData]
-      if (other === key || accessKey(otherName, otherInput) !== denied) {
+      if (other === key || accessKey(otherName, otherInput, refusal) !== denied) {
         continue
       }
       // A request that started before the refusal must not put the old data back.
       latest.delete(other)
       if (shown.has(other)) {
-        reads[other] = failed
+        reads[other] = { ...failed, error: options.errorFor?.(otherInput, status) ?? error }
       } else {
         delete reads[other]
       }
@@ -160,8 +167,9 @@ export function createQueryStore<Name extends string, Result>(options: QueryOpti
       }
       latest.delete(key)
       const { error } = change
-      if (isRefusal(error)) {
-        refuse(key, name, input, error)
+      const status = error && refusalStatus(error)
+      if (error && status) {
+        refuse(key, name, input, error, status)
         return
       }
       put(key, { ...change, isLoading: false })
