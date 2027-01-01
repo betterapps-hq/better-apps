@@ -1,5 +1,12 @@
 import { describe, expect, it, vi } from "vite-plus/test"
-import { BetterAppsClientError, createQueryStore, type QueryOptions } from "./client.js"
+import {
+  BetterAppsClientError,
+  createQueryStore,
+  parseQueryKey,
+  queryKey,
+  type QueryOptions,
+  type QueryState
+} from "./client.js"
 
 type Data = Record<string, unknown>
 
@@ -24,6 +31,58 @@ const input = { limit: 1 }
 const page = (id: string, cursor: string | null) => ({ items: [{ id }], cursor })
 
 describe("shared reads", () => {
+  it("shares equivalent filters and reuses the original input when the caller changes its object", async () => {
+    const { read, queries } = setup()
+    const filter = { search: 'a,"b"]', from: new Date("2027-01-02T00:00:00Z"), limit: undefined }
+    const same = { from: "2027-01-02T00:00:00.000Z", search: filter.search }
+    expect(parseQueryKey(queryKey("item", filter))).toStrictEqual({ name: "item", input: same })
+    read.mockResolvedValue({ id: 1 })
+    const hide = queries.show("item", filter)
+    filter.search = "changed"
+    await queries.load("item", same)
+    expect(read).toHaveBeenCalledTimes(1)
+    expect(queries.find("item", filter)).toBeUndefined()
+    expect(queries.find("list", same)).toBeUndefined()
+    expect(queries.store.getSnapshot().reads[queryKey("item", same)]?.data).toEqual({ id: 1 })
+    queries.refresh()
+    await queries.load("item", same)
+    expect(read.mock.calls.map(([, request]) => request)).toEqual([same, same])
+    hide()
+  })
+
+  it("refreshes the visible rows in one request and keeps the new cursor and totals", async () => {
+    const { read, queries } = setup()
+    const rows = (start: number, count: number) => Array.from({ length: count }, (_, i) => ({ id: start + i }))
+    read
+      .mockResolvedValueOnce({ items: rows(0, 20), cursor: "next", total: 55 })
+      .mockResolvedValueOnce({ items: rows(20, 20), cursor: "old", total: 55 })
+      .mockResolvedValueOnce({ items: rows(1, 40), cursor: "fresh", total: 54 })
+    await queries.load("list", {})
+    await queries.loadMore("list", {})
+    await queries.load("list", {})
+    expect(read.mock.calls.map(([, request]) => request)).toEqual([{}, { cursor: "next" }, { limit: 40 }])
+    expect(queries.find("list", {})?.data).toEqual({ items: rows(1, 40), cursor: "fresh", total: 54 })
+  })
+
+  it("reads a whole range in bounded pages and keeps the first row for each feature-defined identity", async () => {
+    const read = vi.fn<QueryOptions<"events">["read"]>()
+    const queries = createQueryStore({
+      read,
+      page: () => ({ rows: "events", all: true, idOf: (row) => row.date })
+    })
+    const first = { id: "series", date: "Monday" }
+    const next = { id: "series", date: "Tuesday" }
+    read
+      .mockResolvedValueOnce({ events: [first], cursor: "next", title: "Week" })
+      .mockResolvedValueOnce({ events: [{ ...first, id: "duplicate" }, next], cursor: null })
+    await queries.load("events", { week: 1 })
+    expect(read.mock.calls.map(([, request]) => request)).toEqual([
+      { week: 1, limit: 100 },
+      { week: 1, limit: 100, cursor: "next" }
+    ])
+    expect(queries.find("events", { week: 1 })?.data).toEqual({ events: [first, next], cursor: null, title: "Week" })
+  })
+
   it("shares a poll and follows its cursor once, even when the next page overlaps", async () => {
     const { read, queries } = setup()
     const refresh = deferred<Data>()
@@ -134,6 +193,74 @@ describe("shared reads", () => {
     await more
     expect(read).toHaveBeenCalledTimes(3)
     expect(queries.find("list", input)?.data).toEqual(current)
+  })
+
+  it("shares a read until its last subscriber leaves, then stops polling it", async () => {
+    const { queries, read } = setup()
+    read.mockResolvedValue({ id: 1 })
+    const first = queries.show("item", { id: 1 })
+    const last = queries.show("item", { id: 1 })
+    await queries.load("item", { id: 1 })
+    expect(read).toHaveBeenCalledTimes(1)
+    first()
+    queries.refresh()
+    await queries.load("item", { id: 1 })
+    expect(read).toHaveBeenCalledTimes(2)
+    last()
+    await Promise.resolve()
+    queries.refresh()
+    expect(read).toHaveBeenCalledTimes(2)
+    expect(queries.find("item", { id: 1 })?.isStale).toBe(true)
+  })
+
+  it("publishes the changed rows and all visible refreshes together before subscribers can poll", async () => {
+    const { queries, read } = setup()
+    const first = { id: 1 }
+    const second = { id: 2 }
+    const hidden = { id: 3 }
+    read.mockImplementation(async (_, item) => item)
+    const leaveFirst = queries.show("item", first)
+    const leaveSecond = queries.show("item", second)
+    await Promise.all([first, second, hidden].map((item) => queries.load("item", item)))
+    read.mockClear()
+    const snapshots: QueryState[] = []
+    const stop = queries.store.subscribe(() => {
+      snapshots.push(queries.store.getSnapshot())
+      if (snapshots.length === 1) {
+        queries.refresh()
+      }
+    })
+    queries.invalidate((item) => ({ ...item, changed: true }))
+    stop()
+    expect(snapshots).toHaveLength(1)
+    expect(snapshots[0]?.reads).toMatchObject({
+      [queryKey("item", first)]: { data: { id: 1, changed: true }, isLoading: true, isStale: false },
+      [queryKey("item", second)]: { data: { id: 2, changed: true }, isLoading: true, isStale: false },
+      [queryKey("item", hidden)]: { data: { id: 3, changed: true }, isLoading: false, isStale: true }
+    })
+    await Promise.all([queries.load("item", first), queries.load("item", second)])
+    expect(read.mock.calls.map(([, item]) => item)).toEqual([first, second])
+    expect(queries.find("item", first)?.data).toEqual(first)
+    leaveFirst()
+    leaveSecond()
+  })
+
+  it("clears a locally removed item in the same update without fetching it", async () => {
+    let removed = false
+    const gone = new BetterAppsClientError("NOT_FOUND", "Gone", { status: 404 })
+    const read = vi.fn<QueryOptions<"item">["read"]>().mockResolvedValue({ id: 1 })
+    const queries = createQueryStore({ read, errorFor: () => (removed ? gone : undefined) })
+    const leave = queries.show("item", {})
+    await queries.load("item", {})
+    const shown: unknown[] = []
+    const stop = queries.store.subscribe(() => shown.push(queries.find("item", {})?.data))
+    removed = true
+    queries.invalidate()
+    expect(shown).toEqual([null])
+    expect(queries.find("item", {})?.error).toBe(gone)
+    expect(read).toHaveBeenCalledTimes(1)
+    stop()
+    leave()
   })
 
   it("replaces an obsolete response after a write and only reloads visible reads", async () => {

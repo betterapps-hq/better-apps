@@ -1,7 +1,7 @@
 // React hooks over the scheduling store, with no UI: apps bring their own calendars, buttons and lists.
 import { useBetterApps, useStore, useWriteError } from "@better-apps/react"
 import type { BetterApp } from "better-apps"
-import { BetterAppsClientError } from "better-apps/client"
+import { BetterAppsClientError, parseQueryKey } from "better-apps/client"
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { accessKey } from "./accessKey.js"
 import type { EventTypeTimesInput, PeopleTimesInput } from "./callInputs.js"
@@ -335,6 +335,8 @@ const peopleAtOnce = defaultLimits.peoplePerCall
 
 const browserTimeZone = () => new Intl.DateTimeFormat().resolvedOptions().timeZone
 
+const inputIn = <Name extends ReadName>(key: string) => parseQueryKey<Name, ReadInput<BetterApp, Name>>(key).input
+
 /**
  * Keeps a read current while it's on screen. When it's asked for another time, such as the next month, or for other
  * words, the last answer stays until the next one is there.
@@ -355,16 +357,10 @@ function useRead<Name extends ReadName>(name: Name, input: ReadInput<BetterApp, 
   const previous = useStore(scheduling.store, ({ reads }) =>
     key !== null && !read?.data && last?.about === about ? reads[last.key]?.data : null
   )
-  useEffect(() => {
-    if (key === null) {
-      return undefined
-    }
-    const [, given] = JSON.parse(key) as [Name, ReadInput<BetterApp, Name>]
-    return scheduling.show(name, given)
-  }, [scheduling, name, key])
+  useEffect(() => (key === null ? undefined : scheduling.show(name, inputIn<Name>(key))), [scheduling, name, key])
   const refresh = useCallback(async () => {
     if (key !== null) {
-      await scheduling.load(name, (JSON.parse(key) as [Name, ReadInput<BetterApp, Name>])[1])
+      await scheduling.load(name, inputIn<Name>(key))
     }
   }, [scheduling, name, key])
 
@@ -378,7 +374,7 @@ function useRead<Name extends ReadName>(name: Name, input: ReadInput<BetterApp, 
     about,
     data,
     /** What was asked for the answer that's shown. */
-    shownInput: data && shownKey ? (JSON.parse(shownKey) as [Name, ReadInput<BetterApp, Name>])[1] : null,
+    shownInput: data && shownKey ? inputIn<Name>(shownKey) : null,
     result: {
       state: stateOf(key, read, data !== null),
       error: read?.error ?? null,
@@ -402,7 +398,7 @@ function usePages<Name extends PagedName>(name: Name, input: ReadInput<BetterApp
   const { scheduling, key, result, ...rest } = useRead(name, input)
   const loadMore = useCallback(async () => {
     if (key !== null) {
-      await scheduling.loadMore(name, (JSON.parse(key) as [Name, ReadInput<BetterApp, Name>])[1])
+      await scheduling.loadMore(name, inputIn<Name>(key))
     }
   }, [scheduling, name, key])
   const { cursor = null } = (rest.data ?? {}) as { cursor?: string | null }

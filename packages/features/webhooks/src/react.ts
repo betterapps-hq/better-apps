@@ -1,7 +1,7 @@
 // React hooks over the webhooks store, with no UI: apps bring their own forms, lists and buttons.
 import { useBetterApps, useStore, useWriteError } from "@better-apps/react"
 import type { BetterApp } from "better-apps"
-import { BetterAppsClientError, type Serialized } from "better-apps/client"
+import { BetterAppsClientError, parseQueryKey, type Serialized } from "better-apps/client"
 import { useCallback, useEffect, useMemo } from "react"
 import {
   createWebhooksClient,
@@ -193,7 +193,7 @@ const useWebhooksClient = (): WebhooksClient => createWebhooksClient(useBetterAp
 
 const none: never[] = []
 
-const inputIn = <Name extends ReadName>(key: string) => (JSON.parse(key) as [Name, InputOf<BetterApp, Name>])[1]
+const inputIn = <Name extends ReadName>(key: string) => parseQueryKey<Name, InputOf<BetterApp, Name>>(key).input
 
 /** Keeps a read current while it's on screen. */
 function useRead<Name extends ReadName>(name: Name, input: InputOf<BetterApp, Name> | null) {

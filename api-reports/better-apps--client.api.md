@@ -104,6 +104,12 @@ export const largestPage = 100;
 export const pageSize = 20;
 
 // @public
+export function parseQueryKey<Name extends string = string, Input extends object = QueryData>(key: string): {
+    name: Name;
+    input: Input;
+};
+
+// @public
 export type QueryData = Record<string, unknown>;
 
 // @public
@@ -179,7 +185,7 @@ export function untilRemoved(call: Promise<unknown>): Promise<void>;
 
 // Warnings were encountered during analysis:
 //
-// dist/client.d.ts:53:5 - (ae-forgotten-export) The symbol "FeatureHttp" needs to be exported by the entry point client.d.ts
+// dist/client.d.ts:54:5 - (ae-forgotten-export) The symbol "FeatureHttp" needs to be exported by the entry point client.d.ts
 
 // (No @packageDocumentation comment for this package)
 

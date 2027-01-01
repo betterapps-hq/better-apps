@@ -65,10 +65,10 @@ export { Read }
 // @public
 export function readKey(name: ReadName, input: object): string;
 
-// Warning: (ae-forgotten-export) The symbol "reads" needs to be exported by the entry point client.d.ts
+// Warning: (ae-forgotten-export) The symbol "access" needs to be exported by the entry point client.d.ts
 //
 // @public
-export type ReadName = (typeof reads)[number];
+export type ReadName = keyof typeof access;
 
 // @public
 export type Sent<App = BetterApp> = {
@@ -169,10 +169,10 @@ export type WriteName = Exclude<CallName, ReadName>;
 
 // Warnings were encountered during analysis:
 //
-// dist/client.d.ts:38:5 - (ae-forgotten-export) The symbol "MetadataIn" needs to be exported by the entry point client.d.ts
-// dist/client.d.ts:51:5 - (ae-forgotten-export) The symbol "WebhookEvent" needs to be exported by the entry point client.d.ts
-// dist/client.d.ts:51:5 - (ae-forgotten-export) The symbol "WebhookEventOf" needs to be exported by the entry point client.d.ts
-// dist/client.d.ts:96:5 - (ae-forgotten-export) The symbol "WebhookAttempt" needs to be exported by the entry point client.d.ts
+// dist/client.d.ts:39:5 - (ae-forgotten-export) The symbol "MetadataIn" needs to be exported by the entry point client.d.ts
+// dist/client.d.ts:52:5 - (ae-forgotten-export) The symbol "WebhookEvent" needs to be exported by the entry point client.d.ts
+// dist/client.d.ts:52:5 - (ae-forgotten-export) The symbol "WebhookEventOf" needs to be exported by the entry point client.d.ts
+// dist/client.d.ts:97:5 - (ae-forgotten-export) The symbol "WebhookAttempt" needs to be exported by the entry point client.d.ts
 
 // (No @packageDocumentation comment for this package)
 

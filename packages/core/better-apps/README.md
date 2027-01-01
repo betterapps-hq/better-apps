@@ -444,12 +444,14 @@ await client.events.cancel({ eventId: "e1" })
 
 Scheduling and webhooks each use one `createQueryStore` per client. A feature supplies its read function and describes
 which responses contain pages. It can also identify a record it already knows is gone. The store indexes reads by
-`queryKey(name, input)`, ignoring the order of top-level filters.
+`queryKey(name, input)`, ignoring the order of top-level filters. Use `parseQueryKey(key)` on a key from `queryKey` to
+recover the name and serialized input. Dates become strings and filters with undefined values drop out.
 
 - `show` keeps a read current while a view is open. Call the returned function when the view closes. `refresh` polls
   visible reads and leaves requests in progress alone.
 - `loadMore` waits for a refresh and uses its new cursor. Concurrent requests share one next page. If the refresh fails,
-  the store records the error and skips the page.
+  the store records the error and skips the page. A refresh tries to refill the visible list, fetching up to 100 rows
+  per request. The store drops duplicate rows by `id` or the feature's `idOf` function.
 - `UNAUTHENTICATED`, `FORBIDDEN` and `NOT_FOUND` clear the previous answer. HTTP 401, 403 and 404 do the same even
   without a JSON error body. Supply `accessKey(name, input, refusal)` to clear related answers together. For each read,
   `refusal.name` identifies the request that failed and `refusal.status` gives its HTTP status or the equivalent of its
@@ -457,7 +459,8 @@ which responses contain pages. It can also identify a record it already knows is
   failures keep the previous data visible. When a related read is on screen, `errorFor(input, relatedStatus)` can supply
   that read’s own error. For example, a list can report a permission denial while its records stay hidden as missing.
 - `write` shares a pending request by key and tracks the affected ids. After a successful change, the feature calls
-  `invalidate` to update cached records, discard obsolete responses and reload visible reads.
+  `invalidate` to update cached records, discard obsolete responses and reload visible reads. Subscribers receive one
+  snapshot with the local changes and all visible refreshes, then one update as each response arrives.
 - `reset` cancels requests, forgets cached data and reloads visible reads for the new session.
 
 ## Events

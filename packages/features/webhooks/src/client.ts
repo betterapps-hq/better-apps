@@ -2,7 +2,6 @@
 // imports nothing that only a server needs.
 import type { BetterApp } from "better-apps"
 import {
-  BetterAppsClientError,
   createQueryStore,
   queryKey,
   type QueryData as Answer,
@@ -14,6 +13,7 @@ import {
   type Serialized,
   type Store
 } from "better-apps/client"
+import { accessKey, errorFor, type ReadName } from "./accessKey.js"
 import type { WebhookEventOf, WebhookEventType } from "./appTypes.js"
 import type { WebhooksFeature } from "./feature.js"
 import type {
@@ -212,33 +212,7 @@ export type InputOf<App, Name extends CallName> = Name extends keyof NarrowedInp
 /** What a call answers in a browser. */
 export type OutputOf<App, Name extends CallName> = Outputs<App>[Name]
 
-const reads = [
-  "list",
-  "get",
-  "listSecrets",
-  "getSecret",
-  "listDeliveries",
-  "listSubjectDeliveries",
-  "getDelivery",
-  "listAttempts",
-  "getAttempt",
-  "listEventTypes",
-  "getEventType",
-  "listQueueTypes",
-  "getQueueType",
-  "listSources",
-  "getSource",
-  "listSourceEvents",
-  "listConnections",
-  "getConnection",
-  "listConnectionSecrets",
-  "getConnectionSecret",
-  "listConnectionEvents",
-  "getReceivedEvent"
-] as const satisfies readonly CallName[]
-
-/** The calls that only read. The store has their answers. */
-export type ReadName = (typeof reads)[number]
+export type { ReadName }
 
 /** The lists that come a page at a time. */
 export type PagedName =
@@ -339,9 +313,6 @@ function deliveriesTo(destinationId: string, data: Answer | null): string[] {
     .map(({ id }) => id)
 }
 
-const gone = new BetterAppsClientError("NOT_FOUND", "It was removed.", { status: 404 })
-const hidden = new BetterAppsClientError("NOT_FOUND", "We couldn’t find this record.", { status: 404 })
-
 /** What a change is about, for `pending`. Something new has no id yet, so it goes by the name of its call. */
 function idsOf(name: WriteName, input: Answer): string[] {
   const { destinationId, connectionId, secretId, deliveryId, receivedEventId } = input
@@ -359,59 +330,17 @@ const removals: Partial<Record<WriteName, string>> = {
   removeConnectionSecret: "secretId"
 }
 
-/** A missing child, such as a secret, doesn't mean its parent is gone. */
-function resourceKey(name: ReadName, input: Answer, missing: ReadName) {
-  if ("destinationId" in input && missing !== "getSecret") {
-    return queryKey("destination", { id: input.destinationId })
-  }
-  if ("connectionId" in input && missing !== "getConnectionSecret") {
-    return queryKey("connection", { id: input.connectionId })
-  }
-  if ("deliveryId" in input && missing !== "getAttempt") {
-    return queryKey("delivery", { id: input.deliveryId })
-  }
-  if (name === "listSourceEvents") {
-    return queryKey(name, { source: input.source })
-  }
-  return readKey(name, input)
-}
-
 function createClientFor(api: Record<CallName, (input: unknown, options: CallOptions) => Promise<unknown>>) {
   const removedIds = new Set<unknown>()
   const send = async (name: CallName, input: Answer, signal: AbortSignal) =>
     (await api[name](input, { signal })) as Answer
   const { write, reset, invalidate, ...queries } = createQueryStore<ReadName, Answer | undefined>({
     read: send,
-    accessKey(name, input, refusal) {
-      if (refusal.status === 401) {
-        return "session"
-      }
-      if (refusal.status === 404) {
-        return resourceKey(name, input, refusal.name)
-      }
-      // Either permission allows browsing sources, so a refusal here rules out both.
-      if (refusal.name === "listSources" || refusal.name === "getSource") {
-        return "session"
-      }
-      // Either permission can grant access to the catalog and incoming payloads.
-      if (name === "listSources" || name === "getSource" || name === "getReceivedEvent") {
-        return refusal.name === "listSourceEvents" ? "sources" : "organization"
-      }
-      return name === "listSourceEvents" ? "sources" : "organization"
-    },
+    accessKey,
+    errorFor: errorFor(removedIds),
     page(name) {
       const rows = pagedRows[name]
       return rows ? { rows } : undefined
-    },
-    errorFor(input, relatedStatus) {
-      // The server hides individual records even when a list can say the caller lacks permission.
-      if (
-        relatedStatus === 403 &&
-        ["destinationId", "connectionId", "deliveryId", "receivedEventId"].some((id) => id in input)
-      ) {
-        return hidden
-      }
-      return Object.values(input).some((value) => removedIds.has(value)) ? gone : undefined
     }
   })
 

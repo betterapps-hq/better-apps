@@ -4,7 +4,7 @@ import { add, minutes, receiver, setup, stopTheClock } from "../test/app.js"
 import { browser } from "../test/browser.js"
 import { fromStripe, stripeEvent, stripeSecret } from "../test/senders.js"
 import { createWebhooksClient, readKey } from "./client.js"
-import { stripe } from "./sources.js"
+import { github, stripe } from "./sources.js"
 
 stopTheClock()
 
@@ -143,6 +143,9 @@ describe("a read", () => {
     const webhooks = createWebhooksClient(browser(t).client)
     const log = { source: "stripe" } as const
     await webhooks.load("list", {})
+    await webhooks.load("listSources", {})
+    await webhooks.load("getSource", log)
+    expect(webhooks.find("getSource", log)?.state).toBe("ready")
     await webhooks.load("listSourceEvents", log)
     const [event] = webhooks.find("listSourceEvents", log)!.data!.receivedEvents
     const detail = { receivedEventId: event!.id }
@@ -152,6 +155,8 @@ describe("a read", () => {
     await webhooks.load("listSourceEvents", { ...log, limit: 2 })
     expect(webhooks.find("listSourceEvents", { ...log, limit: 2 })?.error).toMatchObject({ code: "FORBIDDEN" })
     expect(webhooks.find("listSourceEvents", log)).toBeUndefined()
+    expect(webhooks.find("listSources", {})).toBeUndefined()
+    expect(webhooks.find("getSource", log)).toBeUndefined()
     expect(webhooks.find("getReceivedEvent", detail)).toBeUndefined()
     expect(webhooks.find("list", {})?.state).toBe("ready")
   })
@@ -210,6 +215,27 @@ describe("a read", () => {
     await webhooks.load("listSources", {})
     expect(webhooks.find("listSources", {})?.error).toMatchObject({ code: "FORBIDDEN" })
     expect(webhooks.find("list", {})).toBeUndefined()
+  })
+
+  it("distinguishes a missing connection secret from a missing connection across filtered logs", async () => {
+    const t = setup({ sources: { code: github({ connections: true, handle: () => undefined }) } })
+    const { connection } = await t.api.createConnection({ source: "code" }, t.as("alex"))
+    const one = { connectionId: connection.id }
+    const filtered = { ...one, limit: 2 }
+    const { webhooks } = browser(t)
+    await webhooks.load("getConnection", one)
+    await webhooks.load("listConnectionEvents", filtered)
+    const missing = { ...one, secretId: crypto.randomUUID() }
+    await webhooks.load("getConnectionSecret", missing)
+    expect(webhooks.find("getConnectionSecret", missing)?.error).toMatchObject({ code: "NOT_FOUND" })
+    expect(webhooks.find("getConnection", one)?.state).toBe("ready")
+    expect(webhooks.find("listConnectionEvents", filtered)?.state).toBe("ready")
+
+    await t.api.removeConnection(one, t.as("alex"))
+    await webhooks.load("listConnectionEvents", one)
+    expect(webhooks.find("listConnectionEvents", one)?.error).toMatchObject({ code: "NOT_FOUND" })
+    expect(webhooks.find("getConnection", one)).toBeUndefined()
+    expect(webhooks.find("listConnectionEvents", filtered)).toBeUndefined()
   })
 
   it("clears a missing destination's cached log without clearing another destination", async () => {
