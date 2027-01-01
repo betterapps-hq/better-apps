@@ -1,7 +1,7 @@
 # Docs
 
 - [Packages and what each is for](../README.md#packages)
-- [Shared client queries, pagination and pending writes](../packages/core/better-apps/README.md#shared-queries)
+- [Shared client queries, pagination, cache invalidation and pending writes](../packages/core/better-apps/README.md#shared-queries)
 - [Write errors in React hooks](../packages/integrations/react/README.md#write-errors)
 - [Database schemas, field selection, joins, guarded counter updates and adapter factory](../packages/core/core/README.md)
 - [Database adapter support, JSON filters and bulk inserts](database-adapters.md)

@@ -9,9 +9,9 @@ import type { BetterAppsFeature } from "./feature.js"
 import type { ActionHttp, FeatureHttp, QueryKind } from "./http.js"
 
 export { BetterAppsClientError, createStore, type Store } from "./client-state.js"
+export { parseQueryKey, queryKey } from "./query-key.js"
 export {
   createQueryStore,
-  queryKey,
   refusalStatus,
   type QueryData,
   type QueryOptions,
