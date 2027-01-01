@@ -21,15 +21,15 @@ unchanged. It uses SQLite by default. Server mode adds PostgreSQL and MySQL. The
 each migration builds the requested tables through the Better Apps CLI and Drizzle Kit. The servers use an isolated
 PostgreSQL schema or MySQL database and remove it after the tests.
 
-`pnpm test` skips the databases that need a server. With Docker running, use the server test command.
+The default run collects the tests that apply to the five local targets. Start Docker and run the server suite with
 
 ```sh
 pnpm --filter @better-apps/database-drizzle test:servers
 ```
 
-It starts PostgreSQL 17, MySQL 8.4 and Neon's proxy from `test/compose.yaml`, then runs the adapter tests. The servers
-keep their data in memory and stay up for the next run. Stop them with `pnpm test:servers:down`. They listen on ports
-15432, 13306 and 14444, outside the ranges Windows reserves for Hyper-V.
+It starts PostgreSQL 17, MySQL 8.4 and Neon's proxy from `test/compose.yaml`, then runs the applicable tests for all
+nine targets. The servers keep their data in memory and stay up for the next run. Stop them with
+`pnpm test:servers:down`. They listen on ports 15432, 13306 and 14444, outside the ranges Windows reserves for Hyper-V.
 
 The Neon proxy image is a community build of Neon's open-source proxy that Neon's local development guide points to. It
 serves the serverless driver's HTTP and WebSocket protocols, so no Neon account is needed. The compose file pins it by

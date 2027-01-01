@@ -8,6 +8,7 @@ import { parseMentions } from "../../../features/mentions/src/tokens.js"
 import { reactionModel } from "../../../features/reactions/src/schema.js"
 import { testDatabase } from "../../testing/src/database.js"
 import { featureSchema as schema, createFeatureDataset, seedFeatures } from "../test/feature-seeds.js"
+import { registerBenchmark } from "../test/selection.js"
 
 const options = { seed: 42, organizations: 2, usersPerOrganization: 7, threadsPerOrganization: 12 }
 
@@ -124,9 +125,8 @@ it("rejects missing members and invalid sizes", async () => {
   await expect(createFeatureDataset({ ...options, usersPerOrganization: 0 })).rejects.toThrow(/user/)
   await expect(createFeatureDataset({ ...options, organizations: -1 })).rejects.toThrow(/organizations/)
 })
-it.runIf(process.env.BETTER_APPS_BENCH === "1")(
-  "loads the full feature dataset into SQLite",
-  async () => {
+registerBenchmark(() => {
+  it("loads the full feature dataset into SQLite", async () => {
     const tenants = await createFeatureDataset()
     const db = testDatabase()({ schema })
     const start = performance.now()
@@ -149,6 +149,5 @@ it.runIf(process.env.BETTER_APPS_BENCH === "1")(
         insertMs: Math.round(elapsed)
       }) + "\n"
     )
-  },
-  180000
-)
+  }, 180000)
+})

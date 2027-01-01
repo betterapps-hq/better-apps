@@ -7,6 +7,7 @@ import { featureSchema } from "../../../tooling/adapter-test/test/feature-seeds.
 import { outputTransformTests } from "../../../tooling/adapter-test/test/output-transforms.js"
 import { measureAdapter } from "../../../tooling/adapter-test/test/performance.js"
 import { relationSchema, relationTests } from "../../../tooling/adapter-test/test/relations.js"
+import { registerCases, registerBenchmark } from "../../../tooling/adapter-test/test/selection.js"
 import { mongoSetup } from "../test/mongo.js"
 import { prismaAdapter, transactionWrite } from "./index.js"
 
@@ -43,7 +44,7 @@ function mongoFixture(objectId: boolean | readonly string[]) {
 
   return { open, client: () => fixture.client }
 }
-describe.runIf(process.env.BETTER_APPS_TEST_EXTENDED === "1")("MongoDB with ObjectId", () => {
+describe("MongoDB with ObjectId", () => {
   const { client, open } = mongoFixture(true)
   if (fullRun) {
     return featureCase("prisma-objectid", open)
@@ -93,35 +94,37 @@ describe.runIf(process.env.BETTER_APPS_TEST_EXTENDED === "1")("MongoDB with Obje
     expect(await adapter.consumeOne({ model: "reaction", where })).toBeNull()
   })
 })
-describe.runIf(!fullRun && process.env.BETTER_APPS_TEST_EXTENDED === "1")("MongoDB with mixed ID types", () => {
-  const { open } = mongoFixture(["comment"])
-  outputTransformTests(it, open)
-  it("keeps string child IDs and maps references, cursors and groups to ObjectId", async () => {
-    const db = open()
-    const ids = ["000000000000000000000001", "000000000000000000000002"]
-    await db.createMany({ model: "comment", data: ids.map((id) => ({ id, body: "text", subjectId: "s" })) })
-    const commentId = ids[1]!
-    await db.create({ model: "reaction", data: { id: "one", commentId, emoji: "heart", place: 1 } })
-    expect(
-      await db.findMany({
-        model: "comment",
-        select: ["id"],
-        sortBy: { field: "id", direction: "asc" },
-        after: { id: ids[0] }
-      })
-    ).toEqual([{ id: commentId }])
-    expect(await db.countGroups({ model: "reaction", groupBy: ["commentId"] })).toEqual([
-      { group: { commentId }, count: 1 }
-    ])
-    expect(
-      await db.incrementOne({ model: "comment", where: [{ field: "id", value: commentId }], increment: { score: 1 } })
-    ).toMatchObject({ id: commentId, score: 1 })
-    expect(await db.consumeOne({ model: "reaction", where: [{ field: "commentId", value: commentId }] })).toMatchObject(
-      { id: "one", commentId }
-    )
+registerCases(!fullRun, () => {
+  describe("MongoDB with mixed ID types", () => {
+    const { open } = mongoFixture(["comment"])
+    outputTransformTests(it, open)
+    it("keeps string child IDs and maps references, cursors and groups to ObjectId", async () => {
+      const db = open()
+      const ids = ["000000000000000000000001", "000000000000000000000002"]
+      await db.createMany({ model: "comment", data: ids.map((id) => ({ id, body: "text", subjectId: "s" })) })
+      const commentId = ids[1]!
+      await db.create({ model: "reaction", data: { id: "one", commentId, emoji: "heart", place: 1 } })
+      expect(
+        await db.findMany({
+          model: "comment",
+          select: ["id"],
+          sortBy: { field: "id", direction: "asc" },
+          after: { id: ids[0] }
+        })
+      ).toEqual([{ id: commentId }])
+      expect(await db.countGroups({ model: "reaction", groupBy: ["commentId"] })).toEqual([
+        { group: { commentId }, count: 1 }
+      ])
+      expect(
+        await db.incrementOne({ model: "comment", where: [{ field: "id", value: commentId }], increment: { score: 1 } })
+      ).toMatchObject({ id: commentId, score: 1 })
+      expect(
+        await db.consumeOne({ model: "reaction", where: [{ field: "commentId", value: commentId }] })
+      ).toMatchObject({ id: "one", commentId })
+    })
   })
 })
-describe.runIf(process.env.BETTER_APPS_TEST_EXTENDED === "1")("Prisma on MongoDB", () => {
+describe("Prisma on MongoDB", () => {
   const { open } = mongoFixture(false)
   if (fullRun) {
     return featureCase("prisma-mongodb", open)
@@ -168,13 +171,11 @@ describe.runIf(process.env.BETTER_APPS_TEST_EXTENDED === "1")("Prisma on MongoDB
     await adapter.deleteMany({ model, where: where("gt") })
     expect((await adapter.findMany({ model })).map((row) => row.id).sort()).toEqual(["0", "1", "3"])
   })
-  it.runIf(process.env.BETTER_APPS_BENCH === "1")(
-    "measures the shared workload",
-    async () => {
+  registerBenchmark(() => {
+    it("measures the shared workload", async () => {
       expect(await measureAdapter(open(), "prisma-mongodb")).toEqual({ parents: 2000, children: 8000 })
-    },
-    180000
-  )
+    }, 180000)
+  })
   it("rolls back application writes on a losing condition", async () => {
     const adapter = open()
     const insert = transactionWrite(async (tx) => {

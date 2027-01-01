@@ -66,20 +66,15 @@ const oddValues = [
   []
 ]
 
-describe.each(databases)("pages on $name", ({ name, connect, dispose, unavailable }) => {
+describe.each(databases)("pages on $name", ({ name, connect, dispose, provider }) => {
   let database: TestDatabase
   let adapter: DatabaseAdapter
 
-  beforeEach(async ({ skip }) => {
-    skip(unavailable !== undefined, unavailable)
+  beforeEach(async () => {
     database = await connect()
-    adapter = drizzleAdapter(database.db, { provider: database.provider, ...database.config })({ schema })
+    adapter = drizzleAdapter(database.db, { provider, ...database.config })({ schema })
   })
-  afterEach(async () => {
-    if (unavailable === undefined) {
-      await database.close?.()
-    }
-  })
+  afterEach(async () => database.close?.())
   afterAll(async () => dispose?.())
 
   // Each query takes these a lot longer.

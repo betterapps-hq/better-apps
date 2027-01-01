@@ -7,6 +7,7 @@ import { featureSchema } from "../../../tooling/adapter-test/test/feature-seeds.
 import { outputTransformTests } from "../../../tooling/adapter-test/test/output-transforms.js"
 import { measureAdapter } from "../../../tooling/adapter-test/test/performance.js"
 import { relationSchema, relationTests } from "../../../tooling/adapter-test/test/relations.js"
+import { registerBenchmark } from "../../../tooling/adapter-test/test/selection.js"
 import { generatedD1 } from "../test/d1.js"
 import { d1Adapter, d1Dialect, type D1Binding } from "./index.js"
 
@@ -31,13 +32,11 @@ if (fullRun) {
   outputTransformTests(it, (tables) => d1Adapter(binding)({ schema: tables }))
   relationTests(open)
 }
-it.runIf(process.env.BETTER_APPS_BENCH === "1")(
-  "measures the shared workload",
-  async () => {
+registerBenchmark(() => {
+  it("measures the shared workload", async () => {
     expect(await measureAdapter(open(), "kysely-d1")).toEqual({ parents: 2000, children: 8000 })
-  },
-  180000
-)
+  }, 180000)
+})
 it("batches compiled application writes and rejects interactive transactions", async () => {
   const db = open()
   expect(db.limits?.queriesPerRequest).toBe(1000)

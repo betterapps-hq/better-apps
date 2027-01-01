@@ -49,7 +49,10 @@ it("keeps parameters separate through Kysely and binds callbacks to its transact
 })
 for (const name of [...providers, "node:sqlite"] as const) {
   const provider = name === "node:sqlite" ? "sqlite" : name
-  describe.runIf(enabled(provider))(`Kysely on ${name}`, () => {
+  if (!enabled(provider)) {
+    continue
+  }
+  describe(`Kysely on ${name}`, () => {
     const schemaForRun = fullRun ? featureSchema : relationSchema
     const f = sqlFixture(provider)
     let fixture: Awaited<ReturnType<typeof generatedKysely>>
