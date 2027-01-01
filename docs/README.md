@@ -22,7 +22,8 @@
 - [Approval flows an organization makes](../packages/features/approval-workflows/docs/organization-flows.md)
 - [Approval checks: responding for a program, in the app or outside it](../packages/features/approval-workflows/docs/checks.md)
 - [Scheduling spec: hours, bookings, group events and rooms](../packages/features/scheduling/docs/spec.md), with its
-  [calls](../packages/features/scheduling/docs/api.md), [hooks](../packages/features/scheduling/docs/hooks.md),
+  [calls](../packages/features/scheduling/docs/api.md),
+  [hooks and pagination](../packages/features/scheduling/docs/hooks.md),
   [options](../packages/features/scheduling/docs/options.md), [tables](../packages/features/scheduling/docs/tables.md)
   and [tests](../packages/features/scheduling/docs/testing.md)
 - [Attachments spec: files on records, uploads, downloads and cleanup](../packages/features/attachments/docs/spec.md)

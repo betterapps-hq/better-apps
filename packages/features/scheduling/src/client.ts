@@ -223,7 +223,7 @@ function createClientFor(api: Record<CallName, (input: unknown, options: CallOpt
   /** Cancelled by a reset, so a call that waits for its headers never goes out as the next person. */
   let calls = new AbortController()
   /** The latest call for each read. The answer of any other is out of date. */
-  const latest = new Map<string, Promise<void>>()
+  const latest = new Map<string, { call: Promise<void>; isMore: boolean }>()
   const shown = new Map<string, number>()
   const writes = new Map<string, Promise<Answer>>()
   /** The id that each booking was sent with, until there's an answer to it. */
@@ -306,12 +306,12 @@ function createClientFor(api: Record<CallName, (input: unknown, options: CallOpt
       (error: unknown) => settle({ state: "error", error: toError(error), ...(isRefusal(error) ? { data: null } : {}) })
     )
     const settle = (change: Partial<Read>) => {
-      if (latest.get(key) === call) {
+      if (latest.get(key)?.call === call) {
         latest.delete(key)
         put(key, { ...change, isLoading: false })
       }
     }
-    latest.set(key, call)
+    latest.set(key, { call, isMore })
     await call
   }
 
@@ -398,8 +398,20 @@ function createClientFor(api: Record<CallName, (input: unknown, options: CallOpt
     },
     async loadMore(name: ReadName, input: object) {
       const key = readKey(name, input)
-      const read = readAt(key)
-      if (!latest.has(key) && (read?.data as Answer | null | undefined)?.cursor) {
+      const { signal } = calls
+      // Share a page already on its way. A refresh can replace the cursor, so wait for its answer first.
+      let pending = latest.get(key)
+      while (pending) {
+        if (pending.isMore) {
+          return pending.call
+        }
+        await pending.call
+        if (signal.aborted || readAt(key)?.state === "error") {
+          return
+        }
+        pending = latest.get(key)
+      }
+      if ((readAt(key)?.data as Answer | null | undefined)?.cursor) {
         await loadKey(key, { isMore: true })
       }
     },

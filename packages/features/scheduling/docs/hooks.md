@@ -59,6 +59,8 @@ What each `book` takes, besides `name`, `email`, `timeZone`, `person` and `addit
   loaded again, `state` stays `ready` and `isRefreshing` is true until the answer is there, so the page doesn't jump.
   `days` still has the last month until then, so a calendar takes the month it names from `days`. When loading fails,
   `state` is `error`, and what was there stays.
+- **`loadMore()` waits for a refresh** and uses the cursor from the refreshed list. Calls that overlap share the same
+  next page. A failed refresh or a client reset cancels the waiting request.
 - **With `from` and `to`, `useEvents` has everything in that time before it's `ready`.** Lists come 20 at a time, and a
   week with 30 events would otherwise show an empty Friday. Without a `to`, it's a page at a time, as in other lists.
 - **`useBusyTimes` has everything from `from` to `to` before it's `ready`** too, since a room would look free in the
