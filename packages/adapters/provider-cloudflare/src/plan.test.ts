@@ -17,13 +17,12 @@ const features = [files, rooms, webhooks(), domains({ custom: true, subdomains: 
 const preview = (options: CloudflareOptions = {}, environment = "dev") =>
   createBetterApps({ ...base, provider: cloudflare(options), features }).deployment.plan(environment)
 
-it("plans one Worker with only D1 and event delivery for a database-only app", async () => {
+it("plans one Worker with only D1 and event delivery for a database-only app", () => {
   const { deployment } = createBetterApps({ ...base, provider: cloudflare(), features: [] })
   const plan = deployment.plan("dev")
   expect(plan.database).toEqual({ mode: "managed", engine: "sqlite", adapter: "kysely" })
   expect(plan.resources.map((r) => r.service)).toEqual(["Cloudflare Worker", "D1 database", "Cron Trigger"])
-  expect(deployment.apply).toBeUndefined()
-  await expect(deployment.inspect("dev")).rejects.toThrow("offline")
+  expect(plan.account).toBeUndefined()
 })
 
 it("plans bindings without reading the environment, even for custom hostnames and webhooks", () => {

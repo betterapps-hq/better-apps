@@ -1,7 +1,7 @@
 # @better-apps/provider-cloudflare
 
-Use `cloudflare()` to see which services an app needs in your Cloudflare account. The CLI supports offline plans. To run
-the app, deploy your Worker with your usual tools and supply its bindings.
+Use `cloudflare()` to see which services an app needs in your Cloudflare account. Preview the plan offline or inspect
+your account and deploy the Worker with the Better Apps CLI.
 
 ```ts
 import { attachments } from "@better-apps/attachments"
@@ -28,8 +28,30 @@ node packages/tooling/cli/bin.js deploy --plan --config packages/adapters/provid
 ```
 
 The Worker, database and bucket names depend on the app name, environment and optional `accountId`. Keep those values
-stable across releases. Planning reads no credentials and makes no ownership or availability checks. The CLI cannot
-inspect or provision Cloudflare resources.
+stable across releases. Offline planning needs no credentials.
+
+## Deploy
+
+Use `cf auth login` or configure a Cloudflare API token. Set `accountId` when several accounts are available. Enable
+workers.dev for your account. Run `better-apps deploy --plan --live` to check resources and ownership.
+
+For managed D1, generate SQLite SQL and review it before deployment. With Drizzle, generate the ORM tables, pass them as
+`database.schema` and use your migration tool to create the SQL. Keep numbered migrations such as `001_initial.sql` in
+`migrations` beside your config, or pass `--migrations <directory>`. The CLI records the content hash in each migration
+name and rejects changes to applied history.
+
+Run `better-apps deploy --env staging` to review and confirm. This can create billable services. The CLI builds the
+Worker in an isolated directory, runs a Cloudflare dry run, applies pending D1 migrations, creates any requested R2
+bucket, then uploads the Worker and schedules. It prints the workers.dev address. Check `/healthz` there. Use `--yes`
+for unattended deployments. Reuse requires the same account, Worker ownership record and database ID. A partial first
+release can leave resources behind. Review those resources manually before retrying. The CLI never deletes them
+automatically.
+
+The CLI supplies bindings, the Durable Object class and the scheduled handler. It generates the webhook key on the first
+deployment that needs it. For customer domains supply the four settings below in the deployment environment. The SaaS
+zone, fallback origin, routes, DNS and wildcard certificates remain your responsibility.
+
+## Worker configuration
 
 | App requirement         | Worker configuration                                                                                                                                                 |
 | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

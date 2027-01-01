@@ -36,6 +36,7 @@
     "@better-apps/presence-cloudflare": "workspace:*",
     "@better-apps/storage-r2": "workspace:*",
     "@cloudflare/workers-types": "5.20261217.1",
+    "cf": "1.4.0",
     "cloudflare": "7.5.0",
     "drizzle-orm": "0.45.4"
   },
