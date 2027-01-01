@@ -1,0 +1,7 @@
+{
+  "type": "patch",
+  "comment": "Clear refused reactions and reactor lists while preserving results from successful batches.",
+  "packageName": "@better-apps/reactions",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}

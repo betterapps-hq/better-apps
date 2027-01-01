@@ -159,7 +159,8 @@ await domains.add({ kind: "custom", hostname: "links.acme.com" })
 
 `load`, `add`, `check`, `remove`, `setPrimary` and `reset` keep `store` up to date, with `calls` naming what each domain
 is waiting on. `@better-apps/domains/react` has `useDomains()`, which loads on first use and returns the domains, the
-list's settings, its state and the same calls.
+list's settings, its state and the same calls. A refresh preserves changes made while it was in flight. If the server
+denies access to the list, the client clears it. Temporary failures leave the last list available.
 
 ## Tables
 

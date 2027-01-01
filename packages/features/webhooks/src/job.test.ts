@@ -417,19 +417,25 @@ describe("a destination that waits for room", () => {
     second = destination.id
     const latch = createLatch()
     t.receivers.set(receiver, async () => {
+      // The first destination reserves the whole batch before starting any send. Let the other
+      // destination claim its turn as soon as we know the gate is full.
+      isFull.open()
       await latch.opened
       return room.answer()
     })
     const run = t.run()
-    await eventually(() => expect(t.receivers.requests).toHaveLength(3))
-    isFull.open()
-    await eventually(async () => {
-      const two = (await t.destinationRows()).find(({ id }) => id === second)
-      expect(Number(two?.nextSendTime)).toBeGreaterThan(Date.now())
-    })
-    await room.meanwhile(t, second)
-    latch.open()
-    await run
+    try {
+      await isFull.opened
+      await eventually(async () => {
+        const two = (await t.destinationRows()).find(({ id }) => id === second)
+        expect(Number(two?.nextSendTime)).toBeGreaterThan(Date.now())
+      })
+      await room.meanwhile(t, second)
+    } finally {
+      latch.open()
+      await run
+    }
+    expect(t.receivers.to(receiver)).toHaveLength(3)
     return t
   }
 

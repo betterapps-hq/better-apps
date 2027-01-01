@@ -185,6 +185,9 @@ that [hears every event](../../core/better-apps/README.md#hearing-every-event) g
 
 ## In the browser
 
+A refused record clears its reactions and the lists of people who reacted. A 401 on a list clears the session’s cached
+records. A temporary outage keeps the last successful result.
+
 `@better-apps/reactions/client` keeps reactions in a store any framework can bind to, with no server code in the bundle:
 
 ```ts

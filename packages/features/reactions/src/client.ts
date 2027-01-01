@@ -4,6 +4,7 @@ import type { BetterApp, UserProfile } from "better-apps"
 import {
   BetterAppsClientError,
   createStore,
+  refusalStatus,
   splitForAddress,
   type BetterAppsClient,
   type CallOptions,
@@ -398,45 +399,103 @@ function createReactionsClientFor<Types extends ReactionsTypes>(
     return output
   }
 
+  function clear() {
+    generation += 1
+    calls.abort()
+    calls = new AbortController()
+    // Loads asked for this tick haven't gone out yet, so they never do.
+    for (const batch of queued.values()) {
+      const aborted = new BetterAppsClientError("ABORTED", "The call was cancelled.", { status: 0 })
+      batch.waiters.forEach((waiter) => waiter.reject(aborted))
+    }
+    queued.clear()
+    reactorVersions.clear()
+    applied.length = 0
+    chains.clear()
+    confirmed.clear()
+    writes.clear()
+    maxPerUser.clear()
+    listed.clear()
+    versions.clear()
+    history.clear()
+    asked.clear()
+    refreshing.clear()
+    store.setState(() => empty)
+    for (const listener of Array.from(resetListeners)) {
+      listener()
+    }
+  }
+
+  function refuseReactors(state: ReactionsState, record: string, error: Error) {
+    const prefix = record.slice(0, -1) + ","
+    const reactors = { ...state.reactors }
+    const visible = new Set<string>()
+    reactorVersions.set(record, (reactorVersions.get(record) ?? 0) + 1)
+    for (const [key, list] of Object.entries(reactors)) {
+      if (key.startsWith(prefix)) {
+        reactors[key] = { state: "error", error, userIds: [], cursor: null, stale: false }
+      } else {
+        for (const id of list.userIds) {
+          visible.add(id)
+        }
+      }
+    }
+    return {
+      ...state,
+      reactors,
+      users: Object.fromEntries(Object.entries(state.users).filter(([id]) => visible.has(id)))
+    }
+  }
+
   async function loadNow(subjectType: string, subjectIds: readonly string[]): Promise<void> {
+    await Promise.all(splitForAddress(subjectIds, "subjectIds", pageSize).map((page) => loadPage(subjectType, page)))
+  }
+
+  async function loadPage(subjectType: string, page: string[]) {
+    const started = generation
     const apply = scoped()
     try {
-      await Promise.all(
-        splitForAddress(subjectIds, "subjectIds", pageSize).map(async (page) => {
-          const asked = new Map(
-            page.map((subjectId) => [subjectId, versions.get(subjectKey(subjectType, subjectId)) ?? 0])
-          )
-          const { reactions: found } = (await run("listReactions", { subjectType, subjectIds: page })) as ReactionList
-          const stale: string[] = []
-          apply((state) =>
-            page.reduce((next, subjectId) => {
-              const key = subjectKey(subjectType, subjectId)
-              // A write answered, or a live event applied, since this load went out may be newer than its answer, so
-              // it's made again on top; when one can't be, the record keeps what it has and loads again instead.
-              const reactions = caughtUp(key, asked.get(subjectId) ?? 0, found[subjectId] ?? [])
-              if (!reactions) {
-                stale.push(subjectId)
-                return next
-              }
-              confirmed.set(key, reactions)
-              bump(key, null)
-              return show(setSubject(next, key, { state: "ready", error: null }), key)
-            }, state)
-          )
-          for (const subjectId of stale) {
-            refresh(subjectType, subjectId)
-          }
-        })
-      )
-    } catch (error) {
+      const asked = new Map(page.map((subjectId) => [subjectId, versions.get(subjectKey(subjectType, subjectId)) ?? 0]))
+      const { reactions: found } = (await run("listReactions", { subjectType, subjectIds: page })) as ReactionList
+      const stale: string[] = []
       apply((state) =>
-        subjectIds.reduce((next, subjectId) => {
+        page.reduce((next, subjectId) => {
           const key = subjectKey(subjectType, subjectId)
-          return next.subjects[key]?.state === "ready"
-            ? next
-            : setSubject(next, key, { state: "error", error: error as Error })
+          // A write answered, or a live event applied, since this load went out may be newer than its answer, so
+          // it's made again on top; when one can't be, the record keeps what it has and loads again instead.
+          const reactions = caughtUp(key, asked.get(subjectId) ?? 0, found[subjectId] ?? [])
+          if (!reactions) {
+            stale.push(subjectId)
+            return next
+          }
+          confirmed.set(key, reactions)
+          bump(key, null)
+          return show(setSubject(next, key, { state: "ready", error: null }), key)
         }, state)
       )
+      for (const subjectId of stale) {
+        refresh(subjectType, subjectId)
+      }
+    } catch (error) {
+      if (started === generation) {
+        const status = refusalStatus(error)
+        const keys =
+          status === 401 ? Object.keys(store.getSnapshot().subjects) : page.map((id) => subjectKey(subjectType, id))
+        if (status === 401) {
+          clear()
+        }
+        update((state) =>
+          keys.reduce((next, key) => {
+            const failed = { state: "error" as const, error: error as Error }
+            if (!status) {
+              return next.subjects[key]?.state === "ready" ? next : setSubject(next, key, failed)
+            }
+            confirmed.delete(key)
+            bump(key, null)
+            return setSubject(refuseReactors(next, key, failed.error), key, { ...failed, reactions: [] })
+          }, state)
+        )
+      }
       throw error
     }
   }
@@ -533,6 +592,7 @@ function createReactionsClientFor<Types extends ReactionsTypes>(
     const target = { ...asked, emoji: normalizeEmoji(asked.emoji) }
     const key = reactionKey(target.subjectType, target.subjectId, target.emoji)
     const record = subjectKey(target.subjectType, target.subjectId)
+    const started = generation
     const version = reactorVersions.get(record) ?? 0
     const apply = scoped()
     // A list that loads again keeps showing what it had until the page arrives.
@@ -543,6 +603,9 @@ function createReactionsClientFor<Types extends ReactionsTypes>(
         // A change to the record's reactions while the page was on its way may not be in it, so the list stays stale
         // and loads again; a later page then isn't added to a first page that's out of date.
         const stale = (reactorVersions.get(record) ?? 0) !== version
+        if (stale && refusalStatus(state.reactors[key]?.error)) {
+          return state
+        }
         const loaded = state.reactors[key]?.userIds ?? []
         const users = { ...state.users, ...page.users }
         if (stale && cursor !== undefined) {
@@ -556,7 +619,15 @@ function createReactionsClientFor<Types extends ReactionsTypes>(
         }
       })
     } catch (error) {
-      apply((state) => setReactors(state, key, { state: "error", error: error as Error }))
+      if (started === generation && refusalStatus(error) === 401) {
+        clear()
+        update((state) => setReactors(state, key, { state: "error", error: error as Error }))
+      }
+      apply((state) =>
+        refusalStatus(error)
+          ? refuseReactors(state, record, error as Error)
+          : setReactors(state, key, { state: "error", error: error as Error })
+      )
       throw error
     }
   }
@@ -747,30 +818,7 @@ function createReactionsClientFor<Types extends ReactionsTypes>(
      * cancelled and reject with an `ABORTED` error.
      */
     reset() {
-      generation += 1
-      calls.abort()
-      calls = new AbortController()
-      // Loads asked for this tick haven't gone out yet, so they never do.
-      for (const batch of queued.values()) {
-        const aborted = new BetterAppsClientError("ABORTED", "The call was cancelled.", { status: 0 })
-        batch.waiters.forEach((waiter) => waiter.reject(aborted))
-      }
-      queued.clear()
-      reactorVersions.clear()
-      applied.length = 0
-      chains.clear()
-      confirmed.clear()
-      writes.clear()
-      maxPerUser.clear()
-      listed.clear()
-      versions.clear()
-      history.clear()
-      asked.clear()
-      refreshing.clear()
-      store.setState(() => empty)
-      for (const listener of Array.from(resetListeners)) {
-        listener()
-      }
+      clear()
     },
 
     /** Calls `listener` after each `reset()`. Returns a function that stops it. */

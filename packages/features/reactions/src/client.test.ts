@@ -1,4 +1,5 @@
 import type { BetterAppsEvent } from "better-apps"
+import { BetterAppsClientError } from "better-apps/client"
 import { describe, expect, it, vi } from "vite-plus/test"
 import { browser } from "../test/browser.js"
 import { createReactionsClient, reactionKey, subjectKey, type ClientReactionChange } from "./client.js"
@@ -9,6 +10,64 @@ const key1 = subjectKey("invoice", "inv-1")
 const until = (check: () => void) => vi.waitFor(check, { interval: 5, timeout: 20_000 })
 
 describe("reactions client", () => {
+  it.each([401, 403, 503])("keeps previously loaded records only for temporary failures (%i)", async (status) => {
+    const { client, api, as } = browser()
+    await api.react({ ...inv1, emoji: "👍" }, as("ada"))
+    const call = vi.fn<typeof client.$call>(client.$call)
+    const reactions = createReactionsClient({ ...client, $call: call })
+    await reactions.load("invoice", ["inv-1"])
+    const records = () => reactions.store.getSnapshot().subjects[key1]?.reactions
+    expect(records()).toHaveLength(1)
+    const error = new BetterAppsClientError("HTTP_ERROR", "", { status })
+    call.mockRejectedValueOnce(error)
+    await expect(reactions.load("invoice", ["inv-1"])).rejects.toBe(error)
+    expect(records()).toHaveLength(status === 503 ? 1 : 0)
+  })
+
+  it("clears reactor identities when the record is refused", async () => {
+    const { client, api, as } = browser()
+    const target = { ...inv1, emoji: "👍" }
+    await api.react(target, as("ada"))
+    const call = vi.fn<typeof client.$call>(client.$call)
+    const reactions = createReactionsClient({ ...client, $call: call })
+    await reactions.loadReactors(target)
+    const key = reactionKey("invoice", "inv-1", target.emoji)
+    expect(reactions.store.getSnapshot().reactors[key]?.userIds).toEqual(["ada"])
+    const error = new BetterAppsClientError("FORBIDDEN", "", { status: 403 })
+    call.mockRejectedValueOnce(error)
+    await expect(reactions.load("invoice", ["inv-1"])).rejects.toBe(error)
+    expect(reactions.store.getSnapshot().reactors[key]?.userIds).toEqual([])
+    expect(reactions.store.getSnapshot().users).toEqual({})
+  })
+
+  it("clears reaction summaries too when the reactor list reports a lost session", async () => {
+    const { client, api, as } = browser()
+    const target = { ...inv1, emoji: "👍" }
+    await api.react(target, as("ada"))
+    const call = vi.fn<typeof client.$call>(client.$call)
+    const reactions = createReactionsClient({ ...client, $call: call })
+    await reactions.load("invoice", ["inv-1"])
+    expect(reactions.store.getSnapshot().subjects[key1]?.reactions).toHaveLength(1)
+    const error = new BetterAppsClientError("UNAUTHENTICATED", "", { status: 401 })
+    call.mockRejectedValueOnce(error)
+    await expect(reactions.loadReactors(target)).rejects.toBe(error)
+    expect(reactions.store.getSnapshot().subjects[key1]?.reactions ?? []).toEqual([])
+  })
+
+  it("keeps successful pages of a split request when another page is forbidden", async () => {
+    const { client, api, as } = browser()
+    await api.react({ ...inv1, emoji: "👍" }, as("ada"))
+    const call = vi.fn<typeof client.$call>(client.$call)
+    const reactions = createReactionsClient({ ...client, $call: call })
+    await reactions.load("invoice", ["inv-1"])
+    const denied = new BetterAppsClientError("FORBIDDEN", "", { status: 403 })
+    call.mockImplementationOnce(client.$call).mockRejectedValueOnce(denied)
+    await expect(reactions.load("invoice", ["inv-1", ...Array.from({ length: 50 }, (_, i) => String(i))])).rejects.toBe(
+      denied
+    )
+    expect(reactions.store.getSnapshot().subjects[key1]?.reactions).toHaveLength(1)
+  })
+
   it("is one per Better Apps client", () => {
     const { client, reactions } = browser()
     expect(createReactionsClient(client)).toBe(reactions)
@@ -464,8 +523,8 @@ describe("reactions client", () => {
       { reactorsPerPage: 1 }
     )
     const target = { ...inv1, emoji: "👍" }
-    for (const userId of ["ada", "bob", "cy"] as const) {
-      await api.react(target, as(userId))
+    for (const [index, userId] of (["ada", "bob", "cy"] as const).entries()) {
+      await api.react(target, { ...as(userId), createdAt: new Date(2026, 0, 1, 0, index) })
     }
     const key = reactionKey("invoice", "inv-1", "👍")
     await reactions.loadReactors(target)

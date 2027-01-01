@@ -3,6 +3,7 @@
 import type { BetterApp } from "better-apps"
 import {
   createStore,
+  refusalStatus,
   untilRemoved,
   type BetterAppsClient,
   type CallOptions,
@@ -214,6 +215,18 @@ function createShortLinksClientFor<SubjectType extends string>(
       )
     }))
 
+  function clear() {
+    calls.abort()
+    calls = new AbortController()
+    generation += 1
+    loading.clear()
+    checking.clear()
+    filters.clear()
+    asked.clear()
+    changes = []
+    store.setState(empty)
+  }
+
   const fetchPage = (filter: LinkFilter, more: boolean): Promise<void> => {
     const key = listKey(filter)
     const going = loading.get(key)
@@ -249,7 +262,25 @@ function createShortLinksClientFor<SubjectType extends string>(
         }))
       } catch (error) {
         if (started === generation) {
-          setList(key, () => ({ state: "error", error: error as Error }))
+          const status = refusalStatus(error)
+          const failed: LinkList = { ...idle, state: "error", error: error as Error }
+          if (status === 401) {
+            const keys = Object.keys(store.getSnapshot().lists)
+            clear()
+            store.setState({ ...empty, lists: Object.fromEntries(keys.map((id) => [id, failed])) })
+          } else if (status) {
+            // The same link can also appear in an owner's list or the unfiltered list.
+            change((links) => links.filter((link) => !belongs(filter, link)))
+            eachList((list, other) =>
+              other.subjectType === filter.subjectType &&
+              other.subjectId === filter.subjectId &&
+              (!filter.owner || filter.owner === other.owner)
+                ? failed
+                : list
+            )
+          } else {
+            setList(key, () => ({ state: "error", error: error as Error }))
+          }
         }
         throw error
       } finally {
@@ -285,7 +316,7 @@ function createShortLinksClientFor<SubjectType extends string>(
         }
       } catch (error) {
         if (started === generation) {
-          set({ needsSignIn: before, state: "error", error: error as Error })
+          set({ needsSignIn: refusalStatus(error) ? false : before, state: "error", error: error as Error })
         }
         throw error
       } finally {
@@ -341,15 +372,7 @@ function createShortLinksClientFor<SubjectType extends string>(
     checkSignIn: (subject: LinkSubject<SubjectType>) => fetchSignInCheck(subject),
     /** Empties the store and cancels calls under way, such as when someone else signs in. */
     reset() {
-      calls.abort()
-      calls = new AbortController()
-      generation += 1
-      loading.clear()
-      checking.clear()
-      filters.clear()
-      asked.clear()
-      changes = []
-      store.setState(empty)
+      clear()
     }
   }
 }

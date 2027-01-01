@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import { mentionToken } from "@better-apps/mentions"
 import type { BetterAppsEvent } from "better-apps"
-import { createBetterAppsClient } from "better-apps/client"
-import { describe, expect, expectTypeOf, it } from "vite-plus/test"
+import { BetterAppsClientError, createBetterAppsClient } from "better-apps/client"
+import { describe, expect, expectTypeOf, it, vi } from "vite-plus/test"
 import { setup } from "../test/app.js"
 import { browser } from "../test/browser.js"
 import { countKey, createCommentsClient, listKey, type CommentsState } from "./client.js"
@@ -15,6 +15,77 @@ const at = (minutes: number) => new Date(Date.UTC(2026, 0, 1, 0, minutes))
 const ids = (state: CommentsState, key = listKey(onInvoice)) => state.lists[key]?.ids ?? []
 
 describe("loading", () => {
+  it.each([401, 403, 503])("keeps previously loaded records only for temporary failures (%i)", async (status) => {
+    const { client, api, as } = browser()
+    await api.createThread({ ...onInvoice, comment: { text: "Private" } }, as("ada"))
+    const call = vi.fn<typeof client.$call>(client.$call)
+    const comments = createCommentsClient({ ...client, $call: call })
+    await comments.loadThreads(onInvoice)
+    const records = () => ids(comments.store.getSnapshot())
+    expect(records()).toHaveLength(1)
+    const error = new BetterAppsClientError("HTTP_ERROR", "", { status })
+    call.mockRejectedValueOnce(error)
+    await expect(comments.loadThreads(onInvoice)).rejects.toBe(error)
+    expect(records()).toHaveLength(status === 503 ? 1 : 0)
+  })
+
+  it("drops all filters, thread details and counts for a refused subject", async () => {
+    const { client, api, as } = browser()
+    const { thread } = await api.createThread({ ...onInvoice, comment: { text: "Hidden" } }, as("ada"))
+    const call = vi.fn<typeof client.$call>(client.$call)
+    const comments = createCommentsClient({ ...client, $call: call })
+    await comments.loadThreads(onInvoice, { status: "open" })
+    await comments.loadThread(thread.id)
+    await comments.loadCounts("invoice", ["inv-1"])
+    const error = new BetterAppsClientError("FORBIDDEN", "", { status: 403 })
+    call.mockRejectedValueOnce(error)
+    await expect(comments.loadThreads(onInvoice)).rejects.toBe(error)
+    const state = comments.store.getSnapshot()
+    expect(state.threads).toEqual({})
+    expect(state.comments).toEqual({})
+    expect(ids(state, listKey(onInvoice, { status: "open" }))).toEqual([])
+    expect(state.counts[countKey("invoice", "inv-1")]?.total ?? 0).toBe(0)
+  })
+
+  it("ignores a thread response sent before its subject was refused", async () => {
+    const { client, api, as } = browser()
+    const { thread } = await api.createThread({ ...onInvoice, comment: { text: "Hidden" } }, as("ada"))
+    const call = vi.fn<typeof client.$call>(client.$call)
+    const comments = createCommentsClient({ ...client, $call: call })
+    await comments.loadThreads(onInvoice)
+    const snapshot = await client.$call("comments", "getThread", { threadId: thread.id })
+    let release!: () => void
+    call.mockReturnValueOnce(
+      new Promise((resolve) => {
+        release = () => resolve(snapshot)
+      })
+    )
+    const loading = comments.loadThread(thread.id)
+    const error = new BetterAppsClientError("FORBIDDEN", "", { status: 403 })
+    call.mockRejectedValueOnce(error)
+    await expect(comments.loadThreads(onInvoice)).rejects.toBe(error)
+    release()
+    await loading
+    expect(comments.store.getSnapshot().threads).toEqual({})
+    expect(comments.store.getSnapshot().users).toEqual({})
+  })
+
+  it("keeps counts from successful pages when a different batch is forbidden", async () => {
+    const { client } = browser()
+    const call = vi.fn<typeof client.$call>(client.$call)
+    const comments = createCommentsClient({ ...client, $call: call })
+    const denied = new BetterAppsClientError("FORBIDDEN", "", { status: 403 })
+    call.mockResolvedValueOnce({ counts: { first: { open: 1, total: 2 } } }).mockRejectedValueOnce(denied)
+    await expect(
+      comments.loadCounts("invoice", ["first", ...Array.from({ length: 50 }, (_, i) => String(i))])
+    ).rejects.toBe(denied)
+    expect(comments.store.getSnapshot().counts[countKey("invoice", "first")]).toEqual({
+      open: 1,
+      total: 2,
+      state: "ready"
+    })
+  })
+
   it("loads lists a page at a time, with dates and the users they name", async () => {
     const { api, as, comments } = browser()
     for (const minute of [1, 2, 3]) {

@@ -1,3 +1,4 @@
+import { BetterAppsClientError } from "better-apps/client"
 import { describe, expect, it, vi } from "vite-plus/test"
 import { browser } from "../test/browser.js"
 import { createDomainsClient } from "./client.js"
@@ -29,6 +30,40 @@ describe("domains client", () => {
     expect(requests).toEqual(["GET /api/apps/domains"])
     await domains.load()
     expect(requests).toHaveLength(2)
+  })
+
+  it.each([401, 403, 503])("keeps the list only for temporary failures (%i)", async (status) => {
+    const { client } = browser()
+    const call = vi.fn<typeof client.$call>(client.$call)
+    const domains = createDomainsClient({ ...client, $call: call })
+    await domains.load()
+    const list = domains.store.getSnapshot().list
+    expect(list).not.toBeNull()
+    const error = new BetterAppsClientError("HTTP_ERROR", "", { status })
+    call.mockRejectedValueOnce(error)
+    await expect(domains.load()).rejects.toBe(error)
+    expect(domains.store.getSnapshot()).toMatchObject({ state: "error", error, list: status === 503 ? list : null })
+  })
+
+  it("keeps changes made while a refresh was on its way", async () => {
+    const { client } = browser()
+    const call = vi.fn<typeof client.$call>(client.$call)
+    const domains = createDomainsClient({ ...client, $call: call })
+    await domains.load()
+    const old = await domains.add({ kind: "subdomain", label: "acme" })
+    const stale = await client.$call("domains", "list")
+    let release!: () => void
+    call.mockReturnValueOnce(
+      new Promise((resolve) => {
+        release = () => resolve(stale)
+      })
+    )
+    const refresh = domains.load()
+    await domains.remove(old.id)
+    const added = await domains.add({ kind: "subdomain", label: "other" })
+    release()
+    await refresh
+    expect(domains.store.getSnapshot().list?.domains).toEqual([added])
   })
 
   it("keeps a failed load's error", async () => {

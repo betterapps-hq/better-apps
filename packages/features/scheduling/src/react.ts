@@ -1,5 +1,5 @@
 // React hooks over the scheduling store, with no UI: apps bring their own calendars, buttons and lists.
-import { useBetterApps, useStore, useWriteError } from "@better-apps/react"
+import { useBetterApps, usePending, useQueryPage, useQueryRead, useStore, useWriteError } from "@better-apps/react"
 import type { BetterApp } from "better-apps"
 import { BetterAppsClientError, parseQueryKey } from "better-apps/client"
 import { useCallback, useEffect, useMemo, useState } from "react"
@@ -8,7 +8,6 @@ import type { EventTypeTimesInput, PeopleTimesInput } from "./callInputs.js"
 import {
   createSchedulingClient,
   groupByDay,
-  readKey,
   type InputOf,
   type OutputOf,
   type PagedName,
@@ -343,11 +342,7 @@ const inputIn = <Name extends ReadName>(key: string) => parseQueryKey<Name, Read
  */
 function useRead<Name extends ReadName>(name: Name, input: ReadInput<BetterApp, Name> | null) {
   const scheduling = useSchedulingClient()
-  const key = input === null ? null : readKey(name, input)
-  const read = useStore(scheduling.store, ({ reads }) => (key === null ? undefined : reads[key])) as
-    | Read<OutputOf<BetterApp, Name>>
-    | undefined
-  const person = useStore(scheduling.store, (state) => state.person)
+  const { key, person, read, refresh } = useQueryRead(scheduling, name, input)
   const about = `${person}${accessKey(name, input ?? {})}`
   // Remember where the previous answer lives. The store can revoke it even while another month is open.
   const [last, setLast] = useState<{ about: string; key: string } | null>(null)
@@ -357,13 +352,6 @@ function useRead<Name extends ReadName>(name: Name, input: ReadInput<BetterApp, 
   const previous = useStore(scheduling.store, ({ reads }) =>
     key !== null && !read?.data && last?.about === about ? reads[last.key]?.data : null
   )
-  useEffect(() => (key === null ? undefined : scheduling.show(name, inputIn<Name>(key))), [scheduling, name, key])
-  const refresh = useCallback(async () => {
-    if (key !== null) {
-      await scheduling.load(name, inputIn<Name>(key))
-    }
-  }, [scheduling, name, key])
-
   const data = (read?.data ?? previous ?? null) as OutputOf<BetterApp, Name> | null
   const shownKey = read?.data ? key : last?.key
   const isLoading = key !== null && (!read || read.isLoading || read.isStale)
@@ -396,13 +384,9 @@ function stateOf(key: string | null, read: Read | undefined, hasSomething: boole
 
 function usePages<Name extends PagedName>(name: Name, input: ReadInput<BetterApp, Name> | null) {
   const { scheduling, key, result, ...rest } = useRead(name, input)
-  const loadMore = useCallback(async () => {
-    if (key !== null) {
-      await scheduling.loadMore(name, inputIn<Name>(key))
-    }
-  }, [scheduling, name, key])
-  const { cursor = null } = (rest.data ?? {}) as { cursor?: string | null }
-  return { scheduling, key, ...rest, result: { ...result, hasMore: cursor !== null, loadMore } }
+  const { cursor } = (rest.data ?? {}) as { cursor?: string | null }
+  const page = useQueryPage(scheduling, key, cursor)
+  return { scheduling, key, ...rest, result: { ...result, ...page } }
 }
 
 type AnyInput = Record<string, unknown>
@@ -455,7 +439,7 @@ async function sendGroups<Item, Answer>(
 /** Makes changes, and remembers why the latest was refused for as long as the hook is about the same thing. */
 function useWrites(scheduling: SchedulingClient, about: string, ids: readonly string[]) {
   const { run, refuse, writeError } = useWriteError(about)
-  const pending = useStore(scheduling.store, (state) => state.pending)
+  const isPending = usePending(scheduling.store, ids)
   const write = useCallback(
     <Name extends WriteName>(name: Name, input: unknown): Written<BetterApp, Name> =>
       run(() => scheduling.write(name, input as InputOf<BetterApp, Name>)),
@@ -474,12 +458,6 @@ function useWrites(scheduling: SchedulingClient, about: string, ids: readonly st
       return run(() => sendGroups(items, field, send))
     },
     [scheduling, run]
-  )
-  const joined = ids.join("\n")
-  const isPending = useCallback(
-    (id?: string) =>
-      id === undefined ? joined.split("\n").some((own) => pending.includes(own)) : pending.includes(id),
-    [pending, joined]
   )
   return {
     write,
