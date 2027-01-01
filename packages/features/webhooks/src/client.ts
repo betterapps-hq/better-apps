@@ -393,11 +393,11 @@ function createClientFor(api: Record<CallName, (input: unknown, options: CallOpt
       if (refusal.name === "listSources" || refusal.name === "getSource") {
         return "session"
       }
-      // A payload can be visible through the source or through an organization's connection.
-      if (name === "getReceivedEvent") {
+      // Either permission can grant access to the catalog and incoming payloads.
+      if (name === "listSources" || name === "getSource" || name === "getReceivedEvent") {
         return refusal.name === "listSourceEvents" ? "sources" : "organization"
       }
-      return name === "listSources" || name === "getSource" || name === "listSourceEvents" ? "sources" : "organization"
+      return name === "listSourceEvents" ? "sources" : "organization"
     },
     page(name) {
       const rows = pagedRows[name]

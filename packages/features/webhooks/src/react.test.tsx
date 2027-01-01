@@ -618,6 +618,21 @@ describe("customers' own systems", () => {
   }
   const connectionHooks = createWebhookHooks<ReturnType<typeof connecting>["app"]>()
 
+  it("hides the source catalog when the only permission that allowed it is revoked", async () => {
+    let allowed = true
+    const t = setup({
+      sources: { code: github({ connections: true, handle: () => undefined }) },
+      canManage: () => allowed
+    })
+    const { show } = page(t)
+    const catalog = await show(() => connectionHooks.useWebhookSources())
+    expect(catalog.result.current.sources).toHaveLength(1)
+    allowed = false
+    const connections = await show(() => connectionHooks.useWebhookConnections())
+    expect(connections.result.current.canManage).toBe(false)
+    expect(catalog.result.current).toMatchObject({ sources: [], error: { code: "FORBIDDEN" } })
+  })
+
   it("keeps cached connections hidden when the page size changes after access is denied", async () => {
     let allowed = true
     const t = setup({

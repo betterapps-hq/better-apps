@@ -170,13 +170,21 @@ describe("a read", () => {
     expect(webhooks.find("list", {})).toBeUndefined()
   })
 
-  it("clears other management reads on a refusal but keeps independently authorized sources", async () => {
+  it("clears the shared catalog but keeps independently authorized source logs", async () => {
     let allowed = true
-    const t = setup({ canManage: () => allowed, canManageSources: () => true })
+    const t = setup({
+      sources: { stripe: stripe({ secret: stripeSecret, handle: () => undefined }) },
+      canManage: () => allowed,
+      canManageSources: () => true
+    })
+    const log = { source: "stripe" } as const
     const { destination } = await add(t)
     const one = { destinationId: destination.id }
-    const { webhooks } = browser(t)
+    const webhooks = createWebhooksClient(browser(t).client)
     await webhooks.load("listSources", {})
+    await webhooks.load("getSource", log)
+    await webhooks.load("listSourceEvents", log)
+    expect(webhooks.find("getSource", log)?.state).toBe("ready")
     await webhooks.load("get", one)
     await webhooks.load("list", {})
     expect(webhooks.find("get", one)?.data?.destination.id).toBe(destination.id)
@@ -185,6 +193,10 @@ describe("a read", () => {
     expect(webhooks.find("listConnections", {})?.error).toMatchObject({ code: "FORBIDDEN" })
     expect(webhooks.find("list", {})).toBeUndefined()
     expect(webhooks.find("get", one)).toBeUndefined()
+    expect(webhooks.find("listSourceEvents", log)?.state).toBe("ready")
+    expect(webhooks.find("listSources", {})).toBeUndefined()
+    expect(webhooks.find("getSource", log)).toBeUndefined()
+    await webhooks.load("listSources", {})
     expect(webhooks.find("listSources", {})?.state).toBe("ready")
   })
 
