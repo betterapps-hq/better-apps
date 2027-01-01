@@ -416,13 +416,20 @@ function createCommentsClientFor<Types extends CommentsTypes>(
     return { ...state, comments: { ...state.comments, [comment.id]: comment }, threadComments }
   }
 
+  // Refreshing a first page replaces its list of ids. Earlier pages and live replies can still be in the store.
+  const withoutThreads = (state: State, removed: ReadonlySet<string>) => {
+    const threads = without(state.threads, ...removed)
+    const comments = Object.fromEntries(
+      Object.entries(state.comments).filter(([, comment]) => !removed.has(comment.threadId))
+    )
+    return { threads, comments, users: Object.keys(threads).length ? state.users : {} }
+  }
+
   const removeThread = (state: State, threadId: string): State => {
     const thread = state.threads[threadId]
-    const commentIds = state.threadComments[threadId]?.ids ?? []
     let next: State = {
       ...state,
-      threads: without(state.threads, threadId),
-      comments: without(state.comments, ...commentIds),
+      ...withoutThreads(state, new Set([threadId])),
       threadComments: without(state.threadComments, threadId),
       lists: Object.fromEntries(
         Object.entries(state.lists).map(([key, list]) => [
@@ -471,15 +478,9 @@ function createCommentsClientFor<Types extends CommentsTypes>(
           .filter(matches)
           .map(({ id }) => id)
       )
-      const threads = without(state.threads, ...denied)
-      const comments = Object.fromEntries(
-        Object.entries(state.comments).filter(([, comment]) => !denied.has(comment.threadId))
-      )
       return {
         ...state,
-        threads,
-        comments,
-        users: Object.keys(threads).length ? state.users : {},
+        ...withoutThreads(state, denied),
         lists: Object.fromEntries(
           Object.entries(state.lists).map(([id, list]) => [id, matches(list) ? { ...list, ...failed } : list])
         ),

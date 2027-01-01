@@ -197,6 +197,28 @@ describe("loading", () => {
     expect(comments.store.getSnapshot().threads[thread.id]?.commentCount).toBe(22)
   })
 
+  it.each([403, 404])("removes older comment pages too when a refreshed thread is refused (%i)", async (status) => {
+    const { api, as, client } = browser()
+    const { thread } = await api.createThread({ ...onInvoice, comment: { text: "Private" } }, as("ada"))
+    const other = await api.createThread({ ...onInvoice, comment: { text: "Visible" } }, as("bob"))
+    for (let i = 1; i <= 20; i += 1) {
+      await api.reply({ threadId: thread.id, text: `Private reply ${i}` }, as("ada"))
+    }
+    const call = vi.fn<typeof client.$call>(client.$call)
+    const comments = createCommentsClient({ ...client, $call: call })
+    await comments.loadThread(other.thread.id)
+    await comments.loadThread(thread.id)
+    await comments.loadMoreComments(thread.id)
+    expect(comments.store.getSnapshot().threadComments[thread.id]?.ids).toHaveLength(21)
+    await comments.loadThread(thread.id)
+    expect(comments.store.getSnapshot().threadComments[thread.id]?.ids).toHaveLength(20)
+    const error = new BetterAppsClientError("HTTP_ERROR", "", { status })
+    call.mockRejectedValueOnce(error)
+    await expect(comments.loadThread(thread.id)).rejects.toBe(error)
+    expect(Object.keys(comments.store.getSnapshot().comments)).toEqual([other.comment.id])
+    expect(Object.keys(comments.dehydrate().comments)).toEqual([other.comment.id])
+  })
+
   it("counts records with long ids in as many calls as their addresses need", async () => {
     const { api, as, comments, requests } = browser()
     await api.createThread({ ...onInvoice, comment: { text: "Hi" } }, as("bob"))
