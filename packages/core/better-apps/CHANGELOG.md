@@ -1,8 +1,30 @@
 # Change Log - better-apps
 
-<!-- This log was last generated on Wed, 30 Dec 2026 15:12:14 GMT and should not be manually modified. -->
+<!-- This log was last generated on Fri, 01 Jan 2027 13:52:11 GMT and should not be manually modified. -->
 
 <!-- Start content -->
+
+## 0.26.0
+
+Fri, 01 Jan 2027 13:52:11 GMT
+
+### Minor changes
+
+- Plan managed services from enabled features and bind them through a deployment provider. (ajcraswell@gmail.com)
+- Add a shared database adapter factory, reusable adapter tests and support for Kysely, Prisma and in-memory databases.
+  (ajcraswell@gmail.com)
+- Select a managed database engine and adapter from the deployment provider or supply an external database factory.
+  (ajcraswell@gmail.com)
+- Add accessKey to clear related cached queries when access is denied. Scheduling now clears previously displayed dates
+  and searches together. (ajcraswell@gmail.com)
+- Expose parseQueryKey to recover serialized filters and notify subscribers once when invalidating cached reads.
+  (ajcraswell@gmail.com)
+- Expose refusalStatus to identify access refusals by HTTP status or app error code. (ajcraswell@gmail.com)
+- Add a shared query store for feature clients. Page requests during a refresh now use the updated cursor.
+  (ajcraswell@gmail.com)
+- Pass the refused query name and status to accessKey and let errorFor supply the error for a related visible read.
+  (ajcraswell@gmail.com)
+- Bump @better-apps/core to v0.26.0
 
 ## 0.25.0
 

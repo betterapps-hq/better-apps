@@ -2,6 +2,47 @@
   "name": "@better-apps/database-drizzle",
   "entries": [
     {
+      "date": "Fri, 01 Jan 2027 13:52:11 GMT",
+      "version": "0.26.0",
+      "tag": "@better-apps/database-drizzle_v0.26.0",
+      "comments": {
+        "patch": [
+          {
+            "author": "ajcraswell@gmail.com",
+            "package": "@better-apps/database-drizzle",
+            "commit": "36b0c89e47f601eced0549d93692e2fec5fc8fdc",
+            "comment": "Preserve JSON types in string and membership filters and read back MySQL updates using the locked row."
+          }
+        ],
+        "minor": [
+          {
+            "author": "ajcraswell@gmail.com",
+            "package": "@better-apps/database-drizzle",
+            "commit": "781bcc29a82a95aeeaf6be63887830b7aaecd949",
+            "comment": "Support the shared database contract, live schema checks and batched PostgreSQL inserts."
+          },
+          {
+            "author": "beachball",
+            "package": "@better-apps/database-drizzle",
+            "comment": "Bump @better-apps/core to v0.26.0",
+            "commit": "not available"
+          },
+          {
+            "author": "beachball",
+            "package": "@better-apps/database-drizzle",
+            "comment": "Bump better-apps to v0.26.0",
+            "commit": "not available"
+          },
+          {
+            "author": "beachball",
+            "package": "@better-apps/database-drizzle",
+            "comment": "Bump @better-apps/adapter-test to v0.26.0",
+            "commit": "not available"
+          }
+        ]
+      }
+    },
+    {
       "date": "Wed, 30 Dec 2026 15:12:14 GMT",
       "version": "0.25.0",
       "tag": "@better-apps/database-drizzle_v0.25.0",

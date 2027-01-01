@@ -2,6 +2,69 @@
   "name": "better-apps",
   "entries": [
     {
+      "date": "Fri, 01 Jan 2027 13:52:11 GMT",
+      "version": "0.26.0",
+      "tag": "better-apps_v0.26.0",
+      "comments": {
+        "minor": [
+          {
+            "author": "ajcraswell@gmail.com",
+            "package": "better-apps",
+            "commit": "f0011cf1c7cdffc3fc5f84e628952780a2f393cf",
+            "comment": "Plan managed services from enabled features and bind them through a deployment provider."
+          },
+          {
+            "author": "ajcraswell@gmail.com",
+            "package": "better-apps",
+            "commit": "781bcc29a82a95aeeaf6be63887830b7aaecd949",
+            "comment": "Add a shared database adapter factory, reusable adapter tests and support for Kysely, Prisma and in-memory databases."
+          },
+          {
+            "author": "ajcraswell@gmail.com",
+            "package": "better-apps",
+            "commit": "64c80080dc3d94a5f458ca1f90cd6b46409951a2",
+            "comment": "Select a managed database engine and adapter from the deployment provider or supply an external database factory."
+          },
+          {
+            "author": "ajcraswell@gmail.com",
+            "package": "better-apps",
+            "commit": "cfbd7a711ee07d296aa24ebcc8c8a8e601527066",
+            "comment": "Add accessKey to clear related cached queries when access is denied. Scheduling now clears previously displayed dates and searches together."
+          },
+          {
+            "author": "ajcraswell@gmail.com",
+            "package": "better-apps",
+            "commit": "7cf4ec3e6cb422139a1650ad9c08ece84923939a",
+            "comment": "Expose parseQueryKey to recover serialized filters and notify subscribers once when invalidating cached reads."
+          },
+          {
+            "author": "ajcraswell@gmail.com",
+            "package": "better-apps",
+            "commit": "0046fab83b41deed8d8ac3d76cd006ca2c9809b6",
+            "comment": "Expose refusalStatus to identify access refusals by HTTP status or app error code."
+          },
+          {
+            "author": "ajcraswell@gmail.com",
+            "package": "better-apps",
+            "commit": "844b31f88255b842afe7d39656aee61735821867",
+            "comment": "Add a shared query store for feature clients. Page requests during a refresh now use the updated cursor."
+          },
+          {
+            "author": "ajcraswell@gmail.com",
+            "package": "better-apps",
+            "commit": "e6adb9b0a446e5007c4d4b611dbc5894f6f01beb",
+            "comment": "Pass the refused query name and status to accessKey and let errorFor supply the error for a related visible read."
+          },
+          {
+            "author": "beachball",
+            "package": "better-apps",
+            "comment": "Bump @better-apps/core to v0.26.0",
+            "commit": "not available"
+          }
+        ]
+      }
+    },
+    {
       "date": "Wed, 30 Dec 2026 15:12:14 GMT",
       "version": "0.25.0",
       "tag": "better-apps_v0.25.0",

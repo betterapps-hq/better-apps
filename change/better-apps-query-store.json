@@ -1,7 +1,0 @@
-{
-  "type": "minor",
-  "comment": "Expose parseQueryKey to recover serialized filters and notify subscribers once when invalidating cached reads.",
-  "packageName": "better-apps",
-  "email": "ajcraswell@gmail.com",
-  "dependentChangeType": "patch"
-}

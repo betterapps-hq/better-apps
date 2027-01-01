@@ -1,7 +1,0 @@
-{
-  "type": "minor",
-  "comment": "Run Better Apps database operations through Prisma.",
-  "packageName": "@better-apps/database-prisma",
-  "email": "ajcraswell@gmail.com",
-  "dependentChangeType": "patch"
-}

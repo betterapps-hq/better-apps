@@ -1,0 +1,38 @@
+{
+  "name": "@better-apps/database-kysely",
+  "entries": [
+    {
+      "date": "Fri, 01 Jan 2027 13:52:11 GMT",
+      "version": "0.26.0",
+      "tag": "@better-apps/database-kysely_v0.26.0",
+      "comments": {
+        "minor": [
+          {
+            "author": "ajcraswell@gmail.com",
+            "package": "@better-apps/database-kysely",
+            "commit": "36b0c89e47f601eced0549d93692e2fec5fc8fdc",
+            "comment": "Accept a custom ID generator in the D1 adapter and preserve JSON types in SQL filters."
+          },
+          {
+            "author": "ajcraswell@gmail.com",
+            "package": "@better-apps/database-kysely",
+            "commit": "781bcc29a82a95aeeaf6be63887830b7aaecd949",
+            "comment": "Run Better Apps database operations through Kysely."
+          },
+          {
+            "author": "beachball",
+            "package": "@better-apps/database-kysely",
+            "comment": "Bump @better-apps/core to v0.26.0",
+            "commit": "not available"
+          },
+          {
+            "author": "beachball",
+            "package": "@better-apps/database-kysely",
+            "comment": "Bump @better-apps/adapter-test to v0.26.0",
+            "commit": "not available"
+          }
+        ]
+      }
+    }
+  ]
+}

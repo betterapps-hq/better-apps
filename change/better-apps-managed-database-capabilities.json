@@ -1,7 +1,0 @@
-{
-  "type": "minor",
-  "comment": "Select a managed database engine and adapter from the deployment provider or supply an external database factory.",
-  "packageName": "better-apps",
-  "email": "ajcraswell@gmail.com",
-  "dependentChangeType": "patch"
-}

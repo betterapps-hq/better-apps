@@ -1,0 +1,34 @@
+{
+  "name": "@better-apps/adapter-test",
+  "entries": [
+    {
+      "date": "Fri, 01 Jan 2027 13:52:11 GMT",
+      "version": "0.26.0",
+      "tag": "@better-apps/adapter-test_v0.26.0",
+      "comments": {
+        "minor": [
+          {
+            "author": "ajcraswell@gmail.com",
+            "package": "@better-apps/adapter-test",
+            "commit": "781bcc29a82a95aeeaf6be63887830b7aaecd949",
+            "comment": "Test custom database adapters against the shared contract."
+          },
+          {
+            "author": "beachball",
+            "package": "@better-apps/adapter-test",
+            "comment": "Bump @better-apps/core to v0.26.0",
+            "commit": "not available"
+          }
+        ],
+        "patch": [
+          {
+            "author": "ajcraswell@gmail.com",
+            "package": "@better-apps/adapter-test",
+            "commit": "36b0c89e47f601eced0549d93692e2fec5fc8fdc",
+            "comment": "Check mapped fields, JSON filters, input transforms and guarded writes in the shared adapter suite."
+          }
+        ]
+      }
+    }
+  ]
+}

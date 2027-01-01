@@ -1,7 +1,0 @@
-{
-  "type": "patch",
-  "comment": "Preserve JSON types in string and membership filters and read back MySQL updates using the locked row.",
-  "packageName": "@better-apps/database-drizzle",
-  "email": "ajcraswell@gmail.com",
-  "dependentChangeType": "patch"
-}

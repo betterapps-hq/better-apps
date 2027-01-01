@@ -2,6 +2,27 @@
   "name": "@better-apps/react",
   "entries": [
     {
+      "date": "Fri, 01 Jan 2027 13:52:11 GMT",
+      "version": "0.26.0",
+      "tag": "@better-apps/react_v0.26.0",
+      "comments": {
+        "minor": [
+          {
+            "author": "ajcraswell@gmail.com",
+            "package": "@better-apps/react",
+            "commit": "8f5fff3ca03d3cce9b8176f92cad346015e5a42b",
+            "comment": "Add useWriteError so an older request cannot overwrite the result of a newer save in React hooks."
+          },
+          {
+            "author": "beachball",
+            "package": "@better-apps/react",
+            "comment": "Bump better-apps to v0.26.0",
+            "commit": "not available"
+          }
+        ]
+      }
+    },
+    {
       "date": "Wed, 30 Dec 2026 15:12:14 GMT",
       "version": "0.25.0",
       "tag": "@better-apps/react_v0.25.0",

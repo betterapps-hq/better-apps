@@ -1,7 +1,0 @@
-{
-  "type": "minor",
-  "comment": "Provide database contracts, schema types and a shared adapter factory.",
-  "packageName": "@better-apps/core",
-  "email": "ajcraswell@gmail.com",
-  "dependentChangeType": "patch"
-}

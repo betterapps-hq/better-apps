@@ -1,0 +1,38 @@
+{
+  "name": "@better-apps/database-prisma",
+  "entries": [
+    {
+      "date": "Fri, 01 Jan 2027 13:52:11 GMT",
+      "version": "0.26.0",
+      "tag": "@better-apps/database-prisma_v0.26.0",
+      "comments": {
+        "minor": [
+          {
+            "author": "ajcraswell@gmail.com",
+            "package": "@better-apps/database-prisma",
+            "commit": "36b0c89e47f601eced0549d93692e2fec5fc8fdc",
+            "comment": "Support custom ID generators, preserve typed JSON comparisons and retry internal MongoDB write conflicts."
+          },
+          {
+            "author": "ajcraswell@gmail.com",
+            "package": "@better-apps/database-prisma",
+            "commit": "781bcc29a82a95aeeaf6be63887830b7aaecd949",
+            "comment": "Run Better Apps database operations through Prisma."
+          },
+          {
+            "author": "beachball",
+            "package": "@better-apps/database-prisma",
+            "comment": "Bump @better-apps/core to v0.26.0",
+            "commit": "not available"
+          },
+          {
+            "author": "beachball",
+            "package": "@better-apps/database-prisma",
+            "comment": "Bump @better-apps/adapter-test to v0.26.0",
+            "commit": "not available"
+          }
+        ]
+      }
+    }
+  ]
+}

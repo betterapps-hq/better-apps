@@ -1,7 +1,0 @@
-{
-  "type": "minor",
-  "comment": "Expose refusalStatus to identify access refusals by HTTP status or app error code.",
-  "packageName": "better-apps",
-  "email": "ajcraswell@gmail.com",
-  "dependentChangeType": "patch"
-}

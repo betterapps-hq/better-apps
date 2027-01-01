@@ -1,0 +1,32 @@
+{
+  "name": "@better-apps/database-memory",
+  "entries": [
+    {
+      "date": "Fri, 01 Jan 2027 13:52:11 GMT",
+      "version": "0.26.0",
+      "tag": "@better-apps/database-memory_v0.26.0",
+      "comments": {
+        "minor": [
+          {
+            "author": "ajcraswell@gmail.com",
+            "package": "@better-apps/database-memory",
+            "commit": "781bcc29a82a95aeeaf6be63887830b7aaecd949",
+            "comment": "Use an isolated in-memory database with indexed pagination and relationship lookups."
+          },
+          {
+            "author": "beachball",
+            "package": "@better-apps/database-memory",
+            "comment": "Bump @better-apps/core to v0.26.0",
+            "commit": "not available"
+          },
+          {
+            "author": "beachball",
+            "package": "@better-apps/database-memory",
+            "comment": "Bump @better-apps/adapter-test to v0.26.0",
+            "commit": "not available"
+          }
+        ]
+      }
+    }
+  ]
+}

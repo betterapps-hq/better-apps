@@ -1,7 +1,0 @@
-{
-  "type": "minor",
-  "comment": "Support custom ID generators, preserve typed JSON comparisons and retry internal MongoDB write conflicts.",
-  "packageName": "@better-apps/database-prisma",
-  "email": "ajcraswell@gmail.com",
-  "dependentChangeType": "patch"
-}

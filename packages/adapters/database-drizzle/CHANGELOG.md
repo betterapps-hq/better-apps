@@ -1,8 +1,24 @@
 # Change Log - @better-apps/database-drizzle
 
-<!-- This log was last generated on Wed, 30 Dec 2026 15:12:14 GMT and should not be manually modified. -->
+<!-- This log was last generated on Fri, 01 Jan 2027 13:52:11 GMT and should not be manually modified. -->
 
 <!-- Start content -->
+
+## 0.26.0
+
+Fri, 01 Jan 2027 13:52:11 GMT
+
+### Minor changes
+
+- Support the shared database contract, live schema checks and batched PostgreSQL inserts. (ajcraswell@gmail.com)
+- Bump @better-apps/core to v0.26.0
+- Bump better-apps to v0.26.0
+- Bump @better-apps/adapter-test to v0.26.0
+
+### Patches
+
+- Preserve JSON types in string and membership filters and read back MySQL updates using the locked row.
+  (ajcraswell@gmail.com)
 
 ## 0.25.0
 
