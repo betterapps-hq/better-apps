@@ -909,6 +909,22 @@ describe("the other hooks", () => {
     expect(result.current.event).toMatchObject({ status: "cancelled", reason: "Closed" })
   })
 
+  it("ignores a late creation error after a successful event type update", async () => {
+    const test = setup()
+    const eventType = await openForBooking(test)
+    const { show, hold } = page(test, "maya")
+    const { result } = await show(() => hooks.useEventTypes())
+    const release = hold("POST /event-types")
+    await act(async () => {
+      const first = result.current.create({ title: "" })
+      const updated = await result.current.update(eventType, { isPaused: true })
+      release()
+      expect(updated).not.toBeNull()
+      expect(await first).toBeNull()
+    })
+    expect(result.current.writeError).toBeNull()
+  })
+
   it("makes an event type and changes it", async () => {
     const test = setup()
     const { show } = page(test, "maya")

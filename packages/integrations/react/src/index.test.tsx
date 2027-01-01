@@ -1,8 +1,74 @@
 import { act, render, renderHook, screen } from "@testing-library/react"
-import { createBetterAppsClient, createStore } from "better-apps/client"
+import { BetterAppsClientError, createBetterAppsClient, createStore } from "better-apps/client"
 import type { ReactNode } from "react"
 import { describe, expect, it, vi } from "vite-plus/test"
-import { BetterAppsProvider, useBetterApps, useStore } from "./index.js"
+import { BetterAppsProvider, useBetterApps, useStore, useWriteError } from "./index.js"
+
+describe("useWriteError", () => {
+  function pendingWrite() {
+    let reject: (error: Error) => void
+    const promise = new Promise<never>((_, fail) => {
+      reject = fail
+    })
+    return { promise, reject: (error: Error) => reject(error) }
+  }
+
+  it("keeps the newer error even if the first write fails last", async () => {
+    const { result } = renderHook(() => useWriteError("booking"))
+    const first = pendingWrite()
+    const latest = new Error("Already booked")
+    await act(async () => {
+      const earlier = result.current.run(() => first.promise)
+      expect(await result.current.run(() => Promise.reject(latest))).toBeNull()
+      first.reject(new Error("Timed out"))
+      expect(await earlier).toBeNull()
+    })
+    expect(result.current.writeError).toBe(latest)
+  })
+
+  it("treats a local refusal as a new attempt and clears it on retry", async () => {
+    const { result } = renderHook(() => useWriteError("booking"))
+    const first = pendingWrite()
+    await act(async () => {
+      const earlier = result.current.run(() => first.promise)
+      result.current.refuse("Missing time")
+      first.reject(new Error("Timed out"))
+      await earlier
+    })
+    expect(result.current.writeError?.message).toBe("Missing time")
+    await act(async () => {
+      expect(await result.current.run(() => Promise.resolve("saved"))).toBe("saved")
+    })
+    expect(result.current.writeError).toBeNull()
+  })
+
+  it("forgets unfinished writes on reset and when leaving a record", async () => {
+    const { result, rerender } = renderHook((id) => useWriteError(id), { initialProps: "first" })
+    for (const change of [() => act(result.current.clear), () => rerender("second")]) {
+      const first = pendingWrite()
+      let earlier: Promise<null>
+      act(() => {
+        earlier = result.current.run(() => first.promise)
+      })
+      change()
+      rerender("first")
+      await act(async () => {
+        first.reject(new Error("Timed out"))
+        await earlier
+      })
+      expect(result.current.writeError).toBeNull()
+    }
+  })
+
+  it("does not report a cancelled request as a failure", async () => {
+    const { result } = renderHook(() => useWriteError("booking"))
+    await act(async () => {
+      const aborted = new BetterAppsClientError("ABORTED", "Cancelled", { status: 0 })
+      expect(await result.current.run(() => Promise.reject(aborted))).toBeNull()
+    })
+    expect(result.current.writeError).toBeNull()
+  })
+})
 
 describe("useBetterApps", () => {
   it("returns the provider's client", () => {

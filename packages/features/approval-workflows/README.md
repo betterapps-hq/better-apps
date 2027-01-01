@@ -455,8 +455,8 @@ const { entries: thisYear } = useOrganizationHistory({ from: startOfYear })
 - **Each has a `state`**: `loading`, `ready` or `error`, or `idle` when it's given `null` or an empty list. It stays
   `ready` while it's read again, so nothing flickers or loses focus. `error` says why the latest read failed. What was
   read before stays, unless the server says the viewer can't see it.
-- **A write returns `null` when it's refused**, with the reason in `writeError` until the hook's next one. Nothing
-  throws.
+- **A write returns `null` when it's refused.** Only the most recently started write can set `writeError`. In
+  `useOrganizationFlows`, this also applies to `get`.
 - **`approve`, `reject`, `requestChanges` and `abstain` each send `respond` with their decision**, for the step the page
   showed and from the person it showed. It's refused when that step has ended, or when someone else has signed in since.
   The hook then reads again.
