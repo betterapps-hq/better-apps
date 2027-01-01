@@ -26,6 +26,7 @@
 - [Deploying on Void](deploy-plan.md)
 - [Approval flows: steps, who they ask, votes and where they lead](../packages/features/approval-workflows/docs/flows.md)
 - [Approval flows an organization makes](../packages/features/approval-workflows/docs/organization-flows.md)
+- [Approval hooks, cached reads and access refusals](../packages/features/approval-workflows/README.md#every-hook)
 - [Approval checks: responding for a program, in the app or outside it](../packages/features/approval-workflows/docs/checks.md)
 - [Scheduling spec: hours, bookings, group events and rooms](../packages/features/scheduling/docs/spec.md), with its
   [calls](../packages/features/scheduling/docs/api.md),

@@ -2,10 +2,10 @@
 // that put their answers in it. It imports no server code.
 import type { BetterApp } from "better-apps"
 import {
-  BetterAppsClientError,
   createStore,
   largestPage,
   pageSize,
+  refusalStatus,
   untilRemoved,
   type BetterAppsClient,
   type CallOptions,
@@ -284,13 +284,6 @@ function hasRefusal(output: Exclude<Writes[WriteName], OrganizationFlow | undefi
   return "results" in output && output.results.some(({ ok }) => !ok)
 }
 
-const refusals: readonly string[] = ["UNAUTHENTICATED", "FORBIDDEN", "NOT_FOUND"]
-
-/** Whether the server said the caller can't see what they asked for, rather than failing to answer. */
-function isRefusal(error: unknown): boolean {
-  return error instanceof BetterAppsClientError && refusals.includes(error.code)
-}
-
 /** How many items a longer list has, or a first page's worth. */
 function heldItems(read: Read | undefined): number {
   const { items = [] } = (read?.data ?? {}) as Partial<Loaded<unknown>>
@@ -408,7 +401,7 @@ function createClientFor(api: Api): WorkflowsClient {
     } catch (error) {
       // What was shown before a refusal may be another person's, such as when someone signed in from another tab.
       settle((key) => {
-        const isKept = readAt(key)?.state === "ready" && !isRefusal(error)
+        const isKept = readAt(key)?.state === "ready" && refusalStatus(error) === undefined
         return { ...(isKept ? {} : { state: "error", data: null }), error: toError(error) }
       })
       throw error

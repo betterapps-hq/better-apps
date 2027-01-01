@@ -1,0 +1,7 @@
+{
+  "type": "patch",
+  "comment": "Clear cached approval reads when a proxy returns HTTP 401, 403 or 404 without an app error code.",
+  "packageName": "@better-apps/approval-workflows",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}

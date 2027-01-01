@@ -1,5 +1,5 @@
 import { createBetterAppsClient } from "better-apps/client"
-import { describe, expect, expectTypeOf, it } from "vite-plus/test"
+import { describe, expect, expectTypeOf, it, vi } from "vite-plus/test"
 import { day, flows, refusal, stepOf, stopTheClock } from "../test/app.js"
 import { browser } from "../test/browser.js"
 import { createWorkflowsClient } from "./client.js"
@@ -20,6 +20,14 @@ const review = {
 } as const satisfies Flow
 
 const open = (userId: "ada" | "dana" | "lea" = "lea") => browser({ review }, { userId })
+
+function inboxBehindProxy(status: number) {
+  const fetch = vi
+    .fn<() => Promise<Response>>()
+    .mockResolvedValueOnce(Response.json({ count: 7 }))
+    .mockResolvedValueOnce(new Response(null, { status }))
+  return createWorkflowsClient(createBetterAppsClient({ http: { workflows: workflowsHttp }, fetch }))
+}
 
 describe("the store", () => {
   it("holds what was read, with its dates as dates again", async () => {
@@ -60,6 +68,24 @@ describe("the store", () => {
     session.userId = next
     await expect(workflows.load(name, input as never)).rejects.toMatchObject({ code })
     expect(workflows.find(name, input as never)).toMatchObject({ state: "error", data: null, error: { code } })
+  })
+
+  it.each([401, 403, 404])("drops the cached inbox count when a proxy returns an empty HTTP %i", async (status) => {
+    const workflows = inboxBehindProxy(status)
+    await workflows.load("inboxCount", undefined)
+    expect(workflows.find("inboxCount", undefined)?.data).toBe(7)
+    await expect(workflows.load("inboxCount", undefined)).rejects.toMatchObject({ status })
+    expect(workflows.find("inboxCount", undefined)).toMatchObject({ state: "error", data: null, error: { status } })
+    expect(workflows.dehydrate().reads).toEqual({})
+  })
+
+  it("keeps the cached inbox count during a temporary HTTP 503 outage", async () => {
+    const workflows = inboxBehindProxy(503)
+    await workflows.load("inboxCount", undefined)
+    const loaded = workflows.dehydrate()
+    await expect(workflows.load("inboxCount", undefined)).rejects.toMatchObject({ status: 503 })
+    expect(workflows.find("inboxCount", undefined)).toMatchObject({ state: "ready", data: 7, error: { status: 503 } })
+    expect(workflows.dehydrate()).toEqual(loaded)
   })
 
   it("has what was loaded, even when something outdated it on its way", async () => {
