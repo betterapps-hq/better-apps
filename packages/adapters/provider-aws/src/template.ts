@@ -1,5 +1,6 @@
 import type { DeploymentPlan } from "better-apps"
 import { names } from "./inspect.js"
+import { defaultRetentionDays } from "./plan.js"
 
 export const ref = (Ref: string) => ({ Ref })
 export const attr = (name: string, key: string) => ({ "Fn::GetAtt": [name, key] })
@@ -33,11 +34,11 @@ export function role(name: string, service: string, policies: object[], executio
   }
 }
 export const allow = (Action: string[], Resource: unknown) => ({ Effect: "Allow", Action, Resource })
-const retain = { DeletionPolicy: "Retain", UpdateReplacePolicy: "Retain" }
+const retain = { DeletionPolicy: "RetainExceptOnCreate", UpdateReplacePolicy: "Retain" }
 const password = (id: string) => sub("{{resolve:secretsmanager:${" + id + "}:SecretString}}")
 
 /** Only the service stack depends on the application image. Keep durable resources in the foundation. */
-export function foundation(plan: DeploymentPlan) {
+export function foundation(plan: DeploymentPlan, originPrefix: string, backupRetentionDays = defaultRetentionDays) {
   const { add, out, body } = template()
   const n = names(plan)
   const needs = plan.requirements
@@ -79,7 +80,7 @@ export function foundation(plan: DeploymentPlan) {
           IpProtocol: "tcp",
           FromPort: port,
           ToPort: port,
-          ...(source ? { SourceSecurityGroupId: ref(source) } : { CidrIp: "10.40.0.0/16" })
+          ...(source ? { SourceSecurityGroupId: ref(source) } : { SourcePrefixListId: originPrefix })
         }
       ]
     })
@@ -245,7 +246,7 @@ export function foundation(plan: DeploymentPlan) {
         DBSubnetGroupName: group,
         VPCSecurityGroups: [sg],
         PubliclyAccessible: false,
-        BackupRetentionPeriod: 7,
+        BackupRetentionPeriod: backupRetentionDays,
         StorageEncrypted: true,
         MasterUsername: "btap_admin",
         MasterUserPassword: password("AdminPassword"),

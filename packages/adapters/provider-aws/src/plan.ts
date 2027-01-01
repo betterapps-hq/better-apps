@@ -6,6 +6,8 @@ export interface AwsOptions {
   /** Include this account in resource names without looking up credentials. */
   accountId?: string
   web?: "tanstack-start"
+  /** Days of automated backups for managed PostgreSQL, from 1 to 35. Defaults to 7. */
+  backupRetentionDays?: number
   wildcard?: { domain: string; certificateArn: string }
   storage?: { name: string; existing?: never } | { existing: { bucketName: string }; name?: never }
 }
@@ -25,6 +27,8 @@ function bucketName(value: string) {
   }
   return value
 }
+
+export const defaultRetentionDays = 7
 
 export function planAws(options: AwsOptions, target: DeploymentTarget): DeploymentPlan {
   const { region, accountId, storage } = options
@@ -54,13 +58,25 @@ export function planAws(options: AwsOptions, target: DeploymentTarget): Deployme
   )
   add("edge", "CloudFront distribution", name("edge"), "Serve HTTPS at an AWS-provided hostname")
   if (target.database.mode === "managed") {
-    add("postgres", "Amazon RDS for PostgreSQL", name("pg"), "Store application records and queued events privately")
+    const days = options.backupRetentionDays ?? defaultRetentionDays
+    if (!Number.isInteger(days) || days < 1 || days > 35) {
+      throw new Error("Choose 1 to 35 days for RDS backup retention.")
+    }
+    add(
+      "postgres",
+      "Amazon RDS for PostgreSQL",
+      name("pg"),
+      `Store application records and queued events privately. Keep backups for ${days} ${days === 1 ? "day" : "days"}.`
+    )
     add("database", "PostgreSQL database", "betterapps", "Share tables across enabled features")
     add("password", "Secrets Manager secret", name("db-user"), "Authenticate app connections")
     add("adminPassword", "Secrets Manager secret", name("db-admin"), "Keep migration credentials separate")
     add("migrator", "IAM execution role", name("migration-role"), "Load credentials for migrations only")
     add("migrate", "ECS task on Fargate", name("migrate"), "Apply reviewed SQL before a rollout")
   } else {
+    if (options.backupRetentionDays !== undefined) {
+      throw new Error("Set backup retention through the external database owner.")
+    }
     externalDatabase()
   }
   if (options.web) {

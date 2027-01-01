@@ -35,6 +35,41 @@ export function review(summary: Summary, service: boolean) {
   return true
 }
 
+/** Include the logical resource without copying potentially sensitive service errors into CLI logs. */
+export async function waitForStack(command: AwsCommand, name: string, updating: boolean) {
+  process.stderr.write(`Waiting for CloudFormation stack ${name}.\n`)
+  try {
+    await command([
+      "cloudformation",
+      "wait",
+      updating ? "stack-update-complete" : "stack-create-complete",
+      "--stack-name",
+      name
+    ])
+  } catch {
+    const result = (await command([
+      "cloudformation",
+      "describe-stack-events",
+      "--stack-name",
+      name,
+      "--max-items",
+      "100"
+    ]).catch(() => null)) as {
+      StackEvents?: { ResourceStatus: string; LogicalResourceId: string; ResourceStatusReason?: string }[]
+    } | null
+    const failure = result?.StackEvents?.find(
+      (event) => event.ResourceStatus.endsWith("_FAILED") && !/cancelled/i.test(event.ResourceStatusReason ?? "")
+    )
+    const what = failure
+      ? `${failure.LogicalResourceId} failed in stack ${name}.`
+      : `CloudFormation did not confirm that stack ${name} finished.`
+    const hint = /backup retention period/i.test(failure?.ResourceStatusReason ?? "")
+      ? " Check backupRetentionDays against the RDS limit for this account."
+      : ""
+    throw new Error(what + hint + " Review the CloudFormation events before retrying.")
+  }
+}
+
 /** Execute only the exact reviewed change set. No automatic deletes, imports or stateful replacements. */
 export async function update(
   command: AwsCommand,
@@ -78,13 +113,7 @@ export async function update(
   }
   if (execute) {
     await command(["cloudformation", "execute-change-set", ...args])
-    await command([
-      "cloudformation",
-      "wait",
-      previous ? "stack-update-complete" : "stack-create-complete",
-      "--stack-name",
-      name
-    ])
+    await waitForStack(command, name, !!previous)
   }
   const current = await stackFor(command, name)
   if (!current || !["CREATE_COMPLETE", "UPDATE_COMPLETE"].includes(current.StackStatus)) {
@@ -106,31 +135,36 @@ export async function migrate(
     directory
   )) as { taskDefinition: { taskDefinitionArn: string } }
   const arn = registered.taskDefinition.taskDefinitionArn
-  const args = ["--cluster", cluster]
-  const run = (await command([
-    "ecs",
-    "run-task",
-    ...args,
-    "--task-definition",
-    arn,
-    "--launch-type",
-    "FARGATE",
-    "--network-configuration",
-    JSON.stringify({ awsvpcConfiguration: network })
-  ])) as { tasks: { taskArn: string }[]; failures?: unknown[] }
-  const task = run.tasks[0]?.taskArn
-  if (!task || run.failures?.length) {
-    throw new Error("ECS could not start the migration. Check subnet capacity and the task execution role.")
+  try {
+    const args = ["--cluster", cluster]
+    const run = (await command([
+      "ecs",
+      "run-task",
+      ...args,
+      "--task-definition",
+      arn,
+      "--launch-type",
+      "FARGATE",
+      "--network-configuration",
+      JSON.stringify({ awsvpcConfiguration: network })
+    ])) as { tasks: { taskArn: string }[]; failures?: unknown[] }
+    const task = run.tasks[0]?.taskArn
+    if (!task || run.failures?.length) {
+      throw new Error("ECS could not start the migration. Check subnet capacity and the task execution role.")
+    }
+    const target = [...args, "--tasks", task]
+    await command(["ecs", "wait", "tasks-stopped", ...target])
+    const stopped = (await command(["ecs", "describe-tasks", ...target])) as {
+      tasks: { containers: { name: string; exitCode: number }[] }[]
+    }
+    if (stopped.tasks[0]?.containers.find((c) => c.name === "app")?.exitCode !== 0) {
+      throw new Error(
+        "Database migration failed. Check the migration logs before retrying. The new image was not released."
+      )
+    }
+  } finally {
+    await command(["ecs", "deregister-task-definition", "--task-definition", arn]).catch(() => {
+      process.stderr.write(`Could not deregister migration task definition ${arn}. Check ECS permissions.\n`)
+    })
   }
-  const target = [...args, "--tasks", task]
-  await command(["ecs", "wait", "tasks-stopped", ...target])
-  const stopped = (await command(["ecs", "describe-tasks", ...target])) as {
-    tasks: { containers: { name: string; exitCode: number }[] }[]
-  }
-  if (stopped.tasks[0]?.containers.find((c) => c.name === "app")?.exitCode !== 0) {
-    throw new Error(
-      "Database migration failed. Check the migration logs before retrying. The new image was not released."
-    )
-  }
-  await command(["ecs", "deregister-task-definition", "--task-definition", arn])
 }

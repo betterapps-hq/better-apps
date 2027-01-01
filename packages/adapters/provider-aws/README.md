@@ -64,6 +64,10 @@ Omit `database` to plan PostgreSQL with Kysely. For Drizzle, use
 and pass the generated PostgreSQL tables before planning. To use another database, pass the app's adapter factory
 directly as `database`. The plan then omits RDS, its secrets and migration resources.
 
+Automated RDS backups default to seven days. Set `backupRetentionDays` on the provider to a whole number from 1 to 35.
+For a free plan with a shorter retention limit, use `aws({ region: "us-east-2", backupRetentionDays: 1 })`. The plan
+shows the selected retention period. Manage external database backups separately.
+
 Omit `storage` to derive an S3 bucket name. Use `storage: { name: "invoice-files" }` in `aws()` to choose one or
 `storage: { existing: { bucketName: "my-documents" } }` to identify a bucket the app already owns. These options apply
 only when attachments request storage from the provider. Use a
@@ -76,7 +80,10 @@ Use Node 26, Docker with a Linux builder, and AWS CLI v2 signed in to the deploy
 in your shell. The provider uses the commercial AWS partition. Set `accountId` in the provider options to require a
 specific account. The region must support CloudFront VPC origins and every selected service. Check service quotas,
 permissions and pricing before continuing. The deployer needs permission to create named IAM roles, pass task roles,
-manage the planned services through CloudFormation, publish ECR images and run migration tasks.
+manage the planned services through CloudFormation, publish ECR images and run migration tasks. Allow
+`ec2:DescribeManagedPrefixLists` so the CLI can restrict load balancer traffic to CloudFront's origin-facing IPs. The
+CLI writes the ECR login to a private, temporary Docker configuration for the image push and removes it afterward. It
+leaves your Docker login settings unchanged.
 
 ```sh
 better-apps deploy --env staging --plan --live
@@ -92,6 +99,8 @@ The provider builds a Linux image and uses the
 stack owns durable resources. The service stack rolls out immutable image tags only after the migration task succeeds. A
 failed migration stops the release. Check CloudWatch Logs for task errors and CloudFormation events for provisioning
 errors. The CLI checks `/healthz` and prints the CloudFront URL.
+
+A failed creation rolls back new buckets, secrets and repositories. Check the stack status and events before retrying.
 
 Changes that remove resources or replace the database require separate review outside the CLI. The provider retains
 managed buckets, registry images and secrets and requests a final database snapshot on stack deletion. These can

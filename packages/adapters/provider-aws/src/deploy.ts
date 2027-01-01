@@ -7,7 +7,7 @@ import { setTimeout as delay } from "node:timers/promises"
 import { fileURLToPath } from "node:url"
 import { isDeepStrictEqual, promisify } from "node:util"
 import type { DeploymentPlan, DeploymentRequest } from "better-apps"
-import { awsCli, docker, type AwsCommand } from "./command.js"
+import { awsCli, cloudFrontPrefix, docker, type AwsCommand } from "./command.js"
 import { inspectAws, names, output } from "./inspect.js"
 import type { AwsOptions } from "./plan.js"
 import { network, release, taskSpec } from "./release.js"
@@ -49,7 +49,7 @@ interface Tools {
   check: typeof waitForSite
 }
 export function deployment(
-  { region, accountId }: AwsOptions,
+  { region, accountId, backupRetentionDays }: AwsOptions,
   tools: Tools = { command: awsCli(region), build: packageApp, docker, check: waitForSite }
 ) {
   const { command } = tools
@@ -75,6 +75,7 @@ export function deployment(
       if (plan.database.mode === "managed" ? !migrations : migrations !== undefined) {
         throw new Error("Supply reviewed migrations only for a managed database.")
       }
+      const originPrefix = await cloudFrontPrefix(command)
       const work = await mkdtemp(join(tmpdir(), "better-apps-aws-"))
       const context = join(work, "image")
       const config = join(work, "docker")
@@ -89,7 +90,14 @@ export function deployment(
         if (live.revision !== review.revision || !isDeepStrictEqual(live.plan, review.plan)) {
           throw new Error("AWS resources changed after inspection. Review a fresh plan.")
         }
-        const stack = await update(command, plan, work, n.stack!, foundation(plan), live.foundation)
+        const stack = await update(
+          command,
+          plan,
+          work,
+          n.stack!,
+          foundation(plan, originPrefix, backupRetentionDays),
+          live.foundation
+        )
         if (output(stack, "Repository") !== repository) {
           throw new Error("The registry does not match the reviewed AWS account and region.")
         }
@@ -98,9 +106,17 @@ export function deployment(
           throw new Error("AWS did not return an ECR login.")
         }
         await mkdir(config, { mode: 0o700 })
-        const args = ["--config", config]
-        await tools.docker([...args, "login", "--username", "AWS", "--password-stdin", registry], work, password)
-        await tools.docker([...args, "push", image], work)
+        // Docker login can still select the host's credential store with an empty --config directory.
+        const auth = Buffer.from("AWS:" + password).toString("base64")
+        try {
+          await writeFile(join(config, "config.json"), JSON.stringify({ auths: { [registry]: { auth } } }), {
+            mode: 0o600,
+            flag: "wx"
+          })
+          await tools.docker(["--config", config, "push", image], work)
+        } finally {
+          await rm(config, { recursive: true, force: true })
+        }
         if (plan.database.mode === "managed") {
           await migrate(command, work, taskSpec(plan, stack, image, true), output(stack, "Cluster"), network(stack))
         }

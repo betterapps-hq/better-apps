@@ -7,7 +7,7 @@ import { deployment, waitForSite } from "./deploy.js"
 import { inspectAws, names, tags, type Stack } from "./inspect.js"
 import { planAws } from "./plan.js"
 import { release, taskSpec } from "./release.js"
-import { review } from "./stack.js"
+import { review, waitForStack } from "./stack.js"
 import { foundation } from "./template.js"
 
 const account = "123456789012"
@@ -36,7 +36,7 @@ const all = planAws(
 const args = { configPath: "app.ts", migrations: "migrations", cliPath: "cli.js" }
 function stack(p: DeploymentPlan): Stack {
   const values = {
-    ...Object.fromEntries(Object.keys(foundation(p).Outputs).map((k) => [k, k])),
+    ...Object.fromEntries(Object.keys(foundation(p, "pl-abc123").Outputs).map((k) => [k, k])),
     Repository: account + ".dkr.ecr." + region + ".amazonaws.com/" + names(p).registry,
     Host: "abcdef.cloudfront.net"
   }
@@ -59,6 +59,8 @@ function environment(p = plan) {
     switch (a[1]) {
       case "get-caller-identity":
         return { Account: account }
+      case "describe-managed-prefix-lists":
+        return { PrefixLists: [{ OwnerId: "AWS", AddressFamily: "IPv4", PrefixListId: "pl-abc123" }] }
       case "describe-stacks":
         return stacks.has(a[3]) ? { Stacks: [stacks.get(a[3])] } : null
       case "describe-repositories":
@@ -97,11 +99,17 @@ function environment(p = plan) {
         throw new Error("Unexpected command " + a[1])
     }
   })
-  const docker = vi.fn<(...args: [string[], string, string?]) => Promise<void>>(async () => undefined)
+  const configs: unknown[] = []
+  const docker = vi.fn<(args: string[], cwd: string) => Promise<void>>(async (args) => {
+    if (args[0] === "--config") {
+      configs.push(JSON.parse(readFileSync(join(args[1]!, "config.json"), "utf8")))
+    }
+  })
   const check = vi.fn<(origin: string) => Promise<void>>(async () => undefined)
   const provider = deployment({ region }, { command, docker, build: async () => undefined, check })
   return {
     provider,
+    configs,
     migrations,
     networks,
     stacks,
@@ -118,7 +126,7 @@ function environment(p = plan) {
 afterEach(() => vi.unstubAllGlobals())
 
 it("deploys twice, preserving both stacks and running migrations before the new image", async () => {
-  const { provider, stacks, changes, docker, check, directory, migrations, networks } = environment(all)
+  const { provider, stacks, changes, docker, check, directory, migrations, networks, configs } = environment(all)
   const first = await provider.inspect(all)
   expect(first.resources.every((r) => r.action === "create")).toBe(true)
   await provider.apply({ ...args, plan: first })
@@ -127,7 +135,17 @@ it("deploys twice, preserving both stacks and running migrations before the new 
   expect(networks[0]).toMatchObject({ awsvpcConfiguration: { assignPublicIp: "ENABLED" } })
   expect(stacks.size).toBe(2)
   expect(changes.get(names(all).stack)).toMatchObject({ ChangeSetType: "CREATE" })
-  expect(docker.mock.calls[1][2]).toBe("secret")
+  expect(docker.mock.calls[1][0]).toMatchObject(["--config", expect.any(String), "push", expect.any(String)])
+  expect(docker.mock.calls[1]).toHaveLength(2)
+  expect(configs).toEqual([
+    {
+      auths: {
+        [account + ".dkr.ecr." + region + ".amazonaws.com"]: {
+          auth: Buffer.from("AWS:secret").toString("base64")
+        }
+      }
+    }
+  ])
   expect(docker.mock.calls[1][0]).not.toContain("secret")
   expect(existsSync(directory())).toBe(false)
   expect(check).toHaveBeenCalledWith("https://abcdef.cloudfront.net")
@@ -140,10 +158,11 @@ it("deploys twice, preserving both stacks and running migrations before the new 
   await expect(provider.apply({ ...args, plan: next })).rejects.toThrow("fresh")
 })
 it("leaves a failed migration out of the service stack", async () => {
-  const { provider, fail, changes } = environment()
+  const { provider, fail, changes, command } = environment()
   fail()
   await expect(provider.apply({ ...args, plan: await provider.inspect(plan) })).rejects.toThrow("migration failed")
   expect([...changes.keys()]).toEqual([names(plan).stack])
+  expect(command).toHaveBeenCalledWith(["ecs", "deregister-task-definition", "--task-definition", "migration"])
 })
 it("checks the account, ownership, review and storage before publishing", async () => {
   const { provider, stacks, command, changes } = environment()
@@ -166,10 +185,14 @@ it("isolates private data, credentials, tasks and scheduled jobs", () => {
   for (const { Value } of tags(all)) {
     expect(Value).toMatch(/^[\w./=+-]{1,256}$/)
   }
-  const infra = foundation(all).Resources
+  const infra = foundation(all, "pl-abc123").Resources
+  expect(infra.LoadBalancerGroup.Properties.SecurityGroupIngress).toEqual([
+    { IpProtocol: "tcp", FromPort: 80, ToPort: 80, SourcePrefixListId: "pl-abc123" }
+  ])
   expect(JSON.stringify(infra.Identity)).toContain("aws:ResourceTag/BetterAppsDistribution")
   expect(infra.Postgres.Properties).toMatchObject({ PubliclyAccessible: false, StorageEncrypted: true })
-  expect(infra.Files.DeletionPolicy).toBe("Retain")
+  expect(infra.Files.DeletionPolicy).toBe("RetainExceptOnCreate")
+  expect(infra.Password.UpdateReplacePolicy).toBe("Retain")
   expect(infra.EventsApi.Type).toBe("AWS::AppSync::Api")
   expect(infra.Cache.Properties.Engine).toBe("valkey")
   expect(JSON.stringify(infra.Execution)).not.toContain("AdminPassword")
@@ -182,8 +205,8 @@ it("isolates private data, credentials, tasks and scheduled jobs", () => {
     { region, storage: { existing: { bucketName: "my-bucket" } } },
     { ...all, database: { mode: "external" } }
   )
-  expect(foundation(external).Resources.Files).toBeUndefined()
-  expect(foundation(external).Resources.Postgres).toBeUndefined()
+  expect(foundation(external, "pl-abc123").Resources.Files).toBeUndefined()
+  expect(foundation(external, "pl-abc123").Resources.Postgres).toBeUndefined()
   expect(JSON.stringify(release(external, stack(external), "image"))).not.toContain("PG_HOST")
 })
 it("allows task revisions and in-place updates, rejects deletes and infrastructure replacements", () => {
@@ -215,7 +238,9 @@ it("requires an issued wildcard certificate and leaves DNS external", async () =
     a[0] === "acm" ? { Certificate: { Status: "ISSUED", SubjectAlternativeNames: ["*.example.org"] } } : command(a)
   )
   expect(result.plan.resources.find((r) => r.key === "wildcard")?.action).toBe("external")
-  expect(foundation(valid).Resources.Edge.Properties.DistributionConfig).toMatchObject({ Aliases: ["*.example.org"] })
+  expect(foundation(valid, "pl-abc123").Resources.Edge.Properties.DistributionConfig).toMatchObject({
+    Aliases: ["*.example.org"]
+  })
 })
 it("reports success only for the app health check", async () => {
   vi.stubGlobal(
@@ -224,4 +249,55 @@ it("reports success only for the app health check", async () => {
   )
   await waitForSite("https://app.example.org", 1)
   await expect(waitForSite("https://app.example.org", 1)).rejects.toThrow("healthy")
+})
+
+it("keeps the RDS retention visible and stable through the deployment", async () => {
+  expect(foundation(plan, "pl-abc123").Resources.Postgres.Properties.BackupRetentionPeriod).toBe(7)
+  for (const backupRetentionDays of [0, 36, 2.5]) {
+    expect(() => planAws({ region, backupRetentionDays }, target)).toThrow("1 to 35")
+  }
+  expect(() => planAws({ region, backupRetentionDays: 1 }, { ...target, database: { mode: "external" } })).toThrow(
+    "external"
+  )
+  const options = { region, backupRetentionDays: 1 }
+  const selected = planAws(options, target)
+  expect(selected.resources.find((r) => r.key === "postgres")?.purpose).toContain("for 1 day.")
+  const { command, changes, docker, check } = environment(selected)
+  const provider = deployment(options, { command, docker, check, build: async () => undefined })
+  await provider.apply({ ...args, plan: await provider.inspect(selected) })
+  const template = JSON.parse(changes.get(names(selected).stack)!.TemplateBody)
+  expect(template.Resources.Postgres.Properties.BackupRetentionPeriod).toBe(1)
+})
+
+it("reports the failed resource without echoing raw service errors or cancellation noise", async () => {
+  const command = vi
+    .fn<AwsCommand>()
+    .mockRejectedValueOnce(new Error())
+    .mockResolvedValueOnce({
+      StackEvents: [
+        {
+          LogicalResourceId: "LoadBalancer",
+          ResourceStatus: "CREATE_FAILED",
+          ResourceStatusReason: "Resource creation cancelled"
+        },
+        {
+          LogicalResourceId: "Postgres",
+          ResourceStatus: "CREATE_FAILED",
+          ResourceStatusReason: "The specified backup retention period exceeds the maximum. Private error content."
+        }
+      ]
+    })
+  const message = await waitForStack(command, "sandbox", false).catch((error: Error) => error.message)
+  expect(message).toContain("Postgres failed in stack sandbox")
+  expect(message).toContain("backupRetentionDays")
+  expect(message).not.toContain("Private error")
+  await expect(
+    waitForStack(
+      async () => {
+        throw new Error("Denied")
+      },
+      "sandbox",
+      true
+    )
+  ).rejects.toThrow("did not confirm")
 })

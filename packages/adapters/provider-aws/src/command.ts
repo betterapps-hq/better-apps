@@ -4,6 +4,21 @@ import { promisify } from "node:util"
 const run = promisify(execFile)
 export type AwsCommand = (args: string[], directory?: string) => Promise<unknown>
 
+/** The AWS-managed origin-facing IPv4 list has a different ID in each region. */
+export async function cloudFrontPrefix(command: AwsCommand) {
+  const { PrefixLists } = (await command([
+    "ec2",
+    "describe-managed-prefix-lists",
+    "--filters",
+    "Name=prefix-list-name,Values=com.amazonaws.global.cloudfront.origin-facing"
+  ])) as { PrefixLists?: { OwnerId: string; AddressFamily: string; PrefixListId: string }[] }
+  const list = PrefixLists?.find((item) => item.OwnerId === "AWS" && item.AddressFamily === "IPv4")
+  if (!list || !/^pl-[a-f0-9]+$/.test(list.PrefixListId)) {
+    throw new Error("AWS did not return the CloudFront origin prefix list. Check the region and EC2 permissions.")
+  }
+  return list.PrefixListId
+}
+
 /** No shell expansion. In particular, credentials and ECR passwords never appear on a command line. */
 export function awsCli(region: string): AwsCommand {
   return async (args, cwd) => {
@@ -13,7 +28,8 @@ export function awsCli(region: string): AwsCommand {
       {
         cwd,
         windowsHide: true,
-        timeout: 900_000,
+        // CloudFormation's own bounded waiter can span an hour. The origin alone may need 15 minutes.
+        timeout: args[1] === "wait" ? 0 : 900_000,
         maxBuffer: 16 * 1024 * 1024
       }
     ).catch((error: { stderr?: string }) => {
@@ -39,16 +55,15 @@ export function awsCli(region: string): AwsCommand {
   }
 }
 
-export function docker(args: string[], cwd: string, password?: string) {
+export function docker(args: string[], cwd: string) {
   return new Promise<void>((resolve, reject) => {
-    const task = spawn("docker", args, { cwd, windowsHide: true, stdio: ["pipe", "inherit", "inherit"] })
+    const operation = args[0] === "--config" ? args[2] : args[0]
+    const task = spawn("docker", args, { cwd, windowsHide: true, stdio: ["ignore", "inherit", "inherit"] })
     task.once("error", reject)
-    task.stdin.on("error", reject)
-    task.stdin.end(password)
     task.once("close", (code) =>
       code === 0
         ? resolve()
-        : reject(new Error(`Docker ${args[0]} failed. Check the Docker daemon and registry permissions.`))
+        : reject(new Error(`Docker ${operation} failed. Check the Docker daemon and registry permissions.`))
     )
   })
 }

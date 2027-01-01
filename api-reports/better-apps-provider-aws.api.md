@@ -12,6 +12,7 @@ export function aws(options: AwsOptions): DeploymentProvider;
 // @public (undocumented)
 export interface AwsOptions {
     accountId?: string;
+    backupRetentionDays?: number;
     // (undocumented)
     region: string;
     // (undocumented)
