@@ -1,5 +1,5 @@
-import { createHash } from "node:crypto"
-import type { DeploymentPlan, DeploymentTarget, PlannedResource } from "better-apps"
+import type { DeploymentPlan, DeploymentTarget } from "better-apps"
+import { deploymentResources } from "better-apps/deployment"
 import { managedEngine } from "./databases.js"
 
 export type AzureStorage =
@@ -23,7 +23,7 @@ function validate(value: string, rule: RegExp, what: string) {
 }
 
 export function planAzure(options: AzureOptions, target: DeploymentTarget): DeploymentPlan {
-  const { project, environment, requirements: needs } = target
+  const { requirements: needs } = target
   const region = validate(
     options.region,
     /^[a-z][a-z0-9]{1,49}$/,
@@ -37,21 +37,7 @@ export function planAzure(options: AzureOptions, target: DeploymentTarget): Depl
           /^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i,
           "Azure subscription ID"
         ).toLowerCase()
-  const resources: PlannedResource[] = []
-  function add(key: string, service: string, name: string, purpose: string, mode: PlannedResource["mode"] = "managed") {
-    resources.push({ key, service, name, purpose, mode })
-  }
-  // Shortening never removes entropy. Include the original components even if two readable stems coincide.
-  function name(role: string, max = 63, compact = false) {
-    const suffix = createHash("sha256")
-      .update(JSON.stringify(["azure", account, project, environment, role]))
-      .digest("hex")
-      .slice(0, 10)
-    const join = compact ? "" : "-"
-    const stem = [project, environment].join(join)
-    const end = join + role + join + suffix
-    return (compact ? stem.replaceAll("-", "") : stem).slice(0, max - end.length).replace(/-$/, "") + end
-  }
+  const { resources, add, name, externalDatabase } = deploymentResources(target, "azure", account)
   add("group", "Resource group", name("rg"), "Isolate this environment")
   add("identity", "Managed identity", name("app-id"), "Access services from the app and its jobs")
   add("registry", "Container Registry", name("acr", 50, true), "Store release images")
@@ -63,13 +49,7 @@ export function planAzure(options: AzureOptions, target: DeploymentTarget): Depl
   if (engine) {
     engine.resources({ add, name })
   } else {
-    add(
-      "database",
-      "Database",
-      "app adapter",
-      "Use a shared database managed by the app. Apply its migrations separately.",
-      "external"
-    )
+    externalDatabase()
   }
   if (engine || needs.webhookKey || options.web) {
     add("vault", "Key Vault", name("kv", 24), "Keep credentials across releases")

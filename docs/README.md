@@ -8,6 +8,7 @@
 - [Database adapter contract tests, server suites, seed data and benchmarks](../packages/tooling/adapter-test/README.md)
 - [Testing features with Vitest, test apps and databases](../packages/tooling/testing/README.md)
 - [Generate and check live database schemas for Drizzle, Kysely and Prisma](../packages/tooling/cli/README.md)
+- [Plan a self-hosted Cloudflare Worker and connect its bindings](../packages/adapters/provider-cloudflare/README.md)
 - [Plan and deploy an app with Azure managed services](../packages/adapters/provider-azure/README.md)
 - [Choose a managed engine and adapter or supply an existing database](../packages/adapters/provider-azure/README.md#choose-a-database)
 - [Deploy Better Invoices on Azure](../demos/better-invoices/azure.md)

@@ -8,7 +8,7 @@
     },
     "packages/core/core": { "entry": ["src/index.ts", "src/adapter.ts", "src/sql.ts"] },
     "packages/core/better-apps": {
-      "entry": ["src/index.ts", "src/client.ts", "test/worker.ts"]
+      "entry": ["src/index.ts", "src/client.ts", "src/resources.ts", "test/worker.ts"]
     },
     "packages/features/anchors": {
       "entry": ["src/index.ts", "src/dom.ts", "src/react.ts"]
@@ -69,6 +69,9 @@
     },
     "packages/adapters/provider-azure": {
       "entry": ["src/index.ts", "test/*.config.ts", "infra/package.mjs"]
+    },
+    "packages/adapters/provider-cloudflare": {
+      "entry": ["src/index.ts", "test/*.config.ts"]
     },
     "packages/adapters/queue-azure": {
       "entry": ["src/index.ts"]

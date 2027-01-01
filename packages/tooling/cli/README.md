@@ -10,6 +10,7 @@ Export a named `app` or default app from `better-apps.config.ts` with a name and
 The default plan runs your config locally and does not contact the provider. Use a trusted config with no startup side
 effects.
 
+The [Cloudflare provider](../../adapters/provider-cloudflare/README.md) supports offline plans for self-hosted Workers.
 The [Azure provider](../../adapters/provider-azure/README.md) also supports `--plan --live` for a read-only ownership
 check. Both forms leave resources unchanged. You can use the same app export for `generate` and `check`.
 

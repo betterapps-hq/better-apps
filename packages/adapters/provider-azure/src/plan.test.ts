@@ -194,3 +194,13 @@ it("keeps presence and the site secret independent of database ownership", () =>
     "cache"
   ])
 })
+
+it("preserves deployed Azure names when providers share the naming helper", () => {
+  const { resources } = createBetterApps({ ...base, features: managed }).deployment.plan("staging")
+  expect(Object.fromEntries(resources.map(({ key, name }) => [key, name]))).toMatchObject({
+    group: "better-invoices-staging-rg-ff4b8d5954",
+    app: "better-invoices-s-app-975ee8f47a",
+    postgres: "better-invoices-staging-pg-143e5bba2e",
+    storage: "betterinvoicstb19a397ab8"
+  })
+})
