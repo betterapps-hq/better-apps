@@ -447,7 +447,11 @@ which responses contain pages. It can also identify a record it already knows is
 - `show` keeps a read current while a view is open. Call the returned function when the view closes. `refresh` polls
   visible reads and leaves requests in progress alone.
 - `loadMore` waits for a refresh and uses its new cursor. Concurrent requests share one next page. If the refresh fails,
-  the store records the error and skips the page. Access refusals clear the previous answer.
+  the store records the error and skips the page.
+- `UNAUTHENTICATED`, `FORBIDDEN` and `NOT_FOUND` clear the previous answer. HTTP 401, 403 and 404 do the same even
+  without a JSON error body. Supply `accessKey(name, input)` to clear related answers together. The store discards
+  cached results and ignores outstanding responses with the same access key. Other failures keep the previous data
+  visible.
 - `write` shares a pending request by key and tracks the affected ids. After a successful change, the feature calls
   `invalidate` to update cached records, discard obsolete responses and reload visible reads.
 - `reset` cancels requests, forgets cached data and reloads visible reads for the new session.

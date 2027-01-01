@@ -57,8 +57,12 @@ What each `book` takes, besides `name`, `email`, `timeZone`, `person` and `addit
   `eventTypeId`, and `book` then needs the one of the slot that was picked. With one event type, it can be left out.
 - **What's on screen stays there while the next answer loads.** When someone goes to another month, or something is
   loaded again, `state` stays `ready` and `isRefreshing` is true until the answer is there, so the page doesn't jump.
-  `days` still has the last month until then, so a calendar takes the month it names from `days`. When loading fails,
-  `state` is `error`, and what was there stays.
+  `days` still has the last month until then, so a calendar takes the month it names from `days`. A network failure sets
+  `state` to `error` and keeps the previous result visible.
+- **When access is denied, the calendar or list clears.** On `UNAUTHENTICATED`, `FORBIDDEN` or `NOT_FOUND`, the client
+  also discards other date ranges and searches for the same read and filters. Changing months or search terms cannot
+  bring back those results. This also applies to HTTP 401, 403 and 404 responses without a JSON error body. A successful
+  request can show the results again.
 - **`loadMore()` waits for a refresh** and uses the cursor from the refreshed list. Calls that overlap share the same
   next page. A failed refresh or a client reset cancels the waiting request.
 - **With `from` and `to`, `useEvents` has everything in that time before it's `ready`.** Lists come 20 at a time, and a

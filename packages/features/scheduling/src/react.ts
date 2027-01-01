@@ -3,6 +3,7 @@ import { useBetterApps, useStore, useWriteError } from "@better-apps/react"
 import type { BetterApp } from "better-apps"
 import { BetterAppsClientError } from "better-apps/client"
 import { useCallback, useEffect, useMemo, useState } from "react"
+import { accessKey } from "./accessKey.js"
 import type { EventTypeTimesInput, PeopleTimesInput } from "./callInputs.js"
 import {
   createSchedulingClient,
@@ -334,8 +335,6 @@ const peopleAtOnce = defaultLimits.peoplePerCall
 
 const browserTimeZone = () => new Intl.DateTimeFormat().resolvedOptions().timeZone
 
-type Kept = { about: string; person: number; key: string; data: unknown }
-
 /**
  * Keeps a read current while it's on screen. When it's asked for another time, such as the next month, or for other
  * words, the last answer stays until the next one is there.
@@ -347,12 +346,15 @@ function useRead<Name extends ReadName>(name: Name, input: ReadInput<BetterApp, 
     | Read<OutputOf<BetterApp, Name>>
     | undefined
   const person = useStore(scheduling.store, (state) => state.person)
-  const { from: _from, to: _to, search: _search, ...rest } = (input ?? {}) as Record<string, unknown>
-  const about = readKey(name, rest)
-  const [last, setLast] = useState<Kept | null>(null)
-  if (key !== null && read?.data && (last?.data !== read.data || last.key !== key)) {
-    setLast({ about, person, key, data: read.data })
+  const about = `${person}${accessKey(name, input ?? {})}`
+  // Remember where the previous answer lives. The store can revoke it even while another month is open.
+  const [last, setLast] = useState<{ about: string; key: string } | null>(null)
+  if (key !== null && read?.data && (last?.key !== key || last.about !== about)) {
+    setLast({ about, key })
   }
+  const previous = useStore(scheduling.store, ({ reads }) =>
+    key !== null && !read?.data && last?.about === about ? reads[last.key]?.data : null
+  )
   useEffect(() => {
     if (key === null) {
       return undefined
@@ -366,24 +368,21 @@ function useRead<Name extends ReadName>(name: Name, input: ReadInput<BetterApp, 
     }
   }, [scheduling, name, key])
 
-  // After a refusal there's nothing left that they can see.
-  const canKeep =
-    last?.about === about && last.person === person && !(read?.error && !read.data && isRefused(read.error))
-  const kept = canKeep ? last : null
-  const held = read?.data ? { key, data: read.data } : kept
+  const data = (read?.data ?? previous ?? null) as OutputOf<BetterApp, Name> | null
+  const shownKey = read?.data ? key : last?.key
   const isLoading = key !== null && (!read || read.isLoading || read.isStale)
   return {
     scheduling,
     key,
     /** Changes when a hook is about something else, or someone else. */
-    about: `${person}${about}`,
-    data: key === null ? null : ((held?.data ?? null) as OutputOf<BetterApp, Name> | null),
+    about,
+    data,
     /** What was asked for the answer that's shown. */
-    shownInput: key !== null && held?.key ? (JSON.parse(held.key) as [Name, ReadInput<BetterApp, Name>])[1] : null,
+    shownInput: data && shownKey ? (JSON.parse(shownKey) as [Name, ReadInput<BetterApp, Name>])[1] : null,
     result: {
-      state: stateOf(key, read, held !== null),
+      state: stateOf(key, read, data !== null),
       error: read?.error ?? null,
-      isRefreshing: isLoading && held !== null,
+      isRefreshing: isLoading && data !== null,
       refresh
     }
   }
@@ -398,9 +397,6 @@ function stateOf(key: string | null, read: Read | undefined, hasSomething: boole
   }
   return hasSomething ? "ready" : "loading"
 }
-
-const isRefused = (error: Error) =>
-  error instanceof BetterAppsClientError && ["UNAUTHENTICATED", "FORBIDDEN", "NOT_FOUND"].includes(error.code)
 
 function usePages<Name extends PagedName>(name: Name, input: ReadInput<BetterApp, Name> | null) {
   const { scheduling, key, result, ...rest } = useRead(name, input)

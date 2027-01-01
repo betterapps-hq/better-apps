@@ -30,6 +30,34 @@ it("sends an identical write only once after a reset even when the cancelled wri
 
 const input = { seriesId: "weekly", limit: 1 }
 
+it.each([401, 403, 404])("clears cached attendees on HTTP %i even without a JSON error body", async (status) => {
+  const fetch = vi
+    .fn<() => Promise<Response>>()
+    .mockResolvedValueOnce(attendeePage("one", null))
+    .mockResolvedValueOnce(new Response(null, { status }))
+  const scheduling = createSchedulingClient(createBetterAppsClient({ http: { scheduling: schedulingHttp }, fetch }))
+  await scheduling.load("listSeriesAttendees", input)
+  expect(scheduling.find("listSeriesAttendees", input)?.data).toMatchObject({ attendees: [{ id: "one" }] })
+  await scheduling.load("listSeriesAttendees", input)
+  expect(scheduling.find("listSeriesAttendees", input)).toMatchObject({ state: "error", data: null, error: { status } })
+})
+
+it("forgets earlier searches for the refused event without clearing another event", async () => {
+  const fetch = vi
+    .fn<() => Promise<Response>>()
+    .mockResolvedValueOnce(Response.json({ attendees: [{ id: "one" }], cursor: null }))
+    .mockResolvedValueOnce(Response.json({ attendees: [{ id: "two" }], cursor: null }))
+    .mockResolvedValueOnce(Response.json({ error: { code: "FORBIDDEN" } }, { status: 403 }))
+  const scheduling = createSchedulingClient(createBetterAppsClient({ http: { scheduling: schedulingHttp }, fetch }))
+  const first = { eventId: "a", search: "jo" }
+  const other = { eventId: "b", search: "jo" }
+  await scheduling.load("listAttendees", first)
+  await scheduling.load("listAttendees", other)
+  await scheduling.load("listAttendees", { eventId: "a", search: "john" })
+  expect(scheduling.find("listAttendees", first)).toBeUndefined()
+  expect(scheduling.find("listAttendees", other)?.data).toMatchObject({ attendees: [{ id: "two" }] })
+})
+
 function attendeePage(id: string, cursor: string | null) {
   return Response.json({ attendees: [{ id }], cursor })
 }
