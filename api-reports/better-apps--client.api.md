@@ -81,6 +81,12 @@ export function createQueryStore<Name extends string, Result>(options: QueryOpti
 // @public
 export function createStore<State>(initial: State): Store<State>;
 
+// @public
+export function createSubjectLoader(max: number, read: (subjectType: string, subjectIds: readonly string[]) => Promise<void>): {
+    load(subjectType: string, subjectIds: readonly string[]): Promise<void>;
+    reset(): void;
+};
+
 // Warning: (ae-forgotten-export) The symbol "IsServerOnly" needs to be exported by the entry point client.d.ts
 // Warning: (ae-forgotten-export) The symbol "CallInput" needs to be exported by the entry point client.d.ts
 // Warning: (ae-forgotten-export) The symbol "CallOutput" needs to be exported by the entry point client.d.ts

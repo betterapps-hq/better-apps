@@ -1,0 +1,7 @@
+{
+  "type": "patch",
+  "comment": "Use the shared subject loader to batch file requests for up to 20 records at a time.",
+  "packageName": "@better-apps/attachments",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}

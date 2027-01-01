@@ -4,8 +4,8 @@ import type { BetterApp, UserProfile } from "better-apps"
 import {
   BetterAppsClientError,
   createStore,
+  createSubjectLoader,
   refusalStatus,
-  splitForAddress,
   type BetterAppsClient,
   type CallOptions,
   type Serialized,
@@ -210,8 +210,6 @@ function createReactionsClientFor<Types extends ReactionsTypes>(
   const applied: string[] = []
   const resetListeners = new Set<() => void>()
 
-  // Loads asked for in the same tick go out together, so a list of comments that each show reactions makes one call.
-  const queued = new Map<string, { ids: Set<string>; waiters: { resolve(): void; reject(error: unknown): void }[] }>()
   // Writes to one record go to the server one after another, so quick toggles end where the last click left them, and
   // a reaction that replaces another one sees the one before it.
   const chains = new Map<string, Promise<unknown>>()
@@ -403,12 +401,7 @@ function createReactionsClientFor<Types extends ReactionsTypes>(
     generation += 1
     calls.abort()
     calls = new AbortController()
-    // Loads asked for this tick haven't gone out yet, so they never do.
-    for (const batch of queued.values()) {
-      const aborted = new BetterAppsClientError("ABORTED", "The call was cancelled.", { status: 0 })
-      batch.waiters.forEach((waiter) => waiter.reject(aborted))
-    }
-    queued.clear()
+    lists.reset()
     reactorVersions.clear()
     applied.length = 0
     chains.clear()
@@ -466,11 +459,18 @@ function createReactionsClientFor<Types extends ReactionsTypes>(
     }
   }
 
-  async function loadNow(subjectType: string, subjectIds: readonly string[]): Promise<void> {
-    await Promise.all(splitForAddress(subjectIds, "subjectIds", pageSize).map((page) => loadPage(subjectType, page)))
-  }
+  const lists = createSubjectLoader(pageSize, (subjectType, page) => {
+    const loading = loadPage(subjectType, page)
+    // Learn the settings once per subject type so a swap can show before the server answers.
+    const [first] = page
+    if (first !== undefined && !asked.has(subjectType)) {
+      asked.add(subjectType)
+      loadSettings({ subjectType, subjectId: first }).catch(() => asked.delete(subjectType))
+    }
+    return loading
+  })
 
-  async function loadPage(subjectType: string, page: string[]) {
+  async function loadPage(subjectType: string, page: readonly string[]) {
     const started = generation
     const apply = scoped()
     try {
@@ -519,25 +519,6 @@ function createReactionsClientFor<Types extends ReactionsTypes>(
     }
   }
 
-  function flush(subjectType: string) {
-    const batch = queued.get(subjectType)
-    queued.delete(subjectType)
-    if (!batch) {
-      return
-    }
-    const ids = [...batch.ids]
-    loadNow(subjectType, ids).then(
-      () => batch.waiters.forEach((waiter) => waiter.resolve()),
-      (error: unknown) => batch.waiters.forEach((waiter) => waiter.reject(error))
-    )
-    // The first load of a subject type also learns its settings, so a swap can show before the server answers.
-    const [first] = ids
-    if (first !== undefined && !asked.has(subjectType)) {
-      asked.add(subjectType)
-      loadSettings({ subjectType, subjectId: first }).catch(() => asked.delete(subjectType))
-    }
-  }
-
   function load(subjectType: string, subjectIds: readonly string[]): Promise<void> {
     const ids = [...new Set(subjectIds)]
     if (ids.length === 0) {
@@ -549,18 +530,7 @@ function createReactionsClientFor<Types extends ReactionsTypes>(
         return next.subjects[key]?.state === "ready" ? next : setSubject(next, key, { state: "loading", error: null })
       }, state)
     )
-    return new Promise<void>((resolve, reject) => {
-      let batch = queued.get(subjectType)
-      if (!batch) {
-        batch = { ids: new Set(), waiters: [] }
-        queued.set(subjectType, batch)
-        queueMicrotask(() => flush(subjectType))
-      }
-      for (const id of ids) {
-        batch.ids.add(id)
-      }
-      batch.waiters.push({ resolve, reject })
-    })
+    return lists.load(subjectType, ids)
   }
 
   /**
@@ -735,7 +705,7 @@ function createReactionsClientFor<Types extends ReactionsTypes>(
         if (output.removed > 0 && started === generation) {
           const record = subjectKey(filter.subjectType, filter.subjectId)
           update((state) => forgetReactors(state, record))
-          await loadNow(filter.subjectType, [filter.subjectId]).catch(() => undefined)
+          await loadPage(filter.subjectType, [filter.subjectId]).catch(() => undefined)
         }
       }
       return output

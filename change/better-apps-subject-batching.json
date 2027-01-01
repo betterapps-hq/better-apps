@@ -1,0 +1,7 @@
+{
+  "type": "minor",
+  "comment": "Add createSubjectLoader to better-apps/client to batch record loads by subject type and track results per caller.",
+  "packageName": "better-apps",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}
