@@ -2,7 +2,7 @@ import { drizzle as d1 } from "drizzle-orm/d1"
 import { drizzle as durable } from "drizzle-orm/durable-sqlite"
 import { drizzle as proxy } from "drizzle-orm/sqlite-proxy"
 import { it, describe, expect } from "vite-plus/test"
-import { fullRun, measureFeatures } from "../../../tooling/adapter-test/test/feature-performance.js"
+import { measureFeatures } from "../../../tooling/adapter-test/test/feature-performance.js"
 import { featureSchema as schema } from "../../../tooling/adapter-test/test/feature-seeds.js"
 import { makeTables } from "../../../tooling/testing/src/tables.js"
 import { open, openD1, closeD1 } from "../test/databases.js"
@@ -11,7 +11,7 @@ import { drizzleAdapter } from "./index.js"
 
 const expected = { models: 36, rows: 255048 }
 
-describe.runIf(fullRun)("full feature workload", () => {
+describe("full feature workload", () => {
   it("drizzle-d1", async () => {
     const { tables, statements } = await makeTables(schema, "sqlite")
     try {

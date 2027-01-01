@@ -1,6 +1,6 @@
-import { sampleDate } from "./sample-date"
+import { sampleDate } from "./sample-date.ts"
 import type { Invoice, InvoiceLine, InvoiceStatus } from "./schema"
-import { sampleOrgIds, type SampleOrg } from "./seed-organizations"
+import { sampleOrgIds, type SampleOrg } from "./seed-organizations.ts"
 
 interface Customer {
   name: string

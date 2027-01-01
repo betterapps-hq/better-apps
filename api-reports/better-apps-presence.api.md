@@ -10,6 +10,7 @@ import { BetterAppsError } from 'better-apps';
 import type { InferSchemaInput } from 'better-apps';
 import type { InferSchemaOutput } from 'better-apps';
 import type { JsonValue } from 'better-apps/client';
+import { ManagedFeature } from 'better-apps';
 import { RouteDefinition } from 'better-apps';
 import type { Serialized } from 'better-apps/client';
 import type { Share } from 'better-apps';
@@ -158,31 +159,12 @@ export interface Person<Metadata = JsonObject> {
 export type PersonType = "user" | "external" | "guest";
 
 // @public
-export function presence<const Options extends PresenceOptions>(options: Options): {
-    readonly id: "presence";
-    readonly http: {
-        readonly connect: {
-            readonly method: "POST";
-            readonly path: "/subjects/:subjectType/:subjectId/tickets";
-        };
-    };
-    readonly usesSubjects: (keyof Options["subjects"] & string)[];
-    readonly options: Options;
-    readonly routes: Partial<{
-        room: RouteDefinition<Readonly<Record<never, never>>>;
-    }>;
-    readonly actions: {
-        connect: ActionDefinition<StandardSchemaV1<ConnectInput<keyof Options["subjects"] & string>, ConnectInput<keyof Options["subjects"] & string>>, ConnectResult, Readonly<Record<never, never>>> & {
-            serverOnly?: false | undefined;
-        };
-        list: ActionDefinition<StandardSchemaV1<ListPresenceInput<keyof Options["subjects"] & string>, ListPresenceInput<keyof Options["subjects"] & string>>, Person<TypesOf<Options>[keyof Options["subjects"] & string]["sharedMetadata"]>[], Readonly<Record<never, never>>> & {
-            serverOnly?: true | undefined;
-        };
-        disconnect: ActionDefinition<StandardSchemaV1<DisconnectInput<keyof Options["subjects"] & string>, DisconnectInput<keyof Options["subjects"] & string>>, void, Readonly<Record<never, never>>> & {
-            serverOnly?: true | undefined;
-        };
-    };
-};
+export function presence<const Options extends Omit<PresenceOptions, "adapter"> & {
+    adapter?: never;
+}>(options: Options): ManagedFeature<PresenceFeature<Omit<Options, "adapter"> & Pick<PresenceOptions, "adapter">>>;
+
+// @public (undocumented)
+export function presence<const Options extends PresenceOptions>(options: Options): PresenceFeature<Options>;
 
 // @public
 export interface PresenceAdapter {
@@ -205,8 +187,10 @@ export class PresenceError extends BetterAppsError {
 // @public
 export type PresenceErrorCode = "UNAUTHENTICATED" | "NOT_FOUND" | "FORBIDDEN" | "INVALID_INPUT" | "LIMIT_EXCEEDED" | "RATE_LIMITED";
 
+// Warning: (ae-forgotten-export) The symbol "createFeature" needs to be exported by the entry point index.d.ts
+//
 // @public
-export type PresenceFeature<Options extends PresenceOptions = PresenceOptions> = ReturnType<typeof presence<Options>>;
+export type PresenceFeature<Options extends PresenceOptions = PresenceOptions> = ReturnType<typeof createFeature<Options>>;
 
 // @public
 export interface PresenceOptions {

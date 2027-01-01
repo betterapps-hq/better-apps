@@ -10,6 +10,7 @@ import pg from "pg"
 import { it, expect } from "vite-plus/test"
 import { measureAdapter } from "./performance.js"
 import { connectionString, fixture } from "./postgres.js"
+import { registerCases, registerBenchmark } from "./selection.js"
 
 export const providers = ["sqlite", "mysql", "pg", "mssql", "cockroachdb"] as const
 export const enabled = (provider: SqlProvider) =>
@@ -152,30 +153,32 @@ export function sqlTests(
   open: () => DatabaseAdapter,
   transaction: (run: (tx: object) => Promise<void>) => Promise<void>
 ) {
-  it.runIf(name.endsWith("-mssql"))("returns typed bulk rows and rolls back a later chunk on a duplicate", async () => {
-    const db = open(),
-      model = "comment"
-    const createdAt = new Date("2026-02-14T11:34:01.123Z")
-    const data = Array.from({ length: 1001 }, (_, i) => ({
-      id: String(2000 - i),
-      subjectId: "s",
-      authorName: i % 2 ? "Alice" : null,
-      score: i,
-      views: Number.MAX_SAFE_INTEGER,
-      pinned: i % 2 === 1,
-      metadata: { i, text: "🚀" },
-      tags: ["null", "x"],
-      createdAt,
-      updatedAt: null,
-      body: i === 1 ? "日本語".repeat(3000) : "hello"
-    }))
-    await expect(db.createMany({ model, data: [...data.slice(0, -1), data[0]!] })).rejects.toThrow(
-      /unique|duplicate|2601|2627/i
-    )
-    expect(await db.count({ model })).toBe(0)
-    const saved = await db.createMany({ model, data })
-    expect(saved.map((row) => row.id)).toEqual(data.map((row) => row.id))
-    expect(saved.slice(0, 2)).toEqual(data.slice(0, 2))
+  registerCases(name.endsWith("-mssql"), () => {
+    it("returns typed bulk rows and rolls back a later chunk on a duplicate", async () => {
+      const db = open(),
+        model = "comment"
+      const createdAt = new Date("2026-02-14T11:34:01.123Z")
+      const data = Array.from({ length: 1001 }, (_, i) => ({
+        id: String(2000 - i),
+        subjectId: "s",
+        authorName: i % 2 ? "Alice" : null,
+        score: i,
+        views: Number.MAX_SAFE_INTEGER,
+        pinned: i % 2 === 1,
+        metadata: { i, text: "🚀" },
+        tags: ["null", "x"],
+        createdAt,
+        updatedAt: null,
+        body: i === 1 ? "日本語".repeat(3000) : "hello"
+      }))
+      await expect(db.createMany({ model, data: [...data.slice(0, -1), data[0]!] })).rejects.toThrow(
+        /unique|duplicate|2601|2627/i
+      )
+      expect(await db.count({ model })).toBe(0)
+      const saved = await db.createMany({ model, data })
+      expect(saved.map((row) => row.id)).toEqual(data.map((row) => row.id))
+      expect(saved.slice(0, 2)).toEqual(data.slice(0, 2))
+    })
   })
   it("verifies the live schema created from the CLI", async () => {
     expect(await open().verifySchema!()).toEqual([])
@@ -308,13 +311,11 @@ export function sqlTests(
     })
     expect(await db.findMany({ model: "comment", select: ["id"] })).toEqual([{ id: "kept" }])
   })
-  it.runIf(process.env.BETTER_APPS_BENCH === "1")(
-    "measures the shared workload",
-    async () => {
+  registerBenchmark(() => {
+    it("measures the shared workload", async () => {
       expect(await measureAdapter(open(), name)).toEqual({ parents: 2000, children: 8000 })
-    },
-    180000
-  )
+    }, 180000)
+  })
   it("binds changes to an external transaction and rolls back losing batches", async () => {
     const db = open()
     await expect(

@@ -1,7 +1,7 @@
 // Test databases, reached through Drizzle's own drivers so the adapter runs the queries it builds for each kind of
 // database. SQLite runs in memory on node:sqlite and D1 in a local Miniflare runtime, so both run everywhere.
 // PostgreSQL, Neon and MySQL need the servers in test/compose.yaml: `pnpm test:servers` starts them and runs the tests
-// against them, and `pnpm test` skips those databases.
+// against them, and `pnpm test` collects the local cases.
 import { DatabaseSync, type SQLInputValue } from "node:sqlite"
 import { testTables as commentTables } from "@better-apps/adapter-test"
 import { neon, neonConfig, Pool as NeonPool } from "@neondatabase/serverless"
@@ -301,7 +301,6 @@ export async function closeD1() {
 }
 
 const servers = process.env.BETTER_APPS_TEST_SERVERS === "1"
-const unavailable = servers ? undefined : "Needs the database servers: run pnpm test:servers"
 const postgresUrl = "postgres://postgres:postgres@localhost:15432/better_apps"
 const mysqlUrl = "mysql://root:mysql@localhost:13306/better_apps"
 // Neon's proxy takes the endpoint from the host name, so the driver connects to db.localtest.me. Requests go to the
@@ -323,12 +322,7 @@ async function resetPostgres() {
 
 export interface TestDatabase {
   db: DrizzleDatabase
-  provider: "pg" | "mysql" | "sqlite"
   schema: Record<string, unknown>
-  /** Whether it has one connection, which can't have two transactions open at once. */
-  isSingleConnection?: boolean
-  /** Whether its transactions can't stay open between queries, if it has any. */
-  hasNoTransactions?: boolean
   /** Adapter settings the database needs. */
   config?: Partial<DrizzleAdapterConfig>
   /** Closes the connection, for a driver that holds one. */
@@ -337,17 +331,22 @@ export interface TestDatabase {
 
 export interface DatabaseTarget {
   name: string
-  /** Why the tests can't reach this database, for a server that isn't running. */
-  unavailable?: string | undefined
+  provider: "pg" | "mysql" | "sqlite"
+  /** Whether it has one connection, which can't have two transactions open at once. */
+  isSingleConnection?: boolean
+  /** Whether its transactions can't stay open between queries, if it has any. */
+  hasNoTransactions?: boolean
   /** Connects to the database with empty tables. */
   connect(): Promise<TestDatabase>
   /** Stops anything the tests share, such as the local D1 runtime. */
   dispose?(): Promise<void>
 }
 
-export const databases: DatabaseTarget[] = [
+const localDatabases: DatabaseTarget[] = [
   {
     name: "SQLite with batch()",
+    provider: "sqlite",
+    isSingleConnection: true,
     async connect() {
       const { sqlite, query, atomic } = open()
       const db = drizzleSqliteProxy(
@@ -357,9 +356,7 @@ export const databases: DatabaseTarget[] = [
       )
       return {
         db,
-        provider: "sqlite",
         schema: sqliteSchema,
-        isSingleConnection: true,
         close: async () => sqlite.close()
       }
     }
@@ -367,14 +364,14 @@ export const databases: DatabaseTarget[] = [
   {
     // better-sqlite3, Bun's SQLite driver and expo-sqlite answer at once too, and Drizzle runs all of them the same way.
     name: "SQLite that answers at once",
+    provider: "sqlite",
+    isSingleConnection: true,
+    hasNoTransactions: true,
     async connect() {
       const { sqlite, storage } = open()
       return {
         db: drizzleDurableObject(storage, { schema: sqliteSchema }),
-        provider: "sqlite",
         schema: sqliteSchema,
-        isSingleConnection: true,
-        hasNoTransactions: true,
         close: async () => sqlite.close()
       }
     }
@@ -382,24 +379,26 @@ export const databases: DatabaseTarget[] = [
   {
     // sqlite-proxy without a batch callback still has batch(), which fails, so writes take the transaction path.
     name: "SQLite with transactions",
+    provider: "sqlite",
+    isSingleConnection: true,
     async connect() {
       const { sqlite, query } = open()
       const db = drizzleSqliteProxy(async (sql, params, method) => query(sql, params, method), { schema: sqliteSchema })
       return {
         db,
-        provider: "sqlite",
         schema: sqliteSchema,
         config: { batch: false },
-        isSingleConnection: true,
         close: async () => sqlite.close()
       }
     }
   },
   {
     name: "Cloudflare D1",
+    provider: "sqlite",
+    hasNoTransactions: true,
     async connect() {
       const db = drizzleD1(await openD1(), { schema: sqliteSchema })
-      return { db, provider: "sqlite", schema: sqliteSchema, hasNoTransactions: true }
+      return { db, schema: sqliteSchema }
     },
     dispose: closeD1
   },
@@ -407,6 +406,8 @@ export const databases: DatabaseTarget[] = [
     // MySQL-dialect queries run on SQLite after small rewrites: SQLite has no DEFAULT in VALUES, no FOR UPDATE, no JSON
     // type and no boolean parameters. It covers the adapter's MySQL query flow where no MySQL server is running.
     name: "MySQL dialect on SQLite",
+    provider: "mysql",
+    isSingleConnection: true,
     async connect() {
       const { sqlite, query, atomic } = open({})
       // SQLite ignores COLLATE BINARY for LIKE. Match MySQL's binary pattern comparisons on this connection.
@@ -443,47 +444,49 @@ export const databases: DatabaseTarget[] = [
       })
       return {
         db,
-        provider: "mysql",
         schema: mysqlStandInSchema,
-        isSingleConnection: true,
         close: async () => sqlite.close()
       }
     }
-  },
+  }
+]
+
+const serverDatabases: DatabaseTarget[] = [
   {
     // node-postgres, the driver Cloudflare's Hyperdrive documents, with transactions.
     name: "PostgreSQL",
-    unavailable,
+    provider: "pg",
     async connect() {
       await resetPostgres()
       const pool = new pg.Pool({ connectionString: postgresUrl })
       const db = drizzlePostgres({ client: pool, schema: pgSchema })
-      return { db, provider: "pg", schema: pgSchema, close: () => pool.end() }
+      return { db, schema: pgSchema, close: () => pool.end() }
     }
   },
   {
     // Neon's serverless driver over HTTP, as on Workers without Hyperdrive. It has batch() but no transactions.
     name: "Neon over HTTP",
-    unavailable,
+    provider: "pg",
+    hasNoTransactions: true,
     async connect() {
       await resetPostgres()
       const db = drizzleNeonHttp({ client: neon(neonUrl), schema: pgSchema })
-      return { db, provider: "pg", schema: pgSchema, hasNoTransactions: true }
+      return { db, schema: pgSchema }
     }
   },
   {
     name: "Neon over WebSockets",
-    unavailable,
+    provider: "pg",
     async connect() {
       await resetPostgres()
       const pool = new NeonPool({ connectionString: neonUrl })
       const db = drizzleNeonServerless({ client: pool, schema: pgSchema })
-      return { db, provider: "pg", schema: pgSchema, close: () => pool.end() }
+      return { db, schema: pgSchema, close: () => pool.end() }
     }
   },
   {
     name: "MySQL",
-    unavailable,
+    provider: "mysql",
     async connect() {
       const setup = await createConnection({ uri: mysqlUrl, multipleStatements: true })
       try {
@@ -493,7 +496,9 @@ export const databases: DatabaseTarget[] = [
       }
       const pool = createPool(mysqlUrl)
       const db = drizzleMysql({ client: pool, schema: mysqlSchema, mode: "default" })
-      return { db, provider: "mysql", schema: mysqlSchema, close: () => pool.end() }
+      return { db, schema: mysqlSchema, close: () => pool.end() }
     }
   }
 ]
+
+export const databases = servers ? [...localDatabases, ...serverDatabases] : localDatabases

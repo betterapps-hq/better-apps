@@ -1,6 +1,6 @@
 // The buildings an organization teaches in and their rooms, as a feature of this app. Scheduling knows when each is open
 // and what has it. The names, the addresses, how many people fit and the photos are the app's.
-import type { attachments, StorageAdapter } from "@better-apps/attachments"
+import type { AttachmentsFeature, StorageAdapter } from "@better-apps/attachments"
 import { SchedulingError, type Schedule } from "@better-apps/scheduling"
 import { chunk, groupBy, keyBy, pick, uniq } from "@buildkitgg/typescript-utils"
 import {
@@ -68,7 +68,7 @@ export type ReadApi = () => Promise<
   BetterApp<
     [
       ReturnType<typeof bookingScheduling>,
-      ReturnType<typeof attachments<{ storage: StorageAdapter; subjects: Record<PlaceType, object> }>>
+      AttachmentsFeature<{ storage: StorageAdapter; subjects: Record<PlaceType, object> }>
     ]
   >["api"]
 >

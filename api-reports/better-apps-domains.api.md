@@ -11,6 +11,7 @@ import { BetterAppsEvent } from 'better-apps';
 import { EventContext } from 'better-apps';
 import { EventDefinition } from 'better-apps';
 import { FeatureSchema } from 'better-apps';
+import { ManagedFeature } from 'better-apps';
 import { OrgEventDefinition } from 'better-apps';
 import { ReceivedEventData } from 'better-apps';
 import { z } from 'zod';
@@ -226,163 +227,12 @@ export type DomainRow = {
 };
 
 // @public
-export function domains<const Options extends DomainsOptions>(options: Options): {
-    readonly id: "domains";
-    readonly schema: FeatureSchema;
-    readonly on: {
-        readonly domains: {
-            "check.scheduled": (input: BetterAppsEvent<    {
-            domainId: string;
-            token: string;
-            }>, context: EventContext<    {
-            "domain.added": OrgEventDefinition<    {
-            domain: DomainSummary;
-            }>;
-            "domain.verified": OrgEventDefinition<    {
-            domain: DomainSummary;
-            }>;
-            "domain.status.changed": OrgEventDefinition<    {
-            domain: DomainSummary;
-            from: DomainStatus;
-            }>;
-            "domain.certificate.renewalFailed": OrgEventDefinition<    {
-            domain: DomainSummary;
-            error: string;
-            }>;
-            "domain.removed": OrgEventDefinition<    {
-            domain: DomainSummary;
-            }>;
-            "domain.primary.changed": OrgEventDefinition<    {
-            orgId: string | null;
-            domain: DomainSummary | null;
-            }>;
-            "check.scheduled": EventDefinition<    {
-            domainId: string;
-            token: string;
-            }>;
-            }>) => Promise<void>;
-        };
-    };
-    readonly options: Options;
-    readonly http: {
-        readonly list: {
-            readonly method: "GET";
-            readonly path: "/";
-        };
-        readonly add: {
-            readonly method: "POST";
-            readonly path: "/";
-            readonly created: "/:domain.id";
-        };
-        readonly get: {
-            readonly method: "GET";
-            readonly path: "/:domainId";
-        };
-        readonly setPrimary: {
-            readonly method: "PATCH";
-            readonly path: "/:domainId";
-        };
-        readonly remove: {
-            readonly method: "DELETE";
-            readonly path: "/:domainId";
-        };
-        readonly check: {
-            readonly method: "POST";
-            readonly path: "/:domainId/checks";
-        };
-    };
-    readonly actions: {
-        list: ActionDefinition<z.ZodType<ListDomainsInput | undefined, ListDomainsInput | undefined, z.core.$ZodTypeInternals<ListDomainsInput | undefined, ListDomainsInput | undefined>>, DomainList, Readonly<Record<never, never>>> & {
-            serverOnly?: boolean | undefined;
-        };
-        add: ActionDefinition<z.ZodType<AddDomainInput, AddDomainInput, z.core.$ZodTypeInternals<AddDomainInput, AddDomainInput>>, {
-        domain: Domain;
-        }, Readonly<Record<never, never>>> & {
-            serverOnly?: boolean | undefined;
-        };
-        get: ActionDefinition<z.ZodType<DomainInput, DomainInput, z.core.$ZodTypeInternals<DomainInput, DomainInput>>, {
-        domain: Domain;
-        }, Readonly<Record<never, never>>> & {
-            serverOnly?: boolean | undefined;
-        };
-        setPrimary: ActionDefinition<z.ZodType<SetPrimaryInput, SetPrimaryInput, z.core.$ZodTypeInternals<SetPrimaryInput, SetPrimaryInput>>, {
-        domain: Domain;
-        }, Readonly<Record<never, never>>> & {
-            serverOnly?: boolean | undefined;
-        };
-        remove: ActionDefinition<z.ZodType<DomainInput, DomainInput, z.core.$ZodTypeInternals<DomainInput, DomainInput>>, void, Readonly<Record<never, never>>> & {
-            serverOnly?: boolean | undefined;
-        };
-        check: ActionDefinition<z.ZodType<DomainInput, DomainInput, z.core.$ZodTypeInternals<DomainInput, DomainInput>>, {
-        domain: Domain;
-        }, Readonly<Record<never, never>>> & {
-            serverOnly?: boolean | undefined;
-        };
-        lookup: ActionDefinition<z.ZodType<{
-        hostname: string;
-        }, {
-        hostname: string;
-        }, z.core.$ZodTypeInternals<{
-        hostname: string;
-        }, {
-        hostname: string;
-        }>>, HostnameMatch | null, Readonly<Record<never, never>>> & {
-            serverOnly?: true | undefined;
-        };
-        getPrimary: ActionDefinition<z.ZodType<{
-        orgId: string | null;
-        }, {
-        orgId: string | null;
-        }, z.core.$ZodTypeInternals<{
-        orgId: string | null;
-        }, {
-        orgId: string | null;
-        }>>, Domain | null, Readonly<Record<never, never>>> & {
-            serverOnly?: true | undefined;
-        };
-        removeAll: ActionDefinition<z.ZodType<{
-        orgId: string | null;
-        }, {
-        orgId: string | null;
-        }, z.core.$ZodTypeInternals<{
-        orgId: string | null;
-        }, {
-        orgId: string | null;
-        }>>, {
-        removed: number;
-        }, Readonly<Record<never, never>>> & {
-            serverOnly?: true | undefined;
-        };
-    };
-} & {
-    events: {
-        "domain.added": OrgEventDefinition<    {
-        domain: DomainSummary;
-        }>;
-        "domain.verified": OrgEventDefinition<    {
-        domain: DomainSummary;
-        }>;
-        "domain.status.changed": OrgEventDefinition<    {
-        domain: DomainSummary;
-        from: DomainStatus;
-        }>;
-        "domain.certificate.renewalFailed": OrgEventDefinition<    {
-        domain: DomainSummary;
-        error: string;
-        }>;
-        "domain.removed": OrgEventDefinition<    {
-        domain: DomainSummary;
-        }>;
-        "domain.primary.changed": OrgEventDefinition<    {
-        orgId: string | null;
-        domain: DomainSummary | null;
-        }>;
-        "check.scheduled": EventDefinition<    {
-        domainId: string;
-        token: string;
-        }>;
-    };
-};
+export function domains<const Options extends Omit<DomainsOptions, "custom"> & {
+    custom: true;
+}>(options: Options): ManagedFeature<DomainsFeature<Omit<Options, "custom"> & Pick<DomainsOptions, "custom">>>;
+
+// @public (undocumented)
+export function domains<const Options extends DomainsOptions>(options: Options): DomainsFeature<Options>;
 
 // @public
 export class DomainsError extends BetterAppsError {
@@ -400,8 +250,10 @@ export type DomainsErrorCode = "UNAUTHENTICATED" | "FORBIDDEN" | "NOT_FOUND" | "
 // @public
 export type DomainsEventData = ReceivedEventData<typeof domainEvents>;
 
+// Warning: (ae-forgotten-export) The symbol "createFeature" needs to be exported by the entry point index.d.ts
+//
 // @public
-export type DomainsFeature<Options extends DomainsOptions = DomainsOptions> = ReturnType<typeof domains<Options>>;
+export type DomainsFeature<Options extends DomainsOptions = DomainsOptions> = ReturnType<typeof createFeature<Options>>;
 
 // @public
 export interface DomainsOptions {

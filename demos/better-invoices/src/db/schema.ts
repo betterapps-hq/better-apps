@@ -1,5 +1,5 @@
-import { index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core"
 import { organization } from "./auth-schema"
+import { index, integer, dateColumn, table, text, uniqueIndex } from "./columns"
 
 /** The statuses an invoice moves through, in order. */
 export const invoiceStatuses = ["draft", "sent", "overdue", "paid"] as const
@@ -7,7 +7,7 @@ export const invoiceStatuses = ["draft", "sent", "overdue", "paid"] as const
 export type InvoiceStatus = (typeof invoiceStatuses)[number]
 
 /** The app's own table. Each invoice belongs to one organization. Comments attach to invoices as their subject. */
-export const invoice = sqliteTable(
+export const invoice = table(
   "invoice",
   {
     id: text("id").primaryKey(),
@@ -40,7 +40,7 @@ export const invoice = sqliteTable(
 )
 
 /** What an invoice bills for, in the order it lists them. */
-export const invoiceLine = sqliteTable(
+export const invoiceLine = table(
   "invoice_line",
   {
     id: text("id").primaryKey(),
@@ -69,7 +69,7 @@ export const invoiceEventTypes = [
 export type InvoiceEventType = (typeof invoiceEventTypes)[number]
 
 /** What happened to an invoice, and who did it, for its timeline. */
-export const invoiceEvent = sqliteTable(
+export const invoiceEvent = table(
   "invoice_event",
   {
     id: text("id").primaryKey(),
@@ -78,7 +78,7 @@ export const invoiceEvent = sqliteTable(
       .references(() => invoice.id, { onDelete: "cascade" }),
     type: text("type", { enum: invoiceEventTypes }).notNull(),
     userId: text("user_id"),
-    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull()
+    createdAt: dateColumn("created_at").notNull()
   },
   (table) => [index("invoice_event_invoice_idx").on(table.invoiceId, table.createdAt)]
 )

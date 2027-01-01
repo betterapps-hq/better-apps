@@ -1,8 +1,7 @@
 import { mentionToken } from "@better-apps/mentions"
-import { count } from "drizzle-orm"
+import { count, sql } from "drizzle-orm"
 import type { app as App } from "../better-apps.server"
 import { contentOf, type Block, type RichText } from "../rich-text"
-import { btapCommentsThread } from "./better-apps-schema"
 import { db } from "./database.server"
 import { findDemoPeople, inStudio, type Person } from "./demo-people.server"
 import { sampleDate } from "./sample-date"
@@ -154,7 +153,10 @@ const threads: SeedThread[] = [
  * people would write them, so the invoices have comments, mentions and reactions to look at.
  */
 export async function seedComments(app: typeof App) {
-  const [existing] = await db.select({ threads: count() }).from(btapCommentsThread)
+  const [existing] = await db
+    .select({ threads: count() })
+    .from(sql`"btap_comments_thread"`)
+    .where(sql`"org_id" = 'org-studio'`)
   const people = await findDemoPeople()
   if (existing?.threads || !people) {
     return

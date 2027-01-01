@@ -2,10 +2,12 @@ import type { WorkflowsClient } from "@better-apps/approval-workflows/client"
 import type { AppAttachmentsTypes } from "@better-apps/attachments/client"
 import type { AppCommentsTypes, CommentsClient } from "@better-apps/comments/client"
 import type { AppReactionsTypes } from "@better-apps/reactions/client"
-import type { app } from "./better-apps.server"
+import type { BetterApp } from "better-apps"
+import type { appEvents } from "./app-events"
+import type { features } from "./features"
 
 /** The app's type. Browser code imports it as a type only, so no server code reaches the bundle. */
-export type App = typeof app
+export type App = BetterApp<typeof features, typeof appEvents>
 
 /** The app's comment types: its subject types and formats. */
 export type CommentTypes = AppCommentsTypes<App>
