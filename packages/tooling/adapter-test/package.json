@@ -29,14 +29,14 @@
     "test:coverage": "vp test run --coverage"
   },
   "devDependencies": {
-    "@better-auth/test-utils": "1.7.31",
+    "@better-auth/test-utils": "1.7.32",
     "@faker-js/faker": "10.6.0",
     "@repo/typescript-config": "workspace:*",
     "@types/mssql": "12.3.2",
     "@types/node": "26.6.12",
     "@types/pg": "8.23.1",
     "@vitest/coverage-v8": "catalog:",
-    "better-auth": "1.7.31",
+    "better-auth": "1.7.32",
     "fast-check": "5.0.1",
     "mssql": "12.8.9",
     "mysql2": "3.27.0",
