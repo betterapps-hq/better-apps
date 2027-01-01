@@ -3,7 +3,22 @@
 Generates the database schema for the [Better Apps](../../core/better-apps/README.md) features an app enables. It reuses
 Better Auth's Drizzle generator and index validation. You can run it without installing Better Auth.
 
-## Usage
+## Preview and deploy an app
+
+Export a named `app` or default app from `better-apps.config.ts` with a name and provider. Run
+`better-apps deploy --plan` for the development environment or pass `--env staging`. Add `--json` for structured output.
+The default plan runs your config locally and does not contact the provider. Use a trusted config with no startup side
+effects.
+
+The [Azure provider](../../adapters/provider-azure/README.md) also supports `--plan --live` for a read-only ownership
+check. Both forms leave resources unchanged. You can use the same app export for `generate` and `check`.
+
+Run `better-apps deploy --env staging` to review and apply the live plan. The command can create billable resources. Use
+`--yes` to approve the deployment without a terminal. Put numbered SQL migrations in `migrations` beside the config or
+pass `--migrations <directory>` relative to the working directory. See the
+[Azure walkthrough](../../adapters/provider-azure/test/README.md) for prerequisites and release checks.
+
+## Generate a schema
 
 Create `better-apps.config.ts` with a default export of your database adapter and features:
 

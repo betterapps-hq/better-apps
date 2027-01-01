@@ -1,4 +1,12 @@
-import { defineFeature, defineRoute, setupFeature, type StandardSchemaV1 } from "better-apps"
+import {
+  defineFeature,
+  defineRoute,
+  setupFeature,
+  type StandardSchemaV1,
+  type DeploymentProvider,
+  type ManagedFeature,
+  type BetterAppsFeature
+} from "better-apps"
 import type { WebhooksCalls } from "./calls.js"
 import { resolveConfig, type Config } from "./config.js"
 import { createConnection, getConnection, listConnections, updateConnection } from "./connectionCalls.js"
@@ -452,8 +460,38 @@ export function webhooks<
   Sources extends SourceDefinitions = Record<never, never>,
   Queues extends QueueAdapters = readonly []
 >(
+  options?: Omit<WebhooksOptions<Schema, Sent, Sources, Queues>, "encryptionKey"> & { encryptionKey?: never }
+): ManagedFeature<WebhooksFeature<NoInfer<Schema>, NoInfer<Sent>, NoInfer<Sources>, NoInfer<Queues>>>
+export function webhooks<
+  Schema extends MaybeSchema = undefined,
+  Sent = never,
+  Sources extends SourceDefinitions = Record<never, never>,
+  Queues extends QueueAdapters = readonly []
+>(
   options: WebhooksOptions<Schema, Sent, Sources, Queues>
   // Without this, an app that gives no schema gets a guess from where the call stands.
-): WebhooksFeature<NoInfer<Schema>, NoInfer<Sent>, NoInfer<Sources>, NoInfer<Queues>> {
-  return createFeature<Schema, Sent, Sources, Queues>(options)
+): WebhooksFeature<NoInfer<Schema>, NoInfer<Sent>, NoInfer<Sources>, NoInfer<Queues>>
+export function webhooks<
+  Schema extends MaybeSchema = undefined,
+  Sent = never,
+  Sources extends SourceDefinitions = Record<never, never>,
+  Queues extends QueueAdapters = readonly []
+>(
+  options:
+    | WebhooksOptions<Schema, Sent, Sources, Queues>
+    | (Omit<WebhooksOptions<Schema, Sent, Sources, Queues>, "encryptionKey"> & { encryptionKey?: never }) = {}
+): BetterAppsFeature | ManagedFeature {
+  if (options.encryptionKey !== undefined) {
+    return createFeature<Schema, Sent, Sources, Queues>(options)
+  }
+  return {
+    definition: { id: "webhooks", schema: webhooksSchema, requires: ["webhookKey"] },
+    bind(provider: DeploymentProvider) {
+      const encryptionKey = provider.binding("webhookKey")
+      if (typeof encryptionKey !== "string") {
+        throw new Error("Set the webhook encryption key before starting the app.")
+      }
+      return createFeature<Schema, Sent, Sources, Queues>({ ...options, encryptionKey })
+    }
+  } satisfies ManagedFeature
 }

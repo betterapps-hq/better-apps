@@ -16,6 +16,7 @@ import { FeatureSchema } from 'better-apps';
 import type { InferSchemaInput } from 'better-apps';
 import type { InferSchemaOutput } from 'better-apps';
 import { InputIssue } from 'better-apps';
+import { ManagedFeature } from 'better-apps';
 import { OrgEvent } from 'better-apps';
 import type { OrgEventDefinition } from 'better-apps';
 import { ReceivedEventData } from 'better-apps';
@@ -532,6 +533,11 @@ export type WebhookQueueType = {
 } & Record<string, string | null>;
 
 // @public
+export function webhooks<Schema extends MaybeSchema = undefined, Sent = never, Sources extends SourceDefinitions = Record<never, never>, Queues extends QueueAdapters = readonly []>(options?: Omit<WebhooksOptions<Schema, Sent, Sources, Queues>, "encryptionKey"> & {
+    encryptionKey?: never;
+}): ManagedFeature<WebhooksFeature<NoInfer<Schema>, NoInfer<Sent>, NoInfer<Sources>, NoInfer<Queues>>>;
+
+// @public (undocumented)
 export function webhooks<Schema extends MaybeSchema = undefined, Sent = never, Sources extends SourceDefinitions = Record<never, never>, Queues extends QueueAdapters = readonly []>(options: WebhooksOptions<Schema, Sent, Sources, Queues>): WebhooksFeature<NoInfer<Schema>, NoInfer<Sent>, NoInfer<Sources>, NoInfer<Queues>>;
 
 // @public

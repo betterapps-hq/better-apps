@@ -1,5 +1,5 @@
 import type { Person } from "./demo-people.server"
-import { sampleDate } from "./sample-date"
+import { sampleDate } from "./sample-date.ts"
 
 /** The sample organizations' ids. */
 export const sampleOrgIds = { studio: "org-studio", bookkeeping: "org-bookkeeping" } as const

@@ -123,47 +123,49 @@ function SignIn() {
             </SubmitButton>
           </FieldGroup>
         </Form>
-        <section aria-labelledby="demo-title">
-          <FieldSeparator>
-            <h2 id="demo-title">Or try it as</h2>
-          </FieldSeparator>
-          <ul>
-            {demoUsers.map((person) => (
-              <li key={person.email}>
-                {/* Fills in the form and sends it. */}
-                <button
-                  type="submit"
-                  form={form.formId}
-                  className="demo-person"
-                  aria-disabled={busy !== null}
-                  onClick={(event) => {
-                    if (busy !== null) {
-                      event.preventDefault()
-                      return
-                    }
-                    form.setFieldValue("email", person.email)
-                    form.setFieldValue("password", demoPassword)
-                  }}
-                >
-                  <Avatar aria-hidden="true">
-                    <AvatarFallback>{initials(person.name)}</AvatarFallback>
-                  </Avatar>
-                  <span>
-                    <strong>
-                      <span className="visually-hidden">Sign in as </span>
-                      {person.name}
-                    </strong>
-                    <span className="muted">{busy === person.email ? "Signing in" : person.part}</span>
-                  </span>
-                  <ChevronRightIcon aria-hidden="true" />
-                </button>
-              </li>
-            ))}
-          </ul>
-          <p className="muted">
-            Sample people. Their password is <code>{demoPassword}</code>.
-          </p>
-        </section>
+        {import.meta.env.MODE !== "azure" && (
+          <section aria-labelledby="demo-title">
+            <FieldSeparator>
+              <h2 id="demo-title">Or try it as</h2>
+            </FieldSeparator>
+            <ul>
+              {demoUsers.map((person) => (
+                <li key={person.email}>
+                  {/* Fills in the form and sends it. */}
+                  <button
+                    type="submit"
+                    form={form.formId}
+                    className="demo-person"
+                    aria-disabled={busy !== null}
+                    onClick={(event) => {
+                      if (busy !== null) {
+                        event.preventDefault()
+                        return
+                      }
+                      form.setFieldValue("email", person.email)
+                      form.setFieldValue("password", demoPassword)
+                    }}
+                  >
+                    <Avatar aria-hidden="true">
+                      <AvatarFallback>{initials(person.name)}</AvatarFallback>
+                    </Avatar>
+                    <span>
+                      <strong>
+                        <span className="visually-hidden">Sign in as </span>
+                        {person.name}
+                      </strong>
+                      <span className="muted">{busy === person.email ? "Signing in" : person.part}</span>
+                    </span>
+                    <ChevronRightIcon aria-hidden="true" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <p className="muted">
+              Sample people. Their password is <code>{demoPassword}</code>.
+            </p>
+          </section>
+        )}
       </div>
       <SignInPicture />
     </div>

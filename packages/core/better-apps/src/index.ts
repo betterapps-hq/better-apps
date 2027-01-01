@@ -137,3 +137,15 @@ export type {
 } from "./telemetry.js"
 export { workersTracing, type WorkersTracing } from "./workers-tracing.js"
 export { createDatabaseAdapter } from "./database.js"
+export type {
+  Capability,
+  Deployment,
+  DeploymentPlan,
+  DeploymentProvider,
+  DeploymentRequest,
+  DeploymentTarget,
+  ManagedApp,
+  ManagedFeature,
+  ManagedOptions,
+  PlannedResource
+} from "./deployment.js"

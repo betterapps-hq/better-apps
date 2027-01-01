@@ -11,7 +11,18 @@ const start = (options: Partial<WebhooksOptions>) => webhooks({ encryptionKey, .
 
 describe("an app that starts with webhooks", () => {
   it("needs a key that nobody can guess", () => {
-    expect(() => webhooks({} as WebhooksOptions)).toThrow("`encryptionKey` of at least 32 characters")
+    expect(() => webhooks({ encryptionKey: "" })).toThrow("`encryptionKey` of at least 32 characters")
+    expect(() =>
+      webhooks().bind({
+        binding: () => undefined,
+        plan: () => {
+          throw new Error("unexpected plan")
+        },
+        database: () => {
+          throw new Error("unexpected database access")
+        }
+      })
+    ).toThrow("Set the webhook encryption key")
     expect(() => start({ encryptionKey: "secret" })).toThrow("`encryptionKey` of at least 32 characters")
     expect(() => start({ encryptionKey: [encryptionKey, "secret"] })).toThrow(
       "`encryptionKey` of at least 32 characters"

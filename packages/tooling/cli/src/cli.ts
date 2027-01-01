@@ -1,13 +1,17 @@
 import { existsSync, statSync } from "node:fs"
 import { mkdir, readFile, writeFile } from "node:fs/promises"
 import { dirname, relative, resolve } from "node:path"
-import { pathToFileURL } from "node:url"
+import { fileURLToPath, pathToFileURL } from "node:url"
 import { parseArgs } from "node:util"
 import { getFeatureTables, type BetterAppsOptions } from "better-apps"
+import { deploymentOf, displayPlan } from "./deploy.js"
 import { generateSchema } from "./generate.js"
 import { prismaHeader } from "./prisma.js"
 
 const usage = `Usage: better-apps generate [options]
+       better-apps check [options]
+       better-apps deploy --plan [--live] [--env <name>] [--config <path>] [--json]
+       better-apps deploy [--env <name>] [--config <path>] [--migrations <path>] [--yes]
 
 Use better-apps check --config <path> to verify the live schema without writing files.
 Generate writes the database schema for the features in your Better Apps config.
@@ -15,6 +19,12 @@ Generate writes the database schema for the features in your Better Apps config.
 Options:
   -c, --config <path>  The config file to load. The default is better-apps.config.ts.
   -o, --output <path>  The schema file to write. The default depends on the adapter.
+      --plan           Preview deployment resources offline.
+      --live           Also check resource ownership with the provider. Read only.
+      --env <name>     Target environment. Defaults to development.
+      --json           Print the plan as JSON.
+      --migrations     Directory of reviewed SQL files. Defaults to migrations beside the config.
+      --yes            Apply the live plan without an interactive prompt.
   -h, --help           Show this help.
 `
 
@@ -23,6 +33,7 @@ export interface CliContext {
   cwd: string
   stdout: (text: string) => void
   stderr: (text: string) => void
+  confirm?: (question: string) => Promise<boolean>
 }
 
 function isOptions(value: unknown): value is BetterAppsOptions {
@@ -49,16 +60,18 @@ function isSameFile(first: string, second: string): boolean {
   return a.dev === b.dev && a.ino === b.ino
 }
 
-async function loadConfig(path: string, cwd: string): Promise<BetterAppsOptions> {
+async function loadConfig(path: string, cwd: string) {
   const name = relative(cwd, path)
   if (!existsSync(path)) {
     throw new Error(`Can't find ${name}. Create it, or pass its path with --config.`)
   }
-  const config: unknown = ((await import(pathToFileURL(path).href)) as { default?: unknown }).default
+  const module: { default?: unknown; app?: unknown } = await import(pathToFileURL(path).href)
+  const deployment = deploymentOf(module.app) ?? deploymentOf(module.default)
+  const config = deployment?.config ?? module.default
   if (!isOptions(config)) {
     throw new Error(`${name} must have a default export with a database adapter and a list of features.`)
   }
-  return config
+  return { config, deployment }
 }
 
 /** Runs the `better-apps` command and returns its exit code. */
@@ -71,6 +84,12 @@ export async function run(args: readonly string[], context: CliContext): Promise
       options: {
         config: { type: "string", short: "c", default: "better-apps.config.ts" },
         output: { type: "string", short: "o" },
+        plan: { type: "boolean" },
+        live: { type: "boolean" },
+        yes: { type: "boolean" },
+        migrations: { type: "string" },
+        env: { type: "string" },
+        json: { type: "boolean" },
         help: { type: "boolean", short: "h", default: false }
       }
     })
@@ -83,11 +102,34 @@ export async function run(args: readonly string[], context: CliContext): Promise
     context.stdout(usage)
     return 0
   }
-  if (positionals.length !== 1 || (positionals[0] !== "generate" && positionals[0] !== "check")) {
+  const deploy = positionals[0] === "deploy"
+  if (
+    positionals.length !== 1 ||
+    (!deploy &&
+      (values.plan ||
+        values.live ||
+        values.yes ||
+        values.migrations !== undefined ||
+        values.env !== undefined ||
+        values.json ||
+        (positionals[0] !== "generate" && positionals[0] !== "check")))
+  ) {
     context.stderr(usage)
     return 1
   }
   try {
+    if (deploy && values.plan && (values.yes || values.migrations !== undefined)) {
+      throw new Error("Omit --yes and --migrations when using --plan.")
+    }
+    if (deploy && !values.plan && (values.live || values.json)) {
+      throw new Error("Use --plan with --live or --json to preview a deployment.")
+    }
+    if (deploy && !values.plan && !values.yes && !context.confirm) {
+      throw new Error("Preview with --plan --live. Pass --yes to deploy without a terminal.")
+    }
+    if (deploy && values.output !== undefined) {
+      throw new Error("Omit --output. Use --json to print the plan as JSON.")
+    }
     const configPath = resolve(context.cwd, values.config)
     const output = values.output && resolve(context.cwd, values.output)
     const checkPath = (file: string) => {
@@ -100,7 +142,46 @@ export async function run(args: readonly string[], context: CliContext): Promise
     if (output) {
       checkPath(output)
     }
-    const config = await loadConfig(configPath, context.cwd)
+    const { config, deployment } = await loadConfig(configPath, context.cwd)
+    if (deploy) {
+      if (!deployment) {
+        throw new Error("Export a createBetterApps app with a name and provider to preview a deployment.")
+      }
+      const environment = values.env ?? "development"
+      if (!values.plan && !deployment.apply) {
+        throw new Error("This provider only supports --plan.")
+      }
+      const plan = values.live || !values.plan ? await deployment.inspect(environment) : deployment.plan(environment)
+      context.stdout(values.json ? JSON.stringify(plan, null, 2) + "\n" : displayPlan(plan, !!values.plan))
+      if (plan.resources.some((resource) => resource.action === "blocked")) {
+        return 1
+      }
+      if (values.plan) {
+        return 0
+      }
+      if (!plan.account || !plan.resources.length || plan.resources.some((resource) => !resource.action)) {
+        throw new Error("The live plan is incomplete. Check your provider configuration.")
+      }
+      if (
+        !values.yes &&
+        !(await context.confirm?.(
+          `Deploy ${plan.project} to ${environment} in ${plan.account}? This can incur charges. [y/N] `
+        ))
+      ) {
+        context.stdout("Deployment cancelled.\n")
+        return 1
+      }
+      await deployment.apply!({
+        plan,
+        configPath,
+        migrations:
+          values.migrations === undefined
+            ? resolve(dirname(configPath), "migrations")
+            : resolve(context.cwd, values.migrations),
+        cliPath: fileURLToPath(new URL("../bin.js", import.meta.url))
+      })
+      return 0
+    }
     if (positionals[0] === "check") {
       if (values.output !== undefined) {
         throw new Error("The check command does not write a file. Omit --output.")

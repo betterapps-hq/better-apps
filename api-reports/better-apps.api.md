@@ -219,6 +219,7 @@ export interface BetterAppsFeature<Events = NoEvents> {
     on?: Readonly<Record<string, Readonly<Record<string, EventHandler<unknown, Events> | undefined>> | undefined>> | undefined;
     onAny?: OnAny<Events> | undefined;
     options?: unknown;
+    requires?: readonly Capability[] | undefined;
     routes?: Readonly<Record<string, RouteDefinition<Events>>> | undefined;
     scheduled?: ScheduledWork<Events> | undefined;
     schema?: FeatureSchema | undefined;
@@ -242,7 +243,15 @@ export type CallOutput<Action> = Action extends {
     handler: (...args: never[]) => infer Output;
 } ? Awaited<Output> : never;
 
+// Warning: (ae-forgotten-export) The symbol "capabilities" needs to be exported by the entry point index.d.ts
+//
+// @public (undocumented)
+export type Capability = (typeof capabilities)[number];
+
 export { CountGroup }
+
+// @public
+export function createBetterApps<const Inputs extends readonly (BetterAppsFeature | ManagedFeature)[], const Events extends AppEvents = Record<never, never>>(options: ManagedOptions<Inputs, Events>): ManagedApp<Inputs, Events>;
 
 // @public
 export function createBetterApps<const Features extends readonly BetterAppsFeature[], const Events extends AppEvents = Record<never, never>>(options: CreateBetterAppsOptions<Features, Events>): BetterApp<Features, Events>;
@@ -314,6 +323,49 @@ export interface DeliveryReport {
     delivered: number;
     failed: number;
 }
+
+// @public (undocumented)
+export type Deployment = {
+    config: BetterAppsOptions;
+    plan(environment: string): DeploymentPlan;
+    inspect(environment: string): Promise<DeploymentPlan>;
+    apply?(request: DeploymentRequest): Promise<void>;
+};
+
+// @public (undocumented)
+export type DeploymentPlan = DeploymentTarget & {
+    provider: string;
+    region: string;
+    account?: string;
+    resources: readonly PlannedResource[];
+};
+
+// @public
+export type DeploymentProvider = {
+    database: DatabaseAdapterFactory;
+    plan(target: DeploymentTarget): DeploymentPlan;
+    inspect?(plan: DeploymentPlan): Promise<DeploymentPlan>;
+    apply?(request: DeploymentRequest): Promise<void>;
+    handle?(request: Request): Promise<Response> | undefined;
+    binding(key: Exclude<Capability, "sweep" | "subdomains"> | "dns"): unknown;
+};
+
+// @public
+export type DeploymentRequest = {
+    plan: DeploymentPlan;
+    configPath: string;
+    migrations: string;
+    cliPath: string;
+};
+
+// @public (undocumented)
+export type DeploymentTarget = {
+    project: string;
+    environment: string;
+    database: "provider" | "external";
+    features: readonly string[];
+    requirements: Partial<Record<Capability, readonly string[]>>;
+};
 
 // @public
 export type DurationMetric = "better_apps.call.duration" | "better_apps.event.duration";
@@ -546,6 +598,30 @@ export interface LocalUser {
 // @public
 export function lookupProfiles(identity: Identity, userIds: Iterable<string>): Promise<Record<string, UserProfile>>;
 
+// Warning: (ae-forgotten-export) The symbol "Input" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "Bound" needs to be exported by the entry point index.d.ts
+//
+// @public (undocumented)
+export type ManagedApp<Inputs extends readonly Input[], Events extends AppEvents> = BetterApp<Bound<Inputs>, Events> & {
+    deployment: Deployment;
+};
+
+// @public
+export type ManagedFeature<F extends BetterAppsFeature = BetterAppsFeature> = {
+    definition: BetterAppsFeature & {
+        id: F["id"];
+    };
+    bind(provider: DeploymentProvider): F;
+};
+
+// @public (undocumented)
+export type ManagedOptions<Inputs extends readonly Input[], Events extends AppEvents> = Omit<CreateBetterAppsOptions<Bound<Inputs>, Events>, "features" | "database"> & {
+    name: string;
+    provider: DeploymentProvider;
+    database?: DatabaseAdapterFactory;
+    features: Inputs;
+};
+
 export { maxIdLength }
 
 // @public
@@ -656,6 +732,17 @@ export interface PageRequest<T extends Row, Item = T> extends Pick<FindMany, "mo
 
 // @public
 export const pageSize = 20;
+
+// @public (undocumented)
+export type PlannedResource = {
+    key: string;
+    service: string;
+    name: string;
+    purpose: string;
+    mode: "managed" | "external";
+    action?: "create" | "reuse" | "external" | "blocked";
+    reason?: string;
+};
 
 // @public
 export type QueryKind = "boolean" | "number" | "list" | "nullable" | "json";

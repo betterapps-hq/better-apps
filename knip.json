@@ -67,6 +67,9 @@
     "packages/adapters/queue-aws": {
       "entry": ["src/index.ts", "src/client.ts"]
     },
+    "packages/adapters/provider-azure": {
+      "entry": ["src/index.ts", "test/*.config.ts", "infra/package.mjs"]
+    },
     "packages/adapters/queue-azure": {
       "entry": ["src/index.ts"]
     },
@@ -101,6 +104,10 @@
     },
     "demos/better-invoices": {
       "entry": [
+        "azure.config.ts",
+        "seed-azure.ts",
+        "src/db/postgres-columns.ts",
+        "src/db/postgres.server.ts",
         "better-apps.config.ts",
         "receiver.ts",
         "pay.ts",

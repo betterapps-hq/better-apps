@@ -1,7 +1,8 @@
 import { workflows, WorkflowsError, type HookArgs, type RunInfo } from "@better-apps/approval-workflows"
-import { attachments } from "@better-apps/attachments"
+import { attachments, type AttachmentsOptions } from "@better-apps/attachments"
 import { comments, commentSubjectTypes } from "@better-apps/comments"
 import { domainHosts, domains, localHostnames, type DnsRecord } from "@better-apps/domains"
+import { presence } from "@better-apps/presence"
 import { amazonSqs } from "@better-apps/queue-aws"
 import { azureServiceBus } from "@better-apps/queue-azure"
 import { cloudflareQueues } from "@better-apps/queue-cloudflare"
@@ -9,7 +10,14 @@ import { reactions } from "@better-apps/reactions"
 import { shortLinks } from "@better-apps/short-links"
 import { webhooks } from "@better-apps/webhooks"
 import { stripe } from "@better-apps/webhooks/sources"
-import { BetterAppsError, defineAction, defineFeature, type SubjectArgs, type SubjectDefinition } from "better-apps"
+import {
+  BetterAppsError,
+  defineAction,
+  defineFeature,
+  type Actor,
+  type SubjectArgs,
+  type SubjectDefinition
+} from "better-apps"
 import { z } from "zod"
 // With their extensions, because generating the schema loads this file in Node without a bundler.
 import { appUrl } from "./app-url.ts"
@@ -271,8 +279,7 @@ const maxSize = 10 * 1024 * 1024
  * Files on invoices and on comments. Everyone in the organization can add files to an invoice or a comment they can see.
  * Whoever added a file can take it off, and so can the organization's owner. The bytes go in a folder beside the database.
  */
-const invoiceFiles = attachments({
-  storage: folderStorage(process.env.FILES_FOLDER ?? ".data/files"),
+const fileRules = {
   subjects: {
     invoice: {
       canModerate: ({ actor }) => isOwner(actor),
@@ -287,7 +294,8 @@ const invoiceFiles = attachments({
       maxFiles: 4
     }
   }
-})
+} satisfies Omit<AttachmentsOptions, "storage">
+const invoiceFiles = attachments({ ...fileRules, storage: folderStorage(process.env.FILES_FOLDER ?? ".data/files") })
 
 /**
  * Custom domains on a provider kept in memory, with its own DNS, so the example never calls Cloudflare. The provider
@@ -336,11 +344,9 @@ const amazonQueues = process.env.AWS_ACCOUNT_ID
  * On your own computer they can go to `http://localhost` too. Its owner can also connect its Stripe account, so a payment
  * that comes in there marks the invoice as paid.
  */
-const organizationWebhooks = webhooks({
-  // A fixed key keeps secrets readable across restarts. The app only runs on your machine, so it's no secret itself.
-  encryptionKey: "better-apps-example-webhooks-key-for-local-use-only",
-  canManage: ({ actor }) => isOwner(actor),
-  isOffered: ({ type }) => isWebhookEvent(type),
+const hookRules = {
+  canManage: ({ actor }: { actor: Actor }) => isOwner(actor),
+  isOffered: ({ type }: { type: string }) => isWebhookEvent(type),
   sources: {
     stripe: stripe({
       connections: true,
@@ -353,18 +359,22 @@ const organizationWebhooks = webhooks({
     })
   },
   queues: [...amazonQueues, azureServiceBus(), cloudflareQueues()],
-  allowLocalAddresses: true,
   send: sendWebhook
+}
+const organizationWebhooks = webhooks({
+  ...hookRules,
+  allowLocalAddresses: true,
+  encryptionKey: "better-apps-example-webhooks-key-for-local-use-only"
 })
 
 /** The features the app enables. `better-apps.config.ts` reads them to generate their tables. */
-export const features = [
-  notes,
-  invoiceComments,
-  commentReactions,
-  invoiceApprovals,
-  invoiceLinks,
-  organizationDomains,
-  organizationWebhooks,
-  invoiceFiles
+const invoiceFeatures = [notes, invoiceComments, commentReactions, invoiceApprovals, invoiceLinks] as const
+export const features = [...invoiceFeatures, organizationDomains, organizationWebhooks, invoiceFiles] as const
+
+export const managedFeatures = [
+  ...invoiceFeatures,
+  domains({ custom: true, canManage: ({ actor }) => isOwner(actor) }),
+  webhooks(hookRules),
+  attachments(fileRules),
+  presence({ subjects: { invoice: {} } })
 ] as const

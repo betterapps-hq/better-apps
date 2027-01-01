@@ -1,4 +1,7 @@
 import {
+  type ManagedFeature,
+  type BetterAppsFeature,
+  type DeploymentProvider,
   defineRoute,
   largestPage,
   maxIdLength,
@@ -218,7 +221,30 @@ function fileSubject(): SubjectDefinition {
  * Files on records the app owns, or on their own. Set up the subject types files go on, such as an app's `invoice` or
  * comments' `comments.comment`, or `standalone` for files on their own; whoever can see a record sees its files.
  */
-export function attachments<const Options extends AttachmentsOptions>(options: Options) {
+export function attachments<const Options extends Omit<AttachmentsOptions, "storage"> & { storage?: never }>(
+  options: Options
+): ManagedFeature<AttachmentsFeature<Omit<Options, "storage"> & Pick<AttachmentsOptions, "storage">>>
+export function attachments<const Options extends AttachmentsOptions>(options: Options): AttachmentsFeature<Options>
+export function attachments(
+  options: AttachmentsOptions | (Omit<AttachmentsOptions, "storage"> & { storage?: never })
+): BetterAppsFeature | ManagedFeature {
+  if (options.storage === undefined) {
+    return {
+      definition: {
+        id: "attachments",
+        schema: attachmentsSchema,
+        requires: ["storage", "sweep"],
+        subjects: { [fileSubjectType]: fileSubject() },
+        usesSubjects: Object.keys(options.subjects ?? {})
+      },
+      bind: (provider: DeploymentProvider) =>
+        createFeature({ ...options, storage: provider.binding("storage") as AttachmentsOptions["storage"] })
+    } satisfies ManagedFeature
+  }
+  return createFeature(options)
+}
+
+function createFeature<const Options extends AttachmentsOptions>(options: Options) {
   type Types = TypesOf<Options>
   const config = resolve(options)
   // `serverOnly` keeps its literal type, so the browser client leaves server-only actions out.
@@ -242,6 +268,7 @@ export function attachments<const Options extends AttachmentsOptions>(options: O
 
   return defineFeature({
     id: "attachments",
+    requires: ["sweep"],
     http: attachmentsHttp,
     schema: attachmentsSchema,
     subjects: { [fileSubjectType]: fileSubject() },
@@ -479,5 +506,5 @@ const unchecked = <Input>(): StandardSchemaV1<Input, Input> => ({
 
 /** The attachments feature as `attachments()` returns it. */
 export type AttachmentsFeature<Options extends AttachmentsOptions = AttachmentsOptions> = ReturnType<
-  typeof attachments<Options>
+  typeof createFeature<Options>
 >
