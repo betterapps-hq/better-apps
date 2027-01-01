@@ -1,5 +1,5 @@
 import { hideQueryValues, type Row, type DatabaseAdapterFactory } from "@better-apps/core"
-import { sqlAdapter, type SqlConnection } from "@better-apps/core/db/sql"
+import { sqlAdapter, type SqlConnection, type SqlOptions } from "@better-apps/core/db/sql"
 import {
   CompiledQuery,
   DummyDriver,
@@ -73,7 +73,7 @@ function isCompiled(query: unknown): query is CompiledQuery {
 }
 
 /** Accept compiled Kysely writes in batchWith and run them on the same binding. */
-export function d1Adapter(db: D1Binding): DatabaseAdapterFactory {
+export function d1Adapter(db: D1Binding, options: Pick<SqlOptions, "generateId"> = {}): DatabaseAdapterFactory {
   const client = new Kysely({ dialect: d1Dialect(db) })
   const connection: SqlConnection = {
     client,
@@ -110,5 +110,5 @@ export function d1Adapter(db: D1Binding): DatabaseAdapterFactory {
       }
     }
   }
-  return sqlAdapter("kysely", connection, { provider: "sqlite" })
+  return sqlAdapter("kysely", connection, { provider: "sqlite", generateId: options.generateId })
 }

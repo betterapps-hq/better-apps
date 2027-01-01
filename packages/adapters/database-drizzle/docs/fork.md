@@ -44,9 +44,14 @@ those files too.
 pnpm --filter @better-apps/database-drizzle upstream:changes
 ```
 
-The script compares each tracked file at the base release with the latest Better Auth release, or the version you pass,
-and prints the files that changed, the forked files they feed and a link to the full diff. Port the fixes that apply,
-then record the release as the new base:
+The script compares the base release with the latest stable release or the version you pass. It checks source hashes and
+compares GitHub file lists for the test suites in [upstream.json](../upstream.json). It reports added, changed and
+removed tests, helpers and fixtures alongside the local files to review, even when the forked sources match. It stops if
+GitHub returns an incomplete list.
+
+Review the source and test changes together. Check new upstream test directories against the patterns in `testSuites`.
+Port the relevant cases and fixes before using `--update`, which advances the shared baseline for both comparisons. See
+the [factory and Drizzle audit](../../../../docs/adapter-fork-audit.md) for the current findings.
 
 ```sh
 pnpm --filter @better-apps/database-drizzle upstream:changes 1.8.0 --update

@@ -409,11 +409,14 @@ export const databases: DatabaseTarget[] = [
     name: "MySQL dialect on SQLite",
     async connect() {
       const { sqlite, query, atomic } = open({})
+      // SQLite ignores COLLATE BINARY for LIKE. Match MySQL's binary pattern comparisons on this connection.
+      sqlite.exec("PRAGMA case_sensitive_like = ON")
       const db = drizzleMysqlProxy(
         async (sql, params, method) =>
           query(
             sql
               .replaceAll(/\bdefault\b/g, "null")
+              .replaceAll("COLLATE utf8mb4_bin", "COLLATE BINARY")
               .replaceAll("JSON_ARRAYAGG(", "json_group_array(")
               .replace(/ for update$/, "")
               .replace(/^insert ignore /, "insert or ignore ")

@@ -1,12 +1,15 @@
 import { PGlite, type Transaction } from "@electric-sql/pglite"
 import { expect, it, beforeAll, beforeEach, afterAll } from "vite-plus/test"
 import { adapterTestSchema as schema, runAdapterTests } from "../../../tooling/adapter-test/src/index.js"
+import { outputTransformTests } from "../../../tooling/adapter-test/test/output-transforms.js"
 import { fixture } from "../../../tooling/adapter-test/test/postgres.js"
 import type { Row } from "./index.js"
 import { sqlAdapter, transactionWrite, type SqlConnection } from "./sql.js"
 
 const f = fixture()
-const pg = new PGlite()
+// Keep timestamps without a zone as text. The SQL adapter interprets them as UTC.
+// PGlite otherwise decodes OID 1114 as a Date in the machine's local zone.
+const pg = new PGlite({ parsers: { 1114: (value) => value } })
 function bind(client: object): SqlConnection {
   const database = client as PGlite | Transaction
   const connection: SqlConnection = {
@@ -25,8 +28,9 @@ beforeEach(async () => {
   await pg.exec(f.clear)
 })
 afterAll(async () => pg.close())
-const open = () => sqlAdapter("pglite", bind(pg), { schemaName: f.schemaName })({ schema })
+const open = (tables = schema) => sqlAdapter("pglite", bind(pg), { schemaName: f.schemaName })({ schema: tables })
 runAdapterTests(it, open)
+outputTransformTests(it, open)
 
 const model = "comment"
 const data = { id: "a", subjectId: "general", body: "50%_!" }
@@ -85,6 +89,36 @@ it("runs an application write and all dependent operations in the same transacti
   ).toEqual([2, 1])
 })
 
+it("does not accept a matching table in another PostgreSQL schema", async () => {
+  const other = fixture()
+  await pg.exec(`CREATE SCHEMA "${other.schemaName}"; CREATE TABLE "${other.schemaName}".comment(id text PRIMARY KEY)`)
+  try {
+    const db = sqlAdapter("pglite", bind(pg), { schemaName: other.schemaName })({ schema })
+    const findings = await db.verifySchema!()
+    expect(findings).toContain("Missing table reaction.")
+    expect(findings).toContain("Missing column comment.author.")
+    expect(await open().verifySchema!()).toEqual([])
+  } finally {
+    await pg.exec(other.drop)
+  }
+})
+it("reports extra required columns but accepts generated, defaulted and nullable columns", async () => {
+  const other = fixture()
+  try {
+    await pg.exec(other.setup)
+    await pg.exec(`ALTER TABLE "${other.schemaName}".comment
+      ADD COLUMN required_by_app text NOT NULL,
+      ADD COLUMN serial_no integer GENERATED ALWAYS AS IDENTITY,
+      ADD COLUMN computed integer GENERATED ALWAYS AS (score + 1) STORED NOT NULL,
+      ADD COLUMN active boolean NOT NULL DEFAULT false,
+      ADD COLUMN optional text`)
+    const db = sqlAdapter("pglite", bind(pg), { schemaName: other.schemaName })({ schema })
+    expect(await db.verifySchema!()).toEqual(["Unexpected required column comment.required_by_app."])
+  } finally {
+    await pg.exec(other.drop)
+  }
+})
+
 it("checks catalog drift without modifying the database", async () => {
   const factory = sqlAdapter("pglite", bind(pg), { schemaName: f.schemaName })
   const changed = factory({
@@ -106,6 +140,10 @@ it("checks catalog drift without modifying the database", async () => {
     "Column comment.author allows null.",
     "Column comment.body must accept null.",
     "Missing column comment.extra.",
+    "Unexpected required column comment.created_at.",
+    "Unexpected required column comment.pinned.",
+    "Unexpected required column comment.score.",
+    "Unexpected required column comment.subject_id.",
     "Missing unique index on comment (body).",
     "Missing table missing."
   ])

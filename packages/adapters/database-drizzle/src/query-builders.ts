@@ -164,7 +164,9 @@ export function escapedLike(
       ? sql`${column} ILIKE ${pattern} ESCAPE ${escape}`
       : sql`LOWER(${column}) LIKE LOWER(${pattern}) ESCAPE ${escape}`
   }
-  return sql`${column} LIKE ${pattern} ESCAPE ${escape}`
+  return provider === "mysql"
+    ? sql`${column} LIKE ${pattern} COLLATE utf8mb4_bin ESCAPE ${escape}`
+    : sql`${column} LIKE ${pattern} ESCAPE ${escape}`
 }
 
 /**
@@ -242,33 +244,4 @@ function sqliteJsonValueIn(column: Column, path: string, values: readonly (strin
     ...(named.length === 0 ? [] : [sql`${type} IN (${list(named)})`])
   ]
   return sql`(${sql.join(found, sql` OR `)})`
-}
-
-/** The values of a case-insensitive list. When they come from a query, that gives them in lower case. */
-const lowered = (values: readonly string[] | SQL): SQL =>
-  Array.isArray(values)
-    ? sql`(${sql.join(
-        values.map((value) => sql`LOWER(${value})`),
-        sql`, `
-      )})`
-    : sql`${values}`
-
-/** Case-insensitive IN for strings. */
-export function insensitiveInArray(column: Column, values: readonly string[] | SQL): SQL {
-  return Array.isArray(values) && values.length === 0 ? sql`false` : sql`LOWER(${column}) IN ${lowered(values)}`
-}
-
-/** Case-insensitive NOT IN for strings. */
-export function insensitiveNotInArray(column: Column, values: readonly string[] | SQL): SQL {
-  return Array.isArray(values) && values.length === 0 ? sql`true` : sql`LOWER(${column}) NOT IN ${lowered(values)}`
-}
-
-/** Case-insensitive equality for strings. */
-export function insensitiveEq(column: Column, value: string): SQL {
-  return sql`LOWER(${column}) = LOWER(${value})`
-}
-
-/** Case-insensitive inequality for strings. */
-export function insensitiveNe(column: Column, value: string): SQL {
-  return sql`LOWER(${column}) <> LOWER(${value})`
 }

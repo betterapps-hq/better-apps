@@ -262,6 +262,7 @@ export interface SqlConnection {
 
 // @public (undocumented)
 export interface SqlOptions {
+    generateId?: ((table: string) => string) | undefined;
     provider?: SqlProvider;
     schemaName?: string;
 }

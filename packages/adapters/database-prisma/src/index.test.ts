@@ -1,35 +1,15 @@
-import { execFileSync } from "node:child_process"
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
-import { createRequire } from "node:module"
-import { dirname, join } from "node:path"
 import { adapterTestSchema as schema, runAdapterTests } from "@better-apps/adapter-test"
-import { generateTables } from "@better-apps/cli"
-import { PrismaBetterSqlite3 } from "@prisma/adapter-better-sqlite3"
-import { PrismaMariaDb } from "@prisma/adapter-mariadb"
-import { PrismaMssql } from "@prisma/adapter-mssql"
-import { PrismaPg } from "@prisma/adapter-pg"
 import { it, describe, expect, beforeAll, beforeEach, afterAll } from "vite-plus/test"
 import { featureCase } from "../../../tooling/adapter-test/test/feature-case.js"
 import { fullRun } from "../../../tooling/adapter-test/test/feature-performance.js"
 import { featureSchema } from "../../../tooling/adapter-test/test/feature-seeds.js"
-import { providers, enabled, sqlFixture, sqlTests } from "../../../tooling/adapter-test/test/sql.js"
-import { prismaAdapter, transactionWrite, type PrismaDatabase, type PrismaTransaction } from "./index.js"
-
-function recordingClient(calls: unknown[][]): PrismaDatabase {
-  const client: PrismaDatabase = {
-    async $executeRawUnsafe() {
-      return 0
-    },
-    async $queryRawUnsafe<T>(sql: string, ...args: unknown[]) {
-      calls.push([sql, ...args])
-      return [] as T
-    },
-    async $transaction(run) {
-      return run({ ...client })
-    }
-  }
-  return client
-}
+import { guardedWriteTests } from "../../../tooling/adapter-test/test/guarded-writes.js"
+import { jsonMembershipTests, jsonStringFilterTests } from "../../../tooling/adapter-test/test/json-membership.js"
+import { outputTransformTests } from "../../../tooling/adapter-test/test/output-transforms.js"
+import { relationSchema, relationTests } from "../../../tooling/adapter-test/test/relations.js"
+import { providers, enabled, sqlSchemaTests, sqlTests } from "../../../tooling/adapter-test/test/sql.js"
+import { prismaFixture, recordingClient } from "../test/generated.js"
+import { prismaAdapter, transactionWrite, type PrismaTransaction } from "./index.js"
 
 it("keeps values out of statement text and passes them separately to Prisma", async () => {
   const calls: unknown[][] = []
@@ -46,84 +26,64 @@ it("keeps values out of statement text and passes them separately to Prisma", as
   ).toBe(true)
   expect(() => db.withTransaction({})).toThrow(/Prisma/)
 })
+it("uses the declared relation delegate for an eligible lookup and SQL for a compound guard", async () => {
+  const calls: unknown[][] = []
+  const selections: unknown[] = []
+  const client = {
+    ...recordingClient(calls),
+    _runtimeDataModel: {
+      models: {
+        Comment: { fields: [{ name: "votes", type: "Reaction", kind: "object" }] },
+        Reaction: { fields: [] }
+      }
+    },
+    comment: {
+      async findMany(options: unknown) {
+        selections.push(options)
+        return [{ id: "a", body: "Hi", votes: [{ id: "r", commentId: "a", place: 1, emoji: "yes" }] }]
+      }
+    }
+  }
+  const db = prismaAdapter(client)({ schema })
+  const query = { model: "comment", select: ["body"], join: { reaction: { limit: 1 } } } as const
+  const where = [{ field: "id", value: "a" }]
+  expect(await db.findOne({ ...query, where })).toEqual({
+    body: "Hi",
+    reaction: [{ id: "r", commentId: "a", place: 1, emoji: "yes" }]
+  })
+  expect(selections).toMatchObject([{ select: { votes: { take: 1 } }, where: { AND: [{ id: "a" }] } }])
+  expect(calls).toHaveLength(0)
+  expect(await db.findOne({ ...query, where: [...where, { field: "body", value: "other" }] })).toBeNull()
+  expect(calls).toHaveLength(1)
+  expect(selections).toHaveLength(1)
+})
 for (const provider of providers) {
   describe.runIf(enabled(provider))(`Prisma on ${provider}`, () => {
-    const schemaForRun = fullRun ? featureSchema : schema
-    const f = sqlFixture(provider)
-    let client: PrismaDatabase & { $disconnect(): Promise<void> }
+    const schemaForRun = fullRun ? featureSchema : relationSchema
+    const f = prismaFixture(provider, fullRun ? provider + "-features" : provider, fullRun)
+    let fixture: Awaited<ReturnType<typeof f.setup>>
     beforeAll(async () => {
-      const require = createRequire(import.meta.url)
-      const bin = join(dirname(require.resolve("prisma/package.json")), "build", "index.js")
-      const database = prismaAdapter(recordingClient([]), f.options)
-      const { code } = await generateTables({ database, tables: schemaForRun })
-      const folder = join(".generated", fullRun ? provider + "-features" : provider, "schema")
-      mkdirSync(folder, { recursive: true })
-      const name = {
-        pg: "postgresql",
-        mssql: "sqlserver",
-        mysql: "mysql",
-        sqlite: "sqlite",
-        cockroachdb: "cockroachdb"
-      }[provider]
-      const config = readFileSync("test/schema.prisma", "utf8")
-        .replace("postgresql", name)
-        .replace(
-          "generator client {",
-          provider === "mssql" ? 'generator client {\n  previewFeatures = ["partialIndexes"]' : "generator client {"
-        )
-        .replace('  schemas = ["adapter_test"]', f.options.schemaName ? `  schemas = ["${f.options.schemaName}"]` : "")
-      writeFileSync(join(folder, "schema.prisma"), config)
-      writeFileSync(join(folder, "better-apps.prisma"), code!)
-      const prisma = (...args: string[]) =>
-        execFileSync(process.execPath, [bin, ...args], { encoding: "utf8", stdio: "pipe" })
-      prisma("generate", "--schema", folder)
-      // The Prisma schema engine requires a datasource even for an offline diff.
-      const configPath = join(folder, "..", "prisma.config.ts")
-      const url = provider === "sqlite" ? "file:unused.sqlite" : name + "://localhost/unused"
-      writeFileSync(configPath, `export default { datasource: { url: "${url}" } }`)
-      const ddl = prisma("migrate", "diff", "--config", configPath, "--from-empty", "--to-schema", folder, "--script")
-      await f.setup(ddl)
-      const adapters = {
-        mssql: () => new PrismaMssql(f.sqlServer),
-        cockroachdb: () => new PrismaPg({ connectionString: f.connectionString }),
-        pg: () => new PrismaPg({ connectionString: f.connectionString }),
-        mysql: () =>
-          new PrismaMariaDb({
-            ...f.mysql,
-            timezone: "Z",
-            ...(process.env.BETTER_APPS_TEST_PREPARED === "1" ? { prepareCacheLength: 32 } : {})
-          }),
-        sqlite: () => new PrismaBetterSqlite3({ url: f.file })
-      }
-      const { PrismaClient } = require(`../.generated/${fullRun ? provider + "-features" : provider}/client`) as {
-        PrismaClient: new (options: {
-          adapter: PrismaPg | PrismaMssql | PrismaMariaDb | PrismaBetterSqlite3
-          transactionOptions?: { timeout: number }
-        }) => typeof client
-      }
-      client = new PrismaClient({
-        adapter: adapters[provider](),
-        ...(fullRun ? { transactionOptions: { timeout: 120000 } } : {})
-      })
+      fixture = await f.setup(schemaForRun)
     }, 90000)
     if (!fullRun) {
       beforeEach(f.clear)
     }
-    afterAll(
-      async () => {
-        try {
-          await client?.$disconnect()
-        } finally {
-          await f.drop()
-        }
-      },
-      fullRun ? 120000 : undefined
-    )
-    const open = () => prismaAdapter(client, f.options)({ schema: schemaForRun })
+    afterAll(() => fixture?.close(), fullRun ? 120000 : undefined)
+    const open = () => fixture.open()
     if (fullRun) {
       return featureCase("prisma-" + provider, open)
     }
     runAdapterTests(it, open)
+    outputTransformTests(it, (tables) => fixture.database({ schema: tables }))
+    relationTests(open)
+    sqlSchemaTests(() => fixture.database)
+    jsonStringFilterTests(open, f.schemaName)
+    if (provider === "pg" || provider === "cockroachdb" || provider === "mysql") {
+      jsonMembershipTests(open, f.schemaName)
+    }
+    if (f.schemaName) {
+      guardedWriteTests(open, f.schemaName)
+    }
     it.runIf(provider === "sqlite" || provider === "mysql")(
       "preserves JSON strings on both sides of a native join",
       async () => {
@@ -143,6 +103,6 @@ for (const provider of providers) {
         }
       }
     )
-    sqlTests("prisma-" + provider, open, (run) => client.$transaction(run))
+    sqlTests("prisma-" + provider, open, (run) => fixture.client.$transaction(run))
   })
 }

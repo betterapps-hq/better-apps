@@ -14,9 +14,13 @@ bind values separately and use snake_case table and column names. PostgreSQL and
 other SQL databases store them as JSON text. For SQL Server use a case-sensitive database collation such as
 `Latin1_General_100_BIN2`.
 
+Use `generateId: (table) => ...` to generate string IDs for rows without an ID. The callback receives the mapped table
+name. An explicit ID takes precedence. SQL adapters generate a random UUID by default.
+
 Use `PostgresDialect` for CockroachDB and `MssqlDialect` with `tedious` and `tarn` for SQL Server. For MySQL, keep
 `FOUND_ROWS` enabled so an update that sets the same value still counts as a match. Use `timezone: "Z"` on the MySQL
-pool to read dates in UTC.
+pool to read dates in UTC. For PostgreSQL and CockroachDB, the CLI generates `timestamptz(3)` columns so direct reads
+and joins preserve the same instant regardless of the client's time zone.
 
 The [Better Apps CLI](../../tooling/cli/README.md) writes `better-apps-schema.sql` for your initial migration. Review
 the SQL before applying it. The CLI generates the full schema each time.
@@ -47,6 +51,7 @@ const database = kyselyAdapter(new Kysely({ dialect }), { provider: "sqlite" })
 
 ## Cloudflare D1
 
-Use `d1Adapter(env.DB)` for the Better Apps database. Use `d1Dialect(env.DB)` for your own Kysely queries. Pass compiled
-Kysely writes to `batchWith`. D1 sends all statements in one atomic batch and rolls them back if the first write matches
-nothing. D1 has no interactive transactions or streaming results.
+Use `d1Adapter(env.DB)` for the Better Apps database. Its optional second argument accepts `{ generateId }`. Use
+`d1Dialect(env.DB)` for your own Kysely queries. Pass compiled Kysely writes to `batchWith`. D1 sends all statements in
+one atomic batch and rolls them back if the first write matches nothing. D1 has no interactive transactions or streaming
+results.

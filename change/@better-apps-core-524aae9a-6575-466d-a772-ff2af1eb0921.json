@@ -1,0 +1,7 @@
+{
+  "type": "minor",
+  "comment": "Support custom SQL ID generators, preserve mapped fields and JSON types, and reject conflicting or invalid writes.",
+  "packageName": "@better-apps/core",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}

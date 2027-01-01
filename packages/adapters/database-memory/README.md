@@ -20,3 +20,10 @@ separate index for each foreign key in use. These indexes take extra memory and 
 rebuilds the affected index. Other filters can still scan the collection.
 
 Test SQL constraints, collation, concurrency and performance on the database you use in production.
+
+## Adapter tests
+
+The [Better Auth tests](src/better-auth.test.ts) run the published standard, case-insensitive and UUID suites against
+the memory adapter. The [shared test harness](../../tooling/adapter-test/test/better-auth.ts) supplies the auth schema,
+maps table names and delegates single-row cleanup to `consumeOne`. The shared Better Apps tests cover additional
+operations such as batches and cursor pagination.

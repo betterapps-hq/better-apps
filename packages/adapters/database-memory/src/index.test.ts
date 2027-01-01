@@ -3,7 +3,9 @@ import { it, expect } from "vite-plus/test"
 import { featureCase } from "../../../tooling/adapter-test/test/feature-case.js"
 import { fullRun } from "../../../tooling/adapter-test/test/feature-performance.js"
 import { featureSchema } from "../../../tooling/adapter-test/test/feature-seeds.js"
+import { outputTransformTests } from "../../../tooling/adapter-test/test/output-transforms.js"
 import { measureAdapter } from "../../../tooling/adapter-test/test/performance.js"
+import { relationSchema, relationTests } from "../../../tooling/adapter-test/test/relations.js"
 import { memoryAdapter } from "./index.js"
 
 if (fullRun) {
@@ -11,6 +13,15 @@ if (fullRun) {
 }
 const open = () => memoryAdapter()({ schema })
 runAdapterTests(it, open)
+outputTransformTests(it, (tables) => memoryAdapter()({ schema: tables }))
+relationTests(() => memoryAdapter()({ schema: relationSchema }))
+it("uses the supplied generator on create and preserves its id on reread", async () => {
+  const db = memoryAdapter({ generateId: () => "fixed" })({ schema })
+  const model = "comment"
+  const row = await db.create({ model, data: { subjectId: "s", body: "x" } })
+  expect(row.id).toBe("fixed")
+  expect(await db.findOne({ model, where: [{ field: "id", value: "fixed" }] })).toEqual(row)
+})
 it("keeps the first row per timestamp across cursor pages", async () => {
   const db = open()
   const model = "comment"
@@ -34,6 +45,63 @@ it.runIf(process.env.BETTER_APPS_BENCH === "1")(
   },
   180000
 )
+// Better Auth's memory isolation cases adapted to our atomic batch API.
+it.each([true, false])("isolates an in-flight batch from concurrent writes (rollback: %s)", async (rollback) => {
+  function signal() {
+    let resolve!: () => void
+    const promise = new Promise<void>((done) => {
+      resolve = done
+    })
+    return { resolve, promise }
+  }
+  const entered = signal()
+  const resume = signal()
+  const db = memoryAdapter()({
+    schema: {
+      item: {
+        modelName: "item",
+        fields: {
+          value: {
+            type: "number",
+            transform: {
+              input: async (value) => {
+                if (value === 2) {
+                  entered.resolve()
+                  await resume.promise
+                }
+                return value
+              }
+            }
+          }
+        }
+      }
+    }
+  })
+  const model = "item"
+  const where = [{ field: "id", value: "first" }]
+  await db.create({ model, data: { id: "first", value: 0 } })
+  const pending = db.batch([
+    { type: "incrementOne", model, where, increment: { value: 1 } },
+    { type: "create", model, data: { id: rollback ? "first" : "last", value: 2 } }
+  ])
+  await entered.promise
+  try {
+    expect(await db.findOne({ model, where })).toEqual({ id: "first", value: 0 })
+    await db.incrementOne({ model, where, increment: { value: 10 } })
+    await db.create({ model, data: { id: "other", value: 3 } })
+  } finally {
+    resume.resolve()
+  }
+  const failure = await pending.then(
+    () => undefined,
+    (error: unknown) => error
+  )
+  expect(failure).toEqual(rollback ? new Error('Duplicate id in "item".') : undefined)
+  expect(await db.findOne({ model, where })).toEqual({ id: "first", value: rollback ? 10 : 11 })
+  expect(await db.findOne({ model, where: [{ field: "id", value: "other" }] })).toEqual({ id: "other", value: 3 })
+  expect(await db.count({ model })).toBe(rollback ? 2 : 3)
+})
+
 it("isolates instances and never exposes stored objects to a caller", async () => {
   const db = open(),
     model = "comment"

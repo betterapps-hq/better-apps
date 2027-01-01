@@ -20,6 +20,7 @@ export interface MongoDatabase {
 // @public (undocumented)
 export type MongoOptions = {
     provider: "mongodb";
+    generateId?: ((table: string) => string) | undefined;
     objectId?: boolean | readonly string[];
 };
 

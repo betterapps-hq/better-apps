@@ -1,0 +1,7 @@
+{
+  "type": "patch",
+  "comment": "Check mapped fields, JSON filters, input transforms and guarded writes in the shared adapter suite.",
+  "packageName": "@better-apps/adapter-test",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}

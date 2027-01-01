@@ -6,7 +6,7 @@ function recordingMongo() {
   const pipelines: unknown[][] = []
   const writes: unknown[] = []
   const row = { id: "a", body: "one", subjectId: "s", score: 1, authorName: "A" }
-  let rows: object[] = [{ _id: "a", author: "A" }]
+  let rows: object[] = [{ _id: "a", author: "A", score: 1 }]
   const delegate = {
     async aggregateRaw({ pipeline }: { pipeline: unknown[] }) {
       pipelines.push(pipeline)
@@ -57,6 +57,54 @@ function recordingMongo() {
 }
 
 const model = "comment"
+
+it("retries a transient MongoDB conflict only for an internal guarded write", async () => {
+  const { client, db, tx, writes } = recordingMongo()
+  let attempts = 0
+  const conflict = Object.assign(new Error("write conflict"), { code: "P2034" })
+  client.$transaction = async (run) => {
+    if (++attempts === 1) {
+      throw conflict
+    }
+    return run(tx)
+  }
+  await db.incrementOne({ model, where: [{ field: "id", value: "a" }], increment: { score: 1 } })
+  expect(attempts).toBe(2)
+  expect(writes).toHaveLength(1)
+  attempts = 0
+  await expect(db.batchWith({ queries: [transactionWrite(async () => 1)], operations: [] })).rejects.toBe(conflict)
+  expect(attempts).toBe(1)
+})
+
+it("reports required scalar fields omitted from the Prisma model mapping", async () => {
+  const { client } = recordingMongo()
+  const database = {
+    ...client,
+    _runtimeDataModel: {
+      models: {
+        Comment: {
+          dbName: "comment",
+          fields: [
+            { name: "id", dbName: "_id", isRequired: true },
+            { name: "tenant", dbName: "tenant_id", isRequired: true, kind: "scalar" },
+            { name: "computed", isRequired: true, hasDefaultValue: true },
+            { name: "timestamp", isRequired: true, isUpdatedAt: true },
+            { name: "owner", isRequired: true, kind: "object" },
+            { name: "labels", isRequired: true, isList: true },
+            { name: "optional", isRequired: false }
+          ]
+        }
+      }
+    },
+    async $runCommandRaw(command: Record<string, unknown>) {
+      return { cursor: { firstBatch: command.listIndexes ? [] : [{ name: "comment" }] } }
+    }
+  }
+  const db = prismaAdapter(database, { provider: "mongodb" })({
+    schema: { comment: { modelName: "comment", fields: {} } }
+  })
+  expect(await db.verifySchema!()).toEqual(["Unexpected required Prisma field comment.tenant_id."])
+})
 
 it("treats a dollar-prefixed range boundary as text", async () => {
   const { db, pipelines } = recordingMongo()

@@ -18,14 +18,23 @@ try {
     const { code } = await generateTables({ database, tables: schema })
     sqlite.exec("PRAGMA foreign_keys=ON;" + code)
     const tests = []
-    runAdapterTests(
-      (name, run) => tests.push({ name, run }),
-      () => database({ schema })
-    )
+    const { outputTransformTests } = await import("../../../tooling/adapter-test/test/output-transforms.ts")
+    const register = (name, run) => tests.push({ name, run })
+    runAdapterTests(register, () => database({ schema }))
+    outputTransformTests(register, (tables) => database({ schema: tables }))
+    const failures = []
     for (const { name, run } of tests) {
       sqlite.exec("DELETE FROM reaction; DELETE FROM comment")
-      await run()
-      process.stdout.write("passed " + name + "\n")
+      try {
+        await run()
+        process.stdout.write("passed " + name + "\n")
+      } catch (cause) {
+        failures.push(new Error(name, { cause }))
+        process.stderr.write("failed " + name + "\n")
+      }
+    }
+    if (failures.length) {
+      throw new AggregateError(failures, "Bun SQLite adapter regressions")
     }
     if (process.env.BETTER_APPS_BENCH === "1") {
       sqlite.exec("DELETE FROM reaction; DELETE FROM comment")

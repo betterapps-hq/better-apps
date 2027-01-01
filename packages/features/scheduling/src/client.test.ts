@@ -27,3 +27,67 @@ it("sends an identical write only once after a reset even when the cancelled wri
 
   expect(fetch).toHaveBeenCalledTimes(1)
 })
+
+const input = { seriesId: "weekly", limit: 1 }
+
+function attendeePage(id: string, cursor: string | null) {
+  return Response.json({ attendees: [{ id }], cursor })
+}
+
+it("uses the refreshed cursor for a page requested while the list is refreshing", async () => {
+  const fetch = vi
+    .fn<(url: string) => Promise<Response>>()
+    .mockResolvedValueOnce(attendeePage("old", "old-cursor"))
+    .mockResolvedValueOnce(attendeePage("first", "current-cursor"))
+    .mockResolvedValueOnce(attendeePage("second", "next-cursor"))
+  const scheduling = createSchedulingClient(createBetterAppsClient({ http: { scheduling: schedulingHttp }, fetch }))
+  await scheduling.load("listSeriesAttendees", input)
+
+  const refresh = scheduling.load("listSeriesAttendees", input)
+  const more = () => scheduling.loadMore("listSeriesAttendees", input)
+  await Promise.all([refresh, more(), more()])
+
+  expect(scheduling.find("listSeriesAttendees", input)?.data).toMatchObject({
+    attendees: [{ id: "first" }, { id: "second" }],
+    cursor: "next-cursor"
+  })
+  expect(fetch).toHaveBeenCalledTimes(3)
+  expect(new URL(fetch.mock.calls[2]![0], "https://app.test").searchParams.get("cursor")).toBe("current-cursor")
+})
+
+it("drops a page requested before a reset even if the next person has the same list open", async () => {
+  let release = (): void => undefined
+  const held = new Promise<Response>((resolve) => {
+    release = () => resolve(attendeePage("late", "late-cursor"))
+  })
+  const fetch = vi
+    .fn<() => Promise<Response>>()
+    .mockResolvedValueOnce(attendeePage("old", "old-cursor"))
+    .mockReturnValueOnce(held)
+    .mockResolvedValueOnce(attendeePage("current", "current-cursor"))
+  const scheduling = createSchedulingClient(createBetterAppsClient({ http: { scheduling: schedulingHttp }, fetch }))
+  await scheduling.load("listSeriesAttendees", input)
+  const refresh = scheduling.load("listSeriesAttendees", input)
+  const more = scheduling.loadMore("listSeriesAttendees", input)
+  scheduling.reset()
+  await scheduling.load("listSeriesAttendees", input)
+  release()
+  await Promise.all([refresh, more])
+  expect(scheduling.find("listSeriesAttendees", input)?.data).toMatchObject({ attendees: [{ id: "current" }] })
+  expect(fetch).toHaveBeenCalledTimes(3)
+})
+
+it("keeps a failed refresh visible instead of paging from the old cursor", async () => {
+  const fetch = vi
+    .fn<() => Promise<Response>>()
+    .mockResolvedValueOnce(attendeePage("old", "old-cursor"))
+    .mockRejectedValueOnce(new Error("Offline"))
+  const scheduling = createSchedulingClient(createBetterAppsClient({ http: { scheduling: schedulingHttp }, fetch }))
+  await scheduling.load("listSeriesAttendees", input)
+  await Promise.all([scheduling.load("listSeriesAttendees", input), scheduling.loadMore("listSeriesAttendees", input)])
+  expect(scheduling.find("listSeriesAttendees", input)).toMatchObject({
+    state: "error",
+    data: { attendees: [{ id: "old" }] }
+  })
+  expect(fetch).toHaveBeenCalledTimes(2)
+})

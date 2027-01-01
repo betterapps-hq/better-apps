@@ -33,6 +33,8 @@ export type ColumnWhere = { connector: "AND" | "OR" } & (
       mode: "sensitive" | "insensitive"
       /** Whether the column references a row, so its values say what a row belongs to. */
       isReference?: boolean
+      /** Whole JSON values need JSON binding even when the value itself is an array. */
+      isJson?: boolean
       /** Whether an index starts with the column, so its values find rows without reading the others. */
       isIndexed?: boolean
     }
@@ -247,7 +249,12 @@ export function createAdapterFactory(config: AdapterFactoryConfig, driver: Adapt
       return config.toDriver ? config.toDriver(result, { table, column, field }) : result
     }
 
-    async function toRow(model: string, data: Row, action: "create" | "update"): Promise<Row> {
+    async function toRow(
+      model: string,
+      data: Row,
+      action: "create" | "update",
+      incrementFields?: ReadonlyMap<string, string>
+    ): Promise<Row> {
       const fields = getTable(model).fields
       for (const key of Object.keys(data)) {
         if (key !== "id" && !Object.hasOwn(fields, key)) {
@@ -256,8 +263,23 @@ export function createAdapterFactory(config: AdapterFactoryConfig, driver: Adapt
       }
       const table = getTableName(model)
       const row: Row = {}
+      let hasAssignment = !!incrementFields?.size
       for (const [name, field] of getFields(model)) {
-        let value = data[name]
+        const input = data[name]
+        const column = getColumn(name, field)
+        const incrementField = incrementFields?.get(column)
+        if (incrementField !== undefined) {
+          // Only an explicit assignment conflicts. The increment replaces any automatic onUpdate value.
+          if (input !== undefined) {
+            throw new Error(`You cannot both increment and set "${incrementField}" in one call.`)
+          }
+          continue
+        }
+        // As in Better Auth, transforms can supply missing create values. Partial updates only fill onUpdate fields.
+        if (action === "update" && input === undefined && !field.onUpdate) {
+          continue
+        }
+        let value = input
         if (action === "create" && name === "id" && value === undefined && config.generateId) {
           value = config.generateId(table)
         }
@@ -272,8 +294,14 @@ export function createAdapterFactory(config: AdapterFactoryConfig, driver: Adapt
         if (action === "update" && value === undefined && field.onUpdate) {
           value = field.onUpdate()
         }
-        // An optional field set on update, with no default, starts empty. Drizzle's $onUpdate, which schema generators
-        // write for these fields, would otherwise fill it on insert too.
+        // Dates sent as JSON arrive as strings.
+        if (field.type === "date" && typeof value === "string") {
+          value = new Date(value)
+        }
+        if (field.transform?.input) {
+          value = await field.transform.input(value as FieldValue)
+        }
+        // If the transform leaves the field empty, prevent Drizzle's $onUpdate from filling it on insert.
         if (
           action === "create" &&
           value === undefined &&
@@ -286,15 +314,15 @@ export function createAdapterFactory(config: AdapterFactoryConfig, driver: Adapt
         if (value === undefined) {
           continue
         }
-        // Dates sent as JSON arrive as strings.
-        if (field.type === "date" && typeof value === "string") {
-          value = new Date(value)
+        const stored = toStorage(table, column, field, value)
+        if (stored !== undefined) {
+          row[column] = stored
+          // An automatic timestamp alone must not make a guarded transition succeed.
+          hasAssignment ||= input !== undefined
         }
-        if (field.transform?.input) {
-          value = await field.transform.input(value as FieldValue)
-        }
-        const column = getColumn(name, field)
-        row[column] = toStorage(table, column, field, value)
+      }
+      if (action === "update" && !hasAssignment) {
+        throw new Error("An update needs at least one field to set or increment.")
       }
       return row
     }
@@ -399,7 +427,11 @@ export function createAdapterFactory(config: AdapterFactoryConfig, driver: Adapt
         const { field: fieldName, value, operator = "eq", connector = "AND", mode = "sensitive" } = item
         const [name, field] = getField(model, fieldName)
         const column = getColumn(name, field)
-        const about = { isReference: field.references !== undefined, isIndexed: isIndexed(model, name, field) }
+        const about = {
+          isReference: field.references !== undefined,
+          isIndexed: isIndexed(model, name, field),
+          isJson: field.type === "json"
+        }
         const convert = (one: unknown) => toStorage(table, column, field, coerce(field, one))
         if (operator === "in" || operator === "not_in") {
           if (!Array.isArray(value)) {
@@ -435,11 +467,17 @@ export function createAdapterFactory(config: AdapterFactoryConfig, driver: Adapt
       return { sortBy: columns, after: values }
     }
 
-    function toColumns(model: string, fields: readonly string[]): string[] {
-      return fields.map((fieldName) => {
-        const [name, field] = getField(model, fieldName)
-        return getColumn(name, field)
-      })
+    function projection(model: string, fields: readonly string[]) {
+      const names: string[] = []
+      const columns: string[] = []
+      for (const key of fields) {
+        const [name, field] = getField(model, key)
+        if (!names.includes(name)) {
+          names.push(name)
+          columns.push(getColumn(name, field))
+        }
+      }
+      return { names, columns }
     }
 
     function requireWhere(type: string, where: readonly Where[]) {
@@ -450,14 +488,21 @@ export function createAdapterFactory(config: AdapterFactoryConfig, driver: Adapt
 
     async function toIncrement(model: string, increment: Record<string, number>, set: Row | undefined) {
       const columns: Record<string, number> = {}
+      const callerFieldByColumn = new Map<string, string>()
       for (const [fieldName, delta] of Object.entries(increment)) {
         const [name, field] = getField(model, fieldName)
         if (field.type !== "number") {
           throw new Error(`Only number fields can be incremented, and "${fieldName}" is a ${String(field.type)} field.`)
         }
-        columns[getColumn(name, field)] = delta
+        if (!Number.isFinite(delta)) {
+          throw new Error(`The increment for "${fieldName}" must be a finite number.`)
+        }
+        const column = getColumn(name, field)
+        columns[column] = delta
+        callerFieldByColumn.set(column, fieldName)
       }
-      return { increment: columns, set: await toRow(model, set ?? {}, "update") }
+      const assignments = await toRow(model, set ?? {}, "update", callerFieldByColumn)
+      return { increment: columns, set: assignments }
     }
 
     function isKey(model: string, fieldName: string): boolean {
@@ -508,7 +553,7 @@ export function createAdapterFactory(config: AdapterFactoryConfig, driver: Adapt
 
     function joinsFor(model: string, select: readonly string[] | undefined, join: JoinOption | undefined) {
       const joins = join ? planJoins(schema, model, join) : []
-      const columns = select && toColumns(model, select)
+      const { names, columns } = select ? projection(model, select) : {}
       if (columns?.length) {
         for (const { from } of joins) {
           if (!columns.includes(from)) {
@@ -516,7 +561,7 @@ export function createAdapterFactory(config: AdapterFactoryConfig, driver: Adapt
           }
         }
       }
-      return { joins, columns }
+      return { joins, columns, names }
     }
 
     const readRow = async <T extends Row>(model: string, row: Row | null, select?: readonly string[]) =>
@@ -543,14 +588,14 @@ export function createAdapterFactory(config: AdapterFactoryConfig, driver: Adapt
         return Promise.all(created.map(async (row) => (await fromRow(model, row)) as T))
       },
       async findOne<T extends Row = Row>({ model, where, select, join }: Parameters<DatabaseAdapter["findOne"]>[0]) {
-        const { joins, columns } = joinsFor(model, select, join)
+        const { joins, columns, names } = joinsFor(model, select, join)
         const row = await driver.findOne({
           table: getTableName(model),
           where: toWhere(model, where),
           ...(joins.length ? { joins } : {}),
           select: columns
         })
-        const result = await readRow<T>(model, row, select)
+        const result = await readRow<T>(model, row, names)
         if (row && result && joins.length) {
           await attachJoins(driver, joins, [row], [result], fromRow)
         }
@@ -571,19 +616,19 @@ export function createAdapterFactory(config: AdapterFactoryConfig, driver: Adapt
         if (matchAny?.length === 0) {
           return []
         }
-        const { joins, columns } = joinsFor(model, select, join)
+        const { joins, columns, names } = joinsFor(model, select, join)
         const rows = await driver.findMany({
           table: getTableName(model),
           where: toWhere(model, where),
           matchAny: matchAny?.map((list) => toWhere(model, list)),
-          ...(distinct === undefined ? {} : { distinct: toColumns(model, [distinct])[0] }),
+          ...(distinct === undefined ? {} : { distinct: getColumn(...getField(model, distinct)) }),
           ...toSort(model, sortBy, after),
           limit,
           offset,
           ...(joins.length ? { joins } : {}),
           select: columns
         })
-        const results = await Promise.all(rows.map(async (row) => (await fromRow(model, row, select)) as T))
+        const results = await Promise.all(rows.map(async (row) => (await fromRow(model, row, names)) as T))
         if (joins.length) {
           await attachJoins(driver, joins, rows, results, fromRow)
         }
@@ -593,19 +638,19 @@ export function createAdapterFactory(config: AdapterFactoryConfig, driver: Adapt
         return driver.count({ table: getTableName(model), where: toWhere(model, where) })
       },
       async countGroups({ model, where, groupBy, min }) {
-        const names = groupBy.map((fieldName) => getField(model, fieldName)[0])
-        const smallest = (min ?? []).map((fieldName) => getField(model, fieldName)[0])
+        const keys = projection(model, groupBy)
+        const smallest = min?.length ? projection(model, min) : undefined
         const groups = await driver.countGroups({
           table: getTableName(model),
           where: toWhere(model, where),
-          groupBy: toColumns(model, groupBy),
-          ...(min?.length ? { min: toColumns(model, min) } : {})
+          groupBy: keys.columns,
+          ...(smallest ? { min: smallest.columns } : {})
         })
         return Promise.all(
           groups.map(async ({ group, count, min: least }) => ({
-            group: await fromRow(model, group, names),
+            group: await fromRow(model, group, keys.names),
             count,
-            ...(least ? { min: await fromRow(model, least, smallest) } : {})
+            ...(least ? { min: await fromRow(model, least, smallest?.names) } : {})
           }))
         )
       },
@@ -619,11 +664,15 @@ export function createAdapterFactory(config: AdapterFactoryConfig, driver: Adapt
         return readRow<T>(model, row)
       },
       async updateMany({ model, where, update }) {
-        return driver.updateMany({
+        const count = await driver.updateMany({
           table: getTableName(model),
           where: toWhere(model, where),
           update: await toRow(model, update, "update")
         })
+        if (!Number.isFinite(count)) {
+          throw new Error(`Adapter "${config.id}" must return a finite row count from updateMany.`)
+        }
+        return count
       },
       async incrementOne<T extends Row = Row>({
         model,

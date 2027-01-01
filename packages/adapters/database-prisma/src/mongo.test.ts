@@ -1,109 +1,69 @@
-import { execFileSync } from "node:child_process"
-import { mkdirSync, writeFileSync } from "node:fs"
-import { createRequire } from "node:module"
-import { join, dirname } from "node:path"
 import { runAdapterTests, adapterTestSchema as schema } from "@better-apps/adapter-test"
-import { generateTables } from "@better-apps/cli"
 import { it, describe, beforeAll, beforeEach, afterAll, expect } from "vite-plus/test"
+import { betterAuthTests } from "../../../tooling/adapter-test/test/better-auth.js"
 import { featureCase } from "../../../tooling/adapter-test/test/feature-case.js"
 import { fullRun } from "../../../tooling/adapter-test/test/feature-performance.js"
 import { featureSchema } from "../../../tooling/adapter-test/test/feature-seeds.js"
+import { outputTransformTests } from "../../../tooling/adapter-test/test/output-transforms.js"
 import { measureAdapter } from "../../../tooling/adapter-test/test/performance.js"
-import { prismaAdapter, transactionWrite, type MongoDatabase } from "./index.js"
-const require = createRequire(import.meta.url)
+import { relationSchema, relationTests } from "../../../tooling/adapter-test/test/relations.js"
+import { mongoSetup } from "../test/mongo.js"
+import { prismaAdapter, transactionWrite } from "./index.js"
 
-interface Client extends MongoDatabase {
-  $disconnect(): Promise<void>
-  $runCommandRaw(command: object): Promise<unknown>
-  comment: { deleteMany(): Promise<unknown> }
-  reaction: { deleteMany(): Promise<unknown> }
+if (process.env.BETTER_APPS_TEST_EXTENDED === "1" && !fullRun) {
+  await betterAuthTests("prisma-mongodb", mongoSetup(false, "better-auth-mongodb"))
 }
+
 function mongoFixture(objectId: boolean | readonly string[]) {
-  const schemaForRun = fullRun ? featureSchema : schema
+  const testSchema = objectId === false ? relationSchema : schema
+  const schemaForRun = fullRun ? featureSchema : testSchema
   const options = { provider: "mongodb", objectId } as const
-  let db: Client
-  const open = () => prismaAdapter(db, options)({ schema: schemaForRun })
+  const setup = mongoSetup(objectId, "mongodb-" + String(objectId) + (fullRun ? "-features" : ""), fullRun)
+  let fixture: Awaited<ReturnType<typeof setup>>
+  const open = (tables = schemaForRun) => prismaAdapter(fixture.client, options)({ schema: tables })
   beforeAll(async () => {
-    const { code } = await generateTables({
-      database: prismaAdapter(
-        {
-          async $transaction() {
-            throw new Error("schema only")
-          }
-        },
-        options
-      ),
-      tables: schemaForRun
-    })
-    const folder = ".generated/mongodb-" + String(objectId) + (fullRun ? "-features" : "")
-    mkdirSync(folder, { recursive: true })
-    const file = join(folder, "schema.prisma")
-    const provider =
-      "node " + JSON.stringify(require.resolve("prisma-mongo-client/generator-build").replaceAll("\\", "/"))
-    writeFileSync(
-      file,
-      `generator client {
-  provider = ${JSON.stringify(provider)}
-  output = "./client"
-}
-datasource db {
-  provider = "mongodb"
-  url = env("DATABASE_URL")
-}
-${code}`
-    )
-    const bin = join(dirname(require.resolve("prisma-mongo-cli/package.json")), "build", "index.js")
-    const url =
-      "mongodb://127.0.0.1:27019/adapter_" +
-      crypto.randomUUID().replaceAll("-", "") +
-      "?directConnection=true&replicaSet=rs0"
-    for (const args of [["generate"], ["db", "push", "--skip-generate"]]) {
-      execFileSync(process.execPath, [bin, ...args, "--schema", file], {
-        env: { ...process.env, DATABASE_URL: url },
-        stdio: "pipe"
-      })
-    }
-
-    const { PrismaClient } = require("../" + folder + "/client") as {
-      PrismaClient: new (config: { datasourceUrl: string; transactionOptions?: { timeout: number } }) => Client
-    }
-    db = new PrismaClient({ datasourceUrl: url, ...(fullRun ? { transactionOptions: { timeout: 120000 } } : {}) })
-    const { mongoUniqueIndexes } = await import("../../../tooling/cli/src/prisma.js")
-    const { sqlTables } = await import("../../../tooling/cli/src/sql-schema.js")
-    const ids = objectId === true ? Object.keys(schemaForRun) : objectId || []
-    for (const commands of mongoUniqueIndexes(sqlTables(schemaForRun, "mongodb"), ids)) {
-      for (const command of commands) {
-        await db.$runCommandRaw(command)
-      }
-    }
+    fixture = await setup(schemaForRun)
   }, 90000)
   if (!fullRun) {
     beforeEach(async () => {
+      const db = fixture.client
+      if (objectId === false) {
+        await db.note.deleteMany()
+        await db.badge.deleteMany()
+      }
       await db.reaction.deleteMany()
       await db.comment.deleteMany()
     })
   }
-  afterAll(async () => {
-    if (db) {
-      try {
-        await db.$runCommandRaw({ dropDatabase: 1 })
-      } finally {
-        await db.$disconnect()
-      }
-    }
-  })
+  afterAll(async () => fixture?.close())
 
   it("verifies the live schema created from the CLI", async () => {
     expect(await open().verifySchema!()).toEqual([])
   })
 
-  return { open, client: () => db }
+  return { open, client: () => fixture.client }
 }
 describe.runIf(process.env.BETTER_APPS_TEST_EXTENDED === "1")("MongoDB with ObjectId", () => {
   const { client, open } = mongoFixture(true)
   if (fullRun) {
     return featureCase("prisma-objectid", open)
   }
+  outputTransformTests(it, open)
+  it("moves an ObjectId reference and resolves the new parent on both sides", async () => {
+    const db = open()
+    const ids = ["000000000000000000000001", "000000000000000000000002"]
+    await db.createMany({ model: "comment", data: ids.map((id) => ({ id, body: "text", subjectId: "s" })) })
+    const id = "0123456789abcdef12345678"
+    const model = "reaction"
+    await db.create({ model, data: { id, commentId: ids[0], emoji: "x", place: 1 } })
+    expect(
+      await db.update({ model, where: [{ field: "id", value: id }], update: { commentId: ids[1] } })
+    ).toMatchObject({ id, commentId: ids[1] })
+    expect(await db.count({ model, where: [{ field: "commentId", value: ids[0] }] })).toBe(0)
+    expect(
+      await db.findOne({ model, where: [{ field: "commentId", value: ids[1] }], join: { comment: true } })
+    ).toMatchObject({ id, comment: { id: ids[1] } })
+  })
   it("maps ObjectId references in joins, filters and atomic deletes", async () => {
     const adapter = prismaAdapter(client(), { provider: "mongodb" })({ schema })
     const before = Math.floor(Date.now() / 1000)
@@ -135,6 +95,7 @@ describe.runIf(process.env.BETTER_APPS_TEST_EXTENDED === "1")("MongoDB with Obje
 })
 describe.runIf(!fullRun && process.env.BETTER_APPS_TEST_EXTENDED === "1")("MongoDB with mixed ID types", () => {
   const { open } = mongoFixture(["comment"])
+  outputTransformTests(it, open)
   it("keeps string child IDs and maps references, cursors and groups to ObjectId", async () => {
     const db = open()
     const ids = ["000000000000000000000001", "000000000000000000000002"]
@@ -166,6 +127,20 @@ describe.runIf(process.env.BETTER_APPS_TEST_EXTENDED === "1")("Prisma on MongoDB
     return featureCase("prisma-mongodb", open)
   }
   runAdapterTests(it, open)
+  outputTransformTests(it, open)
+  relationTests(open)
+  it("admits one concurrent unique key and multiple omitted keys", async () => {
+    const db = open()
+    await db.create({ model: "comment", data: { id: "a", subjectId: "s", body: "Hi" } })
+    const model = "reaction"
+    const create = (id: string, place?: number) => db.create({ model, data: { id, commentId: "a", emoji: "x", place } })
+    const attempts = await Promise.allSettled([create("first", 1), create("second", 1)])
+    expect(attempts.filter((a) => a.status === "fulfilled")).toHaveLength(1)
+    expect(await db.count({ model, where: [{ field: "place", value: 1 }] })).toBe(1)
+    await create("third")
+    await create("fourth")
+    expect(await db.count({ model })).toBe(3)
+  })
   it("uses case-insensitive ranges for reads and writes and excludes nulls", async () => {
     const adapter = open()
     const model = "comment"

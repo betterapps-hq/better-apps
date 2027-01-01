@@ -2,7 +2,7 @@ import { rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { DatabaseSync } from "node:sqlite"
-import type { DatabaseAdapter } from "@better-apps/core"
+import type { DatabaseAdapter, DatabaseAdapterFactory } from "@better-apps/core"
 import { transactionWrite, type SqlProvider } from "@better-apps/core/db/sql"
 import mssql from "mssql"
 import { createConnection } from "mysql2/promise"
@@ -52,7 +52,7 @@ export function sqlFixture(provider: SqlProvider) {
         }
       }
       reset = async () => {
-        await pool.query(f.clear)
+        await pool.query(f.clear + " CASCADE")
       }
       await pool.query(ddl)
     } else if (provider === "mssql") {
@@ -127,8 +127,24 @@ export function sqlFixture(provider: SqlProvider) {
     connectionString: url,
     setup,
     clear: () => reset(),
-    drop: () => close?.()
+    drop: () => {
+      const dispose = close
+      close = undefined
+      return dispose?.()
+    }
   }
+}
+
+// Adapted from Better Auth's schema-diff and Kysely PostgreSQL JSON array regressions.
+export function sqlSchemaTests(factory: () => DatabaseAdapterFactory) {
+  it("reports an unmodeled required column using its physical name", async () => {
+    const { adapterTestSchema } = await import("../src/schema.js")
+    const comment = adapterTestSchema.comment!
+    const fields = { ...comment.fields }
+    delete fields.subjectId
+    const db = factory()({ schema: { comment: { ...comment, fields } } })
+    expect(await db.verifySchema!()).toEqual(["Unexpected required column comment.subject_id."])
+  })
 }
 
 export function sqlTests(
@@ -242,6 +258,32 @@ export function sqlTests(
     expect(await db.deleteMany({ model, where })).toBe(0)
   })
 
+  it("rolls back a guarded decrement and consumption with the caller transaction", async () => {
+    const db = open()
+    const model = "comment"
+    await db.createMany({ model, data: ["a", "b"].map((id) => ({ id, subjectId: "s", body: "open", score: 1 })) })
+    const where = (value: string) => [
+      { field: "id", value },
+      { field: "score", value: 1 }
+    ]
+    const abort = new Error("abort after both writes")
+    await expect(
+      transaction(async (tx) => {
+        const bound = db.withTransaction(tx)
+        expect(await bound.incrementOne({ model, where: where("a"), increment: { score: -1 } })).toMatchObject({
+          id: "a",
+          score: 0
+        })
+        expect(await bound.consumeOne({ model, where: where("b") })).toMatchObject({ id: "b", score: 1 })
+        expect(await bound.count({ model })).toBe(1)
+        throw abort
+      })
+    ).rejects.toThrow(abort)
+    expect(await db.findMany({ model, select: ["id", "score"], sortBy: { field: "id", direction: "asc" } })).toEqual([
+      { id: "a", score: 1 },
+      { id: "b", score: 1 }
+    ])
+  })
   it("guards a concurrent update without a primary key and only returns the winning row", async () => {
     const db = open()
     const model = "comment"

@@ -8,7 +8,8 @@ const types = {
     number: "integer",
     bigint: "bigint",
     boolean: "boolean",
-    date: "timestamp(3)",
+    // Direct driver reads and JSON-aggregated joins must preserve the same instant in every time zone.
+    date: "timestamptz(3)",
     json: "jsonb",
     "string[]": "text[]",
     "number[]": "integer[]"
