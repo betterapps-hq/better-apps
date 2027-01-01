@@ -1,0 +1,7 @@
+{
+  "type": "minor",
+  "comment": "Add a shared query store for feature clients. Page requests during a refresh now use the updated cursor.",
+  "packageName": "better-apps",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}

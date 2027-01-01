@@ -3,9 +3,11 @@
 import type { BetterApp } from "better-apps"
 import {
   BetterAppsClientError,
-  createStore,
-  largestPage,
-  pageSize,
+  createQueryStore,
+  queryKey,
+  type QueryData as Answer,
+  type QueryRead as Read,
+  type QueryState as WebhooksState,
   untilRemoved,
   type BetterAppsClient,
   type CallOptions,
@@ -251,30 +253,7 @@ export type PagedName =
 /** The calls that change something, or send something. */
 export type WriteName = Exclude<CallName, ReadName>
 
-/** One read, as the store has it. */
-export type Read<Answer = unknown> = {
-  /** `ready` once there's something to show, also while it loads again. */
-  state: "loading" | "ready" | "error"
-  /** The latest answer. A list has every page that was loaded. It stays when loading it again fails. */
-  data: Answer | null
-  /** Why it last failed. */
-  error: Error | null
-  isLoading: boolean
-  /** Whether something may have changed since. */
-  isStale: boolean
-}
-
-export type WebhooksState = {
-  /** By `readKey`. */
-  reads: Readonly<Record<string, Read>>
-  /**
-   * What's being changed, sent or handled now, as the ids of destinations, connections, secrets, deliveries and received
-   * events.
-   */
-  pending: readonly string[]
-  /** Goes up with each `reset()`, when someone else signs in. */
-  person: number
-}
+export type { Read, WebhooksState }
 
 export type WebhooksClient<App = BetterApp> = {
   store: Store<WebhooksState>
@@ -302,11 +281,9 @@ export type WebhooksClient<App = BetterApp> = {
 
 /** Where the store has a read. The order of the input's fields doesn't matter. */
 export function readKey(name: ReadName, input: object): string {
-  const fields = Object.entries(input).filter(([, value]) => value !== undefined)
-  return JSON.stringify([name, Object.fromEntries(fields.sort(([a], [b]) => (a < b ? -1 : 1)))])
+  return queryKey(name, input)
 }
 
-type Answer = Record<string, unknown>
 type Row = { id: string }
 
 const pagedRows: Partial<Record<ReadName, string>> = {
@@ -362,23 +339,7 @@ function deliveriesTo(destinationId: string, data: Answer | null): string[] {
     .map(({ id }) => id)
 }
 
-const missing: Read = { state: "loading", data: null, error: null, isLoading: false, isStale: true }
-
-/** A read of something that was removed here. It's what the server would say, so nobody has to ask. */
-const gone: Read = {
-  state: "error",
-  data: null,
-  error: new BetterAppsClientError("NOT_FOUND", "It was removed.", { status: 404 }),
-  isLoading: false,
-  isStale: false
-}
-
-const refusals: readonly string[] = ["UNAUTHENTICATED", "FORBIDDEN", "NOT_FOUND"]
-
-/** Whether the server said they can't see it, rather than failing to answer. */
-const isRefusal = (error: unknown) => error instanceof BetterAppsClientError && refusals.includes(error.code)
-
-const toError = (error: unknown) => (error instanceof Error ? error : new Error(String(error)))
+const gone = new BetterAppsClientError("NOT_FOUND", "It was removed.", { status: 404 })
 
 /** What a change is about, for `pending`. Something new has no id yet, so it goes by the name of its call. */
 function idsOf(name: WriteName, input: Answer): string[] {
@@ -398,198 +359,49 @@ const removals: Partial<Record<WriteName, string>> = {
 }
 
 function createClientFor(api: Record<CallName, (input: unknown, options: CallOptions) => Promise<unknown>>) {
-  const store = createStore<WebhooksState>({ reads: {}, pending: [], person: 0 })
-  /** Cancelled by a reset, so a call that waits for its headers never goes out as the next person. */
-  let calls = new AbortController()
-  /** The latest call for each read. The answer of any other is out of date. */
-  const latest = new Map<string, Promise<void>>()
-  const shown = new Map<string, number>()
-  /** The ids of what was removed here. */
   const removedIds = new Set<unknown>()
-  const writes = new Map<string, Promise<Answer | undefined>>()
-
-  const readAt = (key: string) => store.getSnapshot().reads[key]
-  const put = (key: string, change: Partial<Read>) =>
-    store.setState((state) => ({
-      ...state,
-      reads: { ...state.reads, [key]: { ...(state.reads[key] ?? missing), ...change } }
-    }))
-
-  const send = async (name: CallName, input: Answer) => (await api[name](input, { signal: calls.signal })) as Answer
-
-  /** Reads one page of a list after another, until it has as many as were there before, or only the next page. */
-  async function readPages(name: ReadName, rows: string, asked: Answer, held: Answer | null, isMore: boolean) {
-    const { limit: size = pageSize, ...input } = asked as Answer & { limit?: number }
-    const before = (held?.[rows] ?? []) as Row[]
-    const found: Row[] = isMore ? [...before] : []
-    const wanted = isMore ? before.length + 1 : Math.max(before.length, size)
-    let cursor = isMore ? held?.cursor : undefined
-    do {
-      const limit = Math.min(largestPage, Math.max(size, wanted - found.length))
-      const page = await send(name, { ...input, ...(limit !== pageSize && { limit }), ...(cursor ? { cursor } : {}) })
-      const has = new Set(found.map(({ id }) => id))
-      found.push(...(page[rows] as Row[]).filter(({ id }) => !has.has(id)))
-      cursor = page.cursor
-    } while (cursor && found.length < wanted)
-    return { [rows]: found, cursor }
-  }
-
-  async function loadKey(key: string, { isMore = false } = {}): Promise<void> {
-    const [name, input] = JSON.parse(key) as [ReadName, Answer]
-    const held = (readAt(key)?.data ?? null) as Answer | null
-    const rows = pagedRows[name]
-    put(key, { state: held ? "ready" : "loading", error: null, isLoading: true, isStale: false })
-    const call: Promise<void> = (rows ? readPages(name, rows, input, held, isMore) : send(name, input)).then(
-      (data) => settle({ state: "ready", data }),
-      (error: unknown) => settle({ state: "error", error: toError(error), ...(isRefusal(error) ? { data: null } : {}) })
-    )
-    const settle = (change: Partial<Read>) => {
-      if (latest.get(key) === call) {
-        latest.delete(key)
-        put(key, { ...change, isLoading: false })
-      }
+  const send = async (name: CallName, input: Answer, signal: AbortSignal) =>
+    (await api[name](input, { signal })) as Answer
+  const { write, reset, invalidate, ...queries } = createQueryStore<ReadName, Answer | undefined>({
+    read: send,
+    page(name) {
+      const rows = pagedRows[name]
+      return rows ? { rows } : undefined
+    },
+    errorFor(input) {
+      return Object.values(input).some((value) => removedIds.has(value)) ? gone : undefined
     }
-    latest.set(key, call)
-    await call
-  }
+  })
 
-  /** Whether a read is about something that was removed here. */
-  const isGone = (key: string) => {
-    const [, input] = JSON.parse(key) as [ReadName, Answer]
-    return Object.values(input).some((value) => removedIds.has(value))
-  }
-
-  /** Loads it unless the store has it, or has asked for it. */
-  const ensure = (key: string) => {
-    if (isGone(key)) {
-      put(key, gone)
-      return
-    }
-    const read = readAt(key)
-    if (!latest.has(key) && (!read || read.isStale)) {
-      void loadKey(key)
-    }
-  }
-
-  /** Says that anything may have changed, and drops the answers on their way. What's on screen loads again. */
-  function outdate(change: (data: Answer) => Answer = (data) => data) {
-    latest.clear()
-    store.setState((state) => ({
-      ...state,
-      reads: Object.fromEntries(
-        Object.entries(state.reads).map(([key, read]) => [
-          key,
-          { ...read, data: read.data && change(read.data as Answer), isLoading: false, isStale: true }
-        ])
-      )
-    }))
-    Array.from(shown.keys()).forEach(ensure)
-  }
-
-  async function makeChange(name: WriteName, input: Answer): Promise<Answer | undefined> {
+  async function makeChange(name: WriteName, input: Answer, signal: AbortSignal): Promise<Answer | undefined> {
     const removed = removals[name]
     if (removed !== undefined) {
-      const { signal } = calls
-      await untilRemoved(send(name, input))
-      // After a reset, it's someone else who looks.
+      await untilRemoved(send(name, input, signal))
       if (!signal.aborted) {
         const id = input[removed] as string
-        const { reads: held } = store.getSnapshot()
+        const { reads: held } = queries.store.getSnapshot()
         const deliveryIds =
           name === "remove" ? Object.values(held).flatMap(({ data }) => deliveriesTo(id, data as Answer | null)) : []
         ;[id, ...deliveryIds].forEach((each) => removedIds.add(each))
-        outdate((data) => without(data, removedIds))
+        invalidate((data) => without(data, removedIds))
       }
       return undefined
     }
-    const answer = await send(name, input)
-    outdate((data) => follow(data, answer))
+    const answer = await send(name, input, signal)
+    if (!signal.aborted) {
+      invalidate((data) => follow(data, answer))
+    }
     return answer
   }
 
-  async function sendWrite(name: WriteName, input: Answer, key: string): Promise<Answer | undefined> {
-    const { signal } = calls
-    const ids = idsOf(name, input)
-    const setPending = (change: (pending: readonly string[]) => readonly string[]) =>
-      store.setState((state) => ({ ...state, pending: change(state.pending) }))
-    setPending((pending) => [...pending, ...ids])
-    try {
-      return await makeChange(name, input)
-    } catch (error) {
-      // It was often refused because what's on screen is out of date, such as when someone else removed it.
-      if (!signal.aborted && !(error instanceof BetterAppsClientError && error.code === "INVALID_INPUT")) {
-        outdate()
-      }
-      throw error
-    } finally {
-      if (!signal.aborted) {
-        writes.delete(key)
-        setPending((pending) => {
-          const left = [...pending]
-          ids.forEach((id) => left.splice(left.indexOf(id), 1))
-          return left
-        })
-      }
-    }
-  }
-
   return {
-    store,
-    find: (name: ReadName, input: object) => readAt(readKey(name, input)),
-    async load(name: ReadName, input: object) {
-      const key = readKey(name, input)
-      // One that's on its way is new enough, and starting over each time could keep a slow server from ever answering.
-      // A change drops the answers on their way, so then there may be nothing yet.
-      do {
-        await (latest.get(key) ?? loadKey(key))
-      } while (readAt(key)?.state === "loading" && !latest.has(key))
-    },
-    async loadMore(name: PagedName, input: object) {
-      const key = readKey(name, input)
-      if (!latest.has(key) && (readAt(key)?.data as Answer | null | undefined)?.cursor) {
-        await loadKey(key, { isMore: true })
-      }
-    },
-    show(name: ReadName, input: object) {
-      const key = readKey(name, input)
-      shown.set(key, (shown.get(key) ?? 0) + 1)
-      ensure(key)
-      return () => {
-        const left = (shown.get(key) ?? 1) - 1
-        if (left > 0) {
-          shown.set(key, left)
-          return
-        }
-        shown.delete(key)
-        // Nothing keeps it current now. What shows it again in the same update takes it over as it is.
-        queueMicrotask(() => {
-          if (!shown.has(key) && readAt(key)) {
-            put(key, { isStale: true })
-          }
-        })
-      }
-    },
-    async write(name: WriteName, input: object) {
-      const key = JSON.stringify([name, input])
-      const going = writes.get(key) ?? sendWrite(name, input as Answer, key)
-      writes.set(key, going)
-      return going
-    },
-    refresh() {
-      for (const key of shown.keys()) {
-        if (!latest.has(key) && !isGone(key)) {
-          void loadKey(key)
-        }
-      }
+    ...queries,
+    write(name: WriteName, input: Answer) {
+      return write(JSON.stringify([name, input]), idsOf(name, input), (signal) => makeChange(name, input, signal))
     },
     reset() {
-      calls.abort()
-      calls = new AbortController()
-      latest.clear()
-      writes.clear()
       removedIds.clear()
-      store.setState(({ person }) => ({ reads: {}, pending: [], person: person + 1 }))
-      Array.from(shown.keys()).forEach(ensure)
+      reset()
     }
   }
 }
