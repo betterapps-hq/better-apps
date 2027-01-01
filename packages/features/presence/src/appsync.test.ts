@@ -46,9 +46,14 @@ it("subscribes before opening the room, orders browser commands and forwards App
   frame({ type: "subscribe_success", id: subscription.id })
   socket.send(ping.request)
   await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(2))
-  frame({ type: "data", id: subscription.id, event: [JSON.stringify({ message: "welcome" })] })
+  frame({ type: "data", id: subscription.id, event: JSON.stringify({ message: "welcome" }) })
   expect(input.mock.calls[0][0]).toMatchObject({ data: "welcome" })
-  frame({ type: "data", id: subscription.id, event: [JSON.stringify({ close: true })] })
+  frame({
+    type: "data",
+    id: subscription.id,
+    event: [JSON.stringify({ message: "bye" }), JSON.stringify({ close: true })]
+  })
+  expect(input.mock.calls[1][0]).toMatchObject({ data: "bye" })
   await vi.waitFor(() => expect(socket.bufferedAmount).toBe(0))
   expect(socket.readyState).toBe(3)
   expect(send.mock.calls.map(([, init]) => JSON.parse(String(init?.body)).type)).toEqual(["open", "message", "close"])

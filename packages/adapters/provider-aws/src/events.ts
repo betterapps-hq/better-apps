@@ -2,6 +2,11 @@ import { Sha256 } from "@aws-crypto/sha256-js"
 import { defaultProvider } from "@aws-sdk/credential-provider-node"
 import { SignatureV4 } from "@smithy/signature-v4"
 
+// AppSync limits each channel segment to 50 characters. Keep the full 64-digit connection ID.
+function presenceChannel(id: string) {
+  return `/presence/${id.slice(0, 32)}/${id.slice(32)}`
+}
+
 /** Only the signed connect and exact channel subscription headers leave the server. */
 export function events(region: string, host: string, realtime: string, credentials = defaultProvider()) {
   const signer = new SignatureV4({ region, service: "appsync", sha256: Sha256, credentials, applyChecksum: false })
@@ -23,7 +28,7 @@ export function events(region: string, host: string, realtime: string, credentia
   }
   return {
     async grant(id: string) {
-      const channel = "/presence/" + id
+      const channel = presenceChannel(id)
       return {
         url: "wss://" + realtime + "/event/realtime",
         channel,
@@ -33,7 +38,7 @@ export function events(region: string, host: string, realtime: string, credentia
     },
     async publish(id: string, message?: string) {
       const body = JSON.stringify({
-        channel: "/presence/" + id,
+        channel: presenceChannel(id),
         events: [JSON.stringify(message === undefined ? { close: true } : { message })]
       })
       const response = await fetch("https://" + host + "/event", {

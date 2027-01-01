@@ -60,7 +60,9 @@ export class AppSyncSocket extends EventTarget implements PageSocket {
           this.#command("open")
           this.dispatchEvent(new Event("open"))
         } else if (frame.type === "data" && frame.id === id && this.readyState === 1) {
-          for (const item of frame.event) {
+          // AppSync can deliver a single encoded event or a batch.
+          const events = Array.isArray(frame.event) ? frame.event : [frame.event]
+          for (const item of events) {
             const data = JSON.parse(item)
             if (data.close) {
               this.close()
