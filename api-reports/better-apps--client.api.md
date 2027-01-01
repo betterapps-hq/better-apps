@@ -76,6 +76,9 @@ export function createBetterAppsClient<App = BetterApp>(...args: ClientHttp<App>
 } ? [options: ClientOptions<App>] : [options?: ClientOptions<App>]): BetterAppsClient<App>;
 
 // @public
+export function createQueryStore<Name extends string, Result>(options: QueryOptions<Name>): QueryStore<Name, Result>;
+
+// @public
 export function createStore<State>(initial: State): Store<State>;
 
 // Warning: (ae-forgotten-export) The symbol "IsServerOnly" needs to be exported by the entry point client.d.ts
@@ -101,6 +104,52 @@ export const largestPage = 100;
 export const pageSize = 20;
 
 // @public
+export type QueryData = Record<string, unknown>;
+
+// @public
+export function queryKey(name: string, input: object): string;
+
+// @public
+export type QueryOptions<Name extends string> = {
+    read(name: Name, input: QueryData, signal: AbortSignal): Promise<QueryData>;
+    page?(name: Name, input: QueryData): {
+        rows: string;
+        all?: boolean;
+        idOf?: (row: QueryData) => unknown;
+    } | undefined;
+    errorFor?(input: QueryData): Error | undefined;
+};
+
+// @public
+export type QueryRead<Data = unknown> = {
+    state: "loading" | "ready" | "error";
+    data: Data | null;
+    error: Error | null;
+    isLoading: boolean;
+    isStale: boolean;
+};
+
+// @public
+export type QueryState = {
+    reads: Readonly<Record<string, QueryRead>>;
+    pending: readonly string[];
+    person: number;
+};
+
+// @public
+export type QueryStore<Name extends string, Result> = {
+    store: Store<QueryState>;
+    find(name: Name, input: object): QueryRead | undefined;
+    load(name: Name, input: object): Promise<void>;
+    loadMore(name: Name, input: object): Promise<void>;
+    show(name: Name, input: object): () => void;
+    refresh(): void;
+    invalidate(change?: (data: QueryData) => QueryData): void;
+    write(key: string, ids: readonly string[], send: (signal: AbortSignal) => Promise<Result>): Promise<Result>;
+    reset(): void;
+};
+
+// @public
 export type Serialized<Value> = unknown extends Value ? JsonValue : Value extends JsonValue ? Value : Value extends Date ? string : Value extends (...args: never[]) => unknown ? never : Value extends readonly unknown[] ? {
     -readonly [Index in keyof Value]: Serialized<Value[Index]>;
 } : Value extends object ? {
@@ -123,7 +172,7 @@ export function untilRemoved(call: Promise<unknown>): Promise<void>;
 
 // Warnings were encountered during analysis:
 //
-// dist/client.d.ts:52:5 - (ae-forgotten-export) The symbol "FeatureHttp" needs to be exported by the entry point client.d.ts
+// dist/client.d.ts:53:5 - (ae-forgotten-export) The symbol "FeatureHttp" needs to be exported by the entry point client.d.ts
 
 // (No @packageDocumentation comment for this package)
 

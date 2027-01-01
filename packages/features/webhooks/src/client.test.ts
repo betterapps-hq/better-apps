@@ -130,6 +130,35 @@ describe("a change", () => {
 })
 
 describe("a read", () => {
+  it("loads the next page once from the refreshed cursor when a poll is still running", async () => {
+    const t = setup()
+    await add(t)
+    vi.advanceTimersByTime(minutes(1))
+    const previous = await add(t)
+    const { webhooks, hold, asked } = browser(t)
+    const input = { limit: 1, direction: "desc" } as const
+    const hide = webhooks.show("list", input)
+    await webhooks.load("list", input)
+    expect(webhooks.find("list", input)?.data?.destinations[0]?.id).toBe(previous.destination.id)
+    expect(asked()).toEqual([list])
+
+    vi.advanceTimersByTime(minutes(1))
+    const newest = await add(t)
+    const release = hold(list)
+    webhooks.refresh()
+    const more = webhooks.loadMore("list", input)
+    const again = webhooks.loadMore("list", input)
+    release()
+    await Promise.all([more, again])
+
+    expect(webhooks.find("list", input)?.data?.destinations.map(({ id }) => id)).toEqual([
+      newest.destination.id,
+      previous.destination.id
+    ])
+    expect(asked()).toEqual([list, list])
+    hide()
+  })
+
   it("is asked for once while it's on screen, and again when it's back later", async () => {
     const t = setup()
     const { webhooks, asked } = browser(t)

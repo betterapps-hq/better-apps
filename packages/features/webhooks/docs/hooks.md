@@ -68,6 +68,8 @@ export const {
 
 - **Reading** gives `state` (`idle`, `loading`, `ready` or `error`), `error`, `refresh` and `isRefreshing`. Lists add
   `hasMore` and `loadMore`. Passing `null` waits, such as until someone picks a destination.
+- **`loadMore()` waits for a refresh** and uses the updated cursor. Overlapping calls share the next page. A failed
+  refresh or a client reset cancels the waiting request.
 - **Every list takes a `limit`**, which is how many rows a page has. It's 20 unless you say otherwise, and at most 100.
   `useWebhookDeliveries({ destinationId, status: ["delivered"], limit: 1 })` loads only the newest one that arrived.
 - **`useWebhookDeliveries` takes a destination, a record, or both**: a destination's own log, what was sent about

@@ -3,9 +3,11 @@
 import type { BetterApp } from "better-apps"
 import {
   BetterAppsClientError,
-  createStore,
-  largestPage,
-  pageSize,
+  createQueryStore,
+  queryKey,
+  type QueryData as Answer,
+  type QueryRead as Read,
+  type QueryState as SchedulingState,
   type BetterAppsClient,
   type CallOptions,
   type Store
@@ -81,27 +83,7 @@ export type ReadInput<App, Name extends ReadName> = Name extends PagedName | "li
   ? Omit<NonNullable<InputOf<App, Name>>, "cursor">
   : NonNullable<InputOf<App, Name>>
 
-/** One read, as the store has it. */
-export type Read<Answer = unknown> = {
-  /** `ready` once there's something to show, also while it loads again. */
-  state: "loading" | "ready" | "error"
-  /** The latest answer. A list has every page that was loaded. It stays when loading it again fails. */
-  data: Answer | null
-  /** Why it last failed. */
-  error: Error | null
-  isLoading: boolean
-  /** Whether something may have changed since. */
-  isStale: boolean
-}
-
-export type SchedulingState = {
-  /** By `readKey`. */
-  reads: Readonly<Record<string, Read>>
-  /** What's being changed or booked now, as the ids of bookings, events, series, attendees, event types and schedules. */
-  pending: readonly string[]
-  /** Goes up with each `reset()`, when someone else signs in. */
-  person: number
-}
+export type { Read, SchedulingState }
 
 export type SchedulingClient<App = BetterApp> = {
   store: Store<SchedulingState>
@@ -126,11 +108,9 @@ export type SchedulingClient<App = BetterApp> = {
 
 /** Where the store has a read. The order of the input's fields doesn't matter. */
 export function readKey(name: ReadName, input: object): string {
-  const fields = Object.entries(input).filter(([, value]) => value !== undefined)
-  return JSON.stringify([name, Object.fromEntries(fields.sort(([a], [b]) => (a < b ? -1 : 1)))])
+  return queryKey(name, input)
 }
 
-type Answer = Record<string, unknown>
 type Row = { id?: string; viewer?: Viewer }
 type Rows = "bookings" | "events" | "attendees" | "series" | "eventTypes" | "schedules"
 
@@ -194,18 +174,9 @@ function follow(data: Answer, changed: Answer): Answer {
   return next
 }
 
-const missing: Read = { state: "loading", data: null, error: null, isLoading: false, isStale: true }
-
-const refusals: readonly string[] = ["UNAUTHENTICATED", "FORBIDDEN", "NOT_FOUND"]
-
-/** Whether the server said they can't see it, rather than failing to answer. */
-const isRefusal = (error: unknown) => error instanceof BetterAppsClientError && refusals.includes(error.code)
-
 /** Whether nobody knows if the call was carried out, as when the connection drops. */
 const isUnanswered = (error: unknown) =>
   !(error instanceof BetterAppsClientError) || error.status === 0 || error.status >= 500
-
-const toError = (error: unknown) => (error instanceof Error ? error : new Error(String(error)))
 
 const idFields = ["eventId", "seriesId", "bookingId", "eventTypeId", "scheduleId"] as const
 
@@ -219,13 +190,6 @@ function idsOf(name: WriteName, input: Answer): string[] {
 }
 
 function createClientFor(api: Record<CallName, (input: unknown, options: CallOptions) => Promise<unknown>>) {
-  const store = createStore<SchedulingState>({ reads: {}, pending: [], person: 0 })
-  /** Cancelled by a reset, so a call that waits for its headers never goes out as the next person. */
-  let calls = new AbortController()
-  /** The latest call for each read. The answer of any other is out of date. */
-  const latest = new Map<string, { call: Promise<void>; isMore: boolean }>()
-  const shown = new Map<string, number>()
-  const writes = new Map<string, Promise<Answer>>()
   /** The id that each booking was sent with, until there's an answer to it. */
   const idempotencyKeys = new Map<string, string>()
   /** The key a booking got when its address changed, by the one it had before. */
@@ -236,13 +200,6 @@ function createClientFor(api: Record<CallName, (input: unknown, options: CallOpt
     return next === undefined ? key : currentKey(next)
   }
 
-  const readAt = (key: string) => store.getSnapshot().reads[key]
-  const put = (key: string, change: Partial<Read>) =>
-    store.setState((state) => ({
-      ...state,
-      reads: { ...state.reads, [key]: { ...(state.reads[key] ?? missing), ...change } }
-    }))
-
   /** Makes a call, with the key that opens the booking now. */
   const send = async (name: CallName, input: Answer, signal: AbortSignal) => {
     const key = input.key as string | undefined
@@ -250,35 +207,8 @@ function createClientFor(api: Record<CallName, (input: unknown, options: CallOpt
     return toShown(answer)
   }
 
-  /** Reads one page of a list after another, until it has a full page, and as many as were there before. */
-  async function readPages(name: ReadName, rows: Rows, input: Answer, held: Answer | null, isMore: boolean) {
-    const { signal } = calls
-    const before = (held?.[rows] ?? []) as Row[]
-    // A calendar needs everything in its week.
-    const isWhole = name === "listEvents" && input.from !== undefined && input.to !== undefined
-    const firstPage = (input.limit as number | undefined) ?? pageSize
-    const wanted = isWhole ? Infinity : Math.max(before.length, firstPage)
-    let cursor = isMore ? held?.cursor : undefined
-    // What's about the whole list, such as its counts, comes with the first page.
-    let whole = isMore ? held : null
-    const found: Row[] = isMore ? [...before] : []
-    for (;;) {
-      const left = isMore ? 0 : wanted - found.length
-      const limit = left > firstPage ? { limit: Math.min(largestPage, left) } : {}
-      const page = await send(name, { ...input, ...limit, ...(cursor ? { cursor } : {}) }, signal)
-      const has = new Set(found.map(idOfRow))
-      found.push(...(page[rows] as Row[]).filter((row) => !has.has(idOfRow(row))))
-      cursor = page.cursor
-      whole ??= page
-      if (!cursor || isMore || found.length >= wanted) {
-        return { ...whole, cursor, [rows]: found }
-      }
-    }
-  }
-
   /** Reads all of the time that was asked about, since a page with only some of it would show rooms as free. */
-  async function readBusyTimes(input: Answer): Promise<Answer> {
-    const { signal } = calls
+  async function readBusyTimes(input: Answer, signal: AbortSignal): Promise<Answer> {
     const busyTimes: unknown[] = []
     let cursor: unknown
     do {
@@ -289,66 +219,19 @@ function createClientFor(api: Record<CallName, (input: unknown, options: CallOpt
     return { busyTimes, cursor: null }
   }
 
-  async function read(name: ReadName, input: Answer, held: Answer | null, isMore: boolean): Promise<Answer> {
-    const rows = pagedRows[name]
-    if (rows) {
-      return readPages(name, rows, input, held, isMore)
+  const { write, reset, invalidate, ...queries } = createQueryStore<ReadName, Answer>({
+    read(name, input, signal) {
+      return name === "listBusyTimes" ? readBusyTimes(input, signal) : send(name, input, signal)
+    },
+    page(name, input) {
+      const rows = pagedRows[name]
+      // A calendar needs everything in its week.
+      const all = name === "listEvents" && input.from !== undefined && input.to !== undefined
+      return rows ? { rows, all, idOf: idOfRow } : undefined
     }
-    return name === "listBusyTimes" ? readBusyTimes(input) : send(name, input, calls.signal)
-  }
+  })
 
-  async function loadKey(key: string, { isMore = false } = {}): Promise<void> {
-    const [name, input] = JSON.parse(key) as [ReadName, Answer]
-    const held = (readAt(key)?.data ?? null) as Answer | null
-    put(key, { state: held ? "ready" : "loading", error: null, isLoading: true, isStale: false })
-    const call: Promise<void> = read(name, input, held, isMore).then(
-      (data) => settle({ state: "ready", data }),
-      (error: unknown) => settle({ state: "error", error: toError(error), ...(isRefusal(error) ? { data: null } : {}) })
-    )
-    const settle = (change: Partial<Read>) => {
-      if (latest.get(key)?.call === call) {
-        latest.delete(key)
-        put(key, { ...change, isLoading: false })
-      }
-    }
-    latest.set(key, { call, isMore })
-    await call
-  }
-
-  /** Loads it unless the store has it, or has asked for it. */
-  const ensure = (key: string) => {
-    const read = readAt(key)
-    if (!latest.has(key) && (!read || read.isStale)) {
-      void loadKey(key)
-    }
-  }
-
-  /** Says that anything may have changed, and drops the answers on their way. What's on screen loads again. */
-  function outdate(changed?: Answer) {
-    latest.clear()
-    store.setState((state) => ({
-      ...state,
-      reads: Object.fromEntries(
-        Object.entries(state.reads).map(([key, read]) => [
-          key,
-          {
-            ...read,
-            data: changed && read.data ? follow(read.data as Answer, changed) : read.data,
-            isLoading: false,
-            isStale: true
-          }
-        ])
-      )
-    }))
-    Array.from(shown.keys()).forEach(ensure)
-  }
-
-  async function sendWrite(name: WriteName, input: Answer, key: string): Promise<Answer> {
-    const { signal } = calls
-    const ids = idsOf(name, input)
-    const setPending = (change: (pending: readonly string[]) => readonly string[]) =>
-      store.setState((state) => ({ ...state, pending: change(state.pending) }))
-    setPending((pending) => [...pending, ...ids])
+  async function sendWrite(name: WriteName, input: Answer, key: string, signal: AbortSignal): Promise<Answer> {
     if (name === "book" && !idempotencyKeys.has(key)) {
       idempotencyKeys.set(key, crypto.randomUUID())
     }
@@ -356,99 +239,33 @@ function createClientFor(api: Record<CallName, (input: unknown, options: CallOpt
     const sentKey = typeof input.key === "string" ? currentKey(input.key) : null
     try {
       const answer = await send(name, { ...(idempotencyKey ? { idempotencyKey } : {}), ...input }, signal)
-      idempotencyKeys.delete(key)
-      if (typeof answer.key === "string" && sentKey !== null && answer.key !== sentKey) {
-        newKeys.set(sentKey, answer.key)
+      if (!signal.aborted) {
+        idempotencyKeys.delete(key)
+        if (typeof answer.key === "string" && sentKey !== null && answer.key !== sentKey) {
+          newKeys.set(sentKey, answer.key)
+        }
+        invalidate((data) => follow(data, answer))
       }
-      outdate(answer)
       return answer
     } catch (error) {
-      if (!signal.aborted) {
-        if (!isUnanswered(error)) {
-          idempotencyKeys.delete(key)
-        }
-        // It was often refused because what's on screen is out of date, such as when someone else took the time.
-        if (!(error instanceof BetterAppsClientError && error.code === "INVALID_INPUT")) {
-          outdate()
-        }
+      if (!signal.aborted && !isUnanswered(error)) {
+        idempotencyKeys.delete(key)
       }
       throw error
-    } finally {
-      if (!signal.aborted) {
-        // A reset may already have started the same write for the next person.
-        writes.delete(key)
-        setPending((pending) => {
-          const left = [...pending]
-          ids.forEach((id) => left.splice(left.indexOf(id), 1))
-          return left
-        })
-      }
     }
   }
 
   return {
-    store,
-    find: (name: ReadName, input: object) => readAt(readKey(name, input)),
-    async load(name: ReadName, input: object) {
-      const key = readKey(name, input)
-      // A change drops the answers on their way, so then there may be nothing yet.
-      do {
-        await loadKey(key)
-      } while (readAt(key)?.state === "loading" && !latest.has(key))
-    },
-    async loadMore(name: ReadName, input: object) {
-      const key = readKey(name, input)
-      const { signal } = calls
-      // Share a page already on its way. A refresh can replace the cursor, so wait for its answer first.
-      let pending = latest.get(key)
-      while (pending) {
-        if (pending.isMore) {
-          return pending.call
-        }
-        await pending.call
-        if (signal.aborted || readAt(key)?.state === "error") {
-          return
-        }
-        pending = latest.get(key)
-      }
-      if ((readAt(key)?.data as Answer | null | undefined)?.cursor) {
-        await loadKey(key, { isMore: true })
-      }
-    },
-    show(name: ReadName, input: object) {
-      const key = readKey(name, input)
-      shown.set(key, (shown.get(key) ?? 0) + 1)
-      ensure(key)
-      return () => {
-        const left = (shown.get(key) ?? 1) - 1
-        if (left > 0) {
-          shown.set(key, left)
-          return
-        }
-        shown.delete(key)
-        // Nothing keeps it current now. What shows it again in the same update takes it over as it is.
-        queueMicrotask(() => {
-          if (!shown.has(key) && readAt(key)) {
-            put(key, { isStale: true })
-          }
-        })
-      }
-    },
-    async write(name: WriteName, input: object) {
+    ...queries,
+    write(name: WriteName, input: Answer) {
       const key = JSON.stringify([name, input])
-      const going = writes.get(key) ?? sendWrite(name, input as Answer, key)
-      writes.set(key, going)
-      return going
+      return write(key, idsOf(name, input), (signal) => sendWrite(name, input, key, signal))
     },
-    refresh: () => outdate(),
+    refresh: () => invalidate(),
     reset() {
-      calls.abort()
-      calls = new AbortController()
-      for (const held of [latest, writes, idempotencyKeys, newKeys]) {
-        held.clear()
-      }
-      store.setState(({ person }) => ({ reads: {}, pending: [], person: person + 1 }))
-      Array.from(shown.keys()).forEach(ensure)
+      idempotencyKeys.clear()
+      newKeys.clear()
+      reset()
     }
   }
 }

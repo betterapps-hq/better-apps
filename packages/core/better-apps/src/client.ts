@@ -3,10 +3,21 @@
 import type { CallInput, CallOutput } from "./action.js"
 import { featureSegment, toHeaderJson } from "./address.js"
 import type { BetterApp } from "./app.js"
+import { BetterAppsClientError } from "./client-state.js"
 import type { InputIssue } from "./errors.js"
 import type { BetterAppsFeature } from "./feature.js"
 import type { ActionHttp, FeatureHttp, QueryKind } from "./http.js"
 
+export { BetterAppsClientError, createStore, type Store } from "./client-state.js"
+export {
+  createQueryStore,
+  queryKey,
+  type QueryData,
+  type QueryOptions,
+  type QueryRead,
+  type QueryState,
+  type QueryStore
+} from "./query-store.js"
 export { largestPage, pageSize } from "./page-size.js"
 
 /** Any value JSON can carry. */
@@ -107,25 +118,6 @@ export interface ClientConnection {
 export type BetterAppsClient<App = BetterApp> = ClientApi<FeaturesOf<App>> & {
   /** Calls an action by name, for code that doesn't know the feature's types. */
   $call(feature: string, action: string, input?: unknown, options?: CallOptions): Promise<unknown>
-}
-
-/** An error an action call failed with. `code` is the server's, such as `NOT_FOUND`, so a UI can react to it. */
-export class BetterAppsClientError extends Error {
-  readonly code: string
-  readonly status: number
-  readonly issues: InputIssue[] | undefined
-
-  constructor(
-    code: string,
-    message: string,
-    options: { status: number; issues?: InputIssue[] | undefined; cause?: unknown }
-  ) {
-    super(message, { cause: options.cause })
-    this.name = "BetterAppsClientError"
-    this.code = code
-    this.status = options.status
-    this.issues = options.issues
-  }
 }
 
 // Names a proxy must not answer, so the client isn't mistaken for a promise or a React element.
@@ -396,36 +388,4 @@ export function splitForAddress(items: readonly string[], field: string, max: nu
     }
   }
   return pages
-}
-
-/** State that framework layers bind to: React through `useSyncExternalStore`, others through `subscribe`. */
-export interface Store<State> {
-  getSnapshot(): State
-  /** Calls the listener after each change, and returns a function that stops it. */
-  subscribe(listener: () => void): () => void
-  /** Replaces the state, or derives it from the current one. Listeners run only when it changes. */
-  setState(update: State | ((state: State) => State)): void
-}
-
-/** Creates a store. Treat its state as immutable: build a new value for each change. */
-export function createStore<State>(initial: State): Store<State> {
-  let state = initial
-  const listeners = new Set<() => void>()
-  return {
-    getSnapshot: () => state,
-    subscribe(listener) {
-      listeners.add(listener)
-      return () => void listeners.delete(listener)
-    },
-    setState(update) {
-      const next = typeof update === "function" ? (update as (state: State) => State)(state) : update
-      if (!Object.is(next, state)) {
-        state = next
-        // A copy, so a listener that subscribes another doesn't run it in this round.
-        for (const listener of Array.from(listeners)) {
-          listener()
-        }
-      }
-    }
-  }
 }
