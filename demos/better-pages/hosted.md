@@ -30,6 +30,10 @@ node $cli deploy --config $config --env sandbox --plan
 node $cli deploy --config $config --env sandbox --plan --live
 ```
 
+For a separate West US instance, set `$env:BETTER_PAGES_AZURE_REGION = "westus"` before running the Azure commands. Use
+`--env westus` in both plan and deploy, and use `better-pages-azure-westus` for the migration folder and password file
+name. The default Azure region is Australia East. Keep the same region for each environment on subsequent releases.
+
 ## Prepare the sample space
 
 Run this once for an empty database. The last command generates a random password shared by the sample accounts in this

@@ -305,11 +305,11 @@ return (
 - `at` is when the mouse was there and `since` when it started to move, in milliseconds on that person's own page's
   clock. A network delivers positions unevenly, so the time one arrives says little about when it was true.
 - `createGlide(draw)`, from the same entry, plays positions back by those times and calls `draw` with a point for each
-  frame. It passes them on a curve, at the speed the mouse had. It plays far enough behind to still be moving when the
-  next position comes: about a tenth of a second in a small room, and at most 0.3 seconds. That grows as soon as one
-  comes late, and shrinks after two seconds without another. It never goes past where the mouse stopped, skips the time
-  it rested, jumps with the page when it scrolls, and goes straight to each position for someone who asked for reduced
-  motion. The [README has an example](../README.md#smooth-cursors).
+  frame. It follows a curve and adjusts its speed to the time between positions. With frequent, evenly spaced updates it
+  stays close to the latest point. When updates arrive unevenly it can play up to 0.3 seconds behind to keep the cursor
+  moving. The extra delay shrinks after two seconds without a late update. It never goes past where the mouse stopped,
+  skips the time it rested, jumps with the page when it scrolls, and goes straight to each position for someone who
+  asked for reduced motion. The [README has an example](../README.md#smooth-cursors).
 - 0.3 seconds covers positions that come five times a second. When they come less often, as above 100 connections by
   default, a cursor reaches each one and waits there for the next. Waiting longer would keep it moving, but put it
   further from where the mouse is.

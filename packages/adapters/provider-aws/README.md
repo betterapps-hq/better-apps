@@ -57,6 +57,10 @@ the subscription opens, the client sends the one-time ticket to `/_better-apps/p
 messages and publishes changes through its task role. Keep this route available on the app origin. Treat connection
 tickets as credentials and keep them out of logs.
 
+The browser waits for the previous command to finish before sending the next set of changes. While it waits, it keeps
+the latest cursor, selection, typing state and metadata. A collaborator can see fewer intermediate positions on a slow
+connection, and still receives the final position or cursor removal.
+
 ## Choose a database or bucket
 
 Omit `database` to plan PostgreSQL with Kysely. For Drizzle, use

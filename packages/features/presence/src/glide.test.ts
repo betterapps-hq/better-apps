@@ -73,6 +73,18 @@ function moving(until: number, every: number, delay: (at: number) => number) {
 }
 
 describe("a cursor that glides", () => {
+  it("keeps a steady pointer within two frames of its owner and settles promptly", () => {
+    const { play, x } = cursor()
+    play(
+      1000,
+      moving(1000, 20, () => 0)
+    )
+    expect(now - (x() ?? 0)).toBeLessThan(2 * frameMs)
+    play(1080)
+    expect(x()).toBe(1000)
+    expect(frames.size).toBe(0)
+  })
+
   it("moves as evenly as the mouse did, however unevenly its positions arrive", () => {
     const { play, steps, x } = cursor()
     play(

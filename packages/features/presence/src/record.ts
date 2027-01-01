@@ -43,7 +43,7 @@ export function createRecord(subject: Subject, { join, WebSocket, activity, tab 
   let told: { status?: Status; cursor?: string; selection?: string } = {}
   const outbox = new Set<Part>()
   let sentAt = 0
-  let sending: ReturnType<typeof setTimeout> | null = null
+  let sending: ReturnType<typeof setTimeout> | "soon" | null = null
   let readCursor: ReadPlace | null = null
   /** When the mouse last moved, and when it started to, on this page's clock. */
   let movedAt = 0
@@ -107,7 +107,7 @@ export function createRecord(subject: Subject, { join, WebSocket, activity, tab 
     sending = null
     const sends = view.sends()
     // Everything goes again once the room welcomes this tab.
-    if (!isWelcome || !sends) {
+    if (!isWelcome || !sends || !connection.writable()) {
       return
     }
     const message = compose(sends)
@@ -123,8 +123,22 @@ export function createRecord(subject: Subject, { join, WebSocket, activity, tab 
     for (const part of parts) {
       outbox.add(part)
     }
-    // Timers drop fractions of a millisecond, which would send a little too often.
-    sending ??= setTimeout(flush, Math.max(0, sentAt + Math.ceil(1000 / rate) - Date.now()))
+    // While a command is in flight, keep the latest state here, before assigning metadata sequence numbers.
+    if (sending !== null || !connection.writable()) {
+      return
+    }
+    const delay = sentAt + Math.ceil(1000 / rate) - Date.now()
+    if (delay > 0) {
+      sending = setTimeout(flush, delay)
+    } else {
+      // Combine changes in this turn without adding a timer tick to an idle pointer.
+      sending = "soon"
+      queueMicrotask(() => {
+        if (sending === "soon") {
+          flush()
+        }
+      })
+    }
   }
 
   /** Tells the room when this tab starts or stops being in use, and looks again when that would end by itself. */
@@ -223,6 +237,11 @@ export function createRecord(subject: Subject, { join, WebSocket, activity, tab 
         connection.send(values.current() ? { status, metadata: values.send() } : { status })
       },
       received: read,
+      writable() {
+        if (outbox.size) {
+          share()
+        }
+      },
       dropped() {
         isWelcome = false
         view.dropped()
@@ -254,7 +273,9 @@ export function createRecord(subject: Subject, { join, WebSocket, activity, tab 
     unwatch = null
     connection.stop()
     clearTimeout(awayTimer)
-    clearTimeout(sending ?? undefined)
+    if (sending !== "soon" && sending !== null) {
+      clearTimeout(sending)
+    }
     sending = null
     outbox.clear()
     isWelcome = false

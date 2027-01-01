@@ -12,6 +12,8 @@ export interface ConnectionEvents {
   /** A WebSocket opened, so whatever is sent from now on goes to it. The room's welcome follows. */
   opened(): void
   received(message: RoomMessage): void
+  /** The transport can take the next set of changes. */
+  writable(): void
   /** The connection dropped, or the server couldn't be reached. It's trying again. */
   dropped(): void
   refused(error: BetterAppsClientError): void
@@ -83,6 +85,8 @@ export function createConnection(options: {
   /** What a page that isn't connected waits for before it tries again. */
   let waitingFor: "network" | "room" | "use" | null = null
   let waitingSince = 0
+
+  const outgoing = () => (next?.isOpen ? next : active)
 
   const tryIn = (ms: number, reason: typeof waitingFor) => {
     clearTimeout(timer)
@@ -281,6 +285,13 @@ export function createConnection(options: {
     }
     next = link
     link.timer = setTimeout(() => gone(link), patience)
+    if (socket instanceof AppSyncSocket) {
+      socket.addEventListener("drain", () => {
+        if (link === outgoing() && !link.isGone) {
+          events.writable()
+        }
+      })
+    }
     socket.addEventListener("open", () => {
       if (!link.isGone) {
         link.isOpen = true
@@ -352,9 +363,12 @@ export function createConnection(options: {
     },
     /** The tab was hidden, and someone sees it again. */
     shown: check,
+    writable() {
+      const socket = outgoing()?.socket
+      return !(socket instanceof AppSyncSocket) || socket.bufferedAmount === 0
+    },
     send(message: PageMessage) {
-      const link = next?.isOpen ? next : active
-      link?.socket.send(JSON.stringify(message))
+      outgoing()?.socket.send(JSON.stringify(message))
     }
   }
 }

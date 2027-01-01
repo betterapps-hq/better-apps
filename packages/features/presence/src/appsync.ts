@@ -29,6 +29,9 @@ export class AppSyncSocket extends EventTarget implements PageSocket {
       this.bufferedAmount += size
       pending = pending
         .then(async () => {
+          if (type === "message" && this.readyState === 3) {
+            return
+          }
           const response = await fetch(endpoint, {
             method: "POST",
             headers: { "content-type": "application/json" },
@@ -45,6 +48,9 @@ export class AppSyncSocket extends EventTarget implements PageSocket {
         .catch(() => this.close())
         .finally(() => {
           this.bufferedAmount -= size
+          if (this.bufferedAmount === 0 && this.readyState === 1) {
+            this.dispatchEvent(new Event("drain"))
+          }
         })
     }
     socket.addEventListener("open", () => socket.send(JSON.stringify({ type: "connection_init" })))

@@ -32,9 +32,9 @@ interface Step extends GlidePoint {
 }
 
 /** Milliseconds it takes to slow down when the next position is late, and to pick up speed again. */
-const easeMs = 30
+const easeMs = 10
 /** Milliseconds over which it makes up for being too far behind, or too close. */
-const correctMs = 200
+const correctMs = 100
 /** The most milliseconds it plays behind to cover uneven arrivals. Past that, being up to date matters more. */
 const mostBehindMs = 300
 /** Milliseconds it stays that far behind, since uneven arrivals come in runs. */
@@ -43,6 +43,8 @@ const holdMs = 2000
 const settleMs = 1000
 /** Milliseconds a mouse takes to its first position after a rest. */
 const startMs = 16
+/** Keep a frame in reserve for the next arrival when the sender and display run at different rates. */
+const reserveMs = 17
 /** Milliseconds late after which a page's clock must have changed, as when someone moves to another tab. */
 const otherClockMs = 2000
 /** Milliseconds without a position after which the two clocks are compared afresh, since they slowly drift apart. */
@@ -204,7 +206,7 @@ export function createGlide(draw: (point: GlidePoint) => void): Glide {
         path.push({ x: from.x, y: from.y, at: starts, speed: still, isRest: false })
       }
       // How far behind it has to play to still be moving when this one came.
-      const needed = Math.min(mostBehindMs, now - ahead - (isRested ? starts : from.at) + easeMs)
+      const needed = Math.min(mostBehindMs, now - ahead - (isRested ? starts : from.at) + reserveMs)
       if (needed >= behindMs) {
         behindMs = needed
         settlesAt = now + holdMs

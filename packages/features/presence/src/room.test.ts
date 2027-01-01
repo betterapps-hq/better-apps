@@ -16,6 +16,25 @@ beforeEach(() => vi.useFakeTimers({ now: new Date("2026-01-05T09:00:00Z") }))
 afterEach(() => vi.useRealTimers())
 
 describe("a room", () => {
+  it("sends cursor moves and removals only to others, but still echoes joint changes", async () => {
+    const { enter } = setup()
+    const ada = await enter({ userId: "ada" })
+    const bob = await enter({ userId: "bob" })
+    await tick()
+    since(ada)
+    since(bob)
+    for (const cursor of [spot("#total"), null]) {
+      ada.send({ cursor })
+      await tick()
+      expect(since(ada)).toEqual([])
+      expect(since(bob)).toEqual([{ changes: [{ id: ada.me().id, cursor }] }])
+    }
+    ada.send({ cursor: spot("#due"), metadata: { seq: 1, value: values } })
+    await tick()
+    expect(ada.messages.flatMap((m) => m.changes ?? [])).toMatchObject([{ cursor: spot("#due"), metadata: values }])
+    expect(ada.messages.some((m) => m.accepted === 1)).toBe(true)
+  })
+
   it("welcomes someone with everyone's state, then tells them what changes", async () => {
     const { enter } = setup()
     const ada = await enter({ userId: "ada" })

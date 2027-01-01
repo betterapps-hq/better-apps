@@ -53,6 +53,6 @@
 - [The website: its pages, the Cloud waitlist, how to deploy it and how to add a feature page](../apps/website/README.md)
 - [Demo addresses: HTTPS names for the demos, the website and each worktree](demo-addresses.md)
 - [Better Pages, a demo where people write pages together](../demos/better-pages/README.md)
-- [Deploy Better Pages on AWS or Azure](../demos/better-pages/hosted.md)
+- [Deploy Better Pages on AWS or Azure and choose an Azure region](../demos/better-pages/hosted.md)
 - [Better Booking spec: meetings and classes, booking pages on organizations' domains, short links and files](../demos/better-booking/docs/spec.md)
 - [Better Forms spec: making a form, answering it, sharing it, brands, domains and copies for other apps](../demos/better-forms/docs/spec.md)

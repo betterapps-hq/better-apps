@@ -266,6 +266,10 @@ export function createRoom<Socket extends object>(
     if (left.length > 0) {
       message.left = left
     }
+    // A page never draws its own cursor. Keep mixed changes, acknowledgements and room settings intact.
+    const only =
+      message.changes?.length === 1 && !message.left && !message.sends && !message.rate ? message.changes[0] : undefined
+    const cursorOwner = only?.cursor !== undefined && Object.keys(only).length === 2 ? only.id : null
     const text = Object.keys(message).length > 0 ? JSON.stringify(message) : null
     const rules = rulesOf(ref)
     for (const connection of connections.values()) {
@@ -276,7 +280,7 @@ export function createRoom<Socket extends object>(
         connection.isWelcome = true
         welcome(connection, on, rules, now, isDecided)
       } else {
-        if (text) {
+        if (text && cursorOwner !== connection.id) {
           send(connection.socket, text)
         }
         if (isCurrent !== wasCurrent) {
