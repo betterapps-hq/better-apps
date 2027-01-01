@@ -74,6 +74,31 @@ describe("reactions client", () => {
     }
   )
 
+  it.each([1, 2])("rejects only callers that need page %i when it fails", async (failed) => {
+    const { client } = browser()
+    const error = new BetterAppsClientError("HTTP_ERROR", "", { status: 503 })
+    let page = 0
+    const reactions = createReactionsClient({
+      ...client,
+      async $call(...args) {
+        if (args[1] === "listReactions" && ++page === failed) {
+          throw error
+        }
+        return client.$call(...args)
+      }
+    })
+    const ids = Array.from({ length: 50 }, (_, i) => `inv-${i + 1}`)
+    const first = reactions.load("invoice", ids)
+    const last = reactions.load("invoice", ["inv-51"])
+    const both = reactions.load("invoice", ["inv-1", "inv-51"])
+    const [ok, unavailable] = failed === 1 ? [last, first] : [first, last]
+    await Promise.all([
+      expect(ok).resolves.toBeUndefined(),
+      expect(unavailable).rejects.toBe(error),
+      expect(both).rejects.toBe(error)
+    ])
+  })
+
   it("keeps successful pages of a split request when another page is forbidden", async () => {
     const { client, api, as } = browser()
     await api.react({ ...inv1, emoji: "👍" }, as("ada"))

@@ -25,6 +25,21 @@ describe("attachments client", () => {
     expect(records()).toHaveLength(status === 503 ? 1 : 0)
   })
 
+  it("resolves callers on the first page when the next page fails", async () => {
+    const { client } = browser()
+    const call = vi.fn<typeof client.$call>(client.$call)
+    const attachments = createAttachmentsClient({ ...client, $call: call })
+    const error = new BetterAppsClientError("HTTP_ERROR", "", { status: 503 })
+    call.mockImplementationOnce(client.$call).mockRejectedValueOnce(error)
+    const first = attachments.load(
+      "invoice",
+      Array.from({ length: 20 }, (_, i) => `inv-${i + 1}`)
+    )
+    const next = attachments.load("invoice", ["inv-21"])
+    await Promise.all([expect(first).resolves.toBeUndefined(), expect(next).rejects.toBe(error)])
+    expect(attachments.store.getSnapshot().subjects[key1]?.state).toBe("ready")
+  })
+
   it("is one per Better Apps client", () => {
     const { client, attachments } = browser()
     expect(createAttachmentsClient(client)).toBe(attachments)

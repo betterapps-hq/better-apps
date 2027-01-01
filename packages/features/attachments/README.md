@@ -183,6 +183,9 @@ const client = createBetterAppsClient<App>({ http: { attachments: attachmentsHtt
 const attachments = createAttachmentsClient(client)
 ```
 
+`attachments.load(subjectType, subjectIds)` [batches requests](../../core/better-apps/README.md#batching-record-loads)
+for up to 20 records at a time. Each call waits only for the pages containing its records.
+
 `@better-apps/attachments/react` has hooks over it, with no UI:
 
 ```tsx

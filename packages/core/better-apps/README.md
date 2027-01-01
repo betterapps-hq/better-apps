@@ -440,6 +440,19 @@ await client.events.cancel({ eventId: "e1" })
 - `createStore(initial)` makes the store feature clients keep their state in: `getSnapshot`, `subscribe` and `setState`,
   which framework layers such as [`@better-apps/react`](../../integrations/react/README.md) bind to.
 
+### Batching record loads
+
+Use `createSubjectLoader(max, read)` from `better-apps/client` to group calls to `load(subjectType, subjectIds)` in the
+same tick. The loader combines duplicate IDs for each subject type and calls `read(subjectType, ids)` once per page. It
+limits each page to `max` records and splits long addresses with `splitForAddress`.
+
+Each call waits for its own pages. If one page fails, only callers that requested an ID on that page receive the error.
+For example, with a limit of 50 records, a caller that requests records 1–50 can succeed even if another caller's
+request for record 51 fails.
+
+Call `reset()` when the viewer changes. It rejects queued loads with `ABORTED`. The feature client handles requests
+already in flight and updates its own store.
+
 ### Shared queries
 
 Scheduling and webhooks each use one `createQueryStore` per client. A feature supplies its read function and describes
