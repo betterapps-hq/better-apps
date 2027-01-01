@@ -1,7 +1,12 @@
 # Releases
 
 Beachball manages package versions and changelogs. With a change to a package that isn't private, run `pnpm change` and
-commit the change file it writes. Pull request CI checks for one with `pnpm check:change`.
+commit the change file it writes. Pull request CI checks for one with `pnpm check:change`. It also checks that each
+public workspace package has a release on npm. This check skips private packages and cannot verify publisher
+permissions.
+
+To run the registry check locally, use
+`pnpm list -r --depth -1 --json | node internal/api-tools/src/check-published.ts`.
 
 The core, the adapters, the integrations, the CLI and `@better-apps/testing` share types, so they release together at
 one version, as the `better-apps-platform` group in `beachball.config.js`. Features version on their own.
