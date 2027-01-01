@@ -11,9 +11,10 @@ The default plan runs your config locally and does not contact the provider. Use
 effects.
 
 The [AWS provider](../../adapters/provider-aws/README.md) supports offline plans and schema generation. The
-[Cloudflare provider](../../adapters/provider-cloudflare/README.md) supports offline plans for self-hosted Workers. The
-[Azure provider](../../adapters/provider-azure/README.md) also supports `--plan --live` for a read-only ownership check.
-Both forms leave resources unchanged. You can use the same app export for `generate` and `check`.
+[Cloudflare provider](../../adapters/provider-cloudflare/README.md) and
+[Azure provider](../../adapters/provider-azure/README.md) support deployment and read-only ownership checks with
+`--plan --live`. Both forms of preview leave resources unchanged. You can use the same app export for `generate` and
+`check`.
 
 The plan shows either the managed engine and adapter or an external database supplied by the app. In JSON, read
 `database.mode` and, for managed databases, `database.engine` and `database.adapter`. A provider lists the engines and

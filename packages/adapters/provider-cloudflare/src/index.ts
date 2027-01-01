@@ -4,6 +4,7 @@ import { cloudflarePresence } from "@better-apps/presence-cloudflare"
 import { r2Storage, type R2BucketLike } from "@better-apps/storage-r2"
 import type { D1Database } from "@cloudflare/workers-types"
 import type { DeploymentProvider } from "better-apps"
+import { controls, workerBindings } from "./controls.js"
 import { databases } from "./databases.js"
 import { planCloudflare } from "./plan.js"
 
@@ -28,8 +29,9 @@ export interface CloudflareOptions {
 
 /** Plan a deployment or use the existing bindings of a self-hosted Worker. */
 export function cloudflare(options: CloudflareOptions = {}): DeploymentProvider {
+  const bindings = options.bindings ?? workerBindings
   function required<K extends keyof CloudflareBindings>(key: K) {
-    const value = options.bindings?.()[key]
+    const value = bindings?.()[key]
     if (!value) {
       throw new Error(`Set the ${key} binding on the Cloudflare Worker.`)
     }
@@ -37,8 +39,9 @@ export function cloudflare(options: CloudflareOptions = {}): DeploymentProvider 
   }
   return {
     name: "Cloudflare",
-    databases: databases(options.bindings),
+    databases: databases(bindings),
     plan: (target) => planCloudflare(options, target),
+    ...controls(options),
     binding(key) {
       switch (key) {
         case "storage":

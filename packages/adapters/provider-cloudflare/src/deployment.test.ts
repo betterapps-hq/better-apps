@@ -1,0 +1,197 @@
+import { mkdtemp, mkdir, writeFile, readdir, readFile, rm } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join, resolve } from "node:path"
+import { createBetterApps, localIdentity, type DeploymentPlan } from "better-apps"
+import { afterEach, expect, it, vi } from "vite-plus/test"
+import { app as comments } from "../test/comments.config.js"
+import { app } from "../test/invoices.config.js"
+import { accountFor, cli, type Command } from "./cli.js"
+import { controls } from "./controls.js"
+import { cloudflare } from "./index.js"
+import { inspect, metadata, ownership, resource } from "./inspect.js"
+import { applyMigrations, stageMigrations } from "./migrations.js"
+import { configuration } from "./package.js"
+
+const account = "a".repeat(32)
+const full = app.deployment.plan("test")
+const minimal = comments.deployment.plan("test")
+const roots: string[] = []
+async function scratch() {
+  const root = await mkdtemp(join(tmpdir(), "cloudflare-test-"))
+  roots.push(root)
+  return root
+}
+afterEach(async () => {
+  vi.unstubAllEnvs()
+  vi.restoreAllMocks()
+  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })))
+})
+
+function inventory(
+  plan: DeploymentPlan,
+  options: {
+    owner?: string
+    lost?: boolean
+    foreign?: boolean
+    missingSecret?: boolean
+    missingWorker?: boolean
+    split?: boolean
+  } = {}
+): Command {
+  const worker = resource(plan, "app").name
+  const database = resource(plan, "database").name
+  const bucket = plan.resources.find((r) => r.key === "storage")?.name
+  const state = {
+    ...ownership(plan, plan.database.mode === "managed" ? "db" : undefined),
+    ...(options.owner ? { owner: options.owner } : {})
+  }
+  return async (args) => {
+    switch (args.slice(0, 2).join(" ")) {
+      case "workers scripts":
+        return options.missingWorker ? [] : [{ script_name: worker }]
+      case "workers deployments":
+        return { deployments: [{ versions: [{ percentage: options.split ? 10 : 100, version_id: "release" }] }] }
+      case "workers versions":
+        return {
+          bindings: [
+            { name: metadata, type: "plain_text", text: JSON.stringify(state) },
+            { name: "DB", type: "d1", id: options.foreign ? "other" : "db" },
+            { name: "FILES", bucket_name: bucket },
+            ...(options.missingSecret ? [] : [{ name: "BETTER_APPS_WEBHOOK_KEY", type: "secret_text" }])
+          ]
+        }
+      case "d1 list":
+        return options.lost ? [] : [{ name: database, uuid: "db" }]
+      case "r2 buckets":
+        return { buckets: options.lost ? [] : [{ name: bucket }] }
+      default:
+        throw new Error("Unexpected cloud call")
+    }
+  }
+}
+it("requires an unambiguous account and never trusts a missing or split Worker", async () => {
+  const who = async () => ({ authenticated: true, accounts: [{ id: account }, { id: "b".repeat(32) }] })
+  vi.stubEnv("CLOUDFLARE_ACCOUNT_ID", undefined)
+  await expect(accountFor(undefined, who)).rejects.toThrow("accountId")
+  expect(await accountFor(account, who)).toBe(account)
+  await expect(inspect(minimal, account, inventory(minimal, { split: true }))).rejects.toThrow("traffic split")
+  await expect(inspect(minimal, account, async () => null)).rejects.toThrow("incomplete")
+  expect(() => resource(minimal, "unknown")).toThrow("missing")
+  const conflict = await inspect(minimal, account, inventory(minimal, { owner: "other", foreign: true }))
+  expect(conflict.plan.resources.filter((r) => r.action === "blocked").map((r) => r.key)).toEqual(["app", "database"])
+  const orphan = await inspect(minimal, account, inventory(minimal, { missingWorker: true }))
+  expect(resource(orphan.plan, "database").action).toBe("blocked")
+})
+it("checks the actual bindings and preserves durable state and secrets", async () => {
+  vi.stubEnv("CLOUDFLARE_API_TOKEN", "fixture-token")
+  vi.stubEnv("CLOUDFLARE_ZONE", "example.org")
+  vi.stubEnv("CLOUDFLARE_ZONE_ID", account)
+  vi.stubEnv("CLOUDFLARE_CNAME_TARGET", "customers.example.org")
+  const live = await inspect(full, account, inventory(full))
+  expect(live.plan.resources.every((r) => r.action === "external" || r.action === "reuse")).toBe(true)
+  expect(JSON.stringify(live)).not.toContain("fixture-token")
+  const config = configuration(live.plan, live.databaseId)
+  expect(config.env.PRESENCE_ROOM).toMatchObject({ exportName: "PresenceRoom" })
+  expect(config.exports?.PresenceRoom.storage).toBe("sqlite")
+  expect(config.triggers).toHaveLength(2)
+  expect(JSON.stringify(config)).not.toContain("fixture-token")
+  vi.stubEnv("CLOUDFLARE_API_TOKEN", undefined)
+  vi.stubEnv("CLOUDFLARE_ZONE", undefined)
+  const lost = await inspect(full, account, inventory(full, { lost: true, missingSecret: true }))
+  expect(lost.plan.resources.filter((r) => r.action === "blocked").map((r) => r.key)).toEqual([
+    "database",
+    "storage",
+    "webhookKey",
+    "hostnames",
+    "token"
+  ])
+  const reduced = await inspect(minimal, account, inventory(full))
+  expect(resource(reduced.plan, "app").action).toBe("blocked")
+  const external = createBetterApps({
+    name: "better-invoices",
+    identity: localIdentity(),
+    provider: cloudflare(),
+    features: [],
+    database: () => {
+      throw new Error("must stay offline")
+    }
+  }).deployment.plan("test")
+  expect(resource((await inspect(external, account, inventory(minimal))).plan, "database").action).toBe("blocked")
+})
+it("rejects edited, unordered, missing or partially applied migrations", async () => {
+  const root = await scratch()
+  const sql = join(root, "sql")
+  await mkdir(sql)
+  await expect(stageMigrations(undefined, root)).rejects.toThrow("directory")
+  await expect(stageMigrations(sql, root)).rejects.toThrow("initial")
+  await writeFile(join(sql, "002_second.sql"), "")
+  await expect(stageMigrations(sql, await scratch())).rejects.toThrow("Add SQL")
+  await writeFile(join(sql, "002_second.sql"), "select 1;")
+  await writeFile(join(sql, "002_repeat.sql"), "select 2;")
+  await expect(stageMigrations(sql, await scratch())).rejects.toThrow("numbered")
+  await expect(
+    applyMigrations(async () => [{ success: true, results: [{ name: "changed" }] }], "db", root, ["a"])
+  ).rejects.toThrow("Restore")
+  await expect(applyMigrations(async () => [{ success: true, results: [] }], "db", root, ["a"])).rejects.toThrow(
+    "not apply"
+  )
+  await expect(applyMigrations(async () => [], "db", root, ["a"])).rejects.toThrow("history")
+})
+it("bundles the actual app, validates it with cf and rechecks ownership before publishing", async () => {
+  const migrations = await scratch()
+  await writeFile(join(migrations, "001_initial.sql"), "CREATE TABLE notes (id TEXT PRIMARY KEY)")
+  const calls: string[] = []
+  const name = resource(full, "app").name
+  let history: string[] = []
+  let source = ""
+  let key = ""
+  const command: Command = async (args, cwd) => {
+    calls.push(args.slice(0, 2).join(" "))
+    switch (calls.at(-1)) {
+      case "auth whoami":
+        return { authenticated: true, accounts: [{ id: account }] }
+      case "workers scripts":
+      case "d1 list":
+      case "r2 buckets":
+        return []
+      case "d1 create":
+        return { uuid: "11111111-1111-1111-1111-111111111111" }
+      case "d1 query":
+        return [{ success: true, results: history.map((name) => ({ name })) }]
+      case "d1 migrations":
+        history = await readdir(join(cwd!, "migrations"))
+        return null
+      case "deploy --prebuilt": {
+        const secret = JSON.parse(await readFile(join(cwd!, "secrets.json"), "utf8"))
+        key = secret.BETTER_APPS_WEBHOOK_KEY
+        if (args.includes("--dry-run")) {
+          await cli()(args, cwd)
+        }
+        source = await readFile(join(cwd!, ".cloudflare/output/v1/workers/default/bundle/index.mjs"), "utf8")
+        return null
+      }
+      case "workers get":
+        return { subdomain: { enabled: true, url: "https://" + name + ".test.workers.dev" } }
+      default:
+        throw new Error("Unexpected command")
+    }
+  }
+  vi.stubEnv("CLOUDFLARE_API_TOKEN", "fixture-token")
+  vi.stubEnv("CLOUDFLARE_ZONE", "example.org")
+  vi.stubEnv("CLOUDFLARE_ZONE_ID", account)
+  vi.stubEnv("CLOUDFLARE_CNAME_TARGET", "customers.example.org")
+  vi.stubEnv("CLOUDFLARE_ACCOUNT_ID", undefined)
+  const provider = controls({}, () => command)
+  const plan = await provider.inspect(full)
+  const request = { plan, configPath: resolve("test/invoices.config.ts"), migrations, cliPath: "" }
+  await expect(provider.apply({ ...request, plan: full })).rejects.toThrow("live")
+  const output = vi.spyOn(process.stdout, "write").mockImplementation(() => true)
+  await provider.apply(request)
+  expect(key).toHaveLength(64)
+  expect(source).not.toContain("fixture-token")
+  expect(source).not.toContain("node:child_process")
+  expect(output).toHaveBeenCalledWith(expect.stringContaining(".workers.dev"))
+  expect(calls.indexOf("deploy --prebuilt")).toBeLessThan(calls.indexOf("d1 create"))
+  expect(calls.indexOf("d1 migrations")).toBeLessThan(calls.lastIndexOf("deploy --prebuilt"))
+  await expect(provider.apply(request)).rejects.toThrow("live")
+})
