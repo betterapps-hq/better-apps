@@ -4,6 +4,7 @@ import type { BetterApp } from "better-apps"
 import {
   BetterAppsClientError,
   createStore,
+  refusalStatus,
   splitForAddress,
   untilRemoved,
   type BetterAppsClient,
@@ -330,8 +331,20 @@ function createAttachmentsClientFor<Types extends AttachmentsTypes>(
       }
     } catch (error) {
       if (current()) {
-        for (const id of subjectIds) {
-          setSubject(subjectKey(subjectType, id), (subject) => ({ ...subject, state: "error", error: error as Error }))
+        const status = refusalStatus(error)
+        const keys =
+          status === 401
+            ? Object.keys(store.getSnapshot().subjects)
+            : subjectIds.map((id) => subjectKey(subjectType, id))
+        if (status === 401) {
+          reset()
+        }
+        for (const key of keys) {
+          if (status) {
+            bases.delete(key)
+            bump(key)
+          }
+          refresh(key, () => ({ state: "error", error: error as Error }))
         }
       }
       throw error

@@ -1,4 +1,4 @@
-import { createBetterAppsClient } from "better-apps/client"
+import { BetterAppsClientError, createBetterAppsClient } from "better-apps/client"
 import { describe, expect, it, vi } from "vite-plus/test"
 import { inv1, secret } from "../test/app.js"
 import { browser, pick } from "../test/browser.js"
@@ -11,6 +11,20 @@ const tick = (ms = 0) => new Promise((resolve) => setTimeout(resolve, ms))
 const until = (check: () => void | Promise<void>) => vi.waitFor(check, { interval: 5, timeout: 20_000 })
 
 describe("attachments client", () => {
+  it.each([401, 403, 503])("keeps previously loaded records only for temporary failures (%i)", async (status) => {
+    const { client, upload } = browser()
+    await upload("bob", inv1)
+    const call = vi.fn<typeof client.$call>(client.$call)
+    const attachments = createAttachmentsClient({ ...client, $call: call })
+    await attachments.load("invoice", ["inv-1"])
+    const records = () => attachments.store.getSnapshot().subjects[key1]?.files
+    expect(records()).toHaveLength(1)
+    const error = new BetterAppsClientError("HTTP_ERROR", "", { status })
+    call.mockRejectedValueOnce(error)
+    await expect(attachments.load("invoice", ["inv-1"])).rejects.toBe(error)
+    expect(records()).toHaveLength(status === 503 ? 1 : 0)
+  })
+
   it("is one per Better Apps client", () => {
     const { client, attachments } = browser()
     expect(createAttachmentsClient(client)).toBe(attachments)

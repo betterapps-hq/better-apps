@@ -393,6 +393,9 @@ They need a `BetterAppsProvider` above them, from `@better-apps/react`.
 
 ### Every hook
 
+`useRunStatuses` requests each distinct target once per refresh, in batches of up to 50. The result follows the input
+order, including repeated targets.
+
 | Hook                                                 | Has                                                                                                                                                  |
 | ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `useDesignApproval(record)`                          | The `design-approval` flow's latest `run`, the `viewer`, and `start`, `approve`, `reject`, `requestChanges`, `abstain`, `retract`, `renew`, `cancel` |

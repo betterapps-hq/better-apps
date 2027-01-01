@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import { mentionToken } from "@better-apps/mentions"
 import type { BetterAppsEvent } from "better-apps"
-import { createBetterAppsClient } from "better-apps/client"
-import { describe, expect, expectTypeOf, it } from "vite-plus/test"
+import { BetterAppsClientError, createBetterAppsClient } from "better-apps/client"
+import { describe, expect, expectTypeOf, it, vi } from "vite-plus/test"
 import { setup } from "../test/app.js"
 import { browser } from "../test/browser.js"
 import { countKey, createCommentsClient, listKey, type CommentsState } from "./client.js"
@@ -15,6 +15,138 @@ const at = (minutes: number) => new Date(Date.UTC(2026, 0, 1, 0, minutes))
 const ids = (state: CommentsState, key = listKey(onInvoice)) => state.lists[key]?.ids ?? []
 
 describe("loading", () => {
+  it.each([401, 403, 503])("keeps previously loaded records only for temporary failures (%i)", async (status) => {
+    const { client, api, as } = browser()
+    await api.createThread({ ...onInvoice, comment: { text: "Private" } }, as("ada"))
+    const call = vi.fn<typeof client.$call>(client.$call)
+    const comments = createCommentsClient({ ...client, $call: call })
+    await comments.loadThreads(onInvoice)
+    const records = () => ids(comments.store.getSnapshot())
+    expect(records()).toHaveLength(1)
+    const error = new BetterAppsClientError("HTTP_ERROR", "", { status })
+    call.mockRejectedValueOnce(error)
+    await expect(comments.loadThreads(onInvoice)).rejects.toBe(error)
+    expect(records()).toHaveLength(status === 503 ? 1 : 0)
+  })
+
+  it("drops all filters, thread details and counts for a refused subject", async () => {
+    const { client, api, as } = browser()
+    const { thread } = await api.createThread({ ...onInvoice, comment: { text: "Hidden" } }, as("ada"))
+    const call = vi.fn<typeof client.$call>(client.$call)
+    const comments = createCommentsClient({ ...client, $call: call })
+    await comments.loadThreads(onInvoice, { status: "open" })
+    await comments.loadThread(thread.id)
+    await comments.loadCounts("invoice", ["inv-1"])
+    const error = new BetterAppsClientError("FORBIDDEN", "", { status: 403 })
+    call.mockRejectedValueOnce(error)
+    await expect(comments.loadThreads(onInvoice)).rejects.toBe(error)
+    const state = comments.store.getSnapshot()
+    expect(state.threads).toEqual({})
+    expect(state.comments).toEqual({})
+    expect(ids(state, listKey(onInvoice, { status: "open" }))).toEqual([])
+    expect(state.counts[countKey("invoice", "inv-1")]?.total ?? 0).toBe(0)
+  })
+
+  it.each(["subject", "thread"])("discards a pending reply when its %s is refused", async (scope) => {
+    const { client, api, as } = browser("ada")
+    const { thread } = await api.createThread({ ...onInvoice, comment: { text: "Hidden" } }, as("ada"))
+    const other = { ...onInvoice, subjectId: "inv-2" }
+    const call = vi.fn<typeof client.$call>(client.$call)
+    const comments = createCommentsClient({ ...client, $call: call })
+    await comments.loadThreads(onInvoice)
+    await comments.loadThread(thread.id)
+    await comments.loadThreads(other)
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const delayed: typeof client.$call = async (...args) => {
+      await gate
+      return client.$call(...args)
+    }
+    call.mockImplementationOnce(delayed).mockImplementationOnce(delayed)
+    const replying = comments.reply({ threadId: thread.id, text: "Pending" })
+    const creating = comments.createThread({ ...other, comment: { text: "Visible" } })
+    const error = new BetterAppsClientError("FORBIDDEN", "", { status: 403 })
+    call.mockRejectedValueOnce(error)
+    await expect(scope === "subject" ? comments.loadThreads(onInvoice) : comments.loadThread(thread.id)).rejects.toBe(
+      error
+    )
+    const refused = comments.store.getSnapshot()
+    release()
+    const [reply, created] = await Promise.all([replying, creating])
+    for (const state of [refused, comments.store.getSnapshot()]) {
+      expect(state.threads[thread.id]).toBeUndefined()
+      expect(state.comments[reply.comment.id]).toBeUndefined()
+      expect(state.pending[reply.comment.id]).toBeUndefined()
+      expect(ids(state)).toEqual([])
+      expect(ids(state, listKey(other))).toEqual([created.thread.id])
+    }
+  })
+
+  async function refusedDuringLoad(scenario: "known thread" | "first load" | "counts") {
+    const { client, api, as } = browser()
+    const { thread } = await api.createThread({ ...onInvoice, comment: { text: "Hidden" } }, as("ada"))
+    const call = vi.fn<typeof client.$call>(client.$call)
+    const comments = createCommentsClient({ ...client, $call: call })
+    if (scenario === "known thread") {
+      await comments.loadThreads(onInvoice)
+    }
+    const snapshot = await client.$call("comments", "getThread", { threadId: thread.id })
+    let release!: () => void
+    call.mockReturnValueOnce(
+      new Promise((resolve) => {
+        release = () => resolve(snapshot)
+      })
+    )
+    const loading = comments.loadThread(thread.id)
+    const error = new BetterAppsClientError("FORBIDDEN", "", { status: 403 })
+    call.mockRejectedValueOnce(error)
+    const denied = scenario === "counts" ? comments.loadCounts("invoice", ["inv-1"]) : comments.loadThreads(onInvoice)
+    await expect(denied).rejects.toBe(error)
+    const finish = async () => {
+      release()
+      await loading
+      return comments.store.getSnapshot()
+    }
+    return { comments, thread, error, finish }
+  }
+
+  it.each(["known thread", "first load", "counts"] as const)(
+    "settles a thread load after a subject refusal (%s)",
+    async (scenario) => {
+      const { thread, error, finish } = await refusedDuringLoad(scenario)
+      const state = await finish()
+      expect(state.threads).toEqual({})
+      expect(state.users).toEqual({})
+      expect(state.threadComments[thread.id]).toEqual({ ids: [], cursor: null, state: "error", error, viewer: null })
+    }
+  )
+
+  it("keeps a successful retry when the refused load finishes last", async () => {
+    const { comments, thread, finish } = await refusedDuringLoad("first load")
+    await comments.loadThread(thread.id)
+    const state = await finish()
+    expect(state.threadComments[thread.id]).toMatchObject({ state: "ready", error: null })
+    expect(state.threads[thread.id]?.id).toBe(thread.id)
+  })
+
+  it("keeps counts from successful pages when a different batch is forbidden", async () => {
+    const { client } = browser()
+    const call = vi.fn<typeof client.$call>(client.$call)
+    const comments = createCommentsClient({ ...client, $call: call })
+    const denied = new BetterAppsClientError("FORBIDDEN", "", { status: 403 })
+    call.mockResolvedValueOnce({ counts: { first: { open: 1, total: 2 } } }).mockRejectedValueOnce(denied)
+    await expect(
+      comments.loadCounts("invoice", ["first", ...Array.from({ length: 50 }, (_, i) => String(i))])
+    ).rejects.toBe(denied)
+    expect(comments.store.getSnapshot().counts[countKey("invoice", "first")]).toEqual({
+      open: 1,
+      total: 2,
+      state: "ready"
+    })
+  })
+
   it("loads lists a page at a time, with dates and the users they name", async () => {
     const { api, as, comments } = browser()
     for (const minute of [1, 2, 3]) {
@@ -63,6 +195,28 @@ describe("loading", () => {
     // The first page comes with the thread, and only the rest is asked for after it.
     expect(requests).toEqual([`GET /threads/${thread.id}`, `GET /threads/${thread.id}/comments`])
     expect(comments.store.getSnapshot().threads[thread.id]?.commentCount).toBe(22)
+  })
+
+  it.each([403, 404])("removes older comment pages too when a refreshed thread is refused (%i)", async (status) => {
+    const { api, as, client } = browser()
+    const { thread } = await api.createThread({ ...onInvoice, comment: { text: "Private" } }, as("ada"))
+    const other = await api.createThread({ ...onInvoice, comment: { text: "Visible" } }, as("bob"))
+    for (let i = 1; i <= 20; i += 1) {
+      await api.reply({ threadId: thread.id, text: `Private reply ${i}` }, as("ada"))
+    }
+    const call = vi.fn<typeof client.$call>(client.$call)
+    const comments = createCommentsClient({ ...client, $call: call })
+    await comments.loadThread(other.thread.id)
+    await comments.loadThread(thread.id)
+    await comments.loadMoreComments(thread.id)
+    expect(comments.store.getSnapshot().threadComments[thread.id]?.ids).toHaveLength(21)
+    await comments.loadThread(thread.id)
+    expect(comments.store.getSnapshot().threadComments[thread.id]?.ids).toHaveLength(20)
+    const error = new BetterAppsClientError("HTTP_ERROR", "", { status })
+    call.mockRejectedValueOnce(error)
+    await expect(comments.loadThread(thread.id)).rejects.toBe(error)
+    expect(Object.keys(comments.store.getSnapshot().comments)).toEqual([other.comment.id])
+    expect(Object.keys(comments.dehydrate().comments)).toEqual([other.comment.id])
   })
 
   it("counts records with long ids in as many calls as their addresses need", async () => {

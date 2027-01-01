@@ -1,8 +1,10 @@
 // @vitest-environment happy-dom
 import { BetterAppsProvider } from "@better-apps/react"
 import { act, configure, renderHook, waitFor } from "@testing-library/react"
+import { BetterAppsClientError } from "better-apps/client"
 import type { ReactNode } from "react"
-import { describe, expect, it } from "vite-plus/test"
+import { describe, expect, it, vi } from "vite-plus/test"
+import { acmePage } from "../test/app.js"
 import { browser } from "../test/browser.js"
 import { useReactionSettings, useReactions, useReactors, useSubjectReactions } from "./react.js"
 
@@ -12,7 +14,7 @@ configure({ asyncUtilTimeout: 20_000 })
 
 const inv1 = { subjectType: "invoice", subjectId: "inv-1" } as const
 
-function rendered(userId: "ada" | "bob" | "gus" = "bob") {
+function rendered(userId: "ada" | "bob" | "gus" | null = "bob") {
   const view = browser(userId)
   const wrapper = ({ children }: { children: ReactNode }) => (
     <BetterAppsProvider client={view.client}>{children}</BetterAppsProvider>
@@ -70,6 +72,33 @@ describe("reactions hooks", () => {
       await toggling
     })
     expect(result.current.writeError).toBeNull()
+  })
+
+  it("show public counts when a signed-out visitor opens a list that requires sign-in", async () => {
+    const { api, as, wrapper, requests } = rendered(null)
+    await api.react({ ...acmePage, emoji: "👍" }, as("ada"))
+    const counts = renderHook(() => useSubjectReactions(acmePage), { wrapper })
+    await waitFor(() => expect(counts.result.current.reactions).toHaveLength(1))
+    const people = renderHook(() => useReactors(acmePage, "👍"), { wrapper })
+    await waitFor(() => expect(people.result.current.error).toMatchObject({ status: 401 }))
+    expect(people.result.current.userIds).toEqual([])
+    expect(counts.result.current.state).not.toBe("error")
+    await waitFor(() => expect(counts.result.current.reactions).toEqual([{ emoji: "👍", count: 1, reacted: false }]))
+    expect(requests.filter((name) => name === "listReactors")).toHaveLength(1)
+  })
+
+  it("stop loading both open reactor lists after a 401", async () => {
+    const { client } = browser()
+    const error = new BetterAppsClientError("UNAUTHENTICATED", "", { status: 401 })
+    const call = vi.fn<typeof client.$call>(client.$call).mockRejectedValueOnce(error).mockRejectedValueOnce(error)
+    const expired = { ...client, $call: call }
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <BetterAppsProvider client={expired}>{children}</BetterAppsProvider>
+    )
+    const { result } = renderHook(() => [useReactors(inv1, "👍"), useReactors(inv1, "🎉")], { wrapper })
+    await waitFor(() => expect(result.current[0]?.state).toBe("error"))
+    expect(result.current[1]?.error).toBe(error)
+    expect(call).toHaveBeenCalledTimes(2)
   })
 
   it("load who reacted with an emoji", async () => {

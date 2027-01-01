@@ -415,35 +415,40 @@ function createClientFor(api: Api): WorkflowsClient {
     return revive[name](await loaders[name](input, options))
   }
 
-  async function loadOne(key: string) {
+  async function loadOne(key: string, ref = refOf(key)) {
     const wanted = heldItems(readAt(key))
-    const ref = refOf(key)
     await fill([key], async (signal) => {
       const data = await callFor(ref, { signal, cursor: null, wanted })
       return [{ data, runs: runsIn(ref, data) }]
     })
   }
 
-  /** Reads the status of many records in as few calls as it can. */
-  async function loadStatuses(keys: readonly string[]) {
-    const pages: string[][] = []
-    for (let start = 0; start < keys.length; start += limits.bulk) {
-      pages.push(keys.slice(start, start + limits.bulk))
-    }
-    await Promise.all(
-      pages.map(async (page) =>
-        fill(page, async (signal) => {
-          const records = page.map(refOf).flatMap((ref) => (ref.name === "status" ? [ref.input] : []))
-          return (await api.statusMany({ records }, { signal })).statuses.map((data) => ({ data }))
-        })
-      )
-    )
-  }
-
+  /** Load other reads individually and send each group of statuses in one request, in key order. */
   async function loadKeys(keys: readonly string[]) {
-    const statuses = keys.filter((key) => refOf(key).name === "status")
-    const others = keys.filter((key) => !statuses.includes(key))
-    await Promise.all([...others.map(loadOne), loadStatuses(statuses)])
+    const loads: Promise<void>[] = []
+    const statuses: { key: string; input: Reads["status"]["input"] }[] = []
+    for (const key of keys) {
+      const ref = refOf(key)
+      if (ref.name === "status") {
+        statuses.push({ key, input: ref.input })
+      } else {
+        loads.push(loadOne(key, ref))
+      }
+    }
+    for (let start = 0; start < statuses.length; start += limits.bulk) {
+      const page = statuses.slice(start, start + limits.bulk)
+      const records = page.map(({ input }) => input)
+      loads.push(
+        fill(
+          page.map(({ key }) => key),
+          async (signal) => {
+            const answer = await api.statusMany({ records }, { signal })
+            return answer.statuses.map((data) => ({ data }))
+          }
+        )
+      )
+    }
+    await Promise.all(loads)
   }
 
   /** Marks reads as out of date and drops answers still on their way to them. */

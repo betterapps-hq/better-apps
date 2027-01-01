@@ -169,6 +169,9 @@ them to a file's `url`.
 
 ## In the browser
 
+A refused file list clears the affected records and their cached file order. A 401 on a list clears the session’s cached
+records. A temporary outage keeps the last successful result.
+
 `@better-apps/attachments/client` keeps records' files and uploads in a store:
 
 ```ts

@@ -185,6 +185,10 @@ that [hears every event](../../core/better-apps/README.md#hearing-every-event) g
 
 ## In the browser
 
+If the server denies access to a record, the client clears its reactions and the lists of people who reacted. On a 401,
+the client clears cached data for the session. If only the names require sign-in, `useSubjectReactions` reloads the
+counts so visitors can still see public reactions. A temporary outage keeps the last successful result.
+
 `@better-apps/reactions/client` keeps reactions in a store any framework can bind to, with no server code in the bundle:
 
 ```ts

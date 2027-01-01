@@ -1,0 +1,7 @@
+{
+  "type": "minor",
+  "comment": "Add useQueryRead, useQueryPage and usePending for React views backed by a shared query store.",
+  "packageName": "@better-apps/react",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}
