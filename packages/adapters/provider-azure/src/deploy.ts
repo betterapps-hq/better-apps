@@ -3,6 +3,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import type { DeploymentPlan, DeploymentRequest } from "better-apps"
+import { managedEngine } from "./databases.js"
 
 const additions = {
   storage: ["storage", "container"],
@@ -22,8 +23,14 @@ export function releaseSteps(plan: DeploymentPlan) {
   ) {
     throw new Error("Resolve conflicts and refresh the live Azure plan before deploying.")
   }
-  if (plan.database !== "provider" || plan.requirements.subdomains) {
-    throw new Error("Azure deployment requires managed PostgreSQL and does not configure wildcard domains.")
+  if (plan.requirements.subdomains) {
+    throw new Error("Azure deployment does not configure wildcard domains.")
+  }
+  const engine = managedEngine(plan.database)
+  const database = plan.resources.find((r) => r.key === "database")
+  const migration = plan.resources.find((r) => r.key === "migrate")
+  if (database?.mode !== plan.database.mode || (engine ? migration?.mode !== "managed" : migration !== undefined)) {
+    throw new Error("The database resources differ from the requested database. Review the plan again.")
   }
   const fresh = new Set(plan.resources.filter((r) => r.action === "create").map((r) => r.key))
   const steps: string[] = []
@@ -33,6 +40,11 @@ export function releaseSteps(plan: DeploymentPlan) {
     }
     steps.push("bootstrap")
   } else {
+    // An external database can leave the first release with no secrets.
+    if (!engine && fresh.has("vault") && (fresh.has("authKey") || fresh.has("webhookKey"))) {
+      fresh.delete("vault")
+      steps.push("vault")
+    }
     for (const [step, roles] of Object.entries(additions)) {
       if (!roles.every((r) => fresh.has(r))) {
         continue
@@ -48,7 +60,14 @@ export function releaseSteps(plan: DeploymentPlan) {
       }
     }
   }
-  return [...steps, "publish", "migrate", "serve", ...(plan.requirements.rooms ? ["hub"] : []), "schedule"]
+  return [
+    ...steps,
+    "publish",
+    ...(engine ? ["migrate"] : []),
+    "serve",
+    ...(plan.requirements.rooms ? ["hub"] : []),
+    "schedule"
+  ]
 }
 
 function run(command: string, args: string[], subscription: string) {
@@ -72,6 +91,12 @@ function run(command: string, args: string[], subscription: string) {
 
 export async function deployAzure({ plan, configPath, migrations, cliPath }: DeploymentRequest) {
   const steps = releaseSteps(plan)
+  if (plan.database.mode === "managed" && !migrations) {
+    throw new Error("Provide the directory of reviewed migrations for the managed database.")
+  }
+  if (plan.database.mode === "external" && migrations !== undefined) {
+    throw new Error("Omit --migrations and manage the external database schema separately.")
+  }
   const root = join(import.meta.dirname, "../infra")
   const work = await mkdtemp(join(tmpdir(), "better-apps-deploy-"))
   const context = join(work, "image")
@@ -80,13 +105,7 @@ export async function deployAzure({ plan, configPath, migrations, cliPath }: Dep
     await writeFile(review, JSON.stringify(plan))
     await run(
       process.execPath,
-      [
-        join(root, "package.mjs"),
-        configPath,
-        migrations,
-        context,
-        ...(plan.resources.some((r) => r.key === "authKey") ? ["tanstack-start"] : [])
-      ],
+      [join(root, "package.mjs"), configPath, review, context, ...(migrations ? [migrations] : [])],
       plan.account!
     )
     await run(

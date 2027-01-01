@@ -1,10 +1,9 @@
 import { createServer } from "node:http"
 import { Readable } from "node:stream"
 import { pipeline } from "node:stream/promises"
-import { getFeatureTables, type BetterApp, type Deployment } from "better-apps"
-import { Client } from "pg"
-import { connection, required } from "./environment.js"
-import { migrate } from "./migrations.js"
+import { getFeatureTables, type BetterApp, type Deployment, type PlannedDatabase } from "better-apps"
+import { managedEngine } from "./databases.js"
+import { required } from "./environment.js"
 
 /** Expose only the Fetch handler. Scheduled operations are separate container commands. */
 export function server(app: Pick<BetterApp, "handler">, origin: string) {
@@ -107,24 +106,19 @@ export async function runJob(app: Pick<Workload, "deliverEvents" | "api">, job: 
 }
 
 /** The packaged migration job calls this directly, without loading the app or its integrations. */
-export async function migrateAzure() {
-  const client = new Client(connection())
-  await client.connect()
-  try {
-    await migrate(client, "migrations", required("BETTER_APPS_RUNTIME_PASSWORD"))
-  } finally {
-    await client.end()
+export async function migrateAzure(database: PlannedDatabase) {
+  const engine = managedEngine(database)
+  if (!engine) {
+    throw new Error("Run migrations for an external database through its owner.")
   }
+  await engine.migrate()
 }
 
 /** Starts a single Container App or job from the same app definition and image. */
 export async function runAzure(app: Workload, command = process.argv[2] ?? "serve") {
   const { config } = app.deployment
   if (command === "migrate") {
-    if (app.deployment.plan(required("BETTER_APPS_ENV")).database !== "provider") {
-      throw new Error("Run migrations for an external database through its owner.")
-    }
-    return migrateAzure()
+    return migrateAzure(app.deployment.plan(required("BETTER_APPS_ENV")).database)
   }
   if (command === "events" || command === "sweep") {
     return runJob(app, command)
@@ -143,5 +137,5 @@ export async function runAzure(app: Workload, command = process.argv[2] ?? "serv
   }
   const { http, drain } = server(app, origin)
   process.once("SIGTERM", () => void drain())
-  http.listen(8080, process.env.BETTER_APPS_PG_HOST === "127.0.0.1" ? "127.0.0.1" : "0.0.0.0")
+  http.listen(8080, new URL(origin).hostname === "localhost" ? "127.0.0.1" : "0.0.0.0")
 }

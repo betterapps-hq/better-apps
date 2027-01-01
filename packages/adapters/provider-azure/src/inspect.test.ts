@@ -10,7 +10,7 @@ const plan = planAzure(
     environment: "dev",
     features: ["attachments"],
     requirements: { storage: ["attachments"] },
-    database: "provider"
+    database: { mode: "managed", engine: "postgres", adapter: "kysely" }
   }
 )
 const { tags, names } = azureParameters(plan)
@@ -123,4 +123,19 @@ it("retries interrupted reads and honors Azure throttling without retrying a den
   const timeout = vi.fn<() => Promise<Response>>().mockRejectedValue(new DOMException("Timed out", "TimeoutError"))
   await expect(readMetadata("/group", timeout, wait)).rejects.toThrow("/group")
   expect(timeout).toHaveBeenCalledTimes(3)
+})
+
+it("blocks an ownership change on an existing group, including groups tagged before explicit database modes", async () => {
+  vi.stubEnv("AZURE_SUBSCRIPTION_ID", subscription)
+  const external = planAzure({ region: "eastus" }, { ...plan, database: { mode: "external" } })
+  for (const [target, recorded] of [
+    [external, { "better-apps-owner": tags["better-apps-owner"], "better-apps-postgres": names.postgres }],
+    [plan, azureParameters(external).tags]
+  ] as const) {
+    const checked = await inspectAzure(target, subscription, async (id) => ({ id, tags: recorded, location: "eastus" }))
+    expect(checked.resources.find((r) => r.key === "database")).toMatchObject({
+      action: "blocked",
+      reason: expect.stringContaining("database owner")
+    })
+  }
 })

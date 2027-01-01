@@ -74,13 +74,19 @@ resource network 'Microsoft.Network/virtualNetworks@2024-05-01' = {
           delegations: [{ name: 'apps', properties: { serviceName: 'Microsoft.App/environments' } }]
         }
       }
-      {
-        name: 'postgres'
-        properties: {
-          addressPrefix: '10.68.2.0/26'
-          delegations: [{ name: 'postgres', properties: { serviceName: 'Microsoft.DBforPostgreSQL/flexibleServers' } }]
-        }
-      }
+      ...(contains(names, 'postgres')
+        ? [
+            {
+              name: 'postgres'
+              properties: {
+                addressPrefix: '10.68.2.0/26'
+                delegations: [
+                  { name: 'postgres', properties: { serviceName: 'Microsoft.DBforPostgreSQL/flexibleServers' } }
+                ]
+              }
+            }
+          ]
+        : [])
     ]
   }
 }
@@ -105,17 +111,9 @@ resource environment 'Microsoft.App/managedEnvironments@2024-03-01' = {
   }
 }
 
-resource vault 'Microsoft.KeyVault/vaults@2023-07-01' = if (contains(names, 'vault')) {
-  name: names.vault
-  location: location
-  tags: tags
-  properties: {
-    tenantId: tenant().tenantId
-    sku: { family: 'A', name: 'standard' }
-    enableRbacAuthorization: true
-    enablePurgeProtection: true
-    softDeleteRetentionInDays: 30
-  }
+module vault 'vault.bicep' = if (contains(names, 'vault')) {
+  name: 'vault'
+  params: { names: names, owner: owner, location: location }
 }
 
 output loginServer string = registry.properties.loginServer

@@ -1,23 +1,27 @@
-import { copyFile, cp, lstat, mkdir, writeFile } from "node:fs/promises"
+import { copyFile, cp, lstat, mkdir, readFile, writeFile } from "node:fs/promises"
 import { basename, dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { build, createBuilder } from "vite-plus"
-import { migrationFiles } from "../dist/migrations.js"
+import { managedEngine } from "../dist/databases.js"
 
 // Build a fresh, allowlisted Docker context. Never send the checkout, environment or developer credentials to a builder.
-const [, , config, migrations, output, web] = process.argv
-if (!config || !migrations || !output) {
-  throw new Error("Pass an app config, a directory of reviewed SQL migrations and a new output directory.")
+const [, , config, review, output, migrations] = process.argv
+if (!config || !review || !output) {
+  throw new Error("Pass an app config, a reviewed deployment plan and a new output directory.")
 }
+const { database, resources } = JSON.parse(await readFile(review, "utf8"))
+const engine = managedEngine(database)
+const web = resources.some((resource) => resource.key === "authKey")
 const directory = resolve(output)
-const sql = await migrationFiles(migrations)
 await mkdir(directory)
 await mkdir(join(directory, "migrations"))
-for (const file of sql) {
-  await copyFile(join(migrations, file), join(directory, "migrations", file))
+if (engine) {
+  for (const file of await engine.migrationFiles(migrations)) {
+    await copyFile(join(migrations, file), join(directory, "migrations", file))
+  }
 }
 await copyFile(new URL("./Dockerfile", import.meta.url), join(directory, "Dockerfile"))
-if (web === "tanstack-start") {
+if (web) {
   const root = dirname(resolve(config))
   const original = process.cwd()
   try {
@@ -43,16 +47,16 @@ if (web === "tanstack-start") {
 }
 const input = join(directory, "entry.mjs")
 const runtime = fileURLToPath(new URL("../dist/runtime.js", import.meta.url))
-const entry = web === "tanstack-start" ? fileURLToPath(new URL("./site.mjs", import.meta.url)) : resolve(config)
+const entry = web ? fileURLToPath(new URL("./site.mjs", import.meta.url)) : resolve(config)
 const specifier = (file) => JSON.stringify(file.replaceAll("\\", "/"))
 await writeFile(
   input,
   `import {runAzure, migrateAzure} from ${specifier(runtime)}
 if (process.argv[2] === "migrate") {
-  await migrateAzure()
+  await migrateAzure(${JSON.stringify(database)})
 } else {
   const config = await import(${specifier(entry)})
-  await runAzure(${web === "tanstack-start" ? "await config.site()" : 'Reflect.get(config,"app") ?? Reflect.get(config,"default")'})
+  await runAzure(${web ? "await config.site()" : 'Reflect.get(config,"app") ?? Reflect.get(config,"default")'})
 }
 `
 )

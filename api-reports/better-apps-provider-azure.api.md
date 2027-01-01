@@ -33,6 +33,7 @@ export function azureParameters(plan: DeploymentPlan): {
     environment: string;
     tags: {
         "better-apps-owner": string;
+        "better-apps-database-mode": "external" | "managed";
     };
 };
 

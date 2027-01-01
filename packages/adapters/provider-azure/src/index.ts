@@ -1,15 +1,13 @@
 import { CdnManagementClient } from "@azure/arm-cdn"
 import { ManagedIdentityCredential } from "@azure/identity"
 import { WebPubSubServiceClient } from "@azure/web-pubsub"
-import { kyselyAdapter } from "@better-apps/database-kysely"
 import type { DeploymentProvider } from "better-apps"
-import { Kysely, PostgresDialect } from "kysely"
-import { Pool } from "pg"
 import { coordinate } from "./coordinator.js"
+import { databases } from "./databases.js"
 import { deployAzure } from "./deploy.js"
 import { azureDns } from "./dns.js"
 import { frontDoor } from "./domains.js"
-import { required, connection } from "./environment.js"
+import { required } from "./environment.js"
 import { inspectAzure } from "./inspect.js"
 import { planAzure, type AzureOptions } from "./plan.js"
 import { webPubSubRooms } from "./rooms.js"
@@ -20,19 +18,12 @@ export type { AzureOptions, AzureStorage } from "./plan.js"
 export { runAzure } from "./runtime.js"
 export { azureParameters } from "./inspect.js"
 
-/** Kysely only asks for the pool when executing a query. Generating SQL works offline. */
+/** Choose Azure managed services for the enabled features. */
 export function azure(options: AzureOptions): DeploymentProvider {
   let rooms: ReturnType<typeof webPubSubRooms> | undefined
-  const dialect = new PostgresDialect({
-    pool: async () => {
-      const pool = new Pool({ ...connection(), max: 5, allowExitOnIdle: true })
-      pool.on("error", () => console.error("The Azure app lost an idle PostgreSQL connection."))
-      return pool
-    }
-  })
-  const database = kyselyAdapter(new Kysely({ dialect }), { provider: "pg" })
   return {
-    database,
+    name: "Azure",
+    databases,
     plan: (target) => planAzure(options, target),
     inspect: (plan) => inspectAzure(plan, options.subscriptionId),
     apply: deployAzure,

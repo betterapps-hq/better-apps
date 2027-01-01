@@ -285,6 +285,16 @@ export { DatabaseAdapter }
 
 export { DatabaseAdapterFactory }
 
+// @public
+export type DatabaseCapabilities = {
+    defaultEngine: string;
+    engines: Readonly<Record<string, {
+        defaultAdapter: string;
+        validate?(request: ManagedDatabase, tables: DatabaseSchema): void;
+        adapters: Readonly<Record<string, (schema?: Record<string, unknown>) => DatabaseAdapterFactory>>;
+    }>>;
+};
+
 export { DatabaseLimits }
 
 export { DatabaseSchema }
@@ -342,7 +352,8 @@ export type DeploymentPlan = DeploymentTarget & {
 
 // @public
 export type DeploymentProvider = {
-    database: DatabaseAdapterFactory;
+    name: string;
+    databases: DatabaseCapabilities;
     plan(target: DeploymentTarget): DeploymentPlan;
     inspect?(plan: DeploymentPlan): Promise<DeploymentPlan>;
     apply?(request: DeploymentRequest): Promise<void>;
@@ -354,7 +365,7 @@ export type DeploymentProvider = {
 export type DeploymentRequest = {
     plan: DeploymentPlan;
     configPath: string;
-    migrations: string;
+    migrations?: string;
     cliPath: string;
 };
 
@@ -362,7 +373,7 @@ export type DeploymentRequest = {
 export type DeploymentTarget = {
     project: string;
     environment: string;
-    database: "provider" | "external";
+    database: PlannedDatabase;
     features: readonly string[];
     requirements: Partial<Record<Capability, readonly string[]>>;
 };
@@ -607,6 +618,13 @@ export type ManagedApp<Inputs extends readonly Input[], Events extends AppEvents
 };
 
 // @public
+export type ManagedDatabase = {
+    engine: string;
+    adapter?: string;
+    schema?: Record<string, unknown>;
+};
+
+// @public
 export type ManagedFeature<F extends BetterAppsFeature = BetterAppsFeature> = {
     definition: BetterAppsFeature & {
         id: F["id"];
@@ -618,7 +636,7 @@ export type ManagedFeature<F extends BetterAppsFeature = BetterAppsFeature> = {
 export type ManagedOptions<Inputs extends readonly Input[], Events extends AppEvents> = Omit<CreateBetterAppsOptions<Bound<Inputs>, Events>, "features" | "database"> & {
     name: string;
     provider: DeploymentProvider;
-    database?: DatabaseAdapterFactory;
+    database?: DatabaseAdapterFactory | ManagedDatabase;
     features: Inputs;
 };
 
@@ -732,6 +750,15 @@ export interface PageRequest<T extends Row, Item = T> extends Pick<FindMany, "mo
 
 // @public
 export const pageSize = 20;
+
+// @public (undocumented)
+export type PlannedDatabase = {
+    mode: "managed";
+    engine: string;
+    adapter: string;
+} | {
+    mode: "external";
+};
 
 // @public (undocumented)
 export type PlannedResource = {

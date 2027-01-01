@@ -12,7 +12,7 @@ it("previews a named app with no database access, config edits or live deploy fa
       `export const app={deployment:{
      config:{features:[],database(){throw new Error("unexpected connection")}},
      async inspect(environment){const plan=this.plan(environment);return {...plan,account:"selected",resources:[{...plan.resources[0],action:"blocked",reason:"Name conflict"}]}},
-     plan(environment){return {project:"invoices",environment,features:[],provider:"Azure",region:"australiaeast",resources:[{mode:"managed",name:"invoices-store",service:"Storage",purpose:"Files"}]}}
+     plan(environment){return {project:"invoices",environment,database:{mode:"managed",engine:"postgres",adapter:"drizzle"},features:[],provider:"Azure",region:"australiaeast",resources:[{mode:"managed",name:"invoices-store",service:"Storage",purpose:"Files"}]}}
    }}`
     )
     let out = "",
@@ -29,6 +29,7 @@ it("previews a named app with no database access, config edits or live deploy fa
     expect(await run(["deploy", "--plan"], context)).toBe(0)
     expect(out).toContain("invoices (development)")
     expect(out).toContain("invoices-store")
+    expect(out).toContain("Managed database: postgres (drizzle)")
     out = ""
     expect(await run(["deploy", "--env", "production", "--plan", "--json"], context)).toBe(0)
     expect(JSON.parse(out)).toMatchObject({ provider: "Azure", environment: "production" })
@@ -57,7 +58,7 @@ it("requires a live plan and approval before handing the config and reviewed mig
     export const app={deployment:{
       config:{features:[],database(){}},
       plan(){throw new Error("requires live inspection")},
-      async inspect(environment){return {environment,provider:"Azure",account:"selected",region:"australiaeast",project:"invoices",features:[],resources:[{mode:"managed",name:"db",service:"PostgreSQL",purpose:"Data",action:environment==="conflict"?"blocked":"reuse"}]}},
+      async inspect(environment){return {environment,database:environment==="external"?{mode:"external"}:{mode:"managed",engine:"postgres",adapter:"kysely"},provider:"Azure",account:"selected",region:"australiaeast",project:"invoices",features:[],resources:[{mode:"managed",name:"db",service:"PostgreSQL",purpose:"Data",action:environment==="conflict"?"blocked":"reuse"}]}},
       async apply(request){writeFileSync(${JSON.stringify(receipt)},JSON.stringify(request))}
     }}`
     )
@@ -65,7 +66,8 @@ it("requires a live plan and approval before handing the config and reviewed mig
     for (const args of [
       ["--plan", "--yes"],
       ["--live", "--yes"],
-      ["--yes", "--env", "conflict"]
+      ["--yes", "--env", "conflict"],
+      ["--yes", "--env", "external", "--migrations", "sql"]
     ]) {
       expect(await run(["deploy", ...args], context)).toBe(1)
     }
@@ -87,6 +89,10 @@ it("requires a live plan and approval before handing the config and reviewed mig
       migrations: join(cwd, "sql"),
       plan: { environment: "development" }
     })
+    expect(await run(["deploy", "--env", "external", "--yes"], context)).toBe(0)
+    const external = JSON.parse(readFileSync(receipt, "utf8"))
+    expect(external.plan.database).toEqual({ mode: "external" })
+    expect(external).not.toHaveProperty("migrations")
   } finally {
     rmSync(cwd, { recursive: true, force: true })
   }

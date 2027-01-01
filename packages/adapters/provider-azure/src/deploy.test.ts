@@ -5,6 +5,7 @@ import type { DeploymentPlan } from "better-apps"
 import { expect, it, vi } from "vite-plus/test"
 import { deployAzure, releaseSteps } from "./deploy.js"
 import { planAzure } from "./plan.js"
+import { migrateAzure } from "./runtime.js"
 
 const requirements = {
   rooms: ["presence"],
@@ -18,7 +19,7 @@ const plan = planAzure(
   {
     project: "invoices",
     environment: "sandbox",
-    database: "provider",
+    database: { mode: "managed", engine: "postgres", adapter: "kysely" },
     requirements,
     features: Object.values(requirements).flat()
   }
@@ -60,10 +61,10 @@ it("adds one signing key when hosting a site and keeps it through later releases
 it("stops before writing if inspection is incomplete or a durable service is missing", () => {
   expect(() => releaseSteps(plan)).toThrow(/live Azure plan/)
   expect(() => releaseSteps(inspected(["group"]))).toThrow(/ownership/)
-  for (const role of ["postgres", "password", "identity", "cache", "frontDoor", "container"]) {
+  for (const role of ["postgres", "password", "vault", "identity", "cache", "frontDoor", "container"]) {
     expect(() => releaseSteps(inspected([role]))).toThrow(role)
   }
-  expect(() => releaseSteps({ ...inspected(), database: "external" })).toThrow(/PostgreSQL/)
+  expect(() => releaseSteps({ ...inspected(), database: { mode: "external" } })).toThrow(/database resources/)
   expect(() => releaseSteps({ ...inspected(), requirements: { subdomains: ["domains"] } })).toThrow(/wildcard/)
 })
 
@@ -100,10 +101,68 @@ it.each([0, 1])("passes the approved plan to the driver and clears the build dir
   expect(message).toMatch(code === 0 ? /^completed$/ : /pwsh/)
   expect(spawn).toHaveBeenCalledWith(
     process.execPath,
-    [expect.stringContaining("package.mjs"), "app with spaces.ts", "sql", join(scratch, "image")],
+    [
+      expect.stringContaining("package.mjs"),
+      "app with spaces.ts",
+      join(scratch, "review.json"),
+      join(scratch, "image"),
+      "sql"
+    ],
     expect.objectContaining({ shell: false, env: expect.objectContaining({ AZURE_SUBSCRIPTION_ID: plan.account }) })
   )
   expect(scratch).toBeTruthy()
   expect(existsSync(scratch)).toBe(false)
   spawn.mockClear()
+})
+
+it("skips database creation and migration for an external adapter on both releases", async () => {
+  const external = planAzure({ region: plan.region }, { ...plan, database: { mode: "external" } })
+  for (const action of ["create", "reuse"] as const) {
+    const live: DeploymentPlan = {
+      ...external,
+      account: "subscription",
+      resources: external.resources.map((r) => ({ ...r, action: r.mode === "external" ? "external" : action }))
+    }
+    expect(releaseSteps(live)).toEqual([
+      ...(action === "create" ? ["bootstrap"] : []),
+      "publish",
+      "serve",
+      "hub",
+      "schedule"
+    ])
+    await expect(
+      deployAzure({ plan: live, configPath: "app.ts", cliPath: "cli.js", migrations: "sql" })
+    ).rejects.toThrow("Omit --migrations")
+  }
+  await expect(migrateAzure(external.database)).rejects.toThrow("external database")
+  expect(spawn).not.toHaveBeenCalled()
+})
+
+it("fails closed on an unsupported reviewed engine or missing managed migrations", async () => {
+  expect(() =>
+    releaseSteps({ ...inspected(), database: { mode: "managed", engine: "sqlite", adapter: "drizzle" } })
+  ).toThrow("supported Azure database")
+  await expect(deployAzure({ plan: inspected(), configPath: "app.ts", cliPath: "cli.js" })).rejects.toThrow(
+    "reviewed migrations"
+  )
+  expect(spawn).not.toHaveBeenCalled()
+})
+
+it("adds the first vault before signing or webhook secrets for an external database", () => {
+  const external = planAzure(
+    { region: plan.region, web: "tanstack-start" },
+    { ...plan, database: { mode: "external" }, requirements: { webhookKey: ["webhooks"] } }
+  )
+  const additions = ["vault", "authKey", "webhookKey"]
+  const live: DeploymentPlan = {
+    ...external,
+    account: "subscription",
+    resources: external.resources.map((resource) => {
+      if (resource.mode === "external") {
+        return { ...resource, action: "external" }
+      }
+      return { ...resource, action: additions.includes(resource.key) ? "create" : "reuse" }
+    })
+  }
+  expect(releaseSteps(live)).toEqual(["vault", "webhook", "auth", "publish", "serve", "schedule"])
 })

@@ -55,6 +55,43 @@ App identity, access rules and subject definitions stay with the app. Passing a 
 the app. A feature with its own storage, presence adapter, custom hostname provider or encryption key uses that binding.
 Attachment cleanup still runs with an external storage adapter.
 
+## Choose a database
+
+Omit `database` for managed PostgreSQL with Kysely. You can also choose the engine and adapter in `createBetterApps`.
+The Azure provider provisions PostgreSQL. Choosing a different managed engine, such as SQLite or MySQL, stops the plan
+before any Azure requests. Changing the adapter keeps the same server and credentials.
+
+For Drizzle, set `database: { engine: "postgres", adapter: "drizzle" }` and run `better-apps generate` to generate
+PostgreSQL tables. Import the generated tables as `schema` before planning or deploying.
+
+```ts
+import * as schema from "./better-apps-schema.ts"
+
+export const app = createBetterApps({
+  name: "better-invoices",
+  provider: azure({ region: "australiaeast" }),
+  database: { engine: "postgres", adapter: "drizzle", schema },
+  identity,
+  subjects,
+  features: [comments(commentRules)]
+})
+```
+
+Prepare the reviewed SQL with Drizzle Kit. Keep each migration's number unique and preserve the applied history.
+
+### Use an existing database
+
+Azure creates Key Vault when the first feature needs a secret.
+
+Pass a database adapter factory directly as `database`. The app supplies the connection, credentials and migrations. The
+provider skips database resources and the migration job. Omit `--migrations`. Every replica and scheduled job must reach
+the same persistent database. A SQLite file inside a container is local to that container and can disappear on restart.
+Use an external service or the managed database. The app checks the schema through the adapter's `verifySchema` before
+serving requests.
+
+Live inspection blocks a switch between managed and external databases in the same environment. Use a separate
+environment for a change of ownership. Presence uses Web PubSub and Azure Managed Redis in either case.
+
 ## Keep names stable
 
 The same name, environment, provider settings and resource role produce the same name on a fresh machine. Changing the
@@ -85,7 +122,7 @@ native preview before applying each template. Ordinary releases have no deletion
 ## Deploy
 
 Use Azure CLI with Bicep, PowerShell 7, Vite+ in the project and Docker for Linux containers. Deployments create
-billable resources. Start with an empty environment and reviewed PostgreSQL migrations.
+billable resources. For a new managed database, start with an empty environment and reviewed PostgreSQL migrations.
 
 ```sh
 better-apps deploy --plan --live --env staging
@@ -100,13 +137,13 @@ every applied file and add a new file for each schema change.
 
 The first release creates the group and shared services. Container Apps manages an additional infrastructure group.
 Later releases can add managed storage, a webhook key, presence services and Front Door. They leave existing services
-and credentials in place. The CLI pushes an image, runs the migration, checks the new revision and its HTTPS health,
-configures the presence callback if needed, then updates jobs using the same digest. Front Door has a default HTTPS
-route on its Azure hostname. The CLI leaves public DNS records alone.
+and credentials in place. The CLI pushes an image, runs managed migrations, checks the new revision and its HTTPS
+health, configures the presence callback if needed, then updates jobs using the same digest. Front Door has a default
+HTTPS route on its Azure hostname. The CLI leaves public DNS records alone.
 
-Run one release at a time. Deployments require provider-managed PostgreSQL. Wildcard subdomains, infrastructure
-reconfiguration, automatic rollback and teardown are outside this command. Removing a feature leaves its resources and
-any previous jobs in Azure. Review the remaining services and their charges.
+Run one release at a time. Wildcard subdomains, infrastructure reconfiguration, automatic rollback and teardown are
+outside this command. Removing a feature leaves its resources and any previous jobs in Azure. Review the remaining
+services and their charges.
 
 ## Host a TanStack Start site
 
@@ -120,10 +157,10 @@ Azure binds `BETTER_AUTH_URL` to the Container App origin and `BETTER_AUTH_SECRE
 
 ## Run the app
 
-Use `await runAzure(app)` from this package in a Node entry point. The same image supports `serve`, `migrate`, `events`
-and `sweep`. The web process binds the configured services and checks the schema before listening on port 8080. The
-service exposes `/healthz` and forwards requests to the app handler. The scheduled commands have no public HTTP
-endpoints. Web PubSub uses `/_better-apps/presence` for signed events.
+Use `await runAzure(app)` from this package in a Node entry point. The same image supports `serve`, `events` and
+`sweep`. Managed databases also support `migrate`. The web process binds the configured services and checks the schema
+before listening on port 8080. The service exposes `/healthz` and forwards requests to the app handler. The scheduled
+commands have no public HTTP endpoints. Web PubSub uses `/_better-apps/presence` for signed events.
 
 The server uses the configured application origin. A tenant-aware site still needs to verify its incoming host and route
 it to the right organization. Wildcard DNS and certificates, live room behavior under load, recovery after cloud

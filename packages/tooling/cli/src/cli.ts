@@ -159,6 +159,9 @@ export async function run(args: readonly string[], context: CliContext): Promise
       if (values.plan) {
         return 0
       }
+      if (plan.database.mode === "external" && values.migrations !== undefined) {
+        throw new Error("Omit --migrations and manage the external database schema separately.")
+      }
       if (!plan.account || !plan.resources.length || plan.resources.some((resource) => !resource.action)) {
         throw new Error("The live plan is incomplete. Check your provider configuration.")
       }
@@ -174,10 +177,14 @@ export async function run(args: readonly string[], context: CliContext): Promise
       await deployment.apply!({
         plan,
         configPath,
-        migrations:
-          values.migrations === undefined
-            ? resolve(dirname(configPath), "migrations")
-            : resolve(context.cwd, values.migrations),
+        ...(plan.database.mode === "managed"
+          ? {
+              migrations:
+                values.migrations === undefined
+                  ? resolve(dirname(configPath), "migrations")
+                  : resolve(context.cwd, values.migrations)
+            }
+          : {}),
         cliPath: fileURLToPath(new URL("../bin.js", import.meta.url))
       })
       return 0

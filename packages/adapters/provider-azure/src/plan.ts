@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto"
 import type { DeploymentPlan, DeploymentTarget, PlannedResource } from "better-apps"
+import { managedEngine } from "./databases.js"
 
 export type AzureStorage =
   | { name?: string; containerName?: string; existing?: never }
@@ -58,26 +59,21 @@ export function planAzure(options: AzureOptions, target: DeploymentTarget): Depl
   add("network", "Virtual network", name("net"), "Connect the app and private services")
   add("environment", "Container Apps environment", name("env", 32), "Run web and scheduled workloads")
   add("app", "Container App", name("app", 32), "Serve HTTPS requests")
-  if (target.database === "provider") {
-    add("postgres", "PostgreSQL Flexible Server", name("pg"), "Store application records and pending events")
-    add("database", "PostgreSQL database", "betterapps", "Share tables across enabled features")
-    add("migrator", "Managed identity", name("migrate-id"), "Keep migration credentials separate from the app")
-    add("migrate", "Container Apps job", name("migrate", 32), "Apply reviewed SQL before a rollout")
-    add(
-      "dns",
-      "Private DNS zone",
-      name("db") + ".postgres.database.azure.com",
-      "Resolve the private PostgreSQL endpoint"
-    )
+  const engine = managedEngine(target.database)
+  if (engine) {
+    engine.resources({ add, name })
   } else {
-    add("database", "Database", "app adapter", "Use the configured database", "external")
+    add(
+      "database",
+      "Database",
+      "app adapter",
+      "Use a shared database managed by the app. Apply its migrations separately.",
+      "external"
+    )
   }
-  if (target.database === "provider" || needs.webhookKey) {
+  if (engine || needs.webhookKey || options.web) {
     add("vault", "Key Vault", name("kv", 24), "Keep credentials across releases")
-    if (target.database === "provider") {
-      add("password", "Key Vault secret", "postgres-password", "Authenticate database connections")
-      add("adminPassword", "Key Vault secret", "postgres-admin", "Authenticate the migration job")
-    }
+    engine?.secrets({ add, name })
     if (options.web) {
       add("authKey", "Key Vault secret", "better-auth-secret", "Sign Better Auth sessions")
     }

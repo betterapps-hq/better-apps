@@ -139,6 +139,9 @@ export { workersTracing, type WorkersTracing } from "./workers-tracing.js"
 export { createDatabaseAdapter } from "./database.js"
 export type {
   Capability,
+  DatabaseCapabilities,
+  ManagedDatabase,
+  PlannedDatabase,
   Deployment,
   DeploymentPlan,
   DeploymentProvider,

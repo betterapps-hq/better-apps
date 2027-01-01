@@ -22,6 +22,9 @@ export function displayPlan(plan: DeploymentPlan, preview = true): string {
     `${plan.account ? "Live resource check" : "Offline plan"} for ${project} (${environment})`,
     `${provider} / ${region}`,
     ...(plan.account ? [`Account: ${plan.account}`] : []),
+    plan.database.mode === "managed"
+      ? `Managed database: ${plan.database.engine} (${plan.database.adapter})`
+      : "External database supplied by the app",
     `Features: ${features.join(", ") || "none"}`,
     ""
   ]

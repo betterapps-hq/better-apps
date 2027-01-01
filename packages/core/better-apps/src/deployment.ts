@@ -1,4 +1,4 @@
-import type { DatabaseAdapterFactory } from "@better-apps/core"
+import type { DatabaseAdapterFactory, DatabaseSchema } from "@better-apps/core"
 import type { AppEvents } from "./app-events.js"
 import type { BetterApp, CreateBetterAppsOptions } from "./app.js"
 import type { BetterAppsFeature } from "./feature.js"
@@ -9,10 +9,35 @@ import { getFeatureTables } from "./tables.js"
 const capabilities = ["storage", "rooms", "hostnames", "subdomains", "webhookKey", "sweep"] as const
 export type Capability = (typeof capabilities)[number]
 
+/** Select a provider-managed database. Omit the adapter to use the engine's default. */
+export type ManagedDatabase = {
+  engine: string
+  adapter?: string
+  /** Generated ORM tables, when the selected adapter needs them. Never included in a plan. */
+  schema?: Record<string, unknown>
+}
+
+/** Only advertise engines the provider can provision, migrate and bind. Factories must work offline. */
+export type DatabaseCapabilities = {
+  defaultEngine: string
+  engines: Readonly<
+    Record<
+      string,
+      {
+        defaultAdapter: string
+        validate?(request: ManagedDatabase, tables: DatabaseSchema): void
+        adapters: Readonly<Record<string, (schema?: Record<string, unknown>) => DatabaseAdapterFactory>>
+      }
+    >
+  >
+}
+
+export type PlannedDatabase = { mode: "managed"; engine: string; adapter: string } | { mode: "external" }
+
 export type DeploymentTarget = {
   project: string
   environment: string
-  database: "provider" | "external"
+  database: PlannedDatabase
   features: readonly string[]
   requirements: Partial<Record<Capability, readonly string[]>>
 }
@@ -38,13 +63,14 @@ export type DeploymentPlan = DeploymentTarget & {
 export type DeploymentRequest = {
   plan: DeploymentPlan
   configPath: string
-  migrations: string
+  migrations?: string
   cliPath: string
 }
 
 /** Server-side bindings. Each feature package owns the contract of its adapter. */
 export type DeploymentProvider = {
-  database: DatabaseAdapterFactory
+  name: string
+  databases: DatabaseCapabilities
   plan(target: DeploymentTarget): DeploymentPlan
   inspect?(plan: DeploymentPlan): Promise<DeploymentPlan>
   apply?(request: DeploymentRequest): Promise<void>
@@ -81,7 +107,7 @@ export type ManagedOptions<Inputs extends readonly Input[], Events extends AppEv
 > & {
   name: string
   provider: DeploymentProvider
-  database?: DatabaseAdapterFactory
+  database?: DatabaseAdapterFactory | ManagedDatabase
   features: Inputs
 }
 
@@ -89,13 +115,53 @@ export type ManagedApp<Inputs extends readonly Input[], Events extends AppEvents
   deployment: Deployment
 }
 
-function describe(project: string, features: readonly BetterAppsFeature[], external: boolean) {
+function resolveDatabase(
+  provider: DeploymentProvider,
+  request?: DatabaseAdapterFactory | ManagedDatabase
+): {
+  plan: PlannedDatabase
+  validate?(tables: DatabaseSchema): void
+  database: DatabaseAdapterFactory
+} {
+  if (typeof request === "function") {
+    return { plan: { mode: "external" }, database: request }
+  }
+  const { engines, defaultEngine } = provider.databases
+  const engine = request === undefined ? defaultEngine : request.engine
+  if (typeof engine !== "string" || !Object.hasOwn(engines, engine)) {
+    throw new Error(
+      `${provider.name} cannot provision ${engine}. Choose a managed database (${Object.keys(engines).join(", ")}) or supply an existing database adapter.`
+    )
+  }
+  const { adapters, defaultAdapter, validate } = engines[engine]!
+  const adapter = request?.adapter === undefined ? defaultAdapter : request.adapter
+  if (typeof adapter !== "string" || !Object.hasOwn(adapters, adapter)) {
+    throw new Error(
+      `${provider.name} cannot use ${adapter} with managed ${engine}. Choose an adapter from ${Object.keys(adapters).join(", ")}.`
+    )
+  }
+  const plan: PlannedDatabase = { mode: "managed", engine, adapter }
+  // Delay constructing the driver until schema generation or the first runtime call.
+  let factory: DatabaseAdapterFactory | undefined
+  const schema = request?.schema
+  return {
+    plan,
+    validate(tables) {
+      validate?.({ engine, adapter, ...(schema ? { schema } : {}) }, tables)
+    },
+    database(options) {
+      factory ??= adapters[adapter]!(schema)
+      return factory(options)
+    }
+  }
+}
+
+function describe(project: string, features: readonly BetterAppsFeature[], database: PlannedDatabase) {
   if (typeof project !== "string" || !/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/.test(project) || project.length > 63) {
     throw new Error(
       "Choose an app name of up to 63 lowercase letters, digits and single hyphens, starting with a letter."
     )
   }
-  getFeatureTables(features)
   const requirements: Partial<Record<Capability, string[]>> = {}
   for (const feature of features) {
     if (feature.id === "app" || !/^[A-Za-z][\w-]*$/.test(feature.id)) {
@@ -115,9 +181,16 @@ function describe(project: string, features: readonly BetterAppsFeature[], exter
   return {
     project,
     features: features.map((f) => f.id).sort(),
-    database: external ? ("external" as const) : ("provider" as const),
+    database,
     requirements
   }
+}
+
+function sameDatabase(left: PlannedDatabase, right: PlannedDatabase) {
+  if (left.mode === "external" || right.mode === "external") {
+    return left.mode === right.mode
+  }
+  return left.engine === right.engine && left.adapter === right.adapter
 }
 
 /** Only accessing the running app binds adapters. Inspection uses the same definitions as schema generation. */
@@ -128,12 +201,28 @@ export function managedApp<Inputs extends readonly Input[], Events extends AppEv
 ): ManagedApp<Inputs, Events> {
   const { name, provider, features, database, ...rest } = options
   const definitions = features.map((f) => ("definition" in f ? f.definition : f))
-  const description = describe(name, definitions, database !== undefined)
-  const config = { features: definitions, database: database ?? provider.database }
+  const resolved = resolveDatabase(provider, database)
+  const tables = getFeatureTables(definitions)
+  const description = describe(name, definitions, resolved.plan)
+  const config = { features: definitions, database: resolved.database }
   validateSubjects({ ...config, identity: options.identity, subjects: options.subjects })
   const deployment: Deployment = {
     config,
-    ...(provider.apply ? { apply: provider.apply.bind(provider) } : {}),
+    ...(provider.apply
+      ? {
+          apply: async (request: DeploymentRequest) => {
+            const { plan } = request
+            if (
+              plan.provider !== provider.name ||
+              plan.project !== name ||
+              !sameDatabase(plan.database, resolved.plan)
+            ) {
+              throw new Error("The deployment target changed. Review the plan again.")
+            }
+            await provider.apply!(request)
+          }
+        }
+      : {}),
     plan(environment) {
       if (
         typeof environment !== "string" ||
@@ -144,7 +233,8 @@ export function managedApp<Inputs extends readonly Input[], Events extends AppEv
           "Choose an environment of up to 63 lowercase letters, digits and single hyphens, starting with a letter."
         )
       }
-      return provider.plan({ ...description, environment })
+      resolved.validate?.(tables)
+      return provider.plan({ ...description, environment, database: { ...description.database } })
     },
     async inspect(environment) {
       if (!provider.inspect) {

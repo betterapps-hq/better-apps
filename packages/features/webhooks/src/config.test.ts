@@ -18,9 +18,8 @@ describe("an app that starts with webhooks", () => {
         plan: () => {
           throw new Error("unexpected plan")
         },
-        database: () => {
-          throw new Error("unexpected database access")
-        }
+        name: "Test",
+        databases: { defaultEngine: "unused", engines: {} }
       })
     ).toThrow("Set the webhook encryption key")
     expect(() => start({ encryptionKey: "secret" })).toThrow("`encryptionKey` of at least 32 characters")

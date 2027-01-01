@@ -9,7 +9,10 @@ param credentials object
 resource group 'Microsoft.Resources/resourceGroups@2024-03-01' = {
   name: names.group
   location: location
-  tags: { 'better-apps-owner': owner }
+  tags: {
+    'better-apps-owner': owner
+    'better-apps-database-mode': hasDb ? 'managed' : 'external'
+  }
 }
 
 module foundation 'foundation.bicep' = {

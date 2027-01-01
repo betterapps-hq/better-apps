@@ -13,9 +13,15 @@ effects.
 The [Azure provider](../../adapters/provider-azure/README.md) also supports `--plan --live` for a read-only ownership
 check. Both forms leave resources unchanged. You can use the same app export for `generate` and `check`.
 
+The plan shows either the managed engine and adapter or an external database supplied by the app. In JSON, read
+`database.mode` and, for managed databases, `database.engine` and `database.adapter`. A provider lists the engines and
+adapters it supports in `provider.databases.engines`. Omit `database` to use the provider's defaults. An unsupported
+managed combination stops planning before the provider contacts the cloud.
+
 Run `better-apps deploy --env staging` to review and apply the live plan. The command can create billable resources. Use
-`--yes` to approve the deployment without a terminal. Put numbered SQL migrations in `migrations` beside the config or
-pass `--migrations <directory>` relative to the working directory. See the
+`--yes` to approve the deployment without a terminal. For a managed database, put numbered SQL migrations in
+`migrations` beside the config or pass `--migrations <directory>` relative to the working directory. With an external
+adapter, handle migrations through the app and omit this flag. See the
 [Azure walkthrough](../../adapters/provider-azure/test/README.md) for prerequisites and release checks.
 
 ## Generate a schema

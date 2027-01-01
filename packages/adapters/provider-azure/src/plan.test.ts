@@ -3,6 +3,7 @@ import { domains } from "@better-apps/domains"
 import { presence } from "@better-apps/presence"
 import { webhooks } from "@better-apps/webhooks"
 import { createBetterApps, localIdentity, getFeatureTables, type DeploymentPlan } from "better-apps"
+import { pgTable, text } from "drizzle-orm/pg-core"
 import { describe, expect, it } from "vite-plus/test"
 import { azure, type AzureOptions } from "./index.js"
 
@@ -121,4 +122,75 @@ describe("offline deployment", () => {
       }).deployment.plan("prod")
     ).toThrow("override")
   })
+})
+
+it("keeps the managed PostgreSQL resources stable across adapter choices", () => {
+  const options = { ...base, features: [files] }
+  const defaultApp = createBetterApps(options)
+  const schema = Object.fromEntries(
+    Object.values(getFeatureTables(defaultApp.deployment.config.features)).map(({ modelName }) => [
+      modelName,
+      pgTable(modelName, { id: text("id") })
+    ])
+  )
+  const selected = createBetterApps({ ...options, database: { engine: "postgres", adapter: "drizzle", schema } })
+  const original = defaultApp.deployment.plan("sandbox")
+  expect(original.database).toEqual({ mode: "managed", engine: "postgres", adapter: "kysely" })
+  const plan = selected.deployment.plan("sandbox")
+  expect(plan.resources).toEqual(original.resources)
+  expect(plan.database).toEqual({ mode: "managed", engine: "postgres", adapter: "drizzle" })
+  expect(selected.deployment.config.database({ schema: {} }).id).toBe("drizzle")
+  expect(defaultApp.deployment.config.database({ schema: {} }).id).toBe("kysely")
+})
+
+it("allows Drizzle generation before planning and requires the generated tables for deployment", () => {
+  const { deployment } = createBetterApps({
+    ...base,
+    features: [files],
+    database: { engine: "postgres", adapter: "drizzle" }
+  })
+  expect(deployment.config.database({ schema: {} }).id).toBe("drizzle")
+  expect(() => deployment.plan("dev")).toThrow("better-apps generate")
+})
+
+it.each(["sqlite", "mysql", "mssql", "mongodb", "constructor"])(
+  "rejects managed %s before contacting Azure",
+  (engine) => {
+    expect(() => createBetterApps({ ...base, database: { engine }, features: [] }).deployment.plan("dev")).toThrow(
+      `Azure cannot provision ${engine}`
+    )
+  }
+)
+it.each(["prisma", "toString"])("rejects the unsupported adapter %s without falling back to Kysely", (adapter) => {
+  expect(() =>
+    createBetterApps({ ...base, database: { engine: "postgres", adapter }, features: [] }).deployment.plan("dev")
+  ).toThrow(`Azure cannot use ${adapter}`)
+})
+
+it("keeps presence and the site secret independent of database ownership", () => {
+  const { deployment } = createBetterApps({
+    ...base,
+    provider: azure({ region, web: "tanstack-start" }),
+    database: () => {
+      throw new Error("unexpected database access")
+    },
+    features: [rooms]
+  })
+  const result = deployment.plan("dev")
+  expect(result.database).toEqual({ mode: "external" })
+  expect(keys(result)).toEqual([
+    "group",
+    "identity",
+    "registry",
+    "logs",
+    "network",
+    "environment",
+    "app",
+    "database",
+    "vault",
+    "authKey",
+    "events",
+    "rooms",
+    "cache"
+  ])
 })

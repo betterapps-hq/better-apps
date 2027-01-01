@@ -4,6 +4,7 @@ import type { DeploymentPlan, PlannedResource } from "better-apps"
 
 const management = "https://management.azure.com"
 const ownerTag = "better-apps-owner"
+const databaseModeTag = "better-apps-database-mode"
 const roleTag = (key: string) => "better-apps-" + key
 const groupVersion = "2024-03-01"
 const types: Record<string, [string, string]> = {
@@ -44,6 +45,7 @@ export function azureParameters(plan: DeploymentPlan) {
     environment: plan.environment,
     tags: {
       [ownerTag]: owner,
+      [databaseModeTag]: plan.database.mode,
       ...Object.fromEntries(Object.entries(managed).map(([key, name]) => [roleTag(key), name]))
     }
   }
@@ -150,6 +152,7 @@ export async function inspectAzure(plan: DeploymentPlan, pinned?: string, read?:
   const scope = "/subscriptions/" + subscription + "/resourceGroups/" + names.group
   const group = await lookup(scope, groupVersion)
   const tags = group?.tags ?? {}
+  const recordedMode = tags[databaseModeTag] ?? (tags[roleTag("postgres")] ? "managed" : undefined)
   const groupConflict = group && (tags[ownerTag] !== owner || locationCode(group.location ?? "") !== plan.region)
   const result: PlannedResource[] = []
   const children: Record<string, [string, string]> = {
@@ -164,11 +167,17 @@ export async function inspectAzure(plan: DeploymentPlan, pinned?: string, read?:
   for (const resource of plan.resources) {
     const { key, name } = resource
     const blocked = (reason: string) => result.push({ ...resource, action: "blocked", reason })
+    if (key === "database" && recordedMode && recordedMode !== plan.database.mode) {
+      blocked(
+        "This environment uses a different database owner. Restore its database configuration or choose a new environment."
+      )
+      continue
+    }
     if (resource.mode === "external") {
       result.push({
         ...resource,
         action: "external",
-        reason: "Supplied separately. Verify access with the resource owner."
+        reason: key === "database" ? resource.purpose : "Supplied separately. Verify access with the resource owner."
       })
       continue
     }

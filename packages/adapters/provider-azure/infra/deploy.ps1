@@ -120,7 +120,7 @@ function Invoke-SecretTemplate {
     $env:BTAP_PLAN_OWNER = $owner
     $env:BTAP_PLAN_REGION = $reviewed.region
     $secrets = @{}
-    if ($Stage -eq 'bootstrap') {
+    if ($Stage -eq 'bootstrap' -and $names.ContainsKey('password')) {
       $secrets.password = New-SecretValue
       $secrets.adminPassword = New-SecretValue
     }
@@ -211,6 +211,10 @@ foreach ($Stage in $Steps.Split(',')) {
       $record = @('storage','container')
       $allowed = @("$providers/Microsoft.Storage/storageAccounts/$($names.storage)")
     }
+    'vault' {
+      $record = @('vault')
+      $allowed = @("$providers/Microsoft.KeyVault/vaults/$($names.vault)")
+    }
     'auth' {
       $record = @('authKey')
       $allowed = @("$providers/Microsoft.KeyVault/vaults/$($names.vault)/secrets/$($names.authKey)")
@@ -241,7 +245,7 @@ foreach ($Stage in $Steps.Split(',')) {
   } elseif ($Stage -in @('migrate','serve','schedule')) {
     if (!$Digest) { throw 'Publish an image first.' }
     $metadata = Invoke-AzureStep @('group','show','--name',$group)
-    if ($Stage -eq 'serve' -and $metadata.tags['better-apps-migrated'] -ne $Digest) { throw 'Migrate this image first.' }
+    if ($Stage -eq 'serve' -and $names.ContainsKey('migrate') -and $metadata.tags['better-apps-migrated'] -ne $Digest) { throw 'Migrate this image first.' }
     if ($Stage -eq 'schedule' -and $metadata.tags['better-apps-healthy'] -ne $Digest) { throw 'Verify this image before scheduling work.' }
     $params.environment = $reviewed.environment
     $params.digest = $Digest
