@@ -651,6 +651,22 @@ describe("an organization's flows", () => {
     expect(result.current.writeError).toMatchObject({ code: "NOT_FOUND" })
   })
 
+  it("ignores a late lookup error after a successful flow creation", async () => {
+    const { hooks, wrapper, hold, answered } = orgPage("ada")
+    const { result } = renderHook(() => hooks.useOrganizationFlows(), { wrapper })
+    await waitFor(() => expect(result.current.state).toBe("ready"))
+    const release = hold("getFlow")
+    await act(async () => {
+      const first = result.current.get("missing")
+      await waitFor(() => expect(answered).toContain("getFlow"))
+      const created = await result.current.create({ key: "own", subjectTypes: ["design"], definition })
+      release()
+      expect(created).toMatchObject({ key: "own" })
+      expect(await first).toBeNull()
+    })
+    expect(result.current.writeError).toBeNull()
+  })
+
   it("say nothing of an earlier mistake once another is read", async () => {
     const { api, as, hooks, wrapper } = orgPage("ada")
     await api.createFlow({ key: "own", subjectTypes: ["design"], definition }, as("ada"))

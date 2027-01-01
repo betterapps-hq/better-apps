@@ -35,3 +35,12 @@ function Notes() {
   and concurrent rendering.
 - `useStore(store, select, isEqual)` re-renders only when the selection changes. The selection is cached per state, so a
   selector may build new objects; `isEqual` also keeps it across states that select equal values.
+
+## Write errors
+
+Use `const { run, refuse, clear, writeError } = useWriteError(recordId)` in a feature hook. Each
+`run(() => client.save(input))` returns its own result or `null` on failure. Starting a new save clears the error. Only
+the most recently started save can set `writeError`, even if an earlier request finishes later.
+
+Call `refuse(error)` when local validation fails. Changing the record clears its error. Include the session in the key
+or call `clear()` when the user signs out. Neither operation cancels the requests.

@@ -1,0 +1,7 @@
+{
+  "type": "minor",
+  "comment": "Add useWriteError so an older request cannot overwrite the result of a newer save in React hooks.",
+  "packageName": "@better-apps/react",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}

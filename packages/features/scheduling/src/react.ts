@@ -1,5 +1,5 @@
 // React hooks over the scheduling store, with no UI: apps bring their own calendars, buttons and lists.
-import { useBetterApps, useStore } from "@better-apps/react"
+import { useBetterApps, useStore, useWriteError } from "@better-apps/react"
 import type { BetterApp } from "better-apps"
 import { BetterAppsClientError } from "better-apps/client"
 import { useCallback, useEffect, useMemo, useState } from "react"
@@ -413,8 +413,6 @@ function usePages<Name extends PagedName>(name: Name, input: ReadInput<BetterApp
   return { scheduling, key, ...rest, result: { ...result, hasMore: cursor !== null, loadMore } }
 }
 
-const isAborted = (error: unknown) => error instanceof BetterAppsClientError && error.code === "ABORTED"
-
 type AnyInput = Record<string, unknown>
 
 /** Whether a call was refused for how long one of its lists is, and not for something in it. */
@@ -464,39 +462,26 @@ async function sendGroups<Item, Answer>(
 
 /** Makes changes, and remembers why the latest was refused for as long as the hook is about the same thing. */
 function useWrites(scheduling: SchedulingClient, about: string, ids: readonly string[]) {
-  const [refused, setRefused] = useState<{ about: string; error: Error } | null>(null)
+  const { run, refuse, writeError } = useWriteError(about)
   const pending = useStore(scheduling.store, (state) => state.pending)
-  const refuse = useCallback(
-    (error: unknown) => {
-      // A call that a reset cancelled was someone else's.
-      if (!isAborted(error)) {
-        setRefused({ about, error: error instanceof Error ? error : new Error(String(error)) })
-      }
-      return null
-    },
-    [about]
-  )
   const write = useCallback(
-    async <Name extends WriteName>(name: Name, input: unknown): Written<BetterApp, Name> => {
-      setRefused(null)
-      return scheduling.write(name, input as InputOf<BetterApp, Name>).catch(refuse)
-    },
-    [scheduling, refuse]
+    <Name extends WriteName>(name: Name, input: unknown): Written<BetterApp, Name> =>
+      run(() => scheduling.write(name, input as InputOf<BetterApp, Name>)),
+    [scheduling, run]
   )
   /** Sends a list of any length, in one field of the input. Returns the answer to each group. */
   const writeGroups = useCallback(
-    async <Name extends WriteName>(
+    <Name extends WriteName>(
       name: Name,
       field: string,
       items: readonly unknown[],
       input: AnyInput
     ): Promise<OutputOf<BetterApp, Name>[] | null> => {
-      setRefused(null)
       const send = async (group: unknown[]) =>
         scheduling.write(name, { ...input, [field]: group } as unknown as InputOf<BetterApp, Name>)
-      return sendGroups(items, field, send).catch(refuse)
+      return run(() => sendGroups(items, field, send))
     },
-    [scheduling, refuse]
+    [scheduling, run]
   )
   const joined = ids.join("\n")
   const isPending = useCallback(
@@ -508,7 +493,7 @@ function useWrites(scheduling: SchedulingClient, about: string, ids: readonly st
     write,
     writeGroups,
     refuse,
-    writes: { writeError: refused?.about === about ? refused.error : null, isPending }
+    writes: { writeError, isPending }
   }
 }
 

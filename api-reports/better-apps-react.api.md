@@ -24,6 +24,14 @@ export function useStore<State>(store: Store<State>): State;
 // @public
 export function useStore<State, Selected>(store: Store<State>, select: (state: State) => Selected, isEqual?: (previous: Selected, next: Selected) => boolean): Selected;
 
+// @public
+export function useWriteError(about: string): {
+    run: <Result>(write: () => Promise<Result>) => Promise<Result | null>;
+    refuse: (error: unknown) => null;
+    clear: () => void;
+    writeError: Error | null;
+};
+
 // (No @packageDocumentation comment for this package)
 
 ```

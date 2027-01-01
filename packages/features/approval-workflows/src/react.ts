@@ -1,8 +1,8 @@
 // React hooks over the workflows store, with no UI: apps bring their own buttons, badges and lists.
-import { useBetterApps, useStore } from "@better-apps/react"
+import { useBetterApps, useStore, useWriteError } from "@better-apps/react"
 import type { BetterApp } from "better-apps"
 import { BetterAppsClientError } from "better-apps/client"
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo } from "react"
 import type { AnyRun, AppWorkflowsOptions, FlowRun, FlowRunAndViewer, OrganizationFlowRun } from "./appTypes.js"
 import {
   createWorkflowsClient,
@@ -320,31 +320,14 @@ function usePages<Name extends PagedName>(name: Name, input: Reads[Name]["input"
 /** Makes calls, and remembers why the latest was refused for as long as the hook is about the same thing. */
 function useWrites(about: string) {
   const workflows = useWorkflowsClient()
-  const [refused, setRefused] = useState<{ about: string; error: Error } | null>(null)
-  const clear = useCallback(() => setRefused(null), [])
+  const { run, refuse, clear, writeError } = useWriteError(about)
   useEffect(() => workflows.onReset(clear), [workflows, clear])
-  const refuse = useCallback(
-    (caught: unknown) => {
-      // A call that a reset() cancelled was the previous person's, so it isn't reported.
-      if (!(caught instanceof BetterAppsClientError && caught.code === "ABORTED")) {
-        setRefused({ about, error: caught instanceof Error ? caught : new Error(String(caught)) })
-      }
-    },
-    [about]
-  )
   const write = useCallback(
-    async <Name extends WriteName>(name: Name, input: unknown): Promise<Writes[Name] | null> => {
-      clear()
-      try {
-        return await workflows.write(name, input as never)
-      } catch (caught) {
-        refuse(caught)
-        return null
-      }
-    },
-    [workflows, refuse, clear]
+    <Name extends WriteName>(name: Name, input: unknown): Promise<Writes[Name] | null> =>
+      run(() => workflows.write(name, input as never)),
+    [workflows, run]
   )
-  return { write, refuse, clear, writeError: refused?.about === about ? refused.error : null }
+  return { write, refuse, run, writeError }
 }
 
 function recordOf({ subjectType, subjectId, spot }: RecordTarget) {
@@ -507,27 +490,22 @@ const noFlows: readonly OrganizationFlowSummary[] = []
 
 function useOrganizationFlows() {
   const { workflows, key: about, data, result } = useRead("listFlows", undefined)
-  const { write, refuse, clear, writeError } = useWrites(about)
+  const { write, run, writeError } = useWrites(about)
   const calls = useMemo(
     () => ({
-      get: async (flow: string) => {
-        clear()
-        try {
+      get: (flow: string) =>
+        run(async () => {
           const input = { flow } as never
           await workflows.load("getFlow", input)
           return workflows.find("getFlow", input)?.data ?? null
-        } catch (caught) {
-          refuse(caught)
-          return null
-        }
-      },
+        }),
       create: async ({ key, subjectTypes, definition, enabled }: CreateFlowInput) =>
         write("createFlow", { key, subjectTypes, definition, enabled }),
       update: async ({ flow, ifVersion, subjectTypes, definition, enabled }: UpdateFlowInput) =>
         write("updateFlow", { flow, ifVersion, subjectTypes, definition, enabled }),
       remove: async ({ flow, ifVersion }: RemoveFlowInput) => (await write("removeFlow", { flow, ifVersion })) !== null
     }),
-    [workflows, write, refuse, clear]
+    [workflows, write, run]
   )
   return { flows: data ?? noFlows, ...result, ...calls, writeError }
 }

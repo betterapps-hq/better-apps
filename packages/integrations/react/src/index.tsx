@@ -1,6 +1,8 @@
 import type { BetterAppsClient, Store } from "better-apps/client"
 import { createContext, useContext, useRef, useSyncExternalStore, type ReactNode } from "react"
 
+export { useWriteError } from "./useWriteError.js"
+
 const ClientContext = createContext<object | null>(null)
 
 /** Makes a client from `createBetterAppsClient` available to the hooks below it. */

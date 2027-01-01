@@ -47,7 +47,7 @@ What each `book` takes, besides `name`, `email`, `timeZone`, `person` and `addit
   `cancel({ reason })`. In `useBooking`, an `eventId` makes `cancel` and `answer` about [that date only](api.md#rules),
   and `reschedule` and `requestReschedule` need one when the booking has several dates. In `useSeries`, and in `cancel`
   of `useBooking`, a `fromEventId` leaves the dates before it as they are. Each returns what changed, or `null` when it
-  was refused, with the reason in `writeError`.
+  was refused. Only the most recently started change can set `writeError`.
 - **`isPending()` is true from the click until the answer**, so a button can say "Booking…". In a list, `isPending(id)`
   says it for one of them, such as the request a host just confirmed, as in comments, reactions and attachments. What
   came of it is in the answer: `confirmed`, `pending` or `waitlisted`.

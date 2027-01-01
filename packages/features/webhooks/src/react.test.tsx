@@ -78,6 +78,22 @@ describe("useWebhookDestinations", () => {
     expect(result.current.writeError).toBeNull()
   })
 
+  it("ignores a late creation error after a successful destination update", async () => {
+    const test = setup()
+    const { destination } = await add(test)
+    const { show, hold } = page(test)
+    const { result } = await show(() => hooks.useWebhookDestinations())
+    const release = hold("POST /destinations")
+    await act(async () => {
+      const first = result.current.create({ url: "http://example.com", events: ["*"] })
+      const updated = await result.current.update(destination, { status: "paused" })
+      release()
+      expect(updated).toMatchObject({ status: "paused" })
+      expect(await first).toBeNull()
+    })
+    expect(result.current.writeError).toBeNull()
+  })
+
   it("says why something was refused, until the next change", async () => {
     const t = setup()
     const { show, asked } = page(t)
