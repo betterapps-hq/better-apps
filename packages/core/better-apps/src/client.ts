@@ -12,6 +12,7 @@ export { BetterAppsClientError, createStore, type Store } from "./client-state.j
 export {
   createQueryStore,
   queryKey,
+  refusalStatus,
   type QueryData,
   type QueryOptions,
   type QueryRead,

@@ -154,6 +154,9 @@ export type QueryStore<Name extends string, Result> = {
 };
 
 // @public
+export function refusalStatus(error: unknown): 401 | 403 | 404 | undefined;
+
+// @public
 export type Serialized<Value> = unknown extends Value ? JsonValue : Value extends JsonValue ? Value : Value extends Date ? string : Value extends (...args: never[]) => unknown ? never : Value extends readonly unknown[] ? {
     -readonly [Index in keyof Value]: Serialized<Value[Index]>;
 } : Value extends object ? {

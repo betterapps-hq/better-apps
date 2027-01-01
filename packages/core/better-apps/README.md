@@ -428,6 +428,8 @@ await client.events.cancel({ eventId: "e1" })
   dates they know back into `Date`s.
 - A failed call throws a `BetterAppsClientError` with the server's `code`, `status` and `issues`, or `NETWORK_ERROR`
   when the server can't be reached.
+- `refusalStatus(error)` returns 401, 403 or 404 for an access refusal, using the HTTP status or the app's error code.
+  It returns `undefined` for other failures.
 - Each call takes a `signal` as its last argument, such as `client.events.list(input, { signal })`. A cancelled call
   throws `ABORTED`. One cancelled while `headers` resolve is never sent, so a sign-out can stop calls that would
   otherwise go out with the next person's token.

@@ -58,8 +58,8 @@ export type QueryStore<Name extends string, Result> = {
 
 const missing: QueryRead = { state: "loading", data: null, error: null, isLoading: false, isStale: true }
 
-/** A proxy may refuse access before the app can send its own error code. */
-function refusalStatus(error: Error) {
+/** Identifies an access refusal by HTTP status or app error code, including a proxy response with no body. */
+export function refusalStatus(error: unknown): 401 | 403 | 404 | undefined {
   if (!(error instanceof BetterAppsClientError)) {
     return undefined
   }
