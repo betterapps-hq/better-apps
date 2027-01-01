@@ -41,7 +41,7 @@ describe("reactions client", () => {
   })
 
   it.each(["reactors", "summaries"])(
-    "keeps every loaded list in the error state when %s return 401",
+    "clears private data and stops reactor list retries when %s return 401",
     async (source) => {
       const { client, api, as } = browser()
       const target = { ...inv1, emoji: "👍" }
@@ -68,7 +68,9 @@ describe("reactions client", () => {
           stale: false
         })
       }
-      expect(state.subjects[key1]).toEqual({ state: "error", error, reactions: [], pending: [] })
+      expect(state.subjects[key1]).toEqual(
+        source === "reactors" ? undefined : { state: "error", error, reactions: [], pending: [] }
+      )
     }
   )
 

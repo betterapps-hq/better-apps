@@ -37,6 +37,33 @@ describe("short links client", () => {
     expect(lists[listKey(inv1)]?.links).toEqual([])
   })
 
+  it.each([403, 404])("ignores only pending creations covered by a refused list (%i)", async (status) => {
+    const { client, app } = browser()
+    const call = vi.fn<typeof client.$call>(client.$call)
+    const links = createShortLinksClient<typeof app>({ ...client, $call: call })
+    await links.load(inv1)
+    await links.load()
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const delayed: typeof client.$call = async (...args) => {
+      await gate
+      return client.$call(...args)
+    }
+    call.mockImplementationOnce(delayed).mockImplementationOnce(delayed)
+    const hidden = links.create({ target: inv1 })
+    const visible = links.create({ target: docs })
+    const error = new BetterAppsClientError("HTTP_ERROR", "", { status })
+    call.mockRejectedValueOnce(error)
+    await expect(links.load(inv1)).rejects.toBe(error)
+    release()
+    const [, link] = await Promise.all([hidden, visible])
+    const { lists } = links.store.getSnapshot()
+    expect(lists[listKey(inv1)]?.links).toEqual([])
+    expect(lists[listKey()]?.links).toEqual([link])
+  })
+
   it("removes refused links from overlapping lists and retains unrelated links", async () => {
     const { client, api, as, app } = browser()
     await api.create({ target: inv1 }, as("ada"))

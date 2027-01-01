@@ -426,15 +426,19 @@ function createReactionsClientFor<Types extends ReactionsTypes>(
     }
   }
 
-  // A mounted hook loads a missing entry. Keep every list in the error state until an explicit retry or reset.
-  function expireSession(error: Error) {
+  // Keep failed lists in the store so their hooks don't keep retrying. Names can require sign-in even
+  // when counts are public, so let mounted summaries reload under the current permissions in that case.
+  function expireSession(error: Error, source: "summaries" | "reactors") {
     const { subjects, reactors } = store.getSnapshot()
     const failed = { state: "error" as const, error }
     clear({
       ...empty,
-      subjects: Object.fromEntries(
-        Object.keys(subjects).map((key) => [key, { ...failed, reactions: [], pending: nothing }])
-      ),
+      subjects:
+        source === "reactors"
+          ? {}
+          : Object.fromEntries(
+              Object.keys(subjects).map((key) => [key, { ...failed, reactions: [], pending: nothing }])
+            ),
       reactors: Object.fromEntries(
         Object.keys(reactors).map((key) => [key, { ...failed, userIds: [], cursor: null, stale: false }])
       )
@@ -495,7 +499,7 @@ function createReactionsClientFor<Types extends ReactionsTypes>(
       if (started === generation) {
         const status = refusalStatus(error)
         if (status === 401) {
-          expireSession(error as Error)
+          expireSession(error as Error, "summaries")
           throw error
         }
         update((state) =>
@@ -635,7 +639,7 @@ function createReactionsClientFor<Types extends ReactionsTypes>(
       })
     } catch (error) {
       if (started === generation && refusalStatus(error) === 401) {
-        expireSession(error as Error)
+        expireSession(error as Error, "reactors")
         throw error
       }
       apply((state) =>

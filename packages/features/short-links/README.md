@@ -482,8 +482,9 @@ that [hears every event](../../core/better-apps/README.md#hearing-every-event) g
 
 ## In the browser
 
-A refused list removes matching links from overlapping filters. A 401 on a list clears the session’s cached records. A
-temporary outage keeps the last successful result.
+If the server denies access to a list, the client removes matching links from all lists. A pending creation that matches
+the denied filter still returns its result to the caller but leaves the cached lists unchanged. A 401 on a list clears
+the session’s cached records. A temporary outage keeps the last successful result.
 
 The app's client needs the addresses of the calls. `@better-apps/short-links/client` then keeps lists of links in a
 store any framework can bind to, with no server code in the bundle:

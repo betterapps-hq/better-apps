@@ -172,6 +172,8 @@ function createShortLinksClientFor<SubjectType extends string>(
   const filters = new Map<string, LinkFilter>()
   const loading = new Map<string, Promise<void>>()
   const checking = new Map<string, Promise<void>>()
+  // A create's owner and target are known for certain only when its response arrives.
+  const pendingCreates = new Set<LinkFilter[]>()
 
   // A load's answer may have been read before a change made here since it was asked, so each change is numbered and
   // kept while a load is under way, then made again on top of its answer. Each is safe to make twice: a link listed
@@ -221,6 +223,7 @@ function createShortLinksClientFor<SubjectType extends string>(
     generation += 1
     loading.clear()
     checking.clear()
+    pendingCreates.clear()
     asked.clear()
     changes = []
     store.setState(next)
@@ -268,6 +271,9 @@ function createShortLinksClientFor<SubjectType extends string>(
             clear({ ...empty, lists: Object.fromEntries(keys.map((id) => [id, failed])) })
           } else if (status) {
             // The same link can also appear in an owner's list or the unfiltered list.
+            for (const refused of pendingCreates) {
+              refused.push(filter)
+            }
             change((links) => links.filter((link) => !belongs(filter, link)))
             eachList((list, other) =>
               other.subjectType === filter.subjectType &&
@@ -336,8 +342,15 @@ function createShortLinksClientFor<SubjectType extends string>(
     /** Makes a link and puts it first in the loaded lists it belongs in. */
     async create(input: BrowserLinkInput<SubjectType>): Promise<NewShortLink> {
       const started = generation
-      const link = fromJson(((await run("create", input)) as Answer).link) as NewShortLink
-      if (started === generation) {
+      const refused: LinkFilter[] = []
+      pendingCreates.add(refused)
+      let link: NewShortLink
+      try {
+        link = fromJson(((await run("create", input)) as Answer).link) as NewShortLink
+      } finally {
+        pendingCreates.delete(refused)
+      }
+      if (started === generation && !refused.some((filter) => belongs(filter, link))) {
         change((links, filter) =>
           belongs(filter, link) && !links.some((had) => had.id === link.id) ? [link, ...links] : [...links]
         )
