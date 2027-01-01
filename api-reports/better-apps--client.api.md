@@ -112,13 +112,16 @@ export function queryKey(name: string, input: object): string;
 // @public
 export type QueryOptions<Name extends string> = {
     read(name: Name, input: QueryData, signal: AbortSignal): Promise<QueryData>;
-    accessKey?(name: Name, input: QueryData): string;
+    accessKey?(name: Name, input: QueryData, refusal: {
+        name: Name;
+        status: 401 | 403 | 404;
+    }): string;
     page?(name: Name, input: QueryData): {
         rows: string;
         all?: boolean;
         idOf?: (row: QueryData) => unknown;
     } | undefined;
-    errorFor?(input: QueryData): Error | undefined;
+    errorFor?(input: QueryData, relatedStatus?: 401 | 403 | 404): Error | undefined;
 };
 
 // @public

@@ -100,6 +100,22 @@ describe("shared reads", () => {
     hide()
   })
 
+  it.each([
+    ["INTERNAL_ERROR", 401, 401],
+    ["FORBIDDEN", 0, 403],
+    ["NOT_FOUND", 0, 404]
+  ] as const)("passes the same refusal to related reads for %s", async (code, status, expected) => {
+    const read = vi.fn<QueryOptions<"list" | "item">["read"]>()
+    const queries = createQueryStore({
+      read,
+      accessKey: (name, _, refusal) => (refusal.name === "list" && refusal.status === expected ? "shared" : name)
+    })
+    read.mockResolvedValueOnce({}).mockRejectedValueOnce(new BetterAppsClientError(code, "Denied", { status }))
+    await queries.load("item", { id: 1 })
+    await queries.load("list", {})
+    expect(queries.find("item", { id: 1 })).toBeUndefined()
+  })
+
   it("discards a late answer and queued page when another person opens the same list", async () => {
     const { read, queries } = setup()
     const late = deferred<Data>()

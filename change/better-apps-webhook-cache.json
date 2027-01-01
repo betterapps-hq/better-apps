@@ -1,0 +1,7 @@
+{
+  "type": "minor",
+  "comment": "Pass the refused query name and status to accessKey and let errorFor supply the error for a related visible read.",
+  "packageName": "better-apps",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}

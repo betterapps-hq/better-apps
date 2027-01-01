@@ -340,6 +340,7 @@ function deliveriesTo(destinationId: string, data: Answer | null): string[] {
 }
 
 const gone = new BetterAppsClientError("NOT_FOUND", "It was removed.", { status: 404 })
+const hidden = new BetterAppsClientError("NOT_FOUND", "We couldn’t find this record.", { status: 404 })
 
 /** What a change is about, for `pending`. Something new has no id yet, so it goes by the name of its call. */
 function idsOf(name: WriteName, input: Answer): string[] {
@@ -358,17 +359,58 @@ const removals: Partial<Record<WriteName, string>> = {
   removeConnectionSecret: "secretId"
 }
 
+/** A missing child, such as a secret, doesn't mean its parent is gone. */
+function resourceKey(name: ReadName, input: Answer, missing: ReadName) {
+  if ("destinationId" in input && missing !== "getSecret") {
+    return queryKey("destination", { id: input.destinationId })
+  }
+  if ("connectionId" in input && missing !== "getConnectionSecret") {
+    return queryKey("connection", { id: input.connectionId })
+  }
+  if ("deliveryId" in input && missing !== "getAttempt") {
+    return queryKey("delivery", { id: input.deliveryId })
+  }
+  if (name === "listSourceEvents") {
+    return queryKey(name, { source: input.source })
+  }
+  return readKey(name, input)
+}
+
 function createClientFor(api: Record<CallName, (input: unknown, options: CallOptions) => Promise<unknown>>) {
   const removedIds = new Set<unknown>()
   const send = async (name: CallName, input: Answer, signal: AbortSignal) =>
     (await api[name](input, { signal })) as Answer
   const { write, reset, invalidate, ...queries } = createQueryStore<ReadName, Answer | undefined>({
     read: send,
+    accessKey(name, input, refusal) {
+      if (refusal.status === 401) {
+        return "session"
+      }
+      if (refusal.status === 404) {
+        return resourceKey(name, input, refusal.name)
+      }
+      // Either permission allows browsing sources, so a refusal here rules out both.
+      if (refusal.name === "listSources" || refusal.name === "getSource") {
+        return "session"
+      }
+      // A payload can be visible through the source or through an organization's connection.
+      if (name === "getReceivedEvent") {
+        return refusal.name === "listSourceEvents" ? "sources" : "organization"
+      }
+      return name === "listSources" || name === "getSource" || name === "listSourceEvents" ? "sources" : "organization"
+    },
     page(name) {
       const rows = pagedRows[name]
       return rows ? { rows } : undefined
     },
-    errorFor(input) {
+    errorFor(input, relatedStatus) {
+      // The server hides individual records even when a list can say the caller lacks permission.
+      if (
+        relatedStatus === 403 &&
+        ["destinationId", "connectionId", "deliveryId", "receivedEventId"].some((id) => id in input)
+      ) {
+        return hidden
+      }
       return Object.values(input).some((value) => removedIds.has(value)) ? gone : undefined
     }
   })

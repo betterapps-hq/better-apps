@@ -449,9 +449,11 @@ which responses contain pages. It can also identify a record it already knows is
 - `loadMore` waits for a refresh and uses its new cursor. Concurrent requests share one next page. If the refresh fails,
   the store records the error and skips the page.
 - `UNAUTHENTICATED`, `FORBIDDEN` and `NOT_FOUND` clear the previous answer. HTTP 401, 403 and 404 do the same even
-  without a JSON error body. Supply `accessKey(name, input)` to clear related answers together. The store discards
-  cached results and ignores outstanding responses with the same access key. Other failures keep the previous data
-  visible.
+  without a JSON error body. Supply `accessKey(name, input, refusal)` to clear related answers together. For each read,
+  `refusal.name` identifies the request that failed and `refusal.status` gives its HTTP status or the equivalent of its
+  error code. The store discards cached results and ignores outstanding responses with the same access key. Other
+  failures keep the previous data visible. When a related read is on screen, `errorFor(input, relatedStatus)` can supply
+  that read’s own error. For example, a list can report a permission denial while its records stay hidden as missing.
 - `write` shares a pending request by key and tracks the affected ids. After a successful change, the feature calls
   `invalidate` to update cached records, discard obsolete responses and reload visible reads.
 - `reset` cancels requests, forgets cached data and reloads visible reads for the new session.

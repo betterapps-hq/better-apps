@@ -141,6 +141,37 @@ describe("useWebhookDestinations", () => {
     expect(asked()).toEqual([])
   })
 
+  it("keeps a cached form empty after the same user loses management access", async () => {
+    let allowed = true
+    const t = setup({ metadata: z.object({ formId: z.string() }), canManage: () => allowed })
+    const formHooks = createWebhookHooks<(typeof t)["app"]>()
+    for (const formId of ["one", "two"]) {
+      await t.api.create({ url: receiver, events: ["*"], metadata: { formId } }, t.as("alex"))
+    }
+    const { show, hold } = page(t)
+    const view = await show((formId: string) => formHooks.useWebhookDestinations({ metadata: { formId } }), "one")
+    expect(view.result.current.destinations).toHaveLength(1)
+    view.rerender("two")
+    await settled(view)
+    allowed = false
+    await act(() => view.result.current.refresh())
+    expect(view.result.current).toMatchObject({ canManage: false, destinations: [] })
+
+    const release = hold("GET /destinations")
+    try {
+      view.rerender("one")
+      expect(view.result.current).toMatchObject({ state: "loading", canManage: null, destinations: [] })
+    } finally {
+      release()
+      await settled(view)
+    }
+    expect(view.result.current).toMatchObject({ canManage: false, destinations: [] })
+    allowed = true
+    await act(() => view.result.current.refresh())
+    expect(view.result.current.canManage).toBe(true)
+    expect(view.result.current.destinations).toHaveLength(1)
+  })
+
   it("is empty at once when someone else signs in, who hears nothing of the one before", async () => {
     const t = setup()
     await add(t)
@@ -197,6 +228,23 @@ describe("isPending in a list", () => {
 })
 
 describe("useWebhookDestination", () => {
+  it("keeps the destination hidden as not found when the edit page also loads queue types", async () => {
+    let allowed = true
+    const t = setup({ canManage: () => allowed })
+    const { destination } = await add(t)
+    const { show } = page(t)
+    const detail = await show(() => hooks.useWebhookDestination(destination.id))
+    expect(detail.result.current.destination?.id).toBe(destination.id)
+    allowed = false
+    const queues = await show(() => hooks.useWebhookQueueTypes())
+    expect(queues.result.current.error).toMatchObject({ code: "FORBIDDEN" })
+    expect(detail.result.current).toMatchObject({
+      destination: null,
+      secrets: [],
+      error: { code: "NOT_FOUND", status: 404 }
+    })
+  })
+
   it("replaces its secrets, and removes an earlier one", async () => {
     const t = setup()
     const { destination } = await add(t)
@@ -569,6 +617,32 @@ describe("customers' own systems", () => {
     return t
   }
   const connectionHooks = createWebhookHooks<ReturnType<typeof connecting>["app"]>()
+
+  it("keeps cached connections hidden when the page size changes after access is denied", async () => {
+    let allowed = true
+    const t = setup({
+      sources: { code: github({ connections: true, handle: () => undefined }) },
+      canManage: () => allowed
+    })
+    await t.api.createConnection({ source: "code" }, t.as("alex"))
+    const { show, hold } = page(t)
+    const view = await show((limit: number) => connectionHooks.useWebhookConnections({ limit }), 1)
+    expect(view.result.current.connections).toHaveLength(1)
+    view.rerender(2)
+    await settled(view)
+    allowed = false
+    await act(() => view.result.current.refresh())
+    expect(view.result.current.canManage).toBe(false)
+    const release = hold("GET /connections")
+    try {
+      view.rerender(1)
+      expect(view.result.current).toMatchObject({ state: "loading", canManage: null, connections: [] })
+    } finally {
+      release()
+      await settled(view)
+    }
+    expect(view.result.current).toMatchObject({ canManage: false, connections: [] })
+  })
 
   it("are connected, changed and removed, and a page shows each change at once", async () => {
     const t = connecting()
