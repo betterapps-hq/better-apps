@@ -45,9 +45,15 @@ sends.
 
 Use `prismaAdapter(client, { provider: "mongodb" })` with Prisma Client 6.19.2 and a MongoDB replica set. Use
 `prisma db push` to apply the generated schema. Queries use MongoDB aggregation pipelines with `$lookup` for joins.
-Writes use Prisma model delegates to apply relation actions. The adapter retries transaction conflicts on its own
-writes. It never replays an application callback. Run batches outside an existing transaction because MongoDB has no
-savepoints.
+
+For a guard on one document, `incrementOne` uses MongoDB's `findAndModify` to check the guard, apply the changes and
+return the updated document in one command. Missing and null counters start at zero. A guard that no longer matches
+returns `null`.
+
+Guards that read related documents need `$lookup`, so the adapter checks them and writes inside a transaction. Inside a
+caller's transaction, increments use that transaction and roll back with it. The adapter retries conflicts only in
+transactions it starts for its own writes. It never replays an application callback. Run batches outside an existing
+transaction because MongoDB has no savepoints.
 
 With an existing client the adapter detects `@db.ObjectId` on model IDs. For a new schema, set `objectId: true` to
 generate ObjectIds for every model, or pass a list such as `objectId: ["comments.thread"]`. The generator marks the IDs

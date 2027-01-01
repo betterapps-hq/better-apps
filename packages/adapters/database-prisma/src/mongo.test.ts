@@ -1,3 +1,4 @@
+import { setTimeout as delay } from "node:timers/promises"
 import { runAdapterTests, adapterTestSchema as schema } from "@better-apps/adapter-test"
 import { it, describe, beforeAll, beforeEach, afterAll, expect } from "vite-plus/test"
 import { betterAuthTests } from "../../../tooling/adapter-test/test/better-auth.js"
@@ -125,13 +126,82 @@ registerCases(!fullRun, () => {
   })
 })
 describe("Prisma on MongoDB", () => {
-  const { open } = mongoFixture(false)
+  const { open, client } = mongoFixture(false)
   if (fullRun) {
     return featureCase("prisma-mongodb", open)
   }
   runAdapterTests(it, open)
   outputTransformTests(it, open)
   relationTests(open)
+  it("waits for a competing write and returns each bounded increment exactly once", async () => {
+    const db = open()
+    const model = "comment"
+    const where = [{ field: "id", value: "a" }]
+    await db.create({ model, data: { id: "a", subjectId: "s", body: "before" } })
+    const { writes } = await client().$transaction(async (tx) => {
+      await db.withTransaction(tx).update({ model, where, update: { body: "committed" } })
+      const writes = Promise.allSettled(
+        Array.from({ length: 6 }, () =>
+          db.incrementOne({
+            model,
+            where: [...where, { field: "score", operator: "lt", value: 3 }],
+            increment: { score: 1 }
+          })
+        )
+      )
+      // Keep the document locked long enough for the other writers to contend before commit.
+      await delay(200)
+      return { writes }
+    })
+    const results = (await writes).map((result) => {
+      if (result.status === "rejected") {
+        throw result.reason
+      }
+      return result.value
+    })
+    expect(
+      results
+        .filter((row) => row !== null)
+        .map((row) => row.score)
+        .sort()
+    ).toEqual([1, 2, 3])
+    expect(await db.findOne({ model, where })).toMatchObject({ body: "committed", score: 3 })
+  })
+  it("keeps mapped values literal and initializes nullable BigInt counters with the right BSON type", async () => {
+    const db = open()
+    const model = "comment"
+    const where = [{ field: "id", value: "a" }]
+    await db.create({ model, data: { id: "a", subjectId: "s", body: "old", views: null } })
+    const set = { authorName: "$body", metadata: { value: "$score" }, createdAt: new Date("2026-07-01") }
+    const result = await db.incrementOne({ model, where, increment: { views: 2, score: 1 }, set })
+    expect(result).toMatchObject({ ...set, views: 2, score: 1, updatedAt: expect.any(Date) })
+    expect(await db.findOne({ model, where })).toEqual(result)
+    expect(await client().$runCommandRaw({ count: model, query: { views: { $type: "long" } } })).toMatchObject({ n: 1 })
+  })
+  it("keeps the full guard when a related row decides whether the counter can change", async () => {
+    const db = open()
+    const model = "comment"
+    await db.create({ model, data: { id: "a", subjectId: "s", body: "text" } })
+    const where = [{ from: "reaction", field: "commentId", matches: [{ field: "emoji", value: "yes" }] }]
+    const increment = { score: 1 }
+    expect(await db.incrementOne({ model, where, increment })).toBeNull()
+    await db.create({ model: "reaction", data: { id: "r", commentId: "a", emoji: "yes" } })
+    expect(await db.incrementOne({ model, where, increment })).toMatchObject({ id: "a", score: 1 })
+  })
+  it("rolls back increments with the caller's transaction", async () => {
+    const db = open()
+    const model = "comment"
+    const where = [{ field: "id", value: "a" }]
+    await db.create({ model, data: { id: "a", subjectId: "s", body: "text" } })
+    const cancel = transactionWrite(async (tx) => {
+      expect(await db.withTransaction(tx).incrementOne({ model, where, increment: { score: 1 } })).toMatchObject({
+        score: 1
+      })
+      return 0
+    })
+    expect(await db.batchWith({ queries: [cancel], operations: [] })).toBe(false)
+    expect(await db.findOne({ model, where })).toMatchObject({ score: 0 })
+  })
   it("admits one concurrent unique key and multiple omitted keys", async () => {
     const db = open()
     await db.create({ model: "comment", data: { id: "a", subjectId: "s", body: "Hi" } })

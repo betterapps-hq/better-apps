@@ -23,8 +23,10 @@ adapter suite does not establish that every feature has run against that provide
 | Cloudflare D1 through Miniflare                | `sqlite`                                                   | —                                                        | `d1Adapter`                                              |
 | MongoDB replica set                            | —                                                          | `mongodb` with Prisma 6, string IDs or ObjectId          | —                                                        |
 
-D1 uses atomic batches and does not support interactive transactions. MongoDB needs a replica set for transactions. The
-[test guide](../packages/tooling/adapter-test/README.md) covers server setup, the full dataset and local benchmarks.
+D1 uses atomic batches and does not support interactive transactions. MongoDB needs a replica set for transactions.
+[Prisma on MongoDB](../packages/adapters/database-prisma/README.md#mongodb) uses a single atomic command for increments
+guarded by fields on the same document. The [test guide](../packages/tooling/adapter-test/README.md) covers server
+setup, the full dataset and local benchmarks.
 
 ## JSON filters
 

@@ -108,6 +108,18 @@ export function filtered(where: ColumnWhere[], matchAny?: ColumnWhere[][]) {
   return pipeline
 }
 
+/** Evaluate every counter against the original document. Values supplied by the caller are never expressions. */
+export function incrementPipeline(set: Row, increment: Record<string, number>, bigints: ReadonlySet<string>) {
+  const changes: Row = Object.fromEntries(
+    Object.entries(set).map(([column, value]) => [key(column), { $literal: literal(value) }])
+  )
+  for (const [column, delta] of Object.entries(increment)) {
+    const amount = bigints.has(column) ? literal(BigInt(delta)) : delta
+    changes[key(column)] = { $add: [{ $ifNull: [ref(column), 0] }, amount] }
+  }
+  return [{ $set: changes }]
+}
+
 export function selection({ where, matchAny, sortBy, distinct, after, offset, limit, select, joins = [] }: Read) {
   const stages = filtered(where, matchAny)
   const order = { $sort: Object.fromEntries(sortBy.map((s) => [key(s.column), s.direction === "asc" ? 1 : -1])) }
