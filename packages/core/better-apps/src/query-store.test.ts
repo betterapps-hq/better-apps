@@ -55,16 +55,49 @@ describe("shared reads", () => {
     hide()
   })
 
-  it("keeps a list on network failure, but clears it when access is refused", async () => {
-    const { read, queries } = setup()
-    const first = page("old", "old cursor")
-    const denied = new BetterAppsClientError("FORBIDDEN", "Denied", { status: 403 })
-    read.mockResolvedValueOnce(first).mockRejectedValueOnce(new Error("offline")).mockRejectedValueOnce(denied)
-    await queries.load("list", input)
-    await Promise.all([queries.load("list", input), queries.loadMore("list", input)])
-    expect(queries.find("list", input)).toMatchObject({ state: "error", data: first, error: { message: "offline" } })
-    await queries.load("list", input)
-    expect(queries.find("list", input)).toMatchObject({ state: "error", data: null, error: denied })
+  it.each([new Error("offline"), new BetterAppsClientError("INTERNAL_ERROR", "unavailable", { status: 500 })])(
+    "keeps a list on $message, but clears it when access is refused",
+    async (failure) => {
+      const { read, queries } = setup()
+      const first = page("old", "old cursor")
+      const denied = new BetterAppsClientError("FORBIDDEN", "Denied", { status: 403 })
+      read.mockResolvedValueOnce(first).mockRejectedValueOnce(failure).mockRejectedValueOnce(denied)
+      await queries.load("list", input)
+      await Promise.all([queries.load("list", input), queries.loadMore("list", input)])
+      expect(queries.find("list", input)).toMatchObject({ state: "error", data: first, error: failure })
+      await queries.load("list", input)
+      expect(queries.find("list", input)).toMatchObject({ state: "error", data: null, error: denied })
+    }
+  )
+
+  it.each([
+    ["UNAUTHENTICATED", 401],
+    ["FORBIDDEN", 403],
+    ["NOT_FOUND", 404]
+  ] as const)("clears related reads on %s and ignores their late responses", async (code, status) => {
+    const late = deferred<Data>()
+    const denied = new BetterAppsClientError(code, "Denied", { status })
+    const read = vi.fn<QueryOptions<"list">["read"]>()
+    const queries = createQueryStore({
+      read,
+      accessKey: (_, input) => String(input.id)
+    })
+    const visible = { id: 1, month: 1 }
+    const hidden = { id: 1, month: 2 }
+    const other = { id: 2, month: 1 }
+    read.mockResolvedValue({ value: "original" })
+    const hide = queries.show("list", visible)
+    await Promise.all([visible, hidden, other].map((input) => queries.load("list", input)))
+    read.mockReturnValueOnce(late.promise).mockRejectedValueOnce(denied)
+    const refresh = queries.load("list", visible)
+    await queries.load("list", { id: 1, month: 3 })
+    expect(queries.find("list", visible)).toMatchObject({ state: "error", error: denied, data: null, isLoading: false })
+    expect(queries.find("list", hidden)).toBeUndefined()
+    late.resolve({ value: "outdated" })
+    await refresh
+    expect(queries.find("list", visible)?.data).toBeNull()
+    expect(queries.find("list", other)?.data).toEqual({ value: "original" })
+    hide()
   })
 
   it("discards a late answer and queued page when another person opens the same list", async () => {

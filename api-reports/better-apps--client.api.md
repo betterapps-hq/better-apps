@@ -112,6 +112,7 @@ export function queryKey(name: string, input: object): string;
 // @public
 export type QueryOptions<Name extends string> = {
     read(name: Name, input: QueryData, signal: AbortSignal): Promise<QueryData>;
+    accessKey?(name: Name, input: QueryData): string;
     page?(name: Name, input: QueryData): {
         rows: string;
         all?: boolean;

@@ -97,6 +97,51 @@ describe("useAvailability", () => {
     expect(view.result.current).toMatchObject({ state: "idle", days: [], slots: [] })
   })
 
+  it.each(["new", "cached"])("keeps slots hidden when opening a %s month after access is denied", async (month) => {
+    const test = setup()
+    const { id: eventTypeId } = await openForBooking(test)
+    const { show, hold } = page(test)
+    const view = await show((range: typeof january) => hooks.useAvailability({ eventTypeId, ...range }), january)
+    expect(view.result.current.slots.length).toBeGreaterThan(0)
+    if (month === "cached") {
+      view.rerender(february)
+      await settled(view)
+    }
+    expect(view.result.current.days[0]?.date).toBe(month === "cached" ? "2027-02-01" : "2027-01-01")
+
+    await test.api.updateEventType({ eventTypeId, isPublic: false }, test.as("maya"))
+    await act(() => view.result.current.refresh())
+    expect(view.result.current).toMatchObject({ error: { code: "UNAUTHENTICATED" }, slots: [], days: [] })
+
+    const release = hold("GET /availability")
+    try {
+      view.rerender(month === "cached" ? january : february)
+      expect(view.result.current).toMatchObject({ state: "loading", slots: [], days: [] })
+    } finally {
+      release()
+      await settled(view)
+    }
+    expect(view.result.current).toMatchObject({ error: { code: "UNAUTHENTICATED" }, slots: [], days: [] })
+
+    await test.api.updateEventType({ eventTypeId, isPublic: true }, test.as("maya"))
+    await act(() => view.result.current.refresh())
+    expect(view.result.current.slots.length).toBeGreaterThan(0)
+  })
+
+  it("keeps the previous month visible when the next one fails to load offline", async () => {
+    const test = setup()
+    const { id: eventTypeId } = await openForBooking(test)
+    const { show, dropped } = page(test)
+    const view = await show((range: typeof january) => hooks.useAvailability({ eventTypeId, ...range }), january)
+    const slots = view.result.current.slots
+    dropped.before = 1
+    view.rerender(february)
+    await settled(view)
+    expect(view.result.current.error).toMatchObject({ code: "NETWORK_ERROR" })
+    expect(view.result.current.slots).toBe(slots)
+    expect(view.result.current.days[0]?.date).toBe("2027-01-01")
+  })
+
   it("books once for a double click, and for another try after the connection dropped", async () => {
     const test = setup()
     const { id: eventTypeId } = await openForBooking(test)
