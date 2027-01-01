@@ -3,6 +3,48 @@
   "package": "@better-auth/drizzle-adapter",
   "version": "1.7.14",
   "revision": "a936663d3a3c811af82ee9e9418d986f70662d9b",
+  "testSuites": [
+    {
+      "include": ["packages/core/src/db/**/*.test.ts", "e2e/adapter/test/adapter-factory/**/*.ts"],
+      "review": ["../../core/core/src/factory.test.ts", "../../core/core/src/inspect.test.ts"]
+    },
+    {
+      "include": ["packages/test-utils/src/adapter/**/*.ts"],
+      "review": [
+        "../../tooling/adapter-test/test/better-auth.ts",
+        "../../tooling/adapter-test/src",
+        "../../tooling/adapter-test/test/relations.ts"
+      ]
+    },
+    {
+      "include": ["packages/drizzle-adapter/src/**/*.test.ts", "e2e/adapter/test/drizzle*/**/*.ts"],
+      "review": [
+        "src/drizzle-adapter.test.ts",
+        "src/relations.test.ts",
+        "../../tooling/adapter-test/test/guarded-writes.ts"
+      ]
+    },
+    {
+      "include": ["packages/kysely-adapter/src/**/*.test.ts", "e2e/adapter/test/kysely-adapter/**/*.ts"],
+      "review": [
+        "../database-kysely/src",
+        "../../tooling/adapter-test/test/sql.ts",
+        "../../tooling/adapter-test/test/guarded-writes.ts"
+      ]
+    },
+    {
+      "include": ["packages/prisma-adapter/src/**/*.test.ts", "e2e/adapter/test/prisma-adapter/**/*.ts"],
+      "review": ["../database-prisma/src/index.test.ts", "../../tooling/adapter-test/test/sql.ts"]
+    },
+    {
+      "include": ["packages/memory-adapter/src/**/*.test.ts", "e2e/adapter/test/memory-adapter/**/*.ts"],
+      "review": ["../database-memory/src/index.test.ts"]
+    },
+    {
+      "include": ["packages/mongo-adapter/src/**/*.test.ts", "e2e/adapter/test/mongo-adapter/**/*.ts"],
+      "review": ["../database-prisma/src/mongo.test.ts", "../database-prisma/src/mongo-query.test.ts"]
+    }
+  ],
   "files": {
     "packages/drizzle-adapter/src/drizzle-adapter.ts": {
       "forks": ["src/drizzle-adapter.ts"],

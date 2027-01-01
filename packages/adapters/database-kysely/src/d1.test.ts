@@ -1,50 +1,35 @@
-import { adapterTestSchema, runAdapterTests } from "@better-apps/adapter-test"
-import { generateTables } from "@better-apps/cli"
+import { runAdapterTests } from "@better-apps/adapter-test"
 import { CompiledQuery, Kysely } from "kysely"
-import { Miniflare } from "miniflare"
 import { beforeAll, afterAll, beforeEach, it, expect } from "vite-plus/test"
 import { featureCase } from "../../../tooling/adapter-test/test/feature-case.js"
 import { fullRun } from "../../../tooling/adapter-test/test/feature-performance.js"
 import { featureSchema } from "../../../tooling/adapter-test/test/feature-seeds.js"
+import { outputTransformTests } from "../../../tooling/adapter-test/test/output-transforms.js"
 import { measureAdapter } from "../../../tooling/adapter-test/test/performance.js"
+import { relationSchema, relationTests } from "../../../tooling/adapter-test/test/relations.js"
+import { generatedD1 } from "../test/d1.js"
 import { d1Adapter, d1Dialect, type D1Binding } from "./index.js"
 
-const schema = fullRun ? featureSchema : adapterTestSchema
-let runtime: Miniflare
+const schema = fullRun ? featureSchema : relationSchema
+let fixture: Awaited<ReturnType<typeof generatedD1>>
 let binding: D1Binding
 const open = () => d1Adapter(binding)({ schema })
 beforeAll(async () => {
-  runtime = new Miniflare({
-    workers: [
-      {
-        config: {
-          name: "adapter",
-          compatibilityDate: "2026-12-01",
-          manifest: { mainModule: "index.js", modules: { "index.js": { type: "esm", contents: "export default {}" } } },
-          env: { DB: { type: "d1", id: "adapter" } }
-        }
-      }
-    ]
-  })
-  binding = await runtime.getD1Database("DB")
-  const { code } = await generateTables({ database: d1Adapter(binding), tables: schema })
-  await binding.batch(
-    code!
-      .split(";")
-      .filter((s) => s.trim())
-      .map((s) => binding.prepare(s))
-  )
+  fixture = await generatedD1(schema)
+  binding = fixture.binding
 })
 if (!fullRun) {
   beforeEach(async () => {
     await binding.batch(["reaction", "comment"].map((t) => binding.prepare("DELETE FROM " + t)))
   })
 }
-afterAll(async () => runtime.dispose())
+afterAll(async () => fixture?.close())
 if (fullRun) {
   featureCase("kysely-d1", open)
 } else {
   runAdapterTests(it, open)
+  outputTransformTests(it, (tables) => d1Adapter(binding)({ schema: tables }))
+  relationTests(open)
 }
 it.runIf(process.env.BETTER_APPS_BENCH === "1")(
   "measures the shared workload",

@@ -50,10 +50,6 @@ import {
   everyOf,
   escapedLike,
   escapeLikePattern,
-  insensitiveEq,
-  insensitiveInArray,
-  insensitiveNe,
-  insensitiveNotInArray,
   jsonValueIn,
   maxSqliteListed,
   maxSqliteParameters,
@@ -485,20 +481,43 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
     return provider === "sqlite" && canUseIndex && isWorse ? sql`+${compared}` : compared
   }
 
-  function comparison(column: Column, { value, operator, mode }: Extract<ColumnWhere, { type: "field" }>): SQL {
+  function comparison(column: Column, { value, operator, mode, isJson }: Extract<ColumnWhere, { type: "field" }>): SQL {
     const insensitive =
       mode === "insensitive" &&
       (typeof value === "string" || (Array.isArray(value) && value.every((item) => typeof item === "string")))
     const likeMode = insensitive ? "insensitive" : "sensitive"
+    // Use the column encoder before lowering JSON strings, including their quotes.
+    const lower = (expression: unknown) =>
+      isJson && provider === "pg" ? sql`LOWER(${expression}::jsonb::text)` : sql`LOWER(${expression})`
+    const lowerValue = (item: unknown) => lower(isJson ? sql.param(item, column) : item)
+    // Apply the binary collation to the parameter so MySQL can still use the column index.
+    const operand = (item: unknown) =>
+      provider === "mysql" && typeof item === "string" ? sql`${sql.param(item, column)} COLLATE utf8mb4_bin` : item
     switch (operator) {
       case "in":
-        return insensitive
-          ? insensitiveInArray(column, asValues(column, value as string[], sql`LOWER(value)`) as string[] | SQL)
-          : inArray(column, asValues(column, value as unknown[]) as SQL)
-      case "not_in":
-        return insensitive
-          ? insensitiveNotInArray(column, asValues(column, value as string[], sql`LOWER(value)`) as string[] | SQL)
-          : notInArray(column, asValues(column, value as unknown[]) as SQL)
+      case "not_in": {
+        const compare = operator === "in" ? inArray : notInArray
+        const items = value as unknown[]
+        if (insensitive) {
+          const list = asValues(column, items, sql`LOWER(value)`)
+          return compare(lower(column), Array.isArray(list) ? list.map(lowerValue) : list)
+        }
+        if (isJson && provider === "mysql") {
+          // MySQL does not support IN for JSON. Keep the column's encoder for each parameter.
+          const matches =
+            someOf(items.map((item) => sql`CAST(${column} AS JSON) = CAST(${sql.param(item, column)} AS JSON)`)) ??
+            sql`false`
+          return operator === "in" ? matches : sql`NOT (${matches})`
+        }
+        if (isJson && provider === "pg") {
+          // Cast json columns as well as jsonb without losing the column's parameter encoder.
+          return compare(
+            sql`${column}::jsonb`,
+            items.map((item) => sql.param(item, column))
+          )
+        }
+        return compare(column, asValues(column, provider === "mysql" ? items.map(operand) : items) as SQL)
+      }
       case "contains":
       case "starts_with":
       case "ends_with": {
@@ -510,23 +529,17 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
         return escapedLike(column, pattern, provider, likeMode)
       }
       case "lt":
-        return lt(column, value)
       case "lte":
-        return lte(column, value)
       case "gt":
-        return gt(column, value)
       case "gte":
-        return gte(column, value)
       case "ne":
-        if (value === null) {
-          return isNotNull(column)
+      case "eq": {
+        if (value === null && (operator === "eq" || operator === "ne")) {
+          return operator === "eq" ? isNull(column) : isNotNull(column)
         }
-        return insensitive && typeof value === "string" ? insensitiveNe(column, value) : ne(column, value)
-      case "eq":
-        if (value === null) {
-          return isNull(column)
-        }
-        return insensitive && typeof value === "string" ? insensitiveEq(column, value) : eq(column, value)
+        const compare = { lt, lte, gt, gte, ne, eq }[operator]
+        return insensitive ? compare(lower(column), lowerValue(value)) : compare(column, operand(value))
+      }
     }
   }
 
@@ -772,7 +785,7 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
   function assignments(table: Table, name: string, increment: Record<string, number>, set: Row): Row {
     const values: Row = { ...set }
     for (const [key, delta] of Object.entries(increment)) {
-      values[key] = sql`${getColumn(table, name, key)} + ${delta}`
+      values[key] = sql`COALESCE(${getColumn(table, name, key)}, 0) + ${delta}`
     }
     return values
   }
@@ -1052,8 +1065,15 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
         if (!target) {
           return null
         }
-        await tx.update(table).set(values(table)).where(eq(id, target.id))
-        return readOne(tx.select().from(table).where(eq(id, target.id)).limit(1))
+        const changes = values(table)
+        await tx.update(table).set(changes).where(eq(id, target.id))
+        return readOne(
+          tx
+            .select()
+            .from(table)
+            .where(eq(id, changes.id ?? target.id))
+            .limit(1)
+        )
       }
       return inTransaction ? run(database) : transaction(run)
     }

@@ -18,6 +18,8 @@ import { identifiers, statement, alternatives, type SqlProvider } from "./sql-qu
 export { transactionWrite } from "./batch.js"
 export type { SqlProvider }
 export interface SqlOptions {
+  /** Generates a missing string ID for the mapped table. Defaults to a random UUID. */
+  generateId?: ((table: string) => string) | undefined
   /** Defaults to PostgreSQL. */
   provider?: SqlProvider
   /** PostgreSQL namespace. SQLite and MySQL use the connected database. */
@@ -372,7 +374,8 @@ export function sqlAdapter(id: string, connection: SqlConnection, options: SqlOp
       function assignments(q: Query, table: string, fields: Row, increment: Record<string, number>) {
         const set = Object.entries(fields).map(([name, value]) => column(name) + "=" + valueOf(q, table, name, value))
         for (const [name, value] of Object.entries(increment)) {
-          set.push(column(name) + "=" + column(name) + "+" + q.bind(value))
+          const key = column(name)
+          set.push(`${key}=COALESCE(${key},0)+${q.bind(value)}`)
         }
         if (!set.length) {
           throw new Error("An update needs at least one field.")
@@ -594,7 +597,7 @@ export function sqlAdapter(id: string, connection: SqlConnection, options: SqlOp
             options.schemaName
           ),
         getLimits: () => (connection.sqliteBatch ? { queriesPerRequest: 1000 } : {}),
-        generateId: () => crypto.randomUUID(),
+        generateId: options.generateId ?? (() => crypto.randomUUID()),
         supportsArrays: provider === "pg",
         supportsJSON: provider === "pg",
         toDriver(value) {

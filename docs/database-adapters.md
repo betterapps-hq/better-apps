@@ -26,6 +26,21 @@ adapter suite does not establish that every feature has run against that provide
 D1 uses atomic batches and does not support interactive transactions. MongoDB needs a replica set for transactions. The
 [test guide](../packages/tooling/adapter-test/README.md) covers server setup, the full dataset and local benchmarks.
 
+## JSON filters
+
+Use `in` or `not_in` without a `path` to compare the entire JSON value. Each list item is a separate candidate. For
+example, `{ field: "metadata", operator: "in", value: [1, 2] }` matches the JSON numbers `1` and `2`. To match the
+string `"1"`, pass `["1"]`. To match the array `[1, 2]`, pass `[[1, 2]]`.
+
+For case-insensitive comparisons of top-level JSON strings, set `mode: "insensitive"` with `eq`, `ne`, `in` or `not_in`.
+For example, `{ field: "metadata", operator: "in", value: ["ADA", "1"], mode: "insensitive" }` matches `"Ada"` and
+`"1"`. It excludes the number `1` and the longer string `"Adams"`. Each database applies its own lowercase rules.
+
+With the default case-sensitive comparison, Drizzle, Prisma and Kysely compare PostgreSQL `json` and `jsonb` columns as
+`jsonb`. On MySQL they compare each candidate for equality and group the results under the other filters. For a nonempty
+candidate list, neither operator matches a SQL `NULL`. An empty `in` matches no rows and an empty `not_in` leaves the
+other filters in effect.
+
 ## Bulk inserts
 
 For `createMany` calls with at least 30 rows, these adapters can bind an entire batch as one JSON parameter. They check

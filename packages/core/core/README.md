@@ -29,6 +29,12 @@ const projects = await db.findMany({
 })
 ```
 
+## Select fields
+
+In `findOne` and `findMany`, `select` accepts a schema field name or its configured `fieldName`. If `authorName` maps to
+`author`, both `select: ["author"]` and `select: ["authorName"]` return `{ authorName: "Ada" }`. A schema field name
+takes precedence over another field's mapped name. Unknown names raise an error.
+
 ## Related rows
 
 Both `findOne` and `findMany` accept `join`. Each key is a model name, including any namespace in the schema. Use `true`
@@ -40,6 +46,29 @@ Join limits apply per parent, independently of parent pagination. Child order is
 ambiguous relationships. Drivers can return a `joinedRows` array of row groups in join order. When they omit it, the
 factory fetches related rows for up to 500 parent keys at a time. The factory removes keys needed only for matching.
 
+## Update a row
+
+`incrementOne` adds finite numbers to numeric fields and can assign other fields with `set` in the same write. Missing
+and null counters start at zero. Use `increment: {}` with `set` for a guarded change that leaves counters alone. A guard
+miss returns `null`. The factory rejects non-finite affected-row counts from `updateMany`.
+
+If `increment` and `set` target the same column, the factory rejects the entire write or batch before it reaches the
+driver. This includes a zero increment or an explicit `null` assignment. A `set` value of `undefined` counts as omitted.
+An increment takes precedence over an automatic `onUpdate` value for that column.
+
+## Input transforms
+
+On create, `transform.input` receives the field value after defaults are applied. It can supply a value for a missing
+field by handling `undefined`. On a partial update, omitted fields skip the transform unless they have an `onUpdate`
+callback. The transform then receives the callback's result, even when it is `undefined`.
+
+A transform can return `null` to clear a nullable field or `undefined` to omit it. On insert, an optional field with
+`onUpdate` and no default that remains `undefined` is stored as `null` so Drizzle won't run its update hook on insert.
+
+For `update`, `updateMany` and `incrementOne`, at least one requested assignment or increment must remain after
+conversion. Automatic `onUpdate` values alone don't count. The factory checks every write before sending a batch to the
+driver.
+
 ## Consume a row
 
 Use `await db.consumeOne({ model: "task", where: [{ field: "id", value: "t1" }] })` to atomically delete and return a
@@ -48,7 +77,8 @@ the same row twice. Use a unique filter when it matters which row wins.
 
 ## Verify a schema
 
-Adapters with a live database expose `await db.verifySchema()`. It returns a list of mismatches, empty on success. See
+Adapters with a live database expose `await db.verifySchema()`. It returns a list of mismatches, empty on success. The
+check includes required columns that would prevent an insert when omitted. See
 [what the CLI checks](../../tooling/cli/README.md#check-a-live-database).
 
 ## Write an adapter

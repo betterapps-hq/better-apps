@@ -16,10 +16,28 @@ isolate each test and close connections in your runner's teardown hooks. The sui
 literal matching, joins, pagination, grouping, guarded writes, rollback and cascades. Add driver-specific tests for
 transactions opened by the caller.
 
-The cases draw on
-[Better Auth's adapter suites](https://github.com/better-auth/better-auth/tree/main/packages/test-utils/src/adapter/suites).
+The [shared regressions](src/regressions.ts) adapt Better Auth's
+[basic and case-insensitive suites](https://github.com/better-auth/better-auth/tree/498825473a8b1482ed39ac1a1e897db96a9214c3/packages/test-utils/src/adapter/suites),
+[factory](https://github.com/better-auth/better-auth/tree/498825473a8b1482ed39ac1a1e897db96a9214c3/packages/core/src/db/adapter/factory.test.ts)
+and [adapter tests](https://github.com/better-auth/better-auth/tree/498825473a8b1482ed39ac1a1e897db96a9214c3/packages).
+The [multi-relation cases](test/relations.ts) use extra tables in our integration suites. The
+[PostgreSQL lock tests](test/guarded-writes.ts) adapt the
+[Kysely](https://github.com/better-auth/better-auth/tree/498825473a8b1482ed39ac1a1e897db96a9214c3/e2e/adapter/test/kysely-adapter/adapter.kysely.guarded-write.pg.test.ts)
+and
+[Drizzle](https://github.com/better-auth/better-auth/tree/498825473a8b1482ed39ac1a1e897db96a9214c3/e2e/adapter/test/drizzle-adapter/adapter.drizzle.pg.increment-one-contention.test.ts)
+contention tests. They use separate connections to check a guard that changes while a write waits.
 
 ## Database tests
+
+The [Better Auth test harness](test/better-auth.ts) runs the published standard, case-insensitive and UUID suites as
+part of the normal test run for memory, Drizzle, Kysely and Prisma. SQL adapters run on SQLite by default and on
+PostgreSQL and MySQL with `BETTER_APPS_TEST_SERVERS=1`. The extended suites cover SQL Server and CockroachDB for both
+Prisma and Kysely, plus Prisma MongoDB with string IDs. Kysely also runs on Node SQLite and D1. The custom ID generator
+test runs in every standard suite.
+
+Both Better Auth dependencies are development-only. The harness stays in this repository so community adapters can use
+`runAdapterTests` with their own runner. The UUID suite repeats many standard cases under UUID generation. The published
+suites include setup checks and headings in their test counts.
 
 The CI database matrix runs Drizzle, Prisma and Kysely separately. The Prisma and Kysely suites use generated schemas.
 The default tests include SQLite and Kysely on D1 in Miniflare. Run `bun test/bun.mjs` inside the built Kysely package

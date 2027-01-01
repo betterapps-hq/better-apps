@@ -8,6 +8,9 @@ import { index, mysqlTable, varchar } from "drizzle-orm/mysql-core"
 import { drizzle as drizzleMysql } from "drizzle-orm/mysql-proxy"
 import { customType, integer, sqliteTable, text } from "drizzle-orm/sqlite-core"
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
+import { guardedWriteTests } from "../../../tooling/adapter-test/test/guarded-writes.js"
+import { jsonMembershipTests, jsonStringFilterTests } from "../../../tooling/adapter-test/test/json-membership.js"
+import { outputTransformTests } from "../../../tooling/adapter-test/test/output-transforms.js"
 import { measureAdapter } from "../../../tooling/adapter-test/test/performance.js"
 import { databases, schema, tablesOf, type TestDatabase } from "../test/databases.js"
 import { drizzleAdapter, type DrizzleAdapterConfig } from "./index.js"
@@ -46,6 +49,16 @@ describe.each(databases)("drizzleAdapter on $name", ({ name, connect, dispose, u
   afterAll(async () => dispose?.())
 
   runAdapterTests(it, () => adapter)
+  outputTransformTests(it, (tables) =>
+    drizzleAdapter(database.db, { provider: database.provider, ...database.config })({ schema: tables })
+  )
+  jsonStringFilterTests(() => adapter, name === "PostgreSQL" ? "public" : undefined)
+  if (name === "MySQL" || name === "PostgreSQL") {
+    jsonMembershipTests(() => adapter, name === "PostgreSQL" ? "public" : undefined)
+  }
+  if (name === "PostgreSQL") {
+    guardedWriteTests(() => adapter, "public")
+  }
   it.skipIf(name === "MySQL dialect on SQLite")("verifies the live schema", async () => {
     expect(await adapter.verifySchema!()).toEqual([])
   })
@@ -75,6 +88,19 @@ describe.each(databases)("drizzleAdapter on $name", ({ name, connect, dispose, u
       expect(
         await adapter.findOne({ model: "comment", where: [{ field: "id", value: created.id as string }] })
       ).toEqual(created)
+    })
+
+    it("keeps an optional onUpdate column null when the input transform returns undefined", async () => {
+      const comment = schema.comment!
+      const updatedAt = { ...comment.fields.updatedAt!, transform: { input: () => undefined } }
+      const db = drizzleAdapter(database.db, { provider: database.provider, ...database.config })({
+        schema: { ...schema, comment: { ...comment, fields: { ...comment.fields, updatedAt } } }
+      })
+      const data = { id: "unmodified", subjectId: "post", body: "Hi" }
+      await db.create({ model: "comment", data })
+      expect(await db.findOne({ model: "comment", where: [{ field: "id", value: data.id }] })).toMatchObject({
+        updatedAt: null
+      })
     })
 
     it("stores JSON and lists as JSON, not as a JSON string of it", async () => {
@@ -1164,11 +1190,53 @@ describe.each(databases)("drizzleAdapter on $name", ({ name, connect, dispose, u
     })
   })
 
+  it("compares both operands without case in a text range", async () => {
+    await addComment({ id: "a", body: "Ada" })
+    await addComment({ id: "b", body: "Bob" })
+    await addComment({ id: "c", body: "alice" })
+    for (const [operator, expected] of [
+      ["gt", ["b", "c"]],
+      ["gte", ["a", "b", "c"]],
+      ["lt", []],
+      ["lte", ["a"]]
+    ] as const) {
+      const rows = await adapter.findMany({
+        model: "comment",
+        where: [{ field: "body", operator, value: "aDa", mode: "insensitive" }],
+        sortBy: { field: "id", direction: "asc" }
+      })
+      expect(ids(rows)).toEqual(expected)
+    }
+  })
+
+  it("keeps text comparisons case-sensitive by default across database collations", async () => {
+    await addComment({ id: "a", body: "Ada" })
+    for (const operator of ["eq", "ne", "in", "not_in", "contains", "starts_with", "ends_with"] as const) {
+      const value = operator === "in" || operator === "not_in" ? ["ada", "other"] : "ada"
+      const count = await adapter.count({ model: "comment", where: [{ field: "body", operator, value }] })
+      expect(count).toBe(operator === "ne" || operator === "not_in" ? 1 : 0)
+    }
+  })
+
   describe("update, updateMany and deleteMany", () => {
     beforeEach(async () => {
       await addComment({ id: "a", subjectId: "x" })
       await addComment({ id: "b", subjectId: "x" })
       await addComment({ id: "c", subjectId: "y" })
+    })
+
+    it.each(["update", "incrementOne"])("returns the stored row when %s changes its id", async (operation) => {
+      const model = "comment"
+      const where = [{ field: "id", value: "a" }]
+      const edit = { id: "moved", body: "Edited" }
+      const updated =
+        operation === "update"
+          ? await adapter.update({ model, where, update: edit })
+          : await adapter.incrementOne({ model, where, increment: { score: 1 }, set: edit })
+      const saved = await adapter.findOne({ model, where: [{ field: "id", value: "moved" }] })
+      expect(saved).toMatchObject({ ...edit, score: operation === "update" ? 0 : 1 })
+      expect(await adapter.findOne({ model, where })).toBeNull()
+      expect(updated).toEqual(saved)
     })
 
     it("updates the first matching row and sets onUpdate fields", async () => {
@@ -1537,6 +1605,19 @@ describe.each(databases)("drizzleAdapter on $name", ({ name, connect, dispose, u
 })
 
 describe("drizzleAdapter", () => {
+  it.each([Number.NaN, Infinity, "2"])("rejects an invalid MySQL affected count of %s", async (affectedRows) => {
+    const item = mysqlTable("item", {
+      id: varchar("id", { length: 36 }).primaryKey(),
+      name: varchar("name", { length: 64 })
+    })
+    const db = drizzleMysql(async () => ({ rows: [{ affectedRows }] }), { schema: { item } })
+    const adapter = drizzleAdapter(db, { provider: "mysql" })({
+      schema: tablesOf({ item: { fields: { name: { type: "string" } } } })
+    })
+    await expect(
+      adapter.updateMany({ model: "item", where: [{ field: "id", value: "a" }], update: { name: "new" } })
+    ).rejects.toThrow(/how many rows/)
+  })
   it("asks MySQL to find the rows with the same value before anything about their other rows", async () => {
     const database = await databases.find(({ name }) => name === "MySQL dialect on SQLite")!.connect()
     const adapter = drizzleAdapter(database.db, { provider: "mysql", schema: database.schema })({ schema })

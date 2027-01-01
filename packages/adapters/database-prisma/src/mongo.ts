@@ -15,10 +15,21 @@ import { filtered, selection, key } from "./mongo-query.js"
 
 export type MongoOptions = {
   provider: "mongodb"
+  /** Generate a missing ID for the mapped collection. ObjectId fields require 24 hexadecimal characters. */
+  generateId?: ((table: string) => string) | undefined
   /** Use ObjectId for all models or a list of logical model names. */
   objectId?: boolean | readonly string[]
 }
-type MongoField = { name: string; nativeType?: [string, unknown] | null; dbName?: string | null }
+type MongoField = {
+  name: string
+  nativeType?: [string, unknown] | null
+  dbName?: string | null
+  kind?: string
+  isRequired?: boolean
+  isList?: boolean
+  isUpdatedAt?: boolean
+  hasDefaultValue?: boolean
+}
 type Metadata = { models: Record<string, { fields: MongoField[] }> }
 
 function rawId(value: unknown) {
@@ -211,6 +222,20 @@ export function mongoAdapter(database: MongoDatabase, options: MongoOptions): Da
           issues.push("Missing Prisma model " + table.modelName + ".")
           continue
         }
+        // Prisma supplies defaults and manages relations. Only extra required values block a create.
+        for (const field of fields) {
+          if (
+            field.name !== "id" &&
+            !Object.hasOwn(table.fields, field.name) &&
+            field.isRequired &&
+            !field.hasDefaultValue &&
+            !field.isUpdatedAt &&
+            !field.isList &&
+            field.kind !== "object"
+          ) {
+            issues.push(`Unexpected required Prisma field ${name}.${field.dbName ?? field.name}.`)
+          }
+        }
         for (const [k, attr] of Object.entries({ id, ...table.fields })) {
           const field = fields.find((f) => f.name === k)
           if (!field || (field.dbName ?? field.name) !== keyOf(k)) {
@@ -317,15 +342,26 @@ export function mongoAdapter(database: MongoDatabase, options: MongoOptions): Da
         pipeline.push({ $project: { _id: 1 } })
         return (await model.aggregateRaw({ pipeline })).map((row) => rawId(row._id))
       }
-      async function update(table: string, where: ColumnWhere[], fields: Row) {
+      async function update(table: string, where: ColumnWhere[], fields: Row, increment: Record<string, number> = {}) {
         const model = models.get(table)!
         return atomic(async (tx) => {
           const target = model.delegate(tx)
-          const [id] = await ids(target, where, true)
-          if (id === undefined) {
+          const counters = Object.keys(increment)
+          const project = Object.fromEntries(counters.map((name) => [key(name), 1]))
+          const [match] = await target.aggregateRaw({
+            pipeline: [...filtered(where), { $limit: 1 }, { $project: { _id: 1, ...project } }]
+          })
+          if (!match) {
             return null
           }
-          const row = await target.update({ where: { id }, data: model.encode(fields) })
+          // Prisma leaves null counters untouched. Initialize them in the transaction that selected the row.
+          const data = { ...fields }
+          for (const name of counters) {
+            const delta = increment[name]!
+            const current = match[key(name)]
+            data[name] = current === null || current === undefined ? delta : { increment: delta }
+          }
+          const row = await target.update({ where: { id: rawId(match._id) }, data: model.encode(data) })
           return model.decode(row, false)
         })
       }
@@ -368,11 +404,7 @@ export function mongoAdapter(database: MongoDatabase, options: MongoOptions): Da
           }))
         },
         update: (input) => update(input.table, input.where, input.update),
-        incrementOne: ({ table, where, set, increment }) =>
-          update(table, where, {
-            ...set,
-            ...Object.fromEntries(Object.entries(increment).map(([name, value]) => [name, { increment: value }]))
-          }),
+        incrementOne: ({ table, where, set, increment }) => update(table, where, set, increment),
         updateMany: ({ table, where, update }) =>
           atomic(async (tx) => {
             const model = models.get(table)!,
@@ -406,7 +438,7 @@ export function mongoAdapter(database: MongoDatabase, options: MongoOptions): Da
         options: { ...options, objectId: Object.keys(schema).filter((k) => objectIds.has(schema[k]!.modelName)) },
         verifySchema,
         getLimits: () => ({}),
-        generateId: (table) => (objectIds.has(table) ? newId() : crypto.randomUUID()),
+        generateId: options.generateId ?? ((table) => (objectIds.has(table) ? newId() : crypto.randomUUID())),
         supportsArrays: false,
         supportsJSON: true,
         toDriver: (v, { table, column, field }) => {

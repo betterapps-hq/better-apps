@@ -75,16 +75,24 @@ export function statement(provider: SqlProvider, schemaName?: string, prefix = "
       const insensitive =
         w.mode === "insensitive" &&
         (typeof value === "string" || (Array.isArray(value) && value.every((v) => typeof v === "string")))
-      // Applying COLLATE to an indexed MySQL column can force a full scan. Collate the parameter instead.
-      const key = insensitive ? `lower(${left})` : left
+      const pgJson = provider === "pg" && w.isJson
+      // Keep JSON quotes so the string "1" stays distinct from the number 1. PostgreSQL's lower needs text.
+      const lower = (expression: string) => (pgJson ? `lower(${expression}::jsonb::text)` : `lower(${expression})`)
+      const key = insensitive ? lower(left) : left
       function param(v: unknown) {
+        // PostgreSQL drivers otherwise bind a JSON array as a native SQL array.
+        if (pgJson && v !== null) {
+          const json = bind(JSON.stringify(v))
+          return insensitive ? lower(json) : json + "::jsonb"
+        }
         if (provider === "mssql" && typeof v === "string") {
           const arg = bind(v)
           return (insensitive ? "lower(" + arg + ")" : arg) + " COLLATE Latin1_General_100_BIN2"
         }
         if (insensitive) {
-          return `lower(${bind(v)})`
+          return lower(bind(v))
         }
+        // Applying COLLATE to an indexed MySQL column can force a full scan. Collate the parameter instead.
         return bind(v) + (provider === "mysql" && typeof v === "string" ? " COLLATE utf8mb4_bin" : "")
       }
       if (operator === "in" || operator === "not_in") {
@@ -101,7 +109,14 @@ export function statement(provider: SqlProvider, schemaName?: string, prefix = "
             "))"
           )
         }
-        return key + (operator === "in" ? " IN (" : " NOT IN (") + items.map(param).join(",") + ")"
+        if (w.isJson && !insensitive && provider === "mysql") {
+          // MySQL does not support IN for JSON. The factory has encoded each candidate separately.
+          const matches = alternatives(items.map((item) => `CAST(${left} AS JSON) = CAST(${bind(item)} AS JSON)`))
+          return operator === "in" ? matches : "NOT " + matches
+        }
+        // PostgreSQL defines equality for jsonb, but an existing column may be json.
+        const target = pgJson && !insensitive ? left + "::jsonb" : key
+        return target + (operator === "in" ? " IN (" : " NOT IN (") + items.map(param).join(",") + ")"
       }
       if (operator === "contains" || operator === "starts_with" || operator === "ends_with") {
         // SQLite LIKE ignores ASCII case even under a binary collation.

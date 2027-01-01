@@ -7,7 +7,9 @@ import { toSnakeCase } from "./string.js"
 function catalog(provider: SqlProvider, schema?: string) {
   if (provider === "sqlite") {
     return [
-      `SELECT t.name tbl,c.name col,c.type kind,c."notnull" required,c.pk pk
+      `SELECT t.name tbl,c.name col,c.type kind,c."notnull" required,
+       (c.dflt_value IS NULL AND NOT (c.pk=1 AND upper(c.type)='INTEGER' AND
+         (SELECT count(*) FROM pragma_table_info(t.name) p WHERE p.pk>0)=1)) needsvalue,c.pk pk
      FROM sqlite_schema t JOIN pragma_table_info(t.name) c WHERE t.type='table'`,
       `SELECT t.name tbl,i.name idx,i."unique" uniq,k.name col,k.seqno pos
      FROM sqlite_schema t JOIN pragma_index_list(t.name) i JOIN pragma_index_info(i.name) k
@@ -16,7 +18,9 @@ function catalog(provider: SqlProvider, schema?: string) {
   }
   if (provider === "mssql") {
     return [
-      `SELECT t.name tbl,c.name col,TYPE_NAME(c.user_type_id) kind,1-c.is_nullable required
+      `SELECT t.name tbl,c.name col,TYPE_NAME(c.user_type_id) kind,1-c.is_nullable required,
+       CASE WHEN c.default_object_id=0 AND c.is_identity=0 AND c.is_computed=0 AND c.generated_always_type=0
+         AND c.system_type_id<>189 THEN 1 ELSE 0 END needsvalue
      FROM sys.tables t JOIN sys.columns c ON t.object_id=c.object_id WHERE t.schema_id=SCHEMA_ID()`,
       `SELECT t.name tbl,i.name idx,i.is_unique uniq,c.name col,k.key_ordinal pos,i.filter_definition
      FROM sys.tables t JOIN sys.indexes i ON t.object_id=i.object_id
@@ -27,8 +31,13 @@ function catalog(provider: SqlProvider, schema?: string) {
   }
   const current = provider === "mysql" ? "database()" : "current_schema()"
   const namespace = schema && provider !== "mysql" ? "'" + schema.replaceAll("'", "''") + "'" : current
+  const noDefault =
+    provider === "mysql"
+      ? "column_default IS NULL AND extra NOT LIKE '%auto_increment%' AND extra NOT LIKE '%GENERATED%'"
+      : "column_default IS NULL AND is_identity='NO' AND is_generated='NEVER'"
   const columns = `SELECT table_name AS tbl,column_name AS col,data_type AS kind,
-    CASE WHEN is_nullable='NO' THEN 1 ELSE 0 END AS required FROM information_schema.columns WHERE table_schema=${namespace}`
+    CASE WHEN is_nullable='NO' THEN 1 ELSE 0 END AS required,
+    CASE WHEN ${noDefault} THEN 1 ELSE 0 END AS needsvalue FROM information_schema.columns WHERE table_schema=${namespace}`
   if (provider === "mysql") {
     return [
       columns,
@@ -128,7 +137,7 @@ export async function verifySqlSchema(
   physical?: (table: string, column?: string) => string
 ): Promise<string[]> {
   const [columnSql, indexSql] = catalog(provider, schemaName)
-  const columns = await read(columnSql, ["tbl", "col", "kind", "required", "pk"]),
+  const columns = await read(columnSql, ["tbl", "col", "kind", "required", "needsvalue", "pk"]),
     indexes = await read(indexSql, [
       "tbl",
       "idx",
@@ -172,6 +181,14 @@ export async function verifySqlSchema(
       if (!optional && !Number(actual.required) && !Number(actual.pk)) {
         issues.push("Column " + label + " allows null.")
       }
+    }
+    // Like Better Auth's schema diff, report columns that would reject an otherwise valid insert.
+    const written = new Set(["id", ...Object.keys(table.fields)].map(key))
+    const extra = fields
+      .filter((field) => Number(field.required) && Number(field.needsvalue) && !written.has(String(field.col)))
+      .map((field) => String(field.col))
+    for (const column of extra.sort()) {
+      issues.push(`Unexpected required column ${name}.${column}.`)
     }
     const found = new Map<string, { columns: string[]; unique: boolean; filter?: string }>()
     for (const row of indexes.filter((i) => i.tbl === name)) {

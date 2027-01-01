@@ -73,6 +73,7 @@ config as `generate`. The command reads metadata and prints any mismatches. It e
 connection error or an unsupported adapter. It writes no schema files and runs no migrations.
 
 For SQL, the check covers managed tables, column type families, nullability, unique IDs and declared indexes in column
-order. For MongoDB it checks collections and indexes, plus field and ObjectId mappings in the Prisma Client. It skips
-tables excluded from migrations. It does not inspect every MongoDB document or check SQL defaults, foreign keys or
+order. It reports extra required columns when an insert cannot omit them, accounting for defaults and generated values.
+For MongoDB it checks collections, indexes, mappings and required scalar fields exposed by Prisma Client. It skips
+tables excluded from migrations. It does not inspect every document or compare SQL default expressions, foreign keys or
 triggers. The memory adapter has no live catalog.

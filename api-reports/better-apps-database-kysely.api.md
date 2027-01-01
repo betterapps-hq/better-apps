@@ -13,7 +13,7 @@ import { SqlOptions } from '@better-apps/core/db/sql';
 import { transactionWrite } from '@better-apps/core/db/sql';
 
 // @public
-export function d1Adapter(db: D1Binding): DatabaseAdapterFactory;
+export function d1Adapter(db: D1Binding, options?: Pick<SqlOptions, "generateId">): DatabaseAdapterFactory;
 
 // @public
 export interface D1Binding {

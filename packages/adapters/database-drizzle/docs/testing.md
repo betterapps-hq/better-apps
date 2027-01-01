@@ -16,15 +16,20 @@ writes for each dialect.
 | Neon over WebSockets    | `neon-serverless`, Neon's serverless driver         | With `pnpm test:servers` |
 | MySQL                   | `mysql2`                                            | With `pnpm test:servers` |
 
-`pnpm test` skips the databases that need a server. To run them, start Docker and run:
+The [Better Auth integration](../src/better-auth.test.ts) runs the published standard, case-insensitive and UUID suites
+unchanged. It uses SQLite by default. Server mode adds PostgreSQL and MySQL. The suites change models during a run, so
+each migration builds the requested tables through the Better Apps CLI and Drizzle Kit. The servers use an isolated
+PostgreSQL schema or MySQL database and remove it after the tests.
+
+`pnpm test` skips the databases that need a server. With Docker running, use the server test command.
 
 ```sh
 pnpm --filter @better-apps/database-drizzle test:servers
 ```
 
-It starts PostgreSQL 17, MySQL 8.4 and Neon's proxy from `test/compose.yaml`, then runs every test against all nine
-databases. The servers keep their data in memory and stay up for the next run. Stop them with `pnpm test:servers:down`.
-They listen on ports 15432, 13306 and 14444, outside the ranges Windows reserves for Hyper-V.
+It starts PostgreSQL 17, MySQL 8.4 and Neon's proxy from `test/compose.yaml`, then runs the adapter tests. The servers
+keep their data in memory and stay up for the next run. Stop them with `pnpm test:servers:down`. They listen on ports
+15432, 13306 and 14444, outside the ranges Windows reserves for Hyper-V.
 
 The Neon proxy image is a community build of Neon's open-source proxy that Neon's local development guide points to. It
 serves the serverless driver's HTTP and WebSocket protocols, so no Neon account is needed. The compose file pins it by

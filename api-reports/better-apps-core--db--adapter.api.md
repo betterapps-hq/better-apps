@@ -137,6 +137,7 @@ export type ColumnWhere = {
     operator: WhereOperator;
     mode: "sensitive" | "insensitive";
     isReference?: boolean;
+    isJson?: boolean;
     isIndexed?: boolean;
 }
 /** On a value inside a JSON column. Any of the `values` matches. */

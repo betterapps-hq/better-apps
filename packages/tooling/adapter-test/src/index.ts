@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import type { DatabaseAdapter, Row } from "@better-apps/core"
+import { readRegressions, writeRegressions } from "./regressions.js"
 
 export { adapterTestSchema, testTables } from "./schema.js"
 
@@ -24,6 +25,8 @@ export function runAdapterTests(
   function check(name: string, run: (db: DatabaseAdapter) => Promise<void>) {
     test(name, async () => run(await open()))
   }
+  readRegressions(check)
+  writeRegressions(check)
   check("round-trips defaults, renamed fields, JSON and lists", async (db) => {
     const row = await db.create({
       model,
