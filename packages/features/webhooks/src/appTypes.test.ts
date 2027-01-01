@@ -192,8 +192,8 @@ describe("the types of an app", () => {
       async () => plain.api.webhooks.create({ url: "", events: [], queue: {} }),
       // @ts-expect-error There's no such status.
       async () => plain.api.webhooks.update({ destinationId: "", status: "sent" }),
-      // @ts-expect-error It needs a key.
-      () => webhooks({})
+      // @ts-expect-error Only a managed app can supply the missing key.
+      () => createBetterApps({ ...base, features: [webhooks()] })
     ]
     expect(wrong).toHaveLength(7)
     expectTypeOf<Awaited<ReturnType<typeof plain.api.webhooks.get>>["destination"]["metadata"]>().toEqualTypeOf<null>()

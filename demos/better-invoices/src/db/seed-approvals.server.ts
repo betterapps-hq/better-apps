@@ -1,8 +1,7 @@
-import { count } from "drizzle-orm"
+import { count, sql } from "drizzle-orm"
 import { approvalOf } from "../approval"
 import type { app as App } from "../better-apps.server"
 import { isDraft } from "../invoice-approval.server"
-import { btapWorkflowsRun } from "./better-apps-schema"
 import { db } from "./database.server"
 import { findDemoPeople, inStudio, type Person } from "./demo-people.server"
 
@@ -33,7 +32,7 @@ export const afterStart: Promise<unknown>[] = []
  * there's an approval waiting on Ada and one back with Alan. The third draft is left for whoever tries the app.
  */
 export async function seedApprovals(app: typeof App) {
-  const [existing] = await db.select({ runs: count() }).from(btapWorkflowsRun)
+  const [existing] = await db.select({ runs: count() }).from(sql`"btap_workflows_run"`)
   const people = await findDemoPeople()
   if (existing?.runs || !people) {
     return

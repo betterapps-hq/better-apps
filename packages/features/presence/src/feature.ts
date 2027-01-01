@@ -1,4 +1,7 @@
 import {
+  type ManagedFeature,
+  type BetterAppsFeature,
+  type DeploymentProvider,
   BetterAppsError,
   defineAction,
   defineFeature,
@@ -199,7 +202,24 @@ async function roomOf(config: Config, { subjects, input }: ActionContext<unknown
 }
 
 /** Shows who else has a record open, and what they're doing there. */
-export function presence<const Options extends PresenceOptions>(options: Options) {
+export function presence<const Options extends Omit<PresenceOptions, "adapter"> & { adapter?: never }>(
+  options: Options
+): ManagedFeature<PresenceFeature<Omit<Options, "adapter"> & Pick<PresenceOptions, "adapter">>>
+export function presence<const Options extends PresenceOptions>(options: Options): PresenceFeature<Options>
+export function presence(
+  options: PresenceOptions | (Omit<PresenceOptions, "adapter"> & { adapter?: never })
+): BetterAppsFeature | ManagedFeature {
+  if (options.adapter === undefined) {
+    return {
+      definition: { id: "presence", requires: ["rooms"], usesSubjects: Object.keys(options.subjects) },
+      bind: (provider: DeploymentProvider) =>
+        createFeature({ ...options, adapter: provider.binding("rooms") as PresenceOptions["adapter"] })
+    } satisfies ManagedFeature
+  }
+  return createFeature(options)
+}
+
+function createFeature<const Options extends PresenceOptions>(options: Options) {
   type Types = TypesOf<Options>
   type SubjectType = keyof Types & string
   type ListedPerson<Type extends SubjectType> = Person<Types[Type]["sharedMetadata"]>
@@ -256,4 +276,6 @@ export function presence<const Options extends PresenceOptions>(options: Options
 }
 
 /** The presence feature as `presence()` returns it. */
-export type PresenceFeature<Options extends PresenceOptions = PresenceOptions> = ReturnType<typeof presence<Options>>
+export type PresenceFeature<Options extends PresenceOptions = PresenceOptions> = ReturnType<
+  typeof createFeature<Options>
+>

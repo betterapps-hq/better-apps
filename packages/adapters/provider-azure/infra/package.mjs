@@ -1,0 +1,81 @@
+import { copyFile, cp, lstat, mkdir, readFile, writeFile } from "node:fs/promises"
+import { basename, dirname, join, resolve } from "node:path"
+import { fileURLToPath } from "node:url"
+import { build, createBuilder } from "vite-plus"
+import { managedEngine } from "../dist/databases.js"
+
+// Build a fresh, allowlisted Docker context. Never send the checkout, environment or developer credentials to a builder.
+const [, , config, review, output, migrations] = process.argv
+if (!config || !review || !output) {
+  throw new Error("Pass an app config, a reviewed deployment plan and a new output directory.")
+}
+const { database, resources } = JSON.parse(await readFile(review, "utf8"))
+const engine = managedEngine(database)
+const web = resources.some((resource) => resource.key === "authKey")
+const directory = resolve(output)
+await mkdir(directory)
+await mkdir(join(directory, "migrations"))
+if (engine) {
+  for (const file of await engine.migrationFiles(migrations)) {
+    await copyFile(join(migrations, file), join(directory, "migrations", file))
+  }
+}
+await copyFile(new URL("./Dockerfile", import.meta.url), join(directory, "Dockerfile"))
+if (web) {
+  const root = dirname(resolve(config))
+  const original = process.cwd()
+  try {
+    process.chdir(root)
+    const builder = await createBuilder({ root, mode: "azure", envDir: false })
+    await builder.buildApp()
+  } finally {
+    process.chdir(original)
+  }
+  for (const name of ["server", "client"]) {
+    await cp(join(root, "dist", name), join(directory, "bundle", name), {
+      recursive: true,
+      async filter(source) {
+        const entry = await lstat(source)
+        if (!entry.isFile() && !entry.isDirectory()) {
+          throw new Error("The site build must contain only regular files and directories.")
+        }
+        return !basename(source).startsWith(".") && !source.endsWith(".map")
+      }
+    })
+  }
+  await writeFile(join(directory, "bundle", "package.json"), '{"type":"module"}')
+}
+const input = join(directory, "entry.mjs")
+const runtime = fileURLToPath(new URL("../dist/runtime.js", import.meta.url))
+const entry = web ? fileURLToPath(new URL("./site.mjs", import.meta.url)) : resolve(config)
+const specifier = (file) => JSON.stringify(file.replaceAll("\\", "/"))
+await writeFile(
+  input,
+  `import {runAzure, migrateAzure} from ${specifier(runtime)}
+if (process.argv[2] === "migrate") {
+  await migrateAzure(${JSON.stringify(database)})
+} else {
+  const config = await import(${specifier(entry)})
+  await runAzure(${web ? "await config.site()" : 'Reflect.get(config,"app") ?? Reflect.get(config,"default")'})
+}
+`
+)
+await build({
+  configFile: false,
+  envDir: false,
+  publicDir: false,
+  ssr: { noExternal: true },
+  build: {
+    ssr: input,
+    target: "node26",
+    outDir: join(directory, "bundle"),
+    emptyOutDir: false,
+    rolldownOptions: {
+      output: {
+        entryFileNames: "start.mjs",
+        banner: "import {createRequire as __load} from 'node:module'; const require = __load(import.meta.url);"
+      }
+    }
+  }
+})
+await writeFile(join(directory, ".dockerignore"), "*\n!Dockerfile\n!bundle/\n!migrations/\n")

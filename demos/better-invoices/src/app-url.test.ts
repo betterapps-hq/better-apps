@@ -19,3 +19,15 @@ it.each([
 ])("doesn't run %s, since its passwords are public", async (_, address, mode) => {
   await expect(start(address, mode)).rejects.toThrow("This example only runs on your own machine.")
 })
+
+it("only accepts the deployed HTTPS origin for a hosted sign-in", async () => {
+  vi.stubEnv("MODE", "azure")
+  const origin = "https://example.azurecontainerapps.io"
+  vi.stubEnv("BETTER_APPS_ORIGIN", origin)
+  expect(await start(origin, "production")).toBe(origin)
+  vi.resetModules()
+  await expect(start("https://another.example", "production")).rejects.toThrow("HTTPS origin")
+  vi.resetModules()
+  vi.stubEnv("BETTER_APPS_ORIGIN", "http://example.azurecontainerapps.io")
+  await expect(start("http://example.azurecontainerapps.io", "production")).rejects.toThrow("HTTPS origin")
+})

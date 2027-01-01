@@ -6,6 +6,7 @@ import { featureSchema } from "../../../tooling/adapter-test/test/feature-seeds.
 import { outputTransformTests } from "../../../tooling/adapter-test/test/output-transforms.js"
 import { measureAdapter } from "../../../tooling/adapter-test/test/performance.js"
 import { relationSchema, relationTests } from "../../../tooling/adapter-test/test/relations.js"
+import { registerBenchmark } from "../../../tooling/adapter-test/test/selection.js"
 import { memoryAdapter } from "./index.js"
 
 if (fullRun) {
@@ -38,13 +39,11 @@ it("keeps the first row per timestamp across cursor pages", async () => {
   expect(await db.findMany(query)).toEqual([{ id: "c" }, { id: "b" }])
   expect(await db.findMany({ ...query, after: { id: "b" } })).toEqual([])
 })
-it.runIf(process.env.BETTER_APPS_BENCH === "1")(
-  "measures the shared workload",
-  async () => {
+registerBenchmark(() => {
+  it("measures the shared workload", async () => {
     expect(await measureAdapter(open(), "memory")).toEqual({ parents: 2000, children: 8000 })
-  },
-  180000
-)
+  }, 180000)
+})
 // Better Auth's memory isolation cases adapted to our atomic batch API.
 it.each([true, false])("isolates an in-flight batch from concurrent writes (rollback: %s)", async (rollback) => {
   function signal() {

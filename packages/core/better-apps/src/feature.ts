@@ -1,5 +1,6 @@
 import type { FeatureSchema } from "@better-apps/core"
 import type { ActionDefinition } from "./action.js"
+import type { Capability } from "./deployment.js"
 import type { EventDefinition, EventHandler, NoEvents, OnAny, ScheduledWork } from "./events.js"
 import type { FeatureHttp } from "./http.js"
 import type { RouteDefinition } from "./route.js"
@@ -10,6 +11,8 @@ import type { SubjectDefinition, SubjectGrants } from "./subjects.js"
 export interface BetterAppsFeature<Events = NoEvents> {
   /** Unique feature identifier, such as `comments`. It names the feature's actions in `app.api` and the handler's URLs. */
   id: string
+  /** Managed resources used by this configuration of the feature. */
+  requires?: readonly Capability[] | undefined
   /** Tables the feature stores. Omit it for features that keep no data in the database. */
   schema?: FeatureSchema | undefined
   /** Server functions, keyed by name. Declare each with `defineAction` to keep its types. */

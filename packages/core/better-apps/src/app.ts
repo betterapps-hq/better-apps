@@ -4,6 +4,7 @@ import type { ActionDefinition, CallInput, CallOutput } from "./action.js"
 import { featureSegment } from "./address.js"
 import { appId, type AppEmit, type AppEvent, type AppEventHandlers, type AppEvents } from "./app-events.js"
 import { createDatabaseAdapter } from "./database.js"
+import { managedApp, type ManagedApp, type ManagedFeature, type ManagedOptions } from "./deployment.js"
 import { BetterAppsError } from "./errors.js"
 import type { BetterAppsEvent, ReceivedEventData } from "./events.js"
 import type { BetterAppsFeature } from "./feature.js"
@@ -240,11 +241,33 @@ function declareSubjects(options: CreateBetterAppsOptions): Map<string, SubjectD
   return declared
 }
 
+/** A provider resolves the managed features when the app first runs. */
+export function createBetterApps<
+  const Inputs extends readonly (BetterAppsFeature | ManagedFeature)[],
+  const Events extends AppEvents = Record<never, never>
+>(options: ManagedOptions<Inputs, Events>): ManagedApp<Inputs, Events>
 /** Creates an app from a database adapter, an identity adapter and the features it enables. */
 export function createBetterApps<
   const Features extends readonly BetterAppsFeature[],
   const Events extends AppEvents = Record<never, never>
->(options: CreateBetterAppsOptions<Features, Events>): BetterApp<Features, Events> {
+>(options: CreateBetterAppsOptions<Features, Events>): BetterApp<Features, Events>
+export function createBetterApps<Events extends AppEvents>(
+  options:
+    | CreateBetterAppsOptions<readonly BetterAppsFeature[], Events>
+    | ManagedOptions<readonly (BetterAppsFeature | ManagedFeature)[], Events>
+) {
+  if ("provider" in options) {
+    return managedApp(options, startApp, declareSubjects)
+  }
+  if (options.features.some((feature) => "definition" in feature && "bind" in feature)) {
+    throw new Error("Supply a provider and app name or configure each feature's adapter explicitly.")
+  }
+  return startApp(options)
+}
+
+function startApp<Features extends readonly BetterAppsFeature[], Events extends AppEvents>(
+  options: CreateBetterAppsOptions<Features, Events>
+): BetterApp<Features, Events> {
   const { features } = options
   const basePath = `/${(options.basePath ?? "/api/apps").replace(/^\/+|\/+$/g, "")}`.replace(/^\/$/, "")
   const maxBodySize = options.maxBodySize ?? 1024 * 1024

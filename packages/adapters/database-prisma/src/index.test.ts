@@ -7,6 +7,7 @@ import { guardedWriteTests } from "../../../tooling/adapter-test/test/guarded-wr
 import { jsonMembershipTests, jsonStringFilterTests } from "../../../tooling/adapter-test/test/json-membership.js"
 import { outputTransformTests } from "../../../tooling/adapter-test/test/output-transforms.js"
 import { relationSchema, relationTests } from "../../../tooling/adapter-test/test/relations.js"
+import { registerCases } from "../../../tooling/adapter-test/test/selection.js"
 import { providers, enabled, sqlSchemaTests, sqlTests } from "../../../tooling/adapter-test/test/sql.js"
 import { prismaFixture, recordingClient } from "../test/generated.js"
 import { prismaAdapter, transactionWrite, type PrismaTransaction } from "./index.js"
@@ -58,7 +59,10 @@ it("uses the declared relation delegate for an eligible lookup and SQL for a com
   expect(selections).toHaveLength(1)
 })
 for (const provider of providers) {
-  describe.runIf(enabled(provider))(`Prisma on ${provider}`, () => {
+  if (!enabled(provider)) {
+    continue
+  }
+  describe(`Prisma on ${provider}`, () => {
     const schemaForRun = fullRun ? featureSchema : relationSchema
     const f = prismaFixture(provider, fullRun ? provider + "-features" : provider, fullRun)
     let fixture: Awaited<ReturnType<typeof f.setup>>
@@ -84,9 +88,8 @@ for (const provider of providers) {
     if (f.schemaName) {
       guardedWriteTests(open, f.schemaName)
     }
-    it.runIf(provider === "sqlite" || provider === "mysql")(
-      "preserves JSON strings on both sides of a native join",
-      async () => {
+    registerCases(provider === "sqlite" || provider === "mysql", () => {
+      it("preserves JSON strings on both sides of a native join", async () => {
         const db = open()
         for (const [i, metadata] of ["123", "true", "null", '"quoted"', "🐦 東京"].entries()) {
           const commentId = String(i)
@@ -101,8 +104,8 @@ for (const provider of providers) {
             comment: { metadata }
           })
         }
-      }
-    )
+      })
+    })
     sqlTests("prisma-" + provider, open, (run) => fixture.client.$transaction(run))
   })
 }

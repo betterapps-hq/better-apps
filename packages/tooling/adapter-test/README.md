@@ -39,6 +39,9 @@ Both Better Auth dependencies are development-only. The harness stays in this re
 `runAdapterTests` with their own runner. The UUID suite repeats many standard cases under UUID generation. The published
 suites include setup checks and headings in their test counts.
 
+`pnpm verify` collects adapter tests for the available local targets and their capabilities. The server suites and
+benchmarks join the run only when enabled. Vitest still reports explicit skips in the selected tests.
+
 The CI database matrix runs Drizzle, Prisma and Kysely separately. The Prisma and Kysely suites use generated schemas.
 The default tests include SQLite and Kysely on D1 in Miniflare. Run `bun test/bun.mjs` inside the built Kysely package
 for Bun SQLite. The CI job runs this separately.

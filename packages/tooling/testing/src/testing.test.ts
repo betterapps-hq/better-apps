@@ -12,6 +12,7 @@ import {
 import { eq } from "drizzle-orm"
 import { sqliteTable, text } from "drizzle-orm/sqlite-core"
 import { describe, expect, it } from "vite-plus/test"
+import { registerCases } from "../../adapter-test/test/selection.js"
 import { isSqlite, testDatabase } from "./databases.js"
 import { testIdentity, testUserHeader } from "./identity.js"
 import { createTestApp } from "./index.js"
@@ -125,14 +126,16 @@ describe("testDatabase", () => {
     expect(await app.db.count({ model: "tasks.task" })).toBe(0)
   })
 
-  it.skipIf(!isSqlite)("creates the declared indexes", () => {
-    const { database } = createTestApp({ features: [tasks] })
-    const indexes = database.sqlite
-      .prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'btapTasksTask'")
-      .all()
-    expect(indexes.map((index) => index.name)).toEqual(
-      expect.arrayContaining(["btapTasksTask_projectId_idx", "btapTasksTask_projectId_status_idx"])
-    )
+  registerCases(isSqlite, () => {
+    it("creates the declared indexes", () => {
+      const { database } = createTestApp({ features: [tasks] })
+      const indexes = database.sqlite
+        .prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'btapTasksTask'")
+        .all()
+      expect(indexes.map((index) => index.name)).toEqual(
+        expect.arrayContaining(["btapTasksTask_projectId_idx", "btapTasksTask_projectId_status_idx"])
+      )
+    })
   })
 
   it("uses the names that a feature gives its columns", async () => {
@@ -266,8 +269,10 @@ describe("testDatabase", () => {
     expect(() => testDatabase().sqlite).toThrow("created when createBetterApps runs")
   })
 
-  it.skipIf(isSqlite)("refuses what only SQLite has", () => {
-    expect(() => createTestApp({ features: [tasks] }).database.sqlite).toThrow("Skip the test unless `isSqlite`.")
+  registerCases(!isSqlite, () => {
+    it("refuses what only SQLite has", () => {
+      expect(() => createTestApp({ features: [tasks] }).database.sqlite).toThrow("Skip the test unless `isSqlite`.")
+    })
   })
 })
 
@@ -278,22 +283,26 @@ describe("createTestApp", () => {
     { id: "linus", name: "Linus", orgId: "other" }
   ]
 
-  it.skipIf(!isSqlite)("sends the app's own events, saved with writes to the app's own tables", async () => {
-    const received: string[] = []
-    const { app, database, identity } = createTestApp({
-      features: [],
-      users,
-      events: { "invoice.paid": defineEvent<{ invoiceId: string }>() },
-      on: { app: { "invoice.paid": ({ data, actor }) => void received.push(`${data.invoiceId} by ${actor?.userId}`) } }
-    })
-    const invoices = sqliteTable("invoice", { id: text("id").primaryKey(), status: text("status").notNull() })
-    database.sqlite.exec("CREATE TABLE invoice (id TEXT PRIMARY KEY, status TEXT NOT NULL)")
-    await database.db.insert(invoices).values({ id: "i1", status: "sent" })
+  registerCases(isSqlite, () => {
+    it("sends the app's own events, saved with writes to the app's own tables", async () => {
+      const received: string[] = []
+      const { app, database, identity } = createTestApp({
+        features: [],
+        users,
+        events: { "invoice.paid": defineEvent<{ invoiceId: string }>() },
+        on: {
+          app: { "invoice.paid": ({ data, actor }) => void received.push(`${data.invoiceId} by ${actor?.userId}`) }
+        }
+      })
+      const invoices = sqliteTable("invoice", { id: text("id").primaryKey(), status: text("status").notNull() })
+      database.sqlite.exec("CREATE TABLE invoice (id TEXT PRIMARY KEY, status TEXT NOT NULL)")
+      await database.db.insert(invoices).values({ id: "i1", status: "sent" })
 
-    const batch = [database.db.update(invoices).set({ status: "paid" }).where(eq(invoices.status, "sent"))] as const
-    expect(await app.emit("invoice.paid", { invoiceId: "i1" }, { batch, actor: identity.actor("grace") })).toBe(true)
-    expect(await database.db.select().from(invoices)).toEqual([{ id: "i1", status: "paid" }])
-    expect(received).toEqual(["i1 by grace"])
+      const batch = [database.db.update(invoices).set({ status: "paid" }).where(eq(invoices.status, "sent"))] as const
+      expect(await app.emit("invoice.paid", { invoiceId: "i1" }, { batch, actor: identity.actor("grace") })).toBe(true)
+      expect(await database.db.select().from(invoices)).toEqual([{ id: "i1", status: "paid" }])
+      expect(received).toEqual(["i1 by grace"])
+    })
   })
 
   function audited() {

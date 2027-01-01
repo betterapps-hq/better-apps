@@ -1,4 +1,7 @@
 import {
+  type ManagedFeature,
+  type BetterAppsFeature,
+  type DeploymentProvider,
   setupFeature,
   maxIdLength,
   type ActionContext,
@@ -486,10 +489,36 @@ async function getPrimary(context: Context, input: { orgId: string | null }): Pr
  * owns it with a TXT record, its records are shown and checked, it's checked again on a schedule that backs off while
  * pending and daily once active, and `lookup` says which organization a hostname belongs to.
  */
-export function domains<const Options extends DomainsOptions>(options: Options) {
+export function domains<const Options extends Omit<DomainsOptions, "custom"> & { custom: true }>(
+  options: Options
+): ManagedFeature<DomainsFeature<Omit<Options, "custom"> & Pick<DomainsOptions, "custom">>>
+export function domains<const Options extends DomainsOptions>(options: Options): DomainsFeature<Options>
+export function domains(
+  options: DomainsOptions | (Omit<DomainsOptions, "custom"> & { custom: true })
+): BetterAppsFeature | ManagedFeature {
+  if (options.custom === true) {
+    return {
+      definition: {
+        id: "domains",
+        schema: domainsSchema,
+        requires: options.subdomains ? ["hostnames", "subdomains"] : ["hostnames"]
+      },
+      bind: (provider: DeploymentProvider) =>
+        createFeature({
+          ...options,
+          custom: { provider: provider.binding("hostnames") as NonNullable<DomainsOptions["custom"]>["provider"] },
+          dns: options.dns ?? (provider.binding("dns") as DomainsOptions["dns"])
+        })
+    } satisfies ManagedFeature
+  }
+  return createFeature(options)
+}
+
+function createFeature<const Options extends DomainsOptions>(options: Options) {
   const config = resolve(options)
   return defineFeature({
     id: "domains",
+    requires: options.subdomains ? ["subdomains"] : [],
     schema: domainsSchema,
     // Scheduled checks are domains' own events, delivered by later `app.deliverEvents()` runs.
     on: {
@@ -602,4 +631,4 @@ export function domains<const Options extends DomainsOptions>(options: Options) 
 }
 
 /** The domains feature as `domains()` returns it. */
-export type DomainsFeature<Options extends DomainsOptions = DomainsOptions> = ReturnType<typeof domains<Options>>
+export type DomainsFeature<Options extends DomainsOptions = DomainsOptions> = ReturnType<typeof createFeature<Options>>
