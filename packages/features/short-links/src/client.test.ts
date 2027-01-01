@@ -22,6 +22,21 @@ describe("short links client", () => {
     expect(records()).toHaveLength(status === 503 ? 1 : 0)
   })
 
+  it("keeps list filters when creating a link after a 401", async () => {
+    const { client, app } = browser()
+    const call = vi.fn<typeof client.$call>(client.$call)
+    const links = createShortLinksClient<typeof app>({ ...client, $call: call })
+    await links.load(inv1)
+    await links.load()
+    const error = new BetterAppsClientError("UNAUTHORIZED", "", { status: 401 })
+    call.mockRejectedValueOnce(error)
+    await expect(links.load()).rejects.toBe(error)
+    const link = await links.create({ target: docs })
+    const { lists } = links.store.getSnapshot()
+    expect(lists[listKey()]?.links).toEqual([link])
+    expect(lists[listKey(inv1)]?.links).toEqual([])
+  })
+
   it("removes refused links from overlapping lists and retains unrelated links", async () => {
     const { client, api, as, app } = browser()
     await api.create({ target: inv1 }, as("ada"))

@@ -259,6 +259,8 @@ function createCommentsClientFor<Types extends CommentsTypes>(
   const refusedAt = new Map<string, number>()
   const deniedSince = (subject: Subject, since: number) =>
     (refusedAt.get(countKey(subject.subjectType, subject.subjectId)) ?? 0) > since
+  const threadDeniedSince = (thread: Thread, since: number) =>
+    deniedSince(thread, since) || (refusedAt.get(thread.id) ?? 0) > since
 
   const clear = (next: State = empty as State) => {
     generation += 1
@@ -485,14 +487,20 @@ function createCommentsClientFor<Types extends CommentsTypes>(
 
   /** Shows a write's change while `send` is under way, and undoes it when the server refuses it. */
   async function write<Output>(
+    thread: Thread | undefined,
     send: () => Promise<unknown>,
     change: (state: State) => State,
     ids: readonly string[],
     confirm: (state: State, output: Output) => State
   ): Promise<Output> {
     const apply = scoped()
+    const since = revision
+    // A refusal invalidates both the preview and its eventual confirmation. If the thread
+    // was already gone when the write started, we cannot rule out a match by subject.
+    const refused = () => (thread ? threadDeniedSince(thread, since) : revision !== since)
     const pending = Object.fromEntries(ids.map((id) => [id, true as const]))
-    const preview = (state: State) => ({ ...change(state), pending: { ...state.pending, ...pending } })
+    const preview = (state: State) =>
+      refused() ? state : { ...change(state), pending: { ...state.pending, ...pending } }
     previews.add(preview)
     apply((state) => state)
     let output: Output
@@ -504,7 +512,7 @@ function createCommentsClientFor<Types extends CommentsTypes>(
       throw error
     }
     previews.delete(preview)
-    apply((state) => confirm(change(state), output))
+    apply((state) => (refused() ? state : confirm(change(state), output)))
     return output
   }
 
@@ -646,6 +654,7 @@ function createCommentsClientFor<Types extends CommentsTypes>(
         comment: { id: commentId, text, body, additionalFields: commentFields }
       }
       const output = await write<WriteResult<unknown, unknown>>(
+        thread,
         () => run("createThread", sent),
         (state) => {
           // A live event can deliver the new thread before the write returns.
@@ -687,6 +696,7 @@ function createCommentsClientFor<Types extends CommentsTypes>(
       const now = new Date()
       const author = writerOf(input, threadId, thread, typed)
       const output = await write<WriteResult<unknown, unknown>>(
+        thread,
         () => run("reply", { author, threadId, id, text, body, additionalFields }),
         (state) => {
           if (!thread || state.comments[id]) {
@@ -725,9 +735,10 @@ function createCommentsClientFor<Types extends CommentsTypes>(
     /** Changes what a comment says. Without a `body`, it has none any more. */
     async editComment(input: EditCommentInput<Types> & ShownAuthor) {
       const { commentId, text, body } = input
-      const { comment, author } = writtenBy(input)
+      const { comment, thread, author } = writtenBy(input)
       const edited = comment && { ...comment, text, body: body ?? null, editedAt: new Date() }
       const output = await write<EditResult<unknown>>(
+        thread,
         () => run("editComment", { author, commentId, text, body }),
         (state) => (edited ? putComment(state, edited as Message, false) : state),
         [commentId],
@@ -738,9 +749,10 @@ function createCommentsClientFor<Types extends CommentsTypes>(
 
     async deleteComment(input: CommentTarget & ShownAuthor) {
       const { commentId } = input
-      const { author } = writtenBy(input)
+      const { thread, author } = writtenBy(input)
       const deletedAt = new Date()
       const output = await write<DeleteResult<unknown>>(
+        thread,
         () => run("deleteComment", { author, commentId }),
         (state) => {
           const comment = state.comments[commentId]
@@ -791,8 +803,10 @@ function createCommentsClientFor<Types extends CommentsTypes>(
     /** Deletes a thread. One that's gone already, such as from another tab, is also done. */
     async deleteThread(input: ThreadTarget & ShownAuthor): Promise<void> {
       const { threadId } = input
-      const author = writerOf(input, threadId, store.getSnapshot().threads[threadId])
+      const thread = store.getSnapshot().threads[threadId]
+      const author = writerOf(input, threadId, thread)
       await write(
+        thread,
         () => untilRemoved(run("deleteThread", { author, threadId })),
         (state) => removeThread(state, threadId),
         [threadId],
@@ -1089,7 +1103,7 @@ function createCommentsClientFor<Types extends CommentsTypes>(
     }
     // Later pages come without the thread, which the first one brought. It's gone when it was deleted meanwhile.
     const thread = page.thread ? reviveThread<Thread>(page.thread) : store.getSnapshot().threads[threadId]
-    if (!thread || deniedSince(thread, since) || (refusedAt.get(threadId) ?? 0) > since) {
+    if (!thread || threadDeniedSince(thread, since)) {
       return
     }
     if (isSomeoneElse(thread, page.viewer.author)) {
@@ -1139,6 +1153,7 @@ function createCommentsClientFor<Types extends CommentsTypes>(
   async function confirmThread(action: string, input: ShownAuthor, fields: object, changed: Thread): Promise<Thread> {
     const author = writerOf(input, changed.id, changed)
     const output = await write<{ thread: unknown }>(
+      changed,
       () => run(action, { author, threadId: changed.id, ...fields }),
       (state) => {
         const previous = state.threads[changed.id]

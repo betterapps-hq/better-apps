@@ -215,16 +215,15 @@ function createShortLinksClientFor<SubjectType extends string>(
       )
     }))
 
-  function clear() {
+  function clear(next: ShortLinksState = empty) {
     calls.abort()
     calls = new AbortController()
     generation += 1
     loading.clear()
     checking.clear()
-    filters.clear()
     asked.clear()
     changes = []
-    store.setState(empty)
+    store.setState(next)
   }
 
   const fetchPage = (filter: LinkFilter, more: boolean): Promise<void> => {
@@ -266,8 +265,7 @@ function createShortLinksClientFor<SubjectType extends string>(
           const failed: LinkList = { ...idle, state: "error", error: error as Error }
           if (status === 401) {
             const keys = Object.keys(store.getSnapshot().lists)
-            clear()
-            store.setState({ ...empty, lists: Object.fromEntries(keys.map((id) => [id, failed])) })
+            clear({ ...empty, lists: Object.fromEntries(keys.map((id) => [id, failed])) })
           } else if (status) {
             // The same link can also appear in an owner's list or the unfiltered list.
             change((links) => links.filter((link) => !belongs(filter, link)))
@@ -372,6 +370,7 @@ function createShortLinksClientFor<SubjectType extends string>(
     checkSignIn: (subject: LinkSubject<SubjectType>) => fetchSignInCheck(subject),
     /** Empties the store and cancels calls under way, such as when someone else signs in. */
     reset() {
+      filters.clear()
       clear()
     }
   }

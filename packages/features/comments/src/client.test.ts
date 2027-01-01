@@ -47,6 +47,43 @@ describe("loading", () => {
     expect(state.counts[countKey("invoice", "inv-1")]?.total ?? 0).toBe(0)
   })
 
+  it.each(["subject", "thread"])("discards a pending reply when its %s is refused", async (scope) => {
+    const { client, api, as } = browser("ada")
+    const { thread } = await api.createThread({ ...onInvoice, comment: { text: "Hidden" } }, as("ada"))
+    const other = { ...onInvoice, subjectId: "inv-2" }
+    const call = vi.fn<typeof client.$call>(client.$call)
+    const comments = createCommentsClient({ ...client, $call: call })
+    await comments.loadThreads(onInvoice)
+    await comments.loadThread(thread.id)
+    await comments.loadThreads(other)
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const delayed: typeof client.$call = async (...args) => {
+      await gate
+      return client.$call(...args)
+    }
+    call.mockImplementationOnce(delayed).mockImplementationOnce(delayed)
+    const replying = comments.reply({ threadId: thread.id, text: "Pending" })
+    const creating = comments.createThread({ ...other, comment: { text: "Visible" } })
+    const error = new BetterAppsClientError("FORBIDDEN", "", { status: 403 })
+    call.mockRejectedValueOnce(error)
+    await expect(scope === "subject" ? comments.loadThreads(onInvoice) : comments.loadThread(thread.id)).rejects.toBe(
+      error
+    )
+    const refused = comments.store.getSnapshot()
+    release()
+    const [reply, created] = await Promise.all([replying, creating])
+    for (const state of [refused, comments.store.getSnapshot()]) {
+      expect(state.threads[thread.id]).toBeUndefined()
+      expect(state.comments[reply.comment.id]).toBeUndefined()
+      expect(state.pending[reply.comment.id]).toBeUndefined()
+      expect(ids(state)).toEqual([])
+      expect(ids(state, listKey(other))).toEqual([created.thread.id])
+    }
+  })
+
   it("ignores a thread response sent before its subject was refused", async () => {
     const { client, api, as } = browser()
     const { thread } = await api.createThread({ ...onInvoice, comment: { text: "Hidden" } }, as("ada"))
