@@ -67,6 +67,9 @@
     "packages/adapters/queue-aws": {
       "entry": ["src/index.ts", "src/client.ts"]
     },
+    "packages/adapters/provider-aws": {
+      "entry": ["src/index.ts", "test/*.config.ts"]
+    },
     "packages/adapters/provider-azure": {
       "entry": ["src/index.ts", "test/*.config.ts", "infra/package.mjs"]
     },
