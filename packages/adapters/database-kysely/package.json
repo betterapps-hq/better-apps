@@ -37,7 +37,7 @@
     "vitest": "catalog:",
     "vite-plus": "catalog:",
     "@better-apps/adapter-test": "workspace:*",
-    "kysely": "0.29.7",
+    "kysely": "0.29.10",
     "pg": "8.23.1",
     "@types/pg": "8.23.1",
     "@better-apps/cli": "workspace:*",
