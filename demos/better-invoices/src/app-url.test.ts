@@ -20,8 +20,8 @@ it.each([
   await expect(start(address, mode)).rejects.toThrow("This example only runs on your own machine.")
 })
 
-it("only accepts the deployed HTTPS origin for a hosted sign-in", async () => {
-  vi.stubEnv("MODE", "azure")
+it.each(["azure", "aws"])("only accepts the deployed HTTPS origin for %s sign-in", async (mode) => {
+  vi.stubEnv("MODE", mode)
   const origin = "https://example.azurecontainerapps.io"
   vi.stubEnv("BETTER_APPS_ORIGIN", origin)
   expect(await start(origin, "production")).toBe(origin)

@@ -26,12 +26,13 @@ const plan = (options: Partial<AwsOptions> = {}, environment = "staging") =>
 const keys = (target: DeploymentPlan) => target.resources.map((resource) => resource.key)
 const bucket = (options?: Partial<AwsOptions>) => plan(options).resources.find((r) => r.key === "storage")!
 
-it("plans the comments app offline and refuses inspection, runtime bindings and database connections", async () => {
+it("plans the comments app offline without opening database or cloud connections", async () => {
   const { deployment, db } = createBetterApps({ ...base, features: [threads] })
   const original = deployment.plan("staging")
   expect(original.database).toEqual({ mode: "managed", engine: "postgres", adapter: "kysely" })
   expect(keys(original)).toEqual([
     "stack",
+    "release",
     "network",
     "registry",
     "logs",
@@ -54,10 +55,9 @@ it("plans the comments app offline and refuses inspection, runtime bindings and 
     expect.objectContaining({ key: "postgres", service: "Amazon RDS for PostgreSQL" })
   )
   expect(original.resources.every((r) => r.mode === "managed" && !r.action)).toBe(true)
-  expect(deployment.apply).toBeUndefined()
-  await expect(deployment.inspect("staging")).rejects.toThrow("offline plans")
-  expect(() => provider.binding("storage")).toThrow("offline plans")
-  await expect(db.findMany({ model: "comments.thread" })).rejects.toThrow("offline plans")
+  expect(deployment.apply).toBeTypeOf("function")
+  expect(() => provider.binding("storage")).toThrow("BETTER_APPS_BUCKET")
+  await expect(db.findMany({ model: "comments.thread" })).rejects.toThrow("BETTER_APPS_PG_HOST")
 })
 
 it("adds each service once without changing shared names or depending on feature order", () => {
@@ -70,6 +70,7 @@ it("adds each service once without changing shared names or depending on feature
     "storage",
     "rooms",
     "roomNamespace",
+    "cacheKey",
     "cache",
     "hostnames",
     "certificates"
@@ -86,6 +87,7 @@ it("adds an AppSync Events API, its channel namespace and shared state only for 
   expect(added).toMatchObject([
     { key: "rooms", service: "AWS AppSync Events API" },
     { key: "roomNamespace", service: "AppSync channel namespace", name: "presence" },
+    { key: "cacheKey", service: "Secrets Manager secret" },
     { key: "cache", service: "ElastiCache Serverless for Valkey" }
   ])
   const supplied = presence({ subjects: { invoice: {} }, adapter: localPresence() })
@@ -110,6 +112,7 @@ it("keeps presence independent of the app database and honors explicit storage a
   expect(result.resources.find((r) => r.key === "database")?.mode).toBe("external")
   expect(keys(result)).toEqual([
     "stack",
+    "release",
     "network",
     "registry",
     "logs",
@@ -126,6 +129,7 @@ it("keeps presence independent of the app database and honors explicit storage a
     "sweep",
     "rooms",
     "roomNamespace",
+    "cacheKey",
     "cache"
   ])
   expect(JSON.stringify(result)).not.toContain("x".repeat(32))
@@ -137,7 +141,7 @@ it("distinguishes organization subdomains from custom hostnames", () => {
     features: [domains({ subdomains: { zone: "example.org" } })]
   }).deployment.plan("dev")
   expect(keys(result)).not.toContain("hostnames")
-  expect(keys(result)).toContain("certificates")
+  expect(keys(result)).not.toContain("certificates")
   expect(result.resources.find((r) => r.key === "wildcard")?.mode).toBe("external")
 })
 

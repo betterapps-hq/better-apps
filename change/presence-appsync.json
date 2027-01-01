@@ -1,0 +1,7 @@
+{
+  "type": "minor",
+  "comment": "Connect browser presence clients to AppSync Events with a private subscription per connection.",
+  "packageName": "@better-apps/presence",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}

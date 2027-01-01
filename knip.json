@@ -71,7 +71,7 @@
       "entry": ["src/index.ts", "test/*.config.ts"]
     },
     "packages/adapters/provider-azure": {
-      "entry": ["src/index.ts", "test/*.config.ts", "infra/package.mjs"]
+      "entry": ["src/index.ts", "test/*.config.ts"]
     },
     "packages/adapters/provider-cloudflare": {
       "entry": ["src/index.ts", "test/*.config.ts"]

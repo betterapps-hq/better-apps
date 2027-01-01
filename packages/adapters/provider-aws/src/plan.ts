@@ -6,6 +6,7 @@ export interface AwsOptions {
   /** Include this account in resource names without looking up credentials. */
   accountId?: string
   web?: "tanstack-start"
+  wildcard?: { domain: string; certificateArn: string }
   storage?: { name: string; existing?: never } | { existing: { bucketName: string }; name?: never }
 }
 
@@ -36,6 +37,7 @@ export function planAws(options: AwsOptions, target: DeploymentTarget): Deployme
   const { requirements: needs } = target
   const { resources, add, name, externalDatabase } = deploymentResources(target, "aws", accountId ?? "", region)
   add("stack", "CloudFormation stack", name("stack"), "Group resources for this environment")
+  add("release", "CloudFormation stack", name("stack") + "-service", "Roll out the service and scheduled tasks")
   add("network", "Amazon VPC", name("net"), "Isolate app tasks and private services across availability zones")
   add("registry", "Amazon ECR repository", name("images"), "Store release images")
   add("logs", "CloudWatch Logs group", name("logs"), "Collect application and task logs")
@@ -95,6 +97,7 @@ export function planAws(options: AwsOptions, target: DeploymentTarget): Deployme
       "presence",
       "Authorize subscriptions and publishing for room channels"
     )
+    add("cacheKey", "Secrets Manager secret", name("cache", 32) + "-key", "Authenticate room state updates")
     add(
       "cache",
       "ElastiCache Serverless for Valkey",
@@ -110,11 +113,35 @@ export function planAws(options: AwsOptions, target: DeploymentTarget): Deployme
       "Serve customer domains with distribution tenants"
     )
   }
-  if (needs.hostnames || needs.subdomains) {
+  if (needs.hostnames) {
     add("certificates", "AWS Certificate Manager", name("tls"), "Issue certificates after domain validation")
   }
   if (needs.subdomains) {
-    add("wildcard", "Wildcard DNS record", "subdomain zone", "Route organization subdomains to CloudFront", "external")
+    const wildcard = options.wildcard
+    if (wildcard) {
+      if (
+        !/^(?=.{1,250}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(wildcard.domain) ||
+        !/^arn:aws:acm:us-east-1:\d{12}:certificate\/[a-f0-9-]{36}$/.test(wildcard.certificateArn)
+      ) {
+        throw new Error("Provide the base domain and an ACM certificate ARN in us-east-1.")
+      }
+      add(
+        "wildcardCertificate",
+        "ACM certificate",
+        wildcard.certificateArn,
+        "Serve organization subdomains over HTTPS",
+        "external"
+      )
+    }
+    add(
+      "wildcard",
+      "Wildcard DNS record",
+      wildcard ? "*." + wildcard.domain : "subdomain zone",
+      "Route organization subdomains to CloudFront",
+      "external"
+    )
+  } else if (options.wildcard) {
+    throw new Error("Enable organization subdomains or remove the wildcard certificate.")
   }
   return { ...target, provider: "AWS", region, resources }
 }

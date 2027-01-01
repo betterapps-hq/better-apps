@@ -1,13 +1,11 @@
 import { CdnManagementClient } from "@azure/arm-cdn"
 import { ManagedIdentityCredential } from "@azure/identity"
 import { WebPubSubServiceClient } from "@azure/web-pubsub"
+import { coordinate, nodeDns, required } from "@better-apps/provider-node"
 import type { DeploymentProvider } from "better-apps"
-import { coordinate } from "./coordinator.js"
 import { databases } from "./databases.js"
 import { deployAzure } from "./deploy.js"
-import { azureDns } from "./dns.js"
 import { frontDoor } from "./domains.js"
-import { required } from "./environment.js"
 import { inspectAzure } from "./inspect.js"
 import { planAzure, type AzureOptions } from "./plan.js"
 import { webPubSubRooms } from "./rooms.js"
@@ -43,7 +41,7 @@ export function azure(options: AzureOptions): DeploymentProvider {
         case "webhookKey":
           return required("BETTER_APPS_WEBHOOK_KEY")
         case "dns":
-          return azureDns
+          return nodeDns
         case "hostnames":
           return frontDoor(
             new CdnManagementClient(

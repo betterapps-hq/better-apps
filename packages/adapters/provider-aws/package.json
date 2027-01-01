@@ -2,7 +2,7 @@
   "name": "@better-apps/provider-aws",
   "version": "0.0.0",
   "private": true,
-  "description": "Plan Better Apps deployments on AWS.",
+  "description": "Deploy Better Apps on AWS and bind managed services.",
   "license": "MIT",
   "type": "module",
   "sideEffects": false,
@@ -29,14 +29,18 @@
     "test:coverage": "vp test run --coverage"
   },
   "dependencies": {
-    "@better-apps/database-drizzle": "workspace:*",
-    "@better-apps/database-kysely": "workspace:*",
-    "drizzle-orm": "0.45.4",
-    "kysely": "0.29.7"
+    "@aws-crypto/sha256-js": "6.0.1",
+    "@aws-sdk/client-acm": "3.1200.0",
+    "@aws-sdk/client-cloudfront": "3.1200.0",
+    "@aws-sdk/client-s3": "3.1200.0",
+    "@aws-sdk/credential-provider-node": "3.973.5",
+    "@smithy/signature-v4": "5.8.0",
+    "@better-apps/provider-node": "workspace:*"
   },
   "peerDependencies": {
     "better-apps": "workspace:*",
-    "vite-plus": "catalog:"
+    "vite-plus": "catalog:",
+    "@better-apps/presence": "workspace:*"
   },
   "peerDependenciesMeta": {
     "vite-plus": {
@@ -56,6 +60,7 @@
     "better-apps": "workspace:*",
     "typescript": "catalog:",
     "vite-plus": "catalog:",
-    "vitest": "catalog:"
+    "vitest": "catalog:",
+    "drizzle-orm": "0.45.4"
   }
 }

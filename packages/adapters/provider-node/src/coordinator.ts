@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto"
 import { setTimeout as pause } from "node:timers/promises"
-import { createClient } from "redis"
+import { createClient, createCluster } from "redis"
 import type { RoomTransaction } from "./rooms.js"
 
 // Both keys have the same cluster hash tag. An expired lease must never overwrite another writer's snapshot.
@@ -8,13 +8,18 @@ const commit =
   "if redis.call('get',KEYS[1])==ARGV[1] then redis.call('set',KEYS[2],ARGV[2],'EX',180); return 1 end return 0"
 const release = "if redis.call('get',KEYS[1])==ARGV[1] then return redis.call('del',KEYS[1]) end return 0"
 
-export function coordinate(host: string, password: string): RoomTransaction {
-  const client = createClient({
-    socket: { host, port: 10000, tls: true, connectTimeout: 5000, reconnectStrategy: false },
-    password,
-    disableOfflineQueue: true
-  })
-  client.on("error", () => console.error("Azure Managed Redis is unavailable."))
+export function coordinate(host: string, password: string, username?: string): RoomTransaction {
+  const client = username
+    ? createCluster({
+        rootNodes: [{ url: `rediss://${host}:6379` }],
+        defaults: { username, password, socket: { tls: true, connectTimeout: 5000 }, disableOfflineQueue: true }
+      })
+    : createClient({
+        socket: { host, port: 10000, tls: true, connectTimeout: 5000, reconnectStrategy: false },
+        password,
+        disableOfflineQueue: true
+      })
+  client.on("error", () => console.error("The room cache is unavailable."))
   let connecting: Promise<unknown> | undefined
   return async (key, change, deliver) => {
     if (!client.isOpen) {

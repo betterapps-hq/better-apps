@@ -1,6 +1,7 @@
 import { createHmac } from "node:crypto"
+import type { RoomTransaction } from "@better-apps/provider-node"
 import { expect, it, vi } from "vite-plus/test"
-import { webPubSubRooms, type RoomTransaction } from "./rooms.js"
+import { webPubSubRooms } from "./rooms.js"
 
 const host = "test.webpubsub.azure.com"
 const secret = "test-key"

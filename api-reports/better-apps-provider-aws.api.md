@@ -26,6 +26,11 @@ export interface AwsOptions {
     };
     // (undocumented)
     web?: "tanstack-start";
+    // (undocumented)
+    wildcard?: {
+        domain: string;
+        certificateArn: string;
+    };
 }
 
 // (No @packageDocumentation comment for this package)

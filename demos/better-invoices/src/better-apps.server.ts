@@ -21,7 +21,12 @@ function bind<Features extends readonly BetterAppsFeature[]>(app: BetterApp<Feat
 
 const bound = hosted
   ? bind(
-      createBetterApps({ ...(await import("../azure.config")).deployment, identity, on: { workflows: on.workflows } })
+      createBetterApps({
+        ...(import.meta.env?.MODE === "aws" ? await import("../aws.config") : await import("../azure.config"))
+          .deployment,
+        identity,
+        on: { workflows: on.workflows }
+      })
     )
   : bind(
       createBetterApps({

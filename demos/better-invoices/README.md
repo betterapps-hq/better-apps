@@ -1,9 +1,9 @@
 # Better Apps example
 
 Better Invoices, a small invoicing app built with [TanStack Start](https://tanstack.com/start) that runs
-[Better Apps](../../packages/core/better-apps/README.md) features on SQLite locally or PostgreSQL on [Azure](azure.md),
-wired with [`@better-apps/tanstack-start`](../../packages/integrations/tanstack-start/README.md). People sign in with
-[Better Auth](https://www.better-auth.com), and
+[Better Apps](../../packages/core/better-apps/README.md) features on SQLite locally or PostgreSQL on [Azure](azure.md)
+or [AWS](aws.md), wired with [`@better-apps/tanstack-start`](../../packages/integrations/tanstack-start/README.md).
+People sign in with [Better Auth](https://www.better-auth.com), and
 [`@better-apps/identity-better-auth`](../../packages/adapters/identity-better-auth/README.md) tells features who they
 are. People belong to organizations, each with its own invoices. Teammates approve invoices before they're sent, discuss
 them in formatted comments, mention each other, react to comments, share invoices through short links and attach files

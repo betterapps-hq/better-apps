@@ -2,7 +2,7 @@ import { resolve4, resolve6, resolveCname, resolveTxt } from "node:dns/promises"
 import type { DnsResolver } from "@better-apps/domains"
 
 /** Use the app network's resolver, including in environments that restrict public DNS. */
-export const azureDns: DnsResolver = {
+export const nodeDns: DnsResolver = {
   async resolve(name, type) {
     try {
       switch (type) {

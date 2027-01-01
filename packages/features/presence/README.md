@@ -1,5 +1,9 @@
 # @better-apps/presence
 
+For [AWS deployments](../../adapters/provider-aws/README.md#presence), the client recognizes an AppSync Events ticket
+and opens a private subscription for the connection. The app checks access and handles incoming messages. Browser
+clients need no AWS SDK.
+
 Who else has a record open, such as an invoice, and what they're doing there: whether they're present or away, their
 cursors, the text they've selected, whether they're typing, and any values the app wants to share, such as the row they
 picked. The app says who joins a record's room and exactly what the room sends. Nothing is saved in the app's database.

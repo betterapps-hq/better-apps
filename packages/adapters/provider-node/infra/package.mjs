@@ -2,15 +2,18 @@ import { copyFile, cp, lstat, mkdir, readFile, writeFile } from "node:fs/promise
 import { basename, dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { build, createBuilder } from "vite-plus"
-import { managedEngine } from "../dist/databases.js"
+import { postgres } from "../dist/databases.js"
 
 // Build a fresh, allowlisted Docker context. Never send the checkout, environment or developer credentials to a builder.
 const [, , config, review, output, migrations] = process.argv
 if (!config || !review || !output) {
   throw new Error("Pass an app config, a reviewed deployment plan and a new output directory.")
 }
-const { database, resources } = JSON.parse(await readFile(review, "utf8"))
-const engine = managedEngine(database)
+const { database, resources, provider } = JSON.parse(await readFile(review, "utf8"))
+const engine = database.mode === "managed" ? postgres : undefined
+if (engine && (database.engine !== "postgres" || !Object.hasOwn(engine.adapters, database.adapter))) {
+  throw new Error("Choose a supported PostgreSQL adapter and review the deployment again.")
+}
 const web = resources.some((resource) => resource.key === "authKey")
 const directory = resolve(output)
 await mkdir(directory)
@@ -26,7 +29,7 @@ if (web) {
   const original = process.cwd()
   try {
     process.chdir(root)
-    const builder = await createBuilder({ root, mode: "azure", envDir: false })
+    const builder = await createBuilder({ root, mode: provider.toLowerCase(), envDir: false })
     await builder.buildApp()
   } finally {
     process.chdir(original)
@@ -51,12 +54,12 @@ const entry = web ? fileURLToPath(new URL("./site.mjs", import.meta.url)) : reso
 const specifier = (file) => JSON.stringify(file.replaceAll("\\", "/"))
 await writeFile(
   input,
-  `import {runAzure, migrateAzure} from ${specifier(runtime)}
+  `import {runNode, migratePostgres} from ${specifier(runtime)}
 if (process.argv[2] === "migrate") {
-  await migrateAzure(${JSON.stringify(database)})
+  await migratePostgres(${JSON.stringify(database)})
 } else {
   const config = await import(${specifier(entry)})
-  await runAzure(${web ? "await config.site()" : 'Reflect.get(config,"app") ?? Reflect.get(config,"default")'})
+  await runNode(${web ? "await config.site()" : 'Reflect.get(config,"app") ?? Reflect.get(config,"default")'})
 }
 `
 )
@@ -78,4 +81,18 @@ await build({
     }
   }
 })
+if (provider === "AWS" && engine) {
+  const response = await fetch("https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem", {
+    redirect: "error",
+    signal: AbortSignal.timeout(30000)
+  })
+  if (!response.ok) {
+    throw new Error("Could not download the RDS trust bundle.")
+  }
+  const pem = await response.text()
+  if (!pem.includes("-----BEGIN CERTIFICATE-----")) {
+    throw new Error("Expected the RDS trust bundle in PEM format.")
+  }
+  await writeFile(join(directory, "bundle", "rds.pem"), pem)
+}
 await writeFile(join(directory, ".dockerignore"), "*\n!Dockerfile\n!bundle/\n!migrations/\n")

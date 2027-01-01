@@ -1,6 +1,7 @@
 // A page's connection to a record's room, through everything that can happen to it: joining, checking access again
 // halfway through its time, dropping, and being refused.
 import { BetterAppsClientError } from "better-apps/client"
+import { AppSyncSocket } from "./appsync.js"
 import type { ConnectResult } from "./feature.js"
 import { limits } from "./limits.js"
 import type { PageSocket, PageSocketConstructor } from "./local.js"
@@ -264,7 +265,9 @@ export function createConnection(options: {
 
   const open = ({ url, ticket }: ConnectResult) => {
     const WebSocket = options.WebSocket()
-    const socket = new WebSocket(addressOf(url), [subprotocol, `${ticketPrefix}${ticket}`])
+    const socket = ticket.startsWith("appsync.")
+      ? new AppSyncSocket(addressOf(url), ticket.slice("appsync.".length), WebSocket)
+      : new WebSocket(addressOf(url), [subprotocol, `${ticketPrefix}${ticket}`])
     const link: Link = {
       socket,
       isOpen: false,

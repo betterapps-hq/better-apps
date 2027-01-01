@@ -15,6 +15,7 @@
     "vitest.config.ts",
     "better-apps.config.ts",
     "azure.config.ts",
+    "aws.config.ts",
     "seed-azure.ts",
     "drizzle.config.ts",
     "receiver.ts",

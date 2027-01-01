@@ -4,10 +4,9 @@
 
 ```ts
 
-import { BetterApp } from 'better-apps';
-import { Deployment } from 'better-apps';
 import type { DeploymentPlan } from 'better-apps';
 import type { DeploymentProvider } from 'better-apps';
+import { Workload } from '@better-apps/provider-node';
 
 // @public
 export function azure(options: AzureOptions): DeploymentProvider;
@@ -51,8 +50,6 @@ export type AzureStorage = {
     containerName?: never;
 };
 
-// Warning: (ae-forgotten-export) The symbol "Workload" needs to be exported by the entry point index.d.ts
-//
 // @public
 export function runAzure(app: Workload, command?: string): Promise<void>;
 

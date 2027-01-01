@@ -2,6 +2,7 @@ import { spawn } from "node:child_process"
 import { mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { fileURLToPath } from "node:url"
 import type { DeploymentPlan, DeploymentRequest } from "better-apps"
 import { managedEngine } from "./databases.js"
 
@@ -105,7 +106,13 @@ export async function deployAzure({ plan, configPath, migrations, cliPath }: Dep
     await writeFile(review, JSON.stringify(plan))
     await run(
       process.execPath,
-      [join(root, "package.mjs"), configPath, review, context, ...(migrations ? [migrations] : [])],
+      [
+        fileURLToPath(import.meta.resolve("@better-apps/provider-node/package")),
+        configPath,
+        review,
+        context,
+        ...(migrations ? [migrations] : [])
+      ],
       plan.account!
     )
     await run(
