@@ -1,8 +1,22 @@
 # Change Log - @better-apps/comments
 
-<!-- This log was last generated on Sat, 02 Jan 2027 05:59:18 GMT and should not be manually modified. -->
+<!-- This log was last generated on Sat, 02 Jan 2027 08:34:38 GMT and should not be manually modified. -->
 
 <!-- Start content -->
+
+## 0.12.1
+
+Sat, 02 Jan 2027 08:34:38 GMT
+
+### Patches
+
+- Keeps loaded thread pages across edits and refreshes, and cancels drafts if showing a preview resets the viewer.
+  (ajcraswell@gmail.com)
+- Bump @better-apps/anchors to v0.5.6
+- Bump @better-apps/mentions to v0.8.2
+- Bump @better-apps/query to v0.29.0
+- Bump @better-apps/react to v0.29.0
+- Bump better-apps to v0.29.0
 
 ## 0.12.0
 

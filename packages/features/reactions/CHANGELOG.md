@@ -1,8 +1,19 @@
 # Change Log - @better-apps/reactions
 
-<!-- This log was last generated on Sat, 02 Jan 2027 05:59:18 GMT and should not be manually modified. -->
+<!-- This log was last generated on Sat, 02 Jan 2027 08:34:38 GMT and should not be manually modified. -->
 
 <!-- Start content -->
+
+## 0.9.1
+
+Sat, 02 Jan 2027 08:34:38 GMT
+
+### Patches
+
+- Cancels a reaction when the viewer changes while the optimistic update is being shown. (ajcraswell@gmail.com)
+- Bump @better-apps/query to v0.29.0
+- Bump @better-apps/react to v0.29.0
+- Bump better-apps to v0.29.0
 
 ## 0.9.0
 

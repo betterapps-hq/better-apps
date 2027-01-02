@@ -2,6 +2,27 @@
   "name": "better-apps",
   "entries": [
     {
+      "date": "Sat, 02 Jan 2027 08:34:38 GMT",
+      "version": "0.29.0",
+      "tag": "better-apps_v0.29.0",
+      "comments": {
+        "minor": [
+          {
+            "author": "ajcraswell@gmail.com",
+            "package": "better-apps",
+            "commit": "3252795c7d7e9849af6db8ba74c4354ffb9fa492",
+            "comment": "Adds versioned feature migrations to managed deployments. Deployments can now apply the SQL for enabled features while keeping app migrations separate."
+          },
+          {
+            "author": "beachball",
+            "package": "better-apps",
+            "comment": "Bump @better-apps/core to v0.29.0",
+            "commit": "not available"
+          }
+        ]
+      }
+    },
+    {
       "date": "Sat, 02 Jan 2027 05:59:18 GMT",
       "version": "0.28.0",
       "tag": "better-apps_v0.28.0",

@@ -2,6 +2,27 @@
   "name": "@better-apps/query",
   "entries": [
     {
+      "date": "Sat, 02 Jan 2027 08:34:38 GMT",
+      "version": "0.29.0",
+      "tag": "@better-apps/query_v0.29.0",
+      "comments": {
+        "minor": [
+          {
+            "author": "ajcraswell@gmail.com",
+            "package": "@better-apps/query",
+            "commit": "2e8330d66269a9687413c5cc84d084167abbb439",
+            "comment": "Adds perSession and updatePages for shared workflow state and paginated edits. A projected view can now publish an optimistic preview and cancel the write if the viewer resets."
+          },
+          {
+            "author": "beachball",
+            "package": "@better-apps/query",
+            "comment": "Bump better-apps to v0.29.0",
+            "commit": "not available"
+          }
+        ]
+      }
+    },
+    {
       "date": "Sat, 02 Jan 2027 05:59:18 GMT",
       "version": "0.28.0",
       "tag": "@better-apps/query_v0.28.0",

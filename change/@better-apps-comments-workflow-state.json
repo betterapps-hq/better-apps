@@ -1,7 +1,0 @@
-{
-  "type": "patch",
-  "comment": "Keeps loaded thread pages across edits and refreshes, and cancels drafts if showing a preview resets the viewer.",
-  "packageName": "@better-apps/comments",
-  "email": "ajcraswell@gmail.com",
-  "dependentChangeType": "patch"
-}

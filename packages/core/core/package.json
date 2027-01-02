@@ -1,6 +1,6 @@
 {
   "name": "@better-apps/core",
-  "version": "0.28.0",
+  "version": "0.29.0",
   "description": "Database contracts, schema types and the shared adapter factory.",
   "license": "MIT",
   "type": "module",

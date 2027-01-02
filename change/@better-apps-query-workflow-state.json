@@ -1,7 +1,0 @@
-{
-  "type": "minor",
-  "comment": "Adds perSession and updatePages for shared workflow state and paginated edits. A projected view can now publish an optimistic preview and cancel the write if the viewer resets.",
-  "packageName": "@better-apps/query",
-  "email": "ajcraswell@gmail.com",
-  "dependentChangeType": "patch"
-}

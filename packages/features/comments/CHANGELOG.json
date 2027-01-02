@@ -2,6 +2,51 @@
   "name": "@better-apps/comments",
   "entries": [
     {
+      "date": "Sat, 02 Jan 2027 08:34:38 GMT",
+      "version": "0.12.1",
+      "tag": "@better-apps/comments_v0.12.1",
+      "comments": {
+        "patch": [
+          {
+            "author": "ajcraswell@gmail.com",
+            "package": "@better-apps/comments",
+            "commit": "2e8330d66269a9687413c5cc84d084167abbb439",
+            "comment": "Keeps loaded thread pages across edits and refreshes, and cancels drafts if showing a preview resets the viewer."
+          },
+          {
+            "author": "beachball",
+            "package": "@better-apps/comments",
+            "comment": "Bump @better-apps/anchors to v0.5.6",
+            "commit": "not available"
+          },
+          {
+            "author": "beachball",
+            "package": "@better-apps/comments",
+            "comment": "Bump @better-apps/mentions to v0.8.2",
+            "commit": "not available"
+          },
+          {
+            "author": "beachball",
+            "package": "@better-apps/comments",
+            "comment": "Bump @better-apps/query to v0.29.0",
+            "commit": "not available"
+          },
+          {
+            "author": "beachball",
+            "package": "@better-apps/comments",
+            "comment": "Bump @better-apps/react to v0.29.0",
+            "commit": "not available"
+          },
+          {
+            "author": "beachball",
+            "package": "@better-apps/comments",
+            "comment": "Bump better-apps to v0.29.0",
+            "commit": "not available"
+          }
+        ]
+      }
+    },
+    {
       "date": "Sat, 02 Jan 2027 05:59:18 GMT",
       "version": "0.12.0",
       "tag": "@better-apps/comments_v0.12.0",
