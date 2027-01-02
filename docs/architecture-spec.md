@@ -87,18 +87,18 @@ puts the rest in front, so no feature can forget it. There's no setting to renam
 
 ### Core's tables
 
-| Table               | Columns                                                                                                                                            | One row for                                                       |
-| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| `btap_event`        | `id`, `feature`, `type`, `data`, `actor`, `author`, `silent`, `createdAt`, `availableAt`, `attempts`, `claimId`, `doneBy`, `lastError`, `failedAt` | Each event that somebody still has to handle                      |
-| `btap_timer`        | `id`, `feature`, `type`, `recordId`, `dueAt`, `availableAt`, `attempts`, `claimId`, `lastError`, `failedAt`                                        | Each record that waits for a moment                               |
-| `btap_move`         | `id`, `eventId`, `claimId`                                                                                                                         | Each record or guest that's being moved. It goes when that's done |
-| `btap_removal`      | `id`, `createdAt`                                                                                                                                  | Each thing that was just removed, for an hour                     |
-| `btap_removed_user` | `id`, `name`                                                                                                                                       | Each deleted account whose name the app keeps                     |
+| Table               | Columns                                                                                                                                   | One row for                                                       |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| `btap_event`        | `id`, `feature`, `type`, `data`, `actor`, `author`, `silent`, `createdAt`, `availableAt`, `attempts`, `retryFor`, `lastError`, `failedAt` | Each event that somebody still has to handle                      |
+| `btap_timer`        | `id`, `feature`, `type`, `recordId`, `dueAt`, `availableAt`, `attempts`, `claimId`, `lastError`, `failedAt`                               | Each record that waits for a moment                               |
+| `btap_move`         | `id`, `eventId`, `claimId`                                                                                                                | Each record or guest that's being moved. It goes when that's done |
+| `btap_removal`      | `id`, `createdAt`                                                                                                                         | Each thing that was just removed, for an hour                     |
+| `btap_removed_user` | `id`, `name`                                                                                                                              | Each deleted account whose name the app keeps                     |
 
 - `availableAt` is when a run can take a row, and the only index on events and timers. It's empty once a row is set
   aside.
-- `claimId` is the run that has it. A run can only save its work while it's still the one.
-- `doneBy` lists the handlers that are finished with an event, so a retry skips them.
+- A run can only save work while it holds the claim. Events use the attempt number as the claim. Timers use `claimId`.
+- `retryFor` lists the handlers that still need an event. A new handler skips historical retries.
 - `btap_removal` keeps two people who remove the same reaction at once from telling others twice. Reactions and
   attachments each have a copy of this table today, and of the one for moves.
 
@@ -155,8 +155,8 @@ What a run does changes, and `app.deliverEvents()` stays the same.
   handles 100, one after another, with no time limit.
 - **Retries have their own places**, at most half of all, so they can't fill up a run.
 - **The features' own scheduled work runs beside the events**, so slow handlers don't hold up webhooks.
-- **Only the handler that failed runs again.** Today all of an event's handlers run again. In a test, one that sent an
-  email sent 100, because another one kept failing.
+- **Only failed handlers run again.** A missing handler stays pending and reports its ID through `onError`. The outbox
+  commits successful handlers' deferred work and the retry list together.
 - **Handlers still get an event twice now and then**, when a server stops after the work and before saving that. So they
   keep skipping ids they've had, as the README says.
 - **What a handler leaves for later waits for the next run**, as it does today. Reactions relies on that.
@@ -345,8 +345,8 @@ upkeep: {
 
 - **All seven have to be there**, or `null` when a feature has nothing to do. A new feature that forgets one doesn't
   compile.
-- **The call is an event of core's own.** So it's saved, retried and set aside like any other, and `doneBy` says which
-  features are finished.
+- **The call is an event of core's own.** It's saved, retried and set aside like any other. `retryFor` tracks the
+  handlers that still need it.
 - **`save` only saves while the run still holds the work.** For a move it also checks that no newer move, and no
   removal, came since. That's what `btap_move` is for: a call puts its own event in the row, so the newest one wins.
 - **Features use the same calls for their own records.** When comments deletes a thread, it says so in that write, and

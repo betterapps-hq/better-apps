@@ -1,5 +1,5 @@
 // The app's own events, saved with the app's own Drizzle writes, on every kind of database.
-import { createBetterApps, defineEvent, defineFeature, localIdentity } from "better-apps"
+import { createBetterApps, defineEvent, defineFeature, eventModel, localIdentity } from "better-apps"
 import { and, eq, sql } from "drizzle-orm"
 import type { DrizzleSqliteDODatabase } from "drizzle-orm/durable-sqlite"
 import type { SqliteRemoteDatabase } from "drizzle-orm/sqlite-proxy"
@@ -80,6 +80,44 @@ describe.each(databases)(
     const isPublished = async (postId: string) =>
       (await db.select().from(tables.comment).where(eq(tables.comment.id, postId)))[0]?.pinned
     const waiting = async () => (await db.select().from(tables.btapEvent)).length
+
+    it("commits a follow-up with a retry and reads back only the failed handler on the next attempt", async () => {
+      let attempts = 0
+      const email = defineFeature({
+        id: "email",
+        on: {
+          app: {
+            "post.published": () => {
+              attempts += 1
+              if (attempts === 1) {
+                throw new Error("Offline")
+              }
+            }
+          }
+        }
+      })
+      const publishing = createBetterApps({
+        database: drizzleAdapter(database.db, { provider, schema: database.schema, ...database.config }),
+        identity: localIdentity({ id: "alex", name: "Alex" }),
+        features: [email],
+        events: { "post.published": defineEvent<null>(), "post.indexed": defineEvent<null>() },
+        on: {
+          app: {
+            "post.published": (_event, { emit }) => emit("post.indexed", null, { later: true }),
+            "post.indexed": () => void received.push("indexed")
+          }
+        }
+      })
+      await publishing.emit("post.published", null)
+      const where = [{ field: "type", value: "post.published" }]
+      expect(await publishing.db.findOne({ model: eventModel, where })).toMatchObject({ retryFor: ["email:on"] })
+      expect(await publishing.deliverEvents()).toEqual({ delivered: 1, failed: 0 })
+      expect(received).toEqual(["indexed"])
+      await publishing.db.updateMany({ model: eventModel, where, update: { availableAt: new Date(0) } })
+      expect(await publishing.deliverEvents()).toEqual({ delivered: 1, failed: 0 })
+      expect(attempts).toBe(2)
+      expect(await waiting()).toBe(0)
+    })
 
     beforeEach(async () => {
       database = await connect()

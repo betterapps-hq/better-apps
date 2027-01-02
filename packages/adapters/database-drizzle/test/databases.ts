@@ -64,6 +64,7 @@ const btapEvent = sqliteTable("btap_event", {
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
   availableAt: integer("available_at", { mode: "timestamp_ms" }).notNull(),
   attempts: integer("attempts").default(0).notNull(),
+  retryFor: text("retry_for", { mode: "json" }),
   lastError: text("last_error")
 })
 export const sqliteSchema = { comment, reaction, btapEvent }
@@ -101,6 +102,7 @@ const pgEvent = pgCore.pgTable("btap_event", {
   createdAt: pgCore.timestamp("created_at").notNull(),
   availableAt: pgCore.timestamp("available_at").notNull(),
   attempts: pgCore.integer("attempts").default(0).notNull(),
+  retryFor: pgCore.jsonb("retry_for"),
   lastError: pgCore.text("last_error")
 })
 const pgSchema = { comment: pgComment, reaction: pgReaction, btapEvent: pgEvent }
@@ -141,6 +143,7 @@ function defineMysqlSchema(jsonType: "json" | "text") {
     createdAt: datetime("created_at", { fsp: 3 }).notNull(),
     availableAt: datetime("available_at", { fsp: 3 }).notNull(),
     attempts: int("attempts").default(0).notNull(),
+    retryFor: jsonColumn("retry_for"),
     lastError: mysqlText("last_error")
   })
   return { comment, reaction, btapEvent }
@@ -163,7 +166,7 @@ const sqliteTables = [
   `CREATE TABLE btap_event (
     id TEXT PRIMARY KEY, feature TEXT NOT NULL, type TEXT NOT NULL, data TEXT, actor TEXT, author TEXT,
     silent INTEGER DEFAULT false NOT NULL, created_at INTEGER NOT NULL, available_at INTEGER NOT NULL,
-    attempts INTEGER DEFAULT 0 NOT NULL, last_error TEXT
+    attempts INTEGER DEFAULT 0 NOT NULL, retry_for TEXT, last_error TEXT
   )`
 ]
 
@@ -182,7 +185,7 @@ const postgresTables = `
   CREATE TABLE btap_event (
     id text PRIMARY KEY, feature text NOT NULL, type text NOT NULL, data jsonb, actor jsonb, author jsonb,
     silent boolean DEFAULT false NOT NULL, created_at timestamp NOT NULL, available_at timestamp NOT NULL,
-    attempts integer DEFAULT 0 NOT NULL, last_error text
+    attempts integer DEFAULT 0 NOT NULL, retry_for jsonb, last_error text
   );
 `
 
@@ -200,7 +203,7 @@ const mysqlTables = `
   CREATE TABLE btap_event (
     id varchar(36) PRIMARY KEY, feature text NOT NULL, type text NOT NULL, data json, actor json, author json,
     silent boolean DEFAULT false NOT NULL, created_at datetime(3) NOT NULL, available_at datetime(3) NOT NULL,
-    attempts int DEFAULT 0 NOT NULL, last_error text
+    attempts int DEFAULT 0 NOT NULL, retry_for json, last_error text
   );
 `
 

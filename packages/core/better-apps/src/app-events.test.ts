@@ -307,12 +307,140 @@ describe("the app's on", () => {
   })
 })
 
+describe("per-handler retries", () => {
+  const start = Date.UTC(2027, 0, 4, 8)
+
+  it("keeps missing handlers pending across deployments, even with no listeners, and excludes new handlers", async () => {
+    vi.setSystemTime(start)
+    const { database } = memoryDatabase()
+    const onError = vi.fn<(error: unknown, context: ErrorContext) => void>()
+    const options = { database, identity: identity(), events, onError }
+    const email = vi.fn<() => void>().mockImplementationOnce(() => {
+      throw new Error("Offline")
+    })
+    const send = defineFeature({ id: "email", on: { app: { "invoice.paid": email } } })
+    const audit = vi.fn<() => void>()
+    const log = defineFeature({ id: "audit", on: { app: { "invoice.paid": audit } } })
+    const first = createBetterApps({ ...options, features: [send, log] })
+    await first.emit("invoice.paid", paid)
+    const [original] = await first.db.findMany({ model: eventModel })
+    onError.mockClear()
+
+    vi.setSystemTime(start + 30_000)
+    const empty = createBetterApps({ ...options, features: [] })
+    expect(await empty.deliverEvents()).toEqual({ delivered: 0, failed: 1 })
+    expect(onError).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining("email:on") }), {
+      feature: "app",
+      event: expect.objectContaining({ id: original?.id, type: "invoice.paid" })
+    })
+    expect(await empty.db.findMany({ model: eventModel })).toMatchObject([
+      { id: original?.id, retryFor: ["email:on"], attempts: 2, availableAt: new Date(start + 90_000) }
+    ])
+    const notify = vi.fn<() => void>()
+    const added = defineFeature({ id: "notify", on: { app: { "invoice.paid": notify } } })
+    vi.setSystemTime(start + 90_000)
+    const restored = createBetterApps({ ...options, features: [added, log, send] })
+    expect(await restored.deliverEvents()).toEqual({ delivered: 1, failed: 0 })
+    expect(email).toHaveBeenCalledTimes(2)
+    expect(audit).toHaveBeenCalledTimes(1)
+    expect(notify).not.toHaveBeenCalled()
+    expect(await restored.db.findMany({ model: eventModel })).toEqual([])
+  })
+
+  it("distinguishes the app, a feature's named handler and that same feature's onAny handler", async () => {
+    vi.setSystemTime(start)
+    const named = vi.fn<() => void>()
+    const failsOnce = () =>
+      vi.fn<() => void>().mockImplementationOnce(() => {
+        throw new Error("Offline")
+      })
+    const any = failsOnce()
+    const own = failsOnce()
+    const app = createBetterApps({
+      database: memoryDatabase().database,
+      identity: identity(),
+      events: { "invoice.paid": defineEvent<typeof paid>({ getOrgId: () => "acme" }) },
+      features: [
+        defineFeature({
+          id: "audit",
+          on: { app: { "invoice.paid": named } },
+          onAny: { wants: async (about) => about.map(() => true), handle: any }
+        })
+      ],
+      on: { app: { "invoice.paid": own } }
+    })
+    await app.emit("invoice.paid", paid)
+    expect(await app.db.findMany({ model: eventModel })).toMatchObject([{ retryFor: ["app:on", "audit:onAny"] }])
+    vi.setSystemTime(start + 30_000)
+    expect(await app.deliverEvents()).toEqual({ delivered: 1, failed: 0 })
+    expect(named).toHaveBeenCalledTimes(1)
+    expect(own).toHaveBeenCalledTimes(2)
+    expect(any).toHaveBeenCalledTimes(2)
+  })
+
+  it.each(["rollback", "lost acknowledgement"] as const)("publishes the follow-up once after a %s", async (fault) => {
+    vi.setSystemTime(start)
+    const memory = memoryDatabase()
+    const onError = vi.fn<(error: unknown, context: ErrorContext) => void>()
+    const offline = vi.fn<() => void>().mockImplementationOnce(() => {
+      throw new Error("Offline")
+    })
+    const archived = vi.fn<() => void>()
+    const failure = new Error("Connection lost")
+    let calls = 0
+    const app = createBetterApps({
+      database: (options) => {
+        const db = memory.database(options)
+        return {
+          ...db,
+          async batchWith(input) {
+            const saved = await db.batchWith(input)
+            if (fault === "lost acknowledgement" && calls === 1) {
+              throw failure
+            }
+            return saved
+          }
+        }
+      },
+      identity: identity(),
+      events,
+      onError,
+      features: [defineFeature({ id: "email", on: { app: { "invoice.paid": offline } } })],
+      on: {
+        app: {
+          "invoice.paid": (_event, { emit }) => {
+            emit("invoice.archived", { invoiceId: "i1" }, { later: true })
+            calls += 1
+            if (calls === 1 && fault === "rollback") {
+              memory.failNextWrite(failure)
+            }
+          },
+          "invoice.archived": archived
+        }
+      }
+    })
+    await app.emit("invoice.paid", paid)
+    expect(onError).toHaveBeenCalledWith(failure, expect.objectContaining({ feature: "app" }))
+    const saved = fault === "lost acknowledgement"
+    expect(await app.deliverEvents()).toEqual({ delivered: saved ? 1 : 0, failed: 0 })
+    expect(await app.db.findMany({ model: eventModel })).toMatchObject([{ type: "invoice.paid" }])
+    vi.setSystemTime(start + 30_000)
+    expect(await app.deliverEvents()).toEqual({ delivered: 1, failed: 0 })
+    expect(calls).toBe(saved ? 1 : 2)
+    expect(offline).toHaveBeenCalledTimes(2)
+    expect(archived).toHaveBeenCalledTimes(saved ? 1 : 0)
+    expect(await app.deliverEvents()).toEqual({ delivered: saved ? 0 : 1, failed: 0 })
+    expect(archived).toHaveBeenCalledTimes(1)
+    expect(await app.db.findMany({ model: eventModel })).toEqual([])
+  })
+})
+
 describe("when another delivery takes over an expired lease", () => {
   const start = Date.UTC(2027, 0, 4, 8)
 
   type Outcome = "fails" | "finishes" | "leaves a follow-up"
 
-  async function overlap() {
+  async function overlap(features: BetterAppsFeature[] = []) {
     vi.setSystemTime(start)
     const onError = vi.fn<(error: unknown, context: ErrorContext) => void>()
     const release: ((outcome: Outcome) => void)[] = []
@@ -320,7 +448,7 @@ describe("when another delivery takes over an expired lease", () => {
     const app = createBetterApps({
       database: memoryDatabase().database,
       identity: identity(),
-      features: [],
+      features,
       events,
       onError,
       on: {
@@ -375,6 +503,27 @@ describe("when another delivery takes over an expired lease", () => {
       expect(archived).toEqual(["from-2"])
     }
   )
+
+  it("rejects both the old worker's retry list and its follow-up after a partial success", async () => {
+    const email = defineFeature({
+      id: "email",
+      on: {
+        app: {
+          "invoice.paid": () => {
+            throw new Error("Offline")
+          }
+        }
+      }
+    })
+    const { expired, current, release, waiting } = await overlap([email])
+    release[1]!("fails")
+    await current
+    release[0]!("leaves a follow-up")
+    await expired
+    expect(await waiting()).toMatchObject([
+      { type: "invoice.paid", attempts: 2, retryFor: expect.arrayContaining(["email:on", "app:on"]) }
+    ])
+  })
 
   it("keeps the new worker's retry time and error when the old worker fails last", async () => {
     const { app, expired, current, release, waiting } = await overlap()

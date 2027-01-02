@@ -28,8 +28,7 @@ export const app = createBetterApps({
 await app.emit("invoice.paid", { invoiceId })
 ```
 
-An event is saved in the [outbox](../README.md#events), handed to everyone who listens, and tried again when one of them
-fails, as a feature's event is.
+The [outbox](../README.md#events) saves the event and delivers it to every listener. Only failed handlers run on retry.
 
 ## Saving an event with the app's own write
 
@@ -147,8 +146,9 @@ await db.transaction(async (tx) => {
 - `waitUntil` keeps work running after the handler is done, and is `undefined` when whoever delivers the event gave
   none.
 - `canStart()` says whether there's room for more of a long job. Leave the rest for the next run once it's `false`.
-- Each handler gets the event, also when another one fails. Then they all get it again later, so skip an event `id` that
-  a handler has already handled.
+- If a handler fails, the others can still finish and queue work for the next run. A missing handler stays pending and
+  reports its ID through `onError` on each retry. A crash before the outbox saves progress can repeat a delivery, so use
+  the event ID to recognize work you've already done.
 - A handler that calls `app` needs braces, as in the example. TypeScript can't work out the type of a short one that
   returns what `app` gives.
 - A feature listens to the app's own events the same way, with `on: { app: { … } }`.

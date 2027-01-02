@@ -213,6 +213,8 @@ export const eventTables: FeatureSchema = {
       /** When the event can next be delivered: when it's written, then after each attempt's lease or backoff. */
       availableAt: { type: "date", required: true },
       attempts: { type: "number", required: true, defaultValue: 0 },
+      /** After a partial delivery, only these handlers still need the event. */
+      retryFor: { type: "json", required: false },
       lastError: { type: "string", required: false }
     },
     indexes: [{ fields: ["availableAt"] }]
