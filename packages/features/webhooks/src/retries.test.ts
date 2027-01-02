@@ -402,9 +402,11 @@ describe("a new address", () => {
     answer.open()
     await running
     expect(t.events("delivery.failed")).toEqual([])
-    // The late one is still in the log, and the same run went on to the new address.
-    expect(await t.attemptRows()).toMatchObject([{ statusCode: 500 }, { statusCode: 500 }, { statusCode: 200 }])
-    expect(t.receivers.to(moved)).toHaveLength(1)
+    expect(t.receivers.requests.map(({ url }) => url)).toEqual([receiver, receiver, moved])
+    // The retry and the send to the new address start at the same instant on the test clock.
+    const [initial, ...retries] = await t.attemptRows()
+    expect(initial?.statusCode).toBe(500)
+    expect(retries.map(({ statusCode }) => statusCode).sort()).toEqual([200, 500])
     expect(await t.deliveryRows()).toMatchObject([{ status: "delivered" }])
   })
 
