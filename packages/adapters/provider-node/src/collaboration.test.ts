@@ -45,8 +45,12 @@ it("forwards only room upgrades from the application origin and strips credentia
           ""
         ].join("\r\n")
       )
-      const [data] = await once(socket, "data")
-      return String(data)
+      let response = ""
+      socket.on("data", (data) => {
+        response += data.toString()
+      })
+      await once(socket, "end")
+      return response
     } finally {
       socket.destroy()
     }
@@ -58,9 +62,15 @@ it("forwards only room upgrades from the application origin and strips credentia
     expect(await request(path, origin)).toContain("101")
     expect(forwarded).toContain("GET " + path + " HTTP/1.1")
     expect(forwarded).not.toContain("Cookie")
+    // A room process can restart between the health probe and the next browser upgrade.
+    room.close()
+    await once(room, "close")
+    expect(await request(path, origin)).toBe("")
   } finally {
     http.close()
-    room.close()
+    if (room.listening) {
+      room.close()
+    }
   }
 })
 it("keeps the app out of rotation until the local room server reports ready", async () => {

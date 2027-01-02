@@ -19,7 +19,7 @@ export class CollaborationRoom {
     // Warning: (ae-forgotten-export) The symbol "Socket" needs to be exported by the entry point cloudflare.d.ts
     //
     // (undocumented)
-    webSocketMessage(socket: Socket, message: string | ArrayBuffer): void;
+    webSocketMessage(socket: Socket, message: string | ArrayBuffer): Promise<void> | undefined;
 }
 
 // @public

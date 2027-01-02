@@ -8,6 +8,7 @@ import { frames, join, receiver, type Packet } from "./wire.js"
 type Socket = WebSocket & { serializeAttachment(data: unknown): void; deserializeAttachment(): unknown }
 type Context = {
   storage: Storage
+  blockConcurrencyWhile<T>(run: () => Promise<T>): Promise<T>
   acceptWebSocket(ws: Socket): void
   setWebSocketAutoResponse(pair: unknown): void
   getWebSockets(): Socket[]
@@ -265,16 +266,22 @@ export class CollaborationRoom {
         if (!packet) {
           return
         }
-        const reply = this.doc.receive(peer, packet, (update) => {
-          for (const [other, p] of this.peers) {
-            if (other !== socket && other.readyState === 1 && p.opened) {
-              this.send(other, update)
-            }
+        // Hold the room until the receipt digest and its write finish. A second edit must see the new sequence.
+        return this.ctx.blockConcurrencyWhile(async () => {
+          try {
+            const reply = await this.doc.receive(peer, packet, (update) => {
+              for (const [other, p] of this.peers) {
+                if (other !== socket && other.readyState === 1 && p.opened) {
+                  this.send(other, update)
+                }
+              }
+            })
+            socket.serializeAttachment(peer)
+            this.send(socket, reply)
+          } catch {
+            socket.close(4002, "Invalid message")
           }
         })
-        socket.serializeAttachment(peer)
-        this.send(socket, reply)
-        return
       }
       if (peer.observer || !peer.presence) {
         throw new Error()

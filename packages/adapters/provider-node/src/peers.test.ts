@@ -32,6 +32,21 @@ it("encrypts private traffic and rejects plaintext before it reaches the room li
   }
 })
 
+it("rejects a second listener on a busy peer port and leaves the first running", async () => {
+  const local = "127.0.0.1"
+  const key = Buffer.alloc(32, 42)
+  const owner = await peerNetwork(local, key, 8094, 0)
+  const port = Number(owner.env.COLLAB_PEER.split(":")[1])
+  try {
+    await expect(peerNetwork(local, key, 8094, port)).rejects.toMatchObject({ code: "EADDRINUSE" })
+    const probe = connect(port, local)
+    await once(probe, "connect")
+    probe.destroy()
+  } finally {
+    owner.close()
+  }
+})
+
 it("advertises the task address even when Fargate lists the link-local adapter first", () => {
   function ipv4(address: string) {
     return {

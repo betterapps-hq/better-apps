@@ -4,7 +4,7 @@ const BrowserSocket = globalThis.WebSocket
 
 /** The addresses that the site answers itself. */
 export const ofSite = new RegExp(
-  `^[a-z]+://(?:pages\\.localhost|${location.host.replaceAll(".", "\\.")})/(?:api/(?:apps|auth)|s)/`
+  `^[a-z]+://(?:pages\\.localhost|${location.host.replaceAll(".", "\\.")})/(?:api/(?:apps|auth)|rooms|s)/`
 )
 
 const SiteSocket = createWebSocket(async (request) => {

@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto"
 import * as Y from "yjs"
 import { applyCommitted, roots } from "./operations.js"
 import type { Schema } from "./schema.js"
@@ -157,7 +156,7 @@ export class DurableDocument {
       body: join(Uint8Array.of(mode), counter(this.revision), id(writer), counter(client ? BigInt(ttl) : 0n), bytes)
     }
   }
-  receive(peer: Session, { tag, body }: Packet, emit: (p: Packet) => void): Packet {
+  async receive(peer: Session, { tag, body }: Packet, emit: (p: Packet) => void): Promise<Packet> {
     const schema = Uint8Array.from(this.kv.get<number[]>("schema") ?? [])
     if (!schema.length) {
       return fault(tag, 1)
@@ -189,7 +188,7 @@ export class DurableDocument {
       return fault(tag, 8)
     }
     const bytes = body.slice(24)
-    const hash = createHash("sha256").update(bytes).digest("hex")
+    const hash = hex(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)))
     if (sequence === row.sequence && hash === row.hash) {
       return { tag: tags.saved, body: join(body.slice(0, 24), counter(row.revision)) }
     }
