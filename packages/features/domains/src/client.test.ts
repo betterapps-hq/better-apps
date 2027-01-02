@@ -53,6 +53,48 @@ describe("domains client", () => {
     }
   })
 
+  it("finishes the first load with existing and newly added domains when a write overtakes it", async () => {
+    const { api, as, domains, hold } = browser()
+    const { domain: existing } = await api.add({ kind: "subdomain", label: "acme" }, as("ada"))
+    const release = hold("GET")
+    const loading = domains.load()
+    const added = await domains.add({ kind: "custom", hostname: "links.acme.com" })
+    release()
+    await loading
+    expect(domains.current().state).toBe("ready")
+    expect(
+      domains
+        .current()
+        .list?.domains.map((row) => row.id)
+        .sort()
+    ).toEqual([existing.id, added.id].sort())
+  })
+
+  it("reports a replacement load failure without rejecting the successful write", async () => {
+    const { client } = browser()
+    const error = new BetterAppsClientError("HTTP_ERROR", "", { status: 503 })
+    const call = vi.fn<typeof client.$call>(client.$call)
+    const domains = createDomainsClient({ ...client, $call: call })
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    call
+      .mockImplementationOnce(async (...args) => {
+        await gate
+        return client.$call(...args)
+      })
+      .mockImplementationOnce(client.$call)
+      .mockRejectedValueOnce(error)
+    const loading = domains.load()
+    const adding = domains.add({ kind: "subdomain", label: "acme" }).finally(release)
+    await Promise.all([
+      expect(loading).rejects.toBe(error),
+      expect(adding).resolves.toMatchObject({ kind: "subdomain" })
+    ])
+    expect(domains.current()).toMatchObject({ state: "error", error, list: null })
+  })
+
   it("keeps changes made while a refresh was on its way", async () => {
     const { client } = browser()
     const call = vi.fn<typeof client.$call>(client.$call)

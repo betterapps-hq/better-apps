@@ -114,6 +114,15 @@ export async function refresh(client: object, keys: readonly QueryKey[]) {
     return
   }
   const matching = new Set(keys.flatMap((queryKey) => cache.getQueryCache().findAll({ queryKey })))
+  for (const entry of matching) {
+    if (!entry.isActive() && entry.state.fetchStatus === "fetching" && entry.state.data === undefined) {
+      // Invalidation only refetches active views. Replace an imperative first read synchronously so
+      // TanStack forwards the waiting caller to the new fetch, including any error it returns.
+      matching.delete(entry)
+      void entry.cancel({ silent: true, revert: true })
+      void entry.fetch().catch(() => undefined)
+    }
+  }
   if (!matching.size) {
     return
   }

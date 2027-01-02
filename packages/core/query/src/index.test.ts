@@ -19,6 +19,23 @@ describe("repository sessions", () => {
     expect(read).toHaveBeenCalledTimes(4)
     expect(read.mock.calls.at(-1)?.[1]).toBe("a")
   })
+  it("continues an imperative first read across invalidation without fetching idle records", async () => {
+    const client = {}
+    const read = vi.fn<(client: object, input: string) => Promise<string>>().mockResolvedValue("current")
+    const files = query("files", "list", { read })
+    await files.run(client, "idle")
+    let release!: (result: string) => void
+    read.mockReturnValueOnce(
+      new Promise((resolve) => {
+        release = resolve
+      })
+    )
+    const loading = files.run(client, "loading")
+    await refresh(client, [["files"]])
+    release("old")
+    await expect(loading).resolves.toBe("current")
+    expect(read.mock.calls.map(([, id]) => id)).toEqual(["idle", "loading", "loading"])
+  })
   it("rejects late responses from a retired session", async () => {
     const client = {}
     let finish!: (value: string) => void
