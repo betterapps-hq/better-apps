@@ -15,14 +15,14 @@
     "test:coverage": "vp test run --coverage"
   },
   "dependencies": {
-    "@astrojs/cloudflare": "15.0.0",
+    "@astrojs/cloudflare": "15.0.1",
     "@astrojs/sitemap": "3.7.8",
     "@fontsource-variable/fraunces": "^5.2.9",
     "@fontsource-variable/gabarito": "^5.2.8",
     "@fontsource-variable/instrument-sans": "^5.2.8",
     "@fontsource-variable/jetbrains-mono": "^5.2.8",
-    "@lucide/astro": "1.94.0",
-    "astro": "7.5.3"
+    "@lucide/astro": "1.97.0",
+    "astro": "7.5.5"
   },
   "devDependencies": {
     "@repo/typescript-config": "workspace:*",
