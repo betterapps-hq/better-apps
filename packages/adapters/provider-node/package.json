@@ -27,7 +27,7 @@
     "@better-apps/database-drizzle": "workspace:*",
     "@better-apps/database-kysely": "workspace:*",
     "drizzle-orm": "0.45.4",
-    "kysely": "0.29.7",
+    "kysely": "0.29.10",
     "pg": "8.23.1"
   },
   "peerDependencies": {
