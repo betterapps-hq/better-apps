@@ -1,4 +1,13 @@
-import { onFeatureReset, forget, project, reload, queryClientFor, type InfiniteData } from "@better-apps/query"
+import {
+  featureSignal,
+  onFeatureReset,
+  forget,
+  project,
+  reload,
+  perSession,
+  queryClientFor,
+  type InfiniteData
+} from "@better-apps/query"
 import type { BetterApp, UserProfile } from "better-apps"
 import { BetterAppsClientError, type BetterAppsClient, type CallOptions, type Serialized } from "better-apps/client"
 import { normalizeEmoji } from "./emoji"
@@ -157,7 +166,7 @@ export type ReactionsClient<Types extends ReactionsTypes = ReactionsTypes> = Ret
   typeof createReactionsClientFor<Types>
 >
 
-const clients = new WeakMap<object, ReactionsClient>()
+const sessionClient = /* @__PURE__ */ perSession(createReactionsClientFor)
 
 /**
  * Creates the reactions store for a Better Apps client. Pass `typeof app` as the client's type to get the app's
@@ -167,13 +176,10 @@ const clients = new WeakMap<object, ReactionsClient>()
  * The store holds what the signed-in person could see. When someone else signs in without a page load, call `reset()`
  * or create a new Better Apps client.
  */
-export function createReactionsClient<App = BetterApp>(client: BetterAppsClient<App>) {
-  let reactions = clients.get(queryClientFor(client))
-  if (!reactions) {
-    reactions = createReactionsClientFor(client, (client as BetterAppsClient).$call)
-    clients.set(queryClientFor(client), reactions)
-  }
-  return reactions as unknown as ReactionsClient<AppReactionsTypes<App>>
+export function createReactionsClient<App = BetterApp>(
+  client: BetterAppsClient<App>
+): ReactionsClient<AppReactionsTypes<App>> {
+  return sessionClient<AppReactionsTypes<App>>(client, (client as BetterAppsClient).$call)
 }
 
 function createReactionsClientFor<Types extends ReactionsTypes>(
@@ -182,20 +188,21 @@ function createReactionsClientFor<Types extends ReactionsTypes>(
 ) {
   const cache = queryClientFor(client)
   const { listReactions, reactionSettings, listReactors } = reactionReads().endpoints
-  let calls = new AbortController()
-  let generation = 0
   const chains = new Map<string, Promise<unknown>>()
   const writes = new Map<string, Write[]>()
   const applied: string[] = []
   const asked = new Set<string>()
-  const resetListeners = new Set<() => void>()
   const subject = (key: string) => {
     const [subjectType, subjectId] = JSON.parse(key) as [string, string]
     return { subjectType, subjectId }
   }
   const confirmed = (key: string) =>
     cache.getQueryData<ReactionSummary[] | null>(listReactions.key(subject(key))) ?? undefined
-  const { snapshot: store, notify } = project<ReactionsState>(client, "reactions", (entries) => {
+  const {
+    snapshot: store,
+    notify,
+    publishPreview
+  } = project<ReactionsState>(client, "reactions", (entries) => {
     const settings: Record<string, ReactionSettings> = {}
     const subjects: Record<string, SubjectReactions> = {}
     const reactors: Record<string, Reactors> = {}
@@ -292,22 +299,18 @@ function createReactionsClientFor<Types extends ReactionsTypes>(
     const target = { ...asked, emoji: normalizeEmoji(asked.emoji) }
     const reacted = action === "react"
     const record = subjectKey(target.subjectType, target.subjectId)
-    const started = generation
-    const current = () => started === generation
     const settings = store.getSnapshot().settings
     const rules =
       settings[record] ?? Object.entries(settings).find(([id]) => subject(id).subjectType === target.subjectType)?.[1]
     const replaces = reacted && rules?.maxPerUser === 1
     const pending: Write = { emoji: target.emoji, reacted, replaces }
     writes.set(record, [...(writes.get(record) ?? []), pending])
-    notify()
-    // The signal is taken now, so a write still waiting its turn when reset() runs never goes out as the next person.
-    const { signal } = calls
+    const signal = publishPreview()
     let output: Output
     try {
       output = await serial(record, async () => (await call("reactions", action, target, { signal })) as Output)
     } finally {
-      if (current()) {
+      if (!signal.aborted) {
         const left = (writes.get(record) ?? []).filter((write) => write !== pending)
         if (left.length > 0) {
           writes.set(record, left)
@@ -318,7 +321,7 @@ function createReactionsClientFor<Types extends ReactionsTypes>(
         notify()
       }
     }
-    if (!current()) {
+    if (signal.aborted) {
       return output
     }
     // Whatever the server already had, such as from another tab, the viewer now has this reaction or doesn't, and
@@ -339,17 +342,11 @@ function createReactionsClientFor<Types extends ReactionsTypes>(
     forget(client, "reactions")
   }
   onFeatureReset(client, "reactions", () => {
-    generation++
-    calls.abort()
-    calls = new AbortController()
     applied.length = 0
     chains.clear()
     writes.clear()
     asked.clear()
     notify()
-    for (const listener of resetListeners) {
-      listener()
-    }
   })
   const loadSettings = (target: Subject): Promise<ReactionSettings> => reload(client, reactionSettings, target)
   function primeSettings(subjectType: string, subjectId: string) {
@@ -452,13 +449,12 @@ function createReactionsClientFor<Types extends ReactionsTypes>(
      */
     async removeReactions(filter: ReactionFilter<Types>): Promise<{ removed: number }> {
       // Taken now, so no page goes out after reset() as the next person.
-      const { signal } = calls
-      const started = generation
+      const signal = featureSignal(client, "reactions")
       const output = { removed: 0 }
       try {
         for (let done = false; !done;) {
           const step = await removePage(filter, signal)
-          if (started !== generation) {
+          if (signal.aborted) {
             throw new BetterAppsClientError("ABORTED", "The call was cancelled.", { status: 0 })
           }
           output.removed += step.removed
@@ -466,7 +462,7 @@ function createReactionsClientFor<Types extends ReactionsTypes>(
           done = step.done || step.removed === 0
         }
       } finally {
-        if (output.removed > 0 && started === generation) {
+        if (output.removed > 0 && !signal.aborted) {
           const record = subjectKey(filter.subjectType, filter.subjectId)
           forgetReactors(record)
           await load(filter.subjectType, [filter.subjectId]).catch(() => undefined)
@@ -572,10 +568,7 @@ function createReactionsClientFor<Types extends ReactionsTypes>(
 
     /** Calls `listener` after each `reset()`. Returns a function that stops it. */
     onReset(listener: () => void) {
-      resetListeners.add(listener)
-      return () => {
-        resetListeners.delete(listener)
-      }
+      return onFeatureReset(client, "reactions", listener)
     }
   }
 }

@@ -1,9 +1,11 @@
 import {
   refresh as refreshQueries,
+  perSession,
   queryClientFor,
   project,
   reload,
   replaceData,
+  featureSignal,
   onFeatureReset,
   forget
 } from "@better-apps/query"
@@ -237,7 +239,7 @@ function reviveFile<File extends FileInfo>(file: Serialized<File> | File): File 
   return revived as File
 }
 
-const clients = new WeakMap<object, AttachmentsClient>()
+const sessionClient = /* @__PURE__ */ perSession(createAttachmentsClientFor)
 
 /**
  * Creates the attachments store for a Better Apps client. Pass `typeof app` as the client's type to get the app's
@@ -250,13 +252,8 @@ const clients = new WeakMap<object, AttachmentsClient>()
 export function createAttachmentsClient<App = BetterApp>(
   client: BetterAppsClient<App>,
   options: AttachmentsClientOptions = {}
-) {
-  let attachments = clients.get(queryClientFor(client))
-  if (!attachments) {
-    attachments = createAttachmentsClientFor(client, (client as BetterAppsClient).$call, options)
-    clients.set(queryClientFor(client), attachments)
-  }
-  return attachments as unknown as AttachmentsClient<AppAttachmentsTypes<App>>
+): AttachmentsClient<AppAttachmentsTypes<App>> {
+  return sessionClient<AppAttachmentsTypes<App>>(client, (client as BetterAppsClient).$call, options)
 }
 
 function createAttachmentsClientFor<Types extends AttachmentsTypes>(
@@ -279,7 +276,11 @@ function createAttachmentsClientFor<Types extends AttachmentsTypes>(
     const serialized = JSON.stringify(inServerOrder(files))
     replaceData(client, keyOf(key), JSON.parse(serialized))
   }
-  const { snapshot: store, notify } = project<AttachmentsState>(client, "attachments", (entries) => {
+  const {
+    snapshot: store,
+    notify,
+    publishPreview
+  } = project<AttachmentsState>(client, "attachments", (entries) => {
     const subjects: Record<string, SubjectFiles> = {}
     const settings: Record<string, AttachmentSettings> = {}
     for (const {
@@ -306,8 +307,6 @@ function createAttachmentsClientFor<Types extends AttachmentsTypes>(
     return { subjects, settings, uploads }
   })
   const transport = options.transport ?? defaultTransport
-  let controller = new AbortController()
-  const resetListeners = new Set<() => void>()
   const uploadControllers = new Map<string, AbortController>()
   // What the server last said about each record, in its order, kept up to date by this tab's writes once they're saved.
   // The store shows it with this tab's writes still under way on top: files being taken off are left out, and the latest
@@ -319,14 +318,9 @@ function createAttachmentsClientFor<Types extends AttachmentsTypes>(
   const reordering = new Map<string, { order: readonly string[]; count: number }>()
   // A record's reorders go to the server one after another, so the order it keeps is the last one asked for.
   const reorderChains = new Map<string, Promise<unknown>>()
-  let generation = 0
-  const scoped = () => {
-    const started = generation
-    return () => started === generation
-  }
 
   const run = <Output>(action: string, input: unknown) =>
-    call("attachments", action, input, { signal: controller.signal }) as Promise<Output>
+    call("attachments", action, input, { signal: featureSignal(client, "attachments") }) as Promise<Output>
   const bump = (key: string) => versions.set(key, (versions.get(key) ?? 0) + 1)
 
   function setUpload(id: string, change: Partial<Upload>) {
@@ -338,14 +332,14 @@ function createAttachmentsClientFor<Types extends AttachmentsTypes>(
   }
 
   async function load(subjectType: Types["subjectType"], subjectIds: readonly string[]) {
-    const current = scoped()
+    const session = featureSignal(client, "attachments")
     await Promise.all(
       [...new Set(subjectIds)].map(async (subjectId) => {
         const subject = { subjectType, subjectId }
         try {
           await reload(client, attachmentFiles, subject)
         } catch (error) {
-          if (!current()) {
+          if (session.aborted) {
             throw error
           }
           const latest = cache.getQueryCache().find({ queryKey: attachmentFiles.key(subject) })
@@ -413,12 +407,12 @@ function createAttachmentsClientFor<Types extends AttachmentsTypes>(
     checkLocally(target, contentType, file.size)
     const { subjectType, subjectId } = target
     const owner = "owner" in target ? target.owner : undefined
-    // So an upload the previous person started never goes on as the next one's.
+    const session = featureSignal(client, "attachments")
     const created = await (call(
       "attachments",
       "createUpload",
       { subjectType, subjectId, owner, name, contentType, size: file.size },
-      { signal: signal ? AbortSignal.any([signal, controller.signal]) : controller.signal }
+      { signal: signal ? AbortSignal.any([signal, session]) : session }
     ) as Promise<Serialized<CreateUploadResult>>)
     const upload = { ...created.upload, expiresAt: new Date(created.upload.expiresAt) }
     return { file: reviveFile<FileInfo>(created.file), upload, target }
@@ -433,14 +427,20 @@ function createAttachmentsClientFor<Types extends AttachmentsTypes>(
     prepared: Pick<PreparedUpload, "target"> & { file: Pick<FileInfo, "id"> },
     { signal }: { signal?: AbortSignal } = {}
   ): Promise<FileInfo> {
-    const current = scoped()
+    const session = featureSignal(client, "attachments")
     const { subjectType, subjectId } = prepared.target
     const key = subjectType !== undefined && subjectId !== undefined ? subjectKey(subjectType, subjectId) : null
     const started = key === null ? 0 : (versions.get(key) ?? 0)
     const completed = await (call("attachments", "completeUpload", { fileId: prepared.file.id }, { signal }) as Promise<
       Serialized<CompleteUploadResult>
     >)
-    if (current() && completed.attachment && key !== null && subjectType !== undefined && subjectId !== undefined) {
+    if (
+      !session.aborted &&
+      completed.attachment &&
+      key !== null &&
+      subjectType !== undefined &&
+      subjectId !== undefined
+    ) {
       const changed = (versions.get(key) ?? 0) !== started
       bump(key)
       if (changed) {
@@ -455,7 +455,7 @@ function createAttachmentsClientFor<Types extends AttachmentsTypes>(
         notify()
       }
     }
-    if (current()) {
+    if (!session.aborted) {
       const keys =
         subjectType !== undefined && subjectId !== undefined
           ? [
@@ -506,7 +506,6 @@ function createAttachmentsClientFor<Types extends AttachmentsTypes>(
     name: string
   ): Promise<FileInfo> {
     const contentType = cleanContentType(file.type) ?? "application/octet-stream"
-    const current = scoped()
     const entry: Upload = {
       id,
       name,
@@ -519,10 +518,10 @@ function createAttachmentsClientFor<Types extends AttachmentsTypes>(
       target
     }
     uploads = { ...uploads, [id]: entry }
-    notify()
+    const session = publishPreview()
     const own = new AbortController()
     uploadControllers.set(id, own)
-    const signal = AbortSignal.any([own.signal, controller.signal])
+    const signal = AbortSignal.any([own.signal, session])
     try {
       const prepared = await prepareUpload(file, target, { name, signal })
       setUpload(id, { file: prepared.file })
@@ -548,7 +547,7 @@ function createAttachmentsClientFor<Types extends AttachmentsTypes>(
       setUpload(id, { state: cancelled ? "cancelled" : "error", error: cancelled ? null : (error as Error) })
       // A cancelled upload the server knows of is deleted, so its row and any bytes don't wait for the sweep.
       const fileId = store.getSnapshot().uploads[id]?.file?.id
-      if (cancelled && fileId && current()) {
+      if (cancelled && fileId && !session.aborted) {
         untilRemoved(run("deleteFile", { fileId })).catch(() => undefined)
       }
       throw cancelled ? aborted() : error
@@ -575,11 +574,11 @@ function createAttachmentsClientFor<Types extends AttachmentsTypes>(
 
   async function attach({ subjectType, subjectId, fileIds }: AttachInput<Types["subjectType"]>) {
     const key = subjectKey(subjectType, subjectId)
-    const current = scoped()
+    const session = featureSignal(client, "attachments")
     bump(key)
     try {
       const { files } = await run<Serialized<AttachResult>>("attach", { subjectType, subjectId, fileIds })
-      if (current()) {
+      if (!session.aborted) {
         await refreshQueries(client, [
           ["attachments", "getFile"],
           ["attachments", "listOwnFiles"]
@@ -587,7 +586,7 @@ function createAttachmentsClientFor<Types extends AttachmentsTypes>(
       }
       return files.map((file) => reviveFile<AttachedFile>(file))
     } finally {
-      if (current()) {
+      if (!session.aborted) {
         bump(key)
         await reloadAfterWrite(subjectType, subjectId)
       }
@@ -600,23 +599,22 @@ function createAttachmentsClientFor<Types extends AttachmentsTypes>(
    */
   async function detach({ subjectType, subjectId, fileId }: DetachInput<Types["subjectType"]>) {
     const key = subjectKey(subjectType, subjectId)
-    const current = scoped()
     bump(key)
     removing.set(key, [...(removing.get(key) ?? []), fileId])
-    notify()
+    const session = publishPreview()
     try {
       await untilRemoved(run("detach", { subjectType, subjectId, fileId }))
-      if (current()) {
+      if (!session.aborted) {
         await patchAfterWrite(subjectType, subjectId, (files) => files.filter((file) => file.id !== fileId))
       }
-      if (current()) {
+      if (!session.aborted) {
         await refreshQueries(client, [
           ["attachments", "getFile"],
           ["attachments", "listOwnFiles"]
         ])
       }
     } finally {
-      if (current()) {
+      if (!session.aborted) {
         const pending = removing.get(key) ?? []
         pending.splice(pending.indexOf(fileId), 1)
         if (!pending.length) {
@@ -629,7 +627,6 @@ function createAttachmentsClientFor<Types extends AttachmentsTypes>(
   }
   async function reorder({ subjectType, subjectId, fileIds }: ReorderInput<Types["subjectType"]>) {
     const key = subjectKey(subjectType, subjectId)
-    const current = scoped()
     reordering.set(key, { order: [...fileIds], count: (reordering.get(key)?.count ?? 0) + 1 })
     const settle = () => {
       const left = (reordering.get(key)?.count ?? 1) - 1
@@ -640,19 +637,17 @@ function createAttachmentsClientFor<Types extends AttachmentsTypes>(
       }
     }
     bump(key)
-    notify()
-    // The signal is taken now, so a reorder still waiting its turn when reset() runs never goes out as the next person.
-    const { signal } = controller
+    const session = publishPreview()
     const write = (reorderChains.get(key) ?? Promise.resolve())
       .catch(() => undefined)
-      .then(() => call("attachments", "reorder", { subjectType, subjectId, fileIds }, { signal }))
+      .then(() => call("attachments", "reorder", { subjectType, subjectId, fileIds }, { signal: session }))
     reorderChains.set(key, write)
     try {
       await write
-      if (current()) {
+      if (!session.aborted) {
         // The server wrote every position, so its list is now in this order.
         await patchAfterWrite(subjectType, subjectId, (files) => inOrder(files, fileIds))
-        if (!current()) {
+        if (session.aborted) {
           return
         }
         settle()
@@ -661,7 +656,7 @@ function createAttachmentsClientFor<Types extends AttachmentsTypes>(
       }
     } catch (error) {
       // Refused, the files show in the server's last order, or a later reorder's still under way, and load again.
-      if (current()) {
+      if (!session.aborted) {
         settle()
         bump(key)
         notify()
@@ -680,9 +675,9 @@ function createAttachmentsClientFor<Types extends AttachmentsTypes>(
    * that's gone already is done.
    */
   async function deleteFile({ fileId }: FileInput) {
-    const current = scoped()
+    const session = featureSignal(client, "attachments")
     await untilRemoved(run("deleteFile", { fileId }))
-    if (!current()) {
+    if (session.aborted) {
       return
     }
     // Every loaded record drops it, and loads under way, which may have read it before it went, load again.
@@ -741,24 +736,17 @@ function createAttachmentsClientFor<Types extends AttachmentsTypes>(
     forget(client, "attachments")
   }
   onFeatureReset(client, "attachments", () => {
-    generation += 1
-    controller.abort()
-    controller = new AbortController()
     removing.clear()
     versions.clear()
     reordering.clear()
     reorderChains.clear()
     uploads = {}
     notify()
-    for (const listener of resetListeners) {
-      listener()
-    }
   })
 
   /** Runs a function after each `reset`. Returns a function that stops it. */
   function onReset(listener: () => void) {
-    resetListeners.add(listener)
-    return () => void resetListeners.delete(listener)
+    return onFeatureReset(client, "attachments", listener)
   }
 
   return {

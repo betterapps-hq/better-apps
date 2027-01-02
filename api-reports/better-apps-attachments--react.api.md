@@ -316,7 +316,7 @@ export function useAttachmentsClient<App = BetterApp>(): {
     dehydrate: () => DehydratedAttachments;
     hydrate: (snapshot: DehydratedAttachments) => void;
     reset: () => void;
-    onReset: (listener: () => void) => () => undefined;
+    onReset: (listener: () => void) => () => void;
 };
 
 // @public

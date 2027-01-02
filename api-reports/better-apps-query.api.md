@@ -176,9 +176,13 @@ export type PageOperation<Input, Data> = {
 export type Permission = (refusal: Denial) => string;
 
 // @public
+export function perSession<Client extends object, Args extends unknown[], Value extends object>(create: (client: Client, ...args: Args) => Value): (client: Client, ...args: Args) => Value;
+
+// @public
 export function project<T>(client: object, feature: string, select: (entries: Query[]) => T): {
     snapshot: Snapshot<T>;
     notify: () => void;
+    publishPreview: () => AbortSignal;
 };
 
 // Warning: (ae-forgotten-export) The symbol "ReadOptions$1" needs to be exported by the entry point index.d.ts
@@ -265,11 +269,16 @@ export type Snapshot<T> = {
 // @public (undocumented)
 export type SubjectRow<Data, Field extends PropertyKey> = Data extends Record<Field, Record<string, infer T>> ? T : never;
 
+// @public
+export function updatePages<Field extends string, Page extends Record<Field, readonly unknown[]> & {
+    cursor: string | null;
+}>(previous: InfiniteData<Page, string | null> | undefined, list: Page, field: Field): InfiniteData<Page, string | null>;
+
 // Warnings were encountered during analysis:
 //
-// dist/index.d.ts:229:3 - (ae-forgotten-export) The symbol "Identity" needs to be exported by the entry point index.d.ts
-// dist/index.d.ts:230:3 - (ae-forgotten-export) The symbol "LocalError" needs to be exported by the entry point index.d.ts
-// dist/index.d.ts:234:3 - (ae-forgotten-export) The symbol "Data" needs to be exported by the entry point index.d.ts
+// dist/index.d.ts:235:3 - (ae-forgotten-export) The symbol "Identity" needs to be exported by the entry point index.d.ts
+// dist/index.d.ts:236:3 - (ae-forgotten-export) The symbol "LocalError" needs to be exported by the entry point index.d.ts
+// dist/index.d.ts:240:3 - (ae-forgotten-export) The symbol "Data" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
 

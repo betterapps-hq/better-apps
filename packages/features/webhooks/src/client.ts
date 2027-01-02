@@ -1,4 +1,4 @@
-import { onFeatureReset, queryClientFor, bindReads, type ReadSource, type ReadView as Read } from "@better-apps/query"
+import { onFeatureReset, perSession, bindReads, type ReadSource, type ReadView as Read } from "@better-apps/query"
 import type { BetterApp } from "better-apps"
 import {
   type QueryData as Answer,
@@ -304,10 +304,9 @@ const removals: Partial<Record<WriteName, string>> = {
   removeConnectionSecret: "secretId"
 }
 
-function createClientFor(
-  client: object,
-  api: Record<CallName, (input: unknown, options: CallOptions) => Promise<unknown>>
-) {
+type WebhookCalls = Record<CallName, (input: unknown, options: CallOptions) => Promise<unknown>>
+
+function createClientFor(client: object, api: WebhookCalls) {
   const removedIds = new Set<unknown>()
   const send = async (name: CallName, input: Answer, signal: AbortSignal) =>
     (await api[name](input, { signal })) as Answer
@@ -344,18 +343,12 @@ function createClientFor(
   }
 }
 
-const clients = new WeakMap<object, WebhooksClient<never>>()
+const sessionClient = /* @__PURE__ */ perSession(createClientFor)
 
 /**
  * The webhooks store of a Better Apps client. Each client has one, so asking again, as the hooks do, returns the same.
  * Pass `typeof app` as the client's type for the names of the app's own events.
  */
 export function createWebhooksClient<App = BetterApp>(client: BetterAppsClient<App>): WebhooksClient<App> {
-  let webhooks = clients.get(queryClientFor(client))
-  if (!webhooks) {
-    // The store doesn't know the app's events. Its types do.
-    webhooks = createClientFor(client, (client as unknown as { webhooks: never }).webhooks) as never
-    clients.set(queryClientFor(client), webhooks)
-  }
-  return webhooks as unknown as WebhooksClient<App>
+  return sessionClient(client, (client as unknown as { webhooks: WebhookCalls }).webhooks) as WebhooksClient<App>
 }

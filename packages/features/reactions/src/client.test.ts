@@ -10,6 +10,16 @@ const key1 = subjectKey("invoice", "inv-1")
 const until = (check: () => void) => vi.waitFor(check, { interval: 5, timeout: 20_000 })
 
 describe("reactions client", () => {
+  it("does not send a reaction when showing the optimistic change resets the viewer", async () => {
+    const { reactions, requests } = browser()
+    const stop = reactions.store.subscribe(() => {
+      stop()
+      reactions.reset()
+    })
+    await expect(reactions.react({ ...inv1, emoji: "👍" })).rejects.toMatchObject({ code: "ABORTED" })
+    expect(requests).toEqual([])
+  })
+
   it.each([401, 403, 503])("keeps previously loaded records only for temporary failures (%i)", async (status) => {
     const { client, api, as } = browser()
     await api.react({ ...inv1, emoji: "👍" }, as("ada"))

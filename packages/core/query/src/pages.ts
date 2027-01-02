@@ -3,6 +3,33 @@ import type { InfiniteData, QueryKey } from "@tanstack/query-core"
 import type { Args, ReadOptions } from "./operations"
 import { queryClientFor, type Permission } from "./session"
 
+/** Put a continuous list back into the pages TanStack will refetch, preserving each cursor when the window matches. */
+export function updatePages<
+  Field extends string,
+  Page extends Record<Field, readonly unknown[]> & { cursor: string | null }
+>(
+  previous: InfiniteData<Page, string | null> | undefined,
+  list: Page,
+  field: Field
+): InfiniteData<Page, string | null> {
+  const rows = list[field]
+  if (!rows.length || !previous?.pages.length || previous.pages.at(-1)?.cursor !== list.cursor) {
+    return { pages: [list], pageParams: [null] }
+  }
+  // New rows enter at the front. Keep the trailing pages intact so their cursors still point at the same rows.
+  const firstSize = previous.pages.slice(1).reduce((size, page) => size - page[field].length, rows.length)
+  if (firstSize <= 0) {
+    return { pages: [list], pageParams: [null] }
+  }
+  let offset = 0
+  const pages = previous.pages.map((page, index) => {
+    const start = offset
+    offset += index === 0 ? firstSize : page[field].length
+    return { ...list, cursor: page.cursor, [field]: rows.slice(start, offset) }
+  })
+  return { ...previous, pages }
+}
+
 export type PageOperation<Input, Data> = {
   kind: "pages"
   /** The array to join when a screen displays the loaded pages as one list. */

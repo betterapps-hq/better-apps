@@ -114,7 +114,7 @@ describe("packed libraries", () => {
       .filter((item) => item.type === "chunk")
     expect(chunks).toHaveLength(1)
     const [chunk] = chunks
-    expect(chunk.exports.sort()).toEqual(["linkList", "subjectKey"])
+    expect(chunk.exports.sort()).toEqual(["linkList", "listKey", "reactionKey", "subjectKey"])
     expect(chunk.imports).toEqual([])
     const included = Object.entries(chunk.modules)
       .filter(([, info]) => info.renderedLength > 0)

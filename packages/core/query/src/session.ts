@@ -86,20 +86,35 @@ export function queryClientFor(client: object): QueryClient {
   return sessionFor(client).cache
 }
 
+/** Share a workflow with all consumers of one query cache. A new viewer gets a new cache and workflow. */
+export function perSession<Client extends object, Args extends unknown[], Value extends object>(
+  create: (client: Client, ...args: Args) => Value
+) {
+  const values = new WeakMap<QueryClient, Value>()
+  return (client: Client, ...args: Args): Value => {
+    const cache = queryClientFor(client)
+    let value = values.get(cache)
+    if (!value) {
+      value = create(client, ...args)
+      values.set(cache, value)
+    }
+    return value
+  }
+}
+
 /** Retire a viewer. Mount a fresh client for the next viewer or organization. */
 export function resetSession(client: object) {
   const current = sessions.get(client)
   if (!current) {
     return
   }
+  const resets = Array.from(current.resetters.values()).flatMap((listeners) => [...listeners])
   for (const controller of current.features.values()) {
     controller.abort()
   }
   current.cache.clear()
-  for (const listeners of current.resetters.values()) {
-    for (const reset of listeners) {
-      reset()
-    }
+  for (const reset of resets) {
+    reset()
   }
   sessions.delete(client)
 }
@@ -155,15 +170,16 @@ export function onFeatureReset(client: object, feature: string, reset: () => voi
 
 export function forget(client: object, feature: string) {
   const session = sessions.get(client)
-  const controller = session?.features.get(feature)
-  session?.features.delete(feature)
+  if (!session) {
+    return
+  }
+  const resets = Array.from(session.resetters.get(feature) ?? [])
+  const controller = session.features.get(feature)
+  session.features.delete(feature)
   controller?.abort()
-  const cache = session?.cache
-  if (cache) {
-    void cache.cancelQueries({ queryKey: [feature] })
-    void cache.resetQueries({ queryKey: [feature] })
-    for (const reset of session?.resetters.get(feature) ?? []) {
-      reset()
-    }
+  void session.cache.cancelQueries({ queryKey: [feature] })
+  void session.cache.resetQueries({ queryKey: [feature] })
+  for (const reset of resets) {
+    reset()
   }
 }

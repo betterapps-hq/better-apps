@@ -39,7 +39,16 @@ export function project<T>(client: object, feature: string, select: (entries: Qu
       return current
     }
   }
-  return { snapshot, notify }
+  // Listeners run synchronously and can reset the viewer. Keep the write tied to whoever began it.
+  function publishPreview() {
+    const signal = featureSignal(client, feature)
+    notify()
+    if (signal.aborted) {
+      throw new BetterAppsClientError("ABORTED", "The request was cancelled.", { status: 0 })
+    }
+    return signal
+  }
+  return { snapshot, notify, publishPreview }
 }
 
 export function reload<I, D>(client: object, operation: QueryOperation<I, D>, input: I): Promise<D>

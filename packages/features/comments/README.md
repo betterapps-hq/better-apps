@@ -468,3 +468,6 @@ Use `createCommentsRepository<typeof app>().endpoints` from `@better-apps/commen
 You can reply, resolve, reopen, or edit a thread or its anchor with just the thread ID and the fields to change. The
 repository loads the thread first if it isn't cached. If that read detects a viewer change, the write is cancelled.
 After a write, mounted lists filtered by anchor or additional fields reload from the server.
+
+Editing a thread keeps the loaded pages together, so refreshing the list still includes the threads you paged to. If the
+viewer changes while the app is showing an optimistic edit, the client cancels the pending write.
