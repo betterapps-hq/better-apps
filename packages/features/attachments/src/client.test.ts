@@ -168,6 +168,20 @@ describe("attachments client", () => {
     expect(attachments.store.getSnapshot().uploads).toEqual({})
   })
 
+  it("ignores an answer that was read before the draft was attached", async () => {
+    const { attachments, answered, holdAnswer } = browser()
+    const draft = await attachments.upload(pick("draft"), { subjectType: "invoice" })
+    const release = holdAnswer("listFiles")
+    const loading = attachments.load("invoice", ["inv-1"])
+    await until(() => expect(answered).toContain("listFiles"))
+    const attaching = attachments.attach(inv1, [draft.id])
+    await until(() => expect(answered).toContain("attach"))
+    await tick()
+    release()
+    await Promise.all([loading, attaching])
+    expect(attachments.store.getSnapshot().subjects[key1]?.files.map((file) => file.id)).toEqual([draft.id])
+  })
+
   it("attaches drafts and loads the record again", async () => {
     const { attachments } = browser()
     const draft = await attachments.upload(pick("draft"), { subjectType: "invoice" })

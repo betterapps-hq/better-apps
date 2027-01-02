@@ -275,10 +275,13 @@ function createCommentsClientFor<Types extends CommentsTypes>(
     const threadComments: Record<string, ThreadComments> = {}
     const counts: Record<string, ThreadCounts & { state: LoadState; stale?: boolean }> = {}
     const users: Record<string, UserProfile> = {}
+    // The same thread can appear in several lists and its detail. Apply the newest answer last.
+    const entries = cache.getQueryCache().findAll({ queryKey: ["comments"] })
+    entries.sort((a, b) => a.state.dataUpdatedAt - b.state.dataUpdatedAt)
     for (const {
       state,
       queryKey: [, action, input]
-    } of cache.getQueryCache().findAll({ queryKey: ["comments"] })) {
+    } of entries) {
       if (state.status === "pending" && state.fetchStatus === "idle") {
         continue
       }
@@ -1267,12 +1270,17 @@ function createCommentsClientFor<Types extends CommentsTypes>(
         const latest = cache.getQueryData<typeof current>(key)
         if (latest && latest.cursor === cursor) {
           const known = new Set(latest.comments.map((row) => row.id))
-          cache.setQueryData(key, {
-            ...latest,
-            cursor: extra.cursor,
-            comments: [...latest.comments, ...extra.comments.filter((row) => !known.has(row.id))],
-            users: { ...latest.users, ...extra.users }
-          })
+          // This page adds replies without refreshing the thread itself.
+          cache.setQueryData(
+            key,
+            {
+              ...latest,
+              cursor: extra.cursor,
+              comments: [...latest.comments, ...extra.comments.filter((row) => !known.has(row.id))],
+              users: { ...latest.users, ...extra.users }
+            },
+            { updatedAt: cache.getQueryState(key)?.dataUpdatedAt }
+          )
         }
         return
       }
@@ -1300,6 +1308,12 @@ function createCommentsClientFor<Types extends CommentsTypes>(
       }
       if (!cache.getQueryState(key)?.error && revision !== since) {
         return
+      }
+      if (cursor && current && error instanceof Error && !refusalStatus(error)) {
+        const entry = cache.getQueryCache().find({ queryKey: key })
+        if (entry?.state.data === current && entry.state.fetchStatus === "idle") {
+          entry.setState({ error, status: "error" })
+        }
       }
       refuse(error as Error, undefined, threadId)
       deny(key, error as Error)

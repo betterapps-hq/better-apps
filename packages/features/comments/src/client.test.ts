@@ -16,6 +16,41 @@ const at = (minutes: number) => new Date(Date.UTC(2026, 0, 1, 0, minutes))
 const ids = (state: CommentsState, key = listKey(onInvoice)) => state.lists[key]?.ids ?? []
 
 describe("loading", () => {
+  it("shows the latest thread when the list and detail refresh independently", async () => {
+    const { comments, api, as } = browser()
+    const { thread } = await api.createThread({ ...onInvoice, comment: { text: "First" } }, as("ada"))
+    const target = { threadId: thread.id }
+    const status = () => comments.store.getSnapshot().threads[thread.id]?.status
+    await comments.loadThreads(onInvoice)
+    await comments.loadThread(thread.id)
+    await api.resolveThread(target, as("ada"))
+    await comments.loadThreads(onInvoice)
+    expect(status()).toBe("resolved")
+    await api.reopenThread(target, as("ada"))
+    await comments.loadThread(thread.id)
+    expect(status()).toBe("open")
+  })
+
+  it("exposes next-page failures without losing comments and clears the error on retry", async () => {
+    const { client, api, as } = browser()
+    const { thread } = await api.createThread({ ...onInvoice, comment: { text: "First" } }, as("ada"))
+    for (let i = 0; i < 20; i++) {
+      await api.reply({ threadId: thread.id, text: String(i) }, as("bob"))
+    }
+    const call = vi.fn<typeof client.$call>(client.$call)
+    const comments = createCommentsClient({ ...client, $call: call })
+    const read = () => comments.store.getSnapshot().threadComments[thread.id]
+    await comments.loadThread(thread.id)
+    const first = read()
+    const error = new BetterAppsClientError("HTTP_ERROR", "", { status: 503 })
+    call.mockRejectedValueOnce(error)
+    await expect(comments.loadMoreComments(thread.id)).rejects.toBe(error)
+    expect(read()).toMatchObject({ state: "error", error, ids: first?.ids, cursor: first?.cursor })
+    await comments.loadMoreComments(thread.id)
+    expect(read()).toMatchObject({ state: "ready", error: null, cursor: null })
+    expect(read()?.ids).toHaveLength(21)
+  })
+
   it.each([401, 403, 503])("keeps previously loaded records only for temporary failures (%i)", async (status) => {
     const { client, api, as } = browser()
     await api.createThread({ ...onInvoice, comment: { text: "Private" } }, as("ada"))

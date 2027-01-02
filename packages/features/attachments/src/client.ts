@@ -329,18 +329,32 @@ function createAttachmentsClientFor<Types extends AttachmentsTypes>(
   }
 
   async function load(subjectType: Types["subjectType"], subjectIds: readonly string[]) {
+    const current = scoped()
     await Promise.all(
       [...new Set(subjectIds)].map(async (subjectId) => {
         const subject = { subjectType, subjectId }
         try {
           await reload(client, attachmentFiles, subject)
         } catch (error) {
-          if (cache.getQueryState(attachmentFiles.key(subject))?.status !== "success") {
+          if (!current()) {
+            throw error
+          }
+          const latest = cache.getQueryCache().find({ queryKey: attachmentFiles.key(subject) })
+          if (latest?.state.fetchStatus === "fetching") {
+            // A write cancelled this read and started a replacement for the same subject.
+            await latest.promise
+          } else if (latest?.state.status !== "success") {
             throw error
           }
         }
       })
     )
+  }
+
+  function reloadAfterWrite(subjectType: Types["subjectType"], subjectId: string) {
+    const queryKey = attachmentFiles.key({ subjectType, subjectId })
+    void cache.cancelQueries({ queryKey, exact: true })
+    return load(subjectType, [subjectId]).catch(() => undefined)
   }
 
   function loadSettings(subjectType?: Types["subjectType"]): Promise<AttachmentSettings> {
@@ -409,7 +423,7 @@ function createAttachmentsClientFor<Types extends AttachmentsTypes>(
       if (changed) {
         // The record changed while the upload finished, such as the file being taken off after a load showed it, so
         // this answer may be stale, and the record loads again instead.
-        await load(subjectType as Types["subjectType"], [subjectId]).catch(() => undefined)
+        await reloadAfterWrite(subjectType as Types["subjectType"], subjectId)
       } else {
         // At the place the server saved it, so the server's order shows whichever answer lands first.
         const attached = reviveFile<AttachedFile>(completed.attachment)
@@ -551,7 +565,7 @@ function createAttachmentsClientFor<Types extends AttachmentsTypes>(
     } finally {
       if (current()) {
         bump(key)
-        await load(subjectType, [subjectId]).catch(() => undefined)
+        await reloadAfterWrite(subjectType, subjectId)
       }
     }
   }
@@ -627,7 +641,7 @@ function createAttachmentsClientFor<Types extends AttachmentsTypes>(
         settle()
         bump(key)
         notify()
-        await load(subjectType, [subjectId]).catch(() => undefined)
+        await reloadAfterWrite(subjectType, subjectId)
       }
       throw error
     } finally {
