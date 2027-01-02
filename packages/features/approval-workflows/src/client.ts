@@ -224,6 +224,24 @@ function hasRefusal(output: Exclude<Writes[WriteName], OrganizationFlow | undefi
 
 const missing: Read = { state: "loading", data: null, error: null, stale: true }
 
+// Reads expose one list. TanStack needs each original cursor and page to refetch the same window.
+function updatePages(previous: InfiniteData<Loaded<unknown>> | undefined, list: Loaded<unknown>) {
+  if (
+    !previous ||
+    previous.pages.at(-1)?.cursor !== list.cursor ||
+    previous.pages.reduce((count, page) => count + page.items.length, 0) !== list.items.length
+  ) {
+    return { pages: [list], pageParams: [null] }
+  }
+  let offset = 0
+  const pages = previous.pages.map((page) => {
+    const start = offset
+    offset += page.items.length
+    return { ...page, items: list.items.slice(start, offset) }
+  })
+  return { ...previous, pages }
+}
+
 function createClientFor(client: object, api: Api): WorkflowsClient {
   const cache = queryClientFor(client)
   const repository = createWorkflowsRepository()
@@ -299,8 +317,13 @@ function createClientFor(client: object, api: Api): WorkflowsClient {
         const queryKey = cacheKey(key)
         void cache.cancelQueries({ queryKey, exact: true })
         if (read.state === "ready" && !read.error) {
-          const data = paged.has(refOf(key).name) ? { pages: [read.data], pageParams: [null] } : read.data
-          cache.setQueryData(queryKey, data)
+          if (paged.has(refOf(key).name)) {
+            cache.setQueryData<InfiniteData<Loaded<unknown>>>(queryKey, (previous) =>
+              updatePages(previous, read.data as Loaded<unknown>)
+            )
+          } else {
+            cache.setQueryData(queryKey, read.data)
+          }
         }
         if (read.stale) {
           void cache.invalidateQueries({ queryKey, exact: true, refetchType: "none" })

@@ -25,7 +25,7 @@ const withImport = (code: string, module: string, ...names: readonly string[]) =
  * encodes JSON for text columns itself.
  */
 const withoutMysqlJsonMode = (code: string) =>
-  code.replace(/\b(text|json)\((\s*(["'])[^"']*\3)\s*,\s*\{\s*mode:\s*(["'])json\4\s*,?\s*\}\s*\)/g, "$1($2)")
+  code.replace(/\b(text|json)\((\s*(["'])[^"']*\3)\s*,\s*\{\s*mode:\s*(["'])json\4\s*(?:,\s*)?\}\s*\)/g, "$1($2)")
 
 /** Makes MySQL's dates `datetime` columns, since a `timestamp` can't hold one after January 19, 2038. */
 function withMysqlDatetimes(code: string): string {

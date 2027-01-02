@@ -1,7 +1,0 @@
-{
-  "type": "minor",
-  "comment": "Expose typed scheduling endpoints and React hooks backed by the client’s shared query cache.",
-  "packageName": "@better-apps/scheduling",
-  "email": "ajcraswell@gmail.com",
-  "dependentChangeType": "patch"
-}

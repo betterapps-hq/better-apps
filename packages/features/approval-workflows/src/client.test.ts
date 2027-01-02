@@ -341,6 +341,25 @@ describe("longer lists", () => {
     expect(items()).toHaveLength(25)
   })
 
+  it("keeps both pages when a refresh invalidates the inbox", async () => {
+    const { workflows, items } = await inbox()
+    await workflows.loadMore("inbox", undefined)
+    const ids = items().map(({ run }) => run.id)
+    workflows.refresh()
+    await workflows.load("inbox", undefined)
+    expect(items().map(({ run }) => run.id)).toEqual(ids)
+  })
+
+  it("refetches both pages after approving an item on the second page", async () => {
+    const { workflows, items } = await inbox()
+    await workflows.loadMore("inbox", undefined)
+    const { run } = items()[21]
+    await workflows.write("approve", { stepId: stepOf({ run }) })
+    await workflows.load("inbox", undefined)
+    expect(items().map((item) => item.run.id)).not.toContain(run.id)
+    expect(items()).toHaveLength(24)
+  })
+
   it("stay out of date when a page is added to one that already was", async () => {
     const { workflows, items } = await inbox()
     workflows.refresh()

@@ -1,7 +1,0 @@
-{
-  "type": "minor",
-  "comment": "Expose typed short links endpoints and React hooks backed by the client’s shared query cache.",
-  "packageName": "@better-apps/short-links",
-  "email": "ajcraswell@gmail.com",
-  "dependentChangeType": "patch"
-}
