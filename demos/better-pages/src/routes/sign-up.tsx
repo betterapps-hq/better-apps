@@ -1,5 +1,6 @@
 import { useForm } from "@tanstack/react-form"
 import { createFileRoute, Link, redirect } from "@tanstack/react-router"
+import { hosted } from "../hosting"
 import { getAccount } from "../session/account.functions"
 import { authRequest } from "../session/authRequest"
 import { EmailField } from "../session/EmailField"
@@ -17,6 +18,9 @@ export const Route = createFileRoute("/sign-up")({
   }),
   loaderDeps: ({ search }) => ({ returnTo: search.redirect ?? "/" }),
   loader: async ({ deps }) => {
+    if (hosted) {
+      throw redirect({ to: "/sign-in", search: { redirect: deps.returnTo } })
+    }
     const account = await getAccount()
     if (account && !account.isGuest) {
       throw redirect({ href: deps.returnTo })

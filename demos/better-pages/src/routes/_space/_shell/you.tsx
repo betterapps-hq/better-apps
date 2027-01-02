@@ -3,6 +3,7 @@ import { createFileRoute } from "@tanstack/react-router"
 import { LogOutIcon, UserPlusIcon } from "lucide-react"
 import { ButtonLink } from "../../../components/ButtonLink"
 import { ThemeSwitch } from "../../../components/ThemeSwitch"
+import { hosted } from "../../../hosting"
 import { Face } from "../../../people/Face"
 import { signOut } from "../../../shell/signOut"
 import { SpaceMenu } from "../../../shell/SpaceMenu"
@@ -33,7 +34,7 @@ function YouScreen() {
         <h2>Appearance</h2>
         <ThemeSwitch />
       </section>
-      {viewer.email === null && (
+      {!hosted && viewer.email === null && (
         <ButtonLink size="lg" to="/sign-up">
           <UserPlusIcon />
           Create an account

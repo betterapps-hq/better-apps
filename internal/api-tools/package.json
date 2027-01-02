@@ -14,10 +14,10 @@
   "devDependencies": {
     "@better-apps/approval-workflows": "workspace:*",
     "@better-apps/attachments": "workspace:*",
+    "@better-apps/collaboration": "workspace:*",
     "@better-apps/comments": "workspace:*",
     "@better-apps/domains": "workspace:*",
     "@better-apps/mentions": "workspace:*",
-    "@better-apps/presence": "workspace:*",
     "@better-apps/reactions": "workspace:*",
     "@better-apps/scheduling": "workspace:*",
     "@better-apps/short-links": "workspace:*",

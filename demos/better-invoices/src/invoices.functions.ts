@@ -3,6 +3,7 @@ import { createServerFn } from "@tanstack/react-start"
 import { getRequest } from "@tanstack/react-start/server"
 import { asc, desc, eq } from "drizzle-orm"
 import { z } from "zod"
+import { hosted } from "./app-url"
 import { approvalOf, type Approvers } from "./approval"
 import { app } from "./better-apps.server"
 import { organization } from "./db/auth-schema"
@@ -96,6 +97,7 @@ export const getInvoice = createServerFn({ method: "GET" })
       daysLate: Math.max(0, -daysUntil(found.invoice.dueOn)),
       /** Whether they're in its organization, rather than someone with a link to it. */
       isTeam,
+      showViewers: isTeam && (hosted || !!process.env.COLLAB_SECRET),
       /** Who its approval can ask, for the people who can see that. */
       approvers: isTeam ? await findApprovers(found.invoice.orgId) : nobody
     }

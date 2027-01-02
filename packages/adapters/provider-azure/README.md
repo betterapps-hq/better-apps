@@ -47,12 +47,12 @@ node packages/tooling/cli/bin.js deploy --plan --config packages/adapters/provid
 | Default database                                                     | Private PostgreSQL Flexible Server, database, private DNS, Key Vault, separate migration identity and manual job, runtime and migration passwords                       |
 | Comments, mentions, reactions, workflows, scheduling and short links | Tables in the shared database and the common event delivery job                                                                                                         |
 | Attachments                                                          | Storage account and private Blob container for files, cleanup job every 15 minutes                                                                                      |
-| Presence                                                             | Web PubSub for connections and Azure Managed Redis for shared room state                                                                                                |
+| Collaboration                                                        | Room server in the app container with managed PostgreSQL for ownership and shared documents                                                                             |
 | Domains with `custom: true`                                          | Front Door profile and endpoint. The app creates routes and requests managed certificates as customers add hostnames. Customers publish the DNS records.                |
 | Webhooks without an encryption key                                   | A persistent Key Vault secret. The event job handles retries. Queue destinations are explicit.                                                                          |
 
 App identity, access rules and subject definitions stay with the app. Passing a database adapter leaves its lifecycle to
-the app. A feature with its own storage, presence adapter, custom hostname provider or encryption key uses that binding.
+the app. A feature with its own storage, room host, custom hostname provider or encryption key uses that binding.
 Attachment cleanup still runs with an external storage adapter.
 
 ## Choose a database
@@ -90,7 +90,8 @@ Use an external service or the managed database. The app checks the schema throu
 serving requests.
 
 Live inspection blocks a switch between managed and external databases in the same environment. Use a separate
-environment for a change of ownership. Presence uses Web PubSub and Azure Managed Redis in either case.
+environment for a change of ownership. With an external database, pass an explicit host to
+[Collaboration](../../features/collaboration/README.md).
 
 ## Keep names stable
 
@@ -136,10 +137,10 @@ and checksums and runs pending SQL in a transaction. Keep migrations compatible 
 every applied file and add a new file for each schema change.
 
 The first release creates the group and shared services. Container Apps manages an additional infrastructure group.
-Later releases can add managed storage, a webhook key, presence services and Front Door. They leave existing services
-and credentials in place. The CLI pushes an image, runs managed migrations, checks the new revision and its HTTPS
-health, configures the presence callback if needed, then updates jobs using the same digest. Front Door has a default
-HTTPS route on its Azure hostname. The CLI leaves public DNS records alone.
+Later releases can add managed storage, a webhook key, Collaboration and Front Door. They leave existing services and
+credentials in place. The CLI pushes an image, runs managed migrations, checks the new revision and its HTTPS health,
+then updates jobs using the same digest. Front Door has a default HTTPS route on its Azure hostname. The CLI leaves
+public DNS records alone.
 
 Run one release at a time. Wildcard subdomains, infrastructure reconfiguration, automatic rollback and teardown are
 outside this command. Removing a feature leaves its resources and any previous jobs in Azure. Review the remaining
@@ -160,7 +161,8 @@ Azure binds `BETTER_AUTH_URL` to the Container App origin and `BETTER_AUTH_SECRE
 Use `await runAzure(app)` from this package in a Node entry point. The same image supports `serve`, `events` and
 `sweep`. Managed databases also support `migrate`. The web process binds the configured services and checks the schema
 before listening on port 8080. The service exposes `/healthz` and forwards requests to the app handler. The scheduled
-commands have no public HTTP endpoints. Web PubSub uses `/_better-apps/presence` for signed events.
+commands have no public HTTP endpoints. The app forwards ticketed WebSocket connections to the room server over
+loopback.
 
 The server uses the configured application origin. A tenant-aware site still needs to verify its incoming host and route
 it to the right organization. Wildcard DNS and certificates, live room behavior under load, recovery after cloud

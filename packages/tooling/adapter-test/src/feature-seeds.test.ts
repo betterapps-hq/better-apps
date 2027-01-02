@@ -61,7 +61,7 @@ it("preserves tenant boundaries, references, counts and dates over many seeds", 
       fc.integer({ min: 0, max: 6 }),
       async (seed, usersPerOrganization, threadsPerOrganization) => {
         const tenants = await createFeatureDataset({ ...options, seed, usersPerOrganization, threadsPerOrganization })
-        for (const { orgId, users, rows, rooms } of tenants) {
+        for (const { orgId, users, rows } of tenants) {
           const threads = rows[threadModel],
             comments = rows[commentModel]
           assert.equal(threads.length, threadsPerOrganization)
@@ -85,10 +85,6 @@ it("preserves tenant boundaries, references, counts and dates over many seeds", 
             const message = comments.find((c) => c.id === mention.subjectId)!
             assert.ok(parseMentions(message.text).includes(mention.userId) && users.includes(mention.userId))
             assert.equal(message.threadId, mention.groupId)
-          }
-          for (const room of rooms) {
-            assert.ok(threads.some((t) => t.subjectId === room.subjectId))
-            assert.ok(room.people.every((p) => users.includes(p.userId!)))
           }
           for (const file of rows["attachments.attachment"]) {
             assert.ok(comments.some((c) => c.id === file.subjectId))

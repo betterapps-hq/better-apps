@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs"
 import { drizzle } from "drizzle-orm/node-postgres"
 import { Kysely, PostgresDialect } from "kysely"
 import { Pool } from "pg"
@@ -13,7 +14,13 @@ const pool = new Pool({
   user: process.env.BETTER_APPS_PG_USER,
   password: process.env.BETTER_APPS_PG_PASSWORD,
   database: "betterapps",
-  ssl: host === "127.0.0.1" ? false : { rejectUnauthorized: true },
+  ssl:
+    host === "127.0.0.1"
+      ? false
+      : {
+          rejectUnauthorized: true,
+          ca: process.env.BETTER_APPS_PG_CA ? readFileSync(process.env.BETTER_APPS_PG_CA) : undefined
+        },
   max: 4,
   connectionTimeoutMillis: 10000,
   allowExitOnIdle: true

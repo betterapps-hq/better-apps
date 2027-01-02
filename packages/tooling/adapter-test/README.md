@@ -95,8 +95,8 @@ await seedFeatures(db, tenants)
 
 The defaults use seed 42 for 10 organizations with 100 users and 500 threads each. Each feature has its own Faker stream
 per organization. Comments share their threads with anchors, mentions, reactions, attachments and approval workflows.
-Short links point to threads on the organization's domains. Scheduling adds calendars and bookings. Presence stays in
-memory. Webhook records send no requests, and attachments contain metadata only.
+Short links point to threads on the organization's domains. Scheduling adds calendars and bookings. Webhook records send
+no requests, and attachments contain metadata only.
 
 The runner writes one batch per organization in dependency order. It skips actions and events. Keep each factory in its
 feature's `test/seed.ts` and compose the results in the runner. The factories stay out of published packages.

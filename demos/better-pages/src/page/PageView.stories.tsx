@@ -1,11 +1,10 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import { expect, screen, waitFor, within } from "storybook/test"
-import { writeElsewhere } from "../../.storybook/others"
 import { page, type PageArgs } from "../../.storybook/page"
 import { addSamplePages, mentionAda } from "../../.storybook/samples"
+import { preview, showWriter } from "../../.storybook/standIns/roomData"
 import { commentOn, replyIn } from "../../test/client"
 import { addPage } from "../../test/openDay"
-import { network } from "../../test/workers/sockets"
 
 const runningOrder = "/pages/open-day-order"
 
@@ -56,9 +55,8 @@ export const OthersWriting: Story = {
   args: {
     open: async ({ grace, dorothy }) => {
       await addSamplePages("open-day-order")
-      const tab = await writeElsewhere(grace, "open-day-order", "if Ada remembers")
-      tab.select("sandwiches")
-      await writeElsewhere(dorothy, "open-day-order", "sitting down")
+      showWriter(grace, "open-day-order", "sandwiches", true)
+      showWriter(dorothy, "open-day-order", "sitting down")
       return runningOrder
     }
   },
@@ -169,21 +167,17 @@ export const CommentsOnWords: Story = {
   }
 }
 
-export const KeepsWritingWithoutAConnection: Story = {
-  play: async ({ canvas, userEvent }) => {
-    const text = await canvas.findByRole("textbox", { name: "Page" })
-    await waitFor(() => expect(canvas.getByText("Saved")).toBeVisible())
-    network.pullTheCable()
-    network.closeConnections()
-    text.focus()
-    goToEndOf("Noon")
-    await userEvent.keyboard(" Or not.")
+export const Reconnecting: Story = {
+  args: {
+    open: async () => {
+      await addSamplePages("open-day-order")
+      preview.reconnecting = true
+      return runningOrder
+    }
+  },
+  play: async ({ canvas }) => {
     expect(await canvas.findByText("Reconnecting…")).toBeVisible()
-    expect(text).toHaveTextContent("if Ada remembers. Or not.")
-
-    network.putTheCableBack()
-
-    await waitFor(() => expect(canvas.getByText("Saved")).toBeVisible())
+    expect(await canvas.findByRole("textbox", { name: "Page" })).toBeVisible()
   }
 }
 

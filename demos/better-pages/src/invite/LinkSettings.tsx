@@ -15,6 +15,7 @@ import {
 import { ChevronDownIcon, CopyIcon, LinkIcon } from "lucide-react"
 import { useId } from "react"
 import type { LinkSubjectType } from "../appTypes"
+import { hosted } from "../hosting"
 import { copyText } from "../lib/copyText"
 import { useAction } from "../lib/useAction"
 import type { Invitation } from "../server/features"
@@ -96,7 +97,7 @@ export function LinkSettings({ link, client, onPick }: LinkSettingsProps) {
           Copy link
         </Button>
       </div>
-      <EmailInvite role={role} />
+      {!hosted && <EmailInvite role={role} />}
       <div className="link-option">
         <label htmlFor={switchId}>People can join without an account</label>
         <Switch

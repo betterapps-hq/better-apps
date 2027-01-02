@@ -180,17 +180,17 @@ From `@better-apps/reactions/components`.
 
 ## Presence
 
-From `@better-apps/presence/components`.
+Proposed components built on `useCollaboration` from `@better-apps/collaboration/react`.
 
-| Component          | Shows                                                           | Hook                                      |
-| ------------------ | --------------------------------------------------------------- | ----------------------------------------- |
-| `AvatarStack`      | Who's on the record, with "+4" for the rest                     | `usePresence`                             |
-| `PresenceStatus`   | Here or away, on a person's picture                             | `usePresence`                             |
-| `Cursors`          | Everyone's cursor with their name                               | `useCursors`                              |
-| `TextSelections`   | What others have selected, and who                              | `useTextSelections`                       |
-| `TypingIndicator`  | "Kim is typing"                                                 | `useTyping`                               |
-| `FieldPresence`    | Who's in this field of a form                                   | `usePresence`, with a value in `metadata` |
-| `ConnectionNotice` | That live updates have stopped, once that's been so for a while | `usePresence`                             |
+| Component          | Shows                                                           | Hook                                           |
+| ------------------ | --------------------------------------------------------------- | ---------------------------------------------- |
+| `AvatarStack`      | Who's on the record, with "+4" for the rest                     | `useCollaboration`                             |
+| `PresenceStatus`   | Here or away, on a person's picture                             | `useCollaboration`                             |
+| `Cursors`          | Everyone's cursor with their name                               | `useCollaboration`                             |
+| `TextSelections`   | What others have selected, and who                              | `useCollaboration`                             |
+| `TypingIndicator`  | "Kim is typing"                                                 | `useCollaboration`                             |
+| `FieldPresence`    | Who's in this field of a form                                   | `useCollaboration`, with a value in `metadata` |
+| `ConnectionNotice` | That live updates have stopped, once that's been so for a while | `useCollaboration`                             |
 
 ```tsx
 <AvatarStack record={invoice} max={5} />

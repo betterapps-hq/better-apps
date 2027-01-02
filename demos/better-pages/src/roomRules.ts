@@ -1,5 +1,3 @@
-// The settings of the rooms that show who's here.
-import type { RoomSubjects } from "@better-apps/presence/room"
 import { z } from "zod"
 
 const itemId = z.object({ client: z.number(), clock: z.number() })
@@ -23,39 +21,31 @@ const caret = z.object({
 /** Where someone's caret is, and what they've selected with it. */
 export type Caret = z.infer<typeof caret>
 
+export const pageActivity = z.object({
+  caret: caret.nullable(),
+  /** Whether they're using their mouse, not writing or selecting, so only one mark has their name. */
+  isPointing: z.boolean(),
+  /**
+   * The number Yjs gives this tab's changes, so others can tell whose words are new. `null` for someone who only
+   * reads, whose caret is where they are and not where they write.
+   */
+  writer: z.number().nullable(),
+  /** Goes up each time they change the comments, so everyone else reads them again. */
+  said: z.number()
+})
+export const spaceActivity = z.object({
+  /** The page they have open, or `null` on the other screens. */
+  pageId: z.string().max(64).nullable(),
+  /** Their caret in it, once they're writing. */
+  caret: caret.nullable(),
+  writer: z.number().nullable(),
+  /** Goes up each time they change what the lists show, so everyone else reads them again. */
+  revision: z.number()
+})
 export const roomRules = {
   page: {
-    metadata: z.object({
-      caret: caret.nullable(),
-      /** Whether they're using their mouse, not writing or selecting, so only one mark has their name. */
-      isPointing: z.boolean(),
-      /**
-       * The number Yjs gives this tab's changes, so others can tell whose words are new. `null` for someone who only
-       * reads, whose caret is where they are and not where they write.
-       */
-      writer: z.number().nullable(),
-      /** Goes up each time they change the comments, so everyone else reads them again. */
-      said: z.number()
-    }),
-    // Carets always, since people write around them, and what moves all the time only while the room is small. Each
-    // person's color goes by their user id.
-    sends: ({ connections }) => ({
-      metadata: true,
-      userIds: true,
-      typing: connections <= 50,
-      cursors: connections <= 25
-    })
+    presence: { metadata: true, cursors: { maxConnections: 25 }, typing: { maxConnections: 50 } },
+    sharedFields: { text: "richText" }
   },
-  space: {
-    metadata: z.object({
-      /** The page they have open, or `null` on the other screens. */
-      pageId: z.string().max(64).nullable(),
-      /** Their caret in it, once they're writing. */
-      caret: caret.nullable(),
-      writer: z.number().nullable(),
-      /** Goes up each time they change what the lists show, so everyone else reads them again. */
-      revision: z.number()
-    }),
-    sends: { metadata: true, userIds: true }
-  }
-} satisfies RoomSubjects
+  space: { presence: { metadata: true } }
+} as const

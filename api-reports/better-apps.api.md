@@ -336,6 +336,7 @@ export type Deployment = {
 
 // @public (undocumented)
 export type DeploymentPlan = DeploymentTarget & {
+    web?: "tanstack-start";
     provider: string;
     region: string;
     account?: string;
@@ -349,7 +350,6 @@ export type DeploymentProvider = {
     plan(target: DeploymentTarget): DeploymentPlan;
     inspect?(plan: DeploymentPlan): Promise<DeploymentPlan>;
     apply?(request: DeploymentRequest): Promise<void>;
-    handle?(request: Request): Promise<Response> | undefined;
     binding(key: Exclude<Capability, "sweep" | "subdomains"> | "dns"): unknown;
 };
 
@@ -615,7 +615,7 @@ export type ManagedFeature<F extends BetterAppsFeature = BetterAppsFeature> = {
     definition: BetterAppsFeature & {
         id: F["id"];
     };
-    bind(provider: DeploymentProvider): F;
+    bind(provider: DeploymentProvider, project: string): F;
 };
 
 // @public (undocumented)

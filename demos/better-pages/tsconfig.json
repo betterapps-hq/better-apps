@@ -19,6 +19,9 @@
     "vitest.config.ts",
     "void.config.ts",
     "better-apps.config.ts",
+    "aws.config.ts",
+    "azure.config.ts",
+    "seed-hosted.ts",
     ".void/*.d.ts"
   ]
 }

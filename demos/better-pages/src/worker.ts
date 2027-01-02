@@ -1,8 +1,13 @@
-// The Worker's entry, which has the rooms' classes too.
-import { presenceRoom } from "@better-apps/presence-cloudflare/room"
+import { CollaborationRoom } from "@better-apps/collaboration/cloudflare"
 import handler from "@tanstack/react-start/server-entry"
-import { roomRules } from "./roomRules"
+import { upgrade } from "./server/roomBinding"
 
-export { PageRoom } from "./text/pageRoom"
-export const PresenceRoom = presenceRoom({ subjects: roomRules })
-export default handler
+export class PageRoom extends CollaborationRoom {}
+export default {
+  fetch(request: Request, env: { VITE_PAGES_URL: string }) {
+    if (new URL(request.url).pathname.startsWith("/rooms/")) {
+      return upgrade(request, env.VITE_PAGES_URL)
+    }
+    return handler.fetch(request)
+  }
+}

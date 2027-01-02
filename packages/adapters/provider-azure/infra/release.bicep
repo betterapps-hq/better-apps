@@ -1,4 +1,6 @@
 param names object
+param collaboration bool = false
+param roomScale object = { minReplicas: 1, maxReplicas: 10 }
 param external object = {}
 param owner string
 param environment string
@@ -10,7 +12,6 @@ param digest string
 param stage string
 var tags = { 'better-apps-owner': owner }
 var hasDb = contains(names, 'postgres')
-var hasRooms = contains(names, 'rooms')
 var hasEdge = contains(names, 'frontDoor')
 var bindings = union(names, external)
 resource identity 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' existing = { name: names.identity }
@@ -21,23 +22,24 @@ resource pg 'Microsoft.DBforPostgreSQL/flexibleServers@2024-08-01' existing = if
 resource endpoint 'Microsoft.Cdn/profiles/afdEndpoints@2024-09-01' existing = if (hasEdge) {
   name: '${names.frontDoor}/${names.endpoint}'
 }
-resource pubsub 'Microsoft.SignalRService/webPubSub@2024-03-01' existing = if (hasRooms) { name: names.rooms }
-resource redis 'Microsoft.Cache/redisEnterprise@2025-04-01' existing = if (hasRooms) { name: names.cache }
-resource data 'Microsoft.Cache/redisEnterprise/databases@2025-04-01' existing = if (hasRooms) {
-  parent: redis
-  name: 'default'
-}
 
 var workloadIdentity = { type: 'UserAssigned', userAssignedIdentities: { '${identity.id}': {} } }
 var image = '${registry.properties.loginServer}/better-apps@sha256:${digest}'
 var registries = [{ server: registry.properties.loginServer, identity: identity.id }]
 var origin = 'https://${names.app}.${pool.properties.defaultDomain}'
+// A single page load can exceed the platform's default HTTP threshold.
+var collaborationScale = union(roomScale, {
+  rules: roomScale.?rules ?? [
+    { name: 'requests', http: { metadata: { concurrentRequests: '100' } } }
+  ]
+})
 var env = concat(
   [
     { name: 'BETTER_APPS_ENV', value: environment }
     { name: 'BETTER_APPS_ORIGIN', value: origin }
     { name: 'AZURE_CLIENT_ID', value: identity.properties.clientId }
   ],
+  collaboration ? [{ name: 'BETTER_APPS_ROOM_RELEASE', value: digest }] : [],
   hasDb
     ? [
         { name: 'BETTER_APPS_PG_HOST', value: pg!.properties.fullyQualifiedDomainName }
@@ -60,14 +62,6 @@ var env = concat(
   contains(names, 'webhookKey')
     ? [
         { name: 'BETTER_APPS_WEBHOOK_KEY', secretRef: names.webhookKey }
-      ]
-    : [],
-  hasRooms
-    ? [
-        { name: 'BETTER_APPS_PUBSUB_HOST', value: pubsub!.properties.hostName }
-        { name: 'BETTER_APPS_REDIS_HOST', value: redis!.properties.hostName }
-        { name: 'BETTER_APPS_PUBSUB_KEY', secretRef: 'pubsub-key' }
-        { name: 'BETTER_APPS_REDIS_KEY', secretRef: 'redis-key' }
       ]
     : [],
   hasEdge
@@ -111,16 +105,10 @@ var secrets = concat(
           keyVaultUrl: '${vault!.properties.vaultUri}secrets/${names.webhookKey}'
         }
       ]
-    : [],
-  hasRooms
-    ? [
-        { name: 'pubsub-key', value: pubsub!.listKeys().primaryKey }
-        { name: 'redis-key', value: data!.listKeys().primaryKey }
-      ]
     : []
 )
 var resources = { cpu: json('0.5'), memory: '1Gi' }
-resource app 'Microsoft.App/containerApps@2024-03-01' = if (stage == 'serve') {
+resource app 'Microsoft.App/containerApps@2025-07-01' = if (stage == 'serve') {
   name: names.app
   tags: tags
   location: location
@@ -134,7 +122,7 @@ resource app 'Microsoft.App/containerApps@2024-03-01' = if (stage == 'serve') {
       secrets: secrets
     }
     template: {
-      scale: { minReplicas: 1, maxReplicas: 3 }
+      scale: collaboration ? collaborationScale : { minReplicas: 1, maxReplicas: 3 }
       containers: [
         {
           name: 'app'

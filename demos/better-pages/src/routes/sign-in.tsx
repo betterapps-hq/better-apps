@@ -2,6 +2,7 @@ import { InputField } from "@buildkitgg/shadcn-tanstack-form"
 import { useForm } from "@tanstack/react-form"
 import { createFileRoute, Link, redirect } from "@tanstack/react-router"
 import { z } from "zod"
+import { hosted } from "../hosting"
 import { getAccount } from "../session/account.functions"
 import { authRequest } from "../session/authRequest"
 import { DemoAccounts } from "../session/DemoAccounts"
@@ -56,19 +57,23 @@ function SignIn() {
             required
             validators={{ onSubmit: z.string().min(1, "Enter your password.") }}
           />
-          <Link to="/forgot-password" className="text-link">
-            Forgot password?
-          </Link>
+          {!hosted && (
+            <Link to="/forgot-password" className="text-link">
+              Forgot password?
+            </Link>
+          )}
         </div>
         <SubmitButton form={form} busy="Signing in…">
           Sign in
         </SubmitButton>
-        <p className="entry-switch">
-          New here?{" "}
-          <Link to="/sign-up" search={{ redirect: returnTo === "/" ? undefined : returnTo }} className="text-link">
-            Create an account
-          </Link>
-        </p>
+        {!hosted && (
+          <p className="entry-switch">
+            New here?{" "}
+            <Link to="/sign-up" search={{ redirect: returnTo === "/" ? undefined : returnTo }} className="text-link">
+              Create an account
+            </Link>
+          </p>
+        )}
       </EntryForm>
       {demo && <DemoAccounts {...demo} form={form} />}
     </EntryFrame>

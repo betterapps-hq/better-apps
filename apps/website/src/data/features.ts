@@ -3,7 +3,7 @@ export type FeatureSlug =
   | "mentions"
   | "reactions"
   | "attachments"
-  | "presence"
+  | "collaboration"
   | "anchors"
   | "approvals"
   | "scheduling"
@@ -63,13 +63,13 @@ const list: Feature[] = [
     summary: "Files, private by default"
   },
   {
-    slug: "presence",
-    name: "Presence",
-    package: "@better-apps/presence",
+    slug: "collaboration",
+    name: "Collaboration",
+    package: "@better-apps/collaboration",
     color: "#FF9BD0",
     text: "ink",
     tint: "#FFE6F4",
-    summary: "See who’s here right now"
+    summary: "Work on the same page together"
   },
   {
     slug: "anchors",

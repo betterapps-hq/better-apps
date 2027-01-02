@@ -1,9 +1,13 @@
 // How someone is shown: what to call them, and their initials.
-import type { Person } from "@better-apps/presence/react"
 import type { Caret } from "../roomRules"
 
 /** Someone in a page's or a space's room. */
-export interface Someone extends Pick<Person, "id" | "userId" | "name" | "status" | "type"> {
+export interface Someone {
+  id: string
+  userId: string | null
+  name: string | null
+  type: string
+  status: string | null
   /** `null` until their tab has shared it. */
   metadata: {
     caret: Caret | null

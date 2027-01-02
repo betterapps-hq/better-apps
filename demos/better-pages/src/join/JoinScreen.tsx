@@ -3,6 +3,7 @@ import { useForm } from "@tanstack/react-form"
 import { Link, useLocation } from "@tanstack/react-router"
 import { useMemo, useState } from "react"
 import { ButtonLink } from "../components/ButtonLink"
+import { hosted } from "../hosting"
 import { Faces } from "../people/Faces"
 import { InkContext } from "../people/InkContext"
 import { inkAt } from "../people/inks"
@@ -110,12 +111,14 @@ function JoinForm({ space, guests, isMember, isUpgrade, signedInAs, guestName }:
         <ButtonLink size="lg" to="/sign-in" search={{ redirect: href }}>
           Sign in to join
         </ButtonLink>
-        <p className="entry-switch">
-          New here?{" "}
-          <Link to="/sign-up" search={{ redirect: href }} className="text-link">
-            Create an account
-          </Link>
-        </p>
+        {!hosted && (
+          <p className="entry-switch">
+            New here?{" "}
+            <Link to="/sign-up" search={{ redirect: href }} className="text-link">
+              Create an account
+            </Link>
+          </p>
+        )}
       </div>
     )
   }

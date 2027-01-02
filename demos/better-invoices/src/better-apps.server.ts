@@ -13,7 +13,7 @@ import { on } from "./event-handlers"
 import { features, linkHosts, publishDemoRecords, subjects } from "./features"
 import { identity } from "./identity.server"
 
-// Bind each deployment to Start before combining the two types. The hosted app also serves presence.
+// Bind each deployment to Start before combining the two types.
 function bind<Features extends readonly BetterAppsFeature[]>(app: BetterApp<Features, typeof appEvents>) {
   const bindings = createStartBindings(app, { waitUntil: () => keepWorking })
   return { app, bindings }
@@ -21,7 +21,12 @@ function bind<Features extends readonly BetterAppsFeature[]>(app: BetterApp<Feat
 
 const bound = hosted
   ? bind(
-      createBetterApps({ ...(await import("../azure.config")).deployment, identity, on: { workflows: on.workflows } })
+      createBetterApps({
+        ...(import.meta.env?.MODE === "aws" ? await import("../aws.config") : await import("../azure.config"))
+          .deployment,
+        identity,
+        on: { workflows: on.workflows }
+      })
     )
   : bind(
       createBetterApps({

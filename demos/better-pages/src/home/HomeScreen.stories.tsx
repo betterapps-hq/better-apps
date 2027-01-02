@@ -1,8 +1,8 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import { expect, screen, waitFor, within } from "storybook/test"
-import { readElsewhere, writeElsewhere } from "../../.storybook/others"
 import { page, type PageArgs } from "../../.storybook/page"
 import { addSamplePages, mentionAda } from "../../.storybook/samples"
+import { showReader, showWriter } from "../../.storybook/standIns/roomData"
 import { createSpace, openSpace } from "../spaces/spaces.functions"
 
 const meta = { title: "Pages/Home", ...page, args: { who: "ada", open: () => "/" } } satisfies Meta<PageArgs>
@@ -33,9 +33,9 @@ export const PeopleWritingAndMentions: Story = {
       )
       await mentionAda(grace, "sandwiches", "can you bring these?")
       await mentionAda(dorothy, "Grace at the front", "who opens the back door?")
-      await writeElsewhere(grace, "open-day-order", "if Ada remembers")
-      await writeElsewhere(dorothy, "open-day-order", "sitting down")
-      await readElsewhere(katherine, "open-day-sign")
+      showWriter(grace, "open-day-order", "if Ada remembers")
+      showWriter(dorothy, "open-day-order", "sitting down")
+      showReader(katherine, "open-day-sign")
       return "/"
     }
   },

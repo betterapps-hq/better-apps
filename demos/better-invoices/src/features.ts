@@ -1,8 +1,8 @@
 import { workflows, WorkflowsError, type HookArgs, type RunInfo } from "@better-apps/approval-workflows"
 import { attachments, type AttachmentsOptions } from "@better-apps/attachments"
+import { collaboration, roomHost } from "@better-apps/collaboration"
 import { comments, commentSubjectTypes } from "@better-apps/comments"
 import { domainHosts, domains, localHostnames, type DnsRecord } from "@better-apps/domains"
-import { presence } from "@better-apps/presence"
 import { amazonSqs } from "@better-apps/queue-aws"
 import { azureServiceBus } from "@better-apps/queue-azure"
 import { cloudflareQueues } from "@better-apps/queue-cloudflare"
@@ -23,6 +23,7 @@ import { z } from "zod"
 import { appUrl } from "./app-url.ts"
 import { ownStep } from "./approval.ts"
 import { folderStorage } from "./folder-storage.server.ts"
+import { invoiceRooms } from "./invoiceRooms.ts"
 import { linkAddress } from "./link-address.ts"
 import { notesHttp } from "./notes-http.ts"
 import { richTextSchema } from "./rich-text-schema.ts"
@@ -369,12 +370,28 @@ const organizationWebhooks = webhooks({
 
 /** The features the app enables. `better-apps.config.ts` reads them to generate their tables. */
 const invoiceFeatures = [notes, invoiceComments, commentReactions, invoiceApprovals, invoiceLinks] as const
-export const features = [...invoiceFeatures, organizationDomains, organizationWebhooks, invoiceFiles] as const
+
+// A local room server is optional. Without a shared secret, the demo cannot issue usable tickets.
+const localRooms = collaboration({
+  subjects: invoiceRooms,
+  host: roomHost({
+    deployment: "better-invoices",
+    origin: process.env.COLLAB_URL ?? "http://127.0.0.1:8091",
+    secret: process.env.COLLAB_SECRET ?? crypto.randomUUID()
+  })
+})
+export const features = [
+  ...invoiceFeatures,
+  organizationDomains,
+  organizationWebhooks,
+  invoiceFiles,
+  localRooms
+] as const
 
 export const managedFeatures = [
   ...invoiceFeatures,
   domains({ custom: true, canManage: ({ actor }) => isOwner(actor) }),
   webhooks(hookRules),
   attachments(fileRules),
-  presence({ subjects: { invoice: {} } })
+  collaboration({ subjects: invoiceRooms })
 ] as const

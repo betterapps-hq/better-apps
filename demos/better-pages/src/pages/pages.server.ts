@@ -1,7 +1,9 @@
 import { page } from "@schema"
 import type { Actor } from "better-apps"
 import { and, db, desc, eq, inArray } from "void/db"
+import { Doc, applyUpdate } from "yjs"
 import { pageSubject } from "../subjects"
+import { outlineOf } from "../text/outline"
 import type { PageSummary } from "./page"
 
 const columns = {
@@ -38,8 +40,11 @@ export async function addPage({ userId, orgId }: Editor): Promise<string> {
 
 /** Copies a page's title and words from its room, for the lists. */
 export async function copyText({ userId, orgId }: Editor, pageId: string): Promise<void> {
-  const { rooms } = await import("../server/app.server")
-  const outline = await rooms.outline(pageId)
+  const { readPage } = await import("../server/app.server")
+  const doc = new Doc()
+  applyUpdate(doc, await readPage({ ...pageSubject(pageId), organizationId: orgId }))
+  const outline = outlineOf(doc)
+  doc.destroy()
   await db
     .update(page)
     .set({ ...outline, changedAt: new Date(), changedBy: userId })
@@ -49,23 +54,27 @@ export async function copyText({ userId, orgId }: Editor, pageId: string): Promi
 /** Deletes a page for good, with its text and its comments. */
 export async function removePage(orgId: string, pageId: string): Promise<void> {
   const { app, rooms } = await import("../server/app.server")
-  // The page goes first, so nobody gets back in while the rest does.
-  const [deleted] = await db
-    .delete(page)
-    .where(and(eq(page.id, pageId), eq(page.orgId, orgId)))
-    .returning()
-  if (!deleted) {
-    return
-  }
+  const ref = { ...pageSubject(pageId), organizationId: orgId }
+  const fence = await rooms.fence(ref)
+  let removed = false
   try {
-    // Comments' files and reactions go with them.
-    while (!(await app.api.comments.removeSubject(pageSubject(pageId))).done) {
-      // Each call removes some of them.
+    const [deleted] = await db
+      .delete(page)
+      .where(and(eq(page.id, pageId), eq(page.orgId, orgId)))
+      .returning()
+    if (!deleted) {
+      return
     }
-    await rooms.clear(pageId)
-  } catch (error) {
-    // Back in the lists, so whoever deleted it can do it again and take out what's left.
-    await db.insert(page).values(deleted)
-    throw error
+    try {
+      while (!(await app.api.comments.removeSubject(pageSubject(pageId))).done) {
+        // Each call removes one batch.
+      }
+      removed = true
+    } catch (error) {
+      await db.insert(page).values(deleted)
+      throw error
+    }
+  } finally {
+    await rooms.finish(fence, removed)
   }
 }

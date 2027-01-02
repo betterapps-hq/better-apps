@@ -15,6 +15,9 @@
 - [Database adapter contract tests, server suites, seed data and benchmarks](../packages/tooling/adapter-test/README.md)
 - [Testing features with Vitest, test apps and databases](../packages/tooling/testing/README.md)
 - [Generate and check live database schemas for Drizzle, Kysely and Prisma](../packages/tooling/cli/README.md)
+- [Plan and deploy an app on AWS](../packages/adapters/provider-aws/README.md)
+- [Run Better Invoices on AWS](../demos/better-invoices/aws.md)
+- [Plan and deploy a self-hosted Cloudflare Worker](../packages/adapters/provider-cloudflare/README.md)
 - [Plan and deploy an app with Azure managed services](../packages/adapters/provider-azure/README.md)
 - [Choose a managed engine and adapter or supply an existing database](../packages/adapters/provider-azure/README.md#choose-a-database)
 - [Deploy Better Invoices on Azure](../demos/better-invoices/azure.md)
@@ -52,7 +55,19 @@
   [the features' events](../packages/features/webhooks/docs/events.md)
 - [Domains client and refresh behavior](../packages/features/domains/README.md#in-the-browser)
 - [Domains spec, with the one-time Cloudflare for SaaS setup](../packages/features/domains/docs/spec.md)
-- [Presence spec: who's on a record, cursors, selected text, typing and custom values](../packages/features/presence/docs/spec.md)
+- [Collaboration package](../packages/features/collaboration/README.md),
+  [running the room server](../servers/collaboration/README.md),
+  [Better Pages deployment measurements](collaboration/better-pages.md),
+  [replica settings and room handoff measurements](collaboration/replicas.md) and
+  [single-server measurements](collaboration/single-server.md)
+- [Collaboration proposal](collaboration/spec.md), [Collaborative Documents](collaboration/documents.md),
+  [document protocol](collaboration/document-protocol.md) and [durable commits](collaboration/document-storage.md),
+  [Collaboration implementation and demos](collaboration/implementation.md),
+  [editor integration design](collaboration/editor-bindings.md),
+  [scalability and capacity testing](collaboration/scaling.md),
+  [Velt and Liveblocks comparison](collaboration/coverage.md), [WebSocket benchmarks](collaboration/benchmark.md),
+  [room capacity and self-hosting](collaboration/self-hosting.md) and
+  [reducing network traffic](collaboration/bandwidth.md)
 - [Components spec: ready-made screens for every feature, a design that isn't built](components/spec.md), with
   [how they're built](components/building.md), [comments, files, reactions and presence](components/collaboration.md),
   [approvals](components/approvals.md), [scheduling](components/scheduling.md) and
@@ -60,5 +75,6 @@
 - [The website: its pages, the Cloud waitlist, how to deploy it and how to add a feature page](../apps/website/README.md)
 - [Demo addresses: HTTPS names for the demos, the website and each worktree](demo-addresses.md)
 - [Better Pages, a demo where people write pages together](../demos/better-pages/README.md)
+- [Deploy Better Pages on AWS or Azure and choose an Azure region](../demos/better-pages/hosted.md)
 - [Better Booking spec: meetings and classes, booking pages on organizations' domains, short links and files](../demos/better-booking/docs/spec.md)
 - [Better Forms spec: making a form, answering it, sharing it, brands, domains and copies for other apps](../demos/better-forms/docs/spec.md)

@@ -1,0 +1,23 @@
+[package]
+name = "better-apps-collaboration"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[dependencies]
+axum = { version = "0.8.9", features = ["ws"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "io-util", "sync", "time", "signal"] }
+yrs = { version = "=0.28.2", features = ["small-client", "sync"] }
+futures-util = "0.3"
+sqlx = { version = "0.8", default-features = false, features = [
+  "runtime-tokio",
+  "tls-rustls",
+  "sqlite",
+  "postgres",
+  "any"
+] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rand = "0.9"
+sha2 = "0.10"

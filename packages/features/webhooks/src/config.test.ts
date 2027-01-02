@@ -13,14 +13,17 @@ describe("an app that starts with webhooks", () => {
   it("needs a key that nobody can guess", () => {
     expect(() => webhooks({ encryptionKey: "" })).toThrow("`encryptionKey` of at least 32 characters")
     expect(() =>
-      webhooks().bind({
-        binding: () => undefined,
-        plan: () => {
-          throw new Error("unexpected plan")
+      webhooks().bind(
+        {
+          binding: () => undefined,
+          plan: () => {
+            throw new Error("unexpected plan")
+          },
+          name: "Test",
+          databases: { defaultEngine: "unused", engines: {} }
         },
-        name: "Test",
-        databases: { defaultEngine: "unused", engines: {} }
-      })
+        "test"
+      )
     ).toThrow("Set the webhook encryption key")
     expect(() => start({ encryptionKey: "secret" })).toThrow("`encryptionKey` of at least 32 characters")
     expect(() => start({ encryptionKey: [encryptionKey, "secret"] })).toThrow(

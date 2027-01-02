@@ -8,7 +8,6 @@ import { planAzure } from "./plan"
 import { migrateAzure } from "./runtime"
 
 const requirements = {
-  rooms: ["presence"],
   storage: ["attachments"],
   sweep: ["attachments"],
   webhookKey: ["webhooks"],
@@ -35,13 +34,16 @@ function inspected(create: string[] = []): DeploymentPlan {
   }
 }
 
-it("bootstraps a new group only once, migrates before serving and enables the callback before jobs", () => {
-  const stages = ["publish", "migrate", "serve", "hub", "schedule"]
+it("bootstraps a new group only once, migrates before serving and schedules jobs last", () => {
+  const stages = ["publish", "migrate", "serve", "schedule"]
   expect(releaseSteps(inspected(plan.resources.map((r) => r.key)))).toEqual(["bootstrap", ...stages])
   expect(releaseSteps(inspected())).toEqual(stages)
-  expect(
-    releaseSteps(inspected(["sweep", "storage", "container", "rooms", "cache", "frontDoor", "endpoint", "webhookKey"]))
-  ).toEqual(["storage", "webhook", "rooms", "edge", ...stages])
+  expect(releaseSteps(inspected(["sweep", "storage", "container", "frontDoor", "endpoint", "webhookKey"]))).toEqual([
+    "storage",
+    "webhook",
+    "edge",
+    ...stages
+  ])
   expect(releaseSteps({ ...inspected(), requirements: {} })).toEqual(["publish", "migrate", "serve", "schedule"])
 })
 
@@ -61,7 +63,7 @@ it("adds one signing key when hosting a site and keeps it through later releases
 it("stops before writing if inspection is incomplete or a durable service is missing", () => {
   expect(() => releaseSteps(plan)).toThrow(/live Azure plan/)
   expect(() => releaseSteps(inspected(["group"]))).toThrow(/ownership/)
-  for (const role of ["postgres", "password", "vault", "identity", "cache", "frontDoor", "container"]) {
+  for (const role of ["postgres", "password", "vault", "identity", "frontDoor", "container"]) {
     expect(() => releaseSteps(inspected([role]))).toThrow(role)
   }
   expect(() => releaseSteps({ ...inspected(), database: { mode: "external" } })).toThrow(/database resources/)
@@ -88,7 +90,7 @@ it.each([0, 1])("passes the approved plan to the driver and clears the build dir
       scratch = dirname(review)
       expect(JSON.parse(readFileSync(review, "utf8"))).toEqual(plan)
       expect(args[args.indexOf("-Context") + 1]).toBe(join(scratch, "image"))
-      expect(args[args.indexOf("-Steps") + 1]).toBe("storage,publish,migrate,serve,hub,schedule")
+      expect(args[args.indexOf("-Steps") + 1]).toBe("storage,publish,migrate,serve,schedule")
       const child = new EventEmitter()
       queueMicrotask(() => child.emit("close", code))
       return child
@@ -123,13 +125,7 @@ it("skips database creation and migration for an external adapter on both releas
       account: "subscription",
       resources: external.resources.map((r) => ({ ...r, action: r.mode === "external" ? "external" : action }))
     }
-    expect(releaseSteps(live)).toEqual([
-      ...(action === "create" ? ["bootstrap"] : []),
-      "publish",
-      "serve",
-      "hub",
-      "schedule"
-    ])
+    expect(releaseSteps(live)).toEqual([...(action === "create" ? ["bootstrap"] : []), "publish", "serve", "schedule"])
     await expect(
       deployAzure({ plan: live, configPath: "app.ts", cliPath: "cli.js", migrations: "sql" })
     ).rejects.toThrow("Omit --migrations")

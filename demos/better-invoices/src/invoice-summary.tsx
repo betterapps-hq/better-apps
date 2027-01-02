@@ -29,6 +29,7 @@ import {
 } from "./invoice-approval"
 import { ShareInvoice } from "./invoice-share"
 import { setInvoiceStatus } from "./invoices.functions"
+import { InvoiceViewers } from "./InvoiceViewers"
 import { alerts, modals } from "./ui"
 import { useTeamMember } from "./viewer"
 
@@ -38,6 +39,7 @@ export interface SummarizedInvoice extends Invoice {
   daysLate: number
   /** Whether whoever's reading is in the invoice's organization, rather than someone with a link. */
   isTeam: boolean
+  showViewers: boolean
   /** Who its approval can ask. */
   approvers: Approvers
   activity: Activity[]
@@ -89,6 +91,7 @@ export function InvoiceSummary({ invoice }: { invoice: SummarizedInvoice }) {
           <p className="label">{{ draft: "Total", sent: "Amount due", overdue: "Amount due", paid: "Paid" }[status]}</p>
           <p className="invoice-amount">{formatMoney(invoice.amount, invoice.currency)}</p>
         </div>
+        {member && invoice.showViewers && <InvoiceViewers key={invoice.id} invoiceId={invoice.id} />}
         {member && status === "draft" && (
           <ApprovalPanel
             invoice={invoice}

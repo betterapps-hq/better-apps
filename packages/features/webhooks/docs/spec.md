@@ -216,8 +216,8 @@ own timers and clean-up stay inside, and nobody can choose them.
   it doesn't belong to one.
 - **A host who can't make it and asks to move** sends only `booking.rescheduleRequested`, with `answer: "no"`, although
   the time is free again. So a system that wants to know about every cancelled booking chooses that one too.
-- **Anchors, mentions and presence have no events of their own**, so there's nothing to choose. A mention in a comment
-  is `comment.mentioned`.
+- **Anchors, mentions and Collaboration have no events of their own**, so there's nothing to choose. A mention in a
+  comment is `comment.mentioned`.
 
 ### Restricted events
 

@@ -1803,13 +1803,13 @@ nothing due has none. [Tables](tables.md) says how each reminder goes out once.
 Event types, events, series and bookings are subject types, such as `scheduling.event` and `scheduling.booking`. So
 other features attach to them:
 
-| Feature     | Such as                                                                                                          |
-| ----------- | ---------------------------------------------------------------------------------------------------------------- |
-| Short links | A link to a booking page, one that opens a private event type, or one that says who sent them                    |
-| Attachments | A class's handouts, or documents someone who's signed in adds to their booking                                   |
-| Comments    | Notes between hosts about a booking, in a `visibility` only hosts pass, since whoever booked sees it too         |
-| Presence    | Who else is looking at the class list                                                                            |
-| Approvals   | [Who has to agree](#when-a-host-has-to-confirm) to an appointment. Someone who's signed in can see the responses |
+| Feature       | Such as                                                                                                          |
+| ------------- | ---------------------------------------------------------------------------------------------------------------- |
+| Short links   | A link to a booking page, one that opens a private event type, or one that says who sent them                    |
+| Attachments   | A class's handouts, or documents someone who's signed in adds to their booking                                   |
+| Comments      | Notes between hosts about a booking, in a `visibility` only hosts pass, since whoever booked sees it too         |
+| Collaboration | Who else is looking at the class list                                                                            |
+| Approvals     | [Who has to agree](#when-a-host-has-to-confirm) to an appointment. Someone who's signed in can see the responses |
 
 A booking's `key` works only here. For someone without an account to see a booking's documents, the app makes them a
 short link to it.

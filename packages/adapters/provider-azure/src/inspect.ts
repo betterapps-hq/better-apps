@@ -22,8 +22,6 @@ const types: Record<string, [string, string]> = {
   dns: ["Microsoft.Network/privateDnsZones", "2020-06-01"],
   vault: ["Microsoft.KeyVault/vaults", "2023-07-01"],
   storage: ["Microsoft.Storage/storageAccounts", "2023-05-01"],
-  rooms: ["Microsoft.SignalRService/webPubSub", "2024-03-01"],
-  cache: ["Microsoft.Cache/redisEnterprise", "2025-04-01"],
   frontDoor: ["Microsoft.Cdn/profiles", "2024-09-01"]
 }
 function names(plan: DeploymentPlan, mode: PlannedResource["mode"]) {
@@ -55,7 +53,7 @@ type Metadata = {
   id: string
   location?: string
   tags?: Record<string, string>
-  properties?: { provisioningState?: string; resourceState?: string }
+  properties?: { provisioningState?: string }
 }
 type Lookup = (id: string, version: string) => Promise<Metadata | null>
 
@@ -215,17 +213,6 @@ export async function inspectAzure(plan: DeploymentPlan, pinned?: string, read?:
     } else if (observed.properties?.provisioningState && observed.properties.provisioningState !== "Succeeded") {
       blocked("Azure has not finished provisioning this resource.")
     } else {
-      // The Redis cluster can finish several minutes before the database that holds room state.
-      if (key === "cache") {
-        const database = await lookup(observed.id + "/databases/default", types.cache[1])
-        if (
-          database?.properties?.provisioningState !== "Succeeded" ||
-          database.properties.resourceState !== "Running"
-        ) {
-          blocked("Check the default Azure Managed Redis database. It must be running before deployment.")
-          continue
-        }
-      }
       result.push({ ...resource, action: "reuse" })
     }
   }

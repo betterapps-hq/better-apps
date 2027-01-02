@@ -1,9 +1,9 @@
 import { SidebarProvider } from "@buildkitgg/shadcn"
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import { expect, screen, waitFor, within } from "storybook/test"
-import { readElsewhere } from "../../.storybook/others"
 import { addSamplePages, mentionAda } from "../../.storybook/samples"
 import { inSpace, section } from "../../.storybook/section"
+import { showReader } from "../../.storybook/standIns/roomData"
 import { AppSidebar } from "./AppSidebar"
 import { SearchProvider } from "./SearchProvider"
 
@@ -31,8 +31,8 @@ export const PeopleInPagesAndMentions: Story = {
     prepare: async ({ grace, alan }) => {
       await addSamplePages("open-day-order", "open-day-sign", "open-day-bringing")
       await mentionAda(grace, "sandwiches", "can you bring these?")
-      await readElsewhere(grace, "open-day-order")
-      await readElsewhere(alan, "open-day-order")
+      showReader(grace, "open-day-order")
+      showReader(alan, "open-day-order")
     }
   }),
   play: async ({ canvas }) => {

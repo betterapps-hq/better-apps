@@ -1,12 +1,10 @@
 import { memoryStorage } from "@better-apps/attachments"
+import { roomHost, type Host } from "@better-apps/collaboration"
 import { commentSubjectTypes } from "@better-apps/comments"
-import { localPresence } from "@better-apps/presence"
 import { createTestApp } from "@better-apps/testing"
 import { guestCookie } from "better-apps"
 import { expect, it } from "vite-plus/test"
 import { pageSubject, spaceSubject } from "../subjects"
-import type { Pass } from "../text/pageRoom"
-import type { PageRooms } from "../text/rooms"
 import { createFeatures, createSubjects, type Invitation } from "./features"
 
 const url = new URL("https://pages.test")
@@ -25,17 +23,14 @@ const users = [
 
 /** The app at an address, with its rooms in memory, and what each tab that got into a page's text may do there. */
 function setupAt(appUrl: URL) {
-  const passes: Pass[] = []
-  const rooms: PageRooms = {
-    admit: async (_pageId, pass) => {
-      passes.push(pass)
-      return "ticket"
-    },
-    outline: async () => ({ title: "", words: "" }),
-    recheck: async () => undefined,
-    clear: async () => undefined,
-    addressOf: (pageId) => `/rooms/${pageId}`,
-    connect: async () => new Response(null, { status: 426 })
+  const passes: { canWrite: boolean; hidden: boolean }[] = []
+  const rooms: Host = {
+    ...roomHost({ origin: appUrl.origin, secret: "a".repeat(32), deployment: "pages" }),
+    guard: async (ref) => ({ key: ref.subjectId, generation: "g", epoch: 0 }),
+    issue: async (_ref, _guard, _rules, who) => {
+      passes.push({ canWrite: who.edit, hidden: !!who.hidden })
+      return { ticket: "ticket", url: "wss://pages.test" }
+    }
   }
   const spacesOf = async (pageIds: readonly string[]) => pageIds.map((id) => pages.get(id) ?? null)
   const { app, identity } = createTestApp({
@@ -45,7 +40,6 @@ function setupAt(appUrl: URL) {
       url: appUrl,
       storage: memoryStorage(),
       secret: "a".repeat(32),
-      presence: localPresence(),
       rooms,
       spacesOf
     })
@@ -85,10 +79,7 @@ async function setup(guests: boolean) {
     async open(pageId: string, { userId = null, hasLink = false, isKnown = true }: Visit) {
       const cookies = [...(hasLink ? [linkCookie] : []), ...(isKnown ? [guest] : [])]
       const request = requestFrom(userId, cookies)
-      return {
-        room: await isIn(app.api.presence.connect(pageSubject(pageId), { request })),
-        text: await isIn(app.api.texts.open({ pageId }, { request }))
-      }
+      return isIn(app.api.collaboration.connect({ ...pageSubject(pageId), tab: "test" }, { request }))
     }
   }
 }
@@ -108,15 +99,18 @@ it.each([
   { userId: "dorothy", canWrite: false }
 ])("lets $userId into a page of their space, writing: $canWrite", async ({ userId, canWrite }) => {
   const { open, passes } = await setup(true)
-  expect(await open("open-day", { userId })).toEqual({ room: true, text: true })
-  expect(passes).toEqual([{ canWrite }])
+  expect(await open("open-day", { userId })).toBe(true)
+  expect(passes).toEqual([{ canWrite, hidden: false }])
 })
 
 it("only lets someone with an invite link watch, even when joining would let them write", async () => {
   const { open, passes } = await setup(true)
-  expect(await open("open-day", { hasLink: true })).toEqual({ room: true, text: true })
-  expect(await open("open-day", { userId: "mae", hasLink: true })).toEqual({ room: true, text: true })
-  expect(passes).toEqual([{ canWrite: false }, { canWrite: false }])
+  expect(await open("open-day", { hasLink: true })).toBe(true)
+  expect(await open("open-day", { userId: "mae", hasLink: true })).toBe(true)
+  expect(passes).toEqual([
+    { canWrite: false, hidden: true },
+    { canWrite: false, hidden: true }
+  ])
 })
 
 it("shares invite links on btap.app, and lets whoever opens one watch in the app", async () => {
@@ -136,7 +130,9 @@ it("shares invite links on btap.app, and lets whoever opens one watch in the app
 
   const cookie = cookies.map((value) => value.split(";")[0]).join("; ")
   const page = new Request(new URL("/pages/open-day", appUrl), { headers: { cookie } })
-  await expect(app.api.texts.open({ pageId: "open-day" }, { request: page })).resolves.toBeDefined()
+  await expect(
+    app.api.collaboration.connect({ ...pageSubject("open-day"), tab: "test" }, { request: page })
+  ).resolves.toBeDefined()
 })
 
 it("sends a link that doesn't work to the app", async () => {
@@ -154,7 +150,7 @@ it.each<{ who: string; guests?: boolean; pageId?: string; visit: Visit }>([
   { who: "anyone into a page that doesn't exist", pageId: "made-up", visit: { userId: "ada", hasLink: true } }
 ])("doesn't let $who in", async ({ guests = true, pageId = "open-day", visit }) => {
   const { open, passes } = await setup(guests)
-  expect(await open(pageId, visit)).toEqual({ room: false, text: false })
+  expect(await open(pageId, visit)).toBe(false)
   // The rooms take the server's word, so they mustn't even hear about someone who's refused.
   expect(passes).toEqual([])
 })

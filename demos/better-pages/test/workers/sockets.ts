@@ -38,6 +38,12 @@ export class SocketEnd extends EventTarget {
   readonly CLOSING = 2
   readonly CLOSED = 3
 
+  set onmessage(handler: (event: MessageEvent) => void) {
+    this.addEventListener("message", handler as EventListener)
+  }
+  set onclose(handler: () => void) {
+    this.addEventListener("close", handler)
+  }
   binaryType = "arraybuffer"
   readyState: number = SocketEnd.CONNECTING
   #other: SocketEnd | null = null
@@ -225,7 +231,7 @@ export function createWebSocket(
     }
 
     async #connect(protocols: string[]): Promise<void> {
-      const headers = new Headers({ upgrade: "websocket" })
+      const headers = new Headers({ upgrade: "websocket", origin: "https://pages.localhost" })
       if (protocols.length > 0) {
         headers.set("sec-websocket-protocol", protocols.join(", "))
       }

@@ -1,0 +1,68 @@
+{
+  "name": "@better-apps/provider-cloudflare",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Plan Better Apps deployments on Cloudflare.",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=26.12.0"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist/**/*.js",
+    "dist/**/*.d.ts",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "prepack": "pnpm build",
+    "test": "vp test run",
+    "test:coverage": "vp test run --coverage"
+  },
+  "dependencies": {
+    "@better-apps/database-drizzle": "workspace:*",
+    "@better-apps/database-kysely": "workspace:*",
+    "@better-apps/domains": "workspace:*",
+    "@better-apps/hostnames-cloudflare": "workspace:*",
+    "@better-apps/storage-r2": "workspace:*",
+    "@cloudflare/workers-types": "5.20261217.1",
+    "cf": "1.4.0",
+    "cloudflare": "7.5.0",
+    "drizzle-orm": "0.45.4",
+    "@better-apps/collaboration": "workspace:*"
+  },
+  "peerDependencies": {
+    "@better-apps/attachments": "workspace:*",
+    "better-apps": "workspace:*",
+    "vite-plus": "catalog:"
+  },
+  "peerDependenciesMeta": {
+    "vite-plus": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@better-apps/attachments": "workspace:*",
+    "@better-apps/cli": "workspace:*",
+    "@better-apps/comments": "workspace:*",
+    "@better-apps/testing": "workspace:*",
+    "@better-apps/webhooks": "workspace:*",
+    "@repo/typescript-config": "workspace:*",
+    "@types/node": "26.6.12",
+    "@vitest/coverage-v8": "catalog:",
+    "better-apps": "workspace:*",
+    "miniflare": "5.20261217.1",
+    "typescript": "catalog:",
+    "vite-plus": "catalog:",
+    "vitest": "catalog:"
+  }
+}

@@ -52,6 +52,17 @@
   margin-right: auto;
 }
 
+.cursor-route {
+  color: var(--faded);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.cursor-route[data-route="webrtc"] {
+  color: inherit;
+}
+
 .people-status {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -127,6 +138,14 @@
   /* There's room for one thing to say, so only what's wrong is said. */
   .text-status:not([data-trouble]) {
     visibility: hidden;
+  }
+
+  .top-bar:has(.cursor-route) .text-status:not([data-trouble]) {
+    display: none;
+  }
+
+  .cursor-route {
+    margin-right: auto;
   }
 
   .top-bar > :is(.comments-button, .group\/button.size-9) {

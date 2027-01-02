@@ -1,6 +1,7 @@
 import { createWorkflowsClient } from "@better-apps/approval-workflows/client"
 import { workflowsHttp } from "@better-apps/approval-workflows/http"
 import { attachmentsHttp } from "@better-apps/attachments/http"
+import { collaborationHttp } from "@better-apps/collaboration/http"
 import { createCommentsClient } from "@better-apps/comments/client"
 import { commentsHttp } from "@better-apps/comments/http"
 import { domainsHttp } from "@better-apps/domains/http"
@@ -22,6 +23,7 @@ export function getRouter() {
   const client = createBetterAppsClient<App>({
     http: {
       attachments: attachmentsHttp,
+      collaboration: collaborationHttp,
       comments: commentsHttp,
       domains: domainsHttp,
       notes: notesHttp,

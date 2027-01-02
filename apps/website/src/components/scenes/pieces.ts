@@ -34,7 +34,7 @@ export const heroPieces = outlines(
       left: [socket(250)]
     },
     domains: { x: 626, y: 156, width: 174, height: 184, top: [socket(668)], right: [tab(248)], bottom: [tab(733)] },
-    presence: { x: 206, y: 346, width: 244, height: 214, left: [socket(450)] },
+    collaboration: { x: 206, y: 346, width: 244, height: 214, left: [socket(450)] },
     "short-links": {
       x: 456,
       y: 346,
@@ -55,7 +55,7 @@ export const heroPieces = outlines(
 export const compactPieces = outlines(
   {
     comments: { x: 0, y: 0, width: 660, height: 168, bottom: [tab(606)] },
-    presence: { x: 0, y: 174, width: 250, height: 210, right: [socket(300)], bottom: [socket(200)] },
+    collaboration: { x: 0, y: 174, width: 250, height: 210, right: [socket(300)], bottom: [socket(200)] },
     "short-links": {
       x: 256,
       y: 174,
@@ -93,7 +93,7 @@ export function snapPieces([left, right, below, middle]: readonly [
 export const stackPieces = (() => {
   const rows: FeatureSlug[][] = [
     ["short-links", "mentions", "reactions", "attachments"],
-    ["presence", "approvals", "anchors", "domains"],
+    ["collaboration", "approvals", "anchors", "domains"],
     ["comments", "scheduling", "webhooks"]
   ]
   const placed: Placed = {}
