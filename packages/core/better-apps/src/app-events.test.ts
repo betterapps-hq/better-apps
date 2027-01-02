@@ -307,6 +307,89 @@ describe("the app's on", () => {
   })
 })
 
+describe("when another delivery takes over an expired lease", () => {
+  const start = Date.UTC(2027, 0, 4, 8)
+
+  type Outcome = "fails" | "finishes" | "leaves a follow-up"
+
+  async function overlap() {
+    vi.setSystemTime(start)
+    const onError = vi.fn<(error: unknown, context: ErrorContext) => void>()
+    const release: ((outcome: Outcome) => void)[] = []
+    const archived: string[] = []
+    const app = createBetterApps({
+      database: memoryDatabase().database,
+      identity: identity(),
+      features: [],
+      events,
+      onError,
+      on: {
+        app: {
+          "invoice.paid": async (_event, { emit }) => {
+            const attempt = release.length + 1
+            if (attempt > 2) {
+              return
+            }
+            const outcome = await new Promise<Outcome>((resolve) => release.push(resolve))
+            if (outcome === "fails") {
+              throw new Error(`Delivery ${attempt} failed`)
+            }
+            if (outcome === "leaves a follow-up") {
+              emit("invoice.archived", { invoiceId: `from-${attempt}` }, { later: true })
+            }
+          },
+          "invoice.archived": ({ data }) => void archived.push(data.invoiceId)
+        }
+      }
+    })
+    await app.emit("invoice.paid", paid, { later: true })
+    const expired = app.deliverEvents()
+    await vi.waitFor(() => expect(release).toHaveLength(1))
+    vi.setSystemTime(start + 301_000)
+    const current = app.deliverEvents()
+    await vi.waitFor(() => expect(release).toHaveLength(2))
+    const waiting = async () => app.db.findMany({ model: eventModel })
+    return { app, expired, current, release, archived, onError, waiting }
+  }
+
+  it.each(["fails", "finishes", "leaves a follow-up"] as const)(
+    "keeps the new worker's claim when the old worker %s",
+    async (first) => {
+      const { app, expired, current, release, archived, onError, waiting } = await overlap()
+      const claimed = await waiting()
+      release[0]!(first)
+      const staleReport = await expired
+      // The first retry would be due now, but the new worker still has 270 seconds left.
+      vi.setSystemTime(start + 331_000)
+      const third = await app.deliverEvents()
+      const pending = await waiting()
+      release[1]!("leaves a follow-up")
+      const currentReport = await current
+
+      expect(staleReport.delivered).toBe(0)
+      expect(onError).toHaveBeenCalledTimes(first === "fails" ? 1 : 0)
+      expect(third).toEqual({ delivered: 0, failed: 0 })
+      expect(pending).toEqual(claimed)
+      expect(currentReport).toEqual({ delivered: 1, failed: 0 })
+      expect(await app.deliverEvents()).toEqual({ delivered: 1, failed: 0 })
+      expect(archived).toEqual(["from-2"])
+    }
+  )
+
+  it("keeps the new worker's retry time and error when the old worker fails last", async () => {
+    const { app, expired, current, release, waiting } = await overlap()
+    release[1]!("fails")
+    await current
+    release[0]!("fails")
+    await expired
+    expect(await waiting()).toMatchObject([
+      { attempts: 2, availableAt: new Date(start + 361_000), lastError: "Delivery 2 failed" }
+    ])
+    vi.setSystemTime(start + 361_000)
+    expect(await app.deliverEvents()).toEqual({ delivered: 1, failed: 0 })
+  })
+})
+
 describe("whose event it is", () => {
   it("doesn't let a feature take the app's place", () => {
     const options = { database: memoryDatabase().database, identity: identity() }

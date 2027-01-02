@@ -1,4 +1,4 @@
-import type { DatabaseAdapter, Row, WriteOperation, WriteResult } from "@better-apps/core"
+import type { DatabaseAdapter, Row, Where, WriteOperation } from "@better-apps/core"
 import { appId } from "./app-events"
 import { eventModel, type BetterAppsEvent, type EmitOptions } from "./events"
 import type { BetterAppsFeature } from "./feature"
@@ -217,6 +217,12 @@ export function createOutbox({
       // Already delivered, or held by another run.
       return []
     }
+    // Claiming increments attempts atomically. Once another worker takes over, our writes must match no rows.
+    const attempt = Number(row.attempts)
+    const claim = [
+      { field: "id", value: id },
+      { field: "attempts", value: attempt }
+    ]
     const event = toEvent(row)
     const emitted: string[] = []
     const later: Row[] = []
@@ -238,7 +244,7 @@ export function createOutbox({
           {
             name: `${feature.id} handles ${event.type}`,
             attributes: { "better_apps.feature": feature.id, "better_apps.event": event.type },
-            details: { "better_apps.attempt": Number(row.attempts) },
+            details: { "better_apps.attempt": attempt },
             metric: "better_apps.event.duration"
           },
           async () => {
@@ -254,11 +260,7 @@ export function createOutbox({
             await scope.flush()
           }
         )
-        // A feature can handle the event twice, in `on` and in `onAny`, so its later events are counted across both.
-        const before = later.filter((held) => held.feature === feature.id).length
-        for (const [index, held] of scope.held.entries()) {
-          later.push({ ...held, id: await continuationId(id, feature.id, before + index) })
-        }
+        later.push(...scope.held)
       } catch (error) {
         fail(error)
       } finally {
@@ -267,8 +269,7 @@ export function createOutbox({
     }
     if (failures.length === 0) {
       try {
-        // Another run can have claimed the event after this one's lease ran out, and delivered it first.
-        if (await finish(db, id, await keepWanted(later, run))) {
+        if (await finish(db, claim, await keepWanted(later, run))) {
           report.delivered += 1
         }
         return emitted
@@ -277,45 +278,20 @@ export function createOutbox({
       }
     }
     report.failed += 1
-    const retryAt = new Date(Date.now() + backoffMs(Number(row.attempts)))
+    const retryAt = new Date(Date.now() + backoffMs(attempt))
     const lastError = failures.map(messageOf).join("\n").slice(0, 1000)
-    await db
-      .update({ model: eventModel, where: [{ field: "id", value: id }], update: { availableAt: retryAt, lastError } })
-      .catch(reportError)
+    await db.update({ model: eventModel, where: claim, update: { availableAt: retryAt, lastError } }).catch(reportError)
     return emitted
   }
 
-  /**
-   * Removes a delivered event and writes the events its subscribers left for later, in one batch, so a retried delivery
-   * writes them once. Returns whether this run removed the event.
-   *
-   * A delivery that outlives its lease can race a second run that claimed the same event. Their held events share ids,
-   * derived from the event, so the second batch to commit fails on them and writes nothing. If the first run's held
-   * events were already delivered and gone by then, the second batch goes through but removes no event, and its copies
-   * are taken back at once.
-   */
-  async function finish(db: DatabaseAdapter, id: string, later: readonly Row[]): Promise<boolean> {
-    const removal: WriteOperation = { type: "deleteMany", model: eventModel, where: [{ field: "id", value: id }] }
-    let results: WriteResult[]
-    try {
-      results = await db.batch([...eventWrites(later), removal])
-    } catch (error) {
-      const gone = !(await db.findOne({ model: eventModel, where: [{ field: "id", value: id }], select: ["id"] }))
-      if (later.length > 0 && gone) {
-        return false
-      }
-      throw error
+  /** The first write decides the batch, so only the worker that removes the event can publish its follow-ups. */
+  async function finish(db: DatabaseAdapter, claim: readonly Where[], later: readonly Row[]): Promise<boolean> {
+    const removal: WriteOperation = { type: "deleteMany", model: eventModel, where: claim }
+    if (later.length === 0) {
+      const [removed] = await db.batch([removal])
+      return removed === 1
     }
-    if (results.at(-1) !== 0) {
-      return true
-    }
-    if (later.length > 0) {
-      await db.deleteMany({
-        model: eventModel,
-        where: [{ field: "id", operator: "in", value: later.map((row) => String(row.id)) }]
-      })
-    }
-    return false
+    return db.batchWith({ queries: [], operations: [removal, ...eventWrites(later)] })
   }
 
   /**
@@ -364,14 +340,4 @@ export function createOutbox({
   }
 
   return { isHeard: subscribers.isHeard, eventTypes: subscribers.eventTypes, track, deliver, deliverPending }
-}
-
-/**
- * The id of an event a subscriber left for later while handling another: the same for every delivery of that event, so
- * two runs delivering it at once can't both write it. It's shaped like a UUID, so it fits wherever event ids go.
- */
-async function continuationId(eventId: string, feature: string, index: number): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${eventId} ${feature} ${index}`))
-  const hex = [...new Uint8Array(digest).slice(0, 16)].map((byte) => byte.toString(16).padStart(2, "0")).join("")
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-8${hex.slice(13, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`
 }

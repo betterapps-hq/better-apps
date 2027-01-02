@@ -295,12 +295,12 @@ describe("a feature that hears every event", () => {
     expect(asked.map((about) => about.map(({ data }) => data))).toEqual([[{ step: 1 }, { step: 2 }]])
     const [, removal] = memory.batches
     expect(removal).toEqual([
+      expect.objectContaining({ type: "deleteMany", model: eventModel }),
       {
         type: "create",
         model: eventModel,
         data: expect.objectContaining({ id: asked[0]?.[1]?.id, data: { step: 2 } })
-      },
-      expect.objectContaining({ type: "deleteMany" })
+      }
     ])
     await app.deliverEvents()
     expect(handled.at(-1)).toMatchObject({ type: "step.due", data: { step: 2 } })

@@ -597,6 +597,9 @@ const activity = defineFeature({
   that a subscriber failed on stays, with each failure reported through `onError`, and `app.deliverEvents()` hands it to
   all of them again after a backoff: 30 seconds, doubling up to an hour. Call it from a scheduled job. Delivery is at
   least once, so subscribers skip event ids they've already handled.
+- A worker claims an event for five minutes. If another worker takes over after that, only the new worker can remove the
+  event, schedule a retry or save the subscriber's deferred events. The old worker can still finish a call it started,
+  so use the event ID to avoid repeating side effects.
 - When delivery has a `waitUntil`, a report `onError` is still making is handed to it too, so it isn't cut off. Pass a
   scheduled job's own `waitUntil` to `app.deliverEvents({ waitUntil })` for the same, and for the work that handlers
   keep running.

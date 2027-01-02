@@ -1,0 +1,7 @@
+{
+  "type": "patch",
+  "comment": "Prevents a worker that lost its event lease from deleting the event, publishing deferred events or overwriting the next worker's retry.",
+  "packageName": "better-apps",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}

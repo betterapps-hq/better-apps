@@ -1046,7 +1046,7 @@ describe("events", () => {
       expect(received).toEqual(["relayed"])
     })
 
-    it("takes its continuation back when the other run's was already delivered", async () => {
+    it("doesn't recreate a follow-up the other run already delivered", async () => {
       const { app, onError, events, expire, release, received } = racing()
       await app.api.notes.add({ text: "Hi" })
       onError.mockClear()
