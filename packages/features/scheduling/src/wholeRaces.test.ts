@@ -1,8 +1,8 @@
 // What people do at the same moment to a series that's booked as a whole, with the reads and writes of each mixed up at
 // random.
 import { describe, expect, it, vi } from "vite-plus/test"
-import { at, guest, setup, stopTheClock, type TestApp } from "../test/app.js"
-import { checkEverything, tables } from "../test/check.js"
+import { at, guest, setup, stopTheClock, type TestApp } from "../test/app"
+import { checkEverything, tables } from "../test/check"
 
 stopTheClock()
 

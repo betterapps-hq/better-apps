@@ -14,7 +14,7 @@ import {
   type SubjectDefinition
 } from "better-apps"
 import { z } from "zod"
-import { canSeeFiles, isFileRestricted, orgOf, type Context } from "./access.js"
+import { canSeeFiles, isFileRestricted, orgOf, type Context } from "./access"
 import {
   cleanUp,
   commentHandlers,
@@ -24,11 +24,11 @@ import {
   removeUser,
   sweep,
   type SweepResult
-} from "./cleanup.js"
-import { limits, resolve, type Config } from "./config.js"
-import { attachmentEvents, type AttachmentsEventData } from "./events.js"
-import { attachmentsHttp } from "./http.js"
-import { measured } from "./measured.js"
+} from "./cleanup"
+import { limits, resolve, type Config } from "./config"
+import { attachmentEvents, type AttachmentsEventData } from "./events"
+import { attachmentsHttp } from "./http"
+import { measured } from "./measured"
 import type {
   AttachInput,
   AttachmentsOptions,
@@ -41,7 +41,7 @@ import type {
   ReorderInput,
   SettingsInput,
   TypesOf
-} from "./options.js"
+} from "./options"
 import {
   attach,
   deleteFile,
@@ -56,11 +56,11 @@ import {
   type GetFileResult,
   type ListFilesResult,
   type ListOwnFilesResult
-} from "./records.js"
-import { filesById, type BulkStep } from "./removals.js"
-import { download, upload } from "./routes.js"
-import { attachmentsSchema, fileSubjectType } from "./schema.js"
-import { completeUpload, createUpload, type CompleteUploadResult, type CreateUploadResult } from "./uploads.js"
+} from "./records"
+import { filesById, type BulkStep } from "./removals"
+import { download, upload } from "./routes"
+import { attachmentsSchema, fileSubjectType } from "./schema"
+import { completeUpload, createUpload, type CompleteUploadResult, type CreateUploadResult } from "./uploads"
 
 const { defineAction, defineFeature } = setupFeature({ events: attachmentEvents })
 

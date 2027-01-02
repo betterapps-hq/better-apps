@@ -1,6 +1,6 @@
 import { createClerkClient } from "@clerk/backend"
 import { describe, expect, it, vi } from "vite-plus/test"
-import { clerkIdentity, type ClerkIdentityClient, type ClerkUser } from "./index.js"
+import { clerkIdentity, type ClerkIdentityClient, type ClerkUser } from "./index"
 
 interface DirectoryUser {
   id: string

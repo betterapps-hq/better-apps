@@ -1,6 +1,6 @@
 import { describe, expect, expectTypeOf, it } from "vite-plus/test"
-import { setup } from "../test/app.js"
-import { flowOfHook, hookNameOf, type HookNameOf } from "./hookNames.js"
+import { setup } from "../test/app"
+import { flowOfHook, hookNameOf, type HookNameOf } from "./hookNames"
 
 const flow = { name: "Any", steps: [{ key: "one", requires: [{ group: "legal" }] }] } as const
 

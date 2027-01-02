@@ -4,19 +4,19 @@
 
 ```ts
 
-import type { Actor } from 'better-apps';
+import { Actor } from 'better-apps';
 import { AppEvents } from 'better-apps';
 import { BetterApp } from 'better-apps';
 import { BetterAppsFeature } from 'better-apps';
 import { CreateBetterAppsOptions } from 'better-apps';
-import type { DatabaseAdapter } from 'better-apps';
-import type { DatabaseAdapterFactory } from 'better-apps';
+import { DatabaseAdapter } from 'better-apps';
+import { DatabaseAdapterFactory } from 'better-apps';
 import { DatabaseLimits } from 'better-apps';
 import { DatabaseSync } from 'node:sqlite';
-import type { Identity } from 'better-apps';
-import type { Row } from 'better-apps';
+import { Identity } from 'better-apps';
+import { Row } from 'better-apps';
 import { SqliteRemoteDatabase } from 'drizzle-orm/sqlite-proxy';
-import type { WriteOperation } from 'better-apps';
+import { WriteOperation } from 'better-apps';
 
 // @public
 export function createTestApp<const Features extends readonly BetterAppsFeature[], const Events extends AppEvents = Record<never, never>>(input: CreateTestAppOptions<Features, Events>): {

@@ -1,8 +1,8 @@
 // React hooks over the reactions store, with no UI: apps bring their own chips, picker and tooltips.
-import { useBetterApps, useStore } from "@better-apps/react"
+import { createHooks, type Repository, useBetterApps, useStore, useWriteError } from "@better-apps/react"
 import type { BetterApp, UserProfile } from "better-apps"
-import { BetterAppsClientError, type BetterAppsClient } from "better-apps/client"
-import { useCallback, useEffect, useState } from "react"
+import type { BetterAppsClient } from "better-apps/client"
+import { useCallback, useEffect } from "react"
 import {
   createReactionsClient,
   normalizeEmoji,
@@ -12,11 +12,21 @@ import {
   type ReactionsClient,
   type ReactionsState,
   type Subject
-} from "./client.js"
-import type { ReactionSummary } from "./feature.js"
-import type { ReactionsTypes } from "./options.js"
+} from "./client"
+import type { ReactionSummary } from "./feature"
+import type { ReactionsTypes } from "./options"
+import { createReactionsRepository as defineRepository } from "./query"
 
-export * from "./client.js"
+export type ReactionsRepository<App = BetterApp> = Repository<ReturnType<typeof defineRepository<App>>["endpoints"]>
+
+/** Bind once at module scope with the server app's type to narrow the available inputs. */
+export function createReactionsRepository<App = BetterApp>(): ReactionsRepository<App> {
+  return createHooks(defineRepository<App>())
+}
+
+export const reactionsRepository: ReactionsRepository = /* @__PURE__ */ createReactionsRepository()
+
+export * from "./client"
 
 /**
  * The reactions client for the nearest `BetterAppsProvider`. Each Better Apps client has one, so every hook shares one
@@ -41,7 +51,7 @@ export interface SubjectReactionsResult<Emoji extends string> {
   error: Error | null
   /** Reacts, or removes the signed-in person's reaction. The change shows at once. */
   toggle(emoji: Emoji): Promise<void>
-  /** The latest toggle the server refused, until the next one. */
+  /** The error from the most recent toggle on this record, if it failed. */
   writeError: Error | null
   /** Whether a toggle of this emoji is still waiting for the server. */
   isPending(emoji: Emoji): boolean
@@ -58,28 +68,16 @@ export function useSubjectReactions<Types extends ReactionsTypes = ReactionsType
   const { subjectType, subjectId } = subject
   const key = subjectKey(subjectType, subjectId)
   const loaded = useReactionsState((state) => state.subjects[key])
-  const [writeError, setWriteError] = useState<Error | null>(null)
+  const { run, clear, writeError } = useWriteError(key)
   const loadedState = loaded?.state
-  useEffect(() => {
-    // A record toggled before it loaded is still idle.
-    if (loadedState === undefined || loadedState === "idle") {
-      reactions.load(subjectType, [subjectId]).catch(() => undefined)
-    }
-  }, [reactions, subjectType, subjectId, loadedState])
-  useEffect(() => reactions.onReset(() => setWriteError(null)), [reactions])
+  reactionsRepository.useListReactions({ subjectType, subjectId })
+  useEffect(() => reactions.primeSettings(subjectType, subjectId), [reactions, subjectType, subjectId])
+  useEffect(() => reactions.onReset(clear), [reactions, clear])
   const toggle = useCallback(
     async (emoji: string) => {
-      setWriteError(null)
-      try {
-        await reactions.toggle({ subjectType, subjectId, emoji })
-      } catch (caught) {
-        // A write the store's reset() cancelled belonged to the previous person, so it isn't reported.
-        if (!(caught instanceof BetterAppsClientError && caught.code === "ABORTED")) {
-          setWriteError(caught as Error)
-        }
-      }
+      await run(() => reactions.toggle({ subjectType, subjectId, emoji }))
     },
-    [reactions, subjectType, subjectId]
+    [reactions, run, subjectType, subjectId]
   )
   const pending = loaded?.pending
   const isPending = useCallback((emoji: string) => pending?.includes(normalizeEmoji(emoji)) === true, [pending])
@@ -100,20 +98,8 @@ export function useSubjectReactions<Types extends ReactionsTypes = ReactionsType
 export function useReactionSettings<Types extends ReactionsTypes = ReactionsTypes>(
   subject: Subject<Types["subjectType"]>
 ) {
-  const reactions = useReactions()
-  const { subjectType, subjectId } = subject
-  const settings = useReactionsState((state) => state.settings[subjectKey(subjectType, subjectId)])
-  const [error, setError] = useState<Error | null>(null)
-  const loaded = settings !== undefined
-  useEffect(() => {
-    if (!loaded) {
-      reactions.loadSettings({ subjectType, subjectId }).then(
-        () => setError(null),
-        (caught: unknown) => setError(caught as Error)
-      )
-    }
-  }, [reactions, subjectType, subjectId, loaded])
-  return { settings: settings ?? null, error }
+  const { data, error } = reactionsRepository.useReactionSettings(subject)
+  return { settings: data ?? null, error }
 }
 
 /** The people who reacted with one emoji, such as for a tooltip, loaded when it first renders. */
@@ -126,14 +112,8 @@ export function useReactors<Types extends ReactionsTypes = ReactionsTypes>(
   const key = reactionKey(subjectType, subjectId, normalizeEmoji(emoji))
   const loaded = useReactionsState((state) => state.reactors[key])
   const users = useReactionsState((state) => state.users)
-  const loadedState = loaded?.state
+  reactionsRepository.useListReactors({ subjectType, subjectId, emoji: normalizeEmoji(emoji) })
   const stale = loaded?.stale === true
-  // A stale list loads again while it shows, one load at a time, so a busy record doesn't send one per change.
-  useEffect(() => {
-    if (loadedState === undefined || (stale && loadedState === "ready")) {
-      reactions.loadReactors({ subjectType, subjectId, emoji }).catch(() => undefined)
-    }
-  }, [reactions, subjectType, subjectId, emoji, loadedState, stale])
   const loadMore = useCallback(
     () => reactions.loadMoreReactors({ subjectType, subjectId, emoji }),
     [reactions, subjectType, subjectId, emoji]

@@ -1,8 +1,8 @@
 // Random teams, hours and time zones, which are the same every time for a seed.
 import { isDeepStrictEqual } from "node:util"
 import { isSqlite } from "@better-apps/testing/database"
-import type { DateOverride, WeeklyHours } from "../src/index.js"
-import type { ModelSchedule } from "./model.js"
+import type { DateOverride, WeeklyHours } from "../src/index"
+import type { ModelSchedule } from "./model"
 
 const day = 24 * 60
 

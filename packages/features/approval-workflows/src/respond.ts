@@ -1,4 +1,4 @@
-import { decide, settle } from "./advanceRun.js"
+import { decide, settle } from "./advanceRun"
 import {
   canRespondHere,
   identifyCaller,
@@ -7,16 +7,16 @@ import {
   rowsAsking,
   type Caller,
   type ShownAuthor
-} from "./caller.js"
-import type { Config } from "./config.js"
-import { countStep } from "./countStep.js"
-import { isEndedByDeadline, isPastDue } from "./deadlines.js"
-import { WorkflowsError, refuseInput } from "./errors.js"
-import { keyOf } from "./flow.js"
-import { hashOf } from "./ids.js"
-import { inputs } from "./inputs.js"
-import { jsonBytes, sortedJson } from "./json.js"
-import { limits } from "./limits.js"
+} from "./caller"
+import type { Config } from "./config"
+import { countStep } from "./countStep"
+import { isEndedByDeadline, isPastDue } from "./deadlines"
+import { WorkflowsError, refuseInput } from "./errors"
+import { keyOf } from "./flow"
+import { hashOf } from "./ids"
+import { inputs } from "./inputs"
+import { jsonBytes, sortedJson } from "./json"
+import { limits } from "./limits"
 import {
   askedAt,
   engineOf,
@@ -27,11 +27,11 @@ import {
   notRetracted,
   type Context,
   type LoadedRun
-} from "./loadRun.js"
-import { oneOfMany, type OneOfMany } from "./oneOfMany.js"
-import type { RespondInput } from "./options.js"
-import { addressesAmong, isSamePerson, isSomeone, nobody, partyColumns, partyOf, type Party } from "./people.js"
-import { runHook } from "./rules.js"
+} from "./loadRun"
+import { oneOfMany, type OneOfMany } from "./oneOfMany"
+import type { RespondInput } from "./options"
+import { addressesAmong, isSamePerson, isSomeone, nobody, partyColumns, partyOf, type Party } from "./people"
+import { runHook } from "./rules"
 import {
   assignmentModel,
   responseModel,
@@ -39,9 +39,9 @@ import {
   type Decision,
   type ResponseRow,
   type StepRow
-} from "./schema.js"
-import { updateRun, eventResponse, eventStep, notFound, note, tell, type Draft } from "./updateRun.js"
-import { viewRun, type RunAndViewer } from "./viewRuns.js"
+} from "./schema"
+import { updateRun, eventResponse, eventStep, notFound, note, tell, type Draft } from "./updateRun"
+import { viewRun, type RunAndViewer } from "./viewRuns"
 
 const hookNames = { approve: "approve", reject: "reject", changes: "requestChanges", abstain: "abstain" } as const
 

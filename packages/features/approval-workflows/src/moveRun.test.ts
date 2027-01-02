@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vite-plus/test"
-import { designApproval, hostApproval, invoicePayment, seniorReview, structureApplication } from "../test/flows.js"
-import { answering, follow } from "../test/follow.js"
-import { planFlow, type Flow, type Outcome } from "./flow.js"
-import { changeRun, maxStepsPerRun, moveRun, newProgress, startRun, type Move } from "./moveRun.js"
+import { designApproval, hostApproval, invoicePayment, seniorReview, structureApplication } from "../test/flows"
+import { answering, follow } from "../test/follow"
+import { planFlow, type Flow, type Outcome } from "./flow"
+import { changeRun, maxStepsPerRun, moveRun, newProgress, startRun, type Move } from "./moveRun"
 
 const approve = "approve"
 const reject = "reject"

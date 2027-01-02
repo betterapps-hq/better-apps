@@ -1,9 +1,9 @@
 // React hooks over the workflows store, with no UI: apps bring their own buttons, badges and lists.
-import { useBetterApps, useStore, useWriteError } from "@better-apps/react"
+import { createHooks, type Repository, useBetterApps, useStore, useWriteError } from "@better-apps/react"
 import type { BetterApp } from "better-apps"
 import { BetterAppsClientError } from "better-apps/client"
 import { useCallback, useEffect, useMemo } from "react"
-import type { AnyRun, AppWorkflowsOptions, FlowRun, FlowRunAndViewer, OrganizationFlowRun } from "./appTypes.js"
+import type { AnyRun, AppWorkflowsOptions, FlowRun, FlowRunAndViewer, OrganizationFlowRun } from "./appTypes"
 import {
   createWorkflowsClient,
   type Loaded,
@@ -14,10 +14,10 @@ import {
   type WorkflowsClient,
   type WriteName,
   type Writes
-} from "./client.js"
-import type { HistoryEntry } from "./history.js"
-import { flowOfHook, type HookNameOf, type sharedHooks } from "./hookNames.js"
-import type { OneOfMany } from "./oneOfMany.js"
+} from "./client"
+import type { HistoryEntry } from "./history"
+import { flowOfHook, type HookNameOf, type sharedHooks } from "./hookNames"
+import type { OneOfMany } from "./oneOfMany"
 import type {
   CancelInput,
   CheckKeyOf,
@@ -39,23 +39,26 @@ import type {
   UpdateFlowInput,
   UpdateFlowInputOf,
   WorkflowsOptions
-} from "./options.js"
-import type { OrganizationEntry, OrganizationHistoryInput } from "./organizationHistory.js"
-import type { OrganizationFlow, OrganizationFlowSummary } from "./orgFlows.js"
-import type { FlowPreview } from "./preview.js"
-import type { RunStatus } from "./readRuns.js"
-import { readKey } from "./reads.js"
-import type { RunAndViewer, RunViewer } from "./viewRuns.js"
+} from "./options"
+import type { OrganizationEntry, OrganizationHistoryInput } from "./organizationHistory"
+import type { OrganizationFlow, OrganizationFlowSummary } from "./orgFlows"
+import type { FlowPreview } from "./preview"
+import { createWorkflowsRepository as defineRepository } from "./query"
+import type { RunStatus } from "./readRuns"
+import { readKey } from "./reads"
+import type { RunAndViewer, RunViewer } from "./viewRuns"
 
-export type {
-  AnyRun,
-  AppWorkflowsOptions,
-  FlowRun,
-  FlowRunAndViewer,
-  FlowStep,
-  OrganizationFlowRun
-} from "./appTypes.js"
-export * from "./client.js"
+export type { AnyRun, AppWorkflowsOptions, FlowRun, FlowRunAndViewer, FlowStep, OrganizationFlowRun } from "./appTypes"
+
+export type WorkflowsRepository<App = BetterApp> = Repository<ReturnType<typeof defineRepository<App>>["endpoints"]>
+
+/** Bind once at module scope with the server app's type to narrow the available inputs. */
+export function createWorkflowsRepository<App = BetterApp>(): WorkflowsRepository<App> {
+  return createHooks(defineRepository<App>())
+}
+
+export const workflowsRepository: WorkflowsRepository = /* @__PURE__ */ createWorkflowsRepository()
+export * from "./client"
 
 /** Where a read stands. */
 export type ReadResult = {

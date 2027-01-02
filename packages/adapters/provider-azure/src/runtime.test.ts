@@ -1,7 +1,7 @@
 import { once } from "node:events"
 import type { AddressInfo } from "node:net"
 import { expect, it, vi } from "vite-plus/test"
-import { runJob, server } from "./runtime.js"
+import { runJob, server } from "./runtime"
 
 it("streams HTTP bodies, preserves separate cookies and drains work after the response", async () => {
   let finished = false

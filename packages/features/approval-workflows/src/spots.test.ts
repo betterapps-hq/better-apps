@@ -1,8 +1,8 @@
 import { defineAnchor, elementAnchor } from "@better-apps/anchors"
 import { describe, expect, it } from "vite-plus/test"
 import { z } from "zod"
-import { linkFor, refusal, sam, setup, stepOf } from "../test/app.js"
-import type { Flow } from "./index.js"
+import { linkFor, refusal, sam, setup, stepOf } from "../test/app"
+import type { Flow } from "./index"
 
 const design = { subjectType: "design", subjectId: "acme-site" } as const
 const record = { ...design, flow: "sign-off", spot: "frame:hero" } as const

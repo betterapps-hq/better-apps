@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test"
-import { fromDriverJson, toDriverJson } from "./json-columns.js"
+import { fromDriverJson, toDriverJson } from "./json-columns"
 
 describe("toDriverJson", () => {
   it.each([

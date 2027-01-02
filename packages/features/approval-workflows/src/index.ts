@@ -1,5 +1,5 @@
-export type { ShownAuthor } from "./caller.js"
-export { WorkflowsError, type WorkflowsErrorCode } from "./errors.js"
+export type { ShownAuthor } from "./caller"
+export { WorkflowsError, type WorkflowsErrorCode } from "./errors"
 export {
   workflowsEvents,
   type AssignmentEventData,
@@ -15,8 +15,8 @@ export {
   type ValidityEventData,
   type WaitingEventData,
   type WorkflowsEventData
-} from "./events.js"
-export { workflows, type WorkflowsFeature } from "./feature.js"
+} from "./events"
+export { workflows, type WorkflowsFeature } from "./feature"
 export type {
   CheckRequirement,
   Count,
@@ -33,13 +33,13 @@ export type {
   Step,
   Validity,
   VoteOptions
-} from "./flow.js"
-export type { FlowProblem } from "./checkFlow.js"
-export type { HistoryEntry, HistoryPage } from "./history.js"
-export type { InboxOrg, InboxPage } from "./inbox.js"
-export type { OneOfMany, RefusedCall } from "./oneOfMany.js"
-export type { OrganizationEntry, OrganizationHistoryInput, OrganizationHistoryPage } from "./organizationHistory.js"
-export type { FlowAnswer, OrganizationFlow, OrganizationFlowSummary } from "./orgFlows.js"
+} from "./flow"
+export type { FlowProblem } from "./checkFlow"
+export type { HistoryEntry, HistoryPage } from "./history"
+export type { InboxOrg, InboxPage } from "./inbox"
+export type { OneOfMany, RefusedCall } from "./oneOfMany"
+export type { OrganizationEntry, OrganizationHistoryInput, OrganizationHistoryPage } from "./organizationHistory"
+export type { FlowAnswer, OrganizationFlow, OrganizationFlowSummary } from "./orgFlows"
 export type {
   AnchorInput,
   BeforeHooks,
@@ -92,12 +92,12 @@ export type {
   UpdateFlowInputOf,
   When,
   WorkflowsOptions
-} from "./options.js"
-export type { EventPerson } from "./people.js"
-export type { FlowPreview, PreviewStep } from "./preview.js"
-export type { ListCheckRunsInput, ListInput, RunPage, RunStatus, StatusInput } from "./readRuns.js"
-export type { RemovePersonInput, RemoveUserInput } from "./removePeople.js"
-export type { RemovalStep } from "./removeRecords.js"
+} from "./options"
+export type { EventPerson } from "./people"
+export type { FlowPreview, PreviewStep } from "./preview"
+export type { ListCheckRunsInput, ListInput, RunPage, RunStatus, StatusInput } from "./readRuns"
+export type { RemovePersonInput, RemoveUserInput } from "./removePeople"
+export type { RemovalStep } from "./removeRecords"
 export type {
   BlockedBy,
   Decision,
@@ -107,6 +107,6 @@ export type {
   RunState,
   StepState,
   VoteTotals
-} from "./schema.js"
-export { workflowSubjectTypes } from "./subjects.js"
-export type { RunAndViewer, RunPerson, RunResponse, RunStep, RunViewer, WorkflowRun } from "./viewRuns.js"
+} from "./schema"
+export { workflowSubjectTypes } from "./subjects"
+export type { RunAndViewer, RunPerson, RunResponse, RunStep, RunViewer, WorkflowRun } from "./viewRuns"

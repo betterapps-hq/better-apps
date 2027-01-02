@@ -9,7 +9,7 @@ export {
   type SourceMessage,
   type SourceOptions,
   type SourceRequest
-} from "./defineSource.js"
-export { NonRetryableError, SourceError, type SourceErrorCode } from "./errors.js"
-export { isRecent, isSigned, readJson, type SignatureInput } from "./sourceChecks.js"
-export { github, shopify, standardWebhooks, stripe } from "./sourceKinds.js"
+} from "./defineSource"
+export { NonRetryableError, SourceError, type SourceErrorCode } from "./errors"
+export { isRecent, isSigned, readJson, type SignatureInput } from "./sourceChecks"
+export { github, shopify, standardWebhooks, stripe } from "./sourceKinds"

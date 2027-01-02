@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vite-plus/test"
-import { signHeaders } from "./sign.js"
+import { signHeaders } from "./sign"
 
 afterEach(() => void vi.useRealTimers())
 

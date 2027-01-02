@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vite-plus/test"
 import { z } from "zod"
-import { encryptionKey } from "../test/app.js"
-import { webhooks, type WebhooksOptions } from "./index.js"
-import { stripe, type SourceOptions } from "./sources.js"
+import { encryptionKey } from "../test/app"
+import { webhooks, type WebhooksOptions } from "./index"
+import { stripe, type SourceOptions } from "./sources"
 
 /** What a service of the app's own takes. */
 type OwnOptions = Extract<SourceOptions, { secret: unknown }>

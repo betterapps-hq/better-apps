@@ -1,6 +1,6 @@
 // A second way to work out the dates of something that repeats, for tests to compare with the real one. It shares no code
 // with it: a rule is a question to ask about each day, and a change is made to one date after the other.
-import { dateAt, momentOf, offsetAt } from "./model.js"
+import { dateAt, momentOf, offsetAt } from "./model"
 
 const day = 24 * 60
 /** How many days a rule is followed. */

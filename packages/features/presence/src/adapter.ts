@@ -1,5 +1,5 @@
-import type { Person, RoomSubjects } from "./options.js"
-import type { PersonType } from "./protocol.js"
+import type { Person, RoomSubjects } from "./options"
+import type { PersonType } from "./protocol"
 
 /** The record a room is for, in the organization that owned it when the room was named. */
 export interface RoomRef {

@@ -1,4 +1,4 @@
-export * from "./database.js"
-export * from "./schema.js"
-export { hideQueryValues } from "./query-values.js"
-export { toSnakeCase } from "./string.js"
+export * from "./database"
+export * from "./schema"
+export { hideQueryValues } from "./query-values"
+export { toSnakeCase } from "./string"

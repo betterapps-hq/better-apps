@@ -5,9 +5,9 @@ import { act, configure, renderHook, waitFor } from "@testing-library/react"
 import { StrictMode, type ReactNode } from "react"
 import { describe, expect, expectTypeOf, it } from "vite-plus/test"
 import { z } from "zod"
-import { at, giveHours, guest, openForBooking, setup, stopTheClock, visitor, type TestApp } from "../test/app.js"
-import { browser } from "../test/browser.js"
-import { createSchedulingHooks } from "./react.js"
+import { at, giveHours, guest, openForBooking, setup, stopTheClock, visitor, type TestApp } from "../test/app"
+import { browser } from "../test/browser"
+import { createSchedulingHooks } from "./react"
 
 stopTheClock()
 

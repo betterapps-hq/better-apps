@@ -3,8 +3,8 @@ import { isSqlite } from "@better-apps/testing/database"
 // Whatever comes first, nobody waits while there's a seat, nobody is skipped, and everyone hears once about their
 // place.
 import { describe, expect, it, vi } from "vite-plus/test"
-import { at, guest, setup, stopTheClock, type TestApp } from "../test/app.js"
-import { checkEverything, tables, type Place } from "../test/check.js"
+import { at, guest, setup, stopTheClock, type TestApp } from "../test/app"
+import { checkEverything, tables, type Place } from "../test/check"
 
 stopTheClock()
 

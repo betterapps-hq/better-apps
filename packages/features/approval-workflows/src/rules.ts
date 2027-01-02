@@ -1,11 +1,11 @@
 import { BetterAppsError, type Actor, type StandardSchemaV1, type SubjectRef, type Subjects } from "better-apps"
-import { runInfo, stepInfo } from "./appCode.js"
-import { rulesFor, type Config } from "./config.js"
-import { WorkflowsError, refuseInput } from "./errors.js"
-import { definitionAt, type Context, type LoadedRun } from "./loadRun.js"
-import type { HookArgs } from "./options.js"
-import type { RunRow, StepRow } from "./schema.js"
-import { notFound } from "./updateRun.js"
+import { runInfo, stepInfo } from "./appCode"
+import { rulesFor, type Config } from "./config"
+import { WorkflowsError, refuseInput } from "./errors"
+import { definitionAt, type Context, type LoadedRun } from "./loadRun"
+import type { HookArgs } from "./options"
+import type { RunRow, StepRow } from "./schema"
+import { notFound } from "./updateRun"
 
 /** Whether someone manages an organization's runs. An actor only ever manages the organization they're acting in. */
 export async function canManage(config: Config, actor: Actor | null, orgId: string): Promise<boolean> {

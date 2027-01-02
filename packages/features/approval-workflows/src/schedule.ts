@@ -1,8 +1,8 @@
 import type { DatabaseAdapter } from "better-apps"
-import type { WorkflowsEventData } from "./events.js"
-import { definitionAt, findRun, loadAround, type Engine, type LoadedRun } from "./loadRun.js"
-import { logModel, type LogRow, type RunRow, type StepRow } from "./schema.js"
-import { plan as planEvent, updateRun, type Draft } from "./updateRun.js"
+import type { WorkflowsEventData } from "./events"
+import { definitionAt, findRun, loadAround, type Engine, type LoadedRun } from "./loadRun"
+import { logModel, type LogRow, type RunRow, type StepRow } from "./schema"
+import { plan as planEvent, updateRun, type Draft } from "./updateRun"
 
 /** How often whoever a step waits on hears that it's overdue. */
 const maxReminders = 10

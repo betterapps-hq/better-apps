@@ -3,11 +3,11 @@
 import type { Anchor } from "@better-apps/anchors"
 import { parseMentions, replaceMentions } from "@better-apps/mentions"
 import { lookupProfiles, type UserProfile } from "better-apps"
-import type { ThreadView } from "./access.js"
-import { wrote } from "./authors.js"
-import { escapeMentions } from "./content.js"
-import type { Context } from "./runtime.js"
-import type { Comment, CommentThread } from "./schema.js"
+import type { ThreadView } from "./access"
+import { wrote } from "./authors"
+import { escapeMentions } from "./content"
+import type { Context } from "./runtime"
+import type { Comment, CommentThread } from "./schema"
 
 /**
  * A thread as reads, writes and live events return it, with the columns the app added. Visitors, and people only a

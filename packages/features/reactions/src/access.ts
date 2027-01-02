@@ -1,7 +1,7 @@
 import { isInOwningOrg, type ActionContext, type Actor, type SubjectRef, type Subjects } from "better-apps"
-import { ReactionsError } from "./errors.js"
-import type { reactionEvents } from "./events.js"
-import type { ReactionRules } from "./options.js"
+import { ReactionsError } from "./errors"
+import type { reactionEvents } from "./events"
+import type { ReactionRules } from "./options"
 
 /**
  * What the actions receive. A `trusted` call's reads and removals skip access checks, but it can't react, since a

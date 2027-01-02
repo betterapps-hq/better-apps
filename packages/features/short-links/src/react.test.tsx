@@ -4,9 +4,9 @@ import { act, configure, renderHook, waitFor } from "@testing-library/react"
 import { createBetterAppsClient } from "better-apps/client"
 import type { ReactNode } from "react"
 import { describe, expect, it } from "vite-plus/test"
-import { browser } from "../test/browser.js"
-import { shortLinksHttp } from "./http.js"
-import { useLinks, useNeedsSignIn, useShortLinks } from "./react.js"
+import { browser } from "../test/browser"
+import { shortLinksHttp } from "./http"
+import { useLinks, useNeedsSignIn } from "./react"
 
 // `waitFor` gives up after a second by default, and a busy computer can take longer. The limit only ends a wait that
 // would never finish, short of the test's own timeout so the failure says what it waited for.
@@ -23,12 +23,6 @@ function rendered() {
 }
 
 describe("short links hooks", () => {
-  it("share one short links client per Better Apps client", () => {
-    const { wrapper } = rendered()
-    const { result } = renderHook(() => [useShortLinks(), useShortLinks()], { wrapper })
-    expect(result.current[0]).toBe(result.current[1])
-  })
-
   it("load a record's links on first use, once, and show links made through the client", async () => {
     const { api, as, requests, wrapper } = rendered()
     await api.create({ target: inv1 }, as("ada"))
@@ -39,7 +33,7 @@ describe("short links hooks", () => {
     await act(async () => {
       await result.current.first.client.create({ target: inv1 })
     })
-    expect(result.current.second.links).toHaveLength(2)
+    await waitFor(() => expect(result.current.second.links).toHaveLength(2))
     await act(async () => {
       await result.current.first.loadMore()
     })

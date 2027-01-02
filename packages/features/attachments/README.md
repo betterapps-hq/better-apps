@@ -207,6 +207,8 @@ const drafts = useDraftAttachments("comments.comment")
 - `detach` and `reorder` show at once and roll back when the server refuses. Removing a file that's already gone, such
   as in another tab, counts as done. `applyEvent` loads a record again for an event from `toClientEvent`. `dehydrate`,
   `hydrate` and `reset` work as in the other features.
+- `useAttachments` reports a `writeError` only if the most recent `detach` or `reorder` on the current record fails.
+  Starting another change, switching records or resetting the client clears the error.
 
 ## Tables
 
@@ -218,3 +220,9 @@ Run `better-apps generate` from [`@better-apps/cli`](../../tooling/cli/README.md
 - `btap_attachments_removal` remembers removals for an hour, so each is reported once.
 - `btap_attachments_move` holds where attachments expect each comments' thread they follow to be, by the thread's id,
   with a new `claim` each time a move takes it, until no move or deletion has written it for 30 days.
+
+## Query repository
+
+Use `createAttachmentsRepository<typeof app>().endpoints` from `@better-apps/attachments/query` in loaders and
+`createAttachmentsRepository<typeof app>()` from `@better-apps/attachments/react` for typed hooks. Both use the
+[same client cache](../../core/query/README.md).

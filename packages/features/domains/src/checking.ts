@@ -20,15 +20,15 @@ import {
   releasingError,
   statusOf,
   unchecked
-} from "./checks.js"
-import type { Config } from "./config.js"
-import { isRecordFound } from "./dns.js"
-import { DomainsError } from "./errors.js"
-import type { domainEvents } from "./events.js"
-import type { DomainsEventData } from "./events.js"
-import type { CertificateStatus, HostnameProvider } from "./provider.js"
-import { publicOrg, summary } from "./rows.js"
-import { domainModel, type CheckedRecord, type DomainRow, type DomainStatus } from "./schema.js"
+} from "./checks"
+import type { Config } from "./config"
+import { isRecordFound } from "./dns"
+import { DomainsError } from "./errors"
+import type { domainEvents } from "./events"
+import type { DomainsEventData } from "./events"
+import type { CertificateStatus, HostnameProvider } from "./provider"
+import { publicOrg, summary } from "./rows"
+import { domainModel, type CheckedRecord, type DomainRow, type DomainStatus } from "./schema"
 
 /** What writes domains and emits their events: an action's context, or a subscriber's. */
 export type Writer = Pick<ActionContext<unknown, typeof domainEvents>, "db" | "emit">

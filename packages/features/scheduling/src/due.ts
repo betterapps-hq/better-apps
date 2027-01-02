@@ -1,18 +1,18 @@
 // What scheduling does by itself once something is due: it sends reminders, and ends requests, places that are held for
 // someone, and waitlists. Each of these can come twice, or late, so it looks at what's there now.
-import { byRule, changeEvent, logEvent, send } from "./change.js"
-import { endPlaces } from "./endPlaces.js"
-import { findIn, type Engine } from "./engine.js"
-import type { SchedulingEventData } from "./events.js"
-import { isWhole, loadAround, loadBooking, loadEvent, loadPeople, loadSeries, peopleIn, readDirectory } from "./load.js"
-import { makeChange } from "./makeChange.js"
-import { aboutEvent } from "./messages.js"
-import { watch } from "./places.js"
-import type { Reminder } from "./records.js"
-import { eventModel, type EventRow } from "./schema.js"
-import { momentOfReminder, nextDue, sendWhenDue } from "./timers.js"
-import { closeSeries, closeDates, endWaiting, tellWhoWaited } from "./waitlist.js"
-import { endMember } from "./wholeSeries.js"
+import { byRule, changeEvent, logEvent, send } from "./change"
+import { endPlaces } from "./endPlaces"
+import { findIn, type Engine } from "./engine"
+import type { SchedulingEventData } from "./events"
+import { isWhole, loadAround, loadBooking, loadEvent, loadPeople, loadSeries, peopleIn, readDirectory } from "./load"
+import { makeChange } from "./makeChange"
+import { aboutEvent } from "./messages"
+import { watch } from "./places"
+import type { Reminder } from "./records"
+import { eventModel, type EventRow } from "./schema"
+import { momentOfReminder, nextDue, sendWhenDue } from "./timers"
+import { closeSeries, closeDates, endWaiting, tellWhoWaited } from "./waitlist"
+import { endMember } from "./wholeSeries"
 
 /** Sends an event's reminders that are due, closes its waitlist when that's due, and sets the timer for what's next. */
 export async function runTimer(engine: Engine, { eventId, dueAt }: SchedulingEventData["event.due"]): Promise<void> {

@@ -18,7 +18,7 @@ import {
   visitor,
   weekdays,
   type TestApp
-} from "../test/app.js"
+} from "../test/app"
 
 stopTheClock()
 

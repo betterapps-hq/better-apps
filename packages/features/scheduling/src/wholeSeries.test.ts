@@ -1,8 +1,8 @@
 // A series that people sign up for as a whole: they get a place on all of its dates, and the series has one set of
 // seats.
 import { describe, expect, it, vi } from "vite-plus/test"
-import { at, guest, refusal, setup, stopTheClock, type TestApp } from "../test/app.js"
-import { checkEverything } from "../test/check.js"
+import { at, guest, refusal, setup, stopTheClock, type TestApp } from "../test/app"
+import { checkEverything } from "../test/check"
 
 stopTheClock()
 

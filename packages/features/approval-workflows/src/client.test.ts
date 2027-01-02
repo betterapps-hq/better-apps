@@ -1,11 +1,11 @@
 import { createBetterAppsClient } from "better-apps/client"
 import { describe, expect, expectTypeOf, it, vi } from "vite-plus/test"
-import { day, flows, refusal, stepOf, stopTheClock } from "../test/app.js"
-import { browser } from "../test/browser.js"
-import { createWorkflowsClient } from "./client.js"
-import { workflowsHttp } from "./http.js"
-import type { Flow } from "./index.js"
-import type { CheckKeyOf } from "./options.js"
+import { day, flows, refusal, stepOf, stopTheClock } from "../test/app"
+import { browser } from "../test/browser"
+import { createWorkflowsClient } from "./client"
+import { workflowsHttp } from "./http"
+import type { Flow } from "./index"
+import type { CheckKeyOf } from "./options"
 
 stopTheClock()
 
@@ -39,6 +39,17 @@ describe("the store", () => {
     expect(read).toMatchObject({ state: "ready", error: null, stale: false })
     expect(read?.data).toEqual(await api.getLatest(record, as("lea")))
     expect(read?.data?.run?.step?.dueAt).toEqual(new Date(Date.now() + day * 1000))
+  })
+
+  it("lets a fresh read finish when the router supplies an older snapshot", async () => {
+    const { api, as, workflows } = open()
+    await workflows.load("getLatest", record)
+    const earlier = workflows.dehydrate()
+    const { run } = await api.start(record, as("dana"))
+    const loading = workflows.load("getLatest", record)
+    workflows.hydrate(earlier)
+    await loading
+    expect(workflows.find("getLatest", record)?.data?.run?.id).toBe(run.id)
   })
 
   it("keeps what was read when a later read fails", async () => {
@@ -109,11 +120,6 @@ describe("the store", () => {
     const hidden = { ...record, subjectId: "globex-site" }
     await workflows.load("status", hidden)
     expect(workflows.find("status", hidden)).toMatchObject({ state: "ready", data: null, error: null })
-  })
-
-  it("is one for each Better Apps client", () => {
-    const { client, workflows } = open()
-    expect(createWorkflowsClient(client)).toBe(workflows)
   })
 })
 

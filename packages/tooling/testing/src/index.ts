@@ -6,11 +6,11 @@ import {
   type CreateBetterAppsOptions,
   type DatabaseLimits
 } from "better-apps"
-import { testDatabase, type TestDatabase } from "./databases.js"
-import { testIdentity, type TestIdentity, type TestUser } from "./identity.js"
+import { testDatabase, type TestDatabase } from "./databases"
+import { testIdentity, type TestIdentity, type TestUser } from "./identity"
 
-export type { StatementListener, TestDatabase, WriteListener } from "./databases.js"
-export type { TestIdentity, TestUser } from "./identity.js"
+export type { StatementListener, TestDatabase, WriteListener } from "./databases"
+export type { TestIdentity, TestUser } from "./identity"
 
 /** Options for `createTestApp`: the app's options, with test users instead of a database and an identity. */
 export type CreateTestAppOptions<

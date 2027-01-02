@@ -13,8 +13,8 @@ import {
   visitorHeaders,
   whenShared,
   type TestShare
-} from "../test/app.js"
-import { commentMentions, commentModel, comments, threadModel, type CommentsOptions, type HookArgs } from "./index.js"
+} from "../test/app"
+import { commentMentions, commentModel, comments, threadModel, type CommentsOptions, type HookArgs } from "./index"
 
 const invoice = { subjectType: "invoice", subjectId: "inv-1" } as const
 const canComment = { metadata: { canComment: true } }
@@ -398,7 +398,7 @@ describe("mentions from people a share let in", () => {
 describe("before hooks for visitors", () => {
   it("get the visitor and their request, and can refuse them", async () => {
     const seen: HookArgs<unknown>[] = []
-    const { CommentsError } = await import("./index.js")
+    const { CommentsError } = await import("./index")
     const { api, as, visit, thread } = await shared({
       hooks: {
         before: {

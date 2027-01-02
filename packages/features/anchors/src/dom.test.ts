@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vite-plus/test"
-import { elementAnchorFor, resolveAnchor, resolveText, selectorFor, textAnchorFor } from "./dom.js"
-import { textAnchor } from "./index.js"
+import { elementAnchorFor, resolveAnchor, resolveText, selectorFor, textAnchorFor } from "./dom"
+import { textAnchor } from "./index"
 
 function page(html: string) {
   const root = document.createElement("main")

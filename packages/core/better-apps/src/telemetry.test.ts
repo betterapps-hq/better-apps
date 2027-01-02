@@ -1,7 +1,7 @@
 import { metrics, trace } from "@opentelemetry/api"
 import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from "vite-plus/test"
-import { memoryDatabase, memoryWrite } from "../test/memory-database.js"
-import { outline, startOpenTelemetry } from "../test/open-telemetry.js"
+import { memoryDatabase, memoryWrite } from "../test/memory-database"
+import { outline, startOpenTelemetry } from "../test/open-telemetry"
 import {
   BetterAppsError,
   createBetterApps,
@@ -17,7 +17,7 @@ import {
   type RecordedSpan,
   type Telemetry,
   type TelemetrySpan
-} from "./index.js"
+} from "./index"
 
 const sam: Actor = { userId: "user-sam", orgId: "org-harbor", roles: [] }
 

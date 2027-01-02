@@ -1,10 +1,10 @@
 // What we change in the Drizzle schema that Better Auth's generator writes, since that's an upstream copy we don't edit.
 // Each works on code with and without Prettier's formatting, which an app may not have.
 import type { DatabaseSchema, TableSchema } from "better-apps"
-import { longestText } from "./mysql.js"
-import type { DBAdapter } from "./replacements/adapter.js"
-import { getDatabaseFieldIndexName } from "./vendor/better-auth/packages/core/src/db/database-index.js"
-import { toSnakeCase } from "./vendor/better-auth/packages/core/src/utils/string.js"
+import { longestText } from "./mysql"
+import type { DBAdapter } from "./replacements/adapter"
+import { getDatabaseFieldIndexName } from "./vendor/better-auth/packages/core/src/db/database-index"
+import { toSnakeCase } from "./vendor/better-auth/packages/core/src/utils/string"
 
 type Provider = "pg" | "mysql" | "sqlite"
 

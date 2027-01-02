@@ -1,4 +1,4 @@
-import type { QueryData } from "./query-store.js"
+import type { QueryData } from "./client"
 
 /** Keys ignore the order of top-level filters and omit undefined values. */
 export function queryKey(name: string, input: object): string {

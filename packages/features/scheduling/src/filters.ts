@@ -1,13 +1,13 @@
 // What someone can see, and what a list asks for, as conditions for the database.
 import type { RelatedWhere, Where } from "better-apps"
-import type { OneOrMore } from "./data.js"
-import { longestEvent } from "./limits.js"
-import { minute } from "./localTime.js"
-import type { BookingFilter, Seen } from "./options.js"
-import type { Range } from "./ranges.js"
-import type { Answer } from "./records.js"
-import { usesOneOf } from "./resourceLinks.js"
-import { attendeeModel, eventModel, eventTypeHostModel, seriesHostModel } from "./schema.js"
+import type { OneOrMore } from "./data"
+import { longestEvent } from "./limits"
+import { minute } from "./localTime"
+import type { BookingFilter, Seen } from "./options"
+import type { Range } from "./ranges"
+import type { Answer } from "./records"
+import { usesOneOf } from "./resourceLinks"
+import { attendeeModel, eventModel, eventTypeHostModel, seriesHostModel } from "./schema"
 
 /** What the rows are that a condition is for. A place is a row of whoever booked. */
 export type FilteredRows = "eventType" | "event" | "series" | "place"

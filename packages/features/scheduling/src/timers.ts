@@ -1,10 +1,10 @@
 // When an event's timer runs next. It has one, for whatever comes first.
-import { changeEvent, send, type Draft } from "./change.js"
-import type { LoadedSeries } from "./load.js"
-import { minute } from "./localTime.js"
-import type { Reminder } from "./records.js"
-import type { EventRow } from "./schema.js"
-import { waitlistCloses } from "./waitlistTime.js"
+import { changeEvent, send, type Draft } from "./change"
+import type { LoadedSeries } from "./load"
+import { minute } from "./localTime"
+import type { Reminder } from "./records"
+import type { EventRow } from "./schema"
+import { waitlistCloses } from "./waitlistTime"
 
 type Timed = Pick<EventRow, "startTime" | "endTime" | "settings">
 

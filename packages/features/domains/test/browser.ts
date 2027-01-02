@@ -1,9 +1,9 @@
 // A browser's view of the test app: a Better Apps client whose fetch goes straight to `app.handler`, signed in as one of
 // the test users, and the domains client on top of it.
 import { createBetterAppsClient } from "better-apps/client"
-import { createDomainsClient } from "../src/client.js"
-import { domainsHttp } from "../src/http.js"
-import { setup, type UserId } from "./app.js"
+import { createDomainsClient } from "../src/client"
+import { domainsHttp } from "../src/http"
+import { setup, type UserId } from "./app"
 
 export function browser(userId: UserId | null = "ada") {
   const server = setup()

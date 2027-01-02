@@ -7,8 +7,8 @@ import { createPool } from "mysql2"
 import pg from "pg"
 import * as tarn from "tarn"
 import * as tedious from "tedious"
-import { sqlFixture, type providers } from "../../../tooling/adapter-test/test/sql.js"
-import { nativeSqliteDialect, kyselyAdapter } from "../src/index.js"
+import { sqlFixture, type providers } from "../../../tooling/adapter-test/test/sql"
+import { nativeSqliteDialect, kyselyAdapter } from "../src/index"
 
 export async function generatedKysely(
   name: (typeof providers)[number] | "node:sqlite",

@@ -17,11 +17,11 @@ import type {
   WhereOperator,
   WriteOperation,
   WriteResult
-} from "./index.js"
+} from "./index"
 // Forked from Better Auth's db/adapter/factory.ts and the naming helpers beside it (get-default-model-name.ts,
 // get-default-field-name.ts, get-model-name.ts and get-field-name.ts). It maps logical model and field names to tables
 // and columns and converts values on their way in and out, so an ORM adapter only builds queries.
-import { planJoins, attachJoins, type ColumnJoin } from "./joins.js"
+import { planJoins, attachJoins, type ColumnJoin } from "./joins"
 
 /** A condition with its field mapped to a column, and its value to what the driver stores. */
 export type ColumnWhere = { connector: "AND" | "OR" } & (

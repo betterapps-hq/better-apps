@@ -1,7 +1,7 @@
 import type { Row } from "better-apps"
-import type { Run } from "./run.js"
-import { destinationModel, secretModel, type DestinationRow, type SecretRow } from "./schema.js"
-import { is } from "./where.js"
+import type { Run } from "./run"
+import { destinationModel, secretModel, type DestinationRow, type SecretRow } from "./schema"
+import { is } from "./where"
 
 const storedPerRun = 500
 

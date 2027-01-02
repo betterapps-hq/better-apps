@@ -1,8 +1,8 @@
 // What each call takes and answers, typed by the app's own schema.
 import type { SubjectRef } from "better-apps"
-import type { MaybeSchema, MetadataFilter, MetadataInput, MetadataOf } from "./data.js"
-import type { SourceDefinitions } from "./defineSource.js"
-import type { QueueAdapters, QueueIn, QueueInputIn, QueueTypeIn, WebhookQueue } from "./queueAdapter.js"
+import type { MaybeSchema, MetadataFilter, MetadataInput, MetadataOf } from "./data"
+import type { SourceDefinitions } from "./defineSource"
+import type { QueueAdapters, QueueIn, QueueInputIn, QueueTypeIn, WebhookQueue } from "./queueAdapter"
 import type {
   DeliveryStatus,
   DestinationStatus,
@@ -21,7 +21,7 @@ import type {
   WebhookDestinationWithCounts,
   WebhookSecret,
   WebhookSource
-} from "./records.js"
+} from "./records"
 
 /** Whose destinations a call is about. Only the app's own server code can say so. */
 export type WhoseInput = {

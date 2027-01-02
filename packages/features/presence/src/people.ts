@@ -1,6 +1,6 @@
 // How a person looks to everyone in a room, from what each of their tabs shares, and what's saved with each connection.
 import type { JsonValue } from "better-apps/client"
-import type { CursorPlace, JsonObject, PersonChange, PersonState, Place, Profile, Sends, Status } from "./protocol.js"
+import type { CursorPlace, JsonObject, PersonChange, PersonState, Place, Profile, Sends, Status } from "./protocol"
 
 /** One connection: who it is, which the app's server said, and what its tab shares. */
 export interface Tab extends Profile {

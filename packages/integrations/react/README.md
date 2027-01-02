@@ -1,13 +1,13 @@
 # @better-apps/react
 
-Binds a [Better Apps](../../core/better-apps/README.md) client and its stores to React. It adds no UI and needs no
-data-fetching library; feature packages build their hooks on it, such as
-[`@better-apps/comments/react`](../../features/comments/README.md#in-the-browser).
+Binds a [Better Apps](../../core/better-apps/README.md) client to React. Each provider supplies the client's TanStack
+Query cache to [typed feature repositories](../../core/query/README.md#bind-react-hooks). Use `createHooks(repository)`
+to bind a feature’s operations once at module scope. For example, `listDomains` becomes `useListDomains`.
 
 ## Usage
 
 ```tsx
-import { BetterAppsProvider, useBetterApps, useStore } from "@better-apps/react"
+import { BetterAppsProvider, useBetterApps } from "@better-apps/react"
 import { createBetterAppsClient, type BetterAppsClient } from "better-apps/client"
 import { notesHttp } from "./notes/http"
 import type { app } from "./server/app"
@@ -38,13 +38,26 @@ function Notes() {
 
 ## Shared queries
 
-Use these hooks with a client backed by `createQueryStore`.
+Create a repository once, outside the component. Each hook uses the nearest provider’s client.
+
+```tsx
+import { createShortLinksRepository } from "@better-apps/short-links/react"
+import type { app } from "./server/app"
+
+export const { useListLinks, useCreateLink, useRemoveLink } = createShortLinksRepository<typeof app>()
+```
+
+Use `useListLinks({})` to load the first page and `fetchNextPage()` on its result for more. During render, capture
+`const remove = useRemoveLink()`. In the click handler, call `remove.mutateAsync({ linkId })`.
+[Feature repositories](../../core/query/README.md) describes shared reads, updates and permissions.
+
+Scheduling and Webhooks also expose these hooks for views with multiple pending actions.
 
 - `useQueryRead(client, name, input)` subscribes while the view is mounted. It returns the query key, session number
   (`person`), current read and a refresh function. Pass `null` as the input to stop watching the query.
 - `useQueryPage(client, key, cursor)` returns `hasMore` and `loadMore` for a paged read. Use the key from `useQueryRead`
   and the cursor from its data.
-- `usePending(client.store, ids)` returns a function. Call it without arguments to check whether any of the listed
+- `usePending(client.activity, ids)` returns a function. Call it without arguments to check whether any of the listed
   records have a pending write, or pass a record ID to check that record.
 
 ## Write errors

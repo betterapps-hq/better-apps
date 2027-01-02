@@ -1,14 +1,14 @@
 import { existsSync } from "node:fs"
 import { getFeatureTables, type BetterAppsOptions, type DatabaseSchema } from "better-apps"
-import { finishDrizzleCode } from "./drizzle-code.js"
-import { kyselySchema } from "./kysely.js"
-import { prismaSchema } from "./prisma.js"
-import type { DBAdapter } from "./replacements/adapter.js"
-import prettier from "./replacements/prettier.js"
-import type { Provider } from "./sql-schema.js"
-import { sqlServerSchema } from "./sql-server.js"
-import { generateDrizzleSchema } from "./vendor/better-auth/packages/cli/src/generators/drizzle.js"
-import type { SchemaGeneratorResult } from "./vendor/better-auth/packages/cli/src/generators/types.js"
+import { finishDrizzleCode } from "./drizzle-code"
+import { kyselySchema } from "./kysely"
+import { prismaSchema } from "./prisma"
+import type { DBAdapter } from "./replacements/adapter"
+import prettier from "./replacements/prettier"
+import type { Provider } from "./sql-schema"
+import { sqlServerSchema } from "./sql-server"
+import { generateDrizzleSchema } from "./vendor/better-auth/packages/cli/src/generators/drizzle"
+import type { SchemaGeneratorResult } from "./vendor/better-auth/packages/cli/src/generators/types"
 
 export type { SchemaGeneratorResult }
 

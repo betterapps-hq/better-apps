@@ -1,9 +1,9 @@
 // A browser's view of a test app: a Better Apps client whose fetch goes straight to `app.handler`, as whoever its
 // session says.
 import { createBetterAppsClient, type BetterAppsClient } from "better-apps/client"
-import { createSchedulingClient } from "../src/client.js"
-import { schedulingHttp } from "../src/http.js"
-import type { setup, TestApp } from "./app.js"
+import { createSchedulingClient } from "../src/client"
+import { schedulingHttp } from "../src/http"
+import type { setup, TestApp } from "./app"
 
 /** Who the page is open for. A test can change it, as signing in from another tab does. */
 export type Session = { userId: string | null }

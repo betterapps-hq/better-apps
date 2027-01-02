@@ -4,8 +4,8 @@
 
 ```ts
 
-import type { Telemetry } from 'better-apps';
-import type { TelemetryAttributes } from 'better-apps';
+import { Telemetry } from 'better-apps';
+import { TelemetryAttributes } from 'better-apps';
 
 // @public
 export function recordTelemetry(): {

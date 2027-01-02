@@ -1,5 +1,5 @@
 // Made-up records for the examples of domains' events, which share them.
-import type { DomainSummary } from "./events.js"
+import type { DomainSummary } from "./events"
 
 export const exampleOrgId = "org_example"
 

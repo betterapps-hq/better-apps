@@ -1,8 +1,8 @@
 // A series of a whole year that's booked as a whole, with many people in it, on a database that allows few queries in
 // each request.
 import { describe, expect, it, vi } from "vite-plus/test"
-import { at, guest, limitQueries, setup, stopTheClock } from "../test/app.js"
-import { checkEverything } from "../test/check.js"
+import { at, guest, limitQueries, setup, stopTheClock } from "../test/app"
+import { checkEverything } from "../test/check"
 
 stopTheClock()
 

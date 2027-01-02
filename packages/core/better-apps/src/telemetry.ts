@@ -1,7 +1,7 @@
 import type { DatabaseAdapter } from "@better-apps/core"
 import { toSnakeCase } from "@better-apps/core"
-import { BetterAppsError } from "./errors.js"
-import type { Identity } from "./identity.js"
+import { BetterAppsError } from "./errors"
+import type { Identity } from "./identity"
 
 /** What's known about a piece of work, by name. */
 export type TelemetryAttributes = Readonly<Record<string, string | number | boolean>>

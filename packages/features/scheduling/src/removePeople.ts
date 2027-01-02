@@ -1,10 +1,10 @@
 // Clearing what's kept about someone, a part at a time, so no request takes long however much there is.
 import type { Where, WriteOperation } from "better-apps"
-import { changeBooking, changePlace, logEvent, type Draft } from "./change.js"
-import type { Config } from "./config.js"
-import { endPlaces } from "./endPlaces.js"
-import { engineOf, isPresent, unique, type Context, type Engine } from "./engine.js"
-import type { Parsed } from "./inputs.js"
+import { changeBooking, changePlace, logEvent, type Draft } from "./change"
+import type { Config } from "./config"
+import { endPlaces } from "./endPlaces"
+import { engineOf, isPresent, unique, type Context, type Engine } from "./engine"
+import type { Parsed } from "./inputs"
 import {
   wholeSeriesOf,
   isPartOfIt,
@@ -14,11 +14,11 @@ import {
   type BookedEvent,
   type LoadedBooking,
   type LoadedSeries
-} from "./load.js"
-import { makeChange } from "./makeChange.js"
-import { isStillOpen, isWaitingForTime } from "./notice.js"
-import { keepNumbers } from "./numbers.js"
-import { setPlace } from "./places.js"
+} from "./load"
+import { makeChange } from "./makeChange"
+import { isStillOpen, isWaitingForTime } from "./notice"
+import { keepNumbers } from "./numbers"
+import { setPlace } from "./places"
 import {
   attendeeModel,
   bookingModel,
@@ -32,8 +32,8 @@ import {
   type AttendeeRow,
   type BookingRow,
   type LogRow
-} from "./schema.js"
-import { endMember } from "./wholeSeries.js"
+} from "./schema"
+import { endMember } from "./wholeSeries"
 
 type Account = { userId: string; email: null; orgId: string | null }
 type Address = { userId: null; email: string; orgId: string | null }

@@ -1,8 +1,8 @@
 import type { DatabaseAdapter, OrgEvent } from "better-apps"
-import type { Config } from "./config.js"
-import { choseOneOf, isListening } from "./handleEvent.js"
-import { destinationModel, subscriptionModel, type DestinationRow, type SubscriptionRow } from "./schema.js"
-import { is, isIn } from "./where.js"
+import type { Config } from "./config"
+import { choseOneOf, isListening } from "./handleEvent"
+import { destinationModel, subscriptionModel, type DestinationRow, type SubscriptionRow } from "./schema"
+import { is, isIn } from "./where"
 
 type Asked = Pick<DestinationRow, "id" | "orgId" | "allOrgs">
 

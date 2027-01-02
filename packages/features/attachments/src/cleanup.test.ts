@@ -11,9 +11,9 @@ import {
   type SubjectDefinition
 } from "better-apps"
 import { describe, expect, expectTypeOf, it, vi } from "vite-plus/test"
-import { isStored, setup as setupApp, subjects, users } from "../test/app.js"
-import type { AttachmentsEventData } from "./events.js"
-import { attachmentEvents, attachmentModel, attachments, fileModel, memoryStorage, moveModel } from "./index.js"
+import { isStored, setup as setupApp, subjects, users } from "../test/app"
+import type { AttachmentsEventData } from "./events"
+import { attachmentEvents, attachmentModel, attachments, fileModel, memoryStorage, moveModel } from "./index"
 
 // Comments' subject types and events, as @better-apps/comments declares them, without its tables.
 function withComments() {

@@ -1,9 +1,9 @@
-import { block, findNextPlace, goToPlace, outcomeOf } from "./advanceRun.js"
-import { AppCodeError } from "./appCode.js"
-import type { WorkflowsEventData } from "./events.js"
-import type { Engine } from "./loadRun.js"
-import { changeOnce } from "./schedule.js"
-import { responseModel, type ResponseRow } from "./schema.js"
+import { block, findNextPlace, goToPlace, outcomeOf } from "./advanceRun"
+import { AppCodeError } from "./appCode"
+import type { WorkflowsEventData } from "./events"
+import type { Engine } from "./loadRun"
+import { changeOnce } from "./schedule"
+import { responseModel, type ResponseRow } from "./schema"
 
 /**
  * Works out where a decided step leads, after the app's code failed. An error is thrown again, so core retries it and

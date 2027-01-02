@@ -1,7 +1,7 @@
 import { eventModel } from "better-apps"
 import { describe, expect, it } from "vite-plus/test"
-import { pathOf, refusal, setup, stepOf } from "../test/app.js"
-import type { Flow } from "./index.js"
+import { pathOf, refusal, setup, stepOf } from "../test/app"
+import type { Flow } from "./index"
 
 const record = { subjectType: "invoice", subjectId: "acme-1", flow: "payment" } as const
 const payment = {

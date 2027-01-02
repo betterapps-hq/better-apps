@@ -74,5 +74,5 @@ export function kyselyAdapter<DB>(database: Kysely<DB>, options: SqlOptions = {}
   return sqlAdapter("kysely", bind(database), options)
 }
 
-export { nativeSqliteDialect, type NativeSqlite } from "./native.js"
-export { d1Adapter, d1Dialect, type D1Binding, type D1Result, type D1Statement } from "./d1.js"
+export { nativeSqliteDialect, type NativeSqlite } from "./native"
+export { d1Adapter, d1Dialect, type D1Binding, type D1Result, type D1Statement } from "./d1"

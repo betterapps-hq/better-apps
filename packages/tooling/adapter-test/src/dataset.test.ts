@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import * as fc from "fast-check"
 import { it, expect } from "vite-plus/test"
-import { createDataset } from "../test/dataset.js"
+import { createDataset } from "../test/dataset"
 
 const options = { seed: 42, subjects: 10, authors: 5, comments: 50, reactions: 120, distribution: "skewed" } as const
 

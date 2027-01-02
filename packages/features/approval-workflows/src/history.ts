@@ -1,10 +1,10 @@
 import { readPage } from "better-apps"
-import type { Config } from "./config.js"
-import { WorkflowsError } from "./errors.js"
-import { findIn, findRun, type Context } from "./loadRun.js"
-import type { PageInput, RunInput } from "./options.js"
-import { isSomeone, partyOf, type Party } from "./people.js"
-import { unseen } from "./rules.js"
+import type { Config } from "./config"
+import { WorkflowsError } from "./errors"
+import { findIn, findRun, type Context } from "./loadRun"
+import type { PageInput, RunInput } from "./options"
+import { isSomeone, partyOf, type Party } from "./people"
+import { unseen } from "./rules"
 import {
   logModel,
   responseModel,
@@ -14,7 +14,7 @@ import {
   type LogRow,
   type ResponseRow,
   type StepRow
-} from "./schema.js"
+} from "./schema"
 import {
   seeRuns,
   seesVotes,
@@ -24,7 +24,7 @@ import {
   type RunPerson,
   type RunResponse,
   type SeenRun
-} from "./viewRuns.js"
+} from "./viewRuns"
 
 /** One thing that happened to a run. */
 export type HistoryEntry = {

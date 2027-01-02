@@ -1,5 +1,5 @@
 // Looking up the records a customer added, through a resolver the app can swap, such as for tests.
-import type { DnsRecord } from "./provider.js"
+import type { DnsRecord } from "./provider"
 
 /** The record types domains looks up. */
 export type DnsRecordType = "CNAME" | "TXT" | "A" | "AAAA"

@@ -1,7 +1,7 @@
 import { defineEvent, type ReceivedEventData, type Subjects } from "better-apps"
-import { isOrgFile } from "./access.js"
-import { exampleAttachment, exampleFile, exampleRecord } from "./examples.js"
-import { fileSubjectType, type Attachment, type AttachmentFile } from "./schema.js"
+import { isOrgFile } from "./access"
+import { exampleAttachment, exampleFile, exampleRecord } from "./examples"
+import { fileSubjectType, type Attachment, type AttachmentFile } from "./schema"
 
 /** A file as events carry it, without the token hash and what only the storage needs. */
 export type EventFile = Omit<AttachmentFile, "uploadTokenHash" | "storageKey" | "etag">

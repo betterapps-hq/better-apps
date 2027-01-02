@@ -1,8 +1,8 @@
 import assert from "node:assert/strict"
 import type { DatabaseAdapter, Row } from "@better-apps/core"
-import { runModel } from "../../../features/approval-workflows/src/schema.js"
-import { commentModel, threadModel } from "../../../features/comments/src/schema.js"
-import { createFeatureDataset, seedFeatures } from "./feature-seeds.js"
+import { runModel } from "../../../features/approval-workflows/src/schema"
+import { commentModel, threadModel } from "../../../features/comments/src/schema"
+import { createFeatureDataset, seedFeatures } from "./feature-seeds"
 
 export const fullRun = process.env.BETTER_APPS_PERF === "1"
 

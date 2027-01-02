@@ -2,8 +2,8 @@
 import { act, configure, render, renderHook, waitFor } from "@testing-library/react"
 import { useId, useRef, useState, type RefObject } from "react"
 import { describe, expect, it, vi } from "vite-plus/test"
-import { selectorFor } from "./dom.js"
-import { useAnchorPosition } from "./react.js"
+import { selectorFor } from "./dom"
+import { useAnchorPosition } from "./react"
 
 // `waitFor` gives up after a second by default, and a busy computer can take longer. The limit only ends a wait that
 // would never finish, short of the test's own timeout so the failure says what it waited for.

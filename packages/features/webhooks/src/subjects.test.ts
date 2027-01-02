@@ -1,11 +1,11 @@
 // What the log knows about one record: finding what was sent about it, and erasing that.
 import { defineEvent, setupFeature } from "better-apps"
 import { describe, expect, it } from "vite-plus/test"
-import { add, days, hours, minutes, receiver, setup, start, stopTheClock, travel, type TestApp } from "../test/app.js"
-import { codeOf, refusal } from "../test/errors.js"
-import { fromStripe, stripeEvent, stripeSecret } from "../test/senders.js"
-import type { ListSubjectDeliveriesInput } from "./index.js"
-import { stripe } from "./sources.js"
+import { add, days, hours, minutes, receiver, setup, start, stopTheClock, travel, type TestApp } from "../test/app"
+import { codeOf, refusal } from "../test/errors"
+import { fromStripe, stripeEvent, stripeSecret } from "../test/senders"
+import type { ListSubjectDeliveriesInput } from "./index"
+import { stripe } from "./sources"
 
 stopTheClock()
 

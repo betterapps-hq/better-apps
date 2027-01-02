@@ -8,17 +8,17 @@ import {
   type OpenBooking,
   type ShownBooking,
   type Standing
-} from "./access.js"
-import { type Draft } from "./change.js"
-import { requireActor, type Engine } from "./engine.js"
-import { forbid } from "./errors.js"
-import { eventIn } from "./getAvailability.js"
-import type { BookedEvent } from "./load.js"
-import { makeChange } from "./makeChange.js"
-import type { Overlap } from "./records.js"
-import { runHook } from "./rules.js"
-import { toBooking, toBookingEvent } from "./views.js"
-import { passOn } from "./waitlist.js"
+} from "./access"
+import { type Draft } from "./change"
+import { requireActor, type Engine } from "./engine"
+import { forbid } from "./errors"
+import { eventIn } from "./getAvailability"
+import type { BookedEvent } from "./load"
+import { makeChange } from "./makeChange"
+import type { Overlap } from "./records"
+import { runHook } from "./rules"
+import { toBooking, toBookingEvent } from "./views"
+import { passOn } from "./waitlist"
 
 type OfBooking = { bookingId: string; key?: string | undefined }
 

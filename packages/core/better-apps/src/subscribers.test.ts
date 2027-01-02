@@ -1,5 +1,5 @@
 import { describe, expect, expectTypeOf, it, vi } from "vite-plus/test"
-import { memoryDatabase, memoryWrite } from "../test/memory-database.js"
+import { memoryDatabase, memoryWrite } from "../test/memory-database"
 import {
   createBetterApps,
   defineAction,
@@ -17,7 +17,7 @@ import {
   type OrgEvent,
   type OrgEventType,
   type StandardSchemaV1
-} from "./index.js"
+} from "./index"
 
 const alex: Actor = { userId: "alex", orgId: "acme", roles: [] }
 

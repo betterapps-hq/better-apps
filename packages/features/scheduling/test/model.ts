@@ -1,6 +1,6 @@
 // A second way to work out when something can be booked, for tests to compare with the real one. It shares no code with
 // it, and is as simple as it can be: it looks at each minute, and at each set of hosts who could attend.
-import type { DateOverride, WeeklyHours } from "../src/index.js"
+import type { DateOverride, WeeklyHours } from "../src/index"
 
 export type ModelSchedule = {
   timeZone: string

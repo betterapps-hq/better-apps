@@ -6,8 +6,8 @@ export {
   type PresenceRooms,
   type Refusal,
   type RoomRef
-} from "./adapter.js"
-export { PresenceError, type PresenceErrorCode } from "./errors.js"
+} from "./adapter"
+export { PresenceError, type PresenceErrorCode } from "./errors"
 export {
   presence,
   type ConnectInput,
@@ -16,9 +16,9 @@ export {
   type ListPresenceInput,
   type PresenceFeature,
   type PresenceSubject
-} from "./feature.js"
-export { limits } from "./limits.js"
-export { localPresence, type LocalPresence, type PageSocket, type PageSocketConstructor } from "./local.js"
+} from "./feature"
+export { limits } from "./limits"
+export { localPresence, type LocalPresence, type PageSocket, type PageSocketConstructor } from "./local"
 export type {
   JoinArgs,
   Person,
@@ -33,5 +33,5 @@ export type {
   SendsSettings,
   SharedJoinArgs,
   TypesOf
-} from "./options.js"
-export type { AwayAfter, JsonObject, PersonType, Sends, Status } from "./protocol.js"
+} from "./options"
+export type { AwayAfter, JsonObject, PersonType, Sends, Status } from "./protocol"

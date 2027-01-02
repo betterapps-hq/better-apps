@@ -1,8 +1,8 @@
 // The organization of what a list is about.
-import type { OneOrMore } from "./data.js"
-import { findIn, unique, type Engine } from "./engine.js"
-import { asList } from "./filters.js"
-import { eventModel, eventTypeModel, resourceModel, seriesModel } from "./schema.js"
+import type { OneOrMore } from "./data"
+import { findIn, unique, type Engine } from "./engine"
+import { asList } from "./filters"
+import { eventModel, eventTypeModel, resourceModel, seriesModel } from "./schema"
 
 type Ids = OneOrMore<string> | undefined
 

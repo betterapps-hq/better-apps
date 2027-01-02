@@ -2,8 +2,8 @@ import { createServer } from "node:http"
 import { Readable } from "node:stream"
 import { pipeline } from "node:stream/promises"
 import { getFeatureTables, type BetterApp, type Deployment, type PlannedDatabase } from "better-apps"
-import { managedEngine } from "./databases.js"
-import { required } from "./environment.js"
+import { managedEngine } from "./databases"
+import { required } from "./environment"
 
 /** Expose only the Fetch handler. Scheduled operations are separate container commands. */
 export function server(app: Pick<BetterApp, "handler">, origin: string) {

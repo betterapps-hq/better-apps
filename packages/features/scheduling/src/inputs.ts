@@ -1,8 +1,8 @@
 import { largestPage, maxIdLength } from "better-apps"
 import { z } from "zod"
-import { longestBreak, longestEvent, type SchedulingLimits } from "./limits.js"
-import { addDays, datesBetween, isDate, isInCalendar, isTimeZone, localTimePattern, minutesOf } from "./localTime.js"
-import type { BookingStatus, Reminder, Waitlist } from "./records.js"
+import { longestBreak, longestEvent, type SchedulingLimits } from "./limits"
+import { addDays, datesBetween, isDate, isInCalendar, isTimeZone, localTimePattern, minutesOf } from "./localTime"
+import type { BookingStatus, Reminder, Waitlist } from "./records"
 
 // An id is whatever the app's identity provider or scheduling itself made.
 const id = z.string().min(1).max(maxIdLength)

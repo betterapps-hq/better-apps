@@ -1,10 +1,10 @@
 // What someone hears when others keep getting there first.
 import { expect, it, vi } from "vite-plus/test"
-import { at, guest, setup, stopTheClock } from "../test/app.js"
-import { checkEverything } from "../test/check.js"
+import { at, guest, setup, stopTheClock } from "../test/app"
+import { checkEverything } from "../test/check"
 
 const time = vi.hoisted(() => ({ patience: Infinity }))
-vi.mock("./patience.js", () => ({
+vi.mock("./patience", () => ({
   get patience() {
     return time.patience
   }

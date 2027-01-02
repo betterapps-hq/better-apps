@@ -8,20 +8,20 @@ import {
   outcomeOf,
   preparePlace,
   type NextPlace
-} from "./advanceRun.js"
-import type { Config } from "./config.js"
-import { countStep } from "./countStep.js"
-import { WorkflowsError, refuseInput } from "./errors.js"
-import { isEnd, type Outcome } from "./flow.js"
-import { inputs } from "./inputs.js"
-import { askedAt, engineOf, type Context } from "./loadRun.js"
-import { maxStepsPerRun, sendRun } from "./moveRun.js"
-import type { OverrideInput } from "./options.js"
-import { loadStep, stepEnded } from "./respond.js"
-import { requireManager, runHook } from "./rules.js"
-import type { StepRow, StepState, VoteTotals } from "./schema.js"
-import { eventStep, note, tell, updateRun, type Draft } from "./updateRun.js"
-import { viewRun, type RunAndViewer } from "./viewRuns.js"
+} from "./advanceRun"
+import type { Config } from "./config"
+import { countStep } from "./countStep"
+import { WorkflowsError, refuseInput } from "./errors"
+import { isEnd, type Outcome } from "./flow"
+import { inputs } from "./inputs"
+import { askedAt, engineOf, type Context } from "./loadRun"
+import { maxStepsPerRun, sendRun } from "./moveRun"
+import type { OverrideInput } from "./options"
+import { loadStep, stepEnded } from "./respond"
+import { requireManager, runHook } from "./rules"
+import type { StepRow, StepState, VoteTotals } from "./schema"
+import { eventStep, note, tell, updateRun, type Draft } from "./updateRun"
+import { viewRun, type RunAndViewer } from "./viewRuns"
 
 /** Keeps what an admin decided in the run's history, and tells it. `step` is as their decision leaves it. */
 function noteOverride(

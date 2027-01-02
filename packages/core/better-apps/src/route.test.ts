@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vite-plus/test"
-import { memoryDatabase } from "../test/memory-database.js"
+import { memoryDatabase } from "../test/memory-database"
 import {
   BetterAppsError,
   createBetterApps,
@@ -17,7 +17,7 @@ import {
   type RouteContext,
   type RouteDefinition,
   type RouteMethod
-} from "./index.js"
+} from "./index"
 
 const ada: Actor = { userId: "ada", orgId: "acme", roles: [] }
 

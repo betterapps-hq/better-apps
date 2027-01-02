@@ -139,20 +139,20 @@ export type ColumnWhere = {
     isReference?: boolean;
     isJson?: boolean;
     isIndexed?: boolean;
-}
+} |
 /** On a value inside a JSON column. Any of the `values` matches. */
-| {
+    {
     type: "json";
     column: string;
     path: string;
     values: readonly JsonScalar[];
-}
+} |
 /**
 * On a row of another table, whose `relatedColumn` has the same value as `column`. With `isPointedTo`, that's a row
 * that references this one, and otherwise the one that this row references. `isMany` says whether very many can match,
 * when that's known. `isIndexed` says whether an index starts with the `relatedColumn`.
 */
-| {
+    {
     type: "related";
     column: string;
     table: string;
@@ -161,9 +161,9 @@ export type ColumnWhere = {
     isMany: boolean | undefined;
     isIndexed: boolean;
     where: ColumnWhere[];
-}
+} |
 /** Lists of conditions, of which at least one has to match. */
-| {
+    {
     type: "anyOf";
     lists: ColumnWhere[][];
 });
@@ -487,9 +487,9 @@ export type WriteOperation = {
     type: "create";
     model: string;
     data: Row;
-}
+} |
 /** Creates rows with as few statements as the database allows, such as many rows a page of a bulk job writes. */
-| {
+    {
     type: "createMany";
     model: string;
     data: readonly Row[];

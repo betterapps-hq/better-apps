@@ -1,7 +1,7 @@
 import { maxIdLength, type DatabaseSchema, type FieldAttribute, type TableIndex } from "better-apps"
-import { longestText } from "./mysql.js"
-import { resolveDatabaseSchemaIndexes } from "./vendor/better-auth/packages/core/src/db/database-index.js"
-import { toSnakeCase } from "./vendor/better-auth/packages/core/src/utils/string.js"
+import { longestText } from "./mysql"
+import { resolveDatabaseSchemaIndexes } from "./vendor/better-auth/packages/core/src/db/database-index"
+import { toSnakeCase } from "./vendor/better-auth/packages/core/src/utils/string"
 
 export type Provider = "pg" | "mysql" | "sqlite" | "mssql" | "cockroachdb" | "mongodb"
 export const quote = (name: string) => '"' + name.replaceAll('"', '""') + '"'

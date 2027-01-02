@@ -1,16 +1,16 @@
 import type { Where } from "better-apps"
-import { settle } from "./advanceRun.js"
-import type { Config } from "./config.js"
-import { isPastDue } from "./deadlines.js"
-import { WorkflowsError } from "./errors.js"
-import type { ForgetData } from "./events.js"
-import { planFlow, type Person, type Step } from "./flow.js"
-import { engineOf, findIn, findRun, type Context, type Engine } from "./loadRun.js"
-import { changeFlow } from "./orgFlows.js"
-import { getUsers, isSamePerson, nobody, partyOf, starterOf, toParty, userParty, type Party } from "./people.js"
-import { dropAssignments } from "./reassign.js"
-import type { RemovalStep } from "./removeRecords.js"
-import { changeOnce } from "./schedule.js"
+import { settle } from "./advanceRun"
+import type { Config } from "./config"
+import { isPastDue } from "./deadlines"
+import { WorkflowsError } from "./errors"
+import type { ForgetData } from "./events"
+import { planFlow, type Person, type Step } from "./flow"
+import { engineOf, findIn, findRun, type Context, type Engine } from "./loadRun"
+import { changeFlow } from "./orgFlows"
+import { getUsers, isSamePerson, nobody, partyOf, starterOf, toParty, userParty, type Party } from "./people"
+import { dropAssignments } from "./reassign"
+import type { RemovalStep } from "./removeRecords"
+import { changeOnce } from "./schedule"
 import {
   assignmentModel,
   flowModel,
@@ -21,8 +21,8 @@ import {
   type FlowRow,
   type LogRow,
   type RunRow
-} from "./schema.js"
-import { maxAttempts, note, updateRun, type Draft } from "./updateRun.js"
+} from "./schema"
+import { maxAttempts, note, updateRun, type Draft } from "./updateRun"
 
 /** The most of the steps that wait on someone that a call takes them off. */
 const waitingPerStep = 10

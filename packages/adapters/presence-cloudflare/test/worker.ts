@@ -3,9 +3,9 @@
 import { presence } from "@better-apps/presence"
 import { testIdentity } from "@better-apps/testing/identity"
 import { createBetterApps, type DatabaseAdapter } from "better-apps"
-import { cloudflarePresence } from "../src/index.js"
-import { presenceRoom, roomsHandler } from "../src/room.js"
-import { presenceSubjects, secret, subjects, users } from "./rules.js"
+import { cloudflarePresence } from "../src/index"
+import { presenceRoom, roomsHandler } from "../src/room"
+import { presenceSubjects, secret, subjects, users } from "./rules"
 
 export const PresenceRoom = presenceRoom({ subjects: presenceSubjects })
 

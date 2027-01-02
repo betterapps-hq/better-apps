@@ -1,15 +1,15 @@
 // Moving a booking, and a host who asks for another time.
-import { isStaff, type ShownBooking } from "./access.js"
-import { accountOf, placesOfOne, readSamePeople } from "./alreadyIn.js"
-import { anywhere, isFree, readOverlaps, readPlacesOf, teamAt, withBreaks, type Host } from "./availability.js"
-import { byForDate, changeOpened, dateIn, isTheirs, requireTheirs } from "./bookingChange.js"
-import { byStaff, changeEvent, changePlace, logEvent, placeEvent, send, type Draft } from "./change.js"
-import type { Config } from "./config.js"
-import { engineOf, findIn, isPresent, requireActor, unique, type Context, type Engine } from "./engine.js"
-import { forbid, refuseInput, SchedulingError } from "./errors.js"
-import { bookableOf, hostsOf, minutesIn, readHostDays } from "./getAvailability.js"
-import type { Parsed } from "./inputs.js"
-import { sayYes } from "./joinEvent.js"
+import { isStaff, type ShownBooking } from "./access"
+import { accountOf, placesOfOne, readSamePeople } from "./alreadyIn"
+import { anywhere, isFree, readOverlaps, readPlacesOf, teamAt, withBreaks, type Host } from "./availability"
+import { byForDate, changeOpened, dateIn, isTheirs, requireTheirs } from "./bookingChange"
+import { byStaff, changeEvent, changePlace, logEvent, placeEvent, send, type Draft } from "./change"
+import type { Config } from "./config"
+import { engineOf, findIn, isPresent, requireActor, unique, type Context, type Engine } from "./engine"
+import { forbid, refuseInput, SchedulingError } from "./errors"
+import { bookableOf, hostsOf, minutesIn, readHostDays } from "./getAvailability"
+import type { Parsed } from "./inputs"
+import { sayYes } from "./joinEvent"
 import {
   as,
   isIn,
@@ -20,13 +20,13 @@ import {
   type BookedEvent,
   type LoadedEvent,
   type Placed
-} from "./load.js"
-import { minute } from "./localTime.js"
-import { aboutBooking, statusBefore } from "./messages.js"
-import { moveToDate } from "./moveDate.js"
-import { addEvent } from "./newEvent.js"
-import { isStillOpen, isWaitingForTime, refuse, whyNotReschedule } from "./notice.js"
-import { readNumbers } from "./numbers.js"
+} from "./load"
+import { minute } from "./localTime"
+import { aboutBooking, statusBefore } from "./messages"
+import { moveToDate } from "./moveDate"
+import { addEvent } from "./newEvent"
+import { isStillOpen, isWaitingForTime, refuse, whyNotReschedule } from "./notice"
+import { readNumbers } from "./numbers"
 import {
   bringEveryone,
   clearRequest,
@@ -41,25 +41,17 @@ import {
   occupyHosts,
   placeAt,
   setPlace
-} from "./places.js"
-import { isSameProposal, proposedIn, readProposal, toProposed } from "./proposal.js"
-import type { Range } from "./ranges.js"
-import type { Overlap } from "./records.js"
-import { askHosts, confirmPlace, othersIn } from "./requests.js"
-import { requireStaff } from "./rules.js"
-import { attendeeModel, eventModel, logModel, type EventRow, type LogRow } from "./schema.js"
-import {
-  findShared,
-  isInWindow,
-  loadShared,
-  readAlreadyThere,
-  roomIn,
-  seatsToMove,
-  type AlreadyThere
-} from "./seats.js"
-import { overlapsOfResources, refuseTaken } from "./settleResources.js"
-import { tellMoved } from "./tellMoved.js"
-import { setTimer } from "./timers.js"
+} from "./places"
+import { isSameProposal, proposedIn, readProposal, toProposed } from "./proposal"
+import type { Range } from "./ranges"
+import type { Overlap } from "./records"
+import { askHosts, confirmPlace, othersIn } from "./requests"
+import { requireStaff } from "./rules"
+import { attendeeModel, eventModel, logModel, type EventRow, type LogRow } from "./schema"
+import { findShared, isInWindow, loadShared, readAlreadyThere, roomIn, seatsToMove, type AlreadyThere } from "./seats"
+import { overlapsOfResources, refuseTaken } from "./settleResources"
+import { tellMoved } from "./tellMoved"
+import { setTimer } from "./timers"
 
 /** Whether every host is still there, and has nothing on. */
 const areFree = (hosts: readonly Host[], time: Range) => hosts.every((host) => host.isMember && isFree(host, time))

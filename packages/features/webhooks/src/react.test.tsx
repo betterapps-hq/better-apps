@@ -5,13 +5,13 @@ import { act, configure, renderHook, waitFor } from "@testing-library/react"
 import { StrictMode, type ReactNode } from "react"
 import { describe, expect, it } from "vite-plus/test"
 import { z } from "zod"
-import { add, receiver, setup, stopTheClock, travel, type TestApp } from "../test/app.js"
-import { browser } from "../test/browser.js"
-import { testQueue } from "../test/queues.js"
-import { createLatch } from "../test/receivers.js"
-import { fromShopify, fromStripe, shopifySecret, stripeEvent, stripeSecret } from "../test/senders.js"
-import { createWebhookHooks } from "./react.js"
-import { github, shopify, stripe } from "./sources.js"
+import { add, receiver, setup, stopTheClock, travel, type TestApp } from "../test/app"
+import { browser } from "../test/browser"
+import { testQueue } from "../test/queues"
+import { createLatch } from "../test/receivers"
+import { fromShopify, fromStripe, shopifySecret, stripeEvent, stripeSecret } from "../test/senders"
+import { createWebhookHooks } from "./react"
+import { github, shopify, stripe } from "./sources"
 
 stopTheClock()
 
@@ -61,7 +61,7 @@ describe("useWebhookDestinations", () => {
     const made = await act(async () => result.current.create({ url: receiver, events: ["invoice.paid"] }))
     expect(made?.secret.value).toMatch(/^whsec_/)
     // The page that shows it is the only place that has it.
-    expect(JSON.stringify(webhooks.store.getSnapshot())).not.toContain("whsec_")
+    expect(JSON.stringify(webhooks.entries())).not.toContain("whsec_")
     await settled(view)
     expect(result.current.destinations).toEqual([made?.destination])
 
@@ -228,6 +228,43 @@ describe("isPending in a list", () => {
 })
 
 describe("useWebhookDestination", () => {
+  it("ignores late destination and secret results after an edit page loses queue access", async () => {
+    let allowed = true
+    const t = setup({ canManage: () => allowed })
+    const { destination } = await add(t)
+    const { show, hold } = page(t)
+    const detail = await show(() => hooks.useWebhookDestination(destination.id))
+    const releaseDestination = hold("GET /destinations/:id")
+    const releaseSecrets = hold("GET /destinations/:id/secrets")
+    let pending!: Promise<void>
+    act(() => {
+      pending = detail.result.current.refresh()
+    })
+    await waitFor(() => expect(detail.result.current.isRefreshing).toBe(true))
+    allowed = false
+    const queues = await show(() => hooks.useWebhookQueueTypes())
+    expect(queues.result.current.error).toMatchObject({ code: "FORBIDDEN" })
+    await act(async () => {
+      releaseDestination()
+      releaseSecrets()
+      await pending
+    })
+    expect(detail.result.current).toMatchObject({ destination: null, secrets: [], error: { code: "NOT_FOUND" } })
+  })
+
+  it("preserves a missing destination when a later queue lookup denies access", async () => {
+    let allowed = true
+    const t = setup({ canManage: () => allowed })
+    const { destination } = await add(t)
+    allowed = false
+    const { show } = page(t)
+    const detail = await show(() => hooks.useWebhookDestination(destination.id))
+    expect(detail.result.current.error).toMatchObject({ code: "NOT_FOUND" })
+    const queues = await show(() => hooks.useWebhookQueueTypes())
+    expect(queues.result.current.error).toMatchObject({ code: "FORBIDDEN" })
+    expect(detail.result.current.error).toMatchObject({ code: "NOT_FOUND" })
+  })
+
   it("keeps the destination hidden as not found when the edit page also loads queue types", async () => {
     let allowed = true
     const t = setup({ canManage: () => allowed })
@@ -326,7 +363,7 @@ describe("useWebhookDestination", () => {
       return one
     })
     const states = () => {
-      const { reads } = webhooks.store.getSnapshot()
+      const reads = webhooks.entries()
       return Object.values(reads).map(({ state }) => state)
     }
     await waitFor(() => expect(states()).toEqual(["ready", "loading"]))
@@ -674,7 +711,7 @@ describe("customers' own systems", () => {
 
     const made = await act(async () => result.current.create({ source: "code" }))
     expect(made?.secret?.value).toMatch(/^whsec_/)
-    expect(JSON.stringify(webhooks.store.getSnapshot())).not.toContain("whsec_")
+    expect(JSON.stringify(webhooks.entries())).not.toContain("whsec_")
     await settled(view)
     expect(result.current.connections).toEqual([made?.connection])
 

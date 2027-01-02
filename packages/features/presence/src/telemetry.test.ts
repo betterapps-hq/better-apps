@@ -1,7 +1,7 @@
 import { recordTelemetry } from "@better-apps/testing/telemetry"
 import { expect, it } from "vite-plus/test"
-import { invoice, setup } from "../test/app.js"
-import type { PresenceRooms } from "./adapter.js"
+import { invoice, setup } from "../test/app"
+import type { PresenceRooms } from "./adapter"
 
 /** An app whose rooms are its own, so it has the route that pages open them at. */
 function open(changes: Partial<PresenceRooms> = {}) {

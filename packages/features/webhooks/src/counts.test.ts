@@ -1,7 +1,7 @@
 // What a destination still has to get, and that it gets it as soon as somebody turns it on.
 import { describe, expect, it } from "vite-plus/test"
-import { add, minutes, receiver, setup, start, stopTheClock, travel } from "../test/app.js"
-import { createLatch } from "../test/receivers.js"
+import { add, minutes, receiver, setup, start, stopTheClock, travel } from "../test/app"
+import { createLatch } from "../test/receivers"
 
 stopTheClock()
 

@@ -18,7 +18,7 @@ import { ReceivedEventData } from 'better-apps';
 import { RouteDefinition } from 'better-apps';
 import { StandardSchemaIssue } from 'better-apps';
 import { StandardSchemaV1 } from 'better-apps';
-import type { SubjectArgs } from 'better-apps';
+import { SubjectArgs } from 'better-apps';
 import { SubjectDefinition } from 'better-apps';
 
 // @public

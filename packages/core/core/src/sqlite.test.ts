@@ -1,8 +1,8 @@
 import { DatabaseSync, type SQLInputValue } from "node:sqlite"
 import { it, expect } from "vite-plus/test"
-import { adapterTestSchema as schema } from "../../../tooling/adapter-test/src/index.js"
-import { statement } from "./sql-query.js"
-import { sqlAdapter, type SqlConnection } from "./sql.js"
+import { adapterTestSchema as schema } from "../../../tooling/adapter-test/src/index"
+import { sqlAdapter, type SqlConnection } from "./sql"
+import { statement } from "./sql-query"
 
 it("preserves JSON primitives in SQLite without converting ordinary boolean columns to JSON", async () => {
   const db = new DatabaseSync(":memory:")

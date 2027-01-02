@@ -1,6 +1,6 @@
 import { defineMentionSource, parseMentions, type MentionHandlers } from "@better-apps/mentions"
-import type { CommentsEventData } from "./events.js"
-import { commentSubjectTypes } from "./subjects.js"
+import type { CommentsEventData } from "./events"
+import { commentSubjectTypes } from "./subjects"
 
 const subjectType = commentSubjectTypes.comment
 

@@ -1,6 +1,6 @@
 // Stands in for `better-auth/adapters` and `@better-auth/core/db/adapter` in vendored code.
-export { initGetFieldName } from "../vendor/better-auth/packages/core/src/db/adapter/get-field-name.js"
-export { initGetModelName } from "../vendor/better-auth/packages/core/src/db/adapter/get-model-name.js"
+export { initGetFieldName } from "../vendor/better-auth/packages/core/src/db/adapter/get-field-name"
+export { initGetModelName } from "../vendor/better-auth/packages/core/src/db/adapter/get-model-name"
 
 /** What the generators read from an adapter: its name, and the configuration it was created with. */
 export interface DBAdapter {

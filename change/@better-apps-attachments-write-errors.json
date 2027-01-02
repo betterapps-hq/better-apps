@@ -1,0 +1,7 @@
+{
+  "type": "patch",
+  "comment": "Keep a delayed file change failure from appearing on another record or replacing the result of a newer change.",
+  "packageName": "@better-apps/attachments",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}

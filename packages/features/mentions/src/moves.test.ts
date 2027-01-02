@@ -1,7 +1,7 @@
 import { createTestApp } from "@better-apps/testing"
 import { defineEvent, setupFeature } from "better-apps"
 import { describe, expect, it } from "vite-plus/test"
-import { defineMentionSource, mentionModel, mentions, type Mention, type MentionHandlers } from "./index.js"
+import { defineMentionSource, mentionModel, mentions, type Mention, type MentionHandlers } from "./index"
 
 type NotesEventData = {
   "note.written": { noteId: string; boardId: string; userIds: string[] }

@@ -3,7 +3,7 @@ import { setTimeout as delay } from "node:timers/promises"
 import type { DatabaseAdapter } from "@better-apps/core"
 import pg from "pg"
 import { expect, it } from "vite-plus/test"
-import { connectionString } from "./postgres.js"
+import { connectionString } from "./postgres"
 
 export function guardedWriteTests(open: () => DatabaseAdapter, schemaName: string) {
   const model = "comment"

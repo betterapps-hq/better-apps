@@ -1,9 +1,9 @@
 // What the app hears when one date of a booking moves.
-import type { OpenBooking } from "./access.js"
-import { send, type Draft } from "./change.js"
-import { as, type BookedEvent, type Placed } from "./load.js"
-import { aboutBooking, aboutConfirmed, type statusBefore } from "./messages.js"
-import { toEndedBy, toPlaceStatus } from "./views.js"
+import type { OpenBooking } from "./access"
+import { send, type Draft } from "./change"
+import { as, type BookedEvent, type Placed } from "./load"
+import { aboutBooking, aboutConfirmed, type statusBefore } from "./messages"
+import { toEndedBy, toPlaceStatus } from "./views"
 
 type Told = {
   moved: BookedEvent

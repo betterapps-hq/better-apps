@@ -5,10 +5,10 @@ import type { BetterApp } from "better-apps"
 import { StrictMode, useEffect, type ReactNode } from "react"
 import { describe, expect, expectTypeOf, it } from "vite-plus/test"
 import { z } from "zod"
-import { day, flows, linkFor, named, sam, stepOf, stopTheClock, type UserId } from "../test/app.js"
-import { browser, type Session } from "../test/browser.js"
-import type { Flow, WorkflowsOptions } from "./index.js"
-import { createWorkflowHooks } from "./react.js"
+import { day, flows, linkFor, named, sam, stepOf, stopTheClock, type UserId } from "../test/app"
+import { browser, type Session } from "../test/browser"
+import type { Flow, WorkflowsOptions } from "./index"
+import { createWorkflowHooks } from "./react"
 
 // The default second can run out on a busy computer.
 configure({ asyncUtilTimeout: 20_000 })
@@ -67,6 +67,43 @@ describe("a flow's own hook", () => {
       viewer: { canRespond: false },
       writeError: null
     })
+  })
+
+  it("keeps a rejection retry current when a loader and an earlier refresh both finish during the save", async () => {
+    const { api, as, workflows, hooks, show, hold, answered, unreachable } = page("lea")
+    const { result } = await show(() => hooks.useClientSignOff(design))
+    const earlier = workflows.dehydrate()
+    const { run } = await api.start({ ...design, flow: "client-sign-off", approvers }, as("dana"))
+    await act(() => result.current.refresh())
+    expect(result.current.run?.id).toBe(run.id)
+    answered.length = 0
+    const releaseRead = hold("getLatest")
+    const releaseSave = hold("respond")
+    try {
+      unreachable.add("respond")
+      await act(() => result.current.reject())
+      expect(result.current.writeError).toMatchObject({ code: "NETWORK_ERROR" })
+      await waitFor(() => expect(answered).toContain("getLatest"))
+      unreachable.delete("respond")
+      let retry!: ReturnType<typeof result.current.reject>
+      act(() => {
+        retry = result.current.reject()
+      })
+      await waitFor(() => expect(answered).toContain("respond"))
+      act(() => workflows.hydrate(earlier))
+      expect(result.current.run?.id).toBe(run.id)
+      await act(async () => releaseRead())
+      expect(result.current.run?.state).toBe("running")
+      await act(async () => {
+        releaseSave()
+        await retry
+      })
+      await waitFor(() => expect(result.current.run?.state).toBe("rejected"))
+      expect(result.current.writeError).toBeNull()
+    } finally {
+      releaseRead()
+      releaseSave()
+    }
   })
 
   it("makes every other response and change too", async () => {

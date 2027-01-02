@@ -1,23 +1,32 @@
 // React hooks over the attachments store, with no UI: apps bring their own pickers, lists and progress.
-import { useBetterApps, useStore } from "@better-apps/react"
+import { createHooks, type Repository, useBetterApps, useStore, useWriteError } from "@better-apps/react"
 import type { BetterApp } from "better-apps"
-import { BetterAppsClientError, type BetterAppsClient } from "better-apps/client"
+import type { BetterAppsClient } from "better-apps/client"
 import { useCallback, useEffect, useMemo, useState } from "react"
 import {
   createAttachmentsClient,
   subjectKey,
   type AttachedFile,
   type AttachmentsClient,
-  type AttachmentSettings,
   type AttachmentsState,
   type AttachmentsTypes,
   type LoadState,
   type Subject,
   type Upload,
   type UploadTarget
-} from "./client.js"
+} from "./client"
+import { createAttachmentsRepository as defineRepository } from "./query"
 
-export * from "./client.js"
+export type AttachmentsRepository<App = BetterApp> = Repository<ReturnType<typeof defineRepository<App>>["endpoints"]>
+
+/** Bind once at module scope with the server app's type to narrow the available inputs. */
+export function createAttachmentsRepository<App = BetterApp>(): AttachmentsRepository<App> {
+  return createHooks(defineRepository<App>())
+}
+
+export const attachmentsRepository: AttachmentsRepository = /* @__PURE__ */ createAttachmentsRepository()
+
+export * from "./client"
 
 /**
  * The attachments client for the nearest `BetterAppsProvider`. Each Better Apps client has one, so every hook shares
@@ -32,25 +41,8 @@ function useAttachmentsState<Selected>(select: (state: AttachmentsState) => Sele
   return useStore(attachments.store as AttachmentsClient["store"], select)
 }
 
-const isAborted = (error: unknown) => error instanceof BetterAppsClientError && error.code === "ABORTED"
 const none: AttachedFile[] = []
 const noUploads: Upload[] = []
-// A record whose files have signed URLs loads again this long before the first expires, and never more often than
-// `renewAtMostEvery`, in case the browser's clock is far ahead of the server's.
-const renewEarly = 60_000
-const renewAtMostEvery = 10_000
-// The longest delay `setTimeout` takes.
-const longestTimeout = 2 ** 31 - 1
-
-/** How long until a record's files should load again for fresh signed URLs, or `null` when none are signed. */
-function renewIn(files: readonly AttachedFile[], now: number): number | null {
-  const expiries = files.flatMap((file) => (file.urlExpiresAt ? [file.urlExpiresAt.getTime()] : []))
-  if (expiries.length === 0) {
-    return null
-  }
-  return Math.min(Math.max(renewAtMostEvery, Math.min(...expiries) - renewEarly - now), longestTimeout)
-}
-
 /** A record's files as `useAttachments` returns them. */
 export interface AttachmentsResult {
   /** In the record's order. */
@@ -61,7 +53,7 @@ export interface AttachmentsResult {
   detach(fileId: string): Promise<void>
   /** Puts the record's files in a new order, every file's id listed. */
   reorder(fileIds: readonly string[]): Promise<void>
-  /** The latest change the server refused, until the next one. */
+  /** The error from the most recent detach or reorder on this record, if it failed. */
   writeError: Error | null
   /** Whether a file is still being taken off. */
   isPending(fileId: string): boolean
@@ -73,44 +65,23 @@ export function useAttachments<Types extends AttachmentsTypes = AttachmentsTypes
 ): AttachmentsResult {
   const attachments = useAttachmentsClient()
   const { subjectType, subjectId } = subject
-  const loaded = useAttachmentsState((state) => state.subjects[subjectKey(subjectType, subjectId)])
-  const [writeError, setWriteError] = useState<Error | null>(null)
+  const key = subjectKey(subjectType, subjectId)
+  const loaded = useAttachmentsState((state) => state.subjects[key])
+  const { run, clear, writeError } = useWriteError(key)
   const loadedState = loaded?.state
-  useEffect(() => {
-    if (loadedState === undefined || loadedState === "idle") {
-      attachments.load(subjectType, [subjectId]).catch(() => undefined)
-    }
-  }, [attachments, subjectType, subjectId, loadedState])
-  const files = loaded?.files
-  // Signed URLs expire, so a record that's shown loads again before its first one does.
-  useEffect(() => {
-    const delay = renewIn(files ?? none, Date.now())
-    if (delay === null) {
-      return undefined
-    }
-    const timer = setTimeout(() => {
-      attachments.load(subjectType, [subjectId]).catch(() => undefined)
-    }, delay)
-    return () => clearTimeout(timer)
-  }, [attachments, subjectType, subjectId, files])
-  useEffect(() => attachments.onReset(() => setWriteError(null)), [attachments])
-  const write = useCallback(async (change: () => Promise<unknown>) => {
-    setWriteError(null)
-    try {
-      await change()
-    } catch (caught) {
-      if (!isAborted(caught)) {
-        setWriteError(caught as Error)
-      }
-    }
-  }, [])
+  attachmentsRepository.useAttachmentFiles({ subjectType, subjectId })
+  useEffect(() => attachments.onReset(clear), [attachments, clear])
   const detach = useCallback(
-    async (fileId: string) => write(() => attachments.detach({ subjectType, subjectId }, fileId)),
-    [attachments, write, subjectType, subjectId]
+    async (fileId: string) => {
+      await run(() => attachments.detach({ subjectType, subjectId }, fileId))
+    },
+    [attachments, run, subjectType, subjectId]
   )
   const reorder = useCallback(
-    async (fileIds: readonly string[]) => write(() => attachments.reorder({ subjectType, subjectId }, fileIds)),
-    [attachments, write, subjectType, subjectId]
+    async (fileIds: readonly string[]) => {
+      await run(() => attachments.reorder({ subjectType, subjectId }, fileIds))
+    },
+    [attachments, run, subjectType, subjectId]
   )
   const pending = loaded?.pending
   const isPending = useCallback((fileId: string) => pending?.includes(fileId) === true, [pending])
@@ -226,17 +197,6 @@ export function useDraftAttachments<Types extends AttachmentsTypes = Attachments
 export function useAttachmentSettings<Types extends AttachmentsTypes = AttachmentsTypes>(
   subjectType?: Types["subjectType"]
 ) {
-  const attachments = useAttachmentsClient()
-  const settings = useAttachmentsState((state) => state.settings[subjectType ?? ""])
-  const [error, setError] = useState<Error | null>(null)
-  const loaded = settings !== undefined
-  useEffect(() => {
-    if (!loaded) {
-      attachments.loadSettings(subjectType).then(
-        () => setError(null),
-        (caught: unknown) => setError(caught as Error)
-      )
-    }
-  }, [attachments, subjectType, loaded])
-  return { settings: (settings ?? null) as AttachmentSettings | null, error }
+  const { data, error } = attachmentsRepository.useAttachmentSettings(subjectType === undefined ? {} : { subjectType })
+  return { settings: data ?? null, error }
 }

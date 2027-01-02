@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test"
-import { dnsOverHttps, isRecordFound, type DnsResolver } from "./dns.js"
+import { dnsOverHttps, isRecordFound, type DnsResolver } from "./dns"
 
 /** A fetch that answers DNS-over-HTTPS queries from a table, recording each query's name and type. */
 function resolverWith(answers: Record<string, { Status: number; Answer?: { type: number; data: string }[] }>) {

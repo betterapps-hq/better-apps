@@ -1,11 +1,11 @@
 import type { FeatureSchema } from "@better-apps/core"
-import type { ActionDefinition } from "./action.js"
-import type { Capability } from "./deployment.js"
-import type { EventDefinition, EventHandler, NoEvents, OnAny, ScheduledWork } from "./events.js"
-import type { FeatureHttp } from "./http.js"
-import type { RouteDefinition } from "./route.js"
-import type { StandardSchemaV1 } from "./standard-schema.js"
-import type { SubjectDefinition, SubjectGrants } from "./subjects.js"
+import type { ActionDefinition } from "./action"
+import type { Capability } from "./deployment"
+import type { EventDefinition, EventHandler, NoEvents, OnAny, ScheduledWork } from "./events"
+import type { FeatureHttp } from "./http"
+import type { RouteDefinition } from "./route"
+import type { StandardSchemaV1 } from "./standard-schema"
+import type { SubjectDefinition, SubjectGrants } from "./subjects"
 
 /** An app feature, such as comments or audit history: its tables, actions and events. */
 export interface BetterAppsFeature<Events = NoEvents> {

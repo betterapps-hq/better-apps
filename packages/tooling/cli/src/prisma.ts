@@ -1,6 +1,6 @@
 import type { DatabaseSchema } from "better-apps"
-import { sqlTables, qualifiedTable, quote, referencedColumn, type Provider, type SqlTables } from "./sql-schema.js"
-import { capitalizeFirstLetter } from "./vendor/better-auth/packages/core/src/utils/string.js"
+import { sqlTables, qualifiedTable, quote, referencedColumn, type Provider, type SqlTables } from "./sql-schema"
+import { capitalizeFirstLetter } from "./vendor/better-auth/packages/core/src/utils/string"
 
 const types = {
   string: "String",

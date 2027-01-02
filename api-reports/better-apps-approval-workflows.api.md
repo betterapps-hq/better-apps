@@ -5,24 +5,24 @@
 ```ts
 
 import { ActionDefinition } from 'better-apps';
-import type { Actor } from 'better-apps';
-import type { Anchor } from '@better-apps/anchors';
-import type { AnchorKind } from '@better-apps/anchors';
-import type { Author } from 'better-apps';
+import { Actor } from 'better-apps';
+import { Anchor } from '@better-apps/anchors';
+import { AnchorKind } from '@better-apps/anchors';
+import { Author } from 'better-apps';
 import { BetterAppsError } from 'better-apps';
 import { BetterAppsEvent } from 'better-apps';
 import { EventContext } from 'better-apps';
 import { EventDefinition } from 'better-apps';
 import { EventHandlers } from 'better-apps';
 import { FeatureSchema } from 'better-apps';
-import type { InferSchemaInput } from 'better-apps';
+import { InferSchemaInput } from 'better-apps';
 import { InputIssue } from 'better-apps';
 import { OrgEventDefinition } from 'better-apps';
 import { RouteDefinition } from 'better-apps';
-import type { Share as Share_2 } from 'better-apps';
+import { Share as Share_2 } from 'better-apps';
 import { StandardSchemaIssue } from 'better-apps';
 import { StandardSchemaV1 } from 'better-apps';
-import type { SubjectArgs } from 'better-apps';
+import { SubjectArgs } from 'better-apps';
 import { SubjectDefinition } from 'better-apps';
 import { SubjectGrants } from 'better-apps';
 import { SubjectRef } from 'better-apps';
@@ -101,13 +101,11 @@ export type ChangedInputOf<Options extends WorkflowsOptions> = (RecordInput<Subj
     flow?: undefined;
     title?: undefined;
     data?: undefined;
-}) | {
-    [Key in FlowKeyOf<Options>]: RecordInput<SubjectTypeOf<Options>> & {
+}) | { [Key in FlowKeyOf<Options>]: RecordInput<SubjectTypeOf<Options>> & {
         flow: Key;
         version?: string | undefined;
         title?: string | undefined;
-    } & Partial<DataInput<Options["flows"][Key]>>;
-}[FlowKeyOf<Options>] | (OrgFlowRecord<Options> & Pick<ChangedInput, "version" | "title" | "data">);
+    } & Partial<DataInput<Options["flows"][Key]>>; }[FlowKeyOf<Options>] | (OrgFlowRecord<Options> & Pick<ChangedInput, "version" | "title" | "data">);
 
 // @public
 export type CheckAnswer<Check extends string = string> = {
@@ -461,9 +459,7 @@ export type OverrideInput = StepInput & {
 
 // @public
 export type OverrideInputOf<Options extends WorkflowsOptions> = Omit<OverrideInput, "to"> & {
-    to?: "approved" | "rejected" | {
-        [Key in FlowKeyOf<Options>]: StepKeyOf<Options["flows"][Key]>;
-    }[FlowKeyOf<Options>] | ([OrgSubjectTypeOf<Options>] extends [never] ? never : string & Record<never, never>) | undefined;
+    to?: "approved" | "rejected" | { [Key in FlowKeyOf<Options>]: StepKeyOf<Options["flows"][Key]>; }[FlowKeyOf<Options>] | ([OrgSubjectTypeOf<Options>] extends [never] ? never : string & Record<never, never>) | undefined;
 };
 
 // @public
@@ -505,12 +501,10 @@ export type PreviewInput = Omit<StartInput, "anchor" | "starter" | "validUntil">
 };
 
 // @public
-export type PreviewInputOf<Options extends WorkflowsOptions> = {
-    [Key in FlowKeyOf<Options>]: RecordInput<SubjectTypeOf<Options>> & {
+export type PreviewInputOf<Options extends WorkflowsOptions> = { [Key in FlowKeyOf<Options>]: RecordInput<SubjectTypeOf<Options>> & {
         flow: Key;
         responses?: readonly PreviewResponse<StepKeyOf<Options["flows"][Key]>>[] | undefined;
-    } & Omit<FlowStart<Options["flows"][Key]>, "starter" | "validUntil">;
-}[FlowKeyOf<Options>] | (OrgFlowRecord<Options> & Omit<PreviewInput, keyof RecordInput | "flow">);
+    } & Omit<FlowStart<Options["flows"][Key]>, "starter" | "validUntil">; }[FlowKeyOf<Options>] | (OrgFlowRecord<Options> & Omit<PreviewInput, keyof RecordInput | "flow">);
 
 // @public
 export type PreviewResponse<StepKey extends string = string> = {
@@ -799,9 +793,7 @@ export type Step = {
     key: string;
     name?: string | undefined;
     requires: readonly Requirement[];
-    on?: {
-        readonly [O in Outcome]?: Routes | undefined;
-    } | undefined;
+    on?: { readonly [O in Outcome]?: Routes | undefined; } | undefined;
     deadline?: Deadline | undefined;
     revises?: boolean | undefined;
     selfApproval?: boolean | undefined;
@@ -826,9 +818,9 @@ export type StepInput = {
 };
 
 // @public
-export type StepKeyOf<F extends Flow> = F["steps"][number]["key"] | (F["detours"] extends readonly (infer Detour extends {
+export type StepKeyOf<F extends Flow> = F["steps"][number]["key"] | (F["detours"] extends readonly (infer DetourStep extends {
     key: string;
-})[] ? Detour["key"] : never) | "starter";
+})[] ? DetourStep["key"] : never) | "starter";
 
 // Warning: (ae-forgotten-export) The symbol "stepStates" needs to be exported by the entry point index.d.ts
 //
@@ -2305,10 +2297,10 @@ export const workflowSubjectTypes: {
 
 // Warnings were encountered during analysis:
 //
-// dist/feature.d.ts:1079:9 - (ae-forgotten-export) The symbol "Shown" needs to be exported by the entry point index.d.ts
-// dist/options.d.ts:82:5 - (ae-forgotten-export) The symbol "Check" needs to be exported by the entry point index.d.ts
-// dist/options.d.ts:228:5 - (ae-forgotten-export) The symbol "Hook" needs to be exported by the entry point index.d.ts
-// dist/options.d.ts:489:5 - (ae-forgotten-export) The symbol "OrgSubjectTypeOf" needs to be exported by the entry point index.d.ts
+// dist/feature-415287fd.d.ts:293:3 - (ae-forgotten-export) The symbol "Check" needs to be exported by the entry point index.d.ts
+// dist/feature-415287fd.d.ts:439:3 - (ae-forgotten-export) The symbol "Hook" needs to be exported by the entry point index.d.ts
+// dist/feature-415287fd.d.ts:690:3 - (ae-forgotten-export) The symbol "OrgSubjectTypeOf" needs to be exported by the entry point index.d.ts
+// dist/feature-415287fd.d.ts:2442:5 - (ae-forgotten-export) The symbol "Shown" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
 

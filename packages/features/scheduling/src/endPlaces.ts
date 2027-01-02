@@ -1,11 +1,11 @@
-import type { OpenBooking } from "./access.js"
-import { changeEvent, logEvent, send, type Draft } from "./change.js"
-import type { Engine } from "./engine.js"
-import { as, loadPeopleIn, type BookedEvent, type Placed } from "./load.js"
-import { aboutBooking, statusBefore } from "./messages.js"
-import { clearRequest, freeEveryone, freeHosts, holdHosts, holdsWithout, setPlace, type Hold } from "./places.js"
-import { setTimer } from "./timers.js"
-import { toEndedBy } from "./views.js"
+import type { OpenBooking } from "./access"
+import { changeEvent, logEvent, send, type Draft } from "./change"
+import type { Engine } from "./engine"
+import { as, loadPeopleIn, type BookedEvent, type Placed } from "./load"
+import { aboutBooking, statusBefore } from "./messages"
+import { clearRequest, freeEveryone, freeHosts, holdHosts, holdsWithout, setPlace, type Hold } from "./places"
+import { setTimer } from "./timers"
+import { toEndedBy } from "./views"
 
 /** Some dates of a booking that end together. */
 export type Ending = Pick<OpenBooking, "booking" | "events" | "invitationComment" | "directory"> & {

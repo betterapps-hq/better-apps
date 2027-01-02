@@ -1,9 +1,9 @@
 import { createTestApp } from "@better-apps/testing"
 import { defineEvent, eventModel, setupFeature, type DatabaseLimits, type SubjectDefinition } from "better-apps"
 import { describe, expect, it, vi } from "vite-plus/test"
-import { day, hour, inRequests, refusal, setup, stepOf, stopTheClock, users } from "../test/app.js"
-import { workflows, type Flow } from "./index.js"
-import { assignmentModel, flowModel, logModel, responseModel, runModel, stepModel } from "./schema.js"
+import { day, hour, inRequests, refusal, setup, stepOf, stopTheClock, users } from "../test/app"
+import { workflows, type Flow } from "./index"
+import { assignmentModel, flowModel, logModel, responseModel, runModel, stepModel } from "./schema"
 
 stopTheClock()
 

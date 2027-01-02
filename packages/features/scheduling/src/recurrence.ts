@@ -1,7 +1,7 @@
 // The rules that a series repeats by: an `RRULE` that says which days, in the standard format.
 // See https://www.rfc-editor.org/rfc/rfc5545#section-3.3.10.
 import { RRuleTemporal } from "rrule-temporal"
-import { addDays, isDate, minutesOf, momentOf, weekdayOf, weekdays, type Weekday } from "./localTime.js"
+import { addDays, isDate, minutesOf, momentOf, weekdayOf, weekdays, type Weekday } from "./localTime"
 
 const frequencies = ["DAILY", "WEEKLY", "MONTHLY", "YEARLY"]
 /** The parts a rule can have, in the order they're written. */

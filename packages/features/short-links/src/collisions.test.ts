@@ -1,13 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test"
-import { cookieOf, expectCode, setup } from "../test/app.js"
-import { grantCookie, grantEntries } from "./cookie.js"
-import type { LinkHosts } from "./index.js"
+import { cookieOf, expectCode, setup } from "../test/app"
+import { grantCookie, grantEntries } from "./cookie"
+import type { LinkHosts } from "./index"
 
 // Codes the next links get, in order, before random ones.
 const next = vi.hoisted(() => [] as string[])
 
-vi.mock("./codes.js", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("./codes.js")>()
+vi.mock("./codes", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./codes")>()
   return { ...actual, generateCode: (length?: number) => next.shift() ?? actual.generateCode(length) }
 })
 

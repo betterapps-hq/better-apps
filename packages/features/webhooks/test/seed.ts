@@ -1,4 +1,4 @@
-import type { SeedContext } from "../../../tooling/adapter-test/test/seed-context.js"
+import type { SeedContext } from "../../../tooling/adapter-test/test/seed-context"
 import {
   destinationModel,
   subscriptionModel,
@@ -16,7 +16,7 @@ import {
   type AttemptRow,
   type ConnectionRow,
   type ReceivedRow
-} from "../src/schema.js"
+} from "../src/schema"
 
 /** Historical deliveries only. No network calls, jobs or credentials are needed. */
 export function seedWebhooks(

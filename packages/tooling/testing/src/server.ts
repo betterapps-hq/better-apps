@@ -2,9 +2,9 @@
 import { drizzleAdapter } from "@better-apps/database-drizzle"
 import type { DatabaseAdapter, DatabaseLimits, DatabaseSchema, Row } from "better-apps"
 import { afterAll } from "vite-plus/test"
-import { closeConnections, takeDatabase } from "./connections.js"
-import { mostD1Queries, type Opened, type StatementListener } from "./database.js"
-import { databaseKind, providers } from "./kinds.js"
+import { closeConnections, takeDatabase } from "./connections"
+import type { Opened, StatementListener } from "./database"
+import { databaseKind, mostD1Queries, providers } from "./kinds"
 
 afterAll(closeConnections)
 

@@ -1,4 +1,4 @@
-import type { SubjectRef } from "./subjects.js"
+import type { SubjectRef } from "./subjects"
 
 /** The cookie that tells guests apart. It holds a secret, never an id anyone else sees. */
 const cookieName = "better-apps-guest"

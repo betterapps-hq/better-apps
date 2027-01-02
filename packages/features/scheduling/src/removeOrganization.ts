@@ -1,9 +1,9 @@
 import type { WriteOperation } from "better-apps"
-import type { Config } from "./config.js"
-import { engineOf, isPresent, unique, type Context, type Engine } from "./engine.js"
-import type { Parsed } from "./inputs.js"
-import { keepNumbers } from "./numbers.js"
-import type { RemovalStep } from "./removePeople.js"
+import type { Config } from "./config"
+import { engineOf, isPresent, unique, type Context, type Engine } from "./engine"
+import type { Parsed } from "./inputs"
+import { keepNumbers } from "./numbers"
+import type { RemovalStep } from "./removePeople"
 import {
   attendeeModel,
   bookingModel,
@@ -14,7 +14,7 @@ import {
   seriesModel,
   type AttendeeRow,
   type EventRow
-} from "./schema.js"
+} from "./schema"
 
 /** The rows a part deletes, and what goes with them. */
 const deletedAtOnce = 20

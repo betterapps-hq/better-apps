@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test"
-import { defineAnchor, elementAnchor, isSafeSelector, textAnchor } from "./index.js"
+import { defineAnchor, elementAnchor, isSafeSelector, textAnchor } from "./index"
 
 describe("element anchors", () => {
   it("allow ids, data attributes, tag names and structural positions", () => {

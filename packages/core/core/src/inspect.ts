@@ -1,7 +1,7 @@
-import type { Row } from "./database.js"
-import type { DatabaseSchema, FieldAttribute } from "./schema.js"
-import type { SqlProvider } from "./sql-query.js"
-import { toSnakeCase } from "./string.js"
+import type { Row } from "./database"
+import type { DatabaseSchema, FieldAttribute } from "./schema"
+import type { SqlProvider } from "./sql-query"
+import { toSnakeCase } from "./string"
 
 // Each query reads the whole namespace once. Index names can differ between schema generators.
 function catalog(provider: SqlProvider, schema?: string) {

@@ -13,10 +13,10 @@ import {
   sightOfRecords,
   userOwner,
   type Context
-} from "./access.js"
-import { freeSlots } from "./cleanup.js"
-import { checkLimits, settingsOf, type Config, type Settings } from "./config.js"
-import { AttachmentsError } from "./errors.js"
+} from "./access"
+import { freeSlots } from "./cleanup"
+import { checkLimits, settingsOf, type Config, type Settings } from "./config"
+import { AttachmentsError } from "./errors"
 import type {
   AttachInput,
   DetachInput,
@@ -25,7 +25,7 @@ import type {
   ListOwnFilesInput,
   ReorderInput,
   SettingsInput
-} from "./options.js"
+} from "./options"
 import {
   byPosition,
   eventFile,
@@ -34,9 +34,9 @@ import {
   withoutUsers,
   type AttachedFile,
   type FileInfo
-} from "./present.js"
-import { deleteFiles, filesById, purge, removeLinks, retried } from "./removals.js"
-import { attachmentModel, fileModel, type Attachment, type AttachmentFile } from "./schema.js"
+} from "./present"
+import { deleteFiles, filesById, purge, removeLinks, retried } from "./removals"
+import { attachmentModel, fileModel, type Attachment, type AttachmentFile } from "./schema"
 
 /** What `attach` returns. */
 export interface AttachResult {

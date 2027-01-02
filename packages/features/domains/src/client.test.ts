@@ -1,22 +1,17 @@
 import { BetterAppsClientError } from "better-apps/client"
 import { describe, expect, it, vi } from "vite-plus/test"
-import { browser } from "../test/browser.js"
-import { createDomainsClient } from "./client.js"
+import { browser } from "../test/browser"
+import { createDomainsClient } from "./client"
 
 describe("domains client", () => {
-  it("is one store per Better Apps client", () => {
-    const { client, domains } = browser()
-    expect(createDomainsClient(client)).toBe(domains)
-  })
-
   it("loads the organization's domains with their dates", async () => {
     const { api, as, domains } = browser()
     await api.add({ kind: "subdomain", label: "acme" }, as("ada"))
-    expect(domains.store.getSnapshot().state).toBe("idle")
+    expect(domains.current().state).toBe("idle")
     const loading = domains.load()
-    expect(domains.store.getSnapshot().state).toBe("loading")
+    expect(domains.current().state).toBe("loading")
     await loading
-    const { state, list } = domains.store.getSnapshot()
+    const { state, list } = domains.current()
     expect(state).toBe("ready")
     expect(list).toMatchObject({ canManage: true, subdomainZone: "yourapp.com", customDomains: true, maxPerOrg: 10 })
     expect(list?.domains[0]?.createdAt).toBeInstanceOf(Date)
@@ -37,12 +32,25 @@ describe("domains client", () => {
     const call = vi.fn<typeof client.$call>(client.$call)
     const domains = createDomainsClient({ ...client, $call: call })
     await domains.load()
-    const list = domains.store.getSnapshot().list
+    const list = domains.current().list
     expect(list).not.toBeNull()
     const error = new BetterAppsClientError("HTTP_ERROR", "", { status })
     call.mockRejectedValueOnce(error)
     await expect(domains.load()).rejects.toBe(error)
-    expect(domains.store.getSnapshot()).toMatchObject({ state: "error", error, list: status === 503 ? list : null })
+    expect(domains.current()).toMatchObject({ state: "error", error, list: status === 503 ? list : null })
+  })
+
+  it("keeps the settings screen mounted during a background refresh", async () => {
+    const { domains, hold } = browser()
+    await domains.load()
+    const release = hold("GET")
+    const refresh = domains.load()
+    try {
+      expect(domains.current().state).toBe("ready")
+    } finally {
+      release()
+      await refresh
+    }
   })
 
   it("keeps changes made while a refresh was on its way", async () => {
@@ -63,13 +71,13 @@ describe("domains client", () => {
     const added = await domains.add({ kind: "subdomain", label: "other" })
     release()
     await refresh
-    expect(domains.store.getSnapshot().list?.domains).toEqual([added])
+    expect(domains.current().list?.domains).toEqual([added])
   })
 
   it("keeps a failed load's error", async () => {
     const { domains } = browser(null)
     await expect(domains.load()).rejects.toMatchObject({ code: "UNAUTHENTICATED" })
-    expect(domains.store.getSnapshot()).toMatchObject({ state: "error", error: { code: "UNAUTHENTICATED" } })
+    expect(domains.current()).toMatchObject({ state: "error", error: { code: "UNAUTHENTICATED" } })
   })
 
   it("adds, checks, makes primary and removes domains", async () => {
@@ -77,7 +85,7 @@ describe("domains client", () => {
     await domains.load()
     const subdomain = await domains.add({ kind: "subdomain", label: "acme" })
     const custom = await domains.add({ kind: "custom", hostname: "links.acme.com" })
-    const shown = () => domains.store.getSnapshot().list?.domains ?? []
+    const shown = () => domains.current().list?.domains ?? []
     expect(shown().map((domain) => [domain.hostname, domain.status, domain.primary])).toEqual([
       ["acme.yourapp.com", "active", true],
       ["links.acme.com", "pending", false]
@@ -85,7 +93,7 @@ describe("domains client", () => {
     await domains.check(custom.id)
     // It was checked a moment ago, so checking again waits, and the domain isn't left busy.
     await expect(domains.check(custom.id)).rejects.toMatchObject({ code: "RATE_LIMITED" })
-    expect(domains.store.getSnapshot().calls).toEqual({})
+    expect(domains.current().calls).toEqual({})
     await domains.setPrimary(subdomain.id)
     await expect(domains.setPrimary(subdomain.id, false)).resolves.toMatchObject({ primary: false })
     expect(shown().map((domain) => domain.primary)).toEqual([false, false])
@@ -109,7 +117,7 @@ describe("domains client", () => {
       await domains.check(custom.id)
       vi.setSystemTime(Date.now() + 11_000)
       await expect(domains.check(custom.id)).resolves.toMatchObject({ status: "active", primary: true })
-      expect(domains.store.getSnapshot().list?.domains).toMatchObject([{ id: custom.id, status: "active" }])
+      expect(domains.current().list?.domains).toMatchObject([{ id: custom.id, status: "active" }])
     } finally {
       vi.useRealTimers()
     }
@@ -121,10 +129,10 @@ describe("domains client", () => {
     const added = await domains.add({ kind: "subdomain", label: "acme" })
     const release = hold("DELETE")
     const removing = domains.remove(added.id)
-    expect(domains.store.getSnapshot().calls).toEqual({ [added.id]: "remove" })
+    expect(domains.current().calls).toEqual({ [added.id]: "remove" })
     release()
     await removing
-    expect(domains.store.getSnapshot().calls).toEqual({})
+    expect(domains.current().calls).toEqual({})
   })
 
   it("drops answers for the person before a reset", async () => {
@@ -134,19 +142,19 @@ describe("domains client", () => {
     const adding = domains.add({ kind: "subdomain", label: "acme" })
     domains.reset()
     release()
-    await adding
-    expect(domains.store.getSnapshot()).toEqual({ state: "idle", error: null, list: null, calls: {} })
+    await expect(adding).rejects.toMatchObject({ name: "AbortError" })
+    expect(domains.current()).toEqual({ state: "idle", error: null, list: null, calls: {} })
     const releaseList = hold("GET")
     const loading = domains.load()
     domains.reset()
     releaseList()
     await loading
-    expect(domains.store.getSnapshot().state).toBe("idle")
+    expect(domains.current().state).toBe("idle")
   })
 
   it("adds to nothing before the list loads", async () => {
     const { domains } = browser()
     await domains.add({ kind: "subdomain", label: "acme" })
-    expect(domains.store.getSnapshot().list).toBeNull()
+    expect(domains.current().list).toBeNull()
   })
 })

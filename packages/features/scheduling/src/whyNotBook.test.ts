@@ -1,9 +1,9 @@
 // What a page says about booking something, next to what the call then does. A button that's there has to work, and the
 // reason it isn't has to be one that the call refuses for.
 import { describe, expect, it, vi } from "vite-plus/test"
-import { at, guest, openForBooking, setup, stopTheClock, visit, visitor, type TestApp } from "../test/app.js"
-import { chance, seedsFor, type Chance } from "../test/random.js"
-import type { CannotBookReason, Viewer } from "./records.js"
+import { at, guest, openForBooking, setup, stopTheClock, visit, visitor, type TestApp } from "../test/app"
+import { chance, seedsFor, type Chance } from "../test/random"
+import type { CannotBookReason, Viewer } from "./records"
 
 stopTheClock()
 

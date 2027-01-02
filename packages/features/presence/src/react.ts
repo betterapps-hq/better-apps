@@ -17,10 +17,10 @@ import {
   type PresenceState,
   type RecordTypes,
   type Subject
-} from "./client.js"
-import { typingPlace } from "./limits.js"
+} from "./client"
+import { typingPlace } from "./limits"
 
-export * from "./client.js"
+export * from "./client"
 
 /**
  * The presence client for the nearest `BetterAppsProvider`. Each Better Apps client has one, so every hook shares its

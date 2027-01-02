@@ -6,24 +6,24 @@
 
 import { ActionDefinition } from 'better-apps';
 import { Actor } from 'better-apps';
-import type { Anchor } from '@better-apps/anchors';
-import type { AnchorKind } from '@better-apps/anchors';
-import type { Author } from 'better-apps';
+import { Anchor } from '@better-apps/anchors';
+import { AnchorKind } from '@better-apps/anchors';
+import { Author } from 'better-apps';
 import { BetterAppsError } from 'better-apps';
 import { BetterAppsEvent } from 'better-apps';
 import { EventDefinition } from 'better-apps';
 import { FeatureSchema } from 'better-apps';
-import type { FieldAttribute } from 'better-apps';
+import { FieldAttribute } from 'better-apps';
 import { MentionSource } from '@better-apps/mentions';
 import { OrgEventDefinition } from 'better-apps';
 import { ReceivedEventData } from 'better-apps';
-import type { Share } from 'better-apps';
+import { Share } from 'better-apps';
 import { StandardSchemaIssue } from 'better-apps';
 import { StandardSchemaV1 } from 'better-apps';
-import type { SubjectArgs } from 'better-apps';
+import { SubjectArgs } from 'better-apps';
 import { SubjectDefinition } from 'better-apps';
 import { SubjectGrants } from 'better-apps';
-import type { SubjectRef } from 'better-apps';
+import { SubjectRef } from 'better-apps';
 import { UserProfile } from 'better-apps';
 
 // @public
@@ -322,7 +322,7 @@ export function comments<const Options extends CommentsOptions>(options: Options
         };
     };
     readonly actions: {
-        listThreads: ActionDefinition<StandardSchemaV1<ListThreadsInput<keyof Options["subjects"] & string, (Options["anchors"] extends infer T ? T extends Options["anchors"] ? T extends readonly (infer Anchor)[] ? Anchor extends AnchorKind<infer Kind extends string, infer Value> ? AnchorInput<Kind, Value> : never : never : never : never)["kind"]>, ListThreadsInput<keyof Options["subjects"] & string, (Options["anchors"] extends infer T ? T extends Options["anchors"] ? T extends readonly (infer Anchor)[] ? Anchor extends AnchorKind<infer Kind extends string, infer Value> ? AnchorInput<Kind, Value> : never : never : never : never)["kind"]>>, ThreadPage<ShownThread<Options["additionalFields"] extends {
+        listThreads: ActionDefinition<StandardSchemaV1<ListThreadsInput<keyof Options["subjects"] & string, (Options["anchors"] extends (infer T) ? T extends Options["anchors"] ? T extends readonly (infer Anchor)[] ? Anchor extends AnchorKind<infer Kind extends string, infer Value> ? AnchorInput<Kind, Value> : never : never : never : never)["kind"]>, ListThreadsInput<keyof Options["subjects"] & string, (Options["anchors"] extends (infer T) ? T extends Options["anchors"] ? T extends readonly (infer Anchor)[] ? Anchor extends AnchorKind<infer Kind extends string, infer Value> ? AnchorInput<Kind, Value> : never : never : never : never)["kind"]>>, ThreadPage<ShownThread<Options["additionalFields"] extends {
         thread: infer Fields;
         } ? InferFields<Fields> : Record<never, never>>>, Readonly<Record<never, never>>> & {
             serverOnly?: false | undefined;
@@ -743,9 +743,7 @@ export interface HookArgs<Input> {
 // Warning: (ae-forgotten-export) The symbol "FieldValueOf" needs to be exported by the entry point index.d.ts
 //
 // @public
-export type InferFields<Fields> = {
-    -readonly [Name in keyof Fields]: Fields[Name] extends FieldAttribute ? Fields[Name]["required"] extends false ? FieldValueOf<Fields[Name]> | null : FieldValueOf<Fields[Name]> : never;
-};
+export type InferFields<Fields> = { -readonly [Name in keyof Fields]: Fields[Name] extends FieldAttribute ? Fields[Name]["required"] extends false ? FieldValueOf<Fields[Name]> | null : FieldValueOf<Fields[Name]> : never; };
 
 // @public
 export function isUlid(value: unknown): value is string;
@@ -928,9 +926,7 @@ export interface TypesOf<Options extends CommentsOptions> {
     // Warning: (ae-forgotten-export) The symbol "VisibilityOf" needs to be exported by the entry point index.d.ts
     //
     // (undocumented)
-    visibility: "default" | {
-        [Name in keyof Options["subjects"]]: VisibilityOf<Options["subjects"][Name]>;
-    }[keyof Options["subjects"]];
+    visibility: "default" | { [Name in keyof Options["subjects"]]: VisibilityOf<Options["subjects"][Name]>; }[keyof Options["subjects"]];
 }
 
 // @public

@@ -1,5 +1,5 @@
-export { limits, previewWidths } from "./config.js"
-export { AttachmentsError, type AttachmentsErrorCode } from "./errors.js"
+export { limits, previewWidths } from "./config"
+export { AttachmentsError, type AttachmentsErrorCode } from "./errors"
 export {
   attachmentEvents,
   type AttachmentEventData,
@@ -9,8 +9,8 @@ export {
   type EventFile,
   type FileDeletedReason,
   type RecordData
-} from "./events.js"
-export { attachments, type AttachmentsFeature, type ClientAttachmentEvent } from "./feature.js"
+} from "./events"
+export { attachments, type AttachmentsFeature, type ClientAttachmentEvent } from "./feature"
 export type {
   AttachInput,
   AttachmentRules,
@@ -30,10 +30,10 @@ export type {
   StandaloneRules,
   TypesOf,
   UploadTarget
-} from "./options.js"
-export type { AttachedFile, FileInfo, FileOwner } from "./present.js"
-export type { AttachmentSettings, AttachResult, GetFileResult, ListFilesResult, ListOwnFilesResult } from "./records.js"
-export type { BulkStep } from "./removals.js"
+} from "./options"
+export type { AttachedFile, FileInfo, FileOwner } from "./present"
+export type { AttachmentSettings, AttachResult, GetFileResult, ListFilesResult, ListOwnFilesResult } from "./records"
+export type { BulkStep } from "./removals"
 export {
   fileSubjectType,
   attachmentModel,
@@ -45,8 +45,8 @@ export {
   type AttachmentFile,
   type AttachmentMove,
   type FileStatus
-} from "./schema.js"
-export type { SweepResult } from "./cleanup.js"
+} from "./schema"
+export type { SweepResult } from "./cleanup"
 export {
   memoryStorage,
   type MemoryStorage,
@@ -57,5 +57,5 @@ export {
   type StorageRange,
   type StoredBody,
   type StoredObject
-} from "./storage.js"
-export type { CompleteUploadResult, CreateUploadResult, UploadRequest } from "./uploads.js"
+} from "./storage"
+export type { CompleteUploadResult, CreateUploadResult, UploadRequest } from "./uploads"

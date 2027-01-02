@@ -1,10 +1,10 @@
 // A page's connection to a record's room, through everything that can happen to it: joining, checking access again
 // halfway through its time, dropping, and being refused.
 import { BetterAppsClientError } from "better-apps/client"
-import type { ConnectResult } from "./feature.js"
-import { limits } from "./limits.js"
-import type { PageSocket, PageSocketConstructor } from "./local.js"
-import { ping, subprotocol, ticketPrefix, type ClosingReason, type PageMessage, type RoomMessage } from "./protocol.js"
+import type { ConnectResult } from "./feature"
+import { limits } from "./limits"
+import type { PageSocket, PageSocketConstructor } from "./local"
+import { ping, subprotocol, ticketPrefix, type ClosingReason, type PageMessage, type RoomMessage } from "./protocol"
 
 /** What a connection tells the record it's for. */
 export interface ConnectionEvents {

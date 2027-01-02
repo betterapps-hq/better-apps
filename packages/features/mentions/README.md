@@ -62,3 +62,9 @@ createBetterApps({
 - `removeUser({ userId })`, from server code only, removes every mention a user made or received.
 
 Run `better-apps generate` to add its table, `btap_mentions_mention`, to your schema.
+
+## Query repository
+
+Use `createMentionsRepository<typeof app>().endpoints` from `@better-apps/mentions/query` in loaders and
+`createMentionsRepository<typeof app>()` from `@better-apps/mentions/react` for typed hooks. Both use the
+[same client cache](../../core/query/README.md).

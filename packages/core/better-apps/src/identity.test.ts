@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test"
-import { BetterAppsError, isInOwningOrg, isOrgAdmin, localIdentity, lookupProfiles } from "./index.js"
+import { BetterAppsError, isInOwningOrg, isOrgAdmin, localIdentity, lookupProfiles } from "./index"
 
 const request = new Request("https://app.test/")
 

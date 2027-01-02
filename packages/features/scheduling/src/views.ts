@@ -14,9 +14,9 @@ import {
   type LoadedEvent,
   type LoadedSeries,
   type Placed
-} from "./load.js"
-import { asPicked, momentOfLocal } from "./localTime.js"
-import { isStillOpen, whyNotCancel, whyNotReschedule, type Asking } from "./notice.js"
+} from "./load"
+import { asPicked, momentOfLocal } from "./localTime"
+import { isStillOpen, whyNotCancel, whyNotReschedule, type Asking } from "./notice"
 import type {
   Attendee,
   Booking,
@@ -31,7 +31,7 @@ import type {
   Schedule,
   ScheduledEvent,
   SharedSettings
-} from "./records.js"
+} from "./records"
 import type {
   AttendeeRow,
   BookingRow,
@@ -43,7 +43,7 @@ import type {
   ResourceRow,
   ScheduleRow,
   SeriesRow
-} from "./schema.js"
+} from "./schema"
 
 const dateOrNull = (text: string | null) => (text === null ? null : new Date(text))
 

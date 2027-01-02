@@ -1,9 +1,9 @@
 // Random teams, hours, time zones and rooms, checked against a second calculation that shares no code with the real one.
 import { describe, expect, it, vi } from "vite-plus/test"
-import { colleagues, guest, setup, stopTheClock, visitor, type TestApp } from "../test/app.js"
-import { modelOf, type ModelEvent, type ModelEventType, type ModelHost, type ModelSchedule } from "../test/model.js"
-import { chance, compare, places, seedsFor, someHours, someSchedule } from "../test/random.js"
-import { SchedulingError } from "./errors.js"
+import { colleagues, guest, setup, stopTheClock, visitor, type TestApp } from "../test/app"
+import { modelOf, type ModelEvent, type ModelEventType, type ModelHost, type ModelSchedule } from "../test/model"
+import { chance, compare, places, seedsFor, someHours, someSchedule } from "../test/random"
+import { SchedulingError } from "./errors"
 
 stopTheClock()
 

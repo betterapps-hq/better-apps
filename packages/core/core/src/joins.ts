@@ -1,5 +1,5 @@
-import type { AdapterDriver } from "./factory.js"
-import type { DatabaseSchema, JoinOption, Row, TableSchema } from "./index.js"
+import type { AdapterDriver } from "./factory"
+import type { DatabaseSchema, JoinOption, Row, TableSchema } from "./index"
 
 // As in Better Auth, infer cardinality and direction from references. Resolve a page in batches
 // so a driver without native relation support never needs one query per parent.

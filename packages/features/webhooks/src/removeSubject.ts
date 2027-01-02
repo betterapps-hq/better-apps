@@ -1,11 +1,11 @@
-import type { RemovalStep } from "./calls.js"
-import type { Config } from "./config.js"
-import type { Context } from "./context.js"
-import { deletedAtOnce } from "./deletePart.js"
-import { eraseEvents } from "./eraseEvents.js"
-import type { Parsed } from "./inputs.js"
-import { eventSubjectModel, type EventSubjectRow } from "./schema.js"
-import { is, isNot } from "./where.js"
+import type { RemovalStep } from "./calls"
+import type { Config } from "./config"
+import type { Context } from "./context"
+import { deletedAtOnce } from "./deletePart"
+import { eraseEvents } from "./eraseEvents"
+import type { Parsed } from "./inputs"
+import { eventSubjectModel, type EventSubjectRow } from "./schema"
+import { is, isNot } from "./where"
 
 /**
  * Erases a part of the events about a record that the app deleted, from the log of every destination. What still waits

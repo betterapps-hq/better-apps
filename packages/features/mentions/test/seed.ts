@@ -1,6 +1,6 @@
-import type { SeedContext } from "../../../tooling/adapter-test/test/seed-context.js"
-import type { Mention } from "../src/feature.js"
-import { mentionToken, truncateText } from "../src/tokens.js"
+import type { SeedContext } from "../../../tooling/adapter-test/test/seed-context"
+import type { Mention } from "../src/feature"
+import { mentionToken, truncateText } from "../src/tokens"
 
 type Message = { id: string; orgId: string; authorId: string; threadId: string; text: string; createdAt: Date }
 

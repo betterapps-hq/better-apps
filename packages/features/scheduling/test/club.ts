@@ -1,6 +1,6 @@
 // A fencing club with two halls, for tests of rooms and anything else that only one event can use at a time.
-import type { CreateEventInput } from "../src/callInputs.js"
-import { at, everyDay, giveHours, setup, type TestApp } from "./app.js"
+import type { CreateEventInput } from "../src/callInputs"
+import { at, everyDay, giveHours, setup, type TestApp } from "./app"
 
 /** A fencing club that's open from eight to ten, with two halls. Maya and Theo teach there. */
 export async function openClub(test: TestApp = setup() as TestApp) {

@@ -7,7 +7,7 @@ import { join, resolve } from "node:path"
 import { pathToFileURL } from "node:url"
 import { drizzleAdapter } from "@better-apps/database-drizzle"
 import type { DatabaseSchema } from "better-apps"
-import { providers, type ServerKind } from "./kinds.js"
+import { providers, type ServerKind } from "./kinds"
 
 type Provider = (typeof providers)[ServerKind]
 type Tables = Record<string, unknown>

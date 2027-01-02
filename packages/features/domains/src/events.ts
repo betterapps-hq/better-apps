@@ -1,6 +1,6 @@
 import { defineEvent, type ReceivedEventData } from "better-apps"
-import { exampleDomain, exampleOrgId, exampleRenewalError } from "./examples.js"
-import type { DomainKind, DomainStatus } from "./schema.js"
+import { exampleDomain, exampleOrgId, exampleRenewalError } from "./examples"
+import type { DomainKind, DomainStatus } from "./schema"
 
 /** What domain events carry about a domain, so a subscriber never needs to query back. */
 export interface DomainSummary {

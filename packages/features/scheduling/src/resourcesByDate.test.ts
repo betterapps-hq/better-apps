@@ -1,9 +1,9 @@
 // Another room than the series' own on some of its dates, saved together with the series.
 import { describe, expect, it } from "vite-plus/test"
-import { at, limitQueries, stopTheClock } from "../test/app.js"
-import { checkEverything } from "../test/check.js"
-import { openClub, whyNot } from "../test/club.js"
-import type { CreateEventInput, UpdateSeriesInput } from "./callInputs.js"
+import { at, limitQueries, stopTheClock } from "../test/app"
+import { checkEverything } from "../test/check"
+import { openClub, whyNot } from "../test/club"
+import type { CreateEventInput, UpdateSeriesInput } from "./callInputs"
 
 stopTheClock()
 

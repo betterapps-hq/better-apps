@@ -1,6 +1,6 @@
 // Signatures as Standard Webhooks describes them: https://www.standardwebhooks.com
-import { fromBase64, toBase64 } from "./base64.js"
-import { hash, isSignedWith, joinBytes } from "./hmac.js"
+import { fromBase64, toBase64 } from "./base64"
+import { hash, isSignedWith, joinBytes } from "./hmac"
 
 const secretPrefix = "whsec_"
 

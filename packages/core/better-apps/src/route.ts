@@ -1,9 +1,9 @@
 import type { DatabaseAdapter } from "@better-apps/core"
-import type { EmitOptions, EventData, NoEvents } from "./events.js"
-import type { Actor, Identity } from "./identity.js"
-import type { StandardSchemaV1 } from "./standard-schema.js"
-import type { Subjects } from "./subjects.js"
-import type { Measure } from "./telemetry.js"
+import type { EmitOptions, EventData, NoEvents } from "./events"
+import type { Actor, Identity } from "./identity"
+import type { StandardSchemaV1 } from "./standard-schema"
+import type { Subjects } from "./subjects"
+import type { Measure } from "./telemetry"
 
 /** The methods a route answers. `GET` routes also answer `HEAD`. */
 export type RouteMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE"

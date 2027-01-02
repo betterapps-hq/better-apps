@@ -6,9 +6,9 @@ import { roomName } from "@better-apps/presence/room"
 import { createTestApp } from "@better-apps/testing"
 import { createBetterAppsClient } from "better-apps/client"
 import { afterAll, beforeAll, describe, expect, it, vi } from "vite-plus/test"
-import { presenceSubjects, secret, subjects, users } from "../test/rules.js"
-import { startWorker } from "../test/runtime.js"
-import { remotePresence } from "./index.js"
+import { presenceSubjects, secret, subjects, users } from "../test/rules"
+import { startWorker } from "../test/runtime"
+import { remotePresence } from "./index"
 
 let worker: Awaited<ReturnType<typeof startWorker>>
 

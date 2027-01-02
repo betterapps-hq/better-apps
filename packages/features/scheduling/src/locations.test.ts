@@ -14,9 +14,9 @@ import {
   stopTheClock,
   weekdays,
   type TestApp
-} from "../test/app.js"
-import type { CreateScheduleInput, ListSchedulesInput } from "./callInputs.js"
-import type { WeeklyHours } from "./records.js"
+} from "../test/app"
+import type { CreateScheduleInput, ListSchedulesInput } from "./callInputs"
+import type { WeeklyHours } from "./records"
 
 stopTheClock()
 

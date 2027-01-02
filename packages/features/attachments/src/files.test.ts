@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vite-plus/test"
-import { allowsType, cleanContentType, cleanName, contentDisposition, isInline, tooLargeMessage } from "./files.js"
-import { parseRange } from "./routes.js"
-import { memoryStorage } from "./storage.js"
-import { createSigner } from "./tokens.js"
+import { allowsType, cleanContentType, cleanName, contentDisposition, isInline, tooLargeMessage } from "./files"
+import { parseRange } from "./routes"
+import { memoryStorage } from "./storage"
+import { createSigner } from "./tokens"
 
 describe("cleanName", () => {
   it("keeps the last part of a path, without control characters", () => {

@@ -2,9 +2,9 @@ import { defineAnchor, elementAnchor } from "@better-apps/anchors"
 import { createTestApp } from "@better-apps/testing"
 import { eventModel, getFeatureTables, type StandardSchemaV1 } from "better-apps"
 import { describe, expect, expectTypeOf, it } from "vite-plus/test"
-import type { CommentsEventData } from "./events.js"
-import { comments, type Comment, type ShownThread } from "./index.js"
-import { commentModel, threadModel } from "./schema.js"
+import type { CommentsEventData } from "./events"
+import { comments, type Comment, type ShownThread } from "./index"
+import { commentModel, threadModel } from "./schema"
 
 const invoice = { canComment: () => true }
 

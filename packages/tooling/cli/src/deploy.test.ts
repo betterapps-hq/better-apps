@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync, readdirSync, readFileSync } from "n
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { it, expect } from "vite-plus/test"
-import { run } from "./cli.js"
+import { run } from "./cli"
 
 it("previews a named app with no database access, config edits or live deploy fallback", async () => {
   const cwd = mkdtempSync(join(tmpdir(), "deployment-"))

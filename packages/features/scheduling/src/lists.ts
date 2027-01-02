@@ -16,19 +16,19 @@ import {
   type SeenRows,
   type ShownBooking,
   type WaysIn
-} from "./access.js"
-import { withoutUndefined, type Config } from "./config.js"
-import { canCreateEvent } from "./createEvent.js"
-import { engineOf, findIn, orgOf, requireActor, unique, type Context, type Engine } from "./engine.js"
-import { asList, ofEvent, startingAt, startsFor, whereAnswer, whereOf } from "./filters.js"
-import type { Parsed } from "./inputs.js"
-import { isWhole, loadListed, notRunOut, partOfIt, peopleIn, readDirectory } from "./load.js"
-import { minute } from "./localTime.js"
-import { namedIn, withOrgOfNamed } from "./namedOrg.js"
-import type { BookingStatus, EventSeries, EventStatus, ScheduledEvent, Viewer } from "./records.js"
-import { attendeeModel, seriesModel, type AttendeeRow, type EventRow, type SeriesRow } from "./schema.js"
-import { showSeries } from "./seriesAccess.js"
-import { statusInSeries, toPlaceStatus } from "./views.js"
+} from "./access"
+import { withoutUndefined, type Config } from "./config"
+import { canCreateEvent } from "./createEvent"
+import { engineOf, findIn, orgOf, requireActor, unique, type Context, type Engine } from "./engine"
+import { asList, ofEvent, startingAt, startsFor, whereAnswer, whereOf } from "./filters"
+import type { Parsed } from "./inputs"
+import { isWhole, loadListed, notRunOut, partOfIt, peopleIn, readDirectory } from "./load"
+import { minute } from "./localTime"
+import { namedIn, withOrgOfNamed } from "./namedOrg"
+import type { BookingStatus, EventSeries, EventStatus, ScheduledEvent, Viewer } from "./records"
+import { attendeeModel, seriesModel, type AttendeeRow, type EventRow, type SeriesRow } from "./schema"
+import { showSeries } from "./seriesAccess"
+import { statusInSeries, toPlaceStatus } from "./views"
 
 type ListInput = Parsed<"listBookings"> | Parsed<"listEvents"> | Parsed<"listSeries">
 

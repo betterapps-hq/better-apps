@@ -1,14 +1,14 @@
-import type { KnownDays, UsesResources } from "./change.js"
-import { findIn, groupsOf, isPresent, readSchedulesOf, unique, type Engine } from "./engine.js"
-import { startsFor } from "./filters.js"
-import { byTurn, everyoneIn, type Team } from "./hosting.js"
-import { openRanges, originOf, slotStarts } from "./hours.js"
-import { longestBreak } from "./limits.js"
-import { hasRunOut } from "./load.js"
-import { addDays, dateAt, dayLength, minute, startOfDay } from "./localTime.js"
-import { notOpen, type Refusal } from "./notice.js"
-import { intersect, isClear, merge, overlaps, subtract, type Range } from "./ranges.js"
-import type { Overlap } from "./records.js"
+import type { KnownDays, UsesResources } from "./change"
+import { findIn, groupsOf, isPresent, readSchedulesOf, unique, type Engine } from "./engine"
+import { startsFor } from "./filters"
+import { byTurn, everyoneIn, type Team } from "./hosting"
+import { openRanges, originOf, slotStarts } from "./hours"
+import { longestBreak } from "./limits"
+import { hasRunOut } from "./load"
+import { addDays, dateAt, dayLength, minute, startOfDay } from "./localTime"
+import { notOpen, type Refusal } from "./notice"
+import { intersect, isClear, merge, overlaps, subtract, type Range } from "./ranges"
+import type { Overlap } from "./records"
 import {
   inTheWayOf,
   readResources,
@@ -16,7 +16,7 @@ import {
   type InTheWay,
   type KnownResources,
   type ResourceDays
-} from "./resourceDays.js"
+} from "./resourceDays"
 import {
   attendeeModel,
   eventModel,
@@ -26,7 +26,7 @@ import {
   type EventRow,
   type EventSettings,
   type ScheduleRow
-} from "./schema.js"
+} from "./schema"
 
 /** A host's hours: the schedule they're booked by, and their default one, whose days off and total count too. */
 export type HostSchedules = { schedule: ScheduleRow | null; defaultSchedule: ScheduleRow | null }

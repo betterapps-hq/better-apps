@@ -1,5 +1,13 @@
-// React hooks over the webhooks store, with no UI: apps bring their own forms, lists and buttons.
-import { useBetterApps, usePending, useQueryPage, useQueryRead, useWriteError } from "@better-apps/react"
+// React hooks over the webhooks repository, with no UI: apps bring their own forms, lists and buttons.
+import {
+  createHooks,
+  type Repository,
+  useBetterApps,
+  usePending,
+  useQueryPage,
+  useQueryRead,
+  useWriteError
+} from "@better-apps/react"
 import type { BetterApp } from "better-apps"
 import { BetterAppsClientError, type Serialized } from "better-apps/client"
 import { useCallback, useMemo } from "react"
@@ -21,14 +29,24 @@ import {
   type ShownReceivedEventWithPayload,
   type WebhooksClient,
   type WriteName
-} from "./client.js"
+} from "./client"
+import { createWebhooksRepository as defineRepository } from "./query"
 import type {
   NewWebhookConnectionSecret,
   NewWebhookSecret,
   WebhookAttempt,
   WebhookConnectionSecret,
   WebhookSecret
-} from "./records.js"
+} from "./records"
+
+export type WebhooksRepository<App = BetterApp> = Repository<ReturnType<typeof defineRepository<App>>["endpoints"]>
+
+/** Bind once at module scope with the server app's type to narrow the available inputs. */
+export function createWebhooksRepository<App = BetterApp>(): WebhooksRepository<App> {
+  return createHooks(defineRepository<App>())
+}
+
+export const webhooksRepository: WebhooksRepository = /* @__PURE__ */ createWebhooksRepository()
 
 /** Where a read stands. */
 export type ReadResult = {
@@ -233,7 +251,7 @@ const hasCode = (error: unknown, code: string) => error instanceof BetterAppsCli
 /** Makes changes, and remembers why the latest was refused for as long as the hook is about the same thing. */
 function useWrites(webhooks: WebhooksClient, about: string, ids: readonly string[]) {
   const { run, writeError } = useWriteError(about)
-  const isPending = usePending(webhooks.store, ids)
+  const isPending = usePending(webhooks.activity, ids)
   const write = useCallback(
     <Name extends WriteName>(name: Name, input: unknown): Promise<OutputOf<BetterApp, Name> | null> =>
       run(() => webhooks.write(name, input as InputOf<BetterApp, Name>)),

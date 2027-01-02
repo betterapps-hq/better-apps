@@ -8,7 +8,7 @@ import type {
   SortBy,
   Where,
   WriteOperation
-} from "../src/index.js"
+} from "../src/index"
 
 function compare(left: unknown, right: unknown): number {
   const a = left instanceof Date ? left.getTime() : left

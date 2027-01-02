@@ -1,9 +1,9 @@
 // Checking a custom domain with its provider and the DNS, and when to check it next. The provider and DNS calls are
 // here; the decisions they feed are plain functions.
-import { isRecordFound, type DnsResolver } from "./dns.js"
-import { DomainsError } from "./errors.js"
-import { HostnameProviderError, type DnsRecord, type HostnameProvider, type ProviderHostname } from "./provider.js"
-import type { CheckedRecord, DomainRow, DomainStatus } from "./schema.js"
+import { isRecordFound, type DnsResolver } from "./dns"
+import { DomainsError } from "./errors"
+import { HostnameProviderError, type DnsRecord, type HostnameProvider, type ProviderHostname } from "./provider"
+import type { CheckedRecord, DomainRow, DomainStatus } from "./schema"
 
 /** Minutes from each scheduled check of a pending domain to the next, by how many have run; the last one repeats. */
 export const checkScheduleMinutes: readonly number[] = [1, 2, 5, 10, 15, 30, 60, 120, 240]

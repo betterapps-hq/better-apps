@@ -1,11 +1,11 @@
 // Taking files off records and deleting files, for single changes and pages of bulk jobs alike. Rows go first, in one
 // batch with their events; bytes go after. Files whose bytes fail to delete stay `deleted`, and the sweep retries them.
 import { BetterAppsError, type DatabaseAdapter, type SubjectRef, type Where, type WriteOperation } from "better-apps"
-import { isUnkept, type Context } from "./access.js"
-import type { Config } from "./config.js"
-import type { AttachmentRemovedData, DetachReason, FileDeletedReason } from "./events.js"
-import { eventFile } from "./present.js"
-import { attachmentModel, fileModel, removalModel, type Attachment, type AttachmentFile } from "./schema.js"
+import { isUnkept, type Context } from "./access"
+import type { Config } from "./config"
+import type { AttachmentRemovedData, DetachReason, FileDeletedReason } from "./events"
+import { eventFile } from "./present"
+import { attachmentModel, fileModel, removalModel, type Attachment, type AttachmentFile } from "./schema"
 
 /** What removals write with: an action's or a subscriber's database, events and subjects. */
 export type Writer = Pick<Context, "db" | "emit" | "subjects">

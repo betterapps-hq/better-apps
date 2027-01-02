@@ -12,12 +12,12 @@ import {
 import { eq } from "drizzle-orm"
 import { sqliteTable, text } from "drizzle-orm/sqlite-core"
 import { describe, expect, it } from "vite-plus/test"
-import { registerCases } from "../../adapter-test/test/selection.js"
-import { isSqlite, testDatabase } from "./databases.js"
-import { testIdentity, testUserHeader } from "./identity.js"
-import { createTestApp } from "./index.js"
-import { recordTelemetry } from "./telemetry.js"
-import { databaseTests, libraryTests } from "./vitest.js"
+import { registerCases } from "../../adapter-test/test/selection"
+import { isSqlite, testDatabase } from "./databases"
+import { testIdentity, testUserHeader } from "./identity"
+import { createTestApp } from "./index"
+import { recordTelemetry } from "./telemetry"
+import { databaseTests, libraryTests } from "./vitest"
 
 const taskFeature = setupFeature({ events: { "task.created": defineEvent<{ taskId: string; title: string }>() } })
 const tasks = taskFeature.defineFeature({

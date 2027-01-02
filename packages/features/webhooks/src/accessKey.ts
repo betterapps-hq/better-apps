@@ -1,5 +1,5 @@
-import { BetterAppsClientError, queryKey, type QueryData, type QueryOptions } from "better-apps/client"
-import type { webhooksHttp } from "./http.js"
+import { BetterAppsClientError, queryKey, type QueryData } from "better-apps/client"
+import type { webhooksHttp } from "./http"
 
 type Routes = typeof webhooksHttp
 type ReadRoute = { [Name in keyof Routes]: Routes[Name]["method"] extends "GET" ? Name : never }[keyof Routes]
@@ -51,7 +51,7 @@ function resourceKey(name: ReadName, input: QueryData, missing: ReadName) {
 }
 
 /** A 401 ends the session. A 404 affects just one resource. A 403 follows the permission that was lost. */
-export const accessKey: NonNullable<QueryOptions<ReadName>["accessKey"]> = (name, input, refusal) => {
+export function accessKey(name: ReadName, input: QueryData, refusal: { name: ReadName; status: 401 | 403 | 404 }) {
   if (refusal.status === 401) {
     return "session"
   }
@@ -75,10 +75,10 @@ const gone = new BetterAppsClientError("NOT_FOUND", "It was removed.", { status:
 const hidden = new BetterAppsClientError("NOT_FOUND", "We couldn’t find this record.", { status: 404 })
 
 /** A forbidden list must not reveal whether an individual record exists. */
-export function errorFor(removedIds: ReadonlySet<unknown>): NonNullable<QueryOptions<ReadName>["errorFor"]> {
-  return (input, relatedStatus) => {
+export function errorFor(removedIds: ReadonlySet<unknown>) {
+  return (input: QueryData, status?: 401 | 403 | 404) => {
     if (
-      relatedStatus === 403 &&
+      status === 403 &&
       ["destinationId", "connectionId", "deliveryId", "receivedEventId"].some((id) => id in input)
     ) {
       return hidden

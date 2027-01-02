@@ -1,6 +1,6 @@
 // The line that people wait in when they want to change the same thing, without a database.
 import { describe, expect, it } from "vite-plus/test"
-import { countPlaces, newTurn, whatIsClaimed } from "./turns.js"
+import { countPlaces, newTurn, whatIsClaimed } from "./turns"
 
 const soon = () => performance.now() + 5000
 const sleep = async (time: number) => new Promise((resolve) => setTimeout(resolve, time))

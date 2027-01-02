@@ -4,13 +4,13 @@
 
 ```ts
 
-import type { DatabaseAdapter } from 'better-apps';
-import type { DatabaseAdapterFactory } from 'better-apps';
-import type { DatabaseLimits } from 'better-apps';
+import { DatabaseAdapter } from 'better-apps';
+import { DatabaseAdapterFactory } from 'better-apps';
+import { DatabaseLimits } from 'better-apps';
 import { DatabaseSync } from 'node:sqlite';
-import type { Row } from 'better-apps';
+import { Row } from 'better-apps';
 import { SqliteRemoteDatabase } from 'drizzle-orm/sqlite-proxy';
-import type { WriteOperation } from 'better-apps';
+import { WriteOperation } from 'better-apps';
 
 // @public
 export const countsQueries: boolean;

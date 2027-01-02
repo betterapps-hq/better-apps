@@ -1,7 +1,7 @@
-import { betterAuthTests } from "../../../tooling/adapter-test/test/better-auth.js"
-import { enabled, providers } from "../../../tooling/adapter-test/test/sql.js"
-import { generatedD1 } from "../test/d1.js"
-import { generatedKysely } from "../test/generated.js"
+import { betterAuthTests } from "../../../tooling/adapter-test/test/better-auth"
+import { enabled, providers } from "../../../tooling/adapter-test/test/sql"
+import { generatedD1 } from "../test/d1"
+import { generatedKysely } from "../test/generated"
 
 await betterAuthTests("kysely-d1", generatedD1)
 

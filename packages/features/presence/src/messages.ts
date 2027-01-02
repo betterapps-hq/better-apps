@@ -1,8 +1,8 @@
 // Reading what pages send. Browsers send it, so nothing is trusted: a field that isn't right is left out, and the rest
 // of the message still counts.
 import { BetterAppsError, type InputIssue, type StandardSchemaV1 } from "better-apps"
-import { fits, limits, sizeProblem, typingPlace } from "./limits.js"
-import type { CursorPlace, JsonObject, PageMessage, Place } from "./protocol.js"
+import { fits, limits, sizeProblem, typingPlace } from "./limits"
+import type { CursorPlace, JsonObject, PageMessage, Place } from "./protocol"
 
 const isObject = (value: unknown): value is JsonObject =>
   typeof value === "object" && value !== null && !Array.isArray(value)

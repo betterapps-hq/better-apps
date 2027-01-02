@@ -10,31 +10,31 @@ import {
   withBreaks,
   type Asking,
   type Bookable
-} from "./availability.js"
-import { placeBooker, refuseDates, sendNew, whoBooks } from "./booker.js"
-import { logSeries, type Draft } from "./change.js"
-import { findIn, isPresent, once, unique, type Engine } from "./engine.js"
-import { refuseInput, SchedulingError } from "./errors.js"
-import { readHosts, requireOpen } from "./eventTypes.js"
-import { readFree } from "./freeTimes.js"
-import { bookableAs, readHostDays, whereaboutsOf } from "./getAvailability.js"
-import { byTurn, everyoneIn, teamOf, withHost, type Team } from "./hosting.js"
-import { answerInvited, joinPlaces } from "./joinEvent.js"
-import { as, isBooked, loadAround, readDirectory, type LoadedBooking, type LoadedEvent } from "./load.js"
-import { asPicked, localTimeAt, minute } from "./localTime.js"
-import { makeChange } from "./makeChange.js"
-import { notOpen, refuse, type Refusal } from "./notice.js"
-import { readNumbers } from "./numbers.js"
-import { pickForDates } from "./pickForDates.js"
-import { giveTurns, hostIds } from "./places.js"
-import { isWithin, overlaps, type Range } from "./ranges.js"
-import type { Overlap } from "./records.js"
-import { plannedDates, withEnd } from "./recurrence.js"
-import { issuesOf, type InTheWay } from "./resourceDays.js"
-import { eventModel, type EventRow } from "./schema.js"
-import { findShared, hasSame, isInWindow, isStillWanted, roomIn, type Shared } from "./seats.js"
-import { addSeries, planSeries } from "./series.js"
-import { overlapsOfResources } from "./settleResources.js"
+} from "./availability"
+import { placeBooker, refuseDates, sendNew, whoBooks } from "./booker"
+import { logSeries, type Draft } from "./change"
+import { findIn, isPresent, once, unique, type Engine } from "./engine"
+import { refuseInput, SchedulingError } from "./errors"
+import { readHosts, requireOpen } from "./eventTypes"
+import { readFree } from "./freeTimes"
+import { bookableAs, readHostDays, whereaboutsOf } from "./getAvailability"
+import { byTurn, everyoneIn, teamOf, withHost, type Team } from "./hosting"
+import { answerInvited, joinPlaces } from "./joinEvent"
+import { as, isBooked, loadAround, readDirectory, type LoadedBooking, type LoadedEvent } from "./load"
+import { asPicked, localTimeAt, minute } from "./localTime"
+import { makeChange } from "./makeChange"
+import { notOpen, refuse, type Refusal } from "./notice"
+import { readNumbers } from "./numbers"
+import { pickForDates } from "./pickForDates"
+import { giveTurns, hostIds } from "./places"
+import { isWithin, overlaps, type Range } from "./ranges"
+import type { Overlap } from "./records"
+import { plannedDates, withEnd } from "./recurrence"
+import { issuesOf, type InTheWay } from "./resourceDays"
+import { eventModel, type EventRow } from "./schema"
+import { findShared, hasSame, isInWindow, isStillWanted, roomIn, type Shared } from "./seats"
+import { addSeries, planSeries } from "./series"
+import { overlapsOfResources } from "./settleResources"
 import {
   likelyHosts,
   notAmong,
@@ -45,8 +45,8 @@ import {
   type PickedHost,
   type PlaceOf,
   type WantedSlot
-} from "./slot.js"
-import { setTimer } from "./timers.js"
+} from "./slot"
+import { setTimer } from "./timers"
 
 const isFull: Refusal = { code: "FULL", message: "That time is full. Pick another one." }
 const isTooMany: Refusal = { code: "FULL", message: "That's more people than fit." }

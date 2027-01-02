@@ -1,8 +1,8 @@
 // The rooms' own settings, checked when the app or the room starts, so a mistake shows up before anyone joins.
 import type { StandardSchemaV1 } from "better-apps"
-import { limits, type Rate } from "./limits.js"
-import type { RoomFacts, RoomRules, RoomSubjects } from "./options.js"
-import type { AwayAfter, Sends } from "./protocol.js"
+import { limits, type Rate } from "./limits"
+import type { RoomFacts, RoomRules, RoomSubjects } from "./options"
+import type { AwayAfter, Sends } from "./protocol"
 
 /** A record type's room settings, checked and filled in. */
 export interface ResolvedRules {

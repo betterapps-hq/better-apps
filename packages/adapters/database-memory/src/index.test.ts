@@ -1,13 +1,13 @@
 import { adapterTestSchema as schema, runAdapterTests } from "@better-apps/adapter-test"
 import { it, expect } from "vite-plus/test"
-import { featureCase } from "../../../tooling/adapter-test/test/feature-case.js"
-import { fullRun } from "../../../tooling/adapter-test/test/feature-performance.js"
-import { featureSchema } from "../../../tooling/adapter-test/test/feature-seeds.js"
-import { outputTransformTests } from "../../../tooling/adapter-test/test/output-transforms.js"
-import { measureAdapter } from "../../../tooling/adapter-test/test/performance.js"
-import { relationSchema, relationTests } from "../../../tooling/adapter-test/test/relations.js"
-import { registerBenchmark } from "../../../tooling/adapter-test/test/selection.js"
-import { memoryAdapter } from "./index.js"
+import { featureCase } from "../../../tooling/adapter-test/test/feature-case"
+import { fullRun } from "../../../tooling/adapter-test/test/feature-performance"
+import { featureSchema } from "../../../tooling/adapter-test/test/feature-seeds"
+import { outputTransformTests } from "../../../tooling/adapter-test/test/output-transforms"
+import { measureAdapter } from "../../../tooling/adapter-test/test/performance"
+import { relationSchema, relationTests } from "../../../tooling/adapter-test/test/relations"
+import { registerBenchmark } from "../../../tooling/adapter-test/test/selection"
+import { memoryAdapter } from "./index"
 
 if (fullRun) {
   featureCase("memory", () => memoryAdapter()({ schema: featureSchema }))

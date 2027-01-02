@@ -1,7 +1,7 @@
 // Rooms in this process's memory, for tests on Node.
-import { roomName, type PresenceAdapter } from "./adapter.js"
-import { ping, subprotocol, ticketPrefix } from "./protocol.js"
-import { createRoom, resolveSubjects, type Room } from "./room.js"
+import { roomName, type PresenceAdapter } from "./adapter"
+import { ping, subprotocol, ticketPrefix } from "./protocol"
+import { createRoom, resolveSubjects, type Room } from "./room"
 
 /** The parts of a browser's `WebSocket` presence uses. */
 export interface PageSocket extends EventTarget {

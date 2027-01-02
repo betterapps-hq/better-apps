@@ -4,8 +4,8 @@ import { testDatabase } from "@better-apps/testing/database"
 import { testIdentity } from "@better-apps/testing/identity"
 import { createBetterApps, defineFeature, type EventHandler } from "better-apps"
 import { describe, expect, it } from "vite-plus/test"
-import { at, guest, openForBooking, refusal, stopTheClock, users, visitor } from "../test/app.js"
-import { scheduling, type SchedulingEventData } from "./index.js"
+import { at, guest, openForBooking, refusal, stopTheClock, users, visitor } from "../test/app"
+import { scheduling, type SchedulingEventData } from "./index"
 
 stopTheClock()
 

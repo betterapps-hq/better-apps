@@ -3,13 +3,14 @@ import { BetterAppsProvider } from "@better-apps/react"
 import { act, configure, renderHook, waitFor } from "@testing-library/react"
 import { createBetterAppsClient } from "better-apps/client"
 import type { ReactNode } from "react"
-import { describe, expect, it } from "vite-plus/test"
-import { setup, whenShared } from "../test/app.js"
-import { browser } from "../test/browser.js"
-import { commentsHttp } from "./http.js"
-import type { CommentsOptions } from "./index.js"
+import { describe, expect, it, vi } from "vite-plus/test"
+import { setup, whenShared } from "../test/app"
+import { browser } from "../test/browser"
+import { commentsHttp } from "./http"
+import type { CommentsOptions } from "./index"
+import { createCommentsRepository } from "./query"
 import {
-  countKey,
+  createCommentsClient,
   useComments,
   useCreateThread,
   useDeleteThread,
@@ -21,7 +22,7 @@ import {
   useThreadCounts,
   useThreads,
   useUpdateAnchor
-} from "./react.js"
+} from "./react"
 
 // `waitFor` gives up after a second by default, and a busy computer can take longer. The limit only ends a wait that
 // would never finish, short of the test's own timeout so the failure says what it waited for.
@@ -38,12 +39,6 @@ function rendered(userId: "ada" | "bob" | "gus" = "bob", extra: Partial<Comments
 }
 
 describe("comments hooks", () => {
-  it("share one comments client per Better Apps client", () => {
-    const { wrapper } = rendered()
-    const { result } = renderHook(() => [useComments(), useComments()], { wrapper })
-    expect(result.current[0]).toBe(result.current[1])
-  })
-
   it("load a subject's threads, and show a new one at once", async () => {
     const { api, as, wrapper } = rendered()
     await api.createThread({ ...onInvoice, comment: { text: "Existing" } }, as("ada"))
@@ -150,6 +145,28 @@ describe("comments hooks", () => {
       expect(await older).toMatchObject({ code: "FORBIDDEN" })
     })
     expect(result.current).toMatchObject({ status: "success", error: null })
+  })
+
+  it("keeps an open thread during a network failure and catches up on the next refresh", async () => {
+    const { client, api, as } = browser()
+    const { thread } = await api.createThread({ ...onInvoice, comment: { text: "First" } }, as("ada"))
+    const call = vi.fn<typeof client.$call>(client.$call)
+    const viewer = { ...client, $call: call }
+    const comments = createCommentsClient(viewer)
+    const { result } = renderHook(() => useThread(thread.id), {
+      wrapper: ({ children }) => <BetterAppsProvider client={viewer}>{children}</BetterAppsProvider>
+    })
+    const messages = () => result.current.comments.map((comment) => comment.text)
+    await waitFor(() => expect(messages()).toEqual(["First"]))
+    await api.reply({ threadId: thread.id, text: "New while offline" }, as("ada"))
+    call.mockRejectedValueOnce(new TypeError("Failed to fetch"))
+    await act(async () => {
+      await expect(comments.loadThread(thread.id)).rejects.toThrow("Failed to fetch")
+    })
+    expect(messages()).toEqual(["First"])
+    await act(() => comments.loadThread(thread.id))
+    expect(messages()).toEqual(["First", "New while offline"])
+    expect(result.current.error).toBeNull()
   })
 
   it("load a thread with its comments, and reply", async () => {
@@ -269,18 +286,23 @@ describe("comments hooks", () => {
       wrapper
     })
     // The first request is still out when the reset comes, so its answer is ignored and a second one is made.
-    expect(requests).toEqual(["GET /thread-counts"])
+    await waitFor(() => expect(requests).toEqual(["GET /thread-counts"]))
     act(() => result.current.comments.reset())
     await waitFor(() => expect(result.current.counts).toEqual({ "inv-1": { open: 1, total: 1 } }))
     expect(requests).toEqual(["GET /thread-counts", "GET /thread-counts"])
   })
 
   it("load failed counts again when the list mounts", async () => {
-    const { wrapper, comments } = rendered()
-    comments.store.setState((state) => ({
-      ...state,
-      counts: { [countKey("invoice", "inv-1")]: { open: 0, total: 0, state: "error" } }
-    }))
+    const { client } = browser("bob")
+    const viewer = {
+      ...client,
+      $call: vi.fn<typeof client.$call>(client.$call).mockRejectedValueOnce(new Error("offline"))
+    }
+    const comments = createCommentsClient(viewer)
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <BetterAppsProvider client={viewer}>{children}</BetterAppsProvider>
+    )
+    await expect(comments.loadCounts("invoice", ["inv-1"])).rejects.toThrow("offline")
     const { result } = renderHook(() => useThreadCounts("invoice", ["inv-1"]), { wrapper })
     await waitFor(() => expect(result.current).toEqual({ "inv-1": { open: 0, total: 0 } }))
   })
@@ -313,4 +335,34 @@ describe("comments hooks", () => {
     })
     expect(refused.result.current.error).toMatchObject({ code: "FORBIDDEN" })
   })
+})
+
+it("keeps mounted lists, replies and counts current after writes through the headless repository", async () => {
+  const { client, api, as, wrapper } = rendered()
+  const { thread } = await api.createThread({ ...onInvoice, comment: { text: "First" } }, as("bob"))
+  const { result } = renderHook(
+    () => ({
+      list: useThreads(onInvoice),
+      detail: useThread(thread.id),
+      counts: useThreadCounts("invoice", ["inv-1"])
+    }),
+    { wrapper }
+  )
+  await waitFor(() => {
+    expect(result.current.list.threads).toHaveLength(1)
+    expect(result.current.detail.comments).toHaveLength(1)
+    expect(result.current.counts["inv-1"]?.total).toBe(1)
+  })
+  const { createThread, reply } = createCommentsRepository().endpoints
+  await act(async () => {
+    await createThread.run(client, { ...onInvoice, comment: { text: "Second" } })
+  })
+  await waitFor(() => {
+    expect(result.current.list.threads).toHaveLength(2)
+    expect(result.current.counts["inv-1"]?.total).toBe(2)
+  })
+  await act(async () => {
+    await reply.run(client, { threadId: thread.id, text: "Reply" })
+  })
+  await waitFor(() => expect(result.current.detail.comments).toHaveLength(2))
 })

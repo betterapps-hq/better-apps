@@ -1,13 +1,13 @@
 // Signing up for an event that's on the calendar.
-import { isStaff, openEvent, ownPlacesIn } from "./access.js"
-import { checkAdditionalFields, keptAdditionalFields } from "./additionalFields.js"
-import { placesOfOne } from "./alreadyIn.js"
-import { stepAgain } from "./answerStep.js"
-import { placeBooker, readBooker, sendNew, whoBooks, type BookInput, type NewBooking } from "./booker.js"
-import { changeBooking, changePlace, logEvent, send, type Draft } from "./change.js"
-import { isPresent, unique, type Engine } from "./engine.js"
-import { notFound, SchedulingError } from "./errors.js"
-import { requireBooking } from "./getAvailability.js"
+import { isStaff, openEvent, ownPlacesIn } from "./access"
+import { checkAdditionalFields, keptAdditionalFields } from "./additionalFields"
+import { placesOfOne } from "./alreadyIn"
+import { stepAgain } from "./answerStep"
+import { placeBooker, readBooker, sendNew, whoBooks, type BookInput, type NewBooking } from "./booker"
+import { changeBooking, changePlace, logEvent, send, type Draft } from "./change"
+import { isPresent, unique, type Engine } from "./engine"
+import { notFound, SchedulingError } from "./errors"
+import { requireBooking } from "./getAvailability"
 import {
   isBooked,
   isInWhole,
@@ -19,17 +19,17 @@ import {
   type LoadedBooking,
   type LoadedEvent,
   type ReadOwn
-} from "./load.js"
-import { makeChange } from "./makeChange.js"
-import { aboutConfirmed, aboutWaiting, statusBefore } from "./messages.js"
-import { entryTo, refuse, whyNotCome, wholeOnly, type Entering, type Entry } from "./notice.js"
-import { readNumbers } from "./numbers.js"
-import { comeIn, hostIds, setPlace } from "./places.js"
-import type { Overlap } from "./records.js"
-import { requireStaff, runHook } from "./rules.js"
-import { setTimer } from "./timers.js"
-import { toEvent } from "./views.js"
-import { givePlaces } from "./waitlist.js"
+} from "./load"
+import { makeChange } from "./makeChange"
+import { aboutConfirmed, aboutWaiting, statusBefore } from "./messages"
+import { entryTo, refuse, whyNotCome, wholeOnly, type Entering, type Entry } from "./notice"
+import { readNumbers } from "./numbers"
+import { comeIn, hostIds, setPlace } from "./places"
+import type { Overlap } from "./records"
+import { requireStaff, runHook } from "./rules"
+import { setTimer } from "./timers"
+import { toEvent } from "./views"
+import { givePlaces } from "./waitlist"
 
 /** Whether a booking is for the caller, and not for someone that a host or the app's hook named. */
 const isForCaller = ({ trusted }: Engine, { person }: Pick<BookInput, "person">): boolean =>

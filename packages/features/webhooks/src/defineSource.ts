@@ -1,5 +1,5 @@
 import type { DatabaseAdapter } from "better-apps"
-import type { ReceivedEventWithPayload, SecretFrom } from "./records.js"
+import type { ReceivedEventWithPayload, SecretFrom } from "./records"
 
 /** A request, as a kind of source reads it. */
 export type SourceRequest = {

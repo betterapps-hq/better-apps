@@ -1,14 +1,14 @@
 // How programs outside the app respond for a check: with an address made for one step, or with the check's token, for a
 // program that names the record.
 import { setupFeature, type RouteContext } from "better-apps"
-import { answerRecord, answerStep, type CheckCaller } from "./checks.js"
-import type { Config } from "./config.js"
-import { WorkflowsError, refuseInput } from "./errors.js"
-import { workflowsEvents } from "./events.js"
-import { hashOf } from "./ids.js"
-import { routeInputs } from "./inputs.js"
-import { limits } from "./limits.js"
-import { assignmentModel, type AssignmentRow } from "./schema.js"
+import { answerRecord, answerStep, type CheckCaller } from "./checks"
+import type { Config } from "./config"
+import { WorkflowsError, refuseInput } from "./errors"
+import { workflowsEvents } from "./events"
+import { hashOf } from "./ids"
+import { routeInputs } from "./inputs"
+import { limits } from "./limits"
+import { assignmentModel, type AssignmentRow } from "./schema"
 
 const { defineRoute } = setupFeature({ events: workflowsEvents })
 

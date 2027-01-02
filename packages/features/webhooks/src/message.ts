@@ -1,11 +1,11 @@
 // What a source found in a request, checked and made fit for every database.
-import type { SourceMessage } from "./defineSource.js"
-import { SourceError } from "./errors.js"
-import { joinBytes } from "./hmac.js"
-import { tooLarge } from "./readBody.js"
-import type { Message } from "./received.js"
-import type { Source } from "./resolveSources.js"
-import { tidyJson, tidyText } from "./tidy.js"
+import type { SourceMessage } from "./defineSource"
+import { SourceError } from "./errors"
+import { joinBytes } from "./hmac"
+import { tooLarge } from "./readBody"
+import type { Message } from "./received"
+import type { Source } from "./resolveSources"
+import { tidyJson, tidyText } from "./tidy"
 
 /** The longest id and type, in characters. */
 const longestName = 255

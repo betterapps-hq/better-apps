@@ -1,5 +1,5 @@
-import { mostD1Queries, type TestDatabase } from "./database.js"
-import { databaseKind } from "./kinds.js"
+import type { TestDatabase } from "./database"
+import { databaseKind, mostD1Queries } from "./kinds"
 
 /** For tests of how many queries something takes. D1 has a limit for each request. */
 export const countsQueries = databaseKind === "sqlite" || databaseKind === "d1"

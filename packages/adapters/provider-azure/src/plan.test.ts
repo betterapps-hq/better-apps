@@ -5,7 +5,7 @@ import { webhooks } from "@better-apps/webhooks"
 import { createBetterApps, localIdentity, getFeatureTables, type DeploymentPlan } from "better-apps"
 import { pgTable, text } from "drizzle-orm/pg-core"
 import { describe, expect, it } from "vite-plus/test"
-import { azure, type AzureOptions } from "./index.js"
+import { azure, type AzureOptions } from "./index"
 
 const identity = localIdentity()
 const name = "better-invoices"

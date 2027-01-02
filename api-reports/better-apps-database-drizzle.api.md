@@ -4,8 +4,8 @@
 
 ```ts
 
-import type { DatabaseAdapterFactory } from '@better-apps/core';
-import type { DatabaseLimits } from '@better-apps/core';
+import { DatabaseAdapterFactory } from '@better-apps/core';
+import { DatabaseLimits } from '@better-apps/core';
 
 // @public
 export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig): DatabaseAdapterFactory;

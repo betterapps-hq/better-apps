@@ -1,4 +1,4 @@
-import type { InputIssue } from "./errors.js"
+import type { InputIssue } from "./errors"
 
 /** An error an action call failed with. `code` is the server's, such as `NOT_FOUND`, so a UI can react to it. */
 export class BetterAppsClientError extends Error {

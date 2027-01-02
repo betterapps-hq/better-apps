@@ -1,7 +1,7 @@
 // Better Auth basic and joins suites, adapted to a second collection and a mapped, unique reference.
 import type { DatabaseAdapter, DatabaseSchema, Row } from "@better-apps/core"
 import { it, expect } from "vite-plus/test"
-import { adapterTestSchema } from "../src/schema.js"
+import { adapterTestSchema } from "../src/schema"
 
 const owner = { type: "string", fieldName: "commentId", references: { model: "comment", field: "id" } } as const
 export const relationSchema: DatabaseSchema = {

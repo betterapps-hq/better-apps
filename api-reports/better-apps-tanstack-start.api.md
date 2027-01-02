@@ -4,10 +4,10 @@
 
 ```ts
 
-import type { BetterApp } from 'better-apps';
-import type { BetterAppsApi } from 'better-apps';
+import { BetterApp } from 'better-apps';
+import { BetterAppsApi } from 'better-apps';
 import { BetterAppsClient } from 'better-apps/client';
-import type { BetterAppsFeature } from 'better-apps';
+import { BetterAppsFeature } from 'better-apps';
 import { Register } from '@tanstack/react-start';
 import { RequestServerOptions } from '@tanstack/react-start';
 

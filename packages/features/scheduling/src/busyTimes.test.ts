@@ -1,9 +1,9 @@
 // When rooms are taken or closed, and by what.
 import { describe, expect, it } from "vite-plus/test"
-import { at, everyDay, guest, hostedBy, limitQueries, openTeam, setup, stopTheClock, visitor } from "../test/app.js"
-import type { TestApp } from "../test/app.js"
-import { openClub, whyNot } from "../test/club.js"
-import type { ListBusyTimesInput } from "./callInputs.js"
+import { at, everyDay, guest, hostedBy, limitQueries, openTeam, setup, stopTheClock, visitor } from "../test/app"
+import type { TestApp } from "../test/app"
+import { openClub, whyNot } from "../test/club"
+import type { ListBusyTimesInput } from "./callInputs"
 
 stopTheClock()
 

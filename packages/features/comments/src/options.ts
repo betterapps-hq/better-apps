@@ -1,6 +1,6 @@
 import type { AnchorKind } from "@better-apps/anchors"
 import type { Actor, Author, Share, StandardSchemaV1, SubjectArgs, SubjectRef } from "better-apps"
-import type { AdditionalFields, CommentThread, InferFields } from "./schema.js"
+import type { AdditionalFields, CommentThread, InferFields } from "./schema"
 
 type Check<Args> = (args: Args) => boolean | Promise<boolean>
 

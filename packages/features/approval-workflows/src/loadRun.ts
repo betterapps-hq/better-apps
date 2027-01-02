@@ -8,10 +8,10 @@ import type {
   Subjects,
   Where
 } from "better-apps"
-import type { Config } from "./config.js"
-import type { workflowsEvents } from "./events.js"
-import { getStep, keyOf, planFlow, type Plan, type Requirement, type Step } from "./flow.js"
-import { isSomeone, partyOf, type Party } from "./people.js"
+import type { Config } from "./config"
+import type { workflowsEvents } from "./events"
+import { getStep, keyOf, planFlow, type Plan, type Requirement, type Step } from "./flow"
+import { isSomeone, partyOf, type Party } from "./people"
 import {
   assignmentModel,
   responseModel,
@@ -21,7 +21,7 @@ import {
   type ResponseRow,
   type RunRow,
   type StepRow
-} from "./schema.js"
+} from "./schema"
 
 /** What changing a run needs, from an action, a route or an event. */
 export type Engine = {

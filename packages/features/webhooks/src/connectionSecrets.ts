@@ -1,14 +1,14 @@
 // What a customer's system signs with: choosing it, and replacing it without a gap.
-import { notFound, requireConnection } from "./access.js"
-import type { Config } from "./config.js"
-import { readConnection, toConnection, toConnectionChange } from "./connections.js"
-import type { Context } from "./context.js"
-import { refuseInput, WebhooksError } from "./errors.js"
-import type { Parsed } from "./inputs.js"
-import type { NewWebhookConnectionSecret, WebhookConnectionSecret } from "./records.js"
-import type { Source } from "./resolveSources.js"
-import type { SecretRow } from "./schema.js"
-import { createSecret } from "./signature.js"
+import { notFound, requireConnection } from "./access"
+import type { Config } from "./config"
+import { readConnection, toConnection, toConnectionChange } from "./connections"
+import type { Context } from "./context"
+import { refuseInput, WebhooksError } from "./errors"
+import type { Parsed } from "./inputs"
+import type { NewWebhookConnectionSecret, WebhookConnectionSecret } from "./records"
+import type { Source } from "./resolveSources"
+import type { SecretRow } from "./schema"
+import { createSecret } from "./signature"
 import {
   checkSecretCount,
   readSecrets,
@@ -16,7 +16,7 @@ import {
   toReplaceWrites,
   toSecretRemoval,
   toSecretRow
-} from "./storedSecrets.js"
+} from "./storedSecrets"
 
 /** The secret somebody pasted, or a new one for a sender that asks for it. `null` while the sender has to show one. */
 export function chooseSecret({ isSecret, secretFrom }: Source, given: string | undefined): string | null {

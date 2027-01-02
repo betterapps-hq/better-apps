@@ -1,7 +1,7 @@
 import { defineEvent, type ReceivedEventData, type SubjectRef, type Subjects } from "better-apps"
-import { exampleClick, exampleLink } from "./examples.js"
-import type { LinkOwner, ShortLink } from "./link.js"
-import type { LinkPerson, LinkSubject, OwnerType, UpdateLinkInput } from "./options.js"
+import { exampleClick, exampleLink } from "./examples"
+import type { LinkOwner, ShortLink } from "./link"
+import type { LinkPerson, LinkSubject, OwnerType, UpdateLinkInput } from "./options"
 
 /** Whose link was opened, as events about opening one carry it. */
 export interface OpenedLink {

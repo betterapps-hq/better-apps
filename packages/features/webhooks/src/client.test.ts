@@ -1,10 +1,10 @@
 // The store by itself, and what it shows while answers are on their way.
 import { describe, expect, it, vi } from "vite-plus/test"
-import { add, minutes, receiver, setup, stopTheClock } from "../test/app.js"
-import { browser } from "../test/browser.js"
-import { fromStripe, stripeEvent, stripeSecret } from "../test/senders.js"
-import { createWebhooksClient, readKey } from "./client.js"
-import { github, stripe } from "./sources.js"
+import { add, minutes, receiver, setup, stopTheClock } from "../test/app"
+import { browser } from "../test/browser"
+import { fromStripe, stripeEvent, stripeSecret } from "../test/senders"
+import { createWebhooksClient, readKey } from "./client"
+import { github, stripe } from "./sources"
 
 stopTheClock()
 
@@ -127,7 +127,7 @@ describe("a change", () => {
       code: "NOT_FOUND"
     })
     await expect.poll(() => webhooks.find("list", {})?.data?.destinations).toEqual([])
-    expect(webhooks.store.getSnapshot().pending).toEqual([])
+    expect(webhooks.activity.getSnapshot().pending).toEqual([])
   })
 })
 
@@ -347,11 +347,4 @@ describe("a read", () => {
     )
     expect(readKey("list", { status: ["paused"] })).not.toBe(readKey("list", { status: ["enabled"] }))
   })
-})
-
-it("has one store for each client", () => {
-  const t = setup()
-  const { client, webhooks } = browser(t)
-  expect(createWebhooksClient(client)).toBe(webhooks)
-  expect(browser(t).webhooks).not.toBe(webhooks)
 })

@@ -1,7 +1,7 @@
 // Asking people to come to every date of a series.
 import { describe, expect, it } from "vite-plus/test"
-import { at, guest, hostedBy, limitQueries, refusal, setup, stopTheClock, type TestApp } from "../test/app.js"
-import { checkEverything } from "../test/check.js"
+import { at, guest, hostedBy, limitQueries, refusal, setup, stopTheClock, type TestApp } from "../test/app"
+import { checkEverything } from "../test/check"
 
 stopTheClock()
 

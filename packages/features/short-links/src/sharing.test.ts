@@ -1,7 +1,7 @@
 // Who a link lets in, the app's own data on it, links for one person, and links the server makes for itself.
 import { afterEach, describe, expect, it, vi } from "vite-plus/test"
-import { cookiesOf, documents, expectCode, invoices, options, setup, type UserId } from "../test/app.js"
-import type { LinkHosts, LinkRules, ShortLink } from "./index.js"
+import { cookiesOf, documents, expectCode, invoices, options, setup, type UserId } from "../test/app"
+import type { LinkHosts, LinkRules, ShortLink } from "./index"
 
 const inv1 = { subjectType: "invoice", subjectId: "inv-1" } as const
 const doc1 = { subjectType: "document", subjectId: "doc-1" } as const

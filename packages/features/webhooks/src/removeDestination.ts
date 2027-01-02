@@ -1,12 +1,12 @@
 import type { WriteOperation } from "better-apps"
-import { requireDestination } from "./access.js"
-import type { Config } from "./config.js"
-import type { Context } from "./context.js"
-import { deletePart } from "./deletePart.js"
-import { readDestination } from "./destinations.js"
-import type { Parsed } from "./inputs.js"
-import { destinationModel, secretModel, subscriptionModel } from "./schema.js"
-import { is, isIn } from "./where.js"
+import { requireDestination } from "./access"
+import type { Config } from "./config"
+import type { Context } from "./context"
+import { deletePart } from "./deletePart"
+import { readDestination } from "./destinations"
+import type { Parsed } from "./inputs"
+import { destinationModel, secretModel, subscriptionModel } from "./schema"
+import { is, isIn } from "./where"
 
 /** Takes destinations away at once, with their secrets and tokens. Runs delete their logs, a part at a time. */
 export function toRemovalWrites(destinationIds: readonly string[]): WriteOperation[] {

@@ -1,5 +1,5 @@
-import { planFlow, type Flow, type Outcome } from "../src/flow.js"
-import { moveRun, startRun, type AskCondition } from "../src/moveRun.js"
+import { planFlow, type Flow, type Outcome } from "../src/flow"
+import { moveRun, startRun, type AskCondition } from "../src/moveRun"
 
 /** Answers conditions from a table, and fails for one that isn't in it, as an app's own code might. */
 export function answering(answers: Readonly<Record<string, boolean>>): AskCondition {

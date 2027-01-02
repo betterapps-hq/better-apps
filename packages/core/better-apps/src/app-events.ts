@@ -1,4 +1,4 @@
-import type { ApiCallOptions } from "./app.js"
+import type { ApiCallOptions } from "./app"
 import type {
   BetterAppsEvent,
   EmitOptions,
@@ -6,9 +6,9 @@ import type {
   EventDefinition,
   EventHandlers,
   ReceivedEventData
-} from "./events.js"
-import type { BetterAppsFeature } from "./feature.js"
-import type { Author } from "./identity.js"
+} from "./events"
+import type { BetterAppsFeature } from "./feature"
+import type { Author } from "./identity"
 
 /** What the app's own events are under, where a feature's are under its id. No feature can have it as its id. */
 export const appId = "app"

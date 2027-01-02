@@ -1,9 +1,9 @@
 import type { DatabaseAdapter } from "@better-apps/core"
 import type { FeatureSchema } from "@better-apps/core"
-import type { Serialized } from "./client.js"
-import type { Actor, Author, Identity } from "./identity.js"
-import type { SubjectRef, Subjects } from "./subjects.js"
-import type { Measure } from "./telemetry.js"
+import type { Serialized } from "./client"
+import type { Actor, Author, Identity } from "./identity"
+import type { SubjectRef, Subjects } from "./subjects"
+import type { Measure } from "./telemetry"
 
 /** An event as subscribers receive it. */
 export interface BetterAppsEvent<Data = unknown> {

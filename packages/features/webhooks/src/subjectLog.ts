@@ -1,11 +1,11 @@
 // Reading what was sent about one record: to one destination, or to all that an organization has.
 import { largestPage, pageCursor, pageSize, type CursorPosition, type DatabaseAdapter, type Where } from "better-apps"
-import { readOwner } from "./access.js"
-import type { DeliveryPage } from "./calls.js"
-import type { Config } from "./config.js"
-import type { Context } from "./context.js"
-import { toDeliveries } from "./delivery.js"
-import type { Parsed } from "./inputs.js"
+import { readOwner } from "./access"
+import type { DeliveryPage } from "./calls"
+import type { Config } from "./config"
+import type { Context } from "./context"
+import { toDeliveries } from "./delivery"
+import type { Parsed } from "./inputs"
 import {
   deliveryModel,
   destinationModel,
@@ -13,9 +13,9 @@ import {
   type DeliveryRow,
   type DestinationRow,
   type EventSubjectRow
-} from "./schema.js"
-import { after, latestOf, minuteMs } from "./times.js"
-import { is, isBefore, isFrom, isIn } from "./where.js"
+} from "./schema"
+import { after, latestOf, minuteMs } from "./times"
+import { is, isBefore, isFrom, isIn } from "./where"
 
 type Filter = Omit<Parsed<"listSubjectDeliveries">, "orgId" | "allOrgs">
 type FoundPage = { page: DeliveryRow[]; cursor: string | null }

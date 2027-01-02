@@ -1,6 +1,6 @@
 import type { Person, PresenceAdapter } from "@better-apps/presence"
 import type { JoinAnswer } from "@better-apps/presence/room"
-import { read, readSecret, secretLength, type Setting } from "./secret.js"
+import { read, readSecret, secretLength, type Setting } from "./secret"
 
 /** Options for rooms in an app beside this one. Each can be a function, which runs when a room is used. */
 export interface RemotePresenceOptions {

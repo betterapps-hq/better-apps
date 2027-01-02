@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto"
 import { setTimeout as pause } from "node:timers/promises"
 import { createClient } from "redis"
-import type { RoomTransaction } from "./rooms.js"
+import type { RoomTransaction } from "./rooms"
 
 // Both keys have the same cluster hash tag. An expired lease must never overwrite another writer's snapshot.
 const commit =

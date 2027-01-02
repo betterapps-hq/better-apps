@@ -10,7 +10,7 @@ import {
   type Mention,
   type MentionPage,
   type MentionHandlers
-} from "./index.js"
+} from "./index"
 
 const users = [
   { id: "ada", name: "Ada Lovelace", orgId: "acme" },

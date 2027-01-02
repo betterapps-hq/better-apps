@@ -1,4 +1,4 @@
-import { dateAt, datesBetween } from "./localTime.js"
+import { dateAt, datesBetween } from "./localTime"
 
 type Moment = Date | string
 

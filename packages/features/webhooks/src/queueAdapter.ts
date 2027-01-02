@@ -1,5 +1,5 @@
 // What a kind of queue fills in, such as Cloudflare Queues, and what calls take and show of the kinds an app offers.
-import type { SendResult } from "./options.js"
+import type { SendResult } from "./options"
 
 /** A customer's queue, and how to reach it. */
 export type QueueTarget<Settings extends Record<string, string> = Record<string, string>> = {

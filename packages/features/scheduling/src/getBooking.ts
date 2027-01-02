@@ -1,8 +1,8 @@
-import { openBooking, showBooking, type ShownBooking } from "./access.js"
-import type { Config } from "./config.js"
-import { engineOf, findIn, type Context } from "./engine.js"
-import type { Parsed } from "./inputs.js"
-import { bookingModel, type BookingRow } from "./schema.js"
+import { openBooking, showBooking, type ShownBooking } from "./access"
+import type { Config } from "./config"
+import { engineOf, findIn, type Context } from "./engine"
+import type { Parsed } from "./inputs"
+import { bookingModel, type BookingRow } from "./schema"
 
 export async function getBooking(config: Config, context: Context, input: Parsed<"getBooking">): Promise<ShownBooking> {
   const engine = engineOf(config, context)

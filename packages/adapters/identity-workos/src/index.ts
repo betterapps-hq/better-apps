@@ -7,4 +7,4 @@ export {
   type WorkOSList,
   type WorkOSMembership,
   type WorkOSUser
-} from "./identity.js"
+} from "./identity"

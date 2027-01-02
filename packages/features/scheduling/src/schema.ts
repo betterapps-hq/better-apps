@@ -9,7 +9,7 @@ import type {
   SharedSettings,
   Waitlist,
   WeeklyHours
-} from "./records.js"
+} from "./records"
 
 export const scheduleModel = "scheduling.schedule"
 export const eventTypeModel = "scheduling.eventType"

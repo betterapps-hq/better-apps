@@ -1,6 +1,6 @@
-import type { Config } from "./config.js"
-import type { Context } from "./context.js"
-import { refuseInput, WebhooksError } from "./errors.js"
+import type { Config } from "./config"
+import type { Context } from "./context"
+import { refuseInput, WebhooksError } from "./errors"
 import {
   connectionModel,
   deliveryModel,
@@ -8,8 +8,8 @@ import {
   type ConnectionRow,
   type DeliveryRow,
   type DestinationRow
-} from "./schema.js"
-import { is } from "./where.js"
+} from "./schema"
+import { is } from "./where"
 
 type Caller = Pick<Context, "actor" | "trusted">
 

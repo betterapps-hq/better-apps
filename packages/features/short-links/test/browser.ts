@@ -1,9 +1,9 @@
 // A browser's view of the test app: a Better Apps client whose fetch goes straight to `app.handler`, signed in as one of
 // the test users, holding the cookies a test gives it, and the short links client on top of it.
 import { createBetterAppsClient } from "better-apps/client"
-import { createShortLinksClient } from "../src/client.js"
-import { shortLinksHttp } from "../src/http.js"
-import { setup, type UserId } from "./app.js"
+import { createShortLinksClient } from "../src/client"
+import { shortLinksHttp } from "../src/http"
+import { setup, type UserId } from "./app"
 
 export function browser(userId: UserId | null = "ada") {
   const server = setup()

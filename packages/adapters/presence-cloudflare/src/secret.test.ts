@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test"
-import { isSame, readSecret } from "./secret.js"
+import { isSame, readSecret } from "./secret"
 
 const secret = "a-test-secret-with-32-characters"
 

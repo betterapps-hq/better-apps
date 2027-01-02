@@ -4,13 +4,17 @@
 
 ```ts
 
-import type { Actor } from 'better-apps';
-import type { BetterApp } from 'better-apps';
+import { Actor } from 'better-apps';
+import { BetterApp } from 'better-apps';
 import { BetterAppsClient } from 'better-apps/client';
 import { CallOptions } from 'better-apps/client';
+import { FeatureRepository } from '@better-apps/query';
+import { MutationOperation } from '@better-apps/query';
+import { PageOperation } from '@better-apps/query';
+import { QueryOperation } from '@better-apps/query';
+import { Repository } from '@better-apps/react';
 import { Serialized } from 'better-apps/client';
-import { Store } from 'better-apps/client';
-import type { SubjectArgs } from 'better-apps';
+import { SubjectArgs } from 'better-apps';
 
 // Warning: (ae-forgotten-export) The symbol "AttachmentsFeatureOf" needs to be exported by the entry point react.d.ts
 //
@@ -65,6 +69,14 @@ export interface AttachmentsOptions {
     uploadTtl?: number | undefined;
 }
 
+// Warning: (ae-forgotten-export) The symbol "createAttachmentsRepository_2" needs to be exported by the entry point react.d.ts
+//
+// @public (undocumented)
+export type AttachmentsRepository<App = BetterApp> = Repository<ReturnType<typeof createAttachmentsRepository_2<App>>["endpoints"]>;
+
+// @public (undocumented)
+export const attachmentsRepository: AttachmentsRepository;
+
 // @public
 export interface AttachmentsResult {
     detach(fileId: string): Promise<void>;
@@ -107,6 +119,9 @@ export interface ClientAttachmentEvent {
 
 // @public
 export function createAttachmentsClient<App = BetterApp>(client: BetterAppsClient<App>, options?: AttachmentsClientOptions): AttachmentsClient<AppAttachmentsTypes<App>>;
+
+// @public
+export function createAttachmentsRepository<App = BetterApp>(): AttachmentsRepository<App>;
 
 // @public
 export type DehydratedAttachments = Serialized<Pick<AttachmentsState, "subjects" | "settings">>;
@@ -247,7 +262,10 @@ export function useAttachments<Types extends AttachmentsTypes = AttachmentsTypes
 
 // @public
 export function useAttachmentsClient<App = BetterApp>(): {
-    store: Store<AttachmentsState>;
+    store: {
+        getSnapshot: () => AttachmentsState;
+        subscribe: (notify: () => void) => () => void;
+    };
     load: (subjectType: AppAttachmentsTypes<App>["subjectType"], subjectIds: readonly string[]) => Promise<void>;
     loadSettings: (subjectType?: AppAttachmentsTypes<App>["subjectType"] | undefined) => Promise<AttachmentSettings>;
     upload: (file: Blob & {

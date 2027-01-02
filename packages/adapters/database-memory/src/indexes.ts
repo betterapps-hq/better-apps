@@ -1,5 +1,5 @@
 import type { ColumnWhere, ColumnSort, Row } from "@better-apps/core/db/adapter"
-import { order } from "./query.js"
+import { order } from "./query"
 
 type Rows = Map<unknown, Row>
 type Entry = { row: Row; position: number }

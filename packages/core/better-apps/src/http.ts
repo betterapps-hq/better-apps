@@ -1,9 +1,9 @@
 // How an action's call travels over HTTP: the address that answers it, where its input comes from, and how its output
 // goes back.
-import type { ActionDefinition } from "./action.js"
-import { BetterAppsError } from "./errors.js"
-import type { BetterAppsFeature } from "./feature.js"
-import { compileEndpoints, type Endpoint, type RouteMethod } from "./route.js"
+import type { ActionDefinition } from "./action"
+import { BetterAppsError } from "./errors"
+import type { BetterAppsFeature } from "./feature"
+import { compileEndpoints, type Endpoint, type RouteMethod } from "./route"
 
 /**
  * What a field of a query carries when it isn't text. A `list` holds text, and is sent by repeating the field. One that's

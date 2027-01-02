@@ -1,10 +1,10 @@
 import { eventModel } from "better-apps"
 import { describe, expect, it } from "vite-plus/test"
 import { z } from "zod"
-import { day, refusal, setup, setupVersioned, stepOf, stopTheClock, type UserId } from "../test/app.js"
-import type { Flow, WorkflowsOptions } from "./index.js"
-import { WorkflowsError } from "./index.js"
-import { runModel } from "./schema.js"
+import { day, refusal, setup, setupVersioned, stepOf, stopTheClock, type UserId } from "../test/app"
+import type { Flow, WorkflowsOptions } from "./index"
+import { WorkflowsError } from "./index"
+import { runModel } from "./schema"
 
 stopTheClock()
 

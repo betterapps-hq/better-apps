@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test"
-import { createDatabaseAdapter, defineFeature, eventModel, getFeatureTables, type DatabaseAdapter } from "./index.js"
+import { createDatabaseAdapter, defineFeature, eventModel, getFeatureTables, type DatabaseAdapter } from "./index"
 
 const comments = defineFeature({
   id: "comments",

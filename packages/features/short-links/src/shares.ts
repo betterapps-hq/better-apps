@@ -1,10 +1,10 @@
 // What the links a browser opened give it: which of them still count, and for whom.
 import type { Actor, GrantArgs, GrantCheck, Share, SubjectContext, SubjectGrants, SubjectRef } from "better-apps"
-import { rulesFor, type Config } from "./config.js"
-import { grantEntries, grantKey, type GrantEntry } from "./cookie.js"
-import { isOpen, ownerKey, personOf, serverMade, sharedLink } from "./link.js"
-import type { LinkRules } from "./options.js"
-import { linkModel, type LinkRow } from "./schema.js"
+import { rulesFor, type Config } from "./config"
+import { grantEntries, grantKey, type GrantEntry } from "./cookie"
+import { isOpen, ownerKey, personOf, serverMade, sharedLink } from "./link"
+import type { LinkRules } from "./options"
+import { linkModel, type LinkRow } from "./schema"
 
 const refOf = (row: LinkRow): SubjectRef => ({ subjectType: row.subjectType ?? "", subjectId: row.subjectId ?? "" })
 

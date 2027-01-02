@@ -1,7 +1,7 @@
 import { expect, it } from "vite-plus/test"
-import { jsonInsertBatches } from "./json-inserts.js"
-import { sqlServerInserts } from "./mssql-inserts.js"
-import { sqlAdapter, type SqlConnection } from "./sql.js"
+import { jsonInsertBatches } from "./json-inserts"
+import { sqlServerInserts } from "./mssql-inserts"
+import { sqlAdapter, type SqlConnection } from "./sql"
 
 const data = Array.from({ length: 40 }, (_, i) => ({ id: String(i), author: "user", amount: i }))
 const fields = {

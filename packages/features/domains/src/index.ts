@@ -1,11 +1,11 @@
-export { checkCooldownMs, checkScheduleMinutes, checkWindowMs, recheckMs } from "./checks.js"
-export { dnsOverHttps, type DnsOverHttpsOptions, type DnsRecordType, type DnsResolver } from "./dns.js"
-export { DomainsError, type DomainsErrorCode } from "./errors.js"
-export { domainEvents, type DomainsEventData, type DomainSummary } from "./events.js"
-export { domains, limits, type Domain, type DomainList, type DomainsFeature, type HostnameMatch } from "./feature.js"
-export { defaultReservedSubdomains, normalizeHostname } from "./hostname.js"
-export { domainHosts, type DomainHosts, type DomainHostsApi, type DomainHostsOptions, type HostOwner } from "./hosts.js"
-export { localHostnames, type LocalHostnames, type LocalHostnamesOptions } from "./local.js"
+export { checkCooldownMs, checkScheduleMinutes, checkWindowMs, recheckMs } from "./checks"
+export { dnsOverHttps, type DnsOverHttpsOptions, type DnsRecordType, type DnsResolver } from "./dns"
+export { DomainsError, type DomainsErrorCode } from "./errors"
+export { domainEvents, type DomainsEventData, type DomainSummary } from "./events"
+export { domains, limits, type Domain, type DomainList, type DomainsFeature, type HostnameMatch } from "./feature"
+export { defaultReservedSubdomains, normalizeHostname } from "./hostname"
+export { domainHosts, type DomainHosts, type DomainHostsApi, type DomainHostsOptions, type HostOwner } from "./hosts"
+export { localHostnames, type LocalHostnames, type LocalHostnamesOptions } from "./local"
 export type {
   AddCustomDomainInput,
   AddDomainInput,
@@ -17,7 +17,7 @@ export type {
   ManageArgs,
   SetPrimaryInput,
   SubdomainOptions
-} from "./options.js"
+} from "./options"
 export {
   HostnameProviderError,
   type CertificateStatus,
@@ -26,7 +26,7 @@ export {
   type HostnameProviderErrorCode,
   type ProviderHostname,
   type RecordPurpose
-} from "./provider.js"
+} from "./provider"
 export {
   domainModel,
   domainsSchema,
@@ -34,4 +34,4 @@ export {
   type DomainKind,
   type DomainRow,
   type DomainStatus
-} from "./schema.js"
+} from "./schema"

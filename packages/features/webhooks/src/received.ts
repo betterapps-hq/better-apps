@@ -1,11 +1,11 @@
 // Saving something that came in, and taking it to handle. Each step is one write that says what it expects, so of two
 // that do the same at the same moment, one does it.
 import type { DatabaseAdapter, Where, WriteOperation } from "better-apps"
-import type { HandlingTools } from "./context.js"
-import type { ReceivedEvent } from "./records.js"
-import { receivedEventModel, type ReceivedRow } from "./schema.js"
-import { after, hourMs, minuteMs, secondMs } from "./times.js"
-import { is } from "./where.js"
+import type { HandlingTools } from "./context"
+import type { ReceivedEvent } from "./records"
+import { receivedEventModel, type ReceivedRow } from "./schema"
+import { after, hourMs, minuteMs, secondMs } from "./times"
+import { is } from "./where"
 
 /** How long the app's code has for one. */
 export const handlingTimeMs = 5 * minuteMs

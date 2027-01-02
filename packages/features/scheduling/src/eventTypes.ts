@@ -1,9 +1,9 @@
 import { readPage, type Actor, type SubjectRef, type Where } from "better-apps"
-import { placementFor, showsOneOf } from "./access.js"
-import type { EventTypeHostInput } from "./callInputs.js"
-import { byStaff, change, claim, create, logEventType, need, send, type Draft } from "./change.js"
-import { changesIn } from "./changesIn.js"
-import { checkData, keptData, withoutUndefined, type Config } from "./config.js"
+import { placementFor, showsOneOf } from "./access"
+import type { EventTypeHostInput } from "./callInputs"
+import { byStaff, change, claim, create, logEventType, need, send, type Draft } from "./change"
+import { changesIn } from "./changesIn"
+import { checkData, keptData, withoutUndefined, type Config } from "./config"
 import {
   engineOf,
   findById,
@@ -17,21 +17,21 @@ import {
   unique,
   type Context,
   type Engine
-} from "./engine.js"
-import { forbid, refuseInput } from "./errors.js"
-import { waysOf, whereOf } from "./filters.js"
-import { sizeOf, teamOf } from "./hosting.js"
-import type { Parsed } from "./inputs.js"
-import { readDirectory, type Directory } from "./load.js"
-import { makeChange } from "./makeChange.js"
-import { withOrgOfNamed } from "./namedOrg.js"
-import { archived, paused, refuse, toBookRights, whyNotOpen, type BookRefusal } from "./notice.js"
-import { pagesOf } from "./pagesOf.js"
-import type { EventType, Viewer } from "./records.js"
-import { hasNoEnd, readRule, writeRule } from "./recurrence.js"
-import { requireResources } from "./resourceDays.js"
-import { changeLinks, readResourceIds } from "./resourceLinks.js"
-import { canManage, refuseOrgOfOthers, runHook, scheduleStanding } from "./rules.js"
+} from "./engine"
+import { forbid, refuseInput } from "./errors"
+import { waysOf, whereOf } from "./filters"
+import { sizeOf, teamOf } from "./hosting"
+import type { Parsed } from "./inputs"
+import { readDirectory, type Directory } from "./load"
+import { makeChange } from "./makeChange"
+import { withOrgOfNamed } from "./namedOrg"
+import { archived, paused, refuse, toBookRights, whyNotOpen, type BookRefusal } from "./notice"
+import { pagesOf } from "./pagesOf"
+import type { EventType, Viewer } from "./records"
+import { hasNoEnd, readRule, writeRule } from "./recurrence"
+import { requireResources } from "./resourceDays"
+import { changeLinks, readResourceIds } from "./resourceLinks"
+import { canManage, refuseOrgOfOthers, runHook, scheduleStanding } from "./rules"
 import {
   eventTypeHostModel,
   eventTypeModel,
@@ -41,9 +41,9 @@ import {
   type EventTypeHostRow,
   type EventTypeRow,
   type ScheduleRow
-} from "./schema.js"
-import { schedulingSubjectTypes } from "./subjectTypes.js"
-import { toEventType } from "./views.js"
+} from "./schema"
+import { schedulingSubjectTypes } from "./subjectTypes"
+import { toEventType } from "./views"
 
 /** An event type with its hosts, and what the caller is to it. */
 export type OpenEventType = {

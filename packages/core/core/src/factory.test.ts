@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vite-plus/test"
-import { createDriver } from "../../../adapters/database-memory/src/driver.js"
-import { runAdapterTests, adapterTestSchema as schema } from "../../../tooling/adapter-test/src/index.js"
-import { outputTransformTests } from "../../../tooling/adapter-test/test/output-transforms.js"
-import { createAdapterFactory, type JoinOption, type DatabaseSchema } from "./adapter.js"
+import { createDriver } from "../../../adapters/database-memory/src/driver"
+import { runAdapterTests, adapterTestSchema as schema } from "../../../tooling/adapter-test/src/index"
+import { outputTransformTests } from "../../../tooling/adapter-test/test/output-transforms"
+import { createAdapterFactory, type JoinOption, type DatabaseSchema } from "./adapter"
 
 const config = {
   id: "test",

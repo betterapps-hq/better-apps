@@ -1,6 +1,6 @@
 // Made-up records for the examples of scheduling's messages, which share them. Dates are ISO text, as messages have them.
 import type { Serialized } from "better-apps/client"
-import type { SchedulingEventData } from "./events.js"
+import type { SchedulingEventData } from "./events"
 import type {
   Attendee,
   Booking,
@@ -13,7 +13,7 @@ import type {
   Person,
   ScheduledEvent,
   SharedSettings
-} from "./records.js"
+} from "./records"
 
 const orgId = "org_example"
 const metadata = { topic: "Pricing" }

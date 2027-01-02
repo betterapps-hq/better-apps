@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test"
-import { createValues } from "./values.js"
+import { createValues } from "./values"
 
 /** Values the room took once, with `field` and `rows` in them. */
 function taken() {

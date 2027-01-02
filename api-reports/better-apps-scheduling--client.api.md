@@ -4,32 +4,31 @@
 
 ```ts
 
-import type { ActionContext } from 'better-apps';
+import { ActionContext } from 'better-apps';
 import { ActionDefinition } from 'better-apps';
-import type { Actor } from 'better-apps';
-import type { BetterApp } from 'better-apps';
+import { Actor } from 'better-apps';
+import { BetterApp } from 'better-apps';
 import { BetterAppsClient } from 'better-apps/client';
 import { BetterAppsEvent } from 'better-apps';
 import { CallOptions } from 'better-apps/client';
-import type { DatabaseAdapter } from 'better-apps';
+import { DatabaseAdapter } from 'better-apps';
 import { EventContext } from 'better-apps';
 import { EventDefinition } from 'better-apps';
-import type { Identity } from 'better-apps';
-import type { IdentityUser } from 'better-apps';
-import type { InferSchemaInput } from 'better-apps';
-import type { InferSchemaOutput } from 'better-apps';
+import { Identity } from 'better-apps';
+import { IdentityUser } from 'better-apps';
+import { InferSchemaInput } from 'better-apps';
+import { InferSchemaOutput } from 'better-apps';
 import { JsonValue } from 'better-apps/client';
 import { OrgEventDefinition } from 'better-apps';
-import { QueryRead as Read } from 'better-apps/client';
-import { QueryState as SchedulingState } from 'better-apps/client';
-import type { Serialized } from 'better-apps/client';
-import type { Share } from 'better-apps';
+import { ReadView as Read } from '@better-apps/query';
+import { ReadSource } from '@better-apps/query';
+import { Serialized } from 'better-apps/client';
+import { Share } from 'better-apps';
 import { StandardSchemaV1 } from 'better-apps';
-import { Store } from 'better-apps/client';
 import { SubjectDefinition } from 'better-apps';
-import type { Subjects } from 'better-apps';
-import type { Where } from 'better-apps';
-import type { WriteOperation } from 'better-apps';
+import { Subjects } from 'better-apps';
+import { Where } from 'better-apps';
+import { WriteOperation } from 'better-apps';
 import { z } from 'zod';
 
 // @public
@@ -62,18 +61,12 @@ export type HoursOnDate = {
 // Warning: (ae-forgotten-export) The symbol "ApiOf" needs to be exported by the entry point client.d.ts
 //
 // @public
-export type InputOf<App, Name extends CallName> = ApiOf<App> extends {
-    [Each in Name]: (input: infer Input, options?: CallOptions) => unknown;
-} ? Input : never;
+export type InputOf<App, Name extends CallName> = ApiOf<App> extends { [Each in Name]: (input: infer Input, options?: CallOptions) => unknown; } ? Input : never;
 
 // Warning: (ae-forgotten-export) The symbol "WithIsHost" needs to be exported by the entry point client.d.ts
 //
 // @public
-export type OutputOf<App, Name extends CallName> = ApiOf<App> extends {
-    [Each in Name]: (...args: never[]) => Promise<infer Output>;
-} ? WithIsHost<{
-    [Key in keyof Output]: Output[Key] extends (infer Row)[] ? WithIsHost<Row>[] : Output[Key];
-}> : never;
+export type OutputOf<App, Name extends CallName> = ApiOf<App> extends { [Each in Name]: (...args: never[]) => Promise<infer Output>; } ? WithIsHost<{ [Key in keyof Output]: Output[Key] extends (infer Row)[] ? WithIsHost<Row>[] : Output[Key]; }> : never;
 
 // @public
 export type PagedName = "listBookings" | "listEvents" | "listAttendees" | "listSeriesAttendees" | "listSeries" | "listEventTypes";
@@ -104,8 +97,8 @@ export function readKey(name: ReadName, input: object): string;
 export type ReadName = (typeof reads)[number];
 
 // @public (undocumented)
-export type SchedulingClient<App = BetterApp> = {
-    store: Store<SchedulingState>;
+export type SchedulingClient<App = BetterApp> = ReadSource & {
+    entries(): Read[];
     find<Name extends ReadName>(name: Name, input: ReadInput<App, Name>): Read<OutputOf<App, Name>> | undefined;
     load<Name extends ReadName>(name: Name, input: ReadInput<App, Name>): Promise<void>;
     loadMore<Name extends PagedName>(name: Name, input: ReadInput<App, Name>): Promise<void>;
@@ -136,8 +129,6 @@ export type SchedulingLimits = {
     additionalFieldsSize: number;
 };
 
-export { SchedulingState }
-
 // @public
 export const schedulingSubjectTypes: {
     readonly eventType: "scheduling.eventType";
@@ -167,7 +158,7 @@ export type WriteName = Exclude<CallName, ReadName>;
 
 // Warnings were encountered during analysis:
 //
-// dist/groupByDay.d.ts:12:5 - (ae-forgotten-export) The symbol "Moment" needs to be exported by the entry point client.d.ts
+// dist/subjectTypes-a560d12b.d.ts:5876:3 - (ae-forgotten-export) The symbol "Moment" needs to be exported by the entry point client.d.ts
 
 // (No @packageDocumentation comment for this package)
 

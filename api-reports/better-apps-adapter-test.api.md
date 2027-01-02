@@ -4,8 +4,8 @@
 
 ```ts
 
-import type { DatabaseAdapter } from '@better-apps/core';
-import type { DatabaseSchema } from '@better-apps/core';
+import { DatabaseAdapter } from '@better-apps/core';
+import { DatabaseSchema } from '@better-apps/core';
 
 // @public
 export const adapterTestSchema: DatabaseSchema;

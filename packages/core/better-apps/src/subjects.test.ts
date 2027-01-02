@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vite-plus/test"
-import { memoryDatabase } from "../test/memory-database.js"
+import { memoryDatabase } from "../test/memory-database"
 import {
   BetterAppsError,
   createBetterApps,
@@ -13,7 +13,7 @@ import {
   type Share,
   type SubjectArgs,
   type SubjectDefinition
-} from "./index.js"
+} from "./index"
 
 const ada: Actor = { userId: "ada", orgId: "acme", roles: [] }
 const gus: Actor = { userId: "gus", orgId: "globex", roles: [] }

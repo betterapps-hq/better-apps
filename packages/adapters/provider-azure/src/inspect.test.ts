@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from "vite-plus/test"
-import { azureParameters, inspectAzure, readMetadata } from "./inspect.js"
-import { planAzure } from "./plan.js"
+import { azureParameters, inspectAzure, readMetadata } from "./inspect"
+import { planAzure } from "./plan"
 
 const subscription = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
 const plan = planAzure(

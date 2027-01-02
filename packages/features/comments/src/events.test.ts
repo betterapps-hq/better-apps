@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test"
-import { setup } from "../test/app.js"
+import { setup } from "../test/app"
 
 const onInvoice = { subjectType: "invoice", subjectId: "inv-1" } as const
 

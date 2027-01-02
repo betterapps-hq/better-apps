@@ -1,11 +1,11 @@
 import type { Actor, Author, Share, SubjectRef } from "better-apps"
-import { runInfo, stepInfo } from "./appCode.js"
-import type { Config } from "./config.js"
-import { isLeftOut } from "./countStep.js"
-import { WorkflowsError, refuseInput } from "./errors.js"
-import { keyOf } from "./flow.js"
-import { hashOf } from "./ids.js"
-import { askedAt, definitionAt, type Context, type LoadedRun } from "./loadRun.js"
+import { runInfo, stepInfo } from "./appCode"
+import type { Config } from "./config"
+import { isLeftOut } from "./countStep"
+import { WorkflowsError, refuseInput } from "./errors"
+import { keyOf } from "./flow"
+import { hashOf } from "./ids"
+import { askedAt, definitionAt, type Context, type LoadedRun } from "./loadRun"
 import {
   addressesAmong,
   isSamePerson,
@@ -15,9 +15,9 @@ import {
   readAddresses,
   starterOf,
   type Party
-} from "./people.js"
-import type { AssignmentRow, StepRow } from "./schema.js"
-import { partyOfAuthor } from "./updateRun.js"
+} from "./people"
+import type { AssignmentRow, StepRow } from "./schema"
+import { partyOfAuthor } from "./updateRun"
 
 /** Who a page would say it's responding as, as its read's `viewer.author` had it. */
 export type ShownAuthor =

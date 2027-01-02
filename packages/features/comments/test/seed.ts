@@ -1,5 +1,5 @@
-import type { SeedContext } from "../../../tooling/adapter-test/test/seed-context.js"
-import type { Comment, CommentThread } from "../src/schema.js"
+import type { SeedContext } from "../../../tooling/adapter-test/test/seed-context"
+import type { Comment, CommentThread } from "../src/schema"
 
 export function seedComments(random: SeedContext, orgId: string, users: readonly string[], threadCount: number) {
   const threads: CommentThread[] = []

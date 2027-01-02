@@ -1,9 +1,9 @@
 import { BetterAppsClientError, createBetterAppsClient } from "better-apps/client"
 import { describe, expect, it, vi } from "vite-plus/test"
-import { inv1, secret } from "../test/app.js"
-import { browser, pick } from "../test/browser.js"
-import { createAttachmentsClient, fileUrl, subjectKey } from "./client.js"
-import { attachmentsHttp } from "./http.js"
+import { inv1, secret } from "../test/app"
+import { browser, pick } from "../test/browser"
+import { createAttachmentsClient, fileUrl, subjectKey } from "./client"
+import { attachmentsHttp } from "./http"
 
 const key1 = subjectKey("invoice", "inv-1")
 const tick = (ms = 0) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -38,11 +38,6 @@ describe("attachments client", () => {
     const next = attachments.load("invoice", ["inv-21"])
     await Promise.all([expect(first).resolves.toBeUndefined(), expect(next).rejects.toBe(error)])
     expect(attachments.store.getSnapshot().subjects[key1]?.state).toBe("ready")
-  })
-
-  it("is one per Better Apps client", () => {
-    const { client, attachments } = browser()
-    expect(createAttachmentsClient(client)).toBe(attachments)
   })
 
   it("loads records asked for in the same tick in one call, 20 a call", async () => {

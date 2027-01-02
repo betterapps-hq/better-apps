@@ -11,15 +11,15 @@ import {
   type StandardSchemaV1
 } from "better-apps"
 import { z } from "zod"
-import { arrivalOf } from "./access.js"
-import type { PresenceRooms, RoomRef } from "./adapter.js"
-import { randomHex } from "./admission.js"
-import { PresenceError } from "./errors.js"
-import { presenceHttp } from "./http.js"
-import { limits } from "./limits.js"
-import { measured } from "./measured.js"
-import type { Person, PresenceOptions, PresenceRules, TypesOf } from "./options.js"
-import { resolveSubjects, wholeNumber } from "./rules.js"
+import { arrivalOf } from "./access"
+import type { PresenceRooms, RoomRef } from "./adapter"
+import { randomHex } from "./admission"
+import { PresenceError } from "./errors"
+import { presenceHttp } from "./http"
+import { limits } from "./limits"
+import { measured } from "./measured"
+import type { Person, PresenceOptions, PresenceRules, TypesOf } from "./options"
+import { resolveSubjects, wholeNumber } from "./rules"
 
 const subject = z.strictObject({
   subjectType: z.string().min(1).max(maxIdLength),

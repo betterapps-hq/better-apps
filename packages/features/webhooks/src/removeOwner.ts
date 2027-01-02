@@ -1,13 +1,13 @@
-import type { RemovalStep } from "./calls.js"
-import type { Config } from "./config.js"
-import { toConnections } from "./connections.js"
-import type { Context } from "./context.js"
-import { deletedAtOnce, deletePart, deleteSome } from "./deletePart.js"
-import { toDestinations } from "./destinations.js"
-import { eraseEvents } from "./eraseEvents.js"
-import type { Parsed } from "./inputs.js"
-import { toConnectionRemovalWrites } from "./removeConnection.js"
-import { toRemovalWrites } from "./removeDestination.js"
+import type { RemovalStep } from "./calls"
+import type { Config } from "./config"
+import { toConnections } from "./connections"
+import type { Context } from "./context"
+import { deletedAtOnce, deletePart, deleteSome } from "./deletePart"
+import { toDestinations } from "./destinations"
+import { eraseEvents } from "./eraseEvents"
+import type { Parsed } from "./inputs"
+import { toConnectionRemovalWrites } from "./removeConnection"
+import { toRemovalWrites } from "./removeDestination"
 import {
   connectionModel,
   destinationModel,
@@ -15,8 +15,8 @@ import {
   receivedEventModel,
   type ConnectionRow,
   type DestinationRow
-} from "./schema.js"
-import { is, isNot } from "./where.js"
+} from "./schema"
+import { is, isNot } from "./where"
 
 /** The most destinations or connections that are taken away in one part. */
 const removedAtOnce = 100

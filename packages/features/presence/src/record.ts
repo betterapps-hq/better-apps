@@ -1,14 +1,14 @@
 // One record's room on a page: what this tab shares, when it says so, and what it does with the room's answers.
 import { BetterAppsClientError } from "better-apps/client"
-import type { Activity } from "./activity.js"
-import type { PresenceRecord, Subject } from "./client.js"
-import { createConnection } from "./connection.js"
-import type { ConnectResult } from "./feature.js"
-import { limits, sizeProblem, typingPlace } from "./limits.js"
-import type { PageSocketConstructor } from "./local.js"
-import type { AwayAfter, JsonObject, PageMessage, RoomMessage, Sends, Status } from "./protocol.js"
-import { createValues } from "./values.js"
-import { createView, type ReadPlace } from "./view.js"
+import type { Activity } from "./activity"
+import type { PresenceRecord, Subject } from "./client"
+import { createConnection } from "./connection"
+import type { ConnectResult } from "./feature"
+import { limits, sizeProblem, typingPlace } from "./limits"
+import type { PageSocketConstructor } from "./local"
+import type { AwayAfter, JsonObject, PageMessage, RoomMessage, Sends, Status } from "./protocol"
+import { createValues } from "./values"
+import { createView, type ReadPlace } from "./view"
 
 /** What every record's room on a page shares. */
 export interface RecordContext {

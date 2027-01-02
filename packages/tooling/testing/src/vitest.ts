@@ -1,7 +1,7 @@
 import { resolve } from "node:path"
-import { databaseKinds, kindVariable, type DatabaseKind } from "./kinds.js"
+import { databaseKinds, kindVariable, type DatabaseKind } from "./kinds"
 
-export { libraryTests } from "./libraryTests.js"
+export { libraryTests } from "./libraryTests"
 
 /** The modes that Vite and Vitest use by themselves. */
 const ownModes = ["test", "development", "production", "benchmark"]

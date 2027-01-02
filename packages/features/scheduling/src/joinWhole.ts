@@ -1,10 +1,10 @@
 // Signing up for a series that's booked as a whole.
-import { findInSeries } from "./alreadyIn.js"
-import { stepAgain } from "./answerStep.js"
-import type { NewBooking } from "./booker.js"
-import { changeBooking, changePlace, claim, logSeries, send, type Draft } from "./change.js"
-import { isPresent, requireActor } from "./engine.js"
-import { notFound } from "./errors.js"
+import { findInSeries } from "./alreadyIn"
+import { stepAgain } from "./answerStep"
+import type { NewBooking } from "./booker"
+import { changeBooking, changePlace, claim, logSeries, send, type Draft } from "./change"
+import { isPresent, requireActor } from "./engine"
+import { notFound } from "./errors"
 import {
   isBooked,
   loadBooking,
@@ -16,9 +16,9 @@ import {
   type LoadedEvent,
   type LoadedSeries,
   type ReadOwn
-} from "./load.js"
-import { aboutConfirmed, aboutWaiting } from "./messages.js"
-import { addBooking } from "./newEvent.js"
+} from "./load"
+import { aboutConfirmed, aboutWaiting } from "./messages"
+import { addBooking } from "./newEvent"
 import {
   cancelledSeries,
   entryWith,
@@ -28,13 +28,13 @@ import {
   whyNotJoinSeries,
   type Entering,
   type Entry
-} from "./notice.js"
-import { readNumbers } from "./numbers.js"
-import { hostIds } from "./places.js"
-import { bookingModel } from "./schema.js"
-import type { OpenSeries } from "./seriesAccess.js"
-import { giveMember } from "./waitlist.js"
-import { seriesWaitlistCloses } from "./waitlistTime.js"
+} from "./notice"
+import { readNumbers } from "./numbers"
+import { hostIds } from "./places"
+import { bookingModel } from "./schema"
+import type { OpenSeries } from "./seriesAccess"
+import { giveMember } from "./waitlist"
+import { seriesWaitlistCloses } from "./waitlistTime"
 import {
   addMember,
   aheadIn,
@@ -46,7 +46,7 @@ import {
   requireWholeSeries,
   sendJoined,
   setMember
-} from "./wholeSeries.js"
+} from "./wholeSeries"
 
 type Joining = {
   opened: OpenSeries

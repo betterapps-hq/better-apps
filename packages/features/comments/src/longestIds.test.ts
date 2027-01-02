@@ -2,7 +2,7 @@
 import { createTestApp } from "@better-apps/testing"
 import { maxIdLength } from "better-apps"
 import { expect, it } from "vite-plus/test"
-import { comments, commentModel, threadModel } from "./index.js"
+import { comments, commentModel, threadModel } from "./index"
 
 const longest = (letter: string) => letter.repeat(maxIdLength)
 

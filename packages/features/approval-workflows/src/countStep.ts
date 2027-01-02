@@ -1,8 +1,8 @@
 import type { Identity } from "better-apps"
-import { countBallots, isMet, needsEveryone, type Asked, type Ballots } from "./decideStep.js"
-import { getStep, keyOf, type PeopleRequirement, type Requirement } from "./flow.js"
-import { limits } from "./limits.js"
-import { askedAt, hasClosedVote, type LoadedRun } from "./loadRun.js"
+import { countBallots, isMet, needsEveryone, type Asked, type Ballots } from "./decideStep"
+import { getStep, keyOf, type PeopleRequirement, type Requirement } from "./flow"
+import { limits } from "./limits"
+import { askedAt, hasClosedVote, type LoadedRun } from "./loadRun"
 import {
   addressesAmong,
   isSamePerson,
@@ -13,8 +13,8 @@ import {
   userParty,
   type Addresses,
   type Party
-} from "./people.js"
-import type { AssignmentRow, StepRow, VoteTotals } from "./schema.js"
+} from "./people"
+import type { AssignmentRow, StepRow, VoteTotals } from "./schema"
 
 /** How a step stands: what each requirement has so far, those with too few people left, and its votes. */
 export type Count = {

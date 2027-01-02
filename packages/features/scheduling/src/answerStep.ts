@@ -1,8 +1,8 @@
 // What an answer, or booking again, does to what someone has. Events and series booked as a whole both go by this, so
 // a yes can't give someone a place in one of them that it doesn't give in the other.
-import type { LettingIn } from "./notice.js"
-import type { Answer } from "./records.js"
-import type { AttendeeRow, BookingRow } from "./schema.js"
+import type { LettingIn } from "./notice"
+import type { Answer } from "./records"
+import type { AttendeeRow, BookingRow } from "./schema"
 
 export type AnswerStep =
   /** They take the place that's held for them. */

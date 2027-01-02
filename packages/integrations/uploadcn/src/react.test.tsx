@@ -4,8 +4,8 @@ import { BetterAppsProvider } from "@better-apps/react"
 import { act, configure, renderHook, waitFor } from "@testing-library/react"
 import type { ReactNode } from "react"
 import { describe, expect, it } from "vite-plus/test"
-import { inv1, pick, setup } from "../test/app.js"
-import { useAttachmentsUploader, useDraftUploader } from "./react.js"
+import { inv1, pick, setup } from "../test/app"
+import { useAttachmentsUploader, useDraftUploader } from "./react"
 
 // `waitFor` gives up after a second by default, and an upload can take longer on a busy computer. The limit only ends a
 // wait that would never finish, short of the test's own timeout so the failure says what it waited for.

@@ -17,7 +17,7 @@ import {
   type Domain,
   type DomainsOptions,
   type LocalHostnamesOptions
-} from "../src/index.js"
+} from "../src/index"
 
 export const users = [
   { id: "ada", name: "Ada Lovelace", orgId: "acme", roles: ["owner"] },

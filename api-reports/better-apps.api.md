@@ -114,21 +114,17 @@ export type AppEmitOptions = Omit<ApiCallOptions, "author" | "request" | "waitUn
 });
 
 // @public
-export type AppEvent<Events extends AppEvents> = {
-    [Type in keyof Events & string]: BetterAppsEvent<ReceivedEventData<Events>[Type]> & {
+export type AppEvent<Events extends AppEvents> = { [Type in keyof Events & string]: BetterAppsEvent<ReceivedEventData<Events>[Type]> & {
         feature: "app";
         type: Type;
-    };
-}[keyof Events & string];
+    }; }[keyof Events & string];
 
 // Warning: (ae-forgotten-export) The symbol "EventsOf" needs to be exported by the entry point index.d.ts
 //
 // @public
-export type AppEventHandlers<Features extends readonly BetterAppsFeature[], Events extends AppEvents> = {
-    readonly [Id in Features[number]["id"]]?: EventHandlers<ReceivedEventData<EventsOf<Extract<Features[number], {
+export type AppEventHandlers<Features extends readonly BetterAppsFeature[], Events extends AppEvents> = { readonly [Id in Features[number]["id"]]?: EventHandlers<ReceivedEventData<EventsOf<Extract<Features[number], {
         id: Id;
-    }>>>, Events> | undefined;
-} & {
+    }>>>, Events> | undefined; } & {
     readonly app?: EventHandlers<ReceivedEventData<Events>, Events> | undefined;
 };
 
@@ -170,9 +166,7 @@ export interface BetterApp<Features extends readonly BetterAppsFeature[] = reado
 }
 
 // @public
-export type BetterAppsApi<Features extends readonly BetterAppsFeature[]> = {
-    [Feature in Features[number] as Feature["id"]]: FeatureApi<Feature>;
-};
+export type BetterAppsApi<Features extends readonly BetterAppsFeature[]> = { [Feature in Features[number] as Feature["id"]]: FeatureApi<Feature>; };
 
 // @public
 export class BetterAppsError extends Error {
@@ -277,9 +271,7 @@ export function createDatabaseAdapter(input: BetterAppsOptions): DatabaseAdapter
 export type CursorFields = Record<string, Pick<FieldAttribute, "type" | "bigint">>;
 
 // @public
-export type CursorPosition<Fields extends CursorFields> = {
-    -readonly [Field in keyof Fields]: Fields[Field]["type"] extends "date" ? Date : Fields[Field]["type"] extends "number" ? number : Fields[Field]["type"] extends "boolean" ? boolean : string;
-};
+export type CursorPosition<Fields extends CursorFields> = { -readonly [Field in keyof Fields]: Fields[Field]["type"] extends "date" ? Date : Fields[Field]["type"] extends "number" ? number : Fields[Field]["type"] extends "boolean" ? boolean : string; };
 
 export { DatabaseAdapter }
 
@@ -439,9 +431,7 @@ export type EventHandler<Data = unknown, Events = NoEvents> = {
 }["handle"];
 
 // @public
-export type EventHandlers<Data, Events = NoEvents> = {
-    readonly [Type in keyof Data]?: EventHandler<Data[Type], Events> | undefined;
-};
+export type EventHandlers<Data, Events = NoEvents> = { readonly [Type in keyof Data]?: EventHandler<Data[Type], Events> | undefined; };
 
 // @public
 export const eventModel = "event";
@@ -449,20 +439,16 @@ export const eventModel = "event";
 // @public
 export type FeatureApi<Feature> = Feature extends {
     actions: infer Actions;
-} ? {
-    [Name in keyof Actions]: ApiMethod<CallInput<Actions[Name]>, CallOutput<Actions[Name]>>;
-} : Record<never, never>;
+} ? { [Name in keyof Actions]: ApiMethod<CallInput<Actions[Name]>, CallOutput<Actions[Name]>>; } : Record<never, never>;
 
 // @public
 export type FeatureEvent<Feature> = Feature extends {
     id: infer Id extends string;
     events: infer Events;
-} ? {
-    [Type in keyof Events & string]: BetterAppsEvent<ReceivedEventData<Events>[Type]> & {
+} ? { [Type in keyof Events & string]: BetterAppsEvent<ReceivedEventData<Events>[Type]> & {
         feature: Id;
         type: Type;
-    };
-}[keyof Events & string] : never;
+    }; }[keyof Events & string] : never;
 
 // @public
 export type FeatureHttp = Readonly<Record<string, ActionHttp>>;
@@ -778,9 +764,7 @@ export type QueryKind = "boolean" | "number" | "list" | "nullable" | "json";
 export function readPage<T extends Row, Item = T>(db: Pick<DatabaseAdapter, "findMany" | "schema">, request: PageRequest<T, Item>): Promise<Page<Item>>;
 
 // @public
-export type ReceivedEventData<Events> = {
-    [Type in keyof Events]: Serialized<EventData<Events[Type]>>;
-};
+export type ReceivedEventData<Events> = { [Type in keyof Events]: Serialized<EventData<Events[Type]>>; };
 
 // @public
 export interface RecordedSpan {
@@ -1063,8 +1047,8 @@ export { WriteResult }
 
 // Warnings were encountered during analysis:
 //
-// dist/open-telemetry.d.ts:13:9 - (ae-forgotten-export) The symbol "OpenTelemetrySpan" needs to be exported by the entry point index.d.ts
-// dist/open-telemetry.d.ts:25:9 - (ae-forgotten-export) The symbol "OpenTelemetryHistogram" needs to be exported by the entry point index.d.ts
+// dist/index.d.ts:45:5 - (ae-forgotten-export) The symbol "OpenTelemetrySpan" needs to be exported by the entry point index.d.ts
+// dist/index.d.ts:57:5 - (ae-forgotten-export) The symbol "OpenTelemetryHistogram" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
 

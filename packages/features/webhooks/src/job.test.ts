@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vite-plus/test"
-import { add, hours, minutes, receiver, setup, stopTheClock, travel, type TestApp } from "../test/app.js"
-import { createLatch, createReceivers, type SentRequest } from "../test/receivers.js"
-import type { SendWebhook } from "./options.js"
-import { SendError } from "./sendError.js"
+import { add, hours, minutes, receiver, setup, stopTheClock, travel, type TestApp } from "../test/app"
+import { createLatch, createReceivers, type SentRequest } from "../test/receivers"
+import type { SendWebhook } from "./options"
+import { SendError } from "./sendError"
 
 stopTheClock()
 

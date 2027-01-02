@@ -1,6 +1,6 @@
-import type { SeedContext } from "../../../tooling/adapter-test/test/seed-context.js"
-import type { PersonState } from "../src/protocol.js"
-import type { Place } from "../src/protocol.js"
+import type { SeedContext } from "../../../tooling/adapter-test/test/seed-context"
+import type { PersonState } from "../src/protocol"
+import type { Place } from "../src/protocol"
 
 export function seedPresence(
   random: SeedContext,

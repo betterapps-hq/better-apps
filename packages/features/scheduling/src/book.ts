@@ -1,6 +1,6 @@
 // Booking a time: an open slot, or a seat in an event that someone else booked at that time.
-import { anywhere, readOverlaps, readPlaces, teamAt, type Host } from "./availability.js"
-import { bookDates } from "./bookDates.js"
+import { anywhere, readOverlaps, readPlaces, teamAt, type Host } from "./availability"
+import { bookDates } from "./bookDates"
 import {
   answerWith,
   findFirst,
@@ -10,28 +10,28 @@ import {
   whoBooks,
   type Booked,
   type BookInput
-} from "./booker.js"
-import { type Draft } from "./change.js"
-import type { Config } from "./config.js"
-import { engineOf, isPresent, type Context, type Engine } from "./engine.js"
-import { SchedulingError } from "./errors.js"
-import { readHosts, requireOpen, type OpenEventType } from "./eventTypes.js"
-import { freeRanges } from "./freeTimes.js"
-import { bookableAs, readHostDays, whereaboutsOf } from "./getAvailability.js"
-import { alwaysIn, sizeOf, teamOf, withHost } from "./hosting.js"
-import { joinEvent, joinPlaces } from "./joinEvent.js"
-import { joinSeries } from "./joinSeries.js"
-import { as, readDirectory, type LoadedBooking, type LoadedEvent, type ReadOwn } from "./load.js"
-import { minute } from "./localTime.js"
-import { makeChange } from "./makeChange.js"
-import { addEvent } from "./newEvent.js"
-import { notOpen, refuse, type Refusal } from "./notice.js"
-import { readNumbers } from "./numbers.js"
-import { giveTurns, hostIds } from "./places.js"
-import { isWithin } from "./ranges.js"
-import type { Overlap } from "./records.js"
-import { findShared, isInWindow, loadShared, roomIn, type Shared, type Wanted } from "./seats.js"
-import { overlapsOfResources, refuseTaken } from "./settleResources.js"
+} from "./booker"
+import { type Draft } from "./change"
+import type { Config } from "./config"
+import { engineOf, isPresent, type Context, type Engine } from "./engine"
+import { SchedulingError } from "./errors"
+import { readHosts, requireOpen, type OpenEventType } from "./eventTypes"
+import { freeRanges } from "./freeTimes"
+import { bookableAs, readHostDays, whereaboutsOf } from "./getAvailability"
+import { alwaysIn, sizeOf, teamOf, withHost } from "./hosting"
+import { joinEvent, joinPlaces } from "./joinEvent"
+import { joinSeries } from "./joinSeries"
+import { as, readDirectory, type LoadedBooking, type LoadedEvent, type ReadOwn } from "./load"
+import { minute } from "./localTime"
+import { makeChange } from "./makeChange"
+import { addEvent } from "./newEvent"
+import { notOpen, refuse, type Refusal } from "./notice"
+import { readNumbers } from "./numbers"
+import { giveTurns, hostIds } from "./places"
+import { isWithin } from "./ranges"
+import type { Overlap } from "./records"
+import { findShared, isInWindow, loadShared, roomIn, type Shared, type Wanted } from "./seats"
+import { overlapsOfResources, refuseTaken } from "./settleResources"
 import {
   likelyHosts,
   notAmong,
@@ -41,8 +41,8 @@ import {
   readThere,
   settingsOf,
   type PickedHost
-} from "./slot.js"
-import { setTimer } from "./timers.js"
+} from "./slot"
+import { setTimer } from "./timers"
 
 type Picking = {
   startTime: Date

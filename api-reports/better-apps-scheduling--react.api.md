@@ -4,29 +4,35 @@
 
 ```ts
 
-import type { ActionContext } from 'better-apps';
+import { ActionContext } from 'better-apps';
 import { ActionDefinition } from 'better-apps';
-import type { Actor } from 'better-apps';
-import type { BetterApp } from 'better-apps';
+import { Actor } from 'better-apps';
+import { BetterApp } from 'better-apps';
 import { BetterAppsClient } from 'better-apps/client';
 import { BetterAppsEvent } from 'better-apps';
 import { CallOptions } from 'better-apps/client';
-import type { DatabaseAdapter } from 'better-apps';
+import { CommandOperation } from '@better-apps/query';
+import { DatabaseAdapter } from 'better-apps';
 import { EventContext } from 'better-apps';
 import { EventDefinition } from 'better-apps';
-import type { Identity } from 'better-apps';
-import type { IdentityUser } from 'better-apps';
-import type { InferSchemaInput } from 'better-apps';
-import type { InferSchemaOutput } from 'better-apps';
+import { FeatureRepository } from '@better-apps/query';
+import { Identity } from 'better-apps';
+import { IdentityUser } from 'better-apps';
+import { InferSchemaInput } from 'better-apps';
+import { InferSchemaOutput } from 'better-apps';
 import { JsonValue } from 'better-apps/client';
+import { MutationOperation } from '@better-apps/query';
 import { OrgEventDefinition } from 'better-apps';
-import type { Serialized } from 'better-apps/client';
-import type { Share } from 'better-apps';
+import { PageOperation } from '@better-apps/query';
+import { QueryOperation } from '@better-apps/query';
+import { Repository } from '@better-apps/react';
+import { Serialized } from 'better-apps/client';
+import { Share } from 'better-apps';
 import { StandardSchemaV1 } from 'better-apps';
 import { SubjectDefinition } from 'better-apps';
-import type { Subjects } from 'better-apps';
-import type { Where } from 'better-apps';
-import type { WriteOperation } from 'better-apps';
+import { Subjects } from 'better-apps';
+import { Where } from 'better-apps';
+import { WriteOperation } from 'better-apps';
 import { z } from 'zod';
 
 // Warning: (ae-forgotten-export) The symbol "ReadInput" needs to be exported by the entry point react.d.ts
@@ -79,6 +85,9 @@ export type BookSlotInput<App, EventTypeId extends Ids = Ids> = Omit<Extract<Inp
 
 // @public
 export function createSchedulingHooks<App = BetterApp>(): SchedulingHooks<App>;
+
+// @public
+export function createSchedulingRepository<App = BetterApp>(): SchedulingRepository<App>;
 
 // @public
 export type PagedResult = ReadResult & {
@@ -213,6 +222,14 @@ export type SchedulingHooks<App = BetterApp> = {
     };
 };
 
+// Warning: (ae-forgotten-export) The symbol "createSchedulingRepository_2" needs to be exported by the entry point react.d.ts
+//
+// @public (undocumented)
+export type SchedulingRepository<App = BetterApp> = Repository<ReturnType<typeof createSchedulingRepository_2<App>>["endpoints"]>;
+
+// @public (undocumented)
+export const schedulingRepository: SchedulingRepository;
+
 // @public
 export type SeriesAttendeesFilter<App = BetterApp> = Omit<ReadInput<App, "listSeriesAttendees">, "seriesId">;
 
@@ -231,15 +248,15 @@ export type WriteResult = {
 
 // Warnings were encountered during analysis:
 //
-// dist/react.d.ts:113:5 - (ae-forgotten-export) The symbol "Times" needs to be exported by the entry point react.d.ts
-// dist/react.d.ts:113:5 - (ae-forgotten-export) The symbol "SlotOf" needs to be exported by the entry point react.d.ts
-// dist/react.d.ts:117:9 - (ae-forgotten-export) The symbol "Written" needs to be exported by the entry point react.d.ts
-// dist/react.d.ts:123:9 - (ae-forgotten-export) The symbol "Field" needs to be exported by the entry point react.d.ts
-// dist/react.d.ts:126:9 - (ae-forgotten-export) The symbol "ShownViewer" needs to be exported by the entry point react.d.ts
-// dist/react.d.ts:127:9 - (ae-forgotten-export) The symbol "OneDate" needs to be exported by the entry point react.d.ts
-// dist/react.d.ts:154:9 - (ae-forgotten-export) The symbol "Requested" needs to be exported by the entry point react.d.ts
-// dist/react.d.ts:159:9 - (ae-forgotten-export) The symbol "Listed" needs to be exported by the entry point react.d.ts
-// dist/react.d.ts:220:9 - (ae-forgotten-export) The symbol "OfBooking" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:115:3 - (ae-forgotten-export) The symbol "Times" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:115:3 - (ae-forgotten-export) The symbol "SlotOf" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:119:5 - (ae-forgotten-export) The symbol "Written" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:125:5 - (ae-forgotten-export) The symbol "Field" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:128:5 - (ae-forgotten-export) The symbol "ShownViewer" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:129:5 - (ae-forgotten-export) The symbol "OneDate" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:156:5 - (ae-forgotten-export) The symbol "Requested" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:161:5 - (ae-forgotten-export) The symbol "Listed" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:222:5 - (ae-forgotten-export) The symbol "OfBooking" needs to be exported by the entry point react.d.ts
 
 // (No @packageDocumentation comment for this package)
 

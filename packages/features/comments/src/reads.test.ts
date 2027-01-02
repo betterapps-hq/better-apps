@@ -1,7 +1,7 @@
 import { mentionToken } from "@better-apps/mentions"
 import type { BetterAppsEvent } from "better-apps"
 import { describe, expect, it } from "vite-plus/test"
-import { acmePage, expectCode, invoices, setup } from "../test/app.js"
+import { acmePage, expectCode, invoices, setup } from "../test/app"
 import {
   commentModel,
   threadModel,
@@ -9,7 +9,7 @@ import {
   type ShownComment,
   type ShownThread,
   type ThreadPage
-} from "./index.js"
+} from "./index"
 
 const onInvoice = { subjectType: "invoice", subjectId: "inv-1" } as const
 const seed = { author: { type: "system", name: "Seed" } } as const

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test"
-import { invoices, setup } from "../test/app.js"
-import { commentSubjectTypes } from "./index.js"
+import { invoices, setup } from "../test/app"
+import { commentSubjectTypes } from "./index"
 
 const onInvoice = { subjectType: "invoice", subjectId: "inv-1" } as const
 const onPage = { subjectType: "page", subjectId: "home" } as const

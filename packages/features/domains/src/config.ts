@@ -1,9 +1,9 @@
 // The domains feature's options, resolved once when it's created.
 import { isOrgAdmin } from "better-apps"
-import { dnsOverHttps, type DnsResolver } from "./dns.js"
-import { defaultReservedSubdomains, isZone, normalizeLabel } from "./hostname.js"
-import type { DomainsOptions, ManageArgs } from "./options.js"
-import type { HostnameProvider } from "./provider.js"
+import { dnsOverHttps, type DnsResolver } from "./dns"
+import { defaultReservedSubdomains, isZone, normalizeLabel } from "./hostname"
+import type { DomainsOptions, ManageArgs } from "./options"
+import type { HostnameProvider } from "./provider"
 
 /** Size limits. */
 export const limits = {

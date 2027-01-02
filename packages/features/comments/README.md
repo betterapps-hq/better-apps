@@ -454,3 +454,9 @@ that [hears every event](../../core/better-apps/README.md#hearing-every-event) g
 
 `comments.thread` and `comments.comment` answer `isRestricted` by the same rule, and for one that's gone, so what other
 features attach to them, such as reactions, follows it too.
+
+## Query repository
+
+Use `createCommentsRepository<typeof app>().endpoints` from `@better-apps/comments/query` in loaders and
+`createCommentsRepository<typeof app>()` from `@better-apps/comments/react` for typed hooks. Both use the
+[same client cache](../../core/query/README.md).

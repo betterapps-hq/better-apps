@@ -6,8 +6,8 @@ import { drizzle } from "drizzle-orm/node-postgres"
 import { PgTable } from "drizzle-orm/pg-core"
 import { Kysely, PostgresDialect } from "kysely"
 import { Client, Pool } from "pg"
-import { connection, required } from "./environment.js"
-import { migrate, migrationFiles } from "./migrations.js"
+import { connection, required } from "./environment"
+import { migrate, migrationFiles } from "./migrations"
 
 type Resources = {
   add(key: string, service: string, name: string, purpose: string): void

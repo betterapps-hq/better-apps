@@ -1,8 +1,8 @@
 // Who's in a series that's booked as a whole, and giving everyone in a list a place in a series.
 import { describe, expect, it, vi } from "vite-plus/test"
 import { z } from "zod"
-import { at, guest, limitQueries, refusal, setup, stopTheClock, type TestApp } from "../test/app.js"
-import { checkEverything } from "../test/check.js"
+import { at, guest, limitQueries, refusal, setup, stopTheClock, type TestApp } from "../test/app"
+import { checkEverything } from "../test/check"
 
 stopTheClock()
 

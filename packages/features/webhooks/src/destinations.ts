@@ -1,9 +1,9 @@
 import type { DatabaseAdapter, WriteOperation } from "better-apps"
-import { groupBy } from "./groupBy.js"
-import type { WebhookDestination, WebhookDestinationWithCounts } from "./records.js"
-import { deliveryModel, subscriptionModel, type DestinationRow, type SubscriptionRow } from "./schema.js"
-import { latestOf } from "./times.js"
-import { hasTime, is, isIn } from "./where.js"
+import { groupBy } from "./groupBy"
+import type { WebhookDestination, WebhookDestinationWithCounts } from "./records"
+import { deliveryModel, subscriptionModel, type DestinationRow, type SubscriptionRow } from "./schema"
+import { latestOf } from "./times"
+import { hasTime, is, isIn } from "./where"
 
 /**
  * A destination as callers and the app see it. Each field is named here, so one that's added to the table later stays

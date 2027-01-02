@@ -1,8 +1,8 @@
 import type { DatabaseAdapter } from "@better-apps/core"
-import { BetterAppsError } from "./errors.js"
-import { guestId } from "./guest.js"
-import type { Actor, Author, Identity } from "./identity.js"
-import type { ErrorContext } from "./outbox.js"
+import { BetterAppsError } from "./errors"
+import { guestId } from "./guest"
+import type { Actor, Author, Identity } from "./identity"
+import type { ErrorContext } from "./outbox"
 
 /** A record features attach things to, such as an invoice: its subject type and id. */
 export interface SubjectRef {

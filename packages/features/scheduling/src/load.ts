@@ -9,10 +9,10 @@ import {
   readUsers,
   unique,
   type Engine
-} from "./engine.js"
-import { pagesOf } from "./pagesOf.js"
-import type { BookingStatus, EndingRule } from "./records.js"
-import { readResourceIds } from "./resourceLinks.js"
+} from "./engine"
+import { pagesOf } from "./pagesOf"
+import type { BookingStatus, EndingRule } from "./records"
+import { readResourceIds } from "./resourceLinks"
 import {
   attendeeModel,
   bookingModel,
@@ -27,8 +27,8 @@ import {
   type ScheduleRow,
   type SeriesHostRow,
   type SeriesRow
-} from "./schema.js"
-import { seriesWaitlistCloses, isOnWaitlist, isWaitlistClosed, ruleThatEnded, waitlistCloses } from "./waitlistTime.js"
+} from "./schema"
+import { seriesWaitlistCloses, isOnWaitlist, isWaitlistClosed, ruleThatEnded, waitlistCloses } from "./waitlistTime"
 
 /** Someone's place in an event, with their booking. */
 export type Placed = { place: AttendeeRow; booking: BookingRow }

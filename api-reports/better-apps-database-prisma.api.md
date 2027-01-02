@@ -4,7 +4,7 @@
 
 ```ts
 
-import type { DatabaseAdapterFactory } from '@better-apps/core';
+import { DatabaseAdapterFactory } from '@better-apps/core';
 import { Row } from '@better-apps/core/db/adapter';
 import { SqlOptions } from '@better-apps/core/db/sql';
 import { transactionWrite } from '@better-apps/core/db/sql';

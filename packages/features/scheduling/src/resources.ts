@@ -1,16 +1,16 @@
 // Rooms, courts, cameras and the like. The app's server makes them, next to a record of its own.
 import type { Where } from "better-apps"
-import { change, create, need, type Draft } from "./change.js"
-import type { Config } from "./config.js"
-import { engineOf, findById, orgOf, type Context, type Engine } from "./engine.js"
-import { notFound, SchedulingError } from "./errors.js"
-import { requireLocation } from "./eventTypes.js"
-import { ofEvent } from "./filters.js"
-import type { Parsed } from "./inputs.js"
-import { makeChange } from "./makeChange.js"
-import type { Resource } from "./records.js"
-import { hasNoEnd } from "./recurrence.js"
-import { usesOneOf } from "./resourceLinks.js"
+import { change, create, need, type Draft } from "./change"
+import type { Config } from "./config"
+import { engineOf, findById, orgOf, type Context, type Engine } from "./engine"
+import { notFound, SchedulingError } from "./errors"
+import { requireLocation } from "./eventTypes"
+import { ofEvent } from "./filters"
+import type { Parsed } from "./inputs"
+import { makeChange } from "./makeChange"
+import type { Resource } from "./records"
+import { hasNoEnd } from "./recurrence"
+import { usesOneOf } from "./resourceLinks"
 import {
   eventResourceModel,
   eventTypeResourceModel,
@@ -19,8 +19,8 @@ import {
   seriesModel,
   type ResourceRow,
   type SeriesRow
-} from "./schema.js"
-import { toResource } from "./views.js"
+} from "./schema"
+import { toResource } from "./views"
 
 /** Refuses hours that aren't a location's in the same organization, also when they're deleted just then. */
 async function requireHours(draft: Draft, row: Pick<ResourceRow, "orgId" | "scheduleId">): Promise<void> {

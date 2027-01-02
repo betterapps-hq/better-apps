@@ -1,7 +1,7 @@
 import { mentionToken } from "@better-apps/mentions"
 import { describe, expect, it } from "vite-plus/test"
-import { setup, visitorHeaders, whenShared, type UserId } from "../test/app.js"
-import { ulid, type ShownComment, type ShownThread } from "./index.js"
+import { setup, visitorHeaders, whenShared, type UserId } from "../test/app"
+import { ulid, type ShownComment, type ShownThread } from "./index"
 
 const onInvoice = { subjectType: "invoice", subjectId: "inv-1" } as const
 const anchor = { kind: "element", value: { selector: "#total" }, version: "v1" }

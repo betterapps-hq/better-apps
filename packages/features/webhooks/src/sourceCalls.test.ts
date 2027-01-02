@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from "vite-plus/test"
-import { minutes, setup, stopTheClock, travel } from "../test/app.js"
-import { createLatch } from "../test/receivers.js"
-import { fromGithub, fromStripe, githubSecret, stripeEvent, stripeSecret } from "../test/senders.js"
-import type { SourceOptions } from "./defineSource.js"
-import { NonRetryableError, github, stripe } from "./sources.js"
+import { minutes, setup, stopTheClock, travel } from "../test/app"
+import { createLatch } from "../test/receivers"
+import { fromGithub, fromStripe, githubSecret, stripeEvent, stripeSecret } from "../test/senders"
+import type { SourceOptions } from "./defineSource"
+import { NonRetryableError, github, stripe } from "./sources"
 
 stopTheClock()
 

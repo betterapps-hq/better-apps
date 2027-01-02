@@ -1,7 +1,7 @@
 import type { AnchorKind } from "@better-apps/anchors"
 import type { Actor, Author, InferSchemaInput, Share, StandardSchemaV1, SubjectArgs, SubjectRef } from "better-apps"
-import type { Flow, Outcome, Person } from "./flow.js"
-import type { Decision, Definition } from "./schema.js"
+import type { Flow, Outcome, Person } from "./flow"
+import type { Decision, Definition } from "./schema"
 
 /** A moment, as a `Date` or ISO text with a time and an offset, such as `2027-01-05T09:00:00Z`. */
 export type When = Date | string
@@ -339,8 +339,8 @@ export type StartInput = RecordInput & {
 
 type RequirementOf<F extends Flow> =
   | F["steps"][number]["requires"][number]
-  | (F["detours"] extends readonly (infer Detour extends { requires: readonly unknown[] })[]
-      ? Detour["requires"][number]
+  | (F["detours"] extends readonly (infer DetourStep extends { requires: readonly unknown[] })[]
+      ? DetourStep["requires"][number]
       : never)
 
 /** The words a flow uses for people whoever starts the run chooses, such as `client`. */
@@ -354,7 +354,7 @@ export type ChosenOf<F extends Flow> =
 /** The keys of a flow's steps, with the `starter` step every flow has. */
 export type StepKeyOf<F extends Flow> =
   | F["steps"][number]["key"]
-  | (F["detours"] extends readonly (infer Detour extends { key: string })[] ? Detour["key"] : never)
+  | (F["detours"] extends readonly (infer DetourStep extends { key: string })[] ? DetourStep["key"] : never)
   | "starter"
 
 // A flow typed only as `Flow` could have a schema or not, and any words, so what it takes is checked when a run starts.

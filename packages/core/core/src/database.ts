@@ -1,4 +1,4 @@
-import type { DatabaseSchema, FieldValue } from "./schema.js"
+import type { DatabaseSchema, FieldValue } from "./schema"
 
 /** A comparison in a `where` list. Every operator but `in` and `not_in` takes a single value. */
 export type WhereOperator =

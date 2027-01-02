@@ -1,7 +1,7 @@
 // A Worker that has an app record what it does with the tracing that Cloudflare has built in.
 import { tracing } from "cloudflare:workers"
-import { createBetterApps, defineAction, defineFeature, workersTracing, type Telemetry } from "../src/index.js"
-import { memoryDatabase } from "./memory-database.js"
+import { createBetterApps, defineAction, defineFeature, workersTracing, type Telemetry } from "../src/index"
+import { memoryDatabase } from "./memory-database"
 
 const notes = defineFeature({
   id: "notes",

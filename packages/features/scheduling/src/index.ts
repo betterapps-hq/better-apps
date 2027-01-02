@@ -1,5 +1,5 @@
-export type { ShownBooking } from "./access.js"
-export type { AttendeePage, SeriesAttendeeCounts, SeriesAttendeePage } from "./attendees.js"
+export type { ShownBooking } from "./access"
+export type { AttendeePage, SeriesAttendeeCounts, SeriesAttendeePage } from "./attendees"
 export type {
   AddedPerson,
   AddSeriesAttendeesInput,
@@ -52,7 +52,7 @@ export type {
   UpdateSeriesInput,
   WaitlistInput,
   When
-} from "./callInputs.js"
+} from "./callInputs"
 export type {
   AddSeriesAttendeesAnswer,
   BookAnswer,
@@ -74,14 +74,14 @@ export type {
   UpdateBookingAnswer,
   UpdateEventAnswer,
   UpdateSeriesAnswer
-} from "./calls.js"
-export type { CheckedData, DataFilter, DataInput, DataOf, DataSchema, MaybeSchema, OneOrMore } from "./data.js"
-export { SchedulingError, type SchedulingErrorCode } from "./errors.js"
-export type { SchedulingEventData, SchedulingEvents } from "./events.js"
-export { scheduling, type SchedulingFeature } from "./feature.js"
-export { groupByDay, type SlotDay } from "./groupByDay.js"
-export { hoursOn, type HoursOnDate } from "./hoursOn.js"
-export { defaultLimits, type SchedulingLimits } from "./limits.js"
+} from "./calls"
+export type { CheckedData, DataFilter, DataInput, DataOf, DataSchema, MaybeSchema, OneOrMore } from "./data"
+export { SchedulingError, type SchedulingErrorCode } from "./errors"
+export type { SchedulingEventData, SchedulingEvents } from "./events"
+export { scheduling, type SchedulingFeature } from "./feature"
+export { groupByDay, type SlotDay } from "./groupByDay"
+export { hoursOn, type HoursOnDate } from "./hoursOn"
+export { defaultLimits, type SchedulingLimits } from "./limits"
 export type {
   BeforeHooks,
   BookingFilter,
@@ -93,8 +93,8 @@ export type {
   SchedulingSubject,
   Seen,
   SharedDefaults
-} from "./options.js"
-export { previewDates, type PreviewDatesInput } from "./previewDates.js"
+} from "./options"
+export { previewDates, type PreviewDatesInput } from "./previewDates"
 export type {
   Answer,
   Attendee,
@@ -127,7 +127,7 @@ export type {
   Viewer,
   Waitlist,
   WeeklyHours
-} from "./records.js"
-export type { RemovalStep } from "./removePeople.js"
-export type { ChangedBy } from "./schema.js"
-export { schedulingSubjectTypes } from "./subjectTypes.js"
+} from "./records"
+export type { RemovalStep } from "./removePeople"
+export type { ChangedBy } from "./schema"
+export { schedulingSubjectTypes } from "./subjectTypes"

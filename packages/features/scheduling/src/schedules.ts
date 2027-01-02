@@ -1,11 +1,11 @@
-import { change, claim, create, send } from "./change.js"
-import { changesIn } from "./changesIn.js"
-import { withoutUndefined, type Config } from "./config.js"
-import { engineOf, findById, orgOf, refuseHidden, requireActor, type Context, type Engine } from "./engine.js"
-import { forbid, notFound, refuseInput, SchedulingError } from "./errors.js"
-import type { Parsed } from "./inputs.js"
-import { makeChange } from "./makeChange.js"
-import type { Schedule } from "./records.js"
+import { change, claim, create, send } from "./change"
+import { changesIn } from "./changesIn"
+import { withoutUndefined, type Config } from "./config"
+import { engineOf, findById, orgOf, refuseHidden, requireActor, type Context, type Engine } from "./engine"
+import { forbid, notFound, refuseInput, SchedulingError } from "./errors"
+import type { Parsed } from "./inputs"
+import { makeChange } from "./makeChange"
+import type { Schedule } from "./records"
 import {
   aboutSchedule,
   canManageSchedule,
@@ -13,9 +13,9 @@ import {
   runHook,
   scheduleStanding,
   type AboutSchedule
-} from "./rules.js"
-import { eventTypeModel, resourceModel, scheduleModel, type ScheduleRow } from "./schema.js"
-import { toSchedule } from "./views.js"
+} from "./rules"
+import { eventTypeModel, resourceModel, scheduleModel, type ScheduleRow } from "./schema"
+import { toSchedule } from "./views"
 
 /** Whose hours a call is about: the caller's own unless it says so, and an organization's locations' with `null`. */
 function whoseHours(engine: Engine, asked: Pick<Parsed<"listSchedules">, "userId" | "orgId">): AboutSchedule {

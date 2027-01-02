@@ -1,0 +1,7 @@
+{
+  "type": "minor",
+  "comment": "Expose typed webhooks endpoints and React hooks backed by the client’s shared query cache.",
+  "packageName": "@better-apps/webhooks",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}

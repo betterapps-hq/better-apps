@@ -1,6 +1,6 @@
 // This tab's own values: what the room took, with the changes it hasn't answered yet on top. A refused change drops out,
 // so the page never shows a value nobody else can get.
-import type { JsonObject } from "./protocol.js"
+import type { JsonObject } from "./protocol"
 
 interface Change {
   changes: JsonObject

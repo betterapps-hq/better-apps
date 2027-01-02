@@ -1,11 +1,11 @@
 // Random group events and times with seats: people sign up, are asked along, answer, move and leave, and hosts change
 // what's planned. Everything is checked against a second calculation that shares no code with the real one.
 import { describe, expect, it, vi } from "vite-plus/test"
-import { colleagues, everyDay, guest, setup, stopTheClock, type TestApp } from "../test/app.js"
-import { checkEverything } from "../test/check.js"
-import { modelOf, type ModelEvent, type ModelEventType, type ModelSchedule } from "../test/model.js"
-import { chance, compare, places, seedsFor, someHours, someSchedule } from "../test/random.js"
-import { SchedulingError } from "./errors.js"
+import { colleagues, everyDay, guest, setup, stopTheClock, type TestApp } from "../test/app"
+import { checkEverything } from "../test/check"
+import { modelOf, type ModelEvent, type ModelEventType, type ModelSchedule } from "../test/model"
+import { chance, compare, places, seedsFor, someHours, someSchedule } from "../test/random"
+import { SchedulingError } from "./errors"
 
 stopTheClock()
 

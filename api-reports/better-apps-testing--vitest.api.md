@@ -4,7 +4,7 @@
 
 ```ts
 
-import type { UserConfig } from 'vite-plus';
+import { UserConfig } from 'vite-plus';
 
 // @public
 export function databaseTests(mode: string): DatabaseTestSettings;

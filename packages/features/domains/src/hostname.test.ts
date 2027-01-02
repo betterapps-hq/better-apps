@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test"
-import { customHostnameProblem, isZone, labelProblem, normalizeHostname } from "./hostname.js"
+import { customHostnameProblem, isZone, labelProblem, normalizeHostname } from "./hostname"
 
 describe("normalizeHostname", () => {
   it("lowercases, drops a trailing dot and accepts a URL", () => {

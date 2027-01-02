@@ -1,10 +1,10 @@
 import { BetterAppsError, type Actor, type StandardSchemaV1 } from "better-apps"
-import { check } from "./config.js"
-import { membersAmong, orgOf, requireActor, type Engine } from "./engine.js"
-import { forbid, refuseInput, SchedulingError } from "./errors.js"
-import type { SchedulingOptions } from "./options.js"
-import type { EventSeries, EventType, ScheduledEvent } from "./records.js"
-import type { ScheduleRow } from "./schema.js"
+import { check } from "./config"
+import { membersAmong, orgOf, requireActor, type Engine } from "./engine"
+import { forbid, refuseInput, SchedulingError } from "./errors"
+import type { SchedulingOptions } from "./options"
+import type { EventSeries, EventType, ScheduledEvent } from "./records"
+import type { ScheduleRow } from "./schema"
 
 type OrNew<Record> = Omit<Record, "id"> & { id: string | null }
 

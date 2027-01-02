@@ -11,7 +11,7 @@ import {
   type ColumnWhere,
   type FieldAttribute
 } from "@better-apps/core/db/adapter"
-import { filtered, incrementPipeline, selection, key } from "./mongo-query.js"
+import { filtered, incrementPipeline, selection, key } from "./mongo-query"
 
 export type MongoOptions = {
   provider: "mongodb"

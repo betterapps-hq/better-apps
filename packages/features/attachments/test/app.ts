@@ -13,7 +13,7 @@ import {
   type Telemetry,
   type Where
 } from "better-apps"
-import { attachmentEvents, attachments, fileModel, memoryStorage, type AttachmentsOptions } from "../src/index.js"
+import { attachmentEvents, attachments, fileModel, memoryStorage, type AttachmentsOptions } from "../src/index"
 
 export const users = [
   { id: "ada", name: "Ada Lovelace", orgId: "acme", roles: ["admin"] },

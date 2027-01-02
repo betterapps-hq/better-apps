@@ -1,6 +1,6 @@
 import { largestPage, maxIdLength, type Author } from "better-apps"
 import { z } from "zod"
-import { limits } from "./content.js"
+import { limits } from "./content"
 import type {
   CommentTarget,
   CountThreadsInput,
@@ -15,8 +15,8 @@ import type {
   ThreadTarget,
   UpdateAnchorInput,
   UpdateThreadInput
-} from "./options.js"
-import { isUlid } from "./ulid.js"
+} from "./options"
+import { isUlid } from "./ulid"
 
 // Shapes only. Comments, anchors, metadata and additional fields are checked by their limits, anchor kind, schema or
 // field type once any hook has run.

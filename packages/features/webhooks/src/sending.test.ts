@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test"
-import { add, minutes, receiver, setup, start, stopTheClock, travel } from "../test/app.js"
-import { verifyWebhook } from "./verify.js"
+import { add, minutes, receiver, setup, start, stopTheClock, travel } from "../test/app"
+import { verifyWebhook } from "./verify"
 
 stopTheClock()
 

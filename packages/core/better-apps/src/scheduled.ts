@@ -1,9 +1,9 @@
-import type { BetterAppsFeature } from "./feature.js"
-import type { createOutbox, DeliveryReport, ErrorContext } from "./outbox.js"
-import type { Run } from "./run.js"
-import type { Recorder } from "./telemetry.js"
-import { takeTurns } from "./turns.js"
-import { reportingWaitUntil, type WaitUntil } from "./wait-until.js"
+import type { BetterAppsFeature } from "./feature"
+import type { createOutbox, DeliveryReport, ErrorContext } from "./outbox"
+import type { Run } from "./run"
+import type { Recorder } from "./telemetry"
+import { takeTurns } from "./turns"
+import { reportingWaitUntil, type WaitUntil } from "./wait-until"
 
 /**
  * Returns what does the features' own scheduled work, side by side, so a slow or failing one doesn't hold up the others.

@@ -1,6 +1,6 @@
 import type { DatabaseAdapter } from "@better-apps/core"
 import { expect, it } from "vite-plus/test"
-import { measureFeatures } from "./feature-performance.js"
+import { measureFeatures } from "./feature-performance"
 
 export function featureCase(name: string, open: () => DatabaseAdapter) {
   it(

@@ -1,5 +1,5 @@
-import type { LinkPerson, OwnerType, SharedLink } from "./options.js"
-import type { LinkRow } from "./schema.js"
+import type { LinkPerson, OwnerType, SharedLink } from "./options"
+import type { LinkRow } from "./schema"
 
 /** Where a link goes, as actions return it: any URL, or one of the app's records. */
 export type ShortLinkTarget =

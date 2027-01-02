@@ -4,9 +4,9 @@ import { dirname, relative, resolve } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 import { parseArgs } from "node:util"
 import { getFeatureTables, type BetterAppsOptions } from "better-apps"
-import { deploymentOf, displayPlan } from "./deploy.js"
-import { generateSchema } from "./generate.js"
-import { prismaHeader } from "./prisma.js"
+import { deploymentOf, displayPlan } from "./deploy"
+import { generateSchema } from "./generate"
+import { prismaHeader } from "./prisma"
 
 const usage = `Usage: better-apps generate [options]
        better-apps check [options]

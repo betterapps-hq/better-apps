@@ -1,10 +1,10 @@
 // A browser's view of the test app: a Better Apps client whose fetch goes straight to `app.handler`, signed in as one of
 // the test users, and the attachments client on top of it, whose uploads go to the feature's routes or to storage.
 import { createBetterAppsClient } from "better-apps/client"
-import { createAttachmentsClient, type TransportRequest } from "../src/client.js"
-import { attachmentsHttp } from "../src/http.js"
-import type { AttachmentsOptions } from "../src/index.js"
-import { setup, type UserId } from "./app.js"
+import { createAttachmentsClient, type TransportRequest } from "../src/client"
+import { attachmentsHttp } from "../src/http"
+import type { AttachmentsOptions } from "../src/index"
+import { setup, type UserId } from "./app"
 
 /** The action a request calls, so a test can name it as the code does. */
 function actionAt(method: string, url: string): string {

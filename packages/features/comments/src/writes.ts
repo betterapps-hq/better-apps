@@ -1,7 +1,7 @@
 import { checkMentions, parseMentions } from "@better-apps/mentions"
 import type { Author, WriteOperation } from "better-apps"
-import { accessTo, isDeclaredVisibility, missing, orgOf, requireView, subjectOf } from "./access.js"
-import { authorIdOf, writerOf, wrote } from "./authors.js"
+import { accessTo, isDeclaredVisibility, missing, orgOf, requireView, subjectOf } from "./access"
+import { authorIdOf, writerOf, wrote } from "./authors"
 import {
   checkAnchor,
   checkContent,
@@ -11,9 +11,9 @@ import {
   stableJson,
   type CheckedAnchor,
   type CheckedContent
-} from "./content.js"
-import { CommentsError } from "./errors.js"
-import { inputs } from "./inputs.js"
+} from "./content"
+import { CommentsError } from "./errors"
+import { inputs } from "./inputs"
 import type {
   CommentRules,
   CommentTarget,
@@ -24,7 +24,7 @@ import type {
   ThreadTarget,
   UpdateAnchorInput,
   UpdateThreadInput
-} from "./options.js"
+} from "./options"
 import {
   forbid,
   inputOf,
@@ -35,10 +35,10 @@ import {
   threadAccess,
   type Config,
   type Context
-} from "./runtime.js"
-import { commentModel, threadModel, type Comment, type CommentThread } from "./schema.js"
-import { showThread, showWritten } from "./shown.js"
-import { ulid } from "./ulid.js"
+} from "./runtime"
+import { commentModel, threadModel, type Comment, type CommentThread } from "./schema"
+import { showThread, showWritten } from "./shown"
+import { ulid } from "./ulid"
 
 const taken = () => new CommentsError("INVALID_INPUT", "That id can't be used.")
 

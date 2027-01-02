@@ -1,12 +1,12 @@
 // A record's room, for adapters: who's in it, what they share, and what everyone is sent. It runs wherever something can
 // hold WebSockets open, and an adapter gives it those and a little storage. A room can lose its memory while it sleeps,
 // so it rebuilds itself from its storage and from what it saved with each connection.
-import type { Arrival, Refusal, RoomRef } from "./adapter.js"
-import { createAdmission, randomHex, type RoomStore } from "./admission.js"
-import { batchMs, limits, pageShare } from "./limits.js"
-import { checkMetadata, readPageMessage } from "./messages.js"
-import type { Person } from "./options.js"
-import { byPerson, changesTo, decodeTab, encodeTab, sentMetadata, showPerson, type Tab } from "./people.js"
+import type { Arrival, Refusal, RoomRef } from "./adapter"
+import { createAdmission, randomHex, type RoomStore } from "./admission"
+import { batchMs, limits, pageShare } from "./limits"
+import { checkMetadata, readPageMessage } from "./messages"
+import type { Person } from "./options"
+import { byPerson, changesTo, decodeTab, encodeTab, sentMetadata, showPerson, type Tab } from "./people"
 import {
   closeCodes,
   type ClosingReason,
@@ -15,14 +15,14 @@ import {
   type PersonState,
   type RoomMessage,
   type Sends
-} from "./protocol.js"
-import { sendsNothing, sendsTheSame, type ResolvedRules } from "./rules.js"
+} from "./protocol"
+import { sendsNothing, sendsTheSame, type ResolvedRules } from "./rules"
 
-export { roomName, type Arrival, type JoinAnswer, type Refusal, type RoomRef } from "./adapter.js"
-export type { RoomStore } from "./admission.js"
-export type { Rate } from "./limits.js"
-export type { Person, RoomFacts, RoomRules, RoomSubjects, SendsSettings } from "./options.js"
-export { resolveSubjects, type ResolvedRules } from "./rules.js"
+export { roomName, type Arrival, type JoinAnswer, type Refusal, type RoomRef } from "./adapter"
+export type { RoomStore } from "./admission"
+export type { Rate } from "./limits"
+export type { Person, RoomFacts, RoomRules, RoomSubjects, SendsSettings } from "./options"
+export { resolveSubjects, type ResolvedRules } from "./rules"
 export {
   ping,
   subprotocol,
@@ -32,7 +32,7 @@ export {
   type PersonType,
   type Sends,
   type Status
-} from "./protocol.js"
+} from "./protocol"
 
 /** What a room runs on. `Socket` is the adapter's own handle for an open WebSocket. */
 export interface RoomHost<Socket extends object> {

@@ -2,7 +2,7 @@ import { mentionModel, mentions, mentionToken, type Mention } from "@better-apps
 import { createTestApp } from "@better-apps/testing"
 import type { EventHandler } from "better-apps"
 import { afterEach, describe, expect, it, vi } from "vite-plus/test"
-import { commentMentions, comments } from "./index.js"
+import { commentMentions, comments } from "./index"
 
 const onPlan = { subjectType: "document", subjectId: "plan" } as const
 

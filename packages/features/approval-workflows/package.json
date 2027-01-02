@@ -25,6 +25,10 @@
     "./react": {
       "types": "./dist/react.d.ts",
       "import": "./dist/react.js"
+    },
+    "./query": {
+      "types": "./dist/query.d.ts",
+      "import": "./dist/query.js"
     }
   },
   "types": "./dist/index.d.ts",
@@ -36,14 +40,15 @@
     "CHANGELOG.md"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
+    "build": "vp pack",
     "prepack": "pnpm build",
     "test": "vp test run",
     "test:coverage": "vp test run --coverage"
   },
   "dependencies": {
     "@better-apps/anchors": "workspace:*",
-    "zod": "^4.6.7"
+    "zod": "^4.6.7",
+    "@better-apps/query": "workspace:*"
   },
   "peerDependencies": {
     "@better-apps/react": "workspace:*",

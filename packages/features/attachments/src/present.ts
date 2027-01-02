@@ -1,6 +1,6 @@
-import type { Config } from "./config.js"
-import type { EventFile } from "./events.js"
-import type { Attachment, AttachmentFile } from "./schema.js"
+import type { Config } from "./config"
+import type { EventFile } from "./events"
+import type { Attachment, AttachmentFile } from "./schema"
 
 /** Who keeps a file that's on its own: a user or an organization, by id. */
 export interface FileOwner {

@@ -1,13 +1,13 @@
 // The routes that move a file's bytes, both at `{path}/files/:fileId/content`: `PUT` takes an upload through the server,
 // and `GET` serves a download, checked against the file's records each time.
 import type { RouteContext } from "better-apps"
-import { canSeeFiles } from "./access.js"
-import type { Config } from "./config.js"
-import { AttachmentsError } from "./errors.js"
-import { cleanContentType, contentDisposition, isInline, previewTypes } from "./files.js"
-import { fileModel, type AttachmentFile } from "./schema.js"
-import { hasBody, type StorageRange, type StoredBody } from "./storage.js"
-import { sha256Hex } from "./tokens.js"
+import { canSeeFiles } from "./access"
+import type { Config } from "./config"
+import { AttachmentsError } from "./errors"
+import { cleanContentType, contentDisposition, isInline, previewTypes } from "./files"
+import { fileModel, type AttachmentFile } from "./schema"
+import { hasBody, type StorageRange, type StoredBody } from "./storage"
+import { sha256Hex } from "./tokens"
 
 const gone = () => new AttachmentsError("NOT_FOUND", "That upload doesn't exist, or it expired.")
 const notFound = () => new AttachmentsError("NOT_FOUND", "That file doesn't exist, or you can't see it.")

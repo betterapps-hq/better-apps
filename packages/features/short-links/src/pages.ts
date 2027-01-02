@@ -1,7 +1,7 @@
 // Reading a page of links with a query for each way that they can be the caller's.
 import type { DatabaseAdapter, PageRequest, SortBy, Where } from "better-apps"
-import type { LinkSort } from "./options.js"
-import { linkModel, type LinkRow } from "./schema.js"
+import type { LinkSort } from "./options"
+import { linkModel, type LinkRow } from "./schema"
 
 type Asked = Parameters<NonNullable<PageRequest<LinkRow>["read"]>>[0]
 

@@ -1,12 +1,12 @@
 // The scheduled job's part in what came in: later tries, and what waits for a source that's gone.
 import type { DatabaseAdapter } from "better-apps"
-import { handleReceived } from "./handleReceived.js"
-import { customerOf, isStillConnected, takeDue, withoutPayload } from "./received.js"
-import type { ReceivedEvent } from "./records.js"
-import type { Source } from "./resolveSources.js"
-import type { Run } from "./run.js"
-import { receivedEventModel } from "./schema.js"
-import { hasTime, is, isAfter, isNotIn, isUntil } from "./where.js"
+import { handleReceived } from "./handleReceived"
+import { customerOf, isStillConnected, takeDue, withoutPayload } from "./received"
+import type { ReceivedEvent } from "./records"
+import type { Source } from "./resolveSources"
+import type { Run } from "./run"
+import { receivedEventModel } from "./schema"
+import { hasTime, is, isAfter, isNotIn, isUntil } from "./where"
 
 /** How many events of one source are handled at the same time, and how many of those from one customer. */
 const handledAtOnce = 5

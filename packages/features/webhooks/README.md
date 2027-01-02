@@ -365,3 +365,9 @@ the app's handlers with the next `deliverEvents()`.
 
 An event is deleted with its deliveries and attempts after `retentionDays`, and so is what came in.
 [Tables](docs/tables.md) has the diagram and what each index is for.
+
+## Query repository
+
+Use `createWebhooksRepository<typeof app>().endpoints` from `@better-apps/webhooks/query` in loaders and
+`createWebhooksRepository<typeof app>()` from `@better-apps/webhooks/react` for typed hooks. Both use the
+[same client cache](../../core/query/README.md).

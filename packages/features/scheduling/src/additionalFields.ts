@@ -1,6 +1,6 @@
 // What an app's own form asked whoever books.
-import { checkData, keptData, type Config } from "./config.js"
-import { refuseInput } from "./errors.js"
+import { checkData, keptData, type Config } from "./config"
+import { refuseInput } from "./errors"
 
 /** Checks the answers, before the app's hook gets them. */
 export async function checkAdditionalFields<Input extends { additionalFields?: unknown }>(

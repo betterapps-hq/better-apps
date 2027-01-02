@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from "vite-plus/test"
-import { names } from "../test/flows.js"
-import { checkFlow } from "./checkFlow.js"
-import { decideStep, type Asked, type Ballots } from "./decideStep.js"
+import { names } from "../test/flows"
+import { checkFlow } from "./checkFlow"
+import { decideStep, type Asked, type Ballots } from "./decideStep"
 import {
   getStep,
   keyOf,
@@ -14,10 +14,10 @@ import {
   type Route,
   type Routes,
   type Step
-} from "./flow.js"
-import { changeRun, moveRun, startRun, type AskCondition, type Move } from "./moveRun.js"
-import { canAskAgain, wasSentBack } from "./repeats.js"
-import type { StepState } from "./schema.js"
+} from "./flow"
+import { changeRun, moveRun, startRun, type AskCondition, type Move } from "./moveRun"
+import { canAskAgain, wasSentBack } from "./repeats"
+import type { StepState } from "./schema"
 
 /** Random numbers that are the same on every run, so a failure can be repeated. */
 function createRandom(seed: number) {

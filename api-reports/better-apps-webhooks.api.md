@@ -5,26 +5,26 @@
 ```ts
 
 import { ActionDefinition } from 'better-apps';
-import type { Actor } from 'better-apps';
-import type { Author } from 'better-apps';
-import type { BetterApp } from 'better-apps';
+import { Actor } from 'better-apps';
+import { Author } from 'better-apps';
+import { BetterApp } from 'better-apps';
 import { BetterAppsError } from 'better-apps';
 import { DatabaseAdapter } from 'better-apps';
 import { EventContext } from 'better-apps';
 import { EventDefinition } from 'better-apps';
 import { FeatureSchema } from 'better-apps';
-import type { InferSchemaInput } from 'better-apps';
-import type { InferSchemaOutput } from 'better-apps';
+import { InferSchemaInput } from 'better-apps';
+import { InferSchemaOutput } from 'better-apps';
 import { InputIssue } from 'better-apps';
 import { ManagedFeature } from 'better-apps';
 import { OrgEvent } from 'better-apps';
-import type { OrgEventDefinition } from 'better-apps';
+import { OrgEventDefinition } from 'better-apps';
 import { ReceivedEventData } from 'better-apps';
 import { RouteDefinition } from 'better-apps';
 import { ScheduledContext } from 'better-apps';
-import type { Serialized } from 'better-apps/client';
+import { Serialized } from 'better-apps/client';
 import { StandardSchemaV1 } from 'better-apps';
-import type { SubjectRef } from 'better-apps';
+import { SubjectRef } from 'better-apps';
 
 // @public
 export type AddConnectionSecretInput = ConnectionRef & {
@@ -57,11 +57,9 @@ export type ConnectableNameIn<Sources extends SourceDefinitions> = NamesWhere<So
 // @public
 export type ConnectableSourceName<App> = OptionsOf<App> extends {
     sources: infer Sources;
-} ? {
-    [Name in keyof Sources & string]: Sources[Name] extends {
+} ? { [Name in keyof Sources & string]: Sources[Name] extends {
         hasConnections: true;
-    } ? Name : never;
-}[keyof Sources & string] : never;
+    } ? Name : never; }[keyof Sources & string] : never;
 
 // @public
 export type ConnectionPage<Name extends string = string> = {
@@ -181,9 +179,7 @@ export type MaybeSchema = DataSchema | undefined;
 // Warning: (ae-forgotten-export) The symbol "Scalar" needs to be exported by the entry point index.d.ts
 //
 // @public
-export type MetadataFilter<Schema extends MaybeSchema> = [Schema] extends [undefined] ? undefined : undefined extends Schema ? Readonly<Record<string, OneOrMore<Scalar>>> : {
-    [Key in keyof InferSchemaOutput<NonNullable<Schema>> as Extract<InferSchemaOutput<NonNullable<Schema>>[Key], Scalar> extends never ? never : Key]?: OneOrMore<Extract<InferSchemaOutput<NonNullable<Schema>>[Key], Scalar>>;
-};
+export type MetadataFilter<Schema extends MaybeSchema> = [Schema] extends [undefined] ? undefined : undefined extends Schema ? Readonly<Record<string, OneOrMore<Scalar>>> : { [Key in keyof InferSchemaOutput<NonNullable<Schema>> as Extract<InferSchemaOutput<NonNullable<Schema>>[Key], Scalar> extends never ? never : Key]?: OneOrMore<Extract<InferSchemaOutput<NonNullable<Schema>>[Key], Scalar>>; };
 
 // @public
 export type MetadataInput<Schema extends MaybeSchema> = [Schema] extends [undefined] ? {
@@ -788,11 +784,11 @@ export type WhoseInput = {
 
 // Warnings were encountered during analysis:
 //
-// dist/calls.d.ts:262:5 - (ae-forgotten-export) The symbol "Call" needs to be exported by the entry point index.d.ts
-// dist/calls.d.ts:278:9 - (ae-forgotten-export) The symbol "Destination" needs to be exported by the entry point index.d.ts
-// dist/calls.d.ts:285:5 - (ae-forgotten-export) The symbol "MetadataChange" needs to be exported by the entry point index.d.ts
-// dist/events.d.ts:11:5 - (ae-forgotten-export) The symbol "AboutDestination" needs to be exported by the entry point index.d.ts
-// dist/records.d.ts:128:5 - (ae-forgotten-export) The symbol "WebhookEvent" needs to be exported by the entry point index.d.ts
+// dist/defineSource-0424c75f.d.ts:372:3 - (ae-forgotten-export) The symbol "WebhookEvent" needs to be exported by the entry point index.d.ts
+// dist/feature-c2f020ed.d.ts:298:3 - (ae-forgotten-export) The symbol "Call" needs to be exported by the entry point index.d.ts
+// dist/feature-c2f020ed.d.ts:314:5 - (ae-forgotten-export) The symbol "Destination" needs to be exported by the entry point index.d.ts
+// dist/feature-c2f020ed.d.ts:321:3 - (ae-forgotten-export) The symbol "MetadataChange" needs to be exported by the entry point index.d.ts
+// dist/feature-c2f020ed.d.ts:407:3 - (ae-forgotten-export) The symbol "AboutDestination" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
 

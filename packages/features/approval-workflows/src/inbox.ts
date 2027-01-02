@@ -1,13 +1,13 @@
 import { largestPage, readPage, type PageRequest, type Where } from "better-apps"
-import { identifyCaller, rolesIn } from "./caller.js"
-import type { Config } from "./config.js"
-import { WorkflowsError, refuseInput } from "./errors.js"
-import { limits } from "./limits.js"
-import { findIn, type Context } from "./loadRun.js"
-import type { PageInput } from "./options.js"
-import { isSomeone, type Party } from "./people.js"
-import { assignmentModel, runModel, type AssignmentRow, type RunRow } from "./schema.js"
-import { isVisible, seeRuns, viewSeenRuns, type RunAndViewer } from "./viewRuns.js"
+import { identifyCaller, rolesIn } from "./caller"
+import type { Config } from "./config"
+import { WorkflowsError, refuseInput } from "./errors"
+import { limits } from "./limits"
+import { findIn, type Context } from "./loadRun"
+import type { PageInput } from "./options"
+import { isSomeone, type Party } from "./people"
+import { assignmentModel, runModel, type AssignmentRow, type RunRow } from "./schema"
+import { isVisible, seeRuns, viewSeenRuns, type RunAndViewer } from "./viewRuns"
 
 type Source = readonly Where[]
 

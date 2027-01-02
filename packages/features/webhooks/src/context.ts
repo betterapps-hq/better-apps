@@ -1,5 +1,5 @@
 import type { ActionContext, EventContext } from "better-apps"
-import type { WebhooksEvents } from "./events.js"
+import type { WebhooksEvents } from "./events"
 
 /** What a call works with. */
 export type Context = ActionContext<unknown, WebhooksEvents>

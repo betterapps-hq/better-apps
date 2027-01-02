@@ -1,7 +1,7 @@
 import { defineEvent, defineFeature } from "better-apps"
 import { describe, expect, it } from "vite-plus/test"
-import { add, receiver, setup, stopTheClock } from "../test/app.js"
-import { codeOf } from "../test/errors.js"
+import { add, receiver, setup, stopTheClock } from "../test/app"
+import { codeOf } from "../test/errors"
 
 stopTheClock()
 

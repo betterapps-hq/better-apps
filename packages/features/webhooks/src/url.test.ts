@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test"
-import { findUrlProblem } from "./url.js"
+import { findUrlProblem } from "./url"
 
 const problem = (url: string) => findUrlProblem(url, { allowLocal: false })
 

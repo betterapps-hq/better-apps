@@ -1,5 +1,6 @@
-import { BetterAppsError, type StandardSchemaIssue } from "better-apps"
-import type { TakenReason } from "./records.js"
+import type { StandardSchemaIssue } from "better-apps"
+import { BetterAppsError } from "better-apps/errors"
+import type { TakenReason } from "./records"
 
 /** The codes scheduling answers with. */
 export type SchedulingErrorCode =

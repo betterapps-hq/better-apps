@@ -1,12 +1,12 @@
 // What the secrets of destinations and connections have in common: storing them, and replacing them without a gap.
 import type { DatabaseAdapter, WriteOperation } from "better-apps"
-import { notFound } from "./access.js"
-import type { Config } from "./config.js"
-import { WebhooksError } from "./errors.js"
-import { usuallyKeptHours } from "./inputs.js"
-import { secretModel, type SecretRow } from "./schema.js"
-import { after, hourMs } from "./times.js"
-import { is, isEmptyOrAfter, isIn, isUntil } from "./where.js"
+import { notFound } from "./access"
+import type { Config } from "./config"
+import { WebhooksError } from "./errors"
+import { usuallyKeptHours } from "./inputs"
+import { secretModel, type SecretRow } from "./schema"
+import { after, hourMs } from "./times"
+import { is, isEmptyOrAfter, isIn, isUntil } from "./where"
 
 /** The most secrets that count at the same time for a destination, and for a connection. */
 export const mostSecrets = 5

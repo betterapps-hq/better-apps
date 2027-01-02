@@ -11,8 +11,8 @@ import {
   type SubjectDefinition
 } from "better-apps"
 import { describe, expect, it, vi } from "vite-plus/test"
-import { acmePage, expectCode, invoices, setup, subjects, users } from "../test/app.js"
-import { isEmoji, moveModel, normalizeEmoji, reactionEvents, reactionModel, reactions } from "./index.js"
+import { acmePage, expectCode, invoices, setup, subjects, users } from "../test/app"
+import { isEmoji, moveModel, normalizeEmoji, reactionEvents, reactionModel, reactions } from "./index"
 
 const inv1 = { subjectType: "invoice", subjectId: "inv-1" } as const
 const at = (minute: number) => new Date(Date.UTC(2026, 10, 2, 9, minute))

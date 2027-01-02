@@ -1,10 +1,10 @@
 import { largestPage, maxIdLength } from "better-apps"
 import { z } from "zod"
-import type { ShownAuthor } from "./caller.js"
-import { definitionInput } from "./flowInput.js"
-import type { InboxOrg } from "./inbox.js"
-import { asSaved } from "./json.js"
-import { limits } from "./limits.js"
+import type { ShownAuthor } from "./caller"
+import { definitionInput } from "./flowInput"
+import type { InboxOrg } from "./inbox"
+import { asSaved } from "./json"
+import { limits } from "./limits"
 import type {
   CancelInput,
   ChangedInput,
@@ -28,12 +28,12 @@ import type {
   StepCheckInput,
   StepInput,
   UpdateFlowInput
-} from "./options.js"
-import type { OrganizationHistoryInput } from "./organizationHistory.js"
-import { peopleInput, personInput } from "./people.js"
-import type { ListCheckRunsInput, ListInput, StatusInput } from "./readRuns.js"
-import type { RemovePersonInput, RemoveUserInput } from "./removePeople.js"
-import { decisions } from "./schema.js"
+} from "./options"
+import type { OrganizationHistoryInput } from "./organizationHistory"
+import { peopleInput, personInput } from "./people"
+import type { ListCheckRunsInput, ListInput, StatusInput } from "./readRuns"
+import type { RemovePersonInput, RemoveUserInput } from "./removePeople"
+import { decisions } from "./schema"
 
 const serverOnly = { serverOnly: true }
 

@@ -1,9 +1,9 @@
 // Where an anchored record sits on the page in front of a viewer. Each browser works this out for itself and reports
 // nothing back, because viewers of different deploys or layouts would disagree.
-import { isSafeSelector, rootSelector, type Anchor, type ElementAnchor, type TextAnchor } from "./index.js"
-import { hashText, linesOf, readRange, readableText, shownParts, textRange, type TextRect } from "./text.js"
+import { isSafeSelector, rootSelector, type Anchor, type ElementAnchor, type TextAnchor } from "./index"
+import { hashText, linesOf, readRange, readableText, shownParts, textRange, type TextRect } from "./text"
 
-export type { TextRect } from "./text.js"
+export type { TextRect } from "./text"
 
 /** Where an anchor is on this page. */
 export type AnchorResolution =

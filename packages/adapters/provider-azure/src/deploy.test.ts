@@ -3,9 +3,9 @@ import { existsSync, readFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import type { DeploymentPlan } from "better-apps"
 import { expect, it, vi } from "vite-plus/test"
-import { deployAzure, releaseSteps } from "./deploy.js"
-import { planAzure } from "./plan.js"
-import { migrateAzure } from "./runtime.js"
+import { deployAzure, releaseSteps } from "./deploy"
+import { planAzure } from "./plan"
+import { migrateAzure } from "./runtime"
 
 const requirements = {
   rooms: ["presence"],

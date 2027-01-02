@@ -4,7 +4,7 @@
 
 ```ts
 
-import type { Identity } from 'better-apps';
+import { Identity } from 'better-apps';
 
 // @public
 export interface ClerkAuth {

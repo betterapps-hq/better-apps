@@ -15,9 +15,9 @@ import {
   stopTheClock,
   visitor,
   type TestApp
-} from "../test/app.js"
-import { checkEverything } from "../test/check.js"
-import { eventTypeHostModel } from "./schema.js"
+} from "../test/app"
+import { checkEverything } from "../test/check"
+import { eventTypeHostModel } from "./schema"
 
 stopTheClock()
 

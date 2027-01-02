@@ -1,9 +1,9 @@
 import type { Author, WriteOperation } from "better-apps"
-import { stepInfo, withAppErrors } from "./appCode.js"
-import { WorkflowsError } from "./errors.js"
-import type { EventResponse, EventRun, EventStep, WorkflowsEventData, WorkflowsEventType } from "./events.js"
-import { definitionAt, findRun, loadAround, type Engine, type LoadedRun } from "./loadRun.js"
-import { isSomeone, nobody, partyOf, toEventPerson, type Party } from "./people.js"
+import { stepInfo, withAppErrors } from "./appCode"
+import { WorkflowsError } from "./errors"
+import type { EventResponse, EventRun, EventStep, WorkflowsEventData, WorkflowsEventType } from "./events"
+import { definitionAt, findRun, loadAround, type Engine, type LoadedRun } from "./loadRun"
+import { isSomeone, nobody, partyOf, toEventPerson, type Party } from "./people"
 import {
   assignmentModel,
   logModel,
@@ -17,7 +17,7 @@ import {
   type ResponseRow,
   type RunRow,
   type StepRow
-} from "./schema.js"
+} from "./schema"
 
 /** How often a change is worked out again after another one got there first. */
 export const maxAttempts = 10

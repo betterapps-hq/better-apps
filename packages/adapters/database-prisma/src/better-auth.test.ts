@@ -1,6 +1,6 @@
-import { betterAuthTests } from "../../../tooling/adapter-test/test/better-auth.js"
-import { enabled, providers } from "../../../tooling/adapter-test/test/sql.js"
-import { prismaFixture } from "../test/generated.js"
+import { betterAuthTests } from "../../../tooling/adapter-test/test/better-auth"
+import { enabled, providers } from "../../../tooling/adapter-test/test/sql"
+import { prismaFixture } from "../test/generated"
 
 for (const provider of providers) {
   if (enabled(provider)) {

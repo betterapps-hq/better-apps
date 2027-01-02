@@ -16,6 +16,7 @@ module.exports = {
       include: [
         "packages/core/better-apps",
         "packages/core/core",
+        "packages/core/query",
         "packages/tooling/adapter-test",
         "packages/adapters/database-prisma",
         "packages/adapters/database-kysely",

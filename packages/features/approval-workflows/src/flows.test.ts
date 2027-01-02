@@ -1,17 +1,5 @@
 import { describe, expect, it } from "vite-plus/test"
-import {
-  day,
-  flows,
-  linkFor,
-  named,
-  pathOf,
-  refusal,
-  sam,
-  setup,
-  stepOf,
-  stopTheClock,
-  type UserId
-} from "../test/app.js"
+import { day, flows, linkFor, named, pathOf, refusal, sam, setup, stepOf, stopTheClock, type UserId } from "../test/app"
 
 // The spec's four flows, followed for real as far as people and time take them.
 stopTheClock()

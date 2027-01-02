@@ -1,6 +1,6 @@
 import * as net from "node:net"
 import { describe, expect, it } from "vite-plus/test"
-import { createPublicAddressCheck } from "./publicAddress.js"
+import { createPublicAddressCheck } from "./publicAddress"
 
 const isPublic = createPublicAddressCheck(net)
 

@@ -1,6 +1,6 @@
 // Whether something can be booked, and whether a booking can still be moved or cancelled. The same answer is behind a
 // button and the call it makes.
-import { refuseInput, SchedulingError, type SchedulingErrorCode } from "./errors.js"
+import { refuseInput, SchedulingError, type SchedulingErrorCode } from "./errors"
 import {
   freeOf,
   isLeft,
@@ -13,11 +13,11 @@ import {
   type BookedEvent,
   type Crowd,
   type LoadedEvent
-} from "./load.js"
-import { minute } from "./localTime.js"
-import type { CannotBookReason, Viewer, Waitlist } from "./records.js"
-import type { BookingRow, EventRow, SeriesRow } from "./schema.js"
-import { isOnWaitlist, isWaitlistClosed, waitlistCloses } from "./waitlistTime.js"
+} from "./load"
+import { minute } from "./localTime"
+import type { CannotBookReason, Viewer, Waitlist } from "./records"
+import type { BookingRow, EventRow, SeriesRow } from "./schema"
+import { isOnWaitlist, isWaitlistClosed, waitlistCloses } from "./waitlistTime"
 
 export type Refusal = { code: SchedulingErrorCode; message: string }
 

@@ -1,16 +1,16 @@
 // Uploads: `createUpload` checks and writes a pending row and says where to send the bytes, the bytes go straight to
 // storage or through the upload route, and `completeUpload` checks what arrived and marks the file ready.
 import type { Actor, SubjectRef, WriteOperation } from "better-apps"
-import { attachmentsOfFiles, canSeeFiles, orgOf, orgOwner, requireActor, userOwner, type Context } from "./access.js"
-import { checkLimits, settingsOf, type Config, type Limits } from "./config.js"
-import { AttachmentsError } from "./errors.js"
-import { cleanContentType, cleanName } from "./files.js"
-import type { CreateUploadInput, FileInput } from "./options.js"
-import { eventFile, present, presentAttached, type AttachedFile, type FileInfo } from "./present.js"
-import { addLinks, requireUploader } from "./records.js"
-import { deleteFiles } from "./removals.js"
-import { fileModel, type AttachmentFile } from "./schema.js"
-import { randomToken, sha256Hex } from "./tokens.js"
+import { attachmentsOfFiles, canSeeFiles, orgOf, orgOwner, requireActor, userOwner, type Context } from "./access"
+import { checkLimits, settingsOf, type Config, type Limits } from "./config"
+import { AttachmentsError } from "./errors"
+import { cleanContentType, cleanName } from "./files"
+import type { CreateUploadInput, FileInput } from "./options"
+import { eventFile, present, presentAttached, type AttachedFile, type FileInfo } from "./present"
+import { addLinks, requireUploader } from "./records"
+import { deleteFiles } from "./removals"
+import { fileModel, type AttachmentFile } from "./schema"
+import { randomToken, sha256Hex } from "./tokens"
 
 /** Where and how to send an upload's bytes. */
 export interface UploadRequest {

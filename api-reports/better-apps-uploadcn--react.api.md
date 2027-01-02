@@ -6,8 +6,8 @@
 
 import { AttachmentsTypes } from '@better-apps/attachments/client';
 import { FileInfo } from '@better-apps/attachments/client';
-import type { Transport } from '@uploadcn/core';
-import type { Uploader } from '@uploadcn/core';
+import { Transport } from '@uploadcn/core';
+import { Uploader } from '@uploadcn/core';
 import { UploadTarget } from '@better-apps/attachments/client';
 import { UseUploaderOptions } from '@uploadcn/react';
 

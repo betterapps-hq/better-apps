@@ -1,6 +1,6 @@
-export type { Viewer } from "./authors.js"
-export { limits } from "./content.js"
-export { CommentsError, type CommentsErrorCode } from "./errors.js"
+export type { Viewer } from "./authors"
+export { limits } from "./content"
+export { CommentsError, type CommentsErrorCode } from "./errors"
 export {
   commentEvents,
   type CommentEventData,
@@ -10,9 +10,9 @@ export {
   type ThreadDeletedData,
   type ThreadEventData,
   type ThreadMovedData
-} from "./events.js"
-export { comments, type CommentsFeature, type DeleteResult, type EditResult, type WriteResult } from "./feature.js"
-export { commentMentions } from "./mentions.js"
+} from "./events"
+export { comments, type CommentsFeature, type DeleteResult, type EditResult, type WriteResult } from "./feature"
+export { commentMentions } from "./mentions"
 export type {
   AnchorInput,
   BeforeHooks,
@@ -37,7 +37,7 @@ export type {
   TypesOf,
   UpdateAnchorInput,
   UpdateThreadInput
-} from "./options.js"
+} from "./options"
 export type {
   ClientEvent,
   CommentPage,
@@ -46,7 +46,7 @@ export type {
   ThreadCounts,
   ThreadPage,
   ThreadWithComments
-} from "./reads.js"
+} from "./reads"
 export {
   commentModel,
   commentsSchema,
@@ -55,8 +55,8 @@ export {
   type Comment,
   type CommentThread,
   type InferFields
-} from "./schema.js"
-export type { ShownComment, ShownThread } from "./shown.js"
-export { commentSubjectTypes } from "./subjects.js"
-export { isUlid, ulid } from "./ulid.js"
-export type { UpkeepStep } from "./upkeep.js"
+} from "./schema"
+export type { ShownComment, ShownThread } from "./shown"
+export { commentSubjectTypes } from "./subjects"
+export { isUlid, ulid } from "./ulid"
+export type { UpkeepStep } from "./upkeep"

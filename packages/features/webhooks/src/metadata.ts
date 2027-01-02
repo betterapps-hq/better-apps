@@ -1,6 +1,6 @@
-import type { Config } from "./config.js"
-import { refuseInput, WebhooksError } from "./errors.js"
-import { isJson, toJson } from "./json.js"
+import type { Config } from "./config"
+import { refuseInput, WebhooksError } from "./errors"
+import { isJson, toJson } from "./json"
 
 /** The most JSON that an app can keep with a destination, in bytes. */
 export const largestMetadata = 4 * 1024

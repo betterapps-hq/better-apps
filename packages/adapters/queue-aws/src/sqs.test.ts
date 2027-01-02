@@ -3,8 +3,8 @@ import { testIdentity } from "@better-apps/testing/identity"
 import { QueueSetupError, webhooks, type SendWebhook } from "@better-apps/webhooks"
 import { BetterAppsError, createBetterApps, defineEvent } from "better-apps"
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, expectTypeOf, it, vi } from "vite-plus/test"
-import { accountId, appKey, createAmazon, failure, queueUrl, roleArn } from "../test/amazon.js"
-import { amazonSqs, type AmazonCredentials, type AmazonSqsInput, type AmazonSqsOptions } from "./index.js"
+import { accountId, appKey, createAmazon, failure, queueUrl, roleArn } from "../test/amazon"
+import { amazonSqs, type AmazonCredentials, type AmazonSqsInput, type AmazonSqsOptions } from "./index"
 
 const amazon = createAmazon()
 beforeAll(() => amazon.server.listen({ onUnhandledFrame: "error" }))

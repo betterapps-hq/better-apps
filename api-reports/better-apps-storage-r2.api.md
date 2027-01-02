@@ -4,8 +4,8 @@
 
 ```ts
 
-import type { StorageAdapter } from '@better-apps/attachments';
-import type { StorageRange } from '@better-apps/attachments';
+import { StorageAdapter } from '@better-apps/attachments';
+import { StorageRange } from '@better-apps/attachments';
 
 // @public
 export interface Credentials {

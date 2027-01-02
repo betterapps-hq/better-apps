@@ -1,13 +1,13 @@
 // What a connection's own row says about its requests, and refusing one that sends too much.
 import type { DatabaseAdapter } from "better-apps"
-import type { Config } from "./config.js"
-import { toConnection } from "./connections.js"
-import type { Tools } from "./context.js"
-import type { Refusal } from "./errors.js"
-import type { Source } from "./resolveSources.js"
-import { connectionModel, receivedEventModel, type ConnectionRow } from "./schema.js"
-import { after, hourMs, minuteMs } from "./times.js"
-import { is, isFrom } from "./where.js"
+import type { Config } from "./config"
+import { toConnection } from "./connections"
+import type { Tools } from "./context"
+import type { Refusal } from "./errors"
+import type { Source } from "./resolveSources"
+import { connectionModel, receivedEventModel, type ConnectionRow } from "./schema"
+import { after, hourMs, minuteMs } from "./times"
+import { is, isFrom } from "./where"
 
 /** How long a connection that sent too much is refused, before its hour is looked at again. */
 const limitedMs = 10 * minuteMs

@@ -1,10 +1,10 @@
 // Signing up for every date of a series that's left.
-import { canBookEvent, isStaff, seenEvents } from "./access.js"
-import { checkAdditionalFields, keptAdditionalFields } from "./additionalFields.js"
-import { placeBooker, readBooker, refuseDates, sendNew, whoBooks, type BookInput, type NewBooking } from "./booker.js"
-import { isPresent, type Engine } from "./engine.js"
-import { answerInvited, entryAgain, joinPlaces, readOwnOf } from "./joinEvent.js"
-import { joinWhole } from "./joinWhole.js"
+import { canBookEvent, isStaff, seenEvents } from "./access"
+import { checkAdditionalFields, keptAdditionalFields } from "./additionalFields"
+import { placeBooker, readBooker, refuseDates, sendNew, whoBooks, type BookInput, type NewBooking } from "./booker"
+import { isPresent, type Engine } from "./engine"
+import { answerInvited, entryAgain, joinPlaces, readOwnOf } from "./joinEvent"
+import { joinWhole } from "./joinWhole"
 import {
   isBooked,
   loadAround,
@@ -13,17 +13,17 @@ import {
   type LoadedEvent,
   type LoadedSeries,
   type ReadOwn
-} from "./load.js"
-import { makeChange } from "./makeChange.js"
-import { entryTo, noDatesLeft, notAllowed, refuse, type Entry } from "./notice.js"
-import { readNumbers } from "./numbers.js"
-import { hostIds } from "./places.js"
-import type { Overlap } from "./records.js"
-import { requireStaff, runHook } from "./rules.js"
-import { eventModel, type EventRow } from "./schema.js"
-import { openSeries, type OpenSeries } from "./seriesAccess.js"
-import { setTimer } from "./timers.js"
-import { toSeries } from "./views.js"
+} from "./load"
+import { makeChange } from "./makeChange"
+import { entryTo, noDatesLeft, notAllowed, refuse, type Entry } from "./notice"
+import { readNumbers } from "./numbers"
+import { hostIds } from "./places"
+import type { Overlap } from "./records"
+import { requireStaff, runHook } from "./rules"
+import { eventModel, type EventRow } from "./schema"
+import { openSeries, type OpenSeries } from "./seriesAccess"
+import { setTimer } from "./timers"
+import { toSeries } from "./views"
 
 /** Reads the dates of a series that are still ahead and that the caller can see, the soonest first. */
 async function readDatesLeft(

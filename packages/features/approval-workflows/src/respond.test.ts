@@ -1,8 +1,8 @@
 import { eventModel } from "better-apps"
 import { describe, expect, it } from "vite-plus/test"
-import { linkFor, named, pathOf, refusal, sam, setup, stepOf, visit, type Link, type UserId } from "../test/app.js"
-import { WorkflowsError, type Flow } from "./index.js"
-import type { ResponseRow } from "./schema.js"
+import { linkFor, named, pathOf, refusal, sam, setup, stepOf, visit, type Link, type UserId } from "../test/app"
+import { WorkflowsError, type Flow } from "./index"
+import type { ResponseRow } from "./schema"
 
 const record = { subjectType: "design", subjectId: "acme-site", flow: "review" } as const
 

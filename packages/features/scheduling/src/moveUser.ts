@@ -1,12 +1,12 @@
 import type { Where, WriteOperation } from "better-apps"
-import { changeBooking, changePlace } from "./change.js"
-import type { Config } from "./config.js"
-import { engineOf, findIn, isPresent, type Context } from "./engine.js"
-import type { Parsed } from "./inputs.js"
-import { makeChange } from "./makeChange.js"
-import { readNumbers, takeNextNumbers } from "./numbers.js"
-import type { RemovalStep } from "./removePeople.js"
-import { attendeeModel, bookingModel, eventModel, logModel, type AttendeeRow, type BookingRow } from "./schema.js"
+import { changeBooking, changePlace } from "./change"
+import type { Config } from "./config"
+import { engineOf, findIn, isPresent, type Context } from "./engine"
+import type { Parsed } from "./inputs"
+import { makeChange } from "./makeChange"
+import { readNumbers, takeNextNumbers } from "./numbers"
+import type { RemovalStep } from "./removePeople"
+import { attendeeModel, bookingModel, eventModel, logModel, type AttendeeRow, type BookingRow } from "./schema"
 
 /** The bookings a part moves, each with all of its dates. */
 const movedAtOnce = 10

@@ -1,10 +1,18 @@
-// React hooks over the scheduling store, with no UI: apps bring their own calendars, buttons and lists.
-import { useBetterApps, usePending, useQueryPage, useQueryRead, useStore, useWriteError } from "@better-apps/react"
+// React hooks over the scheduling repository, with no UI: apps bring their own calendars, buttons and lists.
+import {
+  createHooks,
+  type Repository,
+  useBetterApps,
+  usePending,
+  useQueryPage,
+  useQueryRead,
+  useWriteError
+} from "@better-apps/react"
 import type { BetterApp } from "better-apps"
 import { BetterAppsClientError, parseQueryKey } from "better-apps/client"
-import { useCallback, useEffect, useMemo, useState } from "react"
-import { accessKey } from "./accessKey.js"
-import type { EventTypeTimesInput, PeopleTimesInput } from "./callInputs.js"
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react"
+import { accessKey } from "./accessKey"
+import type { EventTypeTimesInput, PeopleTimesInput } from "./callInputs"
 import {
   createSchedulingClient,
   groupByDay,
@@ -18,8 +26,18 @@ import {
   type ShownViewer,
   type SlotDay,
   type WriteName
-} from "./client.js"
-import { defaultLimits } from "./limits.js"
+} from "./client"
+import { defaultLimits } from "./limits"
+import { createSchedulingRepository as defineRepository } from "./query"
+
+export type SchedulingRepository<App = BetterApp> = Repository<ReturnType<typeof defineRepository<App>>["endpoints"]>
+
+/** Bind once at module scope with the server app's type to narrow the available inputs. */
+export function createSchedulingRepository<App = BetterApp>(): SchedulingRepository<App> {
+  return createHooks(defineRepository<App>())
+}
+
+export const schedulingRepository: SchedulingRepository = /* @__PURE__ */ createSchedulingRepository()
 
 /** Where a read stands. */
 export type ReadResult = {
@@ -349,9 +367,14 @@ function useRead<Name extends ReadName>(name: Name, input: ReadInput<BetterApp, 
   if (key !== null && read?.data && (last?.key !== key || last.about !== about)) {
     setLast({ about, key })
   }
-  const previous = useStore(scheduling.store, ({ reads }) =>
-    key !== null && !read?.data && last?.about === about ? reads[last.key]?.data : null
-  )
+  const previousData = () => {
+    if (key === null || read?.data || last?.about !== about) {
+      return null
+    }
+    const { name, input } = parseQueryKey(last.key)
+    return scheduling.snapshot(name, input)?.data ?? null
+  }
+  const previous = useSyncExternalStore(scheduling.subscribe, previousData, previousData)
   const data = (read?.data ?? previous ?? null) as OutputOf<BetterApp, Name> | null
   const shownKey = read?.data ? key : last?.key
   const isLoading = key !== null && (!read || read.isLoading || read.isStale)
@@ -439,7 +462,7 @@ async function sendGroups<Item, Answer>(
 /** Makes changes, and remembers why the latest was refused for as long as the hook is about the same thing. */
 function useWrites(scheduling: SchedulingClient, about: string, ids: readonly string[]) {
   const { run, refuse, writeError } = useWriteError(about)
-  const isPending = usePending(scheduling.store, ids)
+  const isPending = usePending(scheduling.activity, ids)
   const write = useCallback(
     <Name extends WriteName>(name: Name, input: unknown): Written<BetterApp, Name> =>
       run(() => scheduling.write(name, input as InputOf<BetterApp, Name>)),

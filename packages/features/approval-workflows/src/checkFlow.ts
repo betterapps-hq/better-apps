@@ -16,8 +16,8 @@ import {
   type Requirement,
   type Step,
   type Validity
-} from "./flow.js"
-import { findEndlessLoop, findLoopholes, findReachable } from "./flowSafety.js"
+} from "./flow"
+import { findEndlessLoop, findLoopholes, findReachable } from "./flowSafety"
 
 /** The names a flow can use, from the app's configuration. */
 export type KnownNames = {

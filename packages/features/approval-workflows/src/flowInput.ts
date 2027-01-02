@@ -1,6 +1,6 @@
 import { z } from "zod"
-import { personInput } from "./people.js"
-import type { Definition } from "./schema.js"
+import { personInput } from "./people"
+import type { Definition } from "./schema"
 
 // The shape of a flow that comes from a browser. `checkFlow` says what else is wrong with it, all at once.
 

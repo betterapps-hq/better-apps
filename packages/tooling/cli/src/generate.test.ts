@@ -4,7 +4,7 @@ import { drizzle as drizzleMysql } from "drizzle-orm/mysql-proxy"
 import { drizzle } from "drizzle-orm/pg-proxy"
 import { drizzle as drizzleSqlite } from "drizzle-orm/sqlite-proxy"
 import { describe, expect, it } from "vite-plus/test"
-import { generateSchema, generateTables } from "./index.js"
+import { generateSchema, generateTables } from "./index"
 
 const comments = defineFeature({
   id: "comments",

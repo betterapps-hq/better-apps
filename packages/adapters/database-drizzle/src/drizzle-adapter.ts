@@ -43,9 +43,9 @@ import {
   type SQL
 } from "drizzle-orm"
 import { getTableConfig, type MySqlTable } from "drizzle-orm/mysql-core"
-import { fromDriverDate, toDriverDate } from "./date-columns.js"
-import { fromDriverJson, toDriverJson } from "./json-columns.js"
-import { postgresInserts } from "./postgres-inserts.js"
+import { fromDriverDate, toDriverDate } from "./date-columns"
+import { fromDriverJson, toDriverJson } from "./json-columns"
+import { postgresInserts } from "./postgres-inserts"
 import {
   everyOf,
   escapedLike,
@@ -59,8 +59,8 @@ import {
   withinSqlite,
   written,
   type Dialect
-} from "./query-builders.js"
-import { withoutValuesInErrors } from "./query-errors.js"
+} from "./query-builders"
+import { withoutValuesInErrors } from "./query-errors"
 
 /** A Drizzle database for PostgreSQL, MySQL or SQLite, including Cloudflare D1. */
 export interface DrizzleDatabase {

@@ -1,11 +1,11 @@
 import type { Where, WriteOperation } from "better-apps"
-import type { Engine } from "./engine.js"
-import type { SentData, SentMessages } from "./events.js"
-import type { LoadedEvent, LoadedSeries } from "./load.js"
-import { pagesOf } from "./pagesOf.js"
-import type { Range } from "./ranges.js"
-import type { EndingRule } from "./records.js"
-import type { KnownResources } from "./resourceDays.js"
+import type { Engine } from "./engine"
+import type { SentData, SentMessages } from "./events"
+import type { LoadedEvent, LoadedSeries } from "./load"
+import { pagesOf } from "./pagesOf"
+import type { Range } from "./ranges"
+import type { EndingRule } from "./records"
+import type { KnownResources } from "./resourceDays"
 import {
   attendeeModel,
   bookingModel,
@@ -22,7 +22,7 @@ import {
   type LogRow,
   type ResourceRow,
   type SeriesRow
-} from "./schema.js"
+} from "./schema"
 
 type AnyRow = { id: string }
 type NewMessage<Type extends keyof SentData = keyof SentData> = {

@@ -3,8 +3,8 @@ import { testIdentity } from "@better-apps/testing/identity"
 import { webhooks, type SendWebhook } from "@better-apps/webhooks"
 import { BetterAppsError, createBetterApps, defineEvent } from "better-apps"
 import { afterAll, beforeAll, beforeEach, describe, expect, expectTypeOf, it } from "vite-plus/test"
-import { connectionString, createAzure, key, namespace, policyName, queueName } from "../test/azure.js"
-import { azureServiceBus, type AzureServiceBusInput } from "./index.js"
+import { connectionString, createAzure, key, namespace, policyName, queueName } from "../test/azure"
+import { azureServiceBus, type AzureServiceBusInput } from "./index"
 
 const azure = createAzure()
 beforeAll(() => azure.server.listen({ onUnhandledFrame: "error" }))

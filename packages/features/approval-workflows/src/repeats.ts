@@ -1,8 +1,8 @@
 // Tells a program that repeats what a check said, because it never heard back, from one whose answer is about new work.
-import { isEnd, routesFor, type Plan, type Requirement } from "./flow.js"
-import { askedAt, notRetracted, type Engine, type LoadedRun } from "./loadRun.js"
-import type { CheckAnswer } from "./options.js"
-import { logModel, responseModel, stepModel, type LogRow, type ResponseRow, type StepRow } from "./schema.js"
+import { isEnd, routesFor, type Plan, type Requirement } from "./flow"
+import { askedAt, notRetracted, type Engine, type LoadedRun } from "./loadRun"
+import type { CheckAnswer } from "./options"
+import { logModel, responseModel, stepModel, type LogRow, type ResponseRow, type StepRow } from "./schema"
 
 const asks = (requires: readonly Requirement[], check: string) =>
   requires.some((requirement) => "check" in requirement && requirement.check === check)

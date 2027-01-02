@@ -1,7 +1,7 @@
 // Stands in for `src/sleep.ts` in tests, with
-// `vi.mock("./sleep.js", async () => import("../test/sleep.js"))`.
-import { travel } from "./app.js"
-import { createLatch } from "./receivers.js"
+// `vi.mock("./sleep", async () => import("../test/sleep"))`.
+import { travel } from "./app"
+import { createLatch } from "./receivers"
 
 let held: Promise<void> | undefined
 

@@ -1,19 +1,9 @@
 // What an app sets up: its hooks, its calendar, its rules, and the mistakes it can make with them.
 import { describe, expect, it } from "vite-plus/test"
 import { z } from "zod"
-import {
-  at,
-  guest,
-  openForBooking,
-  refusal,
-  setup,
-  stopTheClock,
-  visitor,
-  weekdays,
-  type TestApp
-} from "../test/app.js"
-import { checkEverything } from "../test/check.js"
-import { SchedulingError } from "./index.js"
+import { at, guest, openForBooking, refusal, setup, stopTheClock, visitor, weekdays, type TestApp } from "../test/app"
+import { checkEverything } from "../test/check"
+import { SchedulingError } from "./index"
 
 stopTheClock()
 

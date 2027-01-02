@@ -1,9 +1,9 @@
 import { defineEvent, defineFeature } from "better-apps"
 import { describe, expect, it, vi } from "vite-plus/test"
-import { add, minutes, receiver, setup, stopTheClock, travel } from "../test/app.js"
-import { fromShopify, fromStripe, shopifySecret, stripeEvent, stripeSecret } from "../test/senders.js"
-import type { SourceOptions } from "./defineSource.js"
-import { NonRetryableError, shopify, stripe } from "./sources.js"
+import { add, minutes, receiver, setup, stopTheClock, travel } from "../test/app"
+import { fromShopify, fromStripe, shopifySecret, stripeEvent, stripeSecret } from "../test/senders"
+import type { SourceOptions } from "./defineSource"
+import { NonRetryableError, shopify, stripe } from "./sources"
 
 /** What a service of the app's own takes. */
 type OwnOptions = Extract<SourceOptions, { secret: unknown }>

@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vite-plus/test"
-import { memoryDatabase } from "../test/memory-database.js"
-import { createBetterApps, localIdentity, type DatabaseAdapterFactory, type DeploymentProvider } from "./index.js"
+import { memoryDatabase } from "../test/memory-database"
+import { createBetterApps, localIdentity, type DatabaseAdapterFactory, type DeploymentProvider } from "./index"
 
 function fixture() {
   const bind = vi.fn<(schema?: Record<string, unknown>) => DatabaseAdapterFactory>(() => memoryDatabase().database)

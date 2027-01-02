@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import type { DatabaseAdapter, DatabaseSchema, FieldValue, Row } from "@better-apps/core"
-import { adapterTestSchema, testTables } from "../src/schema.js"
+import { adapterTestSchema, testTables } from "../src/schema"
 
 const comment = () => ({
   subjectId: "post",

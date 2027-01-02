@@ -5,7 +5,7 @@ import { runWithStartContext, type StartStorageContext } from "@tanstack/start-s
 import { defineAction, defineEvent, defineFeature, setupFeature, type BetterAppsEvent } from "better-apps"
 import { describe, expect, it, vi } from "vite-plus/test"
 import { z } from "zod"
-import { createStartBindings, type StartRequestContext, type WaitUntil } from "./index.js"
+import { createStartBindings, type StartRequestContext, type WaitUntil } from "./index"
 
 // The request context a server entry passes, as an app registers it.
 declare module "@tanstack/react-start" {

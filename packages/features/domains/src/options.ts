@@ -1,6 +1,6 @@
 import type { Actor } from "better-apps"
-import type { DnsResolver } from "./dns.js"
-import type { HostnameProvider } from "./provider.js"
+import type { DnsResolver } from "./dns"
+import type { HostnameProvider } from "./provider"
 
 /** Subdomains of the app's own zone, such as `acme.yourapp.com`, served by a wildcard record and certificate. */
 export interface SubdomainOptions {

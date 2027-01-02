@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vite-plus/test"
-import { memoryDatabase } from "../test/memory-database.js"
+import { memoryDatabase } from "../test/memory-database"
 import {
   createBetterApps,
   defineEvent,
@@ -9,7 +9,7 @@ import {
   setupFeature,
   type BetterAppsFeature,
   type DatabaseLimits
-} from "./index.js"
+} from "./index"
 
 /** Counts what an app asks of its database, whoever asks. */
 function countQueries(memory: ReturnType<typeof memoryDatabase>) {

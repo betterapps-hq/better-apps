@@ -1,9 +1,43 @@
+import { readFileSync } from "node:fs"
+import { createRequire } from "node:module"
+import { pathToFileURL } from "node:url"
 import { defineConfig } from "vite-plus"
 import base from "./internal/oxlint-config/base.ts"
+
+interface LibraryManifest {
+  name: string
+  exports: Record<string, { import: string }>
+  bin?: Record<string, string>
+}
 
 // Lint and format run once from the workspace root; packages keep their own Vitest configs.
 export default defineConfig({
   defaultPackage: "./demos/better-invoices",
+  pack: () => {
+    // Keep the bundle entry points in sync with each library's public export map.
+    const manifest = JSON.parse(readFileSync("package.json", "utf8")) as LibraryManifest
+    const entry = Object.values(manifest.exports).map(({ import: file }) =>
+      file.replace(/^\.\/dist\/(.+)\.js$/, "src/$1")
+    )
+    if (manifest.bin) {
+      entry.push("src/bin")
+    }
+    // Vitest and the optional database drivers load these by filename.
+    if (manifest.name === "@better-apps/testing") {
+      entry.push("src/startServer", "src/server")
+    }
+    return {
+      entry,
+      target: "es2022",
+      fixedExtension: false,
+      deps: { neverBundle: true },
+      // Use the workspace compiler, including when Vite+ resolves a different TypeScript peer.
+      dts: {
+        sourcemap: false,
+        tsgo: { moduleUrl: pathToFileURL(createRequire(import.meta.url).resolve("typescript")).href }
+      }
+    }
+  },
   // Vite+ 1.4.0 can save a build on Windows without the files it read, then replay it after they change. The packages
   // then keep their old build and the tests run against it. Building them all takes a few seconds, so nothing is cached.
   run: { cache: false },

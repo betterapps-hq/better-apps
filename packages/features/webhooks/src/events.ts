@@ -1,7 +1,7 @@
 import { defineEvent, type EventDefinition, type OrgEventDefinition, type ReceivedEventData } from "better-apps"
-import type { MaybeSchema, MetadataOf } from "./data.js"
-import type { QueueAdapters, QueueIn } from "./queueAdapter.js"
-import type { ReceivedEvent, WebhookConnection, WebhookDelivery, WebhookDestination } from "./records.js"
+import type { MaybeSchema, MetadataOf } from "./data"
+import type { QueueAdapters, QueueIn } from "./queueAdapter"
+import type { ReceivedEvent, WebhookConnection, WebhookDelivery, WebhookDestination } from "./records"
 
 type AboutDestination<Schema extends MaybeSchema, Queues extends QueueAdapters> = {
   destination: WebhookDestination<MetadataOf<Schema>, QueueIn<Queues>>

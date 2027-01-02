@@ -2,9 +2,9 @@ import { createServer as createHttpServer, type IncomingMessage, type ServerResp
 import { createServer as createHttpsServer } from "node:https"
 import type { AddressInfo, Server } from "node:net"
 import { afterEach, describe, expect, it, vi } from "vite-plus/test"
-import { createCertificate } from "../test/certificate.js"
-import { SendError } from "./sendError.js"
-import { createNodeSend, type Lookup } from "./sendFromNode.js"
+import { createCertificate } from "../test/certificate"
+import { SendError } from "./sendError"
+import { createNodeSend, type Lookup } from "./sendFromNode"
 
 const servers: Server[] = []
 

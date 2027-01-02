@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test"
-import { plannedDates } from "./recurrence.js"
-import { endPlan, movePlan, plannedFrom, stopPlan, type Plan } from "./seriesTimes.js"
+import { plannedDates } from "./recurrence"
+import { endPlan, movePlan, plannedFrom, stopPlan, type Plan } from "./seriesTimes"
 
 const at = (text: string) => new Date(`${text}:00Z`)
 const datesOf = (plan: Plan, most = 20) => plannedDates(plan, { most }).map(({ startTime }) => startTime.toISOString())

@@ -1,13 +1,13 @@
-import type { Config } from "./config.js"
-import { WorkflowsError } from "./errors.js"
-import { inputs } from "./inputs.js"
-import { findRun, loadAround, type Context } from "./loadRun.js"
-import type { RunInput, StartInput } from "./options.js"
-import { starterOf, toPerson } from "./people.js"
-import { requireStarter, runHook, unseen, versionNow } from "./rules.js"
-import type { RunRow } from "./schema.js"
-import { startOne } from "./startRun.js"
-import { seeRuns, stateNow, type RunAndViewer } from "./viewRuns.js"
+import type { Config } from "./config"
+import { WorkflowsError } from "./errors"
+import { inputs } from "./inputs"
+import { findRun, loadAround, type Context } from "./loadRun"
+import type { RunInput, StartInput } from "./options"
+import { starterOf, toPerson } from "./people"
+import { requireStarter, runHook, unseen, versionNow } from "./rules"
+import type { RunRow } from "./schema"
+import { startOne } from "./startRun"
+import { seeRuns, stateNow, type RunAndViewer } from "./viewRuns"
 
 /** What a run was started with, for starting one like it. It's about the record as it is now, when the app says so. */
 async function startAgain(config: Config, { author, trusted }: Context, run: RunRow): Promise<StartInput> {

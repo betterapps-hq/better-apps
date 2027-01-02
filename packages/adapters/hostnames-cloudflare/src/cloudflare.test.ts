@@ -1,7 +1,7 @@
 import { HostnameProviderError } from "@better-apps/domains"
 import Cloudflare from "cloudflare"
 import { describe, expect, it } from "vite-plus/test"
-import { cloudflareHostnames } from "./index.js"
+import { cloudflareHostnames } from "./index"
 
 type Hostname = {
   id: string

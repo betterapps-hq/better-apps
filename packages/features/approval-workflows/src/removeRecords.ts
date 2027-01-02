@@ -1,12 +1,12 @@
 import type { EventHandlers, SubjectRef, Where } from "better-apps"
-import { cancelDraft } from "./cancelRun.js"
-import { rulesFor, type Config } from "./config.js"
-import type { workflowsEvents } from "./events.js"
-import type { FollowData } from "./events.js"
-import { engineFor, engineOf, findIn, type Context, type Engine } from "./loadRun.js"
-import { assignmentModel, flowModel, logModel, responseModel, runModel, stepModel, type RunRow } from "./schema.js"
-import { findLatest, runKey } from "./startRun.js"
-import { eventRun, keepRunInEvents, note, tell, updateRun, type Draft } from "./updateRun.js"
+import { cancelDraft } from "./cancelRun"
+import { rulesFor, type Config } from "./config"
+import type { workflowsEvents } from "./events"
+import type { FollowData } from "./events"
+import { engineFor, engineOf, findIn, type Context, type Engine } from "./loadRun"
+import { assignmentModel, flowModel, logModel, responseModel, runModel, stepModel, type RunRow } from "./schema"
+import { findLatest, runKey } from "./startRun"
+import { eventRun, keepRunInEvents, note, tell, updateRun, type Draft } from "./updateRun"
 
 /** Whether a removal is done. Each call does a bounded part, so an app calls again until it is. */
 export type RemovalStep = { done: boolean }

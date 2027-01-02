@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test"
-import { flows, pathOf, refusal, sam, setup, stepOf } from "../test/app.js"
-import { seniorReview } from "../test/flows.js"
-import type { Flow, FlowPreview, Step } from "./index.js"
+import { flows, pathOf, refusal, sam, setup, stepOf } from "../test/app"
+import { seniorReview } from "../test/flows"
+import type { Flow, FlowPreview, Step } from "./index"
 
 /** A preview as a line, with passed over steps in brackets. */
 const lineOf = ({ steps, state }: FlowPreview) =>

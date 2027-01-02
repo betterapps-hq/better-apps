@@ -4,10 +4,10 @@ import { act, cleanup, render, screen } from "@testing-library/react"
 import { StrictMode, useRef, useState, type ReactNode, type RefObject } from "react"
 import { renderToString } from "react-dom/server"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
-import { invoice, setup, type Page } from "../test/app.js"
-import { browser } from "../test/browser.js"
-import type { AppPresenceTypes } from "./client.js"
-import { useCursors, usePresence, useTextSelections, useTyping } from "./react.js"
+import { invoice, setup, type Page } from "../test/app"
+import { browser } from "../test/browser"
+import type { AppPresenceTypes } from "./client"
+import { useCursors, usePresence, useTextSelections, useTyping } from "./react"
 
 type Types = AppPresenceTypes<ReturnType<typeof setup>["app"]>
 

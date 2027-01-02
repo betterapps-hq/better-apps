@@ -1,8 +1,8 @@
 import assert from "node:assert/strict"
 import type { DatabaseAdapter, Row } from "@better-apps/core"
-import { readRegressions, writeRegressions } from "./regressions.js"
+import { readRegressions, writeRegressions } from "./regressions"
 
-export { adapterTestSchema, testTables } from "./schema.js"
+export { adapterTestSchema, testTables } from "./schema"
 
 const model = "comment"
 const byId = (value: string) => [{ field: "id", value }]

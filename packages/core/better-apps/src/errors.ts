@@ -1,4 +1,4 @@
-import type { StandardSchemaIssue } from "./standard-schema.js"
+import type { StandardSchemaIssue } from "./standard-schema"
 
 /**
  * Why an action failed. The handler sends the code to the client, which uses it to roll back optimistic changes.

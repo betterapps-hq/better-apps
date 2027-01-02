@@ -1,8 +1,8 @@
 import { mentions, mentionToken } from "@better-apps/mentions"
 import { createTestApp } from "@better-apps/testing"
 import { describe, expect, it } from "vite-plus/test"
-import { options, subjects, users, type UserId } from "../test/app.js"
-import { commentMentions, comments } from "./index.js"
+import { options, subjects, users, type UserId } from "../test/app"
+import { commentMentions, comments } from "./index"
 
 const onInvoice = { subjectType: "invoice", subjectId: "inv-1" } as const
 

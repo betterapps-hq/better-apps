@@ -1,0 +1,7 @@
+{
+  "type": "minor",
+  "comment": "Expose typed mentions endpoints and React hooks backed by the client’s shared query cache.",
+  "packageName": "@better-apps/mentions",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}

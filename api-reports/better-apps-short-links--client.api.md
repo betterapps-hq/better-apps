@@ -4,19 +4,19 @@
 
 ```ts
 
-import type { Actor } from 'better-apps';
-import type { BetterApp } from 'better-apps';
+import { Actor } from 'better-apps';
+import { BetterApp } from 'better-apps';
 import { BetterAppsClient } from 'better-apps/client';
-import { CallOptions } from 'better-apps/client';
-import type { StandardSchemaV1 } from 'better-apps';
-import { Store } from 'better-apps/client';
-import type { SubjectArgs } from 'better-apps';
-import type { SubjectRef } from 'better-apps';
+import { InfiniteData } from '@better-apps/query';
+import { Serialized } from 'better-apps/client';
+import { StandardSchemaV1 } from 'better-apps';
+import { SubjectArgs } from 'better-apps';
+import { SubjectRef } from 'better-apps';
 
 // Warning: (ae-forgotten-export) The symbol "ShortLinksFeatureOf" needs to be exported by the entry point client.d.ts
 //
 // @public
-export type AppLinkSubjectType<App> = ShortLinksFeatureOf<App> extends {
+export type AppLinkSubjectType<App> = [ShortLinksFeatureOf<App>] extends [never] ? string : ShortLinksFeatureOf<App> extends {
     options: infer Options extends ShortLinksOptions;
 } ? SubjectTypeOf<Options> : string;
 
@@ -51,8 +51,7 @@ export interface ClicksByDay {
 }
 
 // @public
-export interface ClicksByDayInput extends LinkInput, DayRangeInput {
-}
+export interface ClicksByDayInput extends LinkInput, DayRangeInput {}
 
 // @public
 export interface ClicksByInput extends DayRangeInput {
@@ -87,7 +86,7 @@ export interface CreateLinkInput<SubjectType extends string = string> {
     target: LinkTarget<SubjectType>;
 }
 
-// @public
+// @public (undocumented)
 export function createShortLinksClient<App = BetterApp>(client: BetterAppsClient<App>): ShortLinksClient<AppLinkSubjectType<App>>;
 
 // @public
@@ -123,6 +122,11 @@ export interface LinkList {
     state: LoadState;
 }
 
+// Warning: (ae-forgotten-export) The symbol "Loaded" needs to be exported by the entry point client.d.ts
+//
+// @public (undocumented)
+export function linkList(data: Loaded | undefined, error: Error | null, pending: boolean): LinkList;
+
 // @public
 export type LinkOwner = {
     type: OwnerType;
@@ -155,9 +159,6 @@ export interface LinkSubject<SubjectType extends string = string> {
 
 // @public
 export type LinkTarget<SubjectType extends string = string> = UrlTarget | RecordTarget<SubjectType>;
-
-// @public
-export function listKey(filter?: LinkFilter): string;
 
 // @public
 export type LoadState = "idle" | "loading" | "ready" | "error";
@@ -201,7 +202,7 @@ export interface ShortLink {
 
 // Warning: (ae-forgotten-export) The symbol "createShortLinksClientFor" needs to be exported by the entry point client.d.ts
 //
-// @public
+// @public (undocumented)
 export type ShortLinksClient<SubjectType extends string = string> = ReturnType<typeof createShortLinksClientFor<SubjectType>>;
 
 // @public
@@ -228,14 +229,6 @@ export interface ShortLinksOptions {
 }
 
 // @public
-export interface ShortLinksState {
-    // (undocumented)
-    lists: Readonly<Record<string, LinkList>>;
-    // (undocumented)
-    signInChecks: Readonly<Record<string, SignInCheck>>;
-}
-
-// @public
 export type ShortLinkTarget = {
     type: "url";
     url: string;
@@ -253,9 +246,6 @@ export interface SignInCheck {
     // (undocumented)
     state: LoadState;
 }
-
-// @public
-export function subjectKey(input: LinkSubject): string;
 
 // @public
 export type SubjectTypeOf<Options extends ShortLinksOptions> = Options["subjects"] extends Readonly<Record<string, LinkRules>> ? keyof Options["subjects"] & string : never;

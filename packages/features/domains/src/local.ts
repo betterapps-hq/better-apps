@@ -1,6 +1,6 @@
 // A provider and DNS kept in memory, for tests and local development.
-import { isRecordFound, type DnsRecordType, type DnsResolver } from "./dns.js"
-import type { CertificateStatus, DnsRecord, HostnameProvider, ProviderHostname } from "./provider.js"
+import { isRecordFound, type DnsRecordType, type DnsResolver } from "./dns"
+import type { CertificateStatus, DnsRecord, HostnameProvider, ProviderHostname } from "./provider"
 
 /** What `localHostnames` takes. */
 export interface LocalHostnamesOptions {

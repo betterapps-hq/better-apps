@@ -1,7 +1,7 @@
 import type { DatabaseAdapter, Where } from "better-apps"
-import type { Config } from "./config.js"
-import { WebhooksError } from "./errors.js"
-import { is } from "./where.js"
+import type { Config } from "./config"
+import { WebhooksError } from "./errors"
+import { is } from "./where"
 
 /** Refuses one more than an organization can have. Two that are added at the same moment can both get through. */
 export async function checkCount(

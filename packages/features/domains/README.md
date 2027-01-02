@@ -144,7 +144,7 @@ inside.
 
 ## In the browser
 
-`@better-apps/domains/client` keeps the organization's domains in a store any framework can bind to:
+Use `@better-apps/domains/client` to work with the organization’s domains outside React.
 
 ```ts
 import { createDomainsClient } from "@better-apps/domains/client"
@@ -157,10 +157,10 @@ await domains.load()
 await domains.add({ kind: "custom", hostname: "links.acme.com" })
 ```
 
-`load`, `add`, `check`, `remove`, `setPrimary` and `reset` keep `store` up to date, with `calls` naming what each domain
-is waiting on. `@better-apps/domains/react` has `useDomains()`, which loads on first use and returns the domains, the
-list's settings, its state and the same calls. A refresh preserves changes made while it was in flight. If the server
-denies access to the list, the client clears it. Temporary failures leave the last list available.
+`domains.current()` reads the cached list and its status. Its `calls` field shows pending changes by domain.
+`@better-apps/domains/react` has `useDomains()`, which loads on first use and returns the domains, the list's settings,
+its state and the same calls. A refresh preserves changes made while it was in flight. If the server denies access to
+the list, the client clears it. Temporary failures leave the last list available.
 
 ## Tables
 
@@ -168,3 +168,9 @@ denies access to the list, the client clears it. Temporary failures leave the la
 proven, its ownership token, status, certificate status, records, provider id, primary flag and check schedule. Run
 `better-apps generate` from [`@better-apps/cli`](../../tooling/cli/README.md) to add it to your schema, with the core's
 outbox table for scheduled checks.
+
+## Query repository
+
+Use `createDomainsRepository<typeof app>().endpoints` from `@better-apps/domains/query` in loaders and
+`createDomainsRepository<typeof app>()` from `@better-apps/domains/react` for typed hooks. Both use the
+[same client cache](../../core/query/README.md).

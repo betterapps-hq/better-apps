@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, expectTypeOf, it, vi } from "vite-plus/test"
-import { cookieOf, expire, setup } from "../test/app.js"
-import type { ShortLinksEventData } from "./events.js"
-import { clickModel, shortLinks, type LinkHosts } from "./index.js"
+import { cookieOf, expire, setup } from "../test/app"
+import type { ShortLinksEventData } from "./events"
+import { clickModel, shortLinks, type LinkHosts } from "./index"
 
 const inv1 = { subjectType: "invoice", subjectId: "inv-1" } as const
 const docs = { url: "https://docs.test/start" }

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, expectTypeOf, it, vi } from "vite-plus/test"
-import { memoryDatabase } from "../test/memory-database.js"
+import { memoryDatabase } from "../test/memory-database"
 import {
   createBetterApps,
   defineEvent,
@@ -9,7 +9,7 @@ import {
   setupFeature,
   type BetterAppsFeature,
   type ErrorContext
-} from "./index.js"
+} from "./index"
 
 function setup<const Features extends readonly BetterAppsFeature[]>(features: Features) {
   const memory = memoryDatabase()

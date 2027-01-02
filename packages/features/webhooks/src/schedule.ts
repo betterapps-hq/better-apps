@@ -1,9 +1,9 @@
 // When a destination is looked at again. Its `nextSendTime` is never later than what's due for it, so a run finds the
 // few destinations that have something to send without looking at any delivery.
 import type { DatabaseAdapter, WriteOperation } from "better-apps"
-import { deliveryModel, destinationModel, type DeliveryRow, type DestinationRow } from "./schema.js"
-import { minuteMs } from "./times.js"
-import { hasTime, is, isAfter, isEmptyOrAfter, isIn, isNot } from "./where.js"
+import { deliveryModel, destinationModel, type DeliveryRow, type DestinationRow } from "./schema"
+import { minuteMs } from "./times"
+import { hasTime, is, isAfter, isEmptyOrAfter, isIn, isNot } from "./where"
 
 /** How long a destination accepts nothing before new events wait instead of getting a try of their own. */
 const downAfterMs = 5 * minuteMs

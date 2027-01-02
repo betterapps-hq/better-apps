@@ -1,14 +1,7 @@
 import { describe, expect, it } from "vite-plus/test"
-import {
-  designApproval,
-  hostApproval,
-  invoicePayment,
-  names,
-  seniorReview,
-  structureApplication
-} from "../test/flows.js"
-import { checkFlow } from "./checkFlow.js"
-import type { Detour, Flow, Requirement, Step, Validity } from "./flow.js"
+import { designApproval, hostApproval, invoicePayment, names, seniorReview, structureApplication } from "../test/flows"
+import { checkFlow } from "./checkFlow"
+import type { Detour, Flow, Requirement, Step, Validity } from "./flow"
 
 const person: Requirement = { group: "legal" }
 const maybe: Requirement = { group: "legal", when: "structural" }

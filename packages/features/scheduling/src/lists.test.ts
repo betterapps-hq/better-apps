@@ -1,9 +1,9 @@
 import { isSqlite } from "@better-apps/testing/database"
 import { describe, expect, it } from "vite-plus/test"
 import { z } from "zod"
-import { at, guest, limitQueries, openForBooking, plansOf, refusal, setup, stopTheClock, visitor } from "../test/app.js"
-import { pagesOf } from "./pagesOf.js"
-import { attendeeModel, bookingModel, eventModel } from "./schema.js"
+import { at, guest, limitQueries, openForBooking, plansOf, refusal, setup, stopTheClock, visitor } from "../test/app"
+import { pagesOf } from "./pagesOf"
+import { attendeeModel, bookingModel, eventModel } from "./schema"
 
 stopTheClock()
 

@@ -1,10 +1,10 @@
 // The dates of something that repeats, before it's saved: they have to be the ones it gets.
 import { describe, expect, it } from "vite-plus/test"
-import { at, setup, stopTheClock } from "../test/app.js"
-import { chance, places, seedsFor, type Chance } from "../test/random.js"
-import { SchedulingError } from "./errors.js"
-import { addDays, localTimeAt, weekdayOf, weekdays } from "./localTime.js"
-import { previewDates, type PreviewDatesInput } from "./previewDates.js"
+import { at, setup, stopTheClock } from "../test/app"
+import { chance, places, seedsFor, type Chance } from "../test/random"
+import { SchedulingError } from "./errors"
+import { addDays, localTimeAt, weekdayOf, weekdays } from "./localTime"
+import { previewDates, type PreviewDatesInput } from "./previewDates"
 
 stopTheClock()
 

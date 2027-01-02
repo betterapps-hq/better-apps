@@ -1,6 +1,6 @@
 // Made-up records for the examples of short links' events, which share them.
-import type { LinkClick } from "./events.js"
-import type { ShortLink } from "./link.js"
+import type { LinkClick } from "./events"
+import type { ShortLink } from "./link"
 
 const host = "links.example.com"
 

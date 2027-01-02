@@ -2,10 +2,10 @@
 import type { SubjectRef } from "better-apps"
 import { describe, expect, expectTypeOf, it } from "vite-plus/test"
 import { z } from "zod"
-import { at, guest, limitQueries, openForBooking, setup, stopTheClock, visitor } from "../test/app.js"
-import { browser } from "../test/browser.js"
-import { groupByDay } from "./groupByDay.js"
-import { scheduling, schedulingSubjectTypes, type SchedulingEventData } from "./index.js"
+import { at, guest, limitQueries, openForBooking, setup, stopTheClock, visitor } from "../test/app"
+import { browser } from "../test/browser"
+import { groupByDay } from "./groupByDay"
+import { scheduling, schedulingSubjectTypes, type SchedulingEventData } from "./index"
 
 stopTheClock()
 

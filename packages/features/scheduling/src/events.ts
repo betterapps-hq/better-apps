@@ -1,7 +1,7 @@
 import { defineEvent, type EventDefinition, type OrgEventDefinition, type SubjectRef } from "better-apps"
 import type { Serialized } from "better-apps/client"
-import type { DataOf, MaybeSchema } from "./data.js"
-import { examples } from "./examples.js"
+import type { DataOf, MaybeSchema } from "./data"
+import { examples } from "./examples"
 import type {
   Answer,
   Attendee,
@@ -18,9 +18,9 @@ import type {
   Reminder,
   Schedule,
   ScheduledEvent
-} from "./records.js"
-import type { Reach } from "./seriesPeople.js"
-import { schedulingSubjectTypes } from "./subjectTypes.js"
+} from "./records"
+import type { Reach } from "./seriesPeople"
+import { schedulingSubjectTypes } from "./subjectTypes"
 
 type Before = { previousStatus: BookingStatus | null }
 
@@ -60,8 +60,8 @@ export type Messages<TypeData extends MaybeSchema, Data extends MaybeSchema, Fie
     event: ScheduledEvent<DataOf<Data>, DataOf<Fields>>
     attendees: Attendee<DataOf<Fields>>[]
   }
-  "event.created": AboutEvent<Data, Fields>
-  "event.updated": AboutEvent<Data, Fields> & {
+  "event.created": EventDetails<Data, Fields>
+  "event.updated": EventDetails<Data, Fields> & {
     changed: string[]
     reason: string | null
     /** `null` for the first one, and when the place didn't change. */
@@ -72,21 +72,21 @@ export type Messages<TypeData extends MaybeSchema, Data extends MaybeSchema, Fie
     addedHosts: Host[]
     removedHosts: Host[]
   }
-  "event.rescheduled": AboutEvent<Data, Fields, { previousStartTime: Date; previousEndTime: Date }> & {
+  "event.rescheduled": EventDetails<Data, Fields, { previousStartTime: Date; previousEndTime: Date }> & {
     reason: string | null
     rescheduledBy: EndedBy
   }
-  "event.cancelled": AboutEvent<Data, Fields, unknown, Before> & { reason: string | null; endedBy: EndedBy }
-  "event.reminder": AboutEvent<Data, Fields> & { reminder: Reminder }
+  "event.cancelled": EventDetails<Data, Fields, unknown, Before> & { reason: string | null; endedBy: EndedBy }
+  "event.reminder": EventDetails<Data, Fields> & { reminder: Reminder }
   /** Something that repeats, with the dates it has at first. */
-  "series.created": AboutSeries<Data, Fields>
+  "series.created": SeriesDetails<Data, Fields>
   /** More dates of it are on the calendar. */
-  "series.extended": AboutSeries<Data, Fields> & {
+  "series.extended": SeriesDetails<Data, Fields> & {
     /** What some of them go without, since it was taken or closed then. */
     missingResources: readonly { eventId: string; resourceId: string }[]
   }
   /** Dates of it changed together, or when it ends did. One date that changes is an `event.updated`. */
-  "series.updated": Omit<AboutSeries<Data, Fields>, "eventIds"> & {
+  "series.updated": Omit<SeriesDetails<Data, Fields>, "eventIds"> & {
     /** The dates it's about, and what changed on each. */
     events: {
       id: string
@@ -108,12 +108,12 @@ export type Messages<TypeData extends MaybeSchema, Data extends MaybeSchema, Fie
     addedHosts: Host[]
     removedHosts: Host[]
   }
-  "series.rescheduled": Omit<AboutSeries<Data, Fields>, "eventIds"> & {
+  "series.rescheduled": Omit<SeriesDetails<Data, Fields>, "eventIds"> & {
     events: { id: string; startTime: Date; endTime: Date; previousStartTime: Date; previousEndTime: Date }[]
     reason: string | null
     rescheduledBy: EndedBy
   }
-  "series.cancelled": AboutSeries<Data, Fields, Before> & { reason: string | null; endedBy: EndedBy }
+  "series.cancelled": SeriesDetails<Data, Fields, Before> & { reason: string | null; endedBy: EndedBy }
   "eventType.created": { eventType: EventType<DataOf<TypeData>> }
   "eventType.updated": { eventType: EventType<DataOf<TypeData>>; changed: string[] }
   "schedule.created": { schedule: Schedule }
@@ -154,13 +154,13 @@ type About<Data extends MaybeSchema, Fields extends MaybeSchema, Previous = unkn
 type AboutWaiting<Data extends MaybeSchema, Fields extends MaybeSchema> = Omit<About<Data, Fields>, "people">
 
 /** An event, and everyone to tell besides its hosts. */
-type AboutEvent<Data extends MaybeSchema, Fields extends MaybeSchema, Previous = unknown, PreviousPlace = unknown> = {
+type EventDetails<Data extends MaybeSchema, Fields extends MaybeSchema, Previous = unknown, PreviousPlace = unknown> = {
   event: ScheduledEvent<DataOf<Data>, DataOf<Fields>> & Previous
   people: (Person<DataOf<Fields>> & PreviousPlace)[]
 }
 
 /** A series, the dates of it that a message is about, and everyone to tell besides its hosts. */
-type AboutSeries<Data extends MaybeSchema, Fields extends MaybeSchema, PreviousPlace = unknown> = {
+type SeriesDetails<Data extends MaybeSchema, Fields extends MaybeSchema, PreviousPlace = unknown> = {
   series: EventSeries<DataOf<Data>>
   eventIds: string[]
   people: (PersonInSeries<DataOf<Fields>> & PreviousPlace)[]
