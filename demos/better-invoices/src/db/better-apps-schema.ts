@@ -790,6 +790,7 @@ export const btapEvent = sqliteTable(
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
     availableAt: integer("available_at", { mode: "timestamp_ms" }).notNull(),
     attempts: integer("attempts").default(0).notNull(),
+    retryFor: text("retry_for", { mode: "json" }),
     lastError: text("last_error")
   },
   (table) => [index("btapEvent_availableAt_idx").on(table.availableAt)]

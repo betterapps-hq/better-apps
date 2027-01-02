@@ -1,0 +1,1 @@
+ALTER TABLE `btap_event` ADD `retry_for` text;

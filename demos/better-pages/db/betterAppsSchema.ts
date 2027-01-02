@@ -163,6 +163,67 @@ export const btapReactionsMove = sqliteTable(
   (table) => [index("btapReactionsMove_heldAt_idx").on(table.heldAt)]
 )
 
+export const btapShortLinksLink = sqliteTable(
+  "btap_short_links_link",
+  {
+    id: text("id").primaryKey(),
+    code: text("code").notNull(),
+    scope: text("scope").default("").notNull(),
+    owner: text("owner").notNull(),
+    orgId: text("org_id").default("").notNull(),
+    createdBy: text("created_by").notNull(),
+    url: text("url"),
+    subjectType: text("subject_type"),
+    subjectId: text("subject_id"),
+    grantsView: integer("grants_view", { mode: "boolean" }).default(false).notNull(),
+    metadata: text("metadata", { mode: "json" }),
+    forEmail: text("for_email"),
+    forName: text("for_name"),
+    signIn: integer("sign_in", { mode: "boolean" }).default(false).notNull(),
+    enabled: integer("enabled", { mode: "boolean" }).default(true).notNull(),
+    expiresAt: integer("expires_at", { mode: "timestamp_ms" }),
+    expiryToken: text("expiry_token"),
+    clicks: integer("clicks").default(0).notNull(),
+    lastClickedAt: integer("last_clicked_at", { mode: "timestamp_ms" }),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull()
+  },
+  (table) => [
+    uniqueIndex("btapShortLinksLink_code_scope_uidx").on(table.code, table.scope),
+    index("btapShortLinksLink_owner_orgId_createdAt_idx").on(table.owner, table.orgId, table.createdAt),
+    index("btapShortLinksLink_createdBy_orgId_createdAt_idx").on(table.createdBy, table.orgId, table.createdAt),
+    index("btapShortLinksLink_orgId_createdAt_idx").on(table.orgId, table.createdAt),
+    index("btapShortLinksLink_subjectType_subjectId_createdAt_idx").on(
+      table.subjectType,
+      table.subjectId,
+      table.createdAt
+    ),
+    index("btapShortLinksLink_forEmail_orgId_idx").on(table.forEmail, table.orgId)
+  ]
+)
+
+export const btapShortLinksClick = sqliteTable(
+  "btap_short_links_click",
+  {
+    id: text("id").primaryKey(),
+    linkId: text("link_id").notNull(),
+    clickedAt: integer("clicked_at", { mode: "timestamp_ms" }).notNull(),
+    host: text("host"),
+    country: text("country"),
+    referrer: text("referrer"),
+    outcome: text("outcome").default("opened").notNull(),
+    slot: integer("slot", { mode: "timestamp_ms" }).notNull()
+  },
+  (table) => [
+    foreignKey({
+      name: "btap_short_links_click_link_id_fk",
+      columns: [table.linkId],
+      foreignColumns: [btapShortLinksLink.id]
+    }).onDelete("cascade"),
+    index("btapShortLinksClick_linkId_slot_idx").on(table.linkId, table.slot)
+  ]
+)
+
 export const btapAttachmentsFile = sqliteTable(
   "btap_attachments_file",
   {
@@ -253,67 +314,6 @@ export const btapAttachmentsMove = sqliteTable(
   (table) => [index("btapAttachmentsMove_heldAt_idx").on(table.heldAt)]
 )
 
-export const btapShortLinksLink = sqliteTable(
-  "btap_short_links_link",
-  {
-    id: text("id").primaryKey(),
-    code: text("code").notNull(),
-    scope: text("scope").default("").notNull(),
-    owner: text("owner").notNull(),
-    orgId: text("org_id").default("").notNull(),
-    createdBy: text("created_by").notNull(),
-    url: text("url"),
-    subjectType: text("subject_type"),
-    subjectId: text("subject_id"),
-    grantsView: integer("grants_view", { mode: "boolean" }).default(false).notNull(),
-    metadata: text("metadata", { mode: "json" }),
-    forEmail: text("for_email"),
-    forName: text("for_name"),
-    signIn: integer("sign_in", { mode: "boolean" }).default(false).notNull(),
-    enabled: integer("enabled", { mode: "boolean" }).default(true).notNull(),
-    expiresAt: integer("expires_at", { mode: "timestamp_ms" }),
-    expiryToken: text("expiry_token"),
-    clicks: integer("clicks").default(0).notNull(),
-    lastClickedAt: integer("last_clicked_at", { mode: "timestamp_ms" }),
-    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
-    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull()
-  },
-  (table) => [
-    uniqueIndex("btapShortLinksLink_code_scope_uidx").on(table.code, table.scope),
-    index("btapShortLinksLink_owner_orgId_createdAt_idx").on(table.owner, table.orgId, table.createdAt),
-    index("btapShortLinksLink_createdBy_orgId_createdAt_idx").on(table.createdBy, table.orgId, table.createdAt),
-    index("btapShortLinksLink_orgId_createdAt_idx").on(table.orgId, table.createdAt),
-    index("btapShortLinksLink_subjectType_subjectId_createdAt_idx").on(
-      table.subjectType,
-      table.subjectId,
-      table.createdAt
-    ),
-    index("btapShortLinksLink_forEmail_orgId_idx").on(table.forEmail, table.orgId)
-  ]
-)
-
-export const btapShortLinksClick = sqliteTable(
-  "btap_short_links_click",
-  {
-    id: text("id").primaryKey(),
-    linkId: text("link_id").notNull(),
-    clickedAt: integer("clicked_at", { mode: "timestamp_ms" }).notNull(),
-    host: text("host"),
-    country: text("country"),
-    referrer: text("referrer"),
-    outcome: text("outcome").default("opened").notNull(),
-    slot: integer("slot", { mode: "timestamp_ms" }).notNull()
-  },
-  (table) => [
-    foreignKey({
-      name: "btap_short_links_click_link_id_fk",
-      columns: [table.linkId],
-      foreignColumns: [btapShortLinksLink.id]
-    }).onDelete("cascade"),
-    index("btapShortLinksClick_linkId_slot_idx").on(table.linkId, table.slot)
-  ]
-)
-
 export const btapEvent = sqliteTable(
   "btap_event",
   {
@@ -327,6 +327,7 @@ export const btapEvent = sqliteTable(
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
     availableAt: integer("available_at", { mode: "timestamp_ms" }).notNull(),
     attempts: integer("attempts").default(0).notNull(),
+    retryFor: text("retry_for", { mode: "json" }),
     lastError: text("last_error")
   },
   (table) => [index("btapEvent_availableAt_idx").on(table.availableAt)]
@@ -343,17 +344,6 @@ export const btapCommentsCommentRelations = relations(btapCommentsComment, ({ on
   })
 }))
 
-export const btapAttachmentsFileRelations = relations(btapAttachmentsFile, ({ many }) => ({
-  btapAttachmentsAttachments: many(btapAttachmentsAttachment)
-}))
-
-export const btapAttachmentsAttachmentRelations = relations(btapAttachmentsAttachment, ({ one }) => ({
-  btapAttachmentsFile: one(btapAttachmentsFile, {
-    fields: [btapAttachmentsAttachment.fileId],
-    references: [btapAttachmentsFile.id]
-  })
-}))
-
 export const btapShortLinksLinkRelations = relations(btapShortLinksLink, ({ many }) => ({
   btapShortLinksClicks: many(btapShortLinksClick)
 }))
@@ -362,5 +352,16 @@ export const btapShortLinksClickRelations = relations(btapShortLinksClick, ({ on
   btapShortLinksLink: one(btapShortLinksLink, {
     fields: [btapShortLinksClick.linkId],
     references: [btapShortLinksLink.id]
+  })
+}))
+
+export const btapAttachmentsFileRelations = relations(btapAttachmentsFile, ({ many }) => ({
+  btapAttachmentsAttachments: many(btapAttachmentsAttachment)
+}))
+
+export const btapAttachmentsAttachmentRelations = relations(btapAttachmentsAttachment, ({ one }) => ({
+  btapAttachmentsFile: one(btapAttachmentsFile, {
+    fields: [btapAttachmentsAttachment.fileId],
+    references: [btapAttachmentsFile.id]
   })
 }))

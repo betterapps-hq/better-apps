@@ -31,11 +31,13 @@ it("previews a named app with no database access, config edits or live deploy fa
     expect(out).toContain("invoices-store")
     expect(out).toContain("Managed database: postgres (drizzle)")
     expect(out).toContain("Core events v1")
+    expect(out).toContain("Core events v2")
     out = ""
     expect(await run(["deploy", "--env", "production", "--plan", "--json"], context)).toBe(0)
     expect(JSON.parse(out)).toMatchObject({ provider: "Azure", environment: "production" })
     expect(JSON.parse(out).featureMigrations).toEqual([
-      { feature: "$core", version: 1, checksum: expect.stringMatching(/^[a-f0-9]{64}$/) }
+      { feature: "$core", version: 1, checksum: expect.stringMatching(/^[a-f0-9]{64}$/) },
+      { feature: "$core", version: 2, checksum: expect.stringMatching(/^[a-f0-9]{64}$/) }
     ])
     out = ""
     expect(await run(["deploy", "--plan", "--live"], context)).toBe(1)
@@ -85,7 +87,10 @@ it("requires a live plan and approval before handing the config and reviewed mig
     ).toBe(0)
     expect(JSON.parse(readFileSync(receipt, "utf8"))).toMatchObject({
       configPath,
-      featureMigrations: [expect.objectContaining({ feature: "$core", version: 1 })],
+      featureMigrations: [
+        expect.objectContaining({ feature: "$core", version: 1 }),
+        expect.objectContaining({ feature: "$core", version: 2 })
+      ],
       plan: { account: "selected", environment: "sandbox" }
     })
     expect(JSON.parse(readFileSync(receipt, "utf8"))).not.toHaveProperty("migrations")

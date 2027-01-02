@@ -112,8 +112,7 @@ export function createOutbox({
     const written: string[] = []
     // Events left for the next `deliverEvents`, which this run doesn't deliver once written.
     const later = new Set<string>()
-    // With `holdLater`, a subscriber's later events wait to be written with its event's removal, so a delivery that
-    // fails or crashes before then never leaves them behind to run twice.
+    // Commit a successful handler's deferred events with the retry list or the original event's removal.
     const held: Row[] = []
     const take = async () => {
       const rows = await keepWanted(pending.splice(0), { db, waitUntil })
@@ -193,10 +192,7 @@ export function createOutbox({
     return rows.map((data) => ({ type: "create", model: eventModel, data }))
   }
 
-  /**
-   * Claims an event, runs its subscribers, and removes it once they all succeed. One that fails doesn't keep the event
-   * from the others, and they all get it again when it's retried. Returns the events they emitted.
-   */
+  /** Claims an event, runs its pending handlers and returns the events they emitted. */
   async function deliverOne(
     id: string,
     report: DeliveryReport,
@@ -204,14 +200,15 @@ export function createOutbox({
   ): Promise<string[]> {
     const { db, identity, subjects, waitUntil } = run
     const now = new Date()
-    const row = await db.incrementOne({
+    const leaseUntil = new Date(now.getTime() + leaseMs)
+    const row = await db.incrementOne<Row & { retryFor?: string[] | null }>({
       model: eventModel,
       where: [
         { field: "id", value: id },
         { field: "availableAt", operator: "lte", value: now }
       ],
       increment: { attempts: 1 },
-      set: { availableAt: new Date(now.getTime() + leaseMs) }
+      set: { availableAt: leaseUntil }
     })
     if (!row) {
       // Already delivered, or held by another run.
@@ -226,13 +223,18 @@ export function createOutbox({
     const event = toEvent(row)
     const emitted: string[] = []
     const later: Row[] = []
-    const failures: unknown[] = []
+    const handlers = subscribers.handlersOf(event)
+    const pending = row.retryFor ? new Set(row.retryFor) : null
+    const failures = new Map<string, unknown>()
     const reportError = (error: unknown) => onError(error, { feature: event.feature, event }, waitUntil)
-    const fail = (error: unknown) => {
-      failures.push(error)
+    const fail = (handlerId: string, error: unknown) => {
+      failures.set(handlerId, error)
       reportError(error)
     }
-    for (const { feature, handle } of subscribers.handlersOf(event)) {
+    for (const { id: handlerId, feature, handle } of handlers) {
+      if (pending && !pending.delete(handlerId)) {
+        continue
+      }
       const scope = track(
         feature,
         { actor: event.actor, author: event.author, now: new Date(), silent: event.silent },
@@ -262,36 +264,58 @@ export function createOutbox({
         )
         later.push(...scope.held)
       } catch (error) {
-        fail(error)
+        fail(handlerId, error)
       } finally {
         emitted.push(...scope.written)
       }
     }
-    if (failures.length === 0) {
-      try {
-        if (await finish(db, claim, await keepWanted(later, run))) {
-          report.delivered += 1
-        }
-        return emitted
-      } catch (error) {
-        fail(error)
-      }
+    for (const missing of pending ?? []) {
+      fail(
+        missing,
+        new Error(`Event handler "${missing}" is missing. Restore it to resume delivery of "${event.type}".`)
+      )
     }
-    report.failed += 1
-    const retryAt = new Date(Date.now() + backoffMs(attempt))
-    const lastError = failures.map(messageOf).join("\n").slice(0, 1000)
-    await db.update({ model: eventModel, where: claim, update: { availableAt: retryAt, lastError } }).catch(reportError)
+
+    const retry = (retryFor: string[], errors: unknown[]) => ({
+      retryFor,
+      availableAt: new Date(Date.now() + backoffMs(attempt)),
+      lastError: errors.map(messageOf).join("\n").slice(0, 1000)
+    })
+    try {
+      const update = failures.size ? retry([...failures.keys()], [...failures.values()]) : undefined
+      const saved = await finish(db, claim, await keepWanted(later, run), update)
+      if (update) {
+        report.failed += 1
+      } else if (saved) {
+        report.delivered += 1
+      }
+    } catch (error) {
+      reportError(error)
+      report.failed += 1
+      // Replay after a rollback. If the database committed but the response was lost, it already replaced the lease.
+      const original = row.retryFor ?? handlers.map((handler) => handler.id)
+      const update = retry(original, [...failures.values(), error])
+      const where = [...claim, { field: "availableAt", value: leaseUntil }]
+      await db.update({ model: eventModel, where, update }).catch(reportError)
+    }
     return emitted
   }
 
-  /** The first write decides the batch, so only the worker that removes the event can publish its follow-ups. */
-  async function finish(db: DatabaseAdapter, claim: readonly Where[], later: readonly Row[]): Promise<boolean> {
-    const removal: WriteOperation = { type: "deleteMany", model: eventModel, where: claim }
+  /** The first write decides the batch, so only the worker that still owns the lease can publish follow-ups. */
+  async function finish(
+    db: DatabaseAdapter,
+    claim: readonly Where[],
+    later: readonly Row[],
+    update?: Row
+  ): Promise<boolean> {
+    const transition: WriteOperation = update
+      ? { type: "updateMany", model: eventModel, where: claim, update }
+      : { type: "deleteMany", model: eventModel, where: claim }
     if (later.length === 0) {
-      const [removed] = await db.batch([removal])
-      return removed === 1
+      const [changed] = await db.batch([transition])
+      return changed === 1
     }
-    return db.batchWith({ queries: [], operations: [removal, ...eventWrites(later)] })
+    return db.batchWith({ queries: [], operations: [transition, ...eventWrites(later)] })
   }
 
   /**
@@ -320,12 +344,14 @@ export function createOutbox({
 
   /** Delivers events that are due: new ones a crash left behind, and failed ones whose backoff has passed. */
   async function deliverPending(run: Run, { limit = 100 }: Pick<DeliverOptions, "limit"> = {}) {
+    const where: Where[] = [{ field: "availableAt", operator: "lte", value: new Date() }]
+    // A deployment may have removed every listener. Report pending retries and leave new events alone.
     if (!subscribers.isListening) {
-      return { delivered: 0, failed: 0 }
+      where.push({ field: "attempts", operator: "gt", value: 0 })
     }
     const due = await run.db.findMany<{ id: string }>({
       model: eventModel,
-      where: [{ field: "availableAt", operator: "lte", value: new Date() }],
+      where,
       sortBy: [
         { field: "availableAt", direction: "asc" },
         { field: "id", direction: "asc" }

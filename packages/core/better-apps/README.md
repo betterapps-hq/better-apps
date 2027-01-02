@@ -593,20 +593,24 @@ const activity = defineFeature({
   next `app.deliverEvents()`.
 - A long run of deliveries lets other work in every few milliseconds. With a database in the same process, such as
   SQLite in Node, other requests would otherwise wait until the run is done.
-- Every subscriber gets an event, also after one that fails. An event they all handled is removed from the outbox. One
-  that a subscriber failed on stays, with each failure reported through `onError`, and `app.deliverEvents()` hands it to
-  all of them again after a backoff: 30 seconds, doubling up to an hour. Call it from a scheduled job. Delivery is at
-  least once, so subscribers skip event ids they've already handled.
+- Each handler gets a chance to run even if another fails. The outbox saves the IDs of the failed handlers in `retryFor`
+  and removes the event once all handlers succeed. Call `app.deliverEvents()` from a scheduled job. It retries only
+  those still pending after 30 seconds, doubling the wait after each failure up to an hour. The report counts each event
+  once, even if several handlers fail.
+- Handler IDs combine the feature ID with the subscription, such as `email:on`, `email:onAny` or `app:on`. A new handler
+  skips old retries. If a pending handler is missing after a deployment, each retry reports its ID through `onError` and
+  keeps it pending until it returns. Keep feature IDs stable while events are pending.
+- Delivery is at least once. A crash or rollback before the outbox saves progress can replay a successful handler. Use
+  the event ID to avoid repeating side effects.
 - A worker claims an event for five minutes. If another worker takes over after that, only the new worker can remove the
-  event, schedule a retry or save the subscriber's deferred events. The old worker can still finish a call it started,
-  so use the event ID to avoid repeating side effects.
+  event, schedule a retry or save the subscriber's deferred events. The old worker can still finish a call it started.
 - When delivery has a `waitUntil`, a report `onError` is still making is handed to it too, so it isn't cut off. Pass a
   scheduled job's own `waitUntil` to `app.deliverEvents({ waitUntil })` for the same, and for the work that handlers
   keep running.
 - `emit(type, data, { later: true })` writes an event the same way but leaves it for the next `app.deliverEvents()` run,
-  so a bulk job can do a step per run and continue in the next instead of in one long request. A subscriber's later
-  events are written with its event's removal, so a delivery that fails or is retried emits them once, even when a
-  delivery that outlived its lease and the run that took the event over both finish.
+  so a bulk job can do a step per run. The outbox saves successful handlers' deferred events in the same transaction as
+  the retry list or the original event's removal. A failed email can't delay the next page of a cleanup job. A handler
+  that throws discards its own deferred events.
 - `emit(type, data, { availableAt })` writes an event that's due at that time, such as a recheck scheduled for tomorrow.
   The first `app.deliverEvents()` run at or after it delivers the event, and runs before then don't read it, so a
   scheduled event costs nothing until it's due. It implies `later`.

@@ -501,8 +501,7 @@ async function cleanUp(config: Config, writer: Writer & Pick<Context, "subjects"
   if (records.length > 0) {
     writer.emit("cleanup.continued", { ...job, records } satisfies Cleanup, { later: true })
   } else if (move) {
-    // Left for later, as a next page is, so it's written with this delivery's removal from the outbox, under an id
-    // derived from it, and a retried or overlapping delivery of the last page emits it once.
+    // Save the follow-up with this handler's success so a sibling's retry can't emit it twice.
     writer.emit(
       "move.finished",
       {

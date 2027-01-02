@@ -139,32 +139,63 @@ it("rejects feature migrations on external databases before contacting Cloudflar
   expect(command).not.toHaveBeenCalled()
 })
 
-it("stages feature SQL without app files and preserves D1 data when a feature returns", async () => {
-  const database = new DatabaseSync(":memory:")
-  const command: Command = async (args, cwd) => {
+function migrationCommand(database: DatabaseSync): Command {
+  return async (args, cwd) => {
     if (args[1] === "query") {
       return [{ success: true, results: database.prepare(args[4]!).all() }]
     }
-    expect(args).toEqual([
-      "d1",
-      "migrations",
-      "apply",
-      "db",
-      "--dir",
-      "features",
-      "--table",
-      "better_apps_feature_migrations"
-    ])
-    database.exec("CREATE TABLE IF NOT EXISTS better_apps_feature_migrations(id INTEGER PRIMARY KEY, name TEXT UNIQUE)")
-    const folder = join(cwd!, "features")
+    const dir = args[5] === "migrations" ? "migrations" : "features"
+    const table = dir === "migrations" ? "better_apps_migrations" : "better_apps_feature_migrations"
+    expect(args).toEqual(["d1", "migrations", "apply", "db", "--dir", dir, "--table", table])
+    database.exec(`CREATE TABLE IF NOT EXISTS ${table}(id INTEGER PRIMARY KEY, name TEXT UNIQUE)`)
+    const folder = join(cwd!, dir)
     for (const name of (await readdir(folder)).sort()) {
-      if (database.prepare("SELECT id FROM better_apps_feature_migrations WHERE name=?").get(name)) {
+      if (database.prepare(`SELECT id FROM ${table} WHERE name=?`).get(name)) {
         continue
       }
       database.exec(await readFile(join(folder, name), "utf8"))
-      database.prepare("INSERT INTO better_apps_feature_migrations(name) VALUES (?)").run(name)
+      database.prepare(`INSERT INTO ${table}(name) VALUES (?)`).run(name)
     }
   }
+}
+
+it.each([false, true])("keeps queued D1 retries when the app already added retry_for: %s", async (adopt) => {
+  const database = new DatabaseSync(":memory:")
+  const command = migrationCommand(database)
+  const source = await scratch()
+  const initial = 'CREATE TABLE IF NOT EXISTS "btap_event" ("id" text PRIMARY KEY);'
+  const upgrade = 'ALTER TABLE "btap_event" ADD COLUMN "retry_for" text;'
+  const features = [initial, upgrade].map((sql, i) => ({
+    feature: "$core",
+    version: i + 1,
+    sql,
+    checksum: createHash("sha256").update(sql).digest("hex")
+  }))
+  await writeFile(join(source, "001_initial.sql"), initial + " INSERT INTO btap_event VALUES ('queued');")
+  if (adopt) {
+    await writeFile(
+      join(source, "002_retry.sql"),
+      "ALTER TABLE btap_event ADD retry_for text; UPDATE btap_event SET retry_for = '[\"email:on\"]';"
+    )
+  }
+  try {
+    for (let i = 0; i < 2; i += 1) {
+      const directory = await scratch()
+      const files = await stageMigrations(source, directory, features)
+      await applyMigrations(command, "db", directory, files, features)
+    }
+    expect(database.prepare("SELECT id, retry_for FROM btap_event").all()).toEqual([
+      { id: "queued", retry_for: adopt ? '["email:on"]' : null }
+    ])
+    expect(database.prepare("SELECT name FROM better_apps_feature_migrations").all()).toHaveLength(2)
+  } finally {
+    database.close()
+  }
+})
+
+it("stages feature SQL without app files and preserves D1 data when a feature returns", async () => {
+  const database = new DatabaseSync(":memory:")
+  const command = migrationCommand(database)
   async function deploy(...versions: string[]) {
     const directory = await scratch()
     const features = ["CREATE TABLE events (id TEXT)", ...versions].map((sql, i) => ({

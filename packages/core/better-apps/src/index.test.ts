@@ -64,8 +64,10 @@ describe("getFeatureTables", () => {
       "createdAt",
       "availableAt",
       "attempts",
+      "retryFor",
       "lastError"
     ])
+    expect(events?.fields.retryFor).toMatchObject({ type: "json", required: false })
   })
 
   it("rejects duplicate feature ids", () => {

@@ -731,18 +731,18 @@ describe("events", () => {
     expect(memory.tables.get(eventModel)).toEqual([])
   })
 
-  it("runs every handler of an event, also after one that fails, and counts and retries the event once", async () => {
+  it("counts one failure per event and drops each handler from the retry once it succeeds", async () => {
     vi.useFakeTimers({ toFake: ["Date"] })
     vi.setSystemTime(new Date("2026-01-01T00:00:00.000Z"))
-    let isDown = true
+    const down = new Set(["search", "email"])
     const handledBy: string[] = []
-    const on = (id: string, fails: boolean) => ({
+    const on = (id: string) => ({
       id,
       on: {
         notes: {
           "note.added": () => {
             handledBy.push(id)
-            if (fails && isDown) {
+            if (down.has(id)) {
               throw new Error(`${id} is down`)
             }
           }
@@ -751,13 +751,13 @@ describe("events", () => {
     })
     const { app, memory, onError } = setup({
       features: [
-        defineFeature(on("search", true)),
+        defineFeature(on("search")),
         relays.defineFeature({
           id: "relay",
           on: { notes: { "note.added": (_event, { emit }) => emit("relayed", { from: "n1" }, { later: true }) } }
         }),
-        defineFeature(on("email", true)),
-        defineFeature({ ...on("audit", false), on: { ...on("audit", false).on, relay: { relayed: () => undefined } } })
+        defineFeature(on("email")),
+        defineFeature({ ...on("audit"), on: { ...on("audit").on, relay: { relayed: () => undefined } } })
       ]
     })
     await app.api.notes.add({ text: "Hi" })
@@ -767,23 +767,27 @@ describe("events", () => {
       [expect.objectContaining({ message: "search is down" }), where],
       [expect.objectContaining({ message: "email is down" }), where]
     ])
-    // What a handler left for later waits until they all succeed, so a retry doesn't write it twice.
     expect(memory.tables.get(eventModel)).toEqual([
       expect.objectContaining({
         type: "note.added",
         attempts: 1,
+        retryFor: ["search:on", "email:on"],
         lastError: "search is down\nemail is down",
         availableAt: new Date("2026-01-01T00:00:30.000Z")
-      })
+      }),
+      expect.objectContaining({ type: "relayed", attempts: 0 })
     ])
+    expect(await app.deliverEvents()).toEqual({ delivered: 1, failed: 0 })
 
+    down.delete("search")
     vi.setSystemTime(new Date("2026-01-01T00:00:30.000Z"))
     expect(await app.deliverEvents()).toEqual({ delivered: 0, failed: 1 })
-    isDown = false
+    expect(memory.tables.get(eventModel)).toMatchObject([{ retryFor: ["email:on"], lastError: "email is down" }])
+    down.clear()
     vi.setSystemTime(new Date("2026-01-01T00:01:30.000Z"))
     expect(await app.deliverEvents()).toEqual({ delivered: 1, failed: 0 })
-    expect(handledBy.slice(3)).toEqual(["search", "email", "audit", "search", "email", "audit"])
-    expect(memory.tables.get(eventModel)?.map((row) => row.type)).toEqual(["relayed"])
+    expect(handledBy.slice(3)).toEqual(["search", "email", "email"])
+    expect(memory.tables.get(eventModel)).toEqual([])
   })
 
   it("backs off longer after each failure, up to an hour", async () => {
@@ -886,7 +890,7 @@ describe("events", () => {
     expect(received).toEqual(["relayed"])
   })
 
-  it("delivers an event emitted with a due time only once it's due, written with its event's removal", async () => {
+  it("keeps a successful handler's scheduled event and its original due time through a sibling's retry", async () => {
     const received: string[] = []
     let failures = 1
     const tomorrow = new Date(Date.now() + 24 * 60 * 60_000)
@@ -912,13 +916,15 @@ describe("events", () => {
     const { app, memory } = setup({ features: [relay, flaky, sink] })
     const relayed = () => (memory.tables.get(eventModel) ?? []).filter((row) => row.type === "relayed")
     await app.api.notes.add({ text: "Hi" })
-    // The delivery failed, so the scheduled event isn't written yet.
-    expect(relayed()).toHaveLength(0)
+    expect(relayed().map((row) => row.availableAt)).toEqual([tomorrow])
+    const scheduledId = relayed()[0]?.id
     for (const row of memory.tables.get(eventModel) ?? []) {
-      row.availableAt = new Date(0)
+      if (row.type === "note.added") {
+        row.availableAt = new Date(0)
+      }
     }
     expect(await app.deliverEvents()).toEqual({ delivered: 1, failed: 0 })
-    expect(relayed().map((row) => row.availableAt)).toEqual([tomorrow])
+    expect(relayed()).toMatchObject([{ id: scheduledId, availableAt: tomorrow }])
     // Runs before it's due leave it alone.
     expect(await app.deliverEvents()).toEqual({ delivered: 0, failed: 0 })
     expect(received).toEqual([])
@@ -956,17 +962,14 @@ describe("events", () => {
     await expect(app.api.early.broken()).rejects.toThrow("must be a valid Date")
   })
 
-  it("writes events left for later only once their event is delivered, so a retry emits them once", async () => {
+  it("discards a failed handler's deferred work until that handler succeeds", async () => {
     let failures = 1
     const relay = relays.defineFeature({
       id: "relay",
-      on: { notes: { "note.added": (event, { emit }) => emit("relayed", { from: event.id }, { later: true }) } }
-    })
-    const flaky = defineFeature({
-      id: "flaky",
       on: {
         notes: {
-          "note.added": () => {
+          "note.added": (event, { emit }) => {
+            emit("relayed", { from: event.id }, { later: true })
             if (failures-- > 0) {
               throw new Error("Not yet")
             }
@@ -975,7 +978,7 @@ describe("events", () => {
       }
     })
     const sink = defineFeature({ id: "sink", on: { relay: { relayed: () => undefined } } })
-    const { app, memory } = setup({ features: [relay, flaky, sink] })
+    const { app, memory } = setup({ features: [relay, sink] })
     const relayed = () => (memory.tables.get(eventModel) ?? []).filter((row) => row.type === "relayed")
     await app.api.notes.add({ text: "Hi" })
     // The delivery failed, so the relayed event isn't written yet.

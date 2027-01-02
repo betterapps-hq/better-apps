@@ -3,6 +3,7 @@ import type { TestDatabase } from "@better-apps/testing/database"
 import {
   defineEvent,
   defineFeature,
+  eventModel,
   maxIdLength,
   setupFeature,
   type BetterAppsEvent,
@@ -18,8 +19,6 @@ import { attachmentEvents, attachmentModel, attachments, fileModel, memoryStorag
 // Comments' subject types and events, as @better-apps/comments declares them, without its tables.
 function withComments() {
   const threads = new Map([["t-1", { orgId: "acme", comments: new Set(["c-1", "c-2"]) }]])
-  // `failOnce` fails the next delivery of that event to the feed once, as a crash would.
-  const hooks: { failOnce?: string | undefined } = {}
   const threadOf = (commentId: string) => [...threads].find(([, thread]) => thread.comments.has(commentId))
   const subject = (find: (id: string) => { orgId: string } | undefined): SubjectDefinition => ({
     canView: ({ actor, subjectId }) => actor.orgId === find(subjectId)?.orgId,
@@ -51,10 +50,6 @@ function withComments() {
   const feature = attachments({ storage, subjects: { "comments.comment": {}, "comments.thread": {} } })
   const delivered: BetterAppsEvent[] = []
   const record: EventHandler = (event) => {
-    if (hooks.failOnce === event.type) {
-      hooks.failOnce = undefined
-      throw new Error("Crashed")
-    }
     delivered.push(event)
   }
   const feed = defineFeature({
@@ -96,7 +91,6 @@ function withComments() {
     deliver: () => app.deliverEvents(),
     attach,
     threads,
-    hooks,
     storage,
     database,
     db: app.db,
@@ -368,11 +362,15 @@ describe("with comments", () => {
   it("never lets an older move take over when its delivery is retried after a newer one", async () => {
     const setup = withComments()
     const ids = await busyThread(setup)
-    // The move to globex moves its first page, then its delivery fails, and is retried once its backoff passes.
     setup.threads.set("t-big", { orgId: "globex", comments: new Set(ids) })
-    setup.hooks.failOnce = "thread.moved"
     await setup.emit(moved("t-big", "globex", ids))
     expect(await setup.inOrg("globex")).toEqual([100, 100])
+    // Replay the same event ID after the newer move, as when a worker dies before recording success.
+    const original = setup.events("thread.moved")[0]!
+    await setup.db.create({
+      model: eventModel,
+      data: { ...original, attempts: 1, availableAt: new Date(Date.now() + 30_000) }
+    })
     setup.threads.set("t-big", { orgId: "initech", comments: new Set(ids) })
     await setup.emit(moved("t-big", "initech", ids, "globex"))
     vi.useFakeTimers({ toFake: ["Date"] })
@@ -384,6 +382,7 @@ describe("with comments", () => {
     } finally {
       vi.useRealTimers()
     }
+    expect(setup.events("thread.moved").filter(({ id }) => id === original.id)).toHaveLength(2)
     expect(await setup.turn("t-big")).toEqual({ toOrgId: "initech", deleted: false })
     expect(await setup.inOrg("initech")).toEqual([120, 120])
   })

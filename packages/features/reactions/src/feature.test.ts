@@ -3,6 +3,7 @@ import type { TestDatabase } from "@better-apps/testing/database"
 import {
   defineEvent,
   defineFeature,
+  eventModel,
   maxIdLength,
   setupFeature,
   type BetterAppsEvent,
@@ -799,7 +800,7 @@ describe("with comments", () => {
   function withComments({ open = false } = {}) {
     const threads = new Map([["t-1", { orgId: "acme", comments: new Set(["c-1", "c-2"]) }]])
     // Runs once, right after the next organization lookup, such as to move a thread while a reaction is saved.
-    // `failOnce` fails the next delivery of that reactions event once, after reactions handled it, as a crash would.
+    // `failOnce` fails just the feed's next delivery of the named event.
     const hooks: { afterOrg?: (() => void) | undefined; failOnce?: string | undefined } = {}
     const threadOf = (commentId: string) => [...threads].find(([, thread]) => thread.comments.has(commentId))
     // A comment in `vanishing` passes one access check, then is gone, as one deleted while a reaction is saved.
@@ -1144,11 +1145,15 @@ describe("with comments", () => {
   it("never let an older move take over when its delivery is retried after a newer one", async () => {
     const setup = withComments()
     const ids = await busyThread(setup)
-    // The move to globex moves its first page, then its delivery fails, and is retried once its backoff passes.
     setup.threads.set("t-big", { orgId: "globex", comments: new Set(ids) })
-    setup.hooks.failOnce = "thread.moved"
     await setup.emit(moved("t-big", "globex", ids))
     expect(await setup.inOrg("globex")).toBe(100)
+    // Replay the same event ID after the newer move, as when a worker dies before recording success.
+    const original = setup.events("thread.moved")[0]!
+    await setup.db.create({
+      model: eventModel,
+      data: { ...original, attempts: 1, availableAt: new Date(Date.now() + 30_000) }
+    })
     setup.threads.set("t-big", { orgId: "initech", comments: new Set(ids) })
     await setup.emit(moved("t-big", "initech", ids, "globex"))
     vi.useFakeTimers({ toFake: ["Date"] })
@@ -1160,6 +1165,7 @@ describe("with comments", () => {
     } finally {
       vi.useRealTimers()
     }
+    expect(setup.events("thread.moved").filter(({ id }) => id === original.id)).toHaveLength(2)
     expect(await setup.turn("t-big")).toEqual({ toOrgId: "initech", deleted: false })
     expect(await setup.inOrg("initech")).toBe(120)
     expect(setup.events("move.finished").map((event) => event.data)).toMatchObject([{ toOrgId: "initech" }])
@@ -1275,20 +1281,23 @@ describe("with comments", () => {
     ])
   })
 
-  it("report a move finished once when its last page's delivery is retried", async () => {
+  it("report a move finished once while the feed waits to retry the last page", async () => {
     const setup = withComments()
     const ids = await busyThread(setup)
     setup.threads.set("t-big", { orgId: "globex", comments: new Set(ids) })
     await setup.emit(moved("t-big", "globex", ids))
-    // The last page moves, then its delivery fails before it's done, and is retried once its backoff passes.
     setup.hooks.failOnce = "cleanup.continued"
     expect(await setup.deliver()).toMatchObject({ failed: 1 })
     expect(await setup.inOrg("globex")).toBe(120)
+    expect(setup.events("move.finished")).toHaveLength(0)
+    expect(await setup.deliver()).toEqual({ delivered: 1, failed: 0 })
+    expect(setup.events("move.finished")).toHaveLength(1)
+    expect(setup.events("cleanup.continued")).toHaveLength(0)
     vi.useFakeTimers({ toFake: ["Date"] })
     try {
       vi.setSystemTime(Date.now() + 60_000)
       expect(await setup.deliver()).toMatchObject({ delivered: 1, failed: 0 })
-      await setup.deliver()
+      expect(setup.events("cleanup.continued")).toHaveLength(1)
       vi.setSystemTime(Date.now() + 60 * 60_000)
       await setup.deliver()
     } finally {

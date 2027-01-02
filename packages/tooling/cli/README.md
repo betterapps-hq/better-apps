@@ -40,6 +40,11 @@ SQL. App migrations run first so existing installations can adopt the automatic 
 must be able to run before the feature tables exist. PostgreSQL runs both sets in one transaction. D1 tracks each file
 separately and resumes after the last success.
 
+Core events v2 adds the nullable `retry_for` column to `btap_event`. Leave this migration to managed deployments. For
+external databases, regenerate your schema and apply the change before upgrading workers. Existing events have no record
+of earlier successes, so their next delivery runs all current handlers. Upgrade all workers together to prevent older
+workers from replaying handlers that already succeeded.
+
 For a custom feature, the CLI generates version 1 from its schema. To change the schema later, supply the full history
 in `feature.migrations.postgres` or `feature.migrations.sqlite`. Each entry is one SQL string. Preserve the original
 version 1 SQL and append an upgrade for each change. Deployment rejects changed or missing versions and never infers a

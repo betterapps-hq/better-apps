@@ -91,6 +91,26 @@ export async function applyMigrations(
     }
   }
   if (pending.length) {
+    // App migrations run first and may already have added this column. SQLite has no ADD COLUMN IF NOT EXISTS.
+    // Keep the canonical filename so D1 records the same history for adopted and fresh databases.
+    const retryColumn = features.findIndex(
+      (migration) =>
+        migration.feature === "$core" &&
+        migration.version === 2 &&
+        migration.sql === 'ALTER TABLE "btap_event" ADD COLUMN "retry_for" text;'
+    )
+    if (retryColumn >= 0 && pending.includes(versions[retryColumn]!)) {
+      const existing = await query(
+        `SELECT name FROM pragma_table_info('btap_event')
+         WHERE name = 'retry_for' AND lower(type) = 'text' AND "notnull" = 0`
+      )
+      if (existing.length) {
+        await writeFile(
+          join(directory, "features", versions[retryColumn]!),
+          "SELECT retry_for FROM btap_event LIMIT 0;"
+        )
+      }
+    }
     await command(["d1", "migrations", "apply", id, "--dir", "features", "--table", ledger], directory)
     const after = (await history(ledger)).map((row) => row.name)
     if (pendingMigrations(versions, after).length || previous.some((name) => !after.includes(name))) {

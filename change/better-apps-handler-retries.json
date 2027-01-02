@@ -1,0 +1,7 @@
+{
+  "type": "minor",
+  "comment": "Retries only failed event handlers and saves successful handlers' deferred events with the retry. Missing handlers stay pending and report through onError. Add the nullable retry_for column to btap_event before upgrading workers.",
+  "packageName": "better-apps",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}

@@ -6,6 +6,8 @@ import type { Subjects } from "./subjects"
 
 /** A feature, and how it handles an event. */
 export interface Subscriber {
+  /** Stable across deployments. A feature can hear the same event through both subscriptions. */
+  id: string
   feature: BetterAppsFeature
   handle: EventHandler
 }
@@ -70,7 +72,7 @@ export function createSubscribers(features: readonly BetterAppsFeature[]) {
       for (const [type, handle] of Object.entries(handlers ?? {})) {
         if (handle) {
           const key = keyOf({ feature: emitter, type })
-          named.set(key, [...(named.get(key) ?? []), { feature, handle }])
+          named.set(key, [...(named.get(key) ?? []), { id: `${feature.id}:on`, feature, handle }])
         }
       }
     }
@@ -107,6 +109,7 @@ export function createSubscribers(features: readonly BetterAppsFeature[]) {
     return [
       ...namedFor(event),
       ...forAny.map(({ feature, onAny }): Subscriber => ({
+        id: `${feature.id}:onAny`,
         feature,
         handle: async (_event, context) => onAny.handle(await (described ??= describe(context.subjects)), context)
       }))
