@@ -1,4 +1,4 @@
-// The app in Storybook, with its server in the browser too, on a database and rooms that are kept in memory.
+// Collaboration stories supply sample documents and readers at the UI boundary.
 import { fileURLToPath } from "node:url"
 import react from "@vitejs/plugin-react"
 import { msw } from "msw/vite"
@@ -11,6 +11,11 @@ export default defineConfig({
   resolve: {
     alias: [
       ...aliases,
+      { find: "./workerRooms", replacement: fromHere("standIns/roomData.ts") },
+      { find: "./documents.server", replacement: fromHere("standIns/roomData.ts") },
+      { find: "../text/usePageText", replacement: fromHere("standIns/roomViews.ts") },
+      { find: "../people/useRoom", replacement: fromHere("standIns/roomViews.ts") },
+      { find: "./useRoom", replacement: fromHere("standIns/roomViews.ts") },
       { find: "cloudflare:email", replacement: fromHere("standIns/cloudflareEmail.ts") },
       { find: "node:sqlite", replacement: fromHere("standIns/sqlite.ts") },
       { find: "node:async_hooks", replacement: fromHere("standIns/asyncHooks.ts") },
@@ -21,10 +26,7 @@ export default defineConfig({
     // The Buildkit packages find the app's own components the way they do in the app's `vite.config.ts`.
     dedupe: ["@buildkitgg/shadcn"]
   },
-  // SQLite finds its `.wasm` file beside it. The others find a Worker's modules only when they're loaded with the app.
-  optimizeDeps: {
-    exclude: ["@sqlite.org/sqlite-wasm", "partyserver", "y-partyserver"],
-    include: ["y-partyserver > lodash.debounce"]
-  },
+  // SQLite finds its .wasm file beside it.
+  optimizeDeps: { exclude: ["@sqlite.org/sqlite-wasm"] },
   plugins: [msw(), react({ compiler: true })]
 })

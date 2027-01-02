@@ -69,9 +69,10 @@ or lines. That counts every file in `src`, so a page without tests counts too. C
 ## Stories
 
 `pnpm --filter @better-apps/better-pages stories` opens [Storybook](https://storybook.js.org) with every page and the
-parts that pages are made of. It needs no server or database: the app's own server runs in the browser too, with what
-[`test/workers`](test/workers) keeps in memory. In many stories other people write, read and comment at the same time.
-What you do in a story lasts until you open another one.
+parts that pages are made of. Collaboration stories use sample documents, readers, selections and connection states. The
+preview opens no room WebSocket. Run the [writing tests](src/page/writing.page.test.tsx) for reconnects and the
+[home page tests](src/home/home.page.test.tsx) for updates from a second writer. Other features still use the demo's
+in-memory test site. Each story starts with fresh data.
 
 `test:stories` opens every story in Chromium, checks its accessibility, and clicks and types through the ones with a
 `play`. CI does that for each pull request. To run it yourself, install the browser once:

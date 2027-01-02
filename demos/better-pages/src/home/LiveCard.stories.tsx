@@ -1,9 +1,8 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
-import { expect, waitFor } from "storybook/test"
-import { writeElsewhere } from "../../.storybook/others"
+import { expect } from "storybook/test"
 import { addSamplePages } from "../../.storybook/samples"
 import { inSpace, section } from "../../.storybook/section"
-import { openDay } from "../../test/openDay"
+import { showWriter } from "../../.storybook/standIns/roomData"
 import { isWriting } from "../people/person"
 import { useSpace } from "../spaces/useSpace"
 import { useSpaceRoom } from "../spaces/useSpaceRoom"
@@ -30,17 +29,16 @@ export const ChangedByGrace: Story = {
   parameters: inSpace({ who: "ada", prepare: () => addSamplePages("open-day-order") })
 }
 
-export const FollowsWhatSomeoneWrites: Story = {
-  parameters: inSpace({ who: "ada", prepare: () => addSamplePages("open-day-order") }),
+export const GraceIsWriting: Story = {
+  parameters: inSpace({
+    who: "ada",
+    prepare: async ({ grace }) => {
+      await addSamplePages("open-day-order")
+      showWriter(grace, "open-day-order", "if Ada remembers")
+    }
+  }),
   play: async ({ canvas }) => {
-    await canvas.findByRole("region", { name: "Changed last" })
-    const { grace } = openDay
-    const tab = await writeElsewhere(grace, "open-day-order", "if Ada remembers")
-
-    tab.write(" the bread")
-
-    const card = await canvas.findByRole("region", { name: "Being written now" })
-    await waitFor(() => expect(card).toHaveTextContent("if Ada remembers the bread"))
+    expect(await canvas.findByRole("region", { name: "Being written now" })).toBeVisible()
     expect(await canvas.findByText("Grace is writing")).toBeVisible()
   }
 }

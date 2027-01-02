@@ -1,8 +1,8 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import { expect, waitFor } from "storybook/test"
-import { readElsewhere, writeElsewhere } from "../../.storybook/others"
 import { addSamplePages } from "../../.storybook/samples"
 import { inSpace, section } from "../../.storybook/section"
+import { showReader, showWriter } from "../../.storybook/standIns/roomData"
 import { addPage } from "../../test/openDay"
 import { useSpace } from "../spaces/useSpace"
 import { PageCards } from "./PageCards"
@@ -25,8 +25,10 @@ export const WithPeopleInThem: Story = {
     who: "ada",
     prepare: async ({ grace, alan, katherine, dorothy }) => {
       await addSamplePages("open-day-order", "open-day-sign", "open-day-bringing")
-      await writeElsewhere(grace, "open-day-order", "if Ada remembers")
-      await Promise.all([alan, katherine, dorothy].map((person) => readElsewhere(person, "open-day-sign")))
+      showWriter(grace, "open-day-order", "if Ada remembers")
+      for (const person of [alan, katherine, dorothy]) {
+        showReader(person, "open-day-sign")
+      }
     }
   }),
   play: async ({ canvas }) => {

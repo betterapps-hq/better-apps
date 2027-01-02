@@ -4,9 +4,9 @@ import { createServerEntry } from "@tanstack/react-start/server"
 import { withFrameworkRequest } from "void/_env"
 import { createEmailTestHarness } from "void/email/testing"
 import { underWay } from "./underWay"
+import { openRooms, upgrade } from "./workerRooms"
 import { env } from "./workers"
 import { createD1 } from "./workers/d1"
-import { createNamespace } from "./workers/durableObjects"
 import { createBucket } from "./workers/r2"
 
 export const siteUrl = "https://pages.localhost"
@@ -44,7 +44,6 @@ export async function answer(request: Request): Promise<Response> {
   return underWay(async () => {
     const { pathname } = new URL(request.url)
     if (pathname.startsWith("/rooms/")) {
-      const { upgrade } = await import("../src/server/roomBinding")
       return upgrade(request, siteUrl)
     }
     const load = routes.find(([start]) => pathname.startsWith(start))?.[1]
@@ -80,11 +79,10 @@ export const failEmails = () => setSender(undefined)
 
 /** Starts the site afresh, empty or with what another one's database has. */
 export async function openSite(from?: { database: ReturnType<typeof createD1> }) {
-  const { PageRoom } = await import("../src/worker")
   const site = {
     database: createD1(from?.database),
     files: createBucket(),
-    pageRooms: createNamespace(PageRoom as never, env)
+    pageRooms: await openRooms()
   }
   Object.assign(env, {
     DB: site.database,

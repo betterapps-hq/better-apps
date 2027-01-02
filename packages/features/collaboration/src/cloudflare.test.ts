@@ -51,7 +51,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-it("stores multi-part snapshots with the receipt and never applies a retried sequence twice", async () => {
+it("stores multi-part snapshots with the receipt and never applies a retried sequence twice", () => {
   vi.useFakeTimers()
   const db = storage()
   const store = new DurableDocument(db)
@@ -60,33 +60,33 @@ it("stores multi-part snapshots with the receipt and never applies a retried seq
   expect(store.initialize([], [])).toBe(false)
   const changes = vi.fn<() => void>()
   const doc = new Y.Doc()
-  const base = await store.receive(editor, open(doc.clientID), changes)
+  const base = store.receive(editor, open(doc.clientID), changes)
   const writer = base.body.slice(9, 25)
-  expect((await store.receive(editor, open(doc.clientID), changes)).tag).toBe(tags.fault)
+  expect(store.receive(editor, open(doc.clientID), changes).tag).toBe(tags.fault)
   doc.getText("title").insert(0, "a".repeat(60100))
   const bytes = Y.encodeStateAsUpdate(doc)
   const batch = { tag: tags.change, body: join(writer, counter(1n), bytes) }
-  const saved = await store.receive(editor, batch, changes)
+  const saved = store.receive(editor, batch, changes)
   expect(saved.tag).toBe(tags.saved)
   const reloaded = new DurableDocument(db)
-  expect(await reloaded.receive(editor, batch, changes)).toEqual(saved)
+  expect(reloaded.receive(editor, batch, changes)).toEqual(saved)
   expect(changes).toHaveBeenCalledTimes(1)
   const fresh = new Y.Doc()
   Y.applyUpdate(fresh, reloaded.snapshot())
   expect(fresh.getText("title").toString()).toBe(doc.getText("title").toString())
   const resume = open(doc.clientID, writer, 1n)
-  expect((await reloaded.receive(editor, resume, changes)).body[0]).toBe(2)
-  expect((await reloaded.receive(editor, open(doc.clientID, writer), changes)).body[0]).toBe(1)
+  expect(reloaded.receive(editor, resume, changes).body[0]).toBe(2)
+  expect(reloaded.receive(editor, open(doc.clientID, writer), changes).body[0]).toBe(1)
   const other = { ...editor, actor: "user:grace" }
-  expect((await reloaded.receive(other, resume, changes)).tag).toBe(tags.fault)
-  expect((await reloaded.receive({ ...other, edit: false }, open(33), changes)).tag).toBe(tags.fault)
-  expect((await reloaded.receive(other, batch, changes)).tag).toBe(tags.fault)
-  expect(
-    (await reloaded.receive(editor, { tag: tags.change, body: join(writer, counter(3n), bytes) }, changes)).tag
-  ).toBe(tags.fault)
+  expect(reloaded.receive(other, resume, changes).tag).toBe(tags.fault)
+  expect(reloaded.receive({ ...other, edit: false }, open(33), changes).tag).toBe(tags.fault)
+  expect(reloaded.receive(other, batch, changes).tag).toBe(tags.fault)
+  expect(reloaded.receive(editor, { tag: tags.change, body: join(writer, counter(3n), bytes) }, changes).tag).toBe(
+    tags.fault
+  )
   const retire = { tag: tags.retire, body: join(writer, counter(1n), createHash("sha256").update(bytes).digest()) }
-  expect((await reloaded.receive(editor, retire, changes)).body[24]).toBe(1)
-  expect((await reloaded.receive(editor, batch, changes)).tag).toBe(tags.fault)
+  expect(reloaded.receive(editor, retire, changes).body[24]).toBe(1)
+  expect(reloaded.receive(editor, batch, changes).tag).toBe(tags.fault)
   expect(reloaded.expire()).toBeGreaterThan(Date.now())
   vi.advanceTimersByTime(86400001)
   expect(reloaded.expire()).toBe(Infinity)
@@ -127,7 +127,6 @@ function worker() {
   )
   const ctx = {
     storage: storage(),
-    blockConcurrencyWhile: <T>(run: () => Promise<T>) => run(),
     setWebSocketAutoResponse: vi.fn<() => void>(),
     getWebSockets: () => ends as unknown as Socket[],
     acceptWebSocket: (ws: Socket) => ends.push(ws as unknown as ReturnType<typeof socket>)
@@ -216,12 +215,12 @@ it("broadcasts committed changes and exposes the same snapshot after waking", as
     const tab = w.ends.at(-1)!
     const socket = tab as unknown as Socket
     const { generation } = JSON.parse(String(tab.send.mock.calls[0]![0])) as { generation: string }
-    const send = async (tag: number, body: Uint8Array) => {
+    const send = (tag: number, body: Uint8Array) => {
       for (const frame of frames({ tag, body }, generation)) {
-        await w.room.webSocketMessage(socket, frame.slice().buffer)
+        w.room.webSocketMessage(socket, frame.slice().buffer)
       }
     }
-    await send(tags.open, open(client).body)
+    send(tags.open, open(client).body)
     const frame = tab.send.mock.lastCall![0] as Uint8Array
     expect(frame[0]).toBe(tags.base)
     return { tab, send, socket, writer: frame.slice(34, 50) }
@@ -230,7 +229,7 @@ it("broadcasts committed changes and exposes the same snapshot after waking", as
   const a = await openTab("ada", doc.clientID)
   const b = await openTab("grace", 0)
   doc.getText("title").insert(0, "Live")
-  await a.send(tags.change, join(a.writer, counter(1n), Y.encodeStateAsUpdate(doc)))
+  a.send(tags.change, join(a.writer, counter(1n), Y.encodeStateAsUpdate(doc)))
   expect(a.tab.send.mock.lastCall![0][0]).toBe(tags.saved)
   expect(b.tab.send.mock.lastCall![0][0]).toBe(tags.applied)
   w.wake()

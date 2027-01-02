@@ -4,7 +4,10 @@ import { http, type HttpResponseResolver } from "msw"
 import { network } from "virtual:msw"
 import { windowOf } from "../test/window"
 import { BrowserResponse } from "./allHeaders"
-import { ofSite, StorySocket } from "./webSocket"
+
+const ofSite = new RegExp(
+  `^[a-z]+://(?:pages\\.localhost|${location.host.replaceAll(".", "\\.")})/(?:api/(?:apps|auth)|s)/`
+)
 
 /** Answers some of a story's requests in the site's place, such as one that fails. The next story starts without it. */
 export const api = createApiMock(network)
@@ -28,6 +31,4 @@ export async function connectSite(): Promise<void> {
   // It would print each request with all that it has.
   network.configure({ context: { quiet: true }, onUnhandledFrame: "bypass", handlers: [http.all(ofSite, answerPage)] })
   await network.enable()
-  // The mocks put their own in its place.
-  globalThis.WebSocket = StorySocket
 }

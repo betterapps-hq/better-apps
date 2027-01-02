@@ -1,8 +1,8 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import { expect, waitFor } from "storybook/test"
-import { writeElsewhere } from "../../.storybook/others"
 import { page, type PageArgs } from "../../.storybook/page"
 import { addSamplePages } from "../../.storybook/samples"
+import { showWriter } from "../../.storybook/standIns/roomData"
 import { Browser } from "../../test/browser"
 import { changeLinks, type OpenDay } from "../../test/openDay"
 import { network } from "../../test/workers/sockets"
@@ -30,7 +30,7 @@ export const PeopleWritingInThere: Story = {
   args: {
     open: async (day, browser) => {
       const address = await visitor(day, browser)
-      await writeElsewhere(day.grace, "open-day-order", "if Ada remembers")
+      showWriter(day.grace, "open-day-order", "if Ada remembers")
       return address
     }
   },
