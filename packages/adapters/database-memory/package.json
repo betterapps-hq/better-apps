@@ -1,6 +1,6 @@
 {
   "name": "@better-apps/database-memory",
-  "version": "0.26.1",
+  "version": "0.27.0",
   "description": "An in-memory database adapter for tests and local development.",
   "license": "MIT",
   "type": "module",

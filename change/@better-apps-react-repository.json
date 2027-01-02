@@ -1,7 +1,0 @@
-{
-  "type": "minor",
-  "comment": "Bind repository endpoints to typed hooks and scope the query cache to the current Better Apps client.",
-  "packageName": "@better-apps/react",
-  "email": "ajcraswell@gmail.com",
-  "dependentChangeType": "patch"
-}

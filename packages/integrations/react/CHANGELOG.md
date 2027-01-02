@@ -1,8 +1,20 @@
 # Change Log - @better-apps/react
 
-<!-- This log was last generated on Fri, 01 Jan 2027 14:32:21 GMT and should not be manually modified. -->
+<!-- This log was last generated on Sat, 02 Jan 2027 02:23:04 GMT and should not be manually modified. -->
 
 <!-- Start content -->
+
+## 0.27.0
+
+Sat, 02 Jan 2027 02:23:04 GMT
+
+### Minor changes
+
+- Add useQueryRead, useQueryPage and usePending for React views backed by a shared query store. (ajcraswell@gmail.com)
+- Bind repository endpoints to typed hooks and scope the query cache to the current Better Apps client.
+  (ajcraswell@gmail.com)
+- Bump better-apps to v0.27.0
+- Bump @better-apps/query to v0.27.0
 
 ## 0.26.1
 

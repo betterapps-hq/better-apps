@@ -1,7 +1,0 @@
-{
-  "type": "patch",
-  "comment": "Clear refused threads, filters and counts, and ignore older responses that could restore them.",
-  "packageName": "@better-apps/comments",
-  "email": "ajcraswell@gmail.com",
-  "dependentChangeType": "patch"
-}

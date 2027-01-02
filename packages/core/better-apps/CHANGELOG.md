@@ -1,8 +1,20 @@
 # Change Log - better-apps
 
-<!-- This log was last generated on Fri, 01 Jan 2027 14:32:21 GMT and should not be manually modified. -->
+<!-- This log was last generated on Sat, 02 Jan 2027 02:23:04 GMT and should not be manually modified. -->
 
 <!-- Start content -->
+
+## 0.27.0
+
+Sat, 02 Jan 2027 02:23:04 GMT
+
+### Minor changes
+
+- Expose BetterAppsError through better-apps/errors so browser code can share the error class without loading the
+  server. (ajcraswell@gmail.com)
+- Move shared queries and record batching into @better-apps/query. Remove createSubjectLoader and createQueryStore from
+  better-apps/client. (ajcraswell@gmail.com)
+- Bump @better-apps/core to v0.27.0
 
 ## 0.26.1
 

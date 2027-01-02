@@ -1,8 +1,25 @@
 # Change Log - @better-apps/reactions
 
-<!-- This log was last generated on Fri, 01 Jan 2027 13:52:11 GMT and should not be manually modified. -->
+<!-- This log was last generated on Sat, 02 Jan 2027 02:23:04 GMT and should not be manually modified. -->
 
 <!-- Start content -->
+
+## 0.8.0
+
+Sat, 02 Jan 2027 02:23:04 GMT
+
+### Minor changes
+
+- Expose typed reactions endpoints and React hooks backed by the client’s shared query cache. (ajcraswell@gmail.com)
+- Bump @better-apps/query to v0.27.0
+- Bump @better-apps/react to v0.27.0
+- Bump better-apps to v0.27.0
+
+### Patches
+
+- Clear refused reactions and reactor lists while preserving results from successful batches. (ajcraswell@gmail.com)
+- Reject a reaction load only when a request for one of its records fails. (ajcraswell@gmail.com)
+- Show reaction errors only for the most recent toggle on the current record. (ajcraswell@gmail.com)
 
 ## 0.7.2
 

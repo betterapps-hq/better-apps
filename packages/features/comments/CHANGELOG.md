@@ -1,8 +1,25 @@
 # Change Log - @better-apps/comments
 
-<!-- This log was last generated on Fri, 01 Jan 2027 13:52:11 GMT and should not be manually modified. -->
+<!-- This log was last generated on Sat, 02 Jan 2027 02:23:04 GMT and should not be manually modified. -->
 
 <!-- Start content -->
+
+## 0.11.0
+
+Sat, 02 Jan 2027 02:23:04 GMT
+
+### Minor changes
+
+- Expose typed comments endpoints and React hooks backed by the client’s shared query cache. (ajcraswell@gmail.com)
+- Bump @better-apps/anchors to v0.5.4
+- Bump @better-apps/mentions to v0.8.0
+- Bump @better-apps/query to v0.27.0
+- Bump @better-apps/react to v0.27.0
+- Bump better-apps to v0.27.0
+
+### Patches
+
+- Clear refused threads, filters and counts, and ignore older responses that could restore them. (ajcraswell@gmail.com)
 
 ## 0.10.2
 

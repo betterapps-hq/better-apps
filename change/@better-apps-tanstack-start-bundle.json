@@ -1,7 +1,0 @@
-{
-  "type": "patch",
-  "comment": "Bundle public entry points as ES modules with shared chunks and TypeScript declarations.",
-  "packageName": "@better-apps/tanstack-start",
-  "email": "ajcraswell@gmail.com",
-  "dependentChangeType": "patch"
-}

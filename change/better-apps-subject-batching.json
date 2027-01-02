@@ -1,7 +1,0 @@
-{
-  "type": "minor",
-  "comment": "Move shared queries and record batching into @better-apps/query. Remove createSubjectLoader and createQueryStore from better-apps/client.",
-  "packageName": "better-apps",
-  "email": "ajcraswell@gmail.com",
-  "dependentChangeType": "patch"
-}

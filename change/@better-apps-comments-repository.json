@@ -1,7 +1,0 @@
-{
-  "type": "minor",
-  "comment": "Expose typed comments endpoints and React hooks backed by the client’s shared query cache.",
-  "packageName": "@better-apps/comments",
-  "email": "ajcraswell@gmail.com",
-  "dependentChangeType": "patch"
-}
