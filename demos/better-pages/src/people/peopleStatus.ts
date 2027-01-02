@@ -1,8 +1,7 @@
-// What a page says about the people in it, in words.
-import type { PresenceState } from "@better-apps/presence/react"
-import type { PageRoomTypes } from "../appTypes"
 import { sayWhat } from "./listNames"
 import { isMember, type Someone } from "./person"
+// What a page says about the people in it, in words.
+import type { PagePeople } from "./useRoom"
 
 const problems: Readonly<Record<string, string>> = {
   LIMIT_EXCEEDED: "Too many people are here to show them all",
@@ -11,7 +10,7 @@ const problems: Readonly<Record<string, string>> = {
 
 /** The one thing most worth saying: why people can't be shown, then who's typing, then who's away. */
 export function statusOf(
-  { connection, error, others }: PresenceState<PageRoomTypes>,
+  { connection, error, others }: PagePeople & { error?: { code: string } },
   typing: readonly Pick<Someone, "name">[]
 ): string | null {
   if (connection === "refused") {

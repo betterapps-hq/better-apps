@@ -205,13 +205,13 @@ add-on says which of them it's for.
 - Several add-ons in one place are shown in the order of the list.
 - A component also takes `addOns` itself, for one place that needs others.
 
-| Add-on             | From        | For                                               |
-| ------------------ | ----------- | ------------------------------------------------- |
-| `attachmentsAddOn` | Attachments | Comments, bookings and the app's own records      |
-| `reactionsAddOn`   | Reactions   | Comments and events                               |
-| `approvalsAddOn`   | Approvals   | Threads, comments, and any record that has a flow |
-| `commentsAddOn`    | Comments    | Approvals and events: a thread about them         |
-| `typingAddOn`      | Presence    | Threads                                           |
+| Add-on             | From          | For                                               |
+| ------------------ | ------------- | ------------------------------------------------- |
+| `attachmentsAddOn` | Attachments   | Comments, bookings and the app's own records      |
+| `reactionsAddOn`   | Reactions     | Comments and events                               |
+| `approvalsAddOn`   | Approvals     | Threads, comments, and any record that has a flow |
+| `commentsAddOn`    | Comments      | Approvals and events: a thread about them         |
+| `typingAddOn`      | Collaboration | Threads                                           |
 
 ## Words and languages
 

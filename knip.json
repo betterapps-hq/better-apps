@@ -13,7 +13,7 @@
       "entry": ["src/index.ts", "src/adapter.ts", "src/sql.ts"]
     },
     "packages/core/better-apps": {
-      "entry": ["src/index.ts", "src/client.ts", "src/errors.ts", "test/worker.ts"]
+      "entry": ["src/index.ts", "src/client.ts", "src/errors.ts", "src/resources.ts", "test/worker.ts"]
     },
     "packages/features/anchors": {
       "entry": ["src/index.ts", "src/dom.ts", "src/react.ts"]
@@ -23,6 +23,17 @@
     },
     "packages/features/attachments": {
       "entry": ["src/index.ts", "src/client.ts", "src/react.tsx", "src/query.ts"]
+    },
+    "packages/features/collaboration": {
+      "entry": [
+        "src/index.ts",
+        "src/http.ts",
+        "src/client.ts",
+        "src/react.ts",
+        "src/server.ts",
+        "src/yjs.ts",
+        "test/live.mjs"
+      ]
     },
     "packages/features/comments": {
       "entry": ["src/index.ts", "src/client.ts", "src/react.tsx", "src/query.ts"]
@@ -54,9 +65,6 @@
         "src/react.ts"
       ]
     },
-    "packages/features/presence": {
-      "entry": ["src/index.ts", "src/client.ts", "src/react.ts", "src/room.ts"]
-    },
     "packages/adapters/database-prisma": {
       "entry": ["src/index.ts", "test/schema.prisma"]
     },
@@ -81,17 +89,20 @@
     "packages/adapters/queue-aws": {
       "entry": ["src/index.ts", "src/client.ts"]
     },
+    "packages/adapters/provider-aws": {
+      "entry": ["src/index.ts", "test/*.config.ts"]
+    },
     "packages/adapters/provider-azure": {
-      "entry": ["src/index.ts", "test/*.config.ts", "infra/package.mjs"]
+      "entry": ["src/index.ts", "test/*.config.ts"]
+    },
+    "packages/adapters/provider-cloudflare": {
+      "entry": ["src/index.ts", "test/*.config.ts"]
     },
     "packages/adapters/queue-azure": {
       "entry": ["src/index.ts"]
     },
     "packages/adapters/queue-cloudflare": {
       "entry": ["src/index.ts"]
-    },
-    "packages/adapters/presence-cloudflare": {
-      "entry": ["src/index.ts", "src/room.ts", "test/worker.ts"]
     },
     "packages/integrations/react": {
       "entry": ["src/index.tsx"]
@@ -131,6 +142,13 @@
     },
     "demos/better-pages": {
       "entry": [
+        "aws.config.ts",
+        "azure.config.ts",
+        "db/postgres.ts",
+        "db/postgres-columns.ts",
+        "seed-hosted.ts",
+        "src/hosted/app.server.ts",
+        "src/hosted/database.server.ts",
         "void.config.ts",
         "env.ts",
         "better-apps.config.ts",

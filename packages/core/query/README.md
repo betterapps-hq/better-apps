@@ -75,7 +75,7 @@ React entry point also exports a ready-to-use repository with the default types.
 | [`@better-apps/webhooks`](../../features/webhooks/README.md)                     | `createWebhooksRepository`    | `webhooksRepository`    |
 | [`@better-apps/mentions`](../../features/mentions/README.md)                     | `createMentionsRepository`    | `mentionsRepository`    |
 
-Presence owns connections and Anchors tracks DOM elements. Use their lifecycle hooks directly. Upload transfers,
+Collaboration owns connections and Anchors tracks DOM elements. Use their lifecycle hooks directly. Upload transfers,
 optimistic edits and live events have feature-specific clients. The client that completes an upload also refreshes
 affected file queries.
 

@@ -51,7 +51,7 @@ describe("getFeatureTables", () => {
   })
 
   it("adds the core's events, also when nothing listens to any yet", () => {
-    const { [eventModel]: events, ...others } = getFeatureTables([defineFeature({ id: "presence" })])
+    const { [eventModel]: events, ...others } = getFeatureTables([defineFeature({ id: "collaboration" })])
     expect(others).toEqual({})
     expect(events?.modelName).toBe("btapEvent")
     expect(Object.keys(events?.fields ?? {})).toEqual([

@@ -507,17 +507,17 @@ const app = createBetterApps({ database, identity, features, telemetry: workersT
 A **span** is one piece of work with its start, its end and what it was part of. A **metric** is a number over time, for
 charts and alerts. Better Apps records a span for each of these:
 
-| Work                                                                         | Name, such as                      | With it                                             |
-| ---------------------------------------------------------------------------- | ---------------------------------- | --------------------------------------------------- |
-| A call, over HTTP or from server code                                        | `comments.createThread`            | Feature, call, and where it came from               |
-| A route                                                                      | `shortLinks.open`                  | Feature and route, without the address              |
-| A database call                                                              | `findMany btap_comments_thread`    | Table, kind of call, rows returned, size of a batch |
-| Handling an event                                                            | `webhooks handles comment.created` | Feature, type of event, and which try it is         |
-| A timer                                                                      | `workflows handles run.due`        | Feature, kind of timer, and which try it is         |
-| A feature's scheduled work                                                   | `webhooks scheduled`               | Feature                                             |
-| A question to the sign-in provider                                           | `identity.getUsers`                | How many people it was about                        |
-| Sending a webhook                                                            | `webhooks.send`                    | Kind of destination and status code                 |
-| A request to storage, a preview, a domains provider, DNS or presence's rooms | `attachments.storage.get`          | Feature, and a preview's status code                |
+| Work                                                                            | Name, such as                      | With it                                             |
+| ------------------------------------------------------------------------------- | ---------------------------------- | --------------------------------------------------- |
+| A call, over HTTP or from server code                                           | `comments.createThread`            | Feature, call, and where it came from               |
+| A route                                                                         | `shortLinks.open`                  | Feature and route, without the address              |
+| A database call                                                                 | `findMany btap_comments_thread`    | Table, kind of call, rows returned, size of a batch |
+| Handling an event                                                               | `webhooks handles comment.created` | Feature, type of event, and which try it is         |
+| A timer                                                                         | `workflows handles run.due`        | Feature, kind of timer, and which try it is         |
+| A feature's scheduled work                                                      | `webhooks scheduled`               | Feature                                             |
+| A question to the sign-in provider                                              | `identity.getUsers`                | How many people it was about                        |
+| Sending a webhook                                                               | `webhooks.send`                    | Kind of destination and status code                 |
+| A request to storage, a preview, a domains provider, DNS or Collaboration rooms | `attachments.storage.get`          | Feature, and a preview's status code                |
 
 A failed one also has the error's code, such as `NOT_FOUND`, or the error's class when it has no code.
 
@@ -537,8 +537,8 @@ had to ship a second version for a runtime that can't load packages that way.
 
 Inside core, one module does all the recording. It wraps the database adapter and the sign-in adapter once, so features
 don't change. Actions, routes, handlers and scheduled work also get `measure`, which webhooks uses for what it sends,
-and attachments, domains and presence for what they ask of storage, providers and rooms. Actions and routes need it too,
-since a test event is sent by a call. The browser's packages don't contain any of it.
+and attachments, domains and Collaboration for what they ask of storage, providers and rooms. Actions and routes need it
+too, since a test event is sent by a call. The browser's packages don't contain any of it.
 
 ### What was measured
 

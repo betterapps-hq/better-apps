@@ -3,8 +3,8 @@
 Spots inside a record that features pin things to, such as a comment thread on one line of an invoice or a note on an
 element of a preview deploy. An anchor kind checks a spot on the server, which stores it as JSON with the content
 version it was made against. Each viewer's browser finds the spot for itself. It has no tables of its own:
-[`@better-apps/comments`](../comments/README.md) and other features store anchors with what they pin, and
-[`@better-apps/presence`](../presence/README.md) sends cursors and selected text as anchors.
+[`@better-apps/comments`](../comments/README.md) and other features store anchors with what they pin.
+[`@better-apps/collaboration`](../collaboration/README.md) can share selections as room activity.
 
 ## Kinds
 

@@ -12,8 +12,7 @@ registry and start Container Apps jobs. Register the relevant Azure resource pro
 deployment at a time.
 
 From the repository root, choose an example and an environment. Use a new environment for a separate sandbox. The
-five-feature example incurs charges for Front Door, Web PubSub and Azure Managed Redis in addition to the shared
-services.
+five-feature example incurs charges for Front Door in addition to the shared services.
 
 ```powershell
 pnpm build:packages

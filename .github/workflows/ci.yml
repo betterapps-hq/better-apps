@@ -137,11 +137,11 @@ jobs:
             packages: "@better-apps/scheduling"
           - name: webhooks
             packages: "@better-apps/webhooks"
-          # Anchors and presence have no tables.
+          # Anchors and Collaboration have no app database tables.
           - name: the other features
             packages: >-
               @better-apps/testing ./packages/features/* !@better-apps/scheduling !@better-apps/webhooks
-              !@better-apps/anchors !@better-apps/presence
+              !@better-apps/anchors !@better-apps/collaboration
     steps:
       - uses: betterapps-hq/pipelines/github/actions/setup@main
       - name: Test ${{ matrix.name }} on ${{ matrix.database }}

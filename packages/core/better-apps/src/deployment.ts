@@ -53,6 +53,7 @@ export type PlannedResource = {
 }
 
 export type DeploymentPlan = DeploymentTarget & {
+  web?: "tanstack-start"
   provider: string
   region: string
   account?: string
@@ -74,15 +75,13 @@ export type DeploymentProvider = {
   plan(target: DeploymentTarget): DeploymentPlan
   inspect?(plan: DeploymentPlan): Promise<DeploymentPlan>
   apply?(request: DeploymentRequest): Promise<void>
-  /** Optional provider callbacks, such as authenticated Web PubSub events. */
-  handle?(request: Request): Promise<Response> | undefined
   binding(key: Exclude<Capability, "sweep" | "subdomains"> | "dns"): unknown
 }
 
 /** Describing the feature must never require credentials or a running service. */
 export type ManagedFeature<F extends BetterAppsFeature = BetterAppsFeature> = {
   definition: BetterAppsFeature & { id: F["id"] }
-  bind(provider: DeploymentProvider): F
+  bind(provider: DeploymentProvider, project: string): F
 }
 
 export type Deployment = {
@@ -247,7 +246,7 @@ export function managedApp<Inputs extends readonly Input[], Events extends AppEv
   function app() {
     if (!running) {
       // Mapping a tuple preserves its order. Each descriptor supplies the feature at that same position.
-      const bound = features.map((f) => ("definition" in f ? f.bind(provider) : f)) as Bound<Inputs>
+      const bound = features.map((f) => ("definition" in f ? f.bind(provider, name) : f)) as Bound<Inputs>
       running = start({ ...rest, database: config.database, features: bound })
     }
     return running
@@ -272,10 +271,7 @@ export function managedApp<Inputs extends readonly Input[], Events extends AppEv
     get $Infer() {
       return app().$Infer
     },
-    handler: (request, context) => {
-      const runningApp = app()
-      return provider.handle?.(request) ?? runningApp.handler(request, context)
-    },
+    handler: (request, context) => app().handler(request, context),
     deliverEvents: (options) => app().deliverEvents(options)
   }
 }

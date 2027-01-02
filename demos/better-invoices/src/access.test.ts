@@ -35,6 +35,32 @@ async function comment(who: Someone, id: string, text: string, extra: object = {
   )
 }
 
+it("shows invoice viewers to teammates only and never grants document editing", async () => {
+  const visitor = await visitorOf("inv-1009", "view")
+  const grants: unknown[] = []
+  const transport = vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
+    const request = new Request(url, init)
+    const body = await request.json()
+    if (request.method === "PUT") {
+      if (!body || typeof body !== "object" || !("key" in body)) {
+        throw new Error("Missing room key")
+      }
+      return Response.json({ key: body.key, generation: "a".repeat(32), epoch: 1 })
+    }
+    grants.push(body)
+    return Response.json({ ticket: "test" })
+  })
+  const join = (who: Someone) => call(who, "POST /collaboration/subjects/invoice/inv-1009/tickets", { tab: "local" })
+  try {
+    expect((await join(visitor)).status).toBe(401)
+    expect(grants).toEqual([])
+    expect((await join("alan")).body).toMatchObject({ ticket: "test" })
+    expect(grants).toMatchObject([{ name: "Alan Turing", edit: false, schema: [], seed: [], hidden: false }])
+  } finally {
+    transport.mockRestore()
+  }
+})
+
 describe("comments", () => {
   it("shows a visitor what everyone can read, and never what's for the team", async () => {
     await comment("grace", "inv-1012", "They always pay late", { visibility: "team" })

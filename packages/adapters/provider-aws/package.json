@@ -1,0 +1,62 @@
+{
+  "name": "@better-apps/provider-aws",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Deploy Better Apps on AWS and bind managed services.",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=26.12.0"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist/**/*.js",
+    "dist/**/*.d.ts",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "prepack": "pnpm build",
+    "test": "vp test run",
+    "test:coverage": "vp test run --coverage"
+  },
+  "dependencies": {
+    "@aws-sdk/client-acm": "3.1200.0",
+    "@aws-sdk/client-cloudfront": "3.1200.0",
+    "@aws-sdk/client-s3": "3.1200.0",
+    "@better-apps/provider-node": "workspace:*"
+  },
+  "peerDependencies": {
+    "better-apps": "workspace:*",
+    "vite-plus": "catalog:"
+  },
+  "peerDependenciesMeta": {
+    "vite-plus": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@better-apps/attachments": "workspace:*",
+    "@better-apps/comments": "workspace:*",
+    "@better-apps/domains": "workspace:*",
+    "@better-apps/testing": "workspace:*",
+    "@better-apps/webhooks": "workspace:*",
+    "@repo/typescript-config": "workspace:*",
+    "@types/node": "26.6.12",
+    "@vitest/coverage-v8": "catalog:",
+    "better-apps": "workspace:*",
+    "typescript": "catalog:",
+    "vite-plus": "catalog:",
+    "vitest": "catalog:",
+    "drizzle-orm": "0.45.4",
+    "@better-apps/collaboration": "workspace:*"
+  }
+}

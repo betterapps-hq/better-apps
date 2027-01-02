@@ -1,4 +1,4 @@
-import type { ConnectionState } from "@better-apps/presence/react"
+import type { Connection as ConnectionState } from "@better-apps/collaboration/client"
 import { toast } from "@buildkitgg/shadcn"
 import { useRouter } from "@tanstack/react-router"
 import { useEffect } from "react"

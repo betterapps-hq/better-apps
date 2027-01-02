@@ -1,15 +1,29 @@
 # Better Apps example
 
 Better Invoices, a small invoicing app built with [TanStack Start](https://tanstack.com/start) that runs
-[Better Apps](../../packages/core/better-apps/README.md) features on SQLite locally or PostgreSQL on [Azure](azure.md),
-wired with [`@better-apps/tanstack-start`](../../packages/integrations/tanstack-start/README.md). People sign in with
-[Better Auth](https://www.better-auth.com), and
+[Better Apps](../../packages/core/better-apps/README.md) features on SQLite locally or PostgreSQL on [Azure](azure.md)
+or [AWS](aws.md), wired with [`@better-apps/tanstack-start`](../../packages/integrations/tanstack-start/README.md).
+People sign in with [Better Auth](https://www.better-auth.com), and
 [`@better-apps/identity-better-auth`](../../packages/adapters/identity-better-auth/README.md) tells features who they
 are. People belong to organizations, each with its own invoices. Teammates approve invoices before they're sent, discuss
 them in formatted comments, mention each other, react to comments, share invoices through short links and attach files
 to invoices and comments.
 
-Build the packages it uses once, then start it:
+## Who’s viewing an invoice
+
+Team members see **Also viewing** in the invoice summary when another teammate opens it. A person with several tabs
+appears once. A shared link gives no access to that list. The
+[Collaboration](../../packages/features/collaboration/README.md) room carries only presence. Invoice amounts, approvals
+and payments still go through the app’s actions.
+
+AWS and Azure start the room server alongside the app. Locally, the viewer list is optional. To enable it, start the
+[room server](../../servers/collaboration/README.md) with `COLLAB_ORIGIN` set to the app’s exact origin. Give both
+processes the same `COLLAB_SECRET` and set `COLLAB_URL` for the invoice app if the room server runs somewhere other than
+`http://127.0.0.1:8091`. Restart both processes after changing the secret.
+
+## Run locally
+
+Build the packages it uses once, then start it.
 
 ```sh
 pnpm exec vp run --filter "@better-apps/better-invoices^..." build

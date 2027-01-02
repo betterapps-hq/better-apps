@@ -7,6 +7,7 @@ import { z } from "zod"
 import { initials } from "../app-shell"
 import { BrandMark } from "../brand-mark"
 import { demoPassword, demoUsers } from "../demo-users"
+import { isHosted } from "../deployment-mode"
 import { leaveFor } from "../leave-for"
 import { SignInPicture } from "../sign-in-picture"
 import { SubmitButton } from "../submit-button"
@@ -123,7 +124,7 @@ function SignIn() {
             </SubmitButton>
           </FieldGroup>
         </Form>
-        {import.meta.env.MODE !== "azure" && (
+        {!isHosted(import.meta.env.MODE) && (
           <section aria-labelledby="demo-title">
             <FieldSeparator>
               <h2 id="demo-title">Or try it as</h2>

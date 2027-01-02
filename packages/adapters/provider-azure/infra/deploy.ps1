@@ -92,7 +92,7 @@ function Invoke-ReviewedDeployment([string[]]$TemplateArgs,[string[]]$AllowedIds
     Write-Host "$action $id"
     if ($kind -eq 'sub' -and $action -eq 'Create' -and ($id -eq $scope -or $id.StartsWith("$scope/",[StringComparison]::OrdinalIgnoreCase))) { continue }
     if ($kind -eq 'group') {
-      if ($Stage -in @('serve','migrate','schedule','hub')) {
+      if ($Stage -in @('serve','migrate','schedule')) {
         if ($id -in $AllowedIds -and $action -in @('Create','Modify')) { continue }
       } elseif ($action -eq 'Create' -and ($AllowedIds | Where-Object { $id -eq $_ -or $id.StartsWith("$_/",[StringComparison]::OrdinalIgnoreCase) })) { continue }
     }
@@ -223,17 +223,9 @@ foreach ($Stage in $Steps.Split(',')) {
       $record = @('webhookKey')
       $allowed = @("$providers/Microsoft.KeyVault/vaults/$($names.vault)/secrets/$($names.webhookKey)")
     }
-    'rooms' {
-      $record = @('rooms','cache')
-      $allowed = @("$providers/Microsoft.SignalRService/webPubSub/$($names.rooms)", "$providers/Microsoft.Cache/redisEnterprise/$($names.cache)")
-    }
     'edge' {
       $record = @('frontDoor','endpoint')
       $allowed = @("$providers/Microsoft.Cdn/profiles/$($names.frontDoor)")
-    }
-    'hub' {
-      $allowed = @("$providers/Microsoft.SignalRService/webPubSub/$($names.rooms)/hubs/presence")
-      $params = @{ names = $names }
     }
     'migrate' { $record = @('migrate') }
     'serve' { $record = @('app') }
@@ -257,6 +249,15 @@ foreach ($Stage in $Steps.Split(',')) {
     else {
       $params.external = $external
       $params.stage = $Stage
+      $params.collaboration = $reviewed.requirements.ContainsKey('rooms')
+      if ($params.collaboration -and $Stage -eq 'serve' -and $metadata.tags['better-apps-app']) {
+        $existing = Invoke-AzureStep @('containerapp','show','--resource-group',$group,'--name',$names.app)
+        $scale = $existing.properties.template.scale
+        # Lift only the original single-owner limit when enabling distributed releases.
+        $distributed = $existing.properties.template.containers[0].env.name -contains 'BETTER_APPS_ROOM_RELEASE'
+        if (!$distributed -and $scale.maxReplicas -eq 1) { $scale.maxReplicas = 10 }
+        $params.roomScale = $scale
+      }
       Invoke-GroupTemplate 'release' $params $allowed
     }
   } else { Invoke-GroupTemplate $Stage $params $allowed }

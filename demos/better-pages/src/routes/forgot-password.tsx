@@ -1,7 +1,8 @@
 import { useForm } from "@tanstack/react-form"
-import { createFileRoute, Link } from "@tanstack/react-router"
+import { createFileRoute, Link, redirect } from "@tanstack/react-router"
 import { useState } from "react"
 import { ButtonLink } from "../components/ButtonLink"
+import { hosted } from "../hosting"
 import { authRequest } from "../session/authRequest"
 import { EmailField } from "../session/EmailField"
 import { EntryForm } from "../session/EntryForm"
@@ -10,6 +11,11 @@ import { failureOf } from "../session/failureOf"
 import { SubmitButton } from "../session/SubmitButton"
 
 export const Route = createFileRoute("/forgot-password")({
+  beforeLoad: () => {
+    if (hosted) {
+      throw redirect({ to: "/sign-in", search: { redirect: undefined } })
+    }
+  },
   head: () => ({ meta: [{ title: "Choose a new password | Better Pages" }] }),
   component: ForgotPassword
 })

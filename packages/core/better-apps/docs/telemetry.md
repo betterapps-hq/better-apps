@@ -49,7 +49,6 @@ A **span** is one piece of work, with its start, its end and what it was part of
 | Making an image preview               | `attachments.preview`              | `better_apps.feature`, `http.response.status_code`                                                            |
 | Asking the provider of custom domains | `domains.provider.create`          | `better_apps.feature`                                                                                         |
 | A DNS lookup                          | `domains.dns.resolve`              | `better_apps.feature`                                                                                         |
-| Asking presence's rooms for something | `presence.rooms.join`              | `better_apps.feature`                                                                                         |
 
 - A batch of writes to several tables is called `batch`, without a table.
 - A webhook call to a queue is one span, however many events it carries.

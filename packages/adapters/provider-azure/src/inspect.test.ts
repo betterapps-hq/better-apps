@@ -87,27 +87,6 @@ it("never includes external storage in the managed names or mistakes missing aut
   expect(params.tags).not.toHaveProperty("better-apps-container")
 })
 
-it("waits for the Redis database even after the cluster is provisioned", async () => {
-  vi.stubEnv("AZURE_SUBSCRIPTION_ID", subscription)
-  const target = planAzure(
-    { region: "eastus" },
-    { ...plan, features: ["presence"], requirements: { rooms: ["presence"] } }
-  )
-  const { tags } = azureParameters(target)
-  async function check(state?: string) {
-    const current = await inspectAzure(target, subscription, async (id) => {
-      if (id.endsWith("/databases/default")) {
-        return state ? { id, properties: { provisioningState: "Succeeded", resourceState: state } } : null
-      }
-      return { id, tags, location: "eastus", properties: { provisioningState: "Succeeded" } }
-    })
-    return current.resources.find((resource) => resource.key === "cache")?.action
-  }
-  expect(await check()).toBe("blocked")
-  expect(await check("Creating")).toBe("blocked")
-  expect(await check("Running")).toBe("reuse")
-})
-
 it("retries interrupted reads and honors Azure throttling without retrying a denial", async () => {
   const wait = vi.fn<(ms: number) => Promise<void>>(async () => undefined)
   const get = vi

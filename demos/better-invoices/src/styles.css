@@ -861,6 +861,12 @@ html {
   font-weight: 600;
 }
 
+.invoice-viewers {
+  display: grid;
+  gap: 0.25rem;
+  overflow-wrap: anywhere;
+}
+
 .invoice-summary {
   display: grid;
   gap: 1.25rem;

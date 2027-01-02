@@ -79,11 +79,6 @@ module storage 'storage.bicep' = if (contains(names, 'storage')) {
   params: { names: names, owner: owner, location: location }
   dependsOn: [foundation]
 }
-module rooms 'rooms.bicep' = if (contains(names, 'rooms')) {
-  scope: group
-  name: 'rooms'
-  params: { names: names, owner: owner, location: location }
-}
 module edge 'edge.bicep' = if (contains(names, 'frontDoor')) {
   scope: group
   name: 'edge'

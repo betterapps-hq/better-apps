@@ -32,16 +32,9 @@
   "dependencies": {
     "@azure/arm-cdn": "^10.1.0",
     "@azure/identity": "^4.14.1",
-    "@azure/web-pubsub": "^1.2.1",
-    "@better-apps/database-drizzle": "workspace:*",
-    "@better-apps/database-kysely": "workspace:*",
-    "drizzle-orm": "0.45.4",
-    "kysely": "0.29.7",
-    "pg": "8.23.1",
-    "redis": "^6.4.0"
+    "@better-apps/provider-node": "workspace:*"
   },
   "peerDependencies": {
-    "@better-apps/presence": "workspace:*",
     "vite-plus": "catalog:",
     "better-apps": "workspace:*"
   },
@@ -54,16 +47,16 @@
     "@better-apps/attachments": "workspace:*",
     "@better-apps/comments": "workspace:*",
     "@better-apps/domains": "workspace:*",
-    "@better-apps/presence": "workspace:*",
     "@better-apps/testing": "workspace:*",
     "@better-apps/webhooks": "workspace:*",
     "@repo/typescript-config": "workspace:*",
     "@types/node": "26.6.12",
-    "@types/pg": "8.23.1",
     "@vitest/coverage-v8": "catalog:",
     "better-apps": "workspace:*",
     "typescript": "catalog:",
     "vite-plus": "catalog:",
-    "vitest": "catalog:"
+    "vitest": "catalog:",
+    "drizzle-orm": "0.45.4",
+    "@better-apps/collaboration": "workspace:*"
   }
 }

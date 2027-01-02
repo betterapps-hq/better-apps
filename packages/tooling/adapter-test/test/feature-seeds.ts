@@ -11,7 +11,6 @@ import { domainModel, domainsSchema } from "../../../features/domains/src/schema
 import { seedDomains } from "../../../features/domains/test/seed"
 import { mentionModel, mentionsSchema } from "../../../features/mentions/src/feature"
 import { seedMentions } from "../../../features/mentions/test/seed"
-import { seedPresence } from "../../../features/presence/test/seed"
 import { reactionModel, reactionsSchema } from "../../../features/reactions/src/schema"
 import { seedReactions } from "../../../features/reactions/test/seed"
 import { schedulingSchema } from "../../../features/scheduling/src/schema"
@@ -53,8 +52,6 @@ async function tenant({ seed, usersPerOrganization, threadsPerOrganization }: ty
   })
   const { comments, mentions } = seedMentions(stream("mentions"), users, messages.comments)
   const reactions = seedReactions(stream("reactions"), users, commentModel, comments)
-  const presence = stream("presence")
-  const rooms = seedPresence(presence, users, threads, () => seedAnchor(presence))
   const rows = {
     [domainModel]: domains,
     [threadModel]: threads,
@@ -67,7 +64,7 @@ async function tenant({ seed, usersPerOrganization, threadsPerOrganization }: ty
     ...seedScheduling(stream("scheduling"), orgId, users, 52),
     ...seedWebhooks(stream("webhooks"), orgId, owner, comments)
   } satisfies Record<string, Row[]>
-  return { orgId, users, rooms, rows }
+  return { orgId, users, rows }
 }
 
 export async function createFeatureDataset(options = defaults) {

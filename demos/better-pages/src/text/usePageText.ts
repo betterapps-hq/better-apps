@@ -1,43 +1,83 @@
-import { useBetterApps } from "@better-apps/react"
-import type { BetterAppsClient } from "better-apps/client"
+import { useCollaboration, useDocument } from "@better-apps/collaboration/react"
+import { documentOf, type Status } from "@better-apps/collaboration/yjs"
 import { useEffect, useEffectEvent, useState } from "react"
 import { Doc } from "yjs"
-import type { App } from "../appTypes"
-import { connectText, type TextStatus } from "./textConnection"
+import { useRoom } from "../people/useRoom"
+import { pageSubject } from "../subjects"
 
-export interface PageText {
-  /** This tab's copy of the page. */
-  doc: Doc
-  status: TextStatus
-  /** Whether the viewer may change it. The room takes nothing from anyone else. */
-  canWrite: boolean
+export type TextStatus = "opening" | "saved" | "saving" | "reconnecting" | "refused" | "blocked"
+
+export function textStatus(status: Status, reconnecting: boolean): TextStatus {
+  if (status.state === "blocked") {
+    return status.canRead ? "blocked" : "refused"
+  }
+  if (!status.confirmed) {
+    return "opening"
+  }
+  if (reconnecting) {
+    return "reconnecting"
+  }
+  return status.pending ? "saving" : "saved"
 }
 
-/**
- * A page's text in this tab, kept in step with everyone else's. `onSaved` runs when the page's room has what the viewer
- * wrote, which can be after they left the page.
- */
-export function usePageText(pageId: string, onSaved?: () => void): PageText {
-  const client = useBetterApps<BetterAppsClient<App>>()
-  const [doc] = useState(() => new Doc())
-  const [status, setStatus] = useState<TextStatus>("opening")
-  const [canWrite, setCanWrite] = useState(false)
+export function usePageText(pageId: string, onSaved?: () => void) {
+  const room = useRoom(pageSubject(pageId))
+  const state = useCollaboration(room)
+  const handle = documentOf(room)
+  const current = useDocument(room, handle)
+  const [view, setView] = useState(() => ({ doc: new Doc(), ready: false }))
   const saved = useEffectEvent(() => onSaved?.())
-
-  useEffect(
-    () =>
-      connectText({
-        doc,
-        open: async (signal) => {
-          const opened = await client.texts.open({ pageId }, { signal })
-          setCanWrite(opened.canWrite)
-          return opened
-        },
-        onStatus: setStatus,
-        onSaved: () => saved()
-      }),
-    [client, doc, pageId]
-  )
-
-  return { doc, status, canWrite }
+  const generation = current.confirmed?.generation
+  useEffect(() => {
+    if (!generation) {
+      return
+    }
+    let stopped = false
+    let close: (() => void) | undefined
+    void handle.ready().then(
+      () => {
+        if (stopped || !handle.status().confirmed) {
+          return
+        }
+        const doc = new Doc()
+        const detach = handle.bind(doc)
+        setView({ doc, ready: true })
+        close = () => {
+          detach()
+          doc.destroy()
+        }
+      },
+      () => undefined
+    )
+    return () => {
+      stopped = true
+      close?.()
+      if (handle.status().pending) {
+        void handle.flush().then(
+          () => saved(),
+          () => undefined
+        )
+      }
+    }
+  }, [handle, generation])
+  useEffect(() => {
+    if (!current.pending) {
+      return
+    }
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault()
+    window.addEventListener("beforeunload", warn)
+    return () => window.removeEventListener("beforeunload", warn)
+  }, [current.pending])
+  useEffect(() => {
+    if (current.outcome.kind === "committed") {
+      saved()
+    }
+  }, [current.outcome])
+  const status = textStatus(current, state.showReconnecting)
+  return {
+    doc: view.doc,
+    handle,
+    status: !view.ready && status !== "refused" ? ("opening" as const) : status,
+    canWrite: current.canEdit
+  }
 }

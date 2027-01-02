@@ -4,11 +4,12 @@ import { and, db, eq } from "void/db"
 import { sendEmail } from "void/email"
 import { RefusedError } from "../lib/outcome"
 import { listPages } from "../pages/pages.server"
-import { app, rooms } from "../server/app.server"
+import { spaceActivity } from "../roomRules"
+import { app, rooms, readPeople } from "../server/app.server"
 import { auth } from "../server/auth.server"
 import type { Invitation } from "../server/features"
 import type { SpaceActor } from "../session/actor.server"
-import { spaceSubject } from "../subjects"
+import { spaceSubject, pageSubject } from "../subjects"
 import { addLink, resetLinks, slugOf } from "./links.server"
 import { addMember, findSpace, type SpaceSummary } from "./members.server"
 import { givesMore, invitedRoles, type InvitedRole } from "./roles"
@@ -56,8 +57,7 @@ const isPerson = (orgId: string, userId: string) => and(eq(member.organizationId
 
 /** Changes what someone may do. The tabs they have open ask again, and learn of it. */
 export async function changeRole(orgId: string, userId: string, role: InvitedRole): Promise<void> {
-  await db.update(member).set({ role }).where(isPerson(orgId, userId))
-  await askAgain(orgId, userId)
+  await changeAccess(orgId, async () => db.update(member).set({ role }).where(isPerson(orgId, userId)))
 }
 
 /**
@@ -79,14 +79,12 @@ export async function setRoleOf(owner: SpaceActor, userId: string, role: Invited
 /** Takes someone out of the owner's space. Every link gets a new address first, so theirs doesn't let them back in. */
 export async function removeMember(owner: SpaceActor, userId: string): Promise<void> {
   await renewLinks(owner, invitedRoles)
-  await db.delete(member).where(isPerson(owner.orgId, userId))
-  await askAgain(owner.orgId, userId)
+  await changeAccess(owner.orgId, async () => db.delete(member).where(isPerson(owner.orgId, userId)))
 }
 
 /** Gives a role's link a new address. Whoever was looking at a page with the old one can't anymore. */
 export async function resetLink(writer: SpaceActor, role: InvitedRole): Promise<void> {
-  await renewLinks(writer, [role])
-  await recheckPages(writer.orgId)
+  await changeAccess(writer.orgId, async () => renewLinks(writer, [role]))
 }
 
 async function renewLinks(actor: SpaceActor, roles: readonly InvitedRole[]): Promise<void> {
@@ -98,33 +96,25 @@ async function renewLinks(actor: SpaceActor, roles: readonly InvitedRole[]): Pro
 
 /** Everyone who has a space open, with the page each of them is on. */
 export async function listHere(orgId: string): Promise<{ userId: string | null; pageId: string | null }[]> {
-  const people = await app.api.presence.list(spaceSubject(orgId))
-  return people.map(({ userId, metadata }) => ({
-    userId,
-    // The types don't say which room's metadata it is.
-    pageId: metadata && "pageId" in metadata ? metadata.pageId : null
+  const people = await readPeople({ ...spaceSubject(orgId), organizationId: orgId })
+  return people.map(({ person, state }) => ({
+    userId: person,
+    pageId: spaceActivity.safeParse(state.metadata).data?.pageId ?? null
   }))
 }
 
-/** Closes someone's connections to a space and to the pages they have open in it, so access is checked again. */
-async function askAgain(orgId: string, userId: string): Promise<void> {
-  const { presence } = app.api
-  const here = await listHere(orgId)
-  const pageIds = new Set(here.flatMap((person) => (person.userId === userId && person.pageId) || []))
-  await Promise.all([
-    presence.disconnect({ ...spaceSubject(orgId), userId }),
-    ...[...pageIds].map(async (pageId) => presence.disconnect({ subjectType: "page", subjectId: pageId, userId })),
-    recheckPages(orgId)
-  ])
-}
-
-/**
- * Has every tab with one of a space's pages open ask again whether it may. All of its pages, since a tab can read one
- * without showing up in the space.
- */
-async function recheckPages(orgId: string): Promise<void> {
-  const pages = await listPages(orgId)
-  await Promise.all(pages.map(async ({ id }) => rooms.recheck(id)))
+// Block admission before changing permissions. Release every acquired fence even when a later room fails.
+async function changeAccess(organizationId: string, change: () => Promise<unknown>) {
+  const acquired: Awaited<ReturnType<typeof rooms.fence>>[] = []
+  try {
+    const pages = await listPages(organizationId)
+    for (const ref of [spaceSubject(organizationId), ...pages.map(({ id }) => pageSubject(id))]) {
+      acquired.push(await rooms.fence({ ...ref, organizationId }))
+    }
+    await change()
+  } finally {
+    await Promise.all(acquired.map(async (fence) => rooms.finish(fence)))
+  }
 }
 
 interface InviteEmail {

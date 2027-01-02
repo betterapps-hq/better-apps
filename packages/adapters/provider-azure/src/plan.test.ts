@@ -1,6 +1,6 @@
 import { attachments, memoryStorage } from "@better-apps/attachments"
+import { collaboration } from "@better-apps/collaboration"
 import { domains } from "@better-apps/domains"
-import { presence } from "@better-apps/presence"
 import { webhooks } from "@better-apps/webhooks"
 import { createBetterApps, localIdentity, getFeatureTables, type DeploymentPlan } from "better-apps"
 import { pgTable, text } from "drizzle-orm/pg-core"
@@ -12,7 +12,7 @@ const name = "better-invoices"
 const region = "australiaeast"
 const provider = azure({ region })
 const files = attachments({ standalone: {} })
-const rooms = presence({ subjects: { invoice: {} } })
+const rooms = collaboration({ subjects: { invoice: { presence: true } } })
 const managed = [files, rooms, webhooks(), domains({ custom: true })] as const
 const keys = (plan: DeploymentPlan) => plan.resources.map((resource) => resource.key)
 const base = { name, identity, provider, subjects: { invoice: { getOrgId: () => null, canView: () => false } } }
@@ -44,17 +44,20 @@ describe("offline deployment", () => {
       "vault",
       "password",
       "adminPassword",
+      "authKey",
       "webhookKey",
       "events",
       "sweep",
       "storage",
       "container",
-      "rooms",
-      "cache",
       "frontDoor",
       "endpoint"
     ])
-    expect(result.requirements).toMatchObject({ storage: ["attachments"], rooms: ["presence"], hostnames: ["domains"] })
+    expect(result.requirements).toMatchObject({
+      storage: ["attachments"],
+      rooms: ["collaboration"],
+      hostnames: ["domains"]
+    })
     expect(Object.keys(getFeatureTables(deployment.config.features))).toContain("attachments.file")
     expect(createBetterApps({ ...base, features: [...managed].reverse() }).deployment.plan("staging")).toEqual(result)
   })
@@ -167,15 +170,24 @@ it.each(["prisma", "toString"])("rejects the unsupported adapter %s without fall
   ).toThrow(`Azure cannot use ${adapter}`)
 })
 
-it("keeps presence and the site secret independent of database ownership", () => {
+it("requires managed PostgreSQL for the bundled room server but allows a site with an external database", () => {
   const { deployment } = createBetterApps({
     ...base,
     provider: azure({ region, web: "tanstack-start" }),
     database: () => {
       throw new Error("unexpected database access")
     },
-    features: [rooms]
+    features: []
   })
+  expect(() =>
+    createBetterApps({
+      ...base,
+      features: [rooms],
+      database: () => {
+        throw new Error("offline")
+      }
+    }).deployment.plan("dev")
+  ).toThrow("managed PostgreSQL")
   const result = deployment.plan("dev")
   expect(result.database).toEqual({ mode: "external" })
   expect(keys(result)).toEqual([
@@ -189,8 +201,16 @@ it("keeps presence and the site secret independent of database ownership", () =>
     "database",
     "vault",
     "authKey",
-    "events",
-    "rooms",
-    "cache"
+    "events"
   ])
+})
+
+it("preserves deployed Azure names when providers share the naming helper", () => {
+  const { resources } = createBetterApps({ ...base, features: managed }).deployment.plan("staging")
+  expect(Object.fromEntries(resources.map(({ key, name }) => [key, name]))).toMatchObject({
+    group: "better-invoices-staging-rg-ff4b8d5954",
+    app: "better-invoices-s-app-975ee8f47a",
+    postgres: "better-invoices-staging-pg-143e5bba2e",
+    storage: "betterinvoicstb19a397ab8"
+  })
 })

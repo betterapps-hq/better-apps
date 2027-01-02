@@ -8,7 +8,7 @@ const hosted = `export const app = createBetterApps({
   features: [
     comments({ subjects }),
     attachments({ storage: r2Storage({ bucket }), subjects }),
-    presence({ adapter: cloudflarePresence(), subjects })
+    collaboration({ host: rooms, subjects: roomRules })
   ]
 })`
 
@@ -17,7 +17,7 @@ const cloud = `export const app = createBetterApps({
   features: [
     comments({ subjects }),
     attachments({ subjects }),
-    presence({ subjects })
+    collaboration({ subjects: roomRules })
   ]
 })`
 
@@ -29,8 +29,8 @@ const swapped = "#424a80"
     <div class="copy">
       <h2>Swap the settings. Keep the code.</h2>
       <p class="lead">
-        Your features, rules and screens stay as they are. Moving to Cloud will replace your database, storage and
-        presence settings with one key.
+        Your features, rules and screens stay as they are. Moving to Cloud will replace your database, storage and room
+        settings with one key.
       </p>
     </div>
     <div class="files">

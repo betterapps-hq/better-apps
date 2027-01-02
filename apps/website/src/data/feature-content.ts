@@ -125,7 +125,7 @@ const createThread = useCreateThread()`
     pairs: [
       { feature: "comments", detail: "Name someone in a thread and they’re part of it." },
       { feature: "webhooks", detail: "Send each mention on to email or team chat." },
-      { feature: "presence", detail: "See who’s here before you tag them." }
+      { feature: "collaboration", detail: "See who’s here before you tag them." }
     ]
   },
   reactions: {
@@ -274,54 +274,75 @@ const createThread = useCreateThread()`
     pairs: [
       { feature: "comments", detail: "Start a thread on one line." },
       { feature: "approvals", detail: "Sign off one picture on a page of ten." },
-      { feature: "presence", detail: "Everyone’s cursor points at the same thing." }
+      { feature: "collaboration", detail: "Everyone’s cursor points at the same thing." }
     ]
   },
-  presence: {
-    title: "Presence shows who else is here",
-    subtitle: "Avatars, cursors, selections and “Sam is typing”, on any page of your app.",
-    note: "Data, rules and hooks. You build the screens.",
+  collaboration: {
+    title: "Write together on the same page",
+    subtitle: "See who’s here, follow their cursors and watch edits appear as your team types.",
+    note: "You choose which fields people can edit together.",
     handles: {
-      title: "Everything behind the avatars",
+      title: "What happens when two people type at once?",
       points: [
-        { name: "Five open tabs", detail: "One person, shown once." },
-        { name: "Closed laptops", detail: "People go away on their own after a few minutes." },
-        { name: "Different screens", detail: "A cursor points at the same button on every screen size." },
-        { name: "Bad connections", detail: "Rooms reconnect and catch up." },
-        { name: "Lost access", detail: "Take someone’s access away and they leave the room." },
-        { name: "Privacy", detail: "Cursors and typing are never written to your database." },
-        { name: "Your own values", detail: "Share anything you can describe with a schema, fully typed." },
-        { name: "Avatars only", detail: "Turn off cursors and typing where they’d be noise." }
+        { name: "Shared text", detail: "Yjs merges edits, even when two people change the same line." },
+        { name: "Live selections", detail: "Show which sentence a teammate is revising." },
+        { name: "Multiple tabs", detail: "Show each person once, however many tabs they open." },
+        {
+          name: "Dropped connections",
+          detail: "The room reconnects and retries pending edits while the tab stays open."
+        },
+        { name: "Permissions", detail: "Decide who can join, who appears and who can edit." },
+        { name: "Saved changes", detail: "Tell people when the server has saved their work." },
+        { name: "Live cursors", detail: "Share pointer positions without saving them in the document." },
+        { name: "Viewers only", detail: "Show who has an invoice open without sharing any editable fields." }
       ]
     },
     steps: [
       {
-        name: "Choose what each page shares",
-        detail: "Avatars are on. Cursors and typing are your call.",
+        name: "Choose what people share",
+        detail: "Show viewers on invoices. Let authors edit page titles together.",
         file: "app.ts",
-        code: `presence({
-  adapter: cloudflarePresence(),
-  subjects: { board: { sends: { cursors: true, typing: true } } }
+        code: `collaboration({
+  subjects: {
+    invoice: { presence: true },
+    page: {
+      presence: { cursors: true },
+      sharedFields: { title: "text" },
+      canEdit: ({ actor, subjectId }) =>
+        pages.canEdit(actor, subjectId)
+    }
+  }
 })`,
-        highlight: 1
+        highlight: 2
       },
       {
-        name: "Show who’s here",
-        detail: "One hook joins the room and lists everyone in it.",
+        name: "Show who’s reading",
+        detail: "Join the room from React and show each teammate once.",
         file: "header.tsx",
-        code: "const { others } = usePresence(board)"
+        code: `const room = rooms.record({
+  subjectType: "page",
+  subjectId: page.id
+})
+const { visibleOthers } = useCollaboration(room)`
       },
       {
-        name: "Draw the cursors",
-        detail: "Positions arrive ready to place.",
-        file: "cursors.tsx",
-        code: "const cursors = useCursors(board, boardRef)"
+        name: "Edit the title",
+        detail: "Use the Yjs document for shared fields. Wait for the server to confirm the save.",
+        file: "title.ts",
+        code: `const doc = documentOf(room)
+await doc.ready()
+if (doc.status().canEdit) {
+  doc.transact(({ title }) => {
+    title.insert(0, "Draft — ")
+  })
+  await doc.flush()
+}`
       }
     ],
     pairs: [
-      { feature: "comments", detail: "See a reply coming before it’s sent." },
-      { feature: "anchors", detail: "Cursors stick to what they point at." },
-      { feature: "approvals", detail: "Notice when your approver opens the page." }
+      { feature: "comments", detail: "Discuss a change alongside the draft." },
+      { feature: "anchors", detail: "Attach feedback to a specific passage." },
+      { feature: "approvals", detail: "Send the finished draft for review." }
     ]
   },
   approvals: {

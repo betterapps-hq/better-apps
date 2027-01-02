@@ -1,37 +1,27 @@
 import { CdnManagementClient } from "@azure/arm-cdn"
 import { ManagedIdentityCredential } from "@azure/identity"
-import { WebPubSubServiceClient } from "@azure/web-pubsub"
+import { roomOptions, nodeDns, required } from "@better-apps/provider-node"
 import type { DeploymentProvider } from "better-apps"
-import { coordinate } from "./coordinator"
-import { databases } from "./databases"
-import { deployAzure } from "./deploy"
-import { azureDns } from "./dns"
-import { frontDoor } from "./domains"
-import { required } from "./environment"
-import { inspectAzure } from "./inspect"
-import { planAzure, type AzureOptions } from "./plan"
-import { webPubSubRooms } from "./rooms"
-import { blobStorage } from "./storage"
+import { databases } from "./databases.js"
+import { deployAzure } from "./deploy.js"
+import { frontDoor } from "./domains.js"
+import { inspectAzure } from "./inspect.js"
+import { planAzure, type AzureOptions } from "./plan.js"
+import { blobStorage } from "./storage.js"
 
-export type { AzureOptions, AzureStorage } from "./plan"
+export type { AzureOptions, AzureStorage } from "./plan.js"
 
-export { runAzure } from "./runtime"
-export { azureParameters } from "./inspect"
+export { runAzure } from "./runtime.js"
+export { azureParameters } from "./inspect.js"
 
 /** Choose Azure managed services for the enabled features. */
 export function azure(options: AzureOptions): DeploymentProvider {
-  let rooms: ReturnType<typeof webPubSubRooms> | undefined
   return {
     name: "Azure",
     databases,
     plan: (target) => planAzure(options, target),
     inspect: (plan) => inspectAzure(plan, options.subscriptionId),
     apply: deployAzure,
-    handle(request) {
-      if (rooms && new URL(request.url).pathname === "/_better-apps/presence") {
-        return rooms.handle(request)
-      }
-    },
     binding(key) {
       switch (key) {
         case "storage":
@@ -43,7 +33,7 @@ export function azure(options: AzureOptions): DeploymentProvider {
         case "webhookKey":
           return required("BETTER_APPS_WEBHOOK_KEY")
         case "dns":
-          return azureDns
+          return nodeDns
         case "hostnames":
           return frontDoor(
             new CdnManagementClient(
@@ -58,25 +48,8 @@ export function azure(options: AzureOptions): DeploymentProvider {
               originGroupId: required("BETTER_APPS_ORIGIN_GROUP")
             }
           )
-        case "rooms": {
-          const host = required("BETTER_APPS_PUBSUB_HOST")
-          const secret = required("BETTER_APPS_PUBSUB_KEY")
-          const client = new WebPubSubServiceClient(
-            `Endpoint=https://${host};AccessKey=${secret};Version=1.0;`,
-            "presence"
-          )
-          rooms = webPubSubRooms(
-            host,
-            secret,
-            {
-              url: async (userId) => (await client.getClientAccessToken({ userId, expirationTimeInMinutes: 1 })).url,
-              send: (id, message) => client.sendToConnection(id, message, { contentType: "text/plain" }),
-              close: (id) => client.closeConnection(id)
-            },
-            coordinate(required("BETTER_APPS_REDIS_HOST"), required("BETTER_APPS_REDIS_KEY"))
-          )
-          return rooms.adapter
-        }
+        case "rooms":
+          return roomOptions
       }
     }
   }

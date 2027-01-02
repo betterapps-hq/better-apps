@@ -1,7 +1,7 @@
 // What each page says before anyone changes it.
 import { Doc, encodeStateAsUpdate, XmlElement, XmlText } from "yjs"
-import { samplePages, type SampleBlock, type SampleWords } from "../demo/samplePages"
-import { textField } from "./protocol"
+import { samplePages, type SampleBlock, type SampleWords } from "../demo/samplePages.ts"
+import { textField } from "./protocol.ts"
 
 type Attribute = string | number | boolean
 

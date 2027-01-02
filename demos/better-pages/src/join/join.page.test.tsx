@@ -94,9 +94,7 @@ describe("a visitor", () => {
 
   it("can still come in when nobody can say who's there", async () => {
     await addPage({ id: "open-day-order", title: "Running order" })
-    vi.spyOn(day.site.peopleRooms, "get").mockImplementation(() => {
-      throw new Error("The rooms don't answer.")
-    })
+    vi.spyOn(await import("../server/app.server"), "readPeople").mockRejectedValue(new Error("The rooms don’t answer."))
     const { wentTo } = await visit(day.links.writer)
     expect(within(screen.getByRole("list", { name: "Who’s in it" })).getAllByRole("listitem")).toHaveLength(5)
     expect(await sheet().findByText("Noon: sandwiches, if Ada remembers.")).toBeDefined()

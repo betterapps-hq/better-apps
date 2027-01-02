@@ -95,7 +95,7 @@ them to `db/migrations/` to deploy with Void.
   inference doesn't scan `node_modules`. So the app re-exports the tables Better Apps generates for its features from
   there, and a library can't declare a binding of its own.
 
-### Live updates and presence
+### Live updates and Collaboration
 
 Checked again against Void 1.19.1's docs, and built with Void 1.18.1.
 
@@ -106,17 +106,9 @@ Checked again against Void 1.19.1's docs, and built with Void 1.18.1.
 
 So event delivery could run on `void/live`, with clients reloading on a gap.
 
-[Presence](../packages/features/presence/README.md) has a Durable Object class of its own, from
-[`@better-apps/presence-cloudflare`](../packages/adapters/presence-cloudflare/README.md):
-
-- **Direct Cloudflare:** a TanStack Start app exports the class from its Worker entry with `cloudflare.main`, and binds
-  it with `cloudflare.durable_objects` and `cloudflare.migrations`.
-- **Void platform:** it takes no custom Durable Objects from framework apps, so the rooms run in a small native Void app
-  beside the main one, which uses `defineDurableObject`.
-
-[`demos/better-pages`](../demos/better-pages/README.md) has the first setup, which also ran on a Cloudflare account. The
-second one ran on the local runtime only. The presence spec has
-[the results, and what's still open](../packages/features/presence/docs/spec.md#whats-been-checked).
+[Collaboration](../packages/features/collaboration/README.md) uses one SQLite Durable Object per room on Cloudflare. The
+provider exports the room class and binds the private namespace. [Better Pages](../demos/better-pages/hosted.md) exports
+its own class from the Worker entry point. Only same-origin WebSocket connections reach the public upgrade route.
 
 A deploy to a Cloudflare account adds the account's id to `void.lock.json`. In a public repository, leave that change
 out of commits: Void 1.18.1 finds the account again from whoever is signed in.
@@ -149,8 +141,8 @@ URLs, file metadata, access rules) is ours to build on top of it.
 3. **Canary.** Ship without one, using fast rollback, or split traffic ourselves in front of two Workers.
 4. **Feature tables.** How the app's `db/schema.ts` picks up the tables generated for its Better Apps features, and
    whether Better Apps' schema generator writes there directly.
-5. **Presence.** Durable Object classes exported by the app, and how a Better Apps feature ships them without Void's
-   room or durable state helpers.
+5. **Collaboration.** Durable Object classes exported by the app, and how a Better Apps feature ships them without
+   Void's room or durable state helpers.
 6. **Managed storage.** Presigned uploads on top of `void/storage`.
 
 ## Sources

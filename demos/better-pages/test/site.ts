@@ -43,6 +43,10 @@ export async function during<Result>(request: Request, work: () => Promise<Resul
 export async function answer(request: Request): Promise<Response> {
   return underWay(async () => {
     const { pathname } = new URL(request.url)
+    if (pathname.startsWith("/rooms/")) {
+      const { upgrade } = await import("../src/server/roomBinding")
+      return upgrade(request, siteUrl)
+    }
     const load = routes.find(([start]) => pathname.startsWith(start))?.[1]
     if (!load) {
       return new Response(null, { status: 404 })
@@ -76,18 +80,16 @@ export const failEmails = () => setSender(undefined)
 
 /** Starts the site afresh, empty or with what another one's database has. */
 export async function openSite(from?: { database: ReturnType<typeof createD1> }) {
-  const { PageRoom, PresenceRoom } = await import("../src/worker")
+  const { PageRoom } = await import("../src/worker")
   const site = {
     database: createD1(from?.database),
     files: createBucket(),
-    pageRooms: createNamespace(PageRoom as never, env),
-    peopleRooms: createNamespace(PresenceRoom as never, env)
+    pageRooms: createNamespace(PageRoom as never, env)
   }
   Object.assign(env, {
     DB: site.database,
     STORAGE: site.files,
-    PAGE_ROOM: site.pageRooms,
-    PRESENCE_ROOM: site.peopleRooms
+    PAGE_ROOM: site.pageRooms
   })
   emails.clear()
   setSender("Better Pages <pages@betterpages.example>")
