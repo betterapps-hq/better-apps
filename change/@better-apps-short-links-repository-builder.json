@@ -1,7 +1,0 @@
-{
-  "type": "minor",
-  "comment": "Use repository endpoints and generated hooks for links and sign-in checks. The list view restores dates and joins pages. Removes the separate client entry point.",
-  "packageName": "@better-apps/short-links",
-  "email": "ajcraswell@gmail.com",
-  "dependentChangeType": "patch"
-}

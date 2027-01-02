@@ -1,7 +1,0 @@
-{
-  "type": "minor",
-  "comment": "Moves composed hooks to createWorkflowsRepository().views. Repository writes now return the same values as the workflows client and update loaded runs. Stops repeated pagination cursors.",
-  "packageName": "@better-apps/approval-workflows",
-  "email": "ajcraswell@gmail.com",
-  "dependentChangeType": "patch"
-}
