@@ -38,7 +38,8 @@ workers.dev for your account. Run `better-apps deploy --plan --live` to check re
 For managed D1, the CLI [migrates enabled features](../../tooling/cli/README.md#automatic-migrations) automatically.
 With Drizzle, generate the ORM tables and pass them as `database.schema`. Keep app migrations such as `001_initial.sql`
 in `migrations` beside your config, or pass `--migrations <directory>`. The CLI records the content hash in each
-migration name and rejects changes to applied history.
+migration name and rejects changes to applied history. If your app already added the nullable `retry_for` text column to
+`btap_event`, the managed upgrade recognizes it and preserves pending retries.
 
 Run `better-apps deploy --env staging` to review and confirm. This can create billable services. The CLI builds the
 Worker in an isolated directory, runs a Cloudflare dry run, applies pending D1 migrations, creates any requested R2
