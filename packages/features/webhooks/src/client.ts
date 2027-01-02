@@ -1,7 +1,6 @@
 import { onFeatureReset, queryClientFor, bindReads, type ReadSource, type ReadView as Read } from "@better-apps/query"
 import type { BetterApp } from "better-apps"
 import {
-  queryKey,
   type QueryData as Answer,
   untilRemoved,
   type BetterAppsClient,
@@ -11,7 +10,7 @@ import {
 import { errorFor, type ReadName } from "./accessKey"
 import type { WebhookEventOf, WebhookEventType } from "./appTypes"
 import type { WebhooksFeature } from "./feature"
-import { createWebhooksRepository } from "./query"
+import { webhookReads } from "./queries"
 import type {
   EventTypeExample,
   NewWebhookConnectionSecret,
@@ -211,14 +210,9 @@ export type OutputOf<App, Name extends CallName> = Outputs<App>[Name]
 export type { ReadName }
 
 /** The lists that come a page at a time. */
-export type PagedName =
-  | "list"
-  | "listDeliveries"
-  | "listSubjectDeliveries"
-  | "listAttempts"
-  | "listSourceEvents"
-  | "listConnections"
-  | "listConnectionEvents"
+export type PagedName = {
+  [K in ReadName]: OutputOf<BetterApp, K> extends { cursor: string | null } ? K : never
+}[ReadName]
 
 /** The calls that change something, or send something. */
 export type WriteName = Exclude<CallName, ReadName>
@@ -249,24 +243,8 @@ export type WebhooksClient<App = BetterApp> = ReadSource & {
   reset(): void
 }
 
-/** Where the store has a read. The order of the input's fields doesn't matter. */
-export function readKey(name: ReadName, input: object): string {
-  return queryKey(name, input)
-}
-
 type Row = { id: string }
 
-const pagedRows: Partial<Record<ReadName, string>> = {
-  list: "destinations",
-  listDeliveries: "deliveries",
-  listSubjectDeliveries: "deliveries",
-  listAttempts: "attempts",
-  listSourceEvents: "receivedEvents",
-  listConnections: "connections",
-  listConnectionEvents: "receivedEvents"
-} satisfies Record<PagedName, string>
-
-/** What a read shows once a change has answered, until it's loaded again. */
 function follow(data: Answer, changed: Answer): Answer {
   const next = { ...data }
   for (const [one, many] of [
@@ -336,13 +314,7 @@ function createClientFor(
   onFeatureReset(client, "webhooks", () => {
     removedIds.clear()
   })
-  const { write, invalidate, ...queries } = bindReads(
-    client,
-    createWebhooksRepository(),
-    pagedRows,
-    undefined,
-    errorFor(removedIds)
-  )
+  const { write, invalidate, ...queries } = bindReads(client, webhookReads(), { localError: errorFor(removedIds) })
   async function makeChange(name: WriteName, input: Answer, signal: AbortSignal): Promise<Answer | undefined> {
     const removed = removals[name]
     if (removed !== undefined) {

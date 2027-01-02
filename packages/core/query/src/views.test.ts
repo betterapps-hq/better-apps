@@ -1,21 +1,25 @@
 import { BetterAppsClientError, parseQueryKey, queryKey } from "better-apps/client"
 import { describe, expect, it, vi } from "vite-plus/test"
 import { deferred } from "../test/deferred"
-import { query, pages, bindReads } from "./index"
+import { query, createRepository, bindReads } from "./index"
 
 type Data = Record<string, unknown>
 
 type Read = (name: string, input: Data, signal: AbortSignal) => Promise<Data>
-const single = (read: Read, name: string) =>
-  query("test", name, { read: (_c, input: Data, signal) => read(name, input, signal) })
+type Reads = {
+  item: { input: Data; output: Data }
+  list: { input: Data; output: { items: Data[]; cursor: string | null } }
+}
 function setup() {
   const read = vi.fn<Read>()
-  const item = single(read, "item")
-  const list = pages("test", "list", {
-    read: (_c, input: Data, signal, cursor) => read("list", cursor ? { ...input, cursor } : input, signal),
-    cursor: (page) => page.cursor as string | null
-  })
-  const queries = bindReads({}, { feature: "test", endpoints: { item, list } }, { list: "items" })
+  const source = createRepository<Reads, "list">({
+    feature: "test",
+    read: (_client, name, input, signal) => read(name, input, signal)
+  }).endpoints((build) => ({
+    item: build.query("item"),
+    list: build.infiniteQuery("list", { rows: "items" })
+  }))
+  const queries = bindReads({}, source)
   return { read, queries }
 }
 const input = { limit: 1 }
@@ -113,7 +117,7 @@ describe("shared reads", () => {
       read: (_c, input: Data, signal) => read("list", input, signal),
       access: (input) => String(input.id)
     })
-    const queries = bindReads({}, { feature: "test", endpoints: { list } }, {})
+    const queries = bindReads({}, { feature: "test", endpoints: { list } })
     const visible = { id: 1, month: 1 }
     const hidden = { id: 1, month: 2 }
     const other = { id: 2, month: 1 }
@@ -143,11 +147,7 @@ describe("shared reads", () => {
         read: (_c, input: Data, signal) => read(name, input, signal),
         access: (_, status, action) => (action === "list" && status === expected ? "shared" : name)
       })
-    const queries = bindReads(
-      {},
-      { feature: "test", endpoints: { item: endpoint("item"), list: endpoint("list") } },
-      {}
-    )
+    const queries = bindReads({}, { feature: "test", endpoints: { item: endpoint("item"), list: endpoint("list") } })
     read.mockResolvedValueOnce({}).mockRejectedValueOnce(new BetterAppsClientError(code, "Denied", { status }))
     await queries.load("item", { id: 1 })
     await queries.load("list", {})

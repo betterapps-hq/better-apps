@@ -30,7 +30,12 @@ export function BetterAppsProvider(input: {
 }): JSX.Element;
 
 // @public
-export function createHooks<T extends Endpoints>(definition: FeatureRepository<T>): Repository<T>;
+export function createHooks<T extends Endpoints>(source: FeatureRepository<T>): Repository<T>;
+
+// @public (undocumented)
+export function createHooks<T extends Endpoints, V extends object>(source: FeatureRepository<T>, views: V): Repository<T> & {
+    views: V;
+};
 
 // @public (undocumented)
 export type Repository<T extends Endpoints> = FeatureRepository<T> & RepositoryHooks<T>;

@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vite-plus/test"
 import { add, minutes, receiver, setup, stopTheClock } from "../test/app"
 import { browser } from "../test/browser"
 import { fromStripe, stripeEvent, stripeSecret } from "../test/senders"
-import { createWebhooksClient, readKey } from "./client"
+import { createWebhooksClient } from "./client"
 import { github, stripe } from "./sources"
 
 stopTheClock()
@@ -339,12 +339,5 @@ describe("a read", () => {
     release()
     await expect.poll(() => webhooks.find("list", {})?.data?.destinations).toHaveLength(1)
     expect(asked()).toEqual([list])
-  })
-
-  it("is the same one whatever the order of its filters", () => {
-    expect(readKey("list", { status: ["paused"], direction: "asc" })).toBe(
-      readKey("list", { direction: "asc", metadata: undefined, status: ["paused"] })
-    )
-    expect(readKey("list", { status: ["paused"] })).not.toBe(readKey("list", { status: ["enabled"] }))
   })
 })

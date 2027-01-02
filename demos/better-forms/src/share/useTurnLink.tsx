@@ -1,8 +1,9 @@
 import { useAction } from "../lib/useAction"
 import { useRefusal } from "../lib/useRefusal"
 import { count } from "../lib/words"
+import { shortLinksRepository } from "../repositories"
 import { modals } from "../ui"
-import type { FormLink, LinksClient } from "./useFormLinks"
+import type { FormLink } from "./useFormLinks"
 
 /** What a link's answers come to when it's turned off. */
 function staysWords(answers: number): string {
@@ -13,7 +14,8 @@ function staysWords(answers: number): string {
 }
 
 /** Turns a short link off, once someone says they mean it, and on again. */
-export function useTurnLink(client: LinksClient) {
+export function useTurnLink() {
+  const { mutateAsync: update } = shortLinksRepository.useUpdateLink()
   const { writeError, run } = useAction()
   useRefusal(writeError)
 
@@ -30,12 +32,12 @@ export function useTurnLink(client: LinksClient) {
       cancelLabel: "Keep it on"
     })
     if (isMeant) {
-      await run(() => client.update({ linkId: id, enabled: false }), `“${name}” is off`)
+      await run(() => update({ linkId: id, enabled: false }), `“${name}” is off`)
     }
   }
 
   const turnOn = ({ id, notes: { name } }: FormLink) =>
-    run(() => client.update({ linkId: id, enabled: true }), `“${name}” is on again`)
+    run(() => update({ linkId: id, enabled: true }), `“${name}” is on again`)
 
   return { turnOff, turnOn }
 }

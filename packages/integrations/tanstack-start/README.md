@@ -95,9 +95,9 @@ loader: async ({ params, context }) => {
 }
 ```
 
-Hooks such as `useThreads` read the same store, so the server render and the browser's first paint show the loaded
-threads, and the browser doesn't fetch them again. `typeof app` is a type-only import, so no server code reaches the
-browser.
+Hooks such as `commentsRepository.views.useThreads` read the same store, so the server render and the browser's first
+paint show the loaded threads, and the browser doesn't fetch them again. `typeof app` is a type-only import, so no
+server code reaches the browser.
 
 ## Delivering events after the response
 

@@ -22,6 +22,7 @@ import { OutputOfAction } from '@better-apps/query';
 import { PageInput } from '@better-apps/query';
 import { PageOperation } from '@better-apps/query';
 import { QueryOperation } from '@better-apps/query';
+import { QuerySubject } from '@better-apps/query';
 import { Repository } from '@better-apps/react';
 import { Serialized } from 'better-apps/client';
 import { Snapshot } from '@better-apps/query';
@@ -124,7 +125,9 @@ export interface ReactionsOptions {
 // Warning: (ae-forgotten-export) The symbol "createReactionsRepository_2" needs to be exported by the entry point react.d.ts
 //
 // @public (undocumented)
-export type ReactionsRepository<App = BetterApp> = Repository<ReturnType<typeof createReactionsRepository_2<App>>["endpoints"]>;
+export type ReactionsRepository<App = BetterApp> = Repository<ReturnType<typeof createReactionsRepository_2<App>>["endpoints"]> & {
+    views: ReturnType<typeof views<App>>;
+};
 
 // @public (undocumented)
 export const reactionsRepository: ReactionsRepository;
@@ -262,29 +265,6 @@ export function useReactions<App = BetterApp>(): {
     onReset(listener: () => void): () => void;
 };
 
-// @public
-export function useReactionSettings<Types extends ReactionsTypes = ReactionsTypes>(subject: Subject<Types["subjectType"]>): {
-    settings: {
-        emojis: string[] | null;
-        emojisByOrg: boolean;
-        maxPerUser: number;
-        maxEmojis: number;
-        reactorVisibility: ReactorVisibility;
-    } | null;
-    error: Error | null;
-};
-
-// @public
-export function useReactors<Types extends ReactionsTypes = ReactionsTypes>(subject: Subject<Types["subjectType"]>, emoji: Types["emoji"]): {
-    userIds: string[];
-    users: Readonly<Record<string, UserProfile>>;
-    state: LoadState;
-    error: Error | null;
-    stale: boolean;
-    hasMore: boolean;
-    loadMore: () => Promise<void>;
-};
-
 // Warning: (ae-forgotten-export) The symbol "Reaction" needs to be exported by the entry point react.d.ts
 //
 // @public
@@ -292,8 +272,9 @@ export interface UserReaction extends Omit<Reaction, "orgId" | "slot"> {
     orgId: string | null;
 }
 
-// @public
-export function useSubjectReactions<Types extends ReactionsTypes = ReactionsTypes>(subject: Subject<Types["subjectType"]>): SubjectReactionsResult<Types["emoji"]>;
+// Warnings were encountered during analysis:
+//
+// dist/react.d.ts:20:3 - (ae-forgotten-export) The symbol "views" needs to be exported by the entry point react.d.ts
 
 // (No @packageDocumentation comment for this package)
 

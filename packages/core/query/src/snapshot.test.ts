@@ -47,7 +47,7 @@ it("retires queued work and subscriptions with the right feature and viewer", as
   const client = {}
   const read = vi.fn<() => Promise<string>>().mockResolvedValueOnce("first").mockResolvedValueOnce("second")
   const file = query("files", "get", { read })
-  const files = createRepository({ feature: "files", endpoints: { file } })
+  const files = createRepository({ feature: "files" }).endpoints(() => ({ file }))
   const discard = vi.fn<() => void>()
   const other = vi.fn<() => void>()
   const stop = onFeatureReset(client, "files", discard)

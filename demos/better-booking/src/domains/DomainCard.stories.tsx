@@ -120,6 +120,6 @@ export const IsRemovedOnlyAfterAYes: Story = {
     await expect(args.domains.remove).not.toHaveBeenCalled()
 
     await userEvent.click((await removeIt()).getByRole("button", { name: "Remove domain" }))
-    await expect(args.domains.remove).toHaveBeenCalledExactlyOnceWith("book")
+    await expect(args.domains.remove).toHaveBeenCalledExactlyOnceWith({ domainId: "book" })
   }
 }

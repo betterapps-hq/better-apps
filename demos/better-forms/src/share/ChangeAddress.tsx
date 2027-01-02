@@ -1,4 +1,4 @@
-import { useDomains } from "@better-apps/domains/react"
+import { domainsRepository } from "@better-apps/domains/react"
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@buildkitgg/shadcn"
 import { useState } from "react"
 import { AddressForm } from "./AddressForm"
@@ -6,7 +6,7 @@ import { AddressForm } from "./AddressForm"
 /** Opens what a form's address can be changed to. */
 export function ChangeAddress({ formId, slug }: { formId: string; slug: string }) {
   const [isOpen, setOpen] = useState(false)
-  const { domains } = useDomains()
+  const { domains } = domainsRepository.views.useDomains()
   const working = domains
     .filter(({ status }) => status === "active")
     .toSorted((one, other) => Number(other.kind === "custom") - Number(one.kind === "custom"))

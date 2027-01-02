@@ -1,8 +1,9 @@
-import { useAttachments, useAttachmentsClient, useUpload } from "@better-apps/attachments/react"
+import { useAttachmentsClient, useUpload } from "@better-apps/attachments/react"
 import type { ReactNode } from "react"
 import type { AttachmentTypes } from "../appTypes"
 import { LoadError } from "../components/LoadError"
 import { useRefusal } from "../lib/useRefusal"
+import { attachmentsRepository } from "../repositories"
 import { AddFileButton } from "./AddFileButton"
 import { FileCard } from "./FileCard"
 import { UploadCard } from "./UploadCard"
@@ -23,7 +24,7 @@ interface RecordFilesProps {
 export function RecordFiles({ subjectType, subjectId, canChange, addLabel, nameOf, children }: RecordFilesProps) {
   const subject = { subjectType, subjectId }
   const client = useAttachmentsClient()
-  const { files, state, error, detach, writeError, isPending } = useAttachments<AttachmentTypes>(subject)
+  const { files, state, error, detach, writeError, isPending } = attachmentsRepository.views.useAttachments(subject)
   const { upload, uploads, cancel, dismiss } = useUpload<AttachmentTypes>(subject)
   // A finished upload shows as one of the record's files.
   const unfinished = uploads.filter(({ state: step }) => step !== "done" && step !== "cancelled")

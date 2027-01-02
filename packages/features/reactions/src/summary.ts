@@ -11,7 +11,7 @@ export function duringRead(client: object, key: string, change: Change | null) {
 }
 
 /** Replay the viewer's confirmed edits over a slow read. Another viewer's delta needs a fresh count. */
-export function summaries<S extends Subject>(batch: QueryOperation<S, Summary>) {
+export function summaries<S extends Subject, Rows>(batch: QueryOperation<S, Rows>) {
   return query("reactions", "listReactions", {
     refetchOnDenial: (denied) => denied.action === "listReactors" && denied.status === 401,
     access: (subject: S, status) =>
@@ -25,7 +25,8 @@ export function summaries<S extends Subject>(batch: QueryOperation<S, Summary>) 
       try {
         for (;;) {
           changes.length = 0
-          let rows = await batch.options(client, subject).queryFn({ signal })
+          // Configured subjects narrow the request. Every record still returns the same summary shape.
+          let rows = (await batch.options(client, subject).queryFn({ signal })) as Summary
           signal.throwIfAborted()
           if (rows === null) {
             return null

@@ -80,8 +80,8 @@ model BtapCommentsComment {
 ]
 
 /** The same comment thread in the last step, whatever the database. */
-export const component = `const { threads, viewer } = useThreads(invoice)
-const createThread = useCreateThread()
+export const component = `const { threads, viewer } = commentsRepository.views.useThreads(invoice)
+const createThread = commentsRepository.useCreateThread()
 const post = (text) =>
   createThread.mutate({ ...invoice, comment: { text } })
 

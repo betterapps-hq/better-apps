@@ -39,14 +39,14 @@ import type {
   WebhookSecret
 } from "./records"
 
-export type WebhooksRepository<App = BetterApp> = Repository<ReturnType<typeof defineRepository<App>>["endpoints"]>
+export type WebhooksRepository<App = BetterApp> = Repository<ReturnType<typeof defineRepository<App>>["endpoints"]> & {
+  views: WebhookHooks<App>
+}
 
 /** Bind once at module scope with the server app's type to narrow the available inputs. */
 export function createWebhooksRepository<App = BetterApp>(): WebhooksRepository<App> {
-  return createHooks(defineRepository<App>())
+  return createHooks(defineRepository<App>(), hooks as unknown as WebhookHooks<App>)
 }
-
-export const webhooksRepository: WebhooksRepository = /* @__PURE__ */ createWebhooksRepository()
 
 /** Where a read stands. */
 export type ReadResult = {
@@ -478,14 +478,4 @@ const hooks: WebhookHooks = {
   useReceivedEvent
 }
 
-/**
- * Makes the hooks for an app's webhooks. Call it once, outside any component, with `typeof app` for the names of the
- * app's own events, and export what it returns:
- *
- * `export const { useWebhookDestinations, useWebhookDeliveries } = createWebhookHooks<typeof app>()`
- *
- * Only the type comes from the app, so nothing from its configuration reaches the page.
- */
-export function createWebhookHooks<App = BetterApp>(): WebhookHooks<App> {
-  return hooks as unknown as WebhookHooks<App>
-}
+export const webhooksRepository: WebhooksRepository = /* @__PURE__ */ createWebhooksRepository()

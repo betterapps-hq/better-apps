@@ -12,6 +12,7 @@ import { EventContext } from 'better-apps';
 import { EventDefinition } from 'better-apps';
 import { FeatureRepository } from '@better-apps/query';
 import { FeatureSchema } from 'better-apps';
+import { InfiniteData } from '@better-apps/query';
 import { InputOfAction } from '@better-apps/query';
 import { MutationOperation } from '@better-apps/query';
 import { OrgEventDefinition } from 'better-apps';
@@ -25,6 +26,79 @@ import { StandardSchemaV1 } from 'better-apps';
 import { SubjectArgs } from 'better-apps';
 import { SubjectGrants } from 'better-apps';
 import { SubjectRef } from 'better-apps';
+
+// Warning: (ae-forgotten-export) The symbol "ShortLinksFeatureOf" needs to be exported by the entry point query.d.ts
+//
+// @public
+export type AppLinkSubjectType<App> = [ShortLinksFeatureOf<App>] extends [never] ? string : ShortLinksFeatureOf<App> extends {
+    options: infer Options extends ShortLinksOptions;
+} ? SubjectTypeOf<Options> : string;
+
+// @public
+export type BrowserLinkInput<SubjectType extends string = string> = Omit<CreateLinkInput<SubjectType>, "for" | "signIn"> & ({
+    for?: undefined;
+    signIn?: boolean | undefined;
+} | {
+    for: LinkPerson;
+    signIn: true;
+});
+
+// @public
+export type ClickDimension = "host" | "country" | "referrer" | "outcome";
+
+// @public
+export interface ClicksBy {
+    total: number;
+    values: {
+        value: string | null;
+        clicks: number;
+    }[];
+}
+
+// @public
+export interface ClicksByDay {
+    days: {
+        date: string;
+        clicks: number;
+    }[];
+    total: number;
+}
+
+// @public
+export interface ClicksByDayInput extends LinkInput, DayRangeInput {}
+
+// @public
+export interface ClicksByInput extends DayRangeInput {
+    by: ClickDimension;
+    limit?: number | undefined;
+    linkIds: readonly string[];
+}
+
+// @public
+export interface ClickTotals {
+    links: {
+        id: string;
+        clicks: number;
+    }[];
+    total: number;
+}
+
+// @public
+export interface ClickTotalsInput extends DayRangeInput {
+    linkIds: readonly string[];
+}
+
+// @public
+export interface CreateLinkInput<SubjectType extends string = string> {
+    code?: string | undefined;
+    expiresAt?: Date | string | undefined;
+    for?: LinkPerson | undefined;
+    grantsView?: boolean | undefined;
+    metadata?: Record<string, unknown> | null | undefined;
+    owner?: OwnerType | undefined;
+    signIn?: boolean | undefined;
+    target: LinkTarget<SubjectType>;
+}
 
 // @public (undocumented)
 export function createShortLinksRepository<App = BetterApp>(): FeatureRepository<    {
@@ -41,12 +115,174 @@ updateLink: MutationOperation<InputOfAction<Links, App, "update">, OutputOfActio
 removeLink: MutationOperation<InputOfAction<Links, App, "remove">, void>;
 }>;
 
+// @public
+export interface DayRangeInput {
+    from: string;
+    timeZone?: string | undefined;
+    to: string;
+}
+
+// @public
+export interface LinkFilter<SubjectType extends string = string> {
+    // (undocumented)
+    owner?: OwnerType | undefined;
+    // (undocumented)
+    subjectId?: string | undefined;
+    // (undocumented)
+    subjectType?: SubjectType | undefined;
+}
+
+// @public
+export function linkFromJson(link: Serialized<ShortLink>): ShortLink;
+
+// @public
+export interface LinkInput {
+    linkId: string;
+}
+
+// @public
+export interface LinkList {
+    cursor: string | null;
+    // (undocumented)
+    error: Error | null;
+    // (undocumented)
+    links: ShortLink[];
+    // (undocumented)
+    state: LoadState;
+}
+
+// Warning: (ae-forgotten-export) The symbol "Loaded" needs to be exported by the entry point query.d.ts
+//
+// @public (undocumented)
+export function linkList(data: Loaded | undefined, error: Error | null, pending: boolean): LinkList;
+
+// @public
+export type LinkOwner = {
+    type: OwnerType;
+    id: string;
+} | {
+    type: "app";
+    id: null;
+};
+
+// @public
+export interface LinkPage {
+    cursor: string | null;
+    links: ShortLink[];
+}
+
+// @public
+export interface LinkPerson {
+    email: string;
+    name: string;
+}
+
+// @public
+export type LinkSort = "createdAt" | "clicks";
+
+// @public
+export interface LinkSubject<SubjectType extends string = string> {
+    subjectId: string;
+    subjectType: SubjectType;
+}
+
+// @public
+export type LinkTarget<SubjectType extends string = string> = UrlTarget | RecordTarget<SubjectType>;
+
+// @public
+export type LoadState = "idle" | "loading" | "ready" | "error";
+
+// @public
+export type NewShortLink = ShortLink & {
+    code: string;
+};
+
+// @public
+export type OwnerType = "user" | "org";
+
+// @public
+export interface RecordTarget<SubjectType extends string = string> extends LinkSubject<SubjectType> {
+    type?: "subject" | undefined;
+}
+
+// @public
+export interface ShortLink {
+    clicks: number;
+    code: string | null;
+    // (undocumented)
+    createdAt: Date;
+    createdBy: string | null;
+    enabled: boolean;
+    expiresAt: Date | null;
+    for: LinkPerson | null;
+    grantsView: boolean;
+    // (undocumented)
+    id: string;
+    lastClickedAt: Date | null;
+    metadata: Record<string, unknown> | null;
+    orgId: string | null;
+    owner: LinkOwner;
+    shortUrl: string | null;
+    signIn: boolean;
+    target: ShortLinkTarget;
+    // (undocumented)
+    updatedAt: Date;
+}
+
+// @public
+export interface ShortLinksOptions {
+    baseUrl?: string | undefined;
+    // Warning: (ae-forgotten-export) The symbol "ManageArgs" needs to be exported by the entry point query.d.ts
+    canManage?: ((args: ManageArgs) => boolean | Promise<boolean>) | undefined;
+    codeLength?: number | undefined;
+    // Warning: (ae-forgotten-export) The symbol "GrantCookie" needs to be exported by the entry point query.d.ts
+    cookie?: GrantCookie | undefined;
+    // Warning: (ae-forgotten-export) The symbol "LinkEventOptions" needs to be exported by the entry point query.d.ts
+    events?: LinkEventOptions | undefined;
+    // Warning: (ae-forgotten-export) The symbol "LinkHosts" needs to be exported by the entry point query.d.ts
+    hosts?: LinkHosts | undefined;
+    // Warning: (ae-forgotten-export) The symbol "NotFoundArgs" needs to be exported by the entry point query.d.ts
+    notFound?: ((args: NotFoundArgs) => Response | Promise<Response>) | undefined;
+    path?: string | undefined;
+    // Warning: (ae-forgotten-export) The symbol "LinkSource" needs to be exported by the entry point query.d.ts
+    source?: LinkSource | undefined;
+    // Warning: (ae-forgotten-export) The symbol "LinkRules" needs to be exported by the entry point query.d.ts
+    subjects?: Readonly<Record<string, LinkRules>> | undefined;
+    // Warning: (ae-forgotten-export) The symbol "ValidateUrlArgs" needs to be exported by the entry point query.d.ts
+    validateUrl?: ((args: ValidateUrlArgs) => boolean | string | Promise<boolean | string>) | undefined;
+}
+
+// @public
+export type ShortLinkTarget = {
+    type: "url";
+    url: string;
+} | {
+    type: "subject";
+    subjectType: string;
+    subjectId: string;
+};
+
+// @public
+export type SubjectTypeOf<Options extends ShortLinksOptions> = Options["subjects"] extends Readonly<Record<string, LinkRules>> ? keyof Options["subjects"] & string : never;
+
+// @public
+export interface UpdateLinkInput extends LinkInput {
+    enabled?: boolean | undefined;
+    expiresAt?: Date | string | null | undefined;
+    grantsView?: false | undefined;
+    metadata?: Record<string, unknown> | null | undefined;
+    target?: UrlTarget | undefined;
+}
+
+// @public
+export interface UrlTarget {
+    type?: "url" | undefined;
+    url: string;
+}
+
 // Warnings were encountered during analysis:
 //
-// dist/query.d.ts:8:3 - (ae-forgotten-export) The symbol "Links" needs to be exported by the entry point query.d.ts
-// dist/query.d.ts:14:3 - (ae-forgotten-export) The symbol "BrowserLinkInput" needs to be exported by the entry point query.d.ts
-// dist/query.d.ts:14:3 - (ae-forgotten-export) The symbol "AppLinkSubjectType" needs to be exported by the entry point query.d.ts
-// dist/query.d.ts:15:5 - (ae-forgotten-export) The symbol "NewShortLink" needs to be exported by the entry point query.d.ts
+// dist/query.d.ts:47:3 - (ae-forgotten-export) The symbol "Links" needs to be exported by the entry point query.d.ts
 
 // (No @packageDocumentation comment for this package)
 

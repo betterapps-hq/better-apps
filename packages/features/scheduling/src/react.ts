@@ -30,14 +30,14 @@ import {
 import { defaultLimits } from "./limits"
 import { createSchedulingRepository as defineRepository } from "./query"
 
-export type SchedulingRepository<App = BetterApp> = Repository<ReturnType<typeof defineRepository<App>>["endpoints"]>
+export type SchedulingRepository<App = BetterApp> = Repository<
+  ReturnType<typeof defineRepository<App>>["endpoints"]
+> & { views: SchedulingHooks<App> }
 
 /** Bind once at module scope with the server app's type to narrow the available inputs. */
 export function createSchedulingRepository<App = BetterApp>(): SchedulingRepository<App> {
-  return createHooks(defineRepository<App>())
+  return createHooks(defineRepository<App>(), hooks as unknown as SchedulingHooks<App>)
 }
-
-export const schedulingRepository: SchedulingRepository = /* @__PURE__ */ createSchedulingRepository()
 
 /** Where a read stands. */
 export type ReadResult = {
@@ -833,15 +833,4 @@ const hooks = {
   useSchedule
 }
 
-/**
- * Makes the hooks for an app. Call it once, outside any component, with `typeof app` for the app's own schemas, and
- * export what it returns:
- *
- * `export const { useAvailability, useBooking } = createSchedulingHooks<typeof app>()`
- *
- * Only the type comes from the app, so nothing from its server reaches the page.
- */
-export function createSchedulingHooks<App = BetterApp>(): SchedulingHooks<App> {
-  // They're the same for every app. What one keeps with its bookings is only in the types.
-  return hooks as unknown as SchedulingHooks<App>
-}
+export const schedulingRepository: SchedulingRepository = /* @__PURE__ */ createSchedulingRepository()

@@ -32,30 +32,83 @@ import { SubjectRef } from 'better-apps';
 import { SubjectRow } from '@better-apps/query';
 import { UserProfile } from 'better-apps';
 
-// @public
+// @public (undocumented)
 export function createCommentsRepository<App = BetterApp>(): FeatureRepository<    {
 listThreads: PageOperation<PageInput<InputOfAction<CommentsFeature, App, "listThreads">>, OutputOfAction<CommentsFeature, App, "listThreads">>;
 thread: QueryOperation<InputOfAction<CommentsFeature, App, "getThread">, OutputOfAction<CommentsFeature, App, "getThread">>;
 threadCounts: QueryOperation<QuerySubject<InputOfAction<CommentsFeature, App, "countThreads">>, SubjectRow<OutputOfAction<CommentsFeature, App, "countThreads">, "counts">>;
-createThread: MutationOperation<InputOfAction<CommentsFeature, App, "createThread">, OutputOfAction<CommentsFeature, App, "createThread">>;
-updateThread: MutationOperation<InputOfAction<CommentsFeature, App, "updateThread">, OutputOfAction<CommentsFeature, App, "updateThread">>;
-deleteThread: MutationOperation<InputOfAction<CommentsFeature, App, "deleteThread">, void>;
-resolveThread: MutationOperation<InputOfAction<CommentsFeature, App, "resolveThread">, OutputOfAction<CommentsFeature, App, "resolveThread">>;
-reopenThread: MutationOperation<InputOfAction<CommentsFeature, App, "reopenThread">, OutputOfAction<CommentsFeature, App, "reopenThread">>;
-updateAnchor: MutationOperation<InputOfAction<CommentsFeature, App, "updateAnchor">, OutputOfAction<CommentsFeature, App, "updateAnchor">>;
-removeAnchor: MutationOperation<InputOfAction<CommentsFeature, App, "removeAnchor">, OutputOfAction<CommentsFeature, App, "removeAnchor">>;
 listComments: PageOperation<PageInput<InputOfAction<CommentsFeature, App, "listComments">>, OutputOfAction<CommentsFeature, App, "listComments">>;
 comment: QueryOperation<InputOfAction<CommentsFeature, App, "getComment">, OutputOfAction<CommentsFeature, App, "getComment">>;
-reply: MutationOperation<InputOfAction<CommentsFeature, App, "reply">, OutputOfAction<CommentsFeature, App, "reply">>;
-editComment: MutationOperation<InputOfAction<CommentsFeature, App, "editComment">, OutputOfAction<CommentsFeature, App, "editComment">>;
-deleteComment: MutationOperation<InputOfAction<CommentsFeature, App, "deleteComment">, OutputOfAction<CommentsFeature, App, "deleteComment">>;
 threadMentionSuggestions: QueryOperation<InputOfAction<CommentsFeature, App, "suggestMentions">, OutputOfAction<CommentsFeature, App, "suggestMentions">>;
 newThreadMentionSuggestions: QueryOperation<InputOfAction<CommentsFeature, App, "suggestMentionsForNewThread">, OutputOfAction<CommentsFeature, App, "suggestMentionsForNewThread">>;
+} & {
+createThread: MutationOperation<CreateThreadInput<AppCommentsTypes<App>> & ShownAuthor & GuestName, {
+thread: ThreadOf<AppCommentsTypes<App>>;
+comment: CommentOf<AppCommentsTypes<App>>;
+droppedMentions: string[];
+}>;
+updateThread: MutationOperation<UpdateThreadInput<AppCommentsTypes<App>> & ShownAuthor, Awaited<Omit<CommentThread, "anchor" | "anchorKind" | "anchorVersion" | "createdBy" | "orgId"> & {
+orgId: string | null;
+anchor: Anchor | null;
+createdBy: string | null;
+} & AppCommentsTypes<App>["threadFields"]>>;
+deleteThread: MutationOperation<ThreadTarget & ShownAuthor, void>;
+resolveThread: MutationOperation<ThreadTarget & ShownAuthor, Awaited<Omit<CommentThread, "anchor" | "anchorKind" | "anchorVersion" | "createdBy" | "orgId"> & {
+orgId: string | null;
+anchor: Anchor | null;
+createdBy: string | null;
+} & AppCommentsTypes<App>["threadFields"]>>;
+reopenThread: MutationOperation<ThreadTarget & ShownAuthor, Awaited<Omit<CommentThread, "anchor" | "anchorKind" | "anchorVersion" | "createdBy" | "orgId"> & {
+orgId: string | null;
+anchor: Anchor | null;
+createdBy: string | null;
+} & AppCommentsTypes<App>["threadFields"]>>;
+updateAnchor: MutationOperation<UpdateAnchorInput<AppCommentsTypes<App>> & ShownAuthor, Awaited<Omit<CommentThread, "anchor" | "anchorKind" | "anchorVersion" | "createdBy" | "orgId"> & {
+orgId: string | null;
+anchor: Anchor | null;
+createdBy: string | null;
+} & AppCommentsTypes<App>["threadFields"]>>;
+removeAnchor: MutationOperation<ThreadTarget & ShownAuthor, Awaited<Omit<CommentThread, "anchor" | "anchorKind" | "anchorVersion" | "createdBy" | "orgId"> & {
+orgId: string | null;
+anchor: Anchor | null;
+createdBy: string | null;
+} & AppCommentsTypes<App>["threadFields"]>>;
+reply: MutationOperation<ContentInput<AppCommentsTypes<App>["body"]> & {
+threadId: string;
+id?: string | undefined;
+additionalFields?: Partial<AppCommentsTypes<App>["commentFields"]> | undefined;
+} & ShownAuthor & GuestName, {
+thread: ThreadOf<AppCommentsTypes<App>>;
+comment: CommentOf<AppCommentsTypes<App>>;
+droppedMentions: string[];
+}>;
+editComment: MutationOperation<ContentInput<AppCommentsTypes<App>["body"]> & {
+commentId: string;
+} & ShownAuthor, {
+comment: CommentOf<AppCommentsTypes<App>>;
+droppedMentions: string[];
+}>;
+deleteComment: MutationOperation<CommentTarget & ShownAuthor, {
+comment: CommentOf<AppCommentsTypes<App>>;
+threadDeleted: boolean;
+}>;
 }>;
 
 // Warnings were encountered during analysis:
 //
-// dist/query.d.ts:5:3 - (ae-forgotten-export) The symbol "CommentsFeature" needs to be exported by the entry point query.d.ts
+// dist/query.d.ts:6:3 - (ae-forgotten-export) The symbol "CommentsFeature" needs to be exported by the entry point query.d.ts
+// dist/query.d.ts:14:3 - (ae-forgotten-export) The symbol "CreateThreadInput" needs to be exported by the entry point query.d.ts
+// dist/query.d.ts:14:3 - (ae-forgotten-export) The symbol "AppCommentsTypes" needs to be exported by the entry point query.d.ts
+// dist/query.d.ts:14:3 - (ae-forgotten-export) The symbol "ShownAuthor" needs to be exported by the entry point query.d.ts
+// dist/query.d.ts:14:3 - (ae-forgotten-export) The symbol "GuestName" needs to be exported by the entry point query.d.ts
+// dist/query.d.ts:15:5 - (ae-forgotten-export) The symbol "ThreadOf" needs to be exported by the entry point query.d.ts
+// dist/query.d.ts:16:5 - (ae-forgotten-export) The symbol "CommentOf" needs to be exported by the entry point query.d.ts
+// dist/query.d.ts:19:3 - (ae-forgotten-export) The symbol "UpdateThreadInput" needs to be exported by the entry point query.d.ts
+// dist/query.d.ts:19:3 - (ae-forgotten-export) The symbol "CommentThread" needs to be exported by the entry point query.d.ts
+// dist/query.d.ts:24:3 - (ae-forgotten-export) The symbol "ThreadTarget" needs to be exported by the entry point query.d.ts
+// dist/query.d.ts:35:3 - (ae-forgotten-export) The symbol "UpdateAnchorInput" needs to be exported by the entry point query.d.ts
+// dist/query.d.ts:45:3 - (ae-forgotten-export) The symbol "ContentInput" needs to be exported by the entry point query.d.ts
+// dist/query.d.ts:60:3 - (ae-forgotten-export) The symbol "CommentTarget" needs to be exported by the entry point query.d.ts
 
 // (No @packageDocumentation comment for this package)
 

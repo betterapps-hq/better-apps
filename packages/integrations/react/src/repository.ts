@@ -98,9 +98,13 @@ function bindMutation(feature: string, definition: MutationOperation<never, unkn
 }
 
 /** Bind once at module scope. Each hook reads the client from its own provider. */
-export function createHooks<T extends Endpoints>(definition: FeatureRepository<T>): Repository<T>
-export function createHooks(source: FeatureRepository<Endpoints>): object {
-  const repository: Record<string, unknown> = { ...source }
+export function createHooks<T extends Endpoints>(source: FeatureRepository<T>): Repository<T>
+export function createHooks<T extends Endpoints, V extends object>(
+  source: FeatureRepository<T>,
+  views: V
+): Repository<T> & { views: V }
+export function createHooks(source: FeatureRepository<Endpoints>, views?: object): object {
+  const repository: Record<string, unknown> = views ? { ...source, views } : { ...source }
   for (const [name, definition] of Object.entries(source.endpoints)) {
     const key = "use" + name.charAt(0).toUpperCase() + name.slice(1)
     if (Object.hasOwn(repository, key)) {

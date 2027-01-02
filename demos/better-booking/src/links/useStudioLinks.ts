@@ -1,7 +1,6 @@
 import { schedulingSubjectTypes } from "@better-apps/scheduling/client"
-import { useLinks } from "@better-apps/short-links/react"
 import { useEffect } from "react"
-import type { LinkSubjectType } from "../appTypes"
+import { shortLinksRepository } from "../repositories"
 
 /** Fewer than this many links, and the next page loads by itself. */
 const atLeast = 20
@@ -13,7 +12,7 @@ const shared = { owner: "org" } as const
  * they're left out.
  */
 export function useStudioLinks() {
-  const { links: all, cursor, state, loadMore, ...rest } = useLinks<LinkSubjectType>(shared)
+  const { links: all, cursor, state, loadMore, ...rest } = shortLinksRepository.views.useLinks(shared)
   const links = all.filter(
     ({ target }) => target.type !== "subject" || target.subjectType !== schedulingSubjectTypes.booking
   )
@@ -25,7 +24,12 @@ export function useStudioLinks() {
     }
   }, [needsMore, cursor, loadMore])
 
-  return { ...rest, links, cursor, state, loadMore, refresh: async () => rest.client.load(shared) }
+  return {
+    ...rest,
+    links,
+    cursor,
+    state,
+    loadMore,
+    refresh: rest.reload
+  }
 }
-
-export type StudioLinks = ReturnType<typeof useStudioLinks>

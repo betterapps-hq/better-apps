@@ -1,6 +1,6 @@
 import { useBetterApps } from "@better-apps/react"
 import { createWebhooksClient } from "@better-apps/webhooks/client"
-import { createWebhookHooks } from "@better-apps/webhooks/react"
+import { createWebhooksRepository } from "@better-apps/webhooks/react"
 import type { BetterAppsClient } from "better-apps/client"
 import { useEffect } from "react"
 import type { App } from "./app-types"
@@ -17,7 +17,7 @@ export const {
   useWebhookConnection,
   useReceivedEvents,
   useReceivedEvent
-} = createWebhookHooks<App>()
+} = createWebhooksRepository<App>().views
 
 /** Loads what's on the page again every 10 seconds while someone looks at it, so what's new shows up by itself. */
 export function useLiveWebhooks(): void {

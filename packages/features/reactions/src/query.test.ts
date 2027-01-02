@@ -42,3 +42,19 @@ it("uses the configured subjects and emoji for reactor lists", () => {
   type Input = Parameters<typeof client.reactions.listReactors>[0]
   expectTypeOf<Parameters<typeof listReactors.run>[1]>().toEqualTypeOf<Omit<Input, "cursor">>()
 })
+
+it("dispatches each moderator action with its own filter and stops after the last removal page", async () => {
+  const client = { $call: vi.fn<BetterAppsClient["$call"]>().mockResolvedValue({ removed: 0, done: true }) }
+  const actions = createReactionsRepository().endpoints
+  const record = { subjectType: "invoice", subjectId: "one" }
+  await actions.clearReactions.run(client, record)
+  await actions.clearEmojiReactions.run(client, { ...record, emoji: "👍" })
+  await actions.clearUserReactions.run(client, { ...record, userId: "ada" })
+  await actions.removeUserReaction.run(client, { ...record, userId: "ada", emoji: "👍" })
+  expect(client.$call.mock.calls.map(([, action, input]) => [action, input])).toEqual([
+    ["removeReactions", record],
+    ["removeEmojiReactions", { ...record, emoji: "👍" }],
+    ["removeUserReactions", { ...record, userId: "ada" }],
+    ["removeReaction", { ...record, userId: "ada", emoji: "👍" }]
+  ])
+})

@@ -36,3 +36,10 @@ it("keeps the first page on an outage and removes every page on permission loss"
     expect(queryClientFor(client).getQueryData(listMentions.key(input))).toEqual(status === 503 ? first : undefined)
   }
 })
+
+it("shares a pending first page across repository instances and keeps different limits separate", async () => {
+  const client = { $call: vi.fn<BetterAppsClient["$call"]>().mockResolvedValue({ mentions: [], cursor: null }) }
+  const load = (limit: number) => createMentionsRepository().endpoints.listMentions.run(client, { limit })
+  await Promise.all([load(1), load(2), load(1)])
+  expect(client.$call.mock.calls.map(([, , input]) => input)).toEqual([{ limit: 1 }, { limit: 2 }])
+})

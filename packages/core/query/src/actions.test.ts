@@ -1,7 +1,7 @@
 import type { StandardSchemaV1 } from "better-apps"
 import { BetterAppsClientError, type BetterAppsClient } from "better-apps/client"
 import { it, expect, vi } from "vite-plus/test"
-import { actions, command, forget, queryClientFor, refresh } from "./index"
+import { createRepository, forget, queryClientFor, refresh } from "./index"
 
 type Action<I, O> = { input: StandardSchemaV1<I>; handler: () => Promise<O> }
 type Notes = {
@@ -14,8 +14,15 @@ type Notes = {
     counts: Action<{ subjectType: "invoice"; subjectIds: string[] }, { values: Record<string, number | null> }>
   }
 }
-const notes = actions<Notes>("notes", (action, _input, denial) => (denial.status === 401 ? "session" : action))
-const counts = notes.subjects("counts", "values", 2)
+const notes = createRepository<Notes>({ feature: "notes" }).endpoints((b) => ({
+  counts: b.batchQuery("counts", { field: "values", limit: 2 }),
+  get: b.query("get"),
+  list: b.infiniteQuery("list"),
+  preview: b.command("get"),
+  update: b.mutation("update", { invalidates: (input) => [["notes", "get", input]] }),
+  remove: b.mutation("remove", { ignoreMissing: true, invalidates: (input) => [["notes", "get", input]] })
+})).endpoints
+const { counts } = notes
 const record = (subjectId: string) => ({ subjectType: "invoice", subjectId }) as const
 
 it("keeps request boundaries, hidden results and failures local to a batch", async () => {
@@ -36,6 +43,15 @@ it("keeps request boundaries, hidden results and failures local to a batch", asy
     { subjectType: "invoice", subjectIds: ["c"] }
   ])
   await expect(counts.run({ $call: async () => ({ values: {} }) }, record("x"))).rejects.toThrow("omitted")
+})
+
+it("keeps simultaneous batches separate for different viewers", async () => {
+  const first = { $call: vi.fn<BetterAppsClient["$call"]>().mockResolvedValue({ values: { a: 1 } }) }
+  const second = { $call: vi.fn<BetterAppsClient["$call"]>().mockResolvedValue({ values: { b: null } }) }
+  const results = await Promise.all([counts.run(first, record("a")), counts.run(second, record("b"))])
+  expect(results).toEqual([1, null])
+  expect(first.$call.mock.calls[0]?.[2]).toEqual({ subjectType: "invoice", subjectIds: ["a"] })
+  expect(second.$call.mock.calls[0]?.[2]).toEqual({ subjectType: "invoice", subjectIds: ["b"] })
 })
 
 it("sends only live subjects and aborts the request once the last reader leaves", async () => {
@@ -61,7 +77,7 @@ it("sends only live subjects and aborts the request once the last reader leaves"
 })
 
 it("paginates within one filter and purges all filters when authorization changes", async () => {
-  const items = notes.list("list")
+  const items = notes.list
   const client = { $call: vi.fn<BetterAppsClient["$call"]>().mockResolvedValue({ values: ["one"], cursor: "next" }) }
   const options = items.options(client, { owner: "me" })
   const first = await items.run(client, { owner: "me" })
@@ -79,9 +95,7 @@ it("paginates within one filter and purges all filters when authorization change
 
 it("refreshes on successful writes, including an already removed record", async () => {
   const client = { $call: vi.fn<BetterAppsClient["$call"]>().mockResolvedValue("old") }
-  const note = notes.read("get")
-  const update = notes.write("update", (input) => [note.key(input)])
-  const remove = notes.remove("remove", (input) => [note.key(input)])
+  const { get: note, update, remove } = notes
   const id = { id: "42" }
   await note.run(client, id)
   await update.run(client, id)
@@ -92,26 +106,14 @@ it("refreshes on successful writes, including an already removed record", async 
   expect(queryClientFor(client).getQueryState(note.key(id))?.isInvalidated).toBe(true)
 })
 
-it("keeps private arguments and results out of the mutation cache, even during a command", async () => {
-  const client = {}
-  const rotate = command("keys", "rotate", {
-    write: async (_client, token: string) => token.toUpperCase(),
-    invalidates: () => []
-  })
-  const pending = rotate.run(client, "private")
-  expect(queryClientFor(client).getMutationCache().getAll()).toHaveLength(0)
-  expect(await pending).toBe("PRIVATE")
-})
-
 it("keeps preview inputs out of cached reads and clears only the requested feature", async () => {
   const client = { $call: vi.fn<BetterAppsClient["$call"]>().mockResolvedValue("value") }
   const cache = queryClientFor(client)
-  const { preview, read } = actions<Notes>("notes")
+  const { preview, get } = notes
   const input = { id: "preview" }
-  expect(await preview("get").run(client, input)).toBe("value")
+  expect(await preview.run(client, input)).toBe("value")
   expect(cache.getQueryCache().getAll()).toEqual([])
   expect(cache.getMutationCache().getAll()).toEqual([])
-  const get = read("get")
   await get.run(client, input)
   cache.setQueryData(["elsewhere"], "retained")
   forget(client, "notes")
@@ -145,9 +147,7 @@ it.each([401, 403, 404])("applies the default permission scope for HTTP %i", asy
       .mockResolvedValueOnce("other")
       .mockResolvedValueOnce({ values: ["one"], cursor: null })
   }
-  const actionsForNotes = actions<Notes>("notes")
-  const get = actionsForNotes.read("get")
-  const list = actionsForNotes.list("list")
+  const { get, list } = notes
   const cache = queryClientFor(client)
   await get.run(client, { id: "other" })
   await list.run(client, { owner: "ada" })
@@ -155,4 +155,69 @@ it.each([401, 403, 404])("applies the default permission scope for HTTP %i", asy
   await expect(get.run(client, { id: "gone" })).rejects.toMatchObject({ status })
   expect(cache.getQueryData(get.key({ id: "other" }))).toBe(status === 404 ? "other" : undefined)
   expect(cache.getQueryData(list.key({ owner: "ada" })) !== undefined).toBe(status !== 401)
+})
+
+it("binds a typed feature once and reconciles a mutation before invalidation", async () => {
+  const client = { $call: vi.fn<BetterAppsClient["$call"]>().mockResolvedValueOnce("old").mockResolvedValueOnce("new") }
+  const repository = createRepository<Notes>({ feature: "notes" }).endpoints((build) => {
+    const note = build.query("get")
+    return {
+      note,
+      rename: build.mutation("update", {
+        invalidates: (input) => [note.key(input)],
+        commit: (owner, input, result) => {
+          queryClientFor(owner).setQueryData(note.key(input), result)
+        }
+      }),
+      preview: build.command("get")
+    }
+  })
+  const { note, rename } = repository.endpoints
+  const input = { id: "a" }
+  await note.run(client, input)
+  await rename.run(client, input)
+  expect(queryClientFor(client).getQueryState(note.key(input))).toMatchObject({ data: "new", isInvalidated: true })
+  expect(client.$call.mock.calls.map(([feature, action]) => [feature, action])).toEqual([
+    ["notes", "get"],
+    ["notes", "update"]
+  ])
+})
+
+it("binds a workflow once to the repository and never sends a second request", async () => {
+  const client = { $call: vi.fn<BetterAppsClient["$call"]>() }
+  const reads = createRepository<Notes>({ feature: "notes" }).endpoints((build) => ({
+    counts: build.batchQuery("counts", {
+      field: "values",
+      limit: 2,
+      refetchInterval: (value) => (value === 0 ? 1000 : false)
+    })
+  }))
+  const { endpoints } = createRepository({
+    reads,
+    workflow: () => ({
+      update: async ({ id }: { id: string }) => ({ saved: id }),
+      remove: async ({ id }: { id: string }) => ({ removed: id })
+    })
+  }).endpoints((build) => ({
+    save: build.mutation("update"),
+    remove: build.mutation("remove")
+  }))
+  expect(await endpoints.save.run(client, { id: "a" })).toEqual({ saved: "a" })
+  expect(await endpoints.remove.run(client, { id: "a" })).toEqual({ removed: "a" })
+  expect(client.$call).not.toHaveBeenCalled()
+  expect(endpoints.counts.refetchInterval?.(0)).toBe(1000)
+  expect(endpoints.counts.refetchInterval?.(null)).toBe(false)
+})
+
+it("runs a custom write once without calling the default transport", async () => {
+  const client = { $call: vi.fn<BetterAppsClient["$call"]>() }
+  const write = vi.fn<(client: object, id: string) => Promise<{ removed: string }>>(async (_client, id) => ({
+    removed: id
+  }))
+  const { endpoints } = createRepository<Notes>({ feature: "notes" }).endpoints((build) => ({
+    remove: build.mutation("remove", { write, invalidates: [["notes", "list"]] })
+  }))
+  expect(await endpoints.remove.run(client, "one")).toEqual({ removed: "one" })
+  expect(write).toHaveBeenCalledTimes(1)
+  expect(client.$call).not.toHaveBeenCalled()
 })

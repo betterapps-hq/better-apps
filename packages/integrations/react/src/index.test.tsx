@@ -1,4 +1,4 @@
-import { bindReads, query, pages } from "@better-apps/query"
+import { bindReads, query, createRepository } from "@better-apps/query"
 import { act, render, renderHook, screen } from "@testing-library/react"
 import { BetterAppsClientError, createBetterAppsClient, createStore } from "better-apps/client"
 import type { ReactNode } from "react"
@@ -16,7 +16,7 @@ import {
 describe("shared queries", () => {
   it("keeps one subscription across equivalent inputs and stops on null", async () => {
     const read = vi.fn<() => Promise<{ rows: number[] }>>(async () => ({ rows: [1] }))
-    const client = bindReads({}, { feature: "test", endpoints: { list: query("test", "list", { read }) } }, {})
+    const client = bindReads({}, { feature: "test", endpoints: { list: query("test", "list", { read }) } })
     const show = vi.spyOn(client, "show")
     const view = renderHook((input: object | null) => useQueryRead(client, "list", input), {
       initialProps: { a: 1, b: 2 } as object | null
@@ -36,12 +36,13 @@ describe("shared queries", () => {
   })
 
   it("loads the next page for the active key only", async () => {
-    const list = pages("test", "list", {
-      read: async (_c, _input, _signal, cursor) =>
-        cursor ? { rows: [{ id: "2" }], cursor: null } : { rows: [{ id: "1" }], cursor: "next" },
-      cursor: (page) => page.cursor
-    })
-    const client = bindReads({}, { feature: "test", endpoints: { list } }, { list: "rows" })
+    type Reads = { list: { input: { limit: number }; output: { rows: { id: string }[]; cursor: string | null } } }
+    const source = createRepository<Reads, "list">({
+      feature: "test",
+      read: async (_client, _name, input) =>
+        input.cursor ? { rows: [{ id: "2" }], cursor: null } : { rows: [{ id: "1" }], cursor: "next" }
+    }).endpoints((build) => ({ list: build.infiniteQuery("list", { rows: "rows" }) }))
+    const client = bindReads({}, source)
     const view = renderHook(
       (enabled) => {
         const { key, read } = useQueryRead(client, "list", enabled ? { limit: 1 } : null)

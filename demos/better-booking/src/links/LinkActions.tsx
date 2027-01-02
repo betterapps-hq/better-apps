@@ -11,22 +11,23 @@ import { CopyIcon, EllipsisIcon, ExternalLinkIcon, PauseIcon, PencilIcon, PlayIc
 import { copyText } from "../lib/copyText"
 import { useAction } from "../lib/useAction"
 import { useRefusal } from "../lib/useRefusal"
+import { shortLinksRepository } from "../repositories"
 import { modals } from "../ui"
-import type { StudioLinks } from "./useStudioLinks"
 
 interface LinkActionsProps {
   link: ShortLink
-  client: StudioLinks["client"]
   onEdit: () => void
 }
 
-export function LinkActions({ link, client, onEdit }: LinkActionsProps) {
+export function LinkActions({ link, onEdit }: LinkActionsProps) {
+  const { mutateAsync: update } = shortLinksRepository.useUpdateLink(link?.id)
+  const { mutateAsync: removeLink } = shortLinksRepository.useRemoveLink(link.id)
   const { writeError, run } = useAction()
   useRefusal(writeError)
   const { id, code, shortUrl, enabled } = link
 
   const turn = () =>
-    run(() => client.update({ linkId: id, enabled: !enabled }), enabled ? "The link is off" : "The link is on")
+    run(() => update({ linkId: id, enabled: !enabled }), enabled ? "The link is off" : "The link is on")
 
   async function remove() {
     const confirmed = await modals.confirm({
@@ -36,7 +37,7 @@ export function LinkActions({ link, client, onEdit }: LinkActionsProps) {
       cancelLabel: "Keep it"
     })
     if (confirmed) {
-      await run(() => client.remove(id), "The link is deleted")
+      await run(() => removeLink({ linkId: id }), "The link is deleted")
     }
   }
 

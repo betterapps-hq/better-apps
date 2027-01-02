@@ -29,10 +29,10 @@ export async function savePhoto(
 ): Promise<void> {
   if (value && "file" in value) {
     const { id } = await value.file
-    await client.attach(subject, [id])
+    await client.attach({ ...subject, fileIds: [id] })
   }
   // The new one is on by now, so the place is never without.
   if (saved && "id" in saved && value !== saved) {
-    await client.detach(subject, saved.id)
+    await client.detach({ ...subject, fileId: saved.id })
   }
 }

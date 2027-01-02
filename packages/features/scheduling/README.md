@@ -345,10 +345,10 @@ A short link to a booking looks its key up each time, so it still opens for whoe
 `@better-apps/scheduling/react` has hooks with no UI. Make them once, from the app's type:
 
 ```ts
-import { createSchedulingHooks } from "@better-apps/scheduling/react"
+import { createSchedulingRepository } from "@better-apps/scheduling/react"
 import type { app } from "./server/app"
 
-export const { useAvailability, useBooking, useBookings } = createSchedulingHooks<typeof app>()
+export const { useAvailability, useBooking, useBookings } = createSchedulingRepository<typeof app>().views
 ```
 
 ```tsx

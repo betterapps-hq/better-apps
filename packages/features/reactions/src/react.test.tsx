@@ -6,7 +6,7 @@ import type { ReactNode } from "react"
 import { describe, expect, it, vi } from "vite-plus/test"
 import { acmePage } from "../test/app"
 import { browser } from "../test/browser"
-import { useReactionSettings, useReactors, useSubjectReactions } from "./react"
+import { reactionsRepository } from "./react"
 
 // `waitFor` gives up after a second by default, and a busy computer can take longer. The limit only ends a wait that
 // would never finish, short of the test's own timeout so the failure says what it waited for.
@@ -28,8 +28,8 @@ describe("reactions hooks", () => {
     await api.react({ ...inv1, emoji: "👍" }, as("ada"))
     const { result } = renderHook(
       () => ({
-        first: useSubjectReactions(inv1),
-        second: useSubjectReactions({ subjectType: "invoice", subjectId: "inv-2" })
+        first: reactionsRepository.views.useSubjectReactions(inv1),
+        second: reactionsRepository.views.useSubjectReactions({ subjectType: "invoice", subjectId: "inv-2" })
       }),
       { wrapper }
     )
@@ -53,7 +53,7 @@ describe("reactions hooks", () => {
   it("keeps the single-reaction limit for mounted records after a reset", async () => {
     const { api, as, wrapper, reactions, hold, requests } = rendered("bob", { maxPerUser: 1 })
     await api.react({ ...inv1, emoji: "👍" }, as("bob"))
-    const { result } = renderHook(() => useSubjectReactions(inv1), { wrapper })
+    const { result } = renderHook(() => reactionsRepository.views.useSubjectReactions(inv1), { wrapper })
     const ready = () =>
       waitFor(() => {
         expect(result.current.reactions[0]?.reacted).toBe(true)
@@ -79,7 +79,7 @@ describe("reactions hooks", () => {
   it("report a refused toggle until the next one, and not one a reset cancelled", async () => {
     const { reactions, wrapper } = rendered()
     const locked = { subjectType: "invoice", subjectId: "inv-locked" } as const
-    const { result } = renderHook(() => useSubjectReactions(locked), { wrapper })
+    const { result } = renderHook(() => reactionsRepository.views.useSubjectReactions(locked), { wrapper })
     await waitFor(() => expect(result.current.state).toBe("ready"))
     await act(async () => {
       await result.current.toggle("👍")
@@ -97,10 +97,13 @@ describe("reactions hooks", () => {
   it("ignore a late refusal on a locked invoice after a successful toggle on another invoice", async () => {
     const { api, as, wrapper, holdAnswer, answered } = rendered()
     await api.react({ ...inv1, emoji: "👍" }, as("bob"))
-    const { result, rerender } = renderHook((subjectId) => useSubjectReactions({ subjectType: "invoice", subjectId }), {
-      wrapper,
-      initialProps: "inv-locked"
-    })
+    const { result, rerender } = renderHook(
+      (subjectId) => reactionsRepository.views.useSubjectReactions({ subjectType: "invoice", subjectId }),
+      {
+        wrapper,
+        initialProps: "inv-locked"
+      }
+    )
     await waitFor(() => expect(result.current.state).toBe("ready"))
     const release = holdAnswer("react")
     let toggling!: Promise<void>
@@ -123,10 +126,13 @@ describe("reactions hooks", () => {
 
   it.each(["invoice change", "reset"])("clear a visible toggle error on %s", async (change) => {
     const { wrapper, reactions } = rendered()
-    const { result, rerender } = renderHook((subjectId) => useSubjectReactions({ subjectType: "invoice", subjectId }), {
-      wrapper,
-      initialProps: "inv-locked"
-    })
+    const { result, rerender } = renderHook(
+      (subjectId) => reactionsRepository.views.useSubjectReactions({ subjectType: "invoice", subjectId }),
+      {
+        wrapper,
+        initialProps: "inv-locked"
+      }
+    )
     await waitFor(() => expect(result.current.state).toBe("ready"))
     await act(async () => {
       await result.current.toggle("👍")
@@ -143,9 +149,9 @@ describe("reactions hooks", () => {
   it("show public counts when a signed-out visitor opens a list that requires sign-in", async () => {
     const { api, as, wrapper, requests } = rendered(null)
     await api.react({ ...acmePage, emoji: "👍" }, as("ada"))
-    const counts = renderHook(() => useSubjectReactions(acmePage), { wrapper })
+    const counts = renderHook(() => reactionsRepository.views.useSubjectReactions(acmePage), { wrapper })
     await waitFor(() => expect(counts.result.current.reactions).toHaveLength(1))
-    const people = renderHook(() => useReactors(acmePage, "👍"), { wrapper })
+    const people = renderHook(() => reactionsRepository.views.useReactors(acmePage, "👍"), { wrapper })
     await waitFor(() => expect(people.result.current.error).toMatchObject({ status: 401 }))
     expect(people.result.current.userIds).toEqual([])
     expect(counts.result.current.state).not.toBe("error")
@@ -161,7 +167,10 @@ describe("reactions hooks", () => {
     const wrapper = ({ children }: { children: ReactNode }) => (
       <BetterAppsProvider client={expired}>{children}</BetterAppsProvider>
     )
-    const { result } = renderHook(() => [useReactors(inv1, "👍"), useReactors(inv1, "🎉")], { wrapper })
+    const { result } = renderHook(
+      () => [reactionsRepository.views.useReactors(inv1, "👍"), reactionsRepository.views.useReactors(inv1, "🎉")],
+      { wrapper }
+    )
     await waitFor(() => expect(result.current[0]?.state).toBe("error"))
     expect(result.current[1]?.error).toBe(error)
     expect(call).toHaveBeenCalledTimes(2)
@@ -170,7 +179,7 @@ describe("reactions hooks", () => {
   it("load who reacted with an emoji", async () => {
     const { api, as, wrapper } = rendered()
     await api.react({ ...inv1, emoji: "🎉" }, as("ada"))
-    const { result } = renderHook(() => useReactors(inv1, "🎉"), { wrapper })
+    const { result } = renderHook(() => reactionsRepository.views.useReactors(inv1, "🎉"), { wrapper })
     expect(result.current.state).toBe("loading")
     await waitFor(() => expect(result.current.state).toBe("ready"))
     expect(result.current.userIds).toEqual(["ada"])
@@ -185,7 +194,7 @@ describe("reactions hooks", () => {
   it("keep showing who reacted while the list loads again after a change", async () => {
     const { api, as, holdAnswer, reactions, requests, wrapper } = rendered()
     await api.react({ ...inv1, emoji: "🎉" }, as("ada"))
-    const { result } = renderHook(() => useReactors(inv1, "🎉"), { wrapper })
+    const { result } = renderHook(() => reactionsRepository.views.useReactors(inv1, "🎉"), { wrapper })
     await waitFor(() => expect(result.current.state).toBe("ready"))
     const release = holdAnswer("listReactors")
     await act(async () => {
@@ -204,24 +213,30 @@ describe("reactions hooks", () => {
 describe("useReactionSettings", () => {
   it("loads how reactions work on a record, or the error", async () => {
     const { wrapper } = rendered()
-    const { result } = renderHook(() => useReactionSettings(inv1), { wrapper })
-    expect(result.current.settings).toBeNull()
-    await waitFor(() => expect(result.current.settings).toMatchObject({ maxPerUser: 20, emojis: null }))
-    const hidden = renderHook(() => useReactionSettings({ subjectType: "invoice", subjectId: "inv-globex" }), {
-      wrapper
-    })
+    const { result } = renderHook(() => reactionsRepository.useReactionSettings(inv1), { wrapper })
+    expect(result.current.data).toBeUndefined()
+    await waitFor(() => expect(result.current.data).toMatchObject({ maxPerUser: 20, emojis: null }))
+    const hidden = renderHook(
+      () => reactionsRepository.useReactionSettings({ subjectType: "invoice", subjectId: "inv-globex" }),
+      {
+        wrapper
+      }
+    )
     await waitFor(() => expect(hidden.result.current.error).toMatchObject({ code: "NOT_FOUND" }))
   })
 })
 
 it("clears a previous settings refusal when the record changes", async () => {
   const { wrapper } = rendered()
-  const view = renderHook((id: string) => useReactionSettings({ subjectType: "invoice", subjectId: id }), {
-    wrapper,
-    initialProps: "inv-globex"
-  })
+  const view = renderHook(
+    (id: string) => reactionsRepository.useReactionSettings({ subjectType: "invoice", subjectId: id }),
+    {
+      wrapper,
+      initialProps: "inv-globex"
+    }
+  )
   await waitFor(() => expect(view.result.current.error).toBeTruthy())
   view.rerender("inv-1")
   expect(view.result.current.error).toBeNull()
-  await waitFor(() => expect(view.result.current.settings).toBeTruthy())
+  await waitFor(() => expect(view.result.current.data).toBeTruthy())
 })

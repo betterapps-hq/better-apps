@@ -1,17 +1,4 @@
-import {
-  useCreateThread,
-  useDeleteComment,
-  useDeleteThread,
-  useEditComment,
-  useReopenThread,
-  useReply,
-  useResolveThread,
-  useThread,
-  useThreads,
-  type Subject,
-  type ThreadOf,
-  type Viewer
-} from "@better-apps/comments/react"
+import { type Subject, type ThreadOf, type Viewer } from "@better-apps/comments/react"
 import type { DraftHandoff } from "@better-apps/uploadcn/react"
 import {
   Avatar,
@@ -53,6 +40,7 @@ import {
   EmojiButton,
   FormatBar,
   isEmptyNow,
+  type MentionTarget,
   MentionButton,
   pickedName,
   useCommentEditor,
@@ -61,10 +49,21 @@ import {
 import { CommentReactions, RemoveReactionsMenu } from "./comment-reactions"
 import { formatDay, formatTime, plural } from "./format"
 import { AttachButton, CommentFileList, CommentForm, DraftFiles, useCommentFiles } from "./invoice-files"
+import { commentsRepository } from "./repositories"
 import { contentOf, mentionedIn, type NameOf, type RichText } from "./rich-text"
 import { Stop, type StopProps } from "./stop"
 import { alerts, modals } from "./ui"
 import { useTeamMember, useViewer } from "./viewer"
+
+const {
+  useCreateThread,
+  useReply,
+  useEditComment,
+  useDeleteComment,
+  useResolveThread,
+  useReopenThread,
+  useDeleteThread
+} = commentsRepository
 
 export type Thread = ThreadOf<CommentTypes>
 
@@ -122,7 +121,7 @@ interface ProviderProps {
 /** What the approval beside the invoice and the timeline below it share about its comments. */
 export function InvoiceCommentsProvider({ subject, children }: ProviderProps) {
   const [opened, setAllOpened] = useState<ReadonlySet<string>>(new Set())
-  const { viewer: commenter } = useThreads<CommentTypes>(subject)
+  const { viewer: commenter } = commentsRepository.views.useThreads(subject)
 
   function setOpened(threadId: string, isOpened: boolean) {
     setAllOpened((ids) => new Set(isOpened ? [...ids, threadId] : [...ids].filter((id) => id !== threadId)))
@@ -154,12 +153,12 @@ export function InvoiceCommentsProvider({ subject, children }: ProviderProps) {
  */
 export function CommentQuote({ threadId }: { threadId: string }) {
   const { subject, showThread } = useInvoiceComments()
-  const isThere = useThreads<CommentTypes>(subject).threads.some(({ id }) => id === threadId)
+  const isThere = commentsRepository.views.useThreads(subject).threads.some(({ id }) => id === threadId)
   return isThere ? <ThreadQuote threadId={threadId} onShow={() => showThread(threadId)} /> : null
 }
 
 function ThreadQuote({ threadId, onShow }: { threadId: string; onShow(): void }) {
-  const [first] = useThread<CommentTypes>(threadId).comments
+  const [first] = commentsRepository.views.useThread(threadId).comments
   const { nameOf } = useNames(threadId)
   return first && first.deletedAt === null ? (
     <button type="button" className="comment-quote" onClick={onShow}>
@@ -206,7 +205,7 @@ function GuestNameField({ guest }: GuestNameFieldProps) {
  */
 function WriteError({ id, error }: { id?: string | undefined; error: Error }) {
   const { subject } = useInvoiceComments()
-  const { refresh } = useThreads<CommentTypes>(subject)
+  const { refresh } = commentsRepository.views.useThreads(subject)
   const { href } = useLocation()
   const code = error instanceof BetterAppsClientError ? error.code : null
   return (
@@ -301,7 +300,7 @@ interface CommentBoxProps {
   /** What the button says. */
   action: string
   /** The thread being replied to, or the subject a new thread starts on, which decides who can be mentioned. */
-  target: { threadId: string } | Subject
+  target: MentionTarget
   startsFocused?: boolean
   /** Who can read it. */
   audience: Audience
@@ -460,7 +459,7 @@ export function Composer() {
         onPickAudience={setAudience}
         error={create.error}
         post={async (body, guestName) => {
-          const { comment } = await create.mutate({
+          const { comment } = await create.mutateAsync({
             ...subject,
             comment: contentOf(body),
             guestName,
@@ -534,7 +533,7 @@ interface EditBoxProps {
 /** Names the people who wrote a thread's comments, and those they mention. */
 function useNames(threadId: string) {
   const viewer = useViewer()
-  const { users } = useThread<CommentTypes>(threadId)
+  const { users } = commentsRepository.views.useThread(threadId)
   const nameOf: NameOf = (userId) => (userId === viewer?.id ? viewer.name : users[userId]?.name) ?? pickedName(userId)
   return {
     nameOf,
@@ -565,7 +564,7 @@ interface ThreadStopProps extends Partial<Pick<StopProps, "marker" | "title" | "
  */
 export function ThreadStop({ thread, onGone, marker, title, ...stop }: ThreadStopProps) {
   const { opened, setOpened } = useInvoiceComments()
-  const { comments } = useThread<CommentTypes>(thread.id)
+  const { comments } = commentsRepository.views.useThread(thread.id)
   const { authorOf } = useNames(thread.id)
   const [first] = comments
   const author = first ? authorOf(first) : "Someone"
@@ -625,7 +624,7 @@ interface ThreadCardProps extends Pick<ThreadStopProps, "thread" | "onGone"> {
 /** What was said in a thread, with a way to reply and what can be done with it for whoever can comment. */
 function ThreadCard({ thread, titleId, author, onGone }: ThreadCardProps) {
   const { commenter, setOpened } = useInvoiceComments()
-  const { comments, state, isPending, hasMore, loadMore } = useThread<CommentTypes>(thread.id)
+  const { comments, state, isPending, hasMore, loadMore } = commentsRepository.views.useThread(thread.id)
   const { nameOf, authorOf } = useNames(thread.id)
   const reply = useReply()
   const resolve = useResolveThread()
@@ -651,7 +650,7 @@ function ThreadCard({ thread, titleId, author, onGone }: ThreadCardProps) {
     const resolving = thread.status === "open"
     // Resolving folds the thread into one line, taking its focused button, so focus moves to what opens it again.
     setOpened(thread.id, false)
-    const changing = (resolving ? resolve : reopen).mutate({ threadId: thread.id })
+    const changing = (resolving ? resolve : reopen).mutateAsync({ threadId: thread.id })
     requestAnimationFrame(() =>
       document.getElementById(resolving ? `thread-${thread.id}-toggle` : `thread-${thread.id}`)?.focus()
     )
@@ -672,7 +671,7 @@ function ThreadCard({ thread, titleId, author, onGone }: ThreadCardProps) {
     if (!confirmed) {
       return
     }
-    const deleting = removeThread.mutate({ threadId: thread.id })
+    const deleting = removeThread.mutateAsync({ threadId: thread.id })
     requestAnimationFrame(onGone)
     try {
       await deleting
@@ -694,7 +693,7 @@ function ThreadCard({ thread, titleId, author, onGone }: ThreadCardProps) {
     if (!confirmed) {
       return
     }
-    const deleting = remove.mutate({ commentId })
+    const deleting = remove.mutateAsync({ commentId })
     // The comment's menu leaves with its text, and the thread with its last comment, so focus moves to what stays.
     requestAnimationFrame(() => (last ? onGone() : document.getElementById(`thread-${thread.id}`)?.focus()))
     try {
@@ -754,7 +753,7 @@ function ThreadCard({ thread, titleId, author, onGone }: ThreadCardProps) {
           audience={isTeamOnly ? "team" : "default"}
           error={reply.error}
           post={async (body, guestName) => {
-            const { comment } = await reply.mutate({ threadId: thread.id, ...contentOf(body), guestName })
+            const { comment } = await reply.mutateAsync({ threadId: thread.id, ...contentOf(body), guestName })
             return comment.id
           }}
           onClose={() => setReplying(false)}
@@ -816,7 +815,7 @@ function CommentItem(props: CommentItemProps) {
   async function save(body: RichText) {
     setEditing(null)
     try {
-      await edit.mutate({ commentId: comment.id, ...contentOf(body) })
+      await edit.mutateAsync({ commentId: comment.id, ...contentOf(body) })
     } catch (error) {
       setEditing(body)
       reportError("The comment couldn’t be saved", error)

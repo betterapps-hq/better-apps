@@ -13,14 +13,13 @@ import { checkGiven } from "../forms/checks"
 import { useAppForm } from "../forms/useAppForm"
 import { useAction } from "../lib/useAction"
 import { shownAddress } from "../lib/words"
+import { shortLinksRepository } from "../repositories"
 import { sharedOnOf } from "./linkNotes"
 import type { LinkTarget } from "./useLinkTargets"
-import type { StudioLinks } from "./useStudioLinks"
 
 interface LinkDialogProps {
   /** The link to change, or `null` to make one. */
   link: ShortLink | null
-  client: StudioLinks["client"]
   targets: readonly LinkTarget[]
   /** Where the organization's links open. */
   origin: string
@@ -28,16 +27,18 @@ interface LinkDialogProps {
 }
 
 /** Makes a short link, or changes the note of where one is shared. */
-export function LinkDialog({ link, client, targets, origin, onClose }: LinkDialogProps) {
+export function LinkDialog({ link, targets, origin, onClose }: LinkDialogProps) {
+  const { mutateAsync: update } = shortLinksRepository.useUpdateLink(link?.id)
+  const { mutateAsync: create } = shortLinksRepository.useCreateLink()
   const { writeError, run } = useAction()
 
   function save({ targetId, sharedOn, code }: { targetId: string; sharedOn: string; code: string }) {
     const metadata = { sharedOn }
     if (link) {
-      return client.update({ linkId: link.id, metadata })
+      return update({ linkId: link.id, metadata })
     }
     const { subjectType, subjectId } = targets.find((target) => target.subjectId === targetId)!
-    return client.create({ target: { subjectType, subjectId }, owner: "org", metadata, code: code || undefined })
+    return create({ target: { subjectType, subjectId }, owner: "org", metadata, code: code || undefined })
   }
 
   const form = useAppForm({

@@ -8,30 +8,18 @@ export {
   type Denial,
   type Permission
 } from "./session"
-export {
-  query,
-  mutation,
-  command,
-  type CommandOperation,
-  type Args,
-  type QueryOperation,
-  type MutationOperation,
-  type ReadOptions,
-  type WriteOptions
-} from "./operations"
+export { query, type CommandOperation, type Args, type QueryOperation, type MutationOperation } from "./operations"
 export type { QueryKey, QueryClient } from "@tanstack/query-core"
-export { pages, type PageOptions, type PageOperation } from "./pages"
-export {
-  actions,
-  type InputOfAction,
-  type OutputOfAction,
-  type QuerySubject,
-  type SubjectRow,
-  type PageInput
-} from "./actions"
+export type { PageOperation } from "./pages"
+export { type InputOfAction, type OutputOfAction, type QuerySubject, type SubjectRow, type PageInput } from "./actions"
 export type { InfiniteData } from "@tanstack/query-core"
 export {
   createRepository,
+  dispatch,
+  type ClientQuery,
+  type ClientPage,
+  type ClientMutation,
+  type ClientCommand,
   type Endpoint,
   type Endpoints,
   type FeatureRepository,

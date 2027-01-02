@@ -1,4 +1,4 @@
-import { useDomains, type Domain } from "@better-apps/domains/react"
+import { domainsRepository, type Domain } from "@better-apps/domains/react"
 import { Button } from "@buildkitgg/shadcn"
 import { Link, useNavigate } from "@tanstack/react-router"
 import { ChevronLeftIcon, RefreshCwIcon } from "lucide-react"
@@ -19,7 +19,8 @@ export function ConnectPage({ domain }: { domain: Domain }) {
   const name = shownHost(hostname)
   const navigate = useNavigate()
   const { organization } = useViewer()
-  const { check, calls } = useDomains()
+  const { calls } = domainsRepository.views.useDomains()
+  const { mutateAsync: check } = domainsRepository.useCheckDomain(id)
   const { writeError, run } = useAction()
   useRefusal(writeError)
   const isPointed = records.some(({ purpose, found }) => purpose === "routing" && found)
@@ -54,7 +55,7 @@ export function ConnectPage({ domain }: { domain: Domain }) {
         {/* While the address points nowhere yet, its card says so. */}
         {error && (status === "failed" || isPointed) && <p className="connect-note">{error}</p>}
         <div className="connect-check">
-          <Button aria-disabled={isChecking} onClick={() => void run(() => check(id))}>
+          <Button aria-disabled={isChecking} onClick={() => void run(() => check({ domainId: id }))}>
             <RefreshCwIcon className={isChecking ? "is-turning" : ""} />
             {isChecking ? "Checking" : "Check again"}
           </Button>

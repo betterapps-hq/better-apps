@@ -1,9 +1,10 @@
-import { useAttachmentSettings, useDraftAttachments } from "@better-apps/attachments/react"
+import { useDraftAttachments } from "@better-apps/attachments/react"
 import { Button, FieldError } from "@buildkitgg/shadcn"
 import { AtSignIcon, PaperclipIcon } from "lucide-react"
 import { useRef, useState, type DragEvent, type FormEvent } from "react"
 import { flushSync } from "react-dom"
 import type { AttachmentTypes } from "../appTypes"
+import { attachmentsRepository } from "../repositories"
 import { alerts } from "../ui"
 import { DraftField } from "./DraftField"
 import { DraftFiles } from "./DraftFiles"
@@ -38,7 +39,7 @@ export function CommentForm(props: CommentFormProps) {
   const editor = useDraftEditor({ label, placeholder, initial, startsFocused })
   const isEmpty = useIsEmpty(editor)
   const files = useDraftAttachments<AttachmentTypes>("comments.comment")
-  const { settings } = useAttachmentSettings<AttachmentTypes>("comments.comment")
+  const { data: settings = null } = attachmentsRepository.useAttachmentSettings({ subjectType: "comments.comment" })
   const picker = useRef<HTMLInputElement>(null)
   const [error, setError] = useState<string | null>(null)
   const [isPosting, setPosting] = useState(false)

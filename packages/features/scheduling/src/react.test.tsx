@@ -7,11 +7,11 @@ import { describe, expect, expectTypeOf, it } from "vite-plus/test"
 import { z } from "zod"
 import { at, giveHours, guest, openForBooking, setup, stopTheClock, visitor, type TestApp } from "../test/app"
 import { browser } from "../test/browser"
-import { createSchedulingHooks } from "./react"
+import { createSchedulingRepository } from "./react"
 
 stopTheClock()
 
-const hooks = createSchedulingHooks<TestApp["app"]>()
+const hooks = createSchedulingRepository<TestApp["app"]>().views
 const january = { from: "2027-01-01T00:00:00Z", to: "2027-02-01T00:00:00Z", timeZone: "Europe/London" }
 const february = { from: "2027-02-01T00:00:00Z", to: "2027-03-01T00:00:00Z", timeZone: "Europe/London" }
 const day = (date: string) => ({ from: `${date}T00:00:00Z`, to: `${date}T23:59:00Z`, timeZone: "Europe/London" })
@@ -1084,7 +1084,7 @@ describe("an app with its own schemas", () => {
       metadata: { event: z.object({ level: z.string() }), eventType: z.object({ color: z.string() }) },
       additionalFields: z.object({ topic: z.string(), seats: z.number().default(1) })
     })
-    const own = createSchedulingHooks<typeof test.app>()
+    const own = createSchedulingRepository<typeof test.app>().views
     const { id: eventTypeId } = await openForBooking(
       { as: test.as, api: test.api as never },
       { metadata: { color: "red" } as never }

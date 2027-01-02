@@ -42,3 +42,20 @@ it("rejects a calendar that repeats a cursor before it can report incomplete ava
   await expect(calendar.run({ scheduling: { listEvents } }, input)).rejects.toThrow(/cursor/)
   expect(listEvents).toHaveBeenCalledTimes(2)
 })
+
+it("passes an unbounded calendar cursor once and preserves host flags across pages", async () => {
+  const listEvents = vi
+    .fn<(input: unknown) => Promise<unknown>>()
+    .mockResolvedValueOnce({ events: [{ id: "a", viewer: { role: "host" } }], cursor: "next" })
+    .mockResolvedValueOnce({ events: [{ id: "b", viewer: { role: "guest" } }], cursor: null })
+  const client = { scheduling: { listEvents } }
+  const { listEvents: events } = createSchedulingRepository().endpoints
+  await events.run(client, {})
+  await events.more(client, {})
+  const data = await events.run(client, {})
+  expect(data.pages).toMatchObject([
+    { events: [{ viewer: { isHost: true } }] },
+    { events: [{ viewer: { isHost: false } }] }
+  ])
+  expect(listEvents.mock.calls.map(([input]) => input)).toEqual([{}, { cursor: "next" }])
+})

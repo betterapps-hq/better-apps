@@ -186,8 +186,9 @@ that [hears every event](../../core/better-apps/README.md#hearing-every-event) g
 ## In the browser
 
 If the server denies access to a record, the client clears its reactions and the lists of people who reacted. On a 401,
-the client clears cached data for the session. If only the names require sign-in, `useSubjectReactions` reloads the
-counts so visitors can still see public reactions. A temporary outage keeps the last successful result.
+the client clears cached data for the session. If only the names require sign-in,
+`reactionsRepository.views.useSubjectReactions` reloads the counts so visitors can still see public reactions. A
+temporary outage keeps the last successful result.
 
 `@better-apps/reactions/client` keeps reactions in a store any framework can bind to, with no server code in the bundle:
 
@@ -226,8 +227,8 @@ await reactions.toggle({ subjectType: "invoice", subjectId: "inv-1", emoji: "üë
   emoji's, one person's, or both. It calls the server until it's done, then loads the record again.
 - `loadReactors` and `loadMoreReactors` fill `reactors` and `users` for tooltips. Lists of who reacted aren't changed in
   place: any write, live event or removal on a record marks its lists `stale`, including one whose page was on its way
-  meanwhile, and a stale list keeps showing until it loads again. `useReactors` loads a stale list again, one load at a
-  time, and returns `stale`. `loadSettings` fills `settings`.
+  meanwhile, and a stale list keeps showing until it loads again. `reactionsRepository.views.useReactors` loads a stale
+  list again, one load at a time, and returns `stale`. `loadSettings` fills `settings`.
 - `dehydrate` and `hydrate` carry a server render's loads to the browser. `reset` empties the store and cancels calls
   under way when the signed-in person changes without a page load.
 - `normalizeEmoji` is exported here too, for pickers that compare emoji.
@@ -235,17 +236,20 @@ await reactions.toggle({ subjectType: "invoice", subjectId: "inv-1", emoji: "üë
 `@better-apps/reactions/react` has hooks over the same store, with no UI:
 
 ```tsx
-import { useReactionSettings, useReactors, useSubjectReactions } from "@better-apps/reactions/react"
+import { reactionsRepository } from "@better-apps/reactions/react"
 
-const { reactions, toggle, isPending, writeError } = useSubjectReactions({ subjectType: "invoice", subjectId })
-const { userIds, users } = useReactors({ subjectType: "invoice", subjectId }, "üëç")
-const { settings } = useReactionSettings({ subjectType: "invoice", subjectId })
+const { reactions, toggle, isPending, writeError } = reactionsRepository.views.useSubjectReactions({
+  subjectType: "invoice",
+  subjectId
+})
+const { userIds, users } = reactionsRepository.views.useReactors({ subjectType: "invoice", subjectId }, "üëç")
+const { data: settings } = reactionsRepository.useReactionSettings({ subjectType: "invoice", subjectId })
 ```
 
 Records that mount together, such as every comment in a thread, load in one call.
 
-`useSubjectReactions` reports a `writeError` only if the most recent toggle on the current record fails. Starting
-another toggle, switching records or resetting the client clears the error.
+`reactionsRepository.views.useSubjectReactions` reports a `writeError` only if the most recent toggle on the current
+record fails. Starting another toggle, switching records or resetting the client clears the error.
 
 ## Tables
 

@@ -4,6 +4,7 @@ import {
   forget,
   queryClientFor,
   refresh,
+  type InputOfAction,
   type Snapshot,
   type InfiniteData,
   type QueryOperation,
@@ -22,7 +23,6 @@ import type { WorkflowsFeature } from "./feature"
 import { limits } from "./limits"
 import type { OneOfMany } from "./oneOfMany"
 import type { OrganizationFlow } from "./orgFlows"
-import { createWorkflowsRepository } from "./query"
 import {
   effectOf,
   findRun,
@@ -42,7 +42,7 @@ import {
 } from "./reads"
 import type { Decision } from "./schema"
 import type { RunAndViewer } from "./viewRuns"
-import { paged, workflowReads } from "./workflowReads"
+import { paged, workflowReads, previewRead } from "./workflowReads"
 
 export type { Loaded, PagedName, ReadName, Reads } from "./reads"
 
@@ -68,6 +68,7 @@ export type DehydratedWorkflows = { reads: Record<string, JsonValue> }
 export type Writes = {
   start: RunAndViewer
   startMany: { batch: string; results: OneOfMany<RunAndViewer>[] }
+  respond: RunAndViewer
   approve: RunAndViewer
   reject: RunAndViewer
   requestChanges: RunAndViewer
@@ -93,12 +94,7 @@ type ResponseName = "approve" | "reject" | "requestChanges" | "abstain"
 
 type Api = BetterAppsClient<BetterApp<readonly [WorkflowsFeature]>>["workflows"]
 
-// An app typed only as `BetterApp` could have any flows.
-type ApiOf<App> = BetterAppsClient<App> extends { workflows: infer Own } ? Own : Api
-
-/** What an action takes, from the app's own type. */
-type InputOf<App, Name extends string> =
-  ApiOf<App> extends { [Each in Name]: (input: infer Input, options?: CallOptions) => unknown } ? Input : never
+type InputOf<App, Name extends string> = InputOfAction<WorkflowsFeature, App, Name & keyof Api>
 
 /** What a read takes, from the app's own type. The store adds a longer list's `cursor` and `limit`. */
 export type ReadInput<App, Name extends ReadName> = Name extends "inbox" | "inboxCount" | "listFlows"
@@ -188,6 +184,7 @@ function writersFor(api: Api): Writers {
       const { batch, results } = await api.startMany(input, options)
       return { batch, results: results.map(reviveResult) }
     },
+    respond: one(api.respond),
     approve: respond("approve"),
     reject: respond("reject"),
     requestChanges: respond("changes"),
@@ -244,16 +241,14 @@ function updatePages(previous: InfiniteData<Loaded<unknown>> | undefined, list: 
 
 function createClientFor(client: object, api: Api): WorkflowsClient {
   const cache = queryClientFor(client)
-  const repository = createWorkflowsRepository()
+  const repository = workflowReads()
   type Value = Reads[ReadName]["data"]
   type Operation = QueryOperation<never, Value> | PageOperation<never, Loaded<unknown>>
   const operations = new Map<string, Operation>()
   for (const endpoint of Object.values(repository.endpoints)) {
-    if ((endpoint.kind === "query" || endpoint.kind === "pages") && endpoint.action !== "statusMany") {
-      operations.set(endpoint.action, endpoint as Operation)
-    }
+    operations.set(endpoint.action, endpoint as Operation)
   }
-  operations.set("preview", workflowReads<BetterApp>().read("preview"))
+  operations.set("preview", previewRead)
   const cacheKey = (key: string) => {
     const { name, input } = refOf(key)
     return ["workflows", name, input]
@@ -326,7 +321,8 @@ function createClientFor(client: object, api: Api): WorkflowsClient {
           }
         }
         if (read.stale) {
-          void cache.invalidateQueries({ queryKey, exact: true, refetchType: "none" })
+          // TanStack refreshes mounted endpoint hooks. Composed views load stale reads through ensure().
+          void cache.invalidateQueries({ queryKey, exact: true })
         }
       }
     }

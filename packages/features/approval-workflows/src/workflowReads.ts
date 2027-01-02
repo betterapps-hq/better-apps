@@ -1,6 +1,13 @@
-import { query, pages } from "@better-apps/query"
+import { createRepository, query } from "@better-apps/query"
 import type { BetterApp } from "better-apps"
-import { largestPage, pageSize, type BetterAppsClient, type CallOptions, type Serialized } from "better-apps/client"
+import {
+  queryKey,
+  largestPage,
+  pageSize,
+  type BetterAppsClient,
+  type CallOptions,
+  type Serialized
+} from "better-apps/client"
 import type { ReadInput } from "./client"
 import type { WorkflowsFeature } from "./feature"
 import { revive, type Loaded, type ReadName, type PagedName, type Reads } from "./reads"
@@ -23,8 +30,16 @@ async function readPages<Item>(
   readPage: (page: { cursor?: string; limit: number }, options: CallOptions) => Promise<Loaded<Item>>
 ): Promise<Loaded<Item>> {
   const items: Item[] = []
+  const seen = new Set<string>()
   let next = cursor
   do {
+    signal?.throwIfAborted()
+    if (next !== null) {
+      if (seen.has(next)) {
+        throw new Error("The workflow list returned a repeated cursor.")
+      }
+      seen.add(next)
+    }
     const limit = Math.min(largestPage, wanted - items.length)
     const page = await readPage(next === null ? { limit } : { limit, cursor: next }, { signal })
     items.push(...page.items)
@@ -69,22 +84,54 @@ function loadersFor(api: Api): Loaders {
 }
 
 export const paged = new Set<ReadName>(["list", "listCheckRuns", "inbox", "history", "organizationHistory"])
-export function workflowReads<App>() {
-  function load<K extends ReadName>(name: K) {
-    return async (client: object, input: ReadInput<App, K>, signal: AbortSignal, cursor: string | null = null) => {
-      const api = (client as { workflows: Api }).workflows
-      const answer = await loadersFor(api)[name](input as Reads[K]["input"], { signal, cursor, wanted: pageSize })
-      return revive[name](answer)
-    }
-  }
-  function read<K extends Exclude<ReadName, PagedName>>(name: K) {
-    return query("workflows", name, { read: load(name) })
-  }
-  function list<K extends PagedName>(name: K) {
-    return pages<ReadInput<App, K>, Reads[K]["data"]>("workflows", name, {
-      read: load(name),
-      cursor: (last) => last.cursor
-    })
-  }
-  return { read, list }
+
+export type WorkflowReads<App> = { [K in ReadName]: { input: ReadInput<App, K>; output: Reads[K]["data"] } }
+
+async function load<K extends ReadName>(
+  client: object,
+  name: K,
+  input: Reads[K]["input"],
+  signal: AbortSignal,
+  cursor: string | null
+) {
+  const api = (client as { workflows: Api }).workflows
+  const answer = await loadersFor(api)[name](input, { signal, cursor, wanted: pageSize })
+  return revive[name](answer)
+}
+
+// The composed view can hydrate an existing preview. The public preview command never caches its input.
+export const previewRead = query("workflows", "preview", {
+  read: (client, input: Reads["preview"]["input"], signal) => load(client, "preview", input, signal, null)
+})
+
+function readWorkflow(client: object, name: ReadName, input: Record<string, unknown>, signal: AbortSignal) {
+  return load(
+    client,
+    name,
+    input as Reads[typeof name]["input"],
+    signal,
+    typeof input?.cursor === "string" ? input.cursor : null
+  )
+}
+
+const source = { feature: "workflows", access: queryKey, read: readWorkflow }
+// These calls have no app-specific input. Bind them once so emitted declarations need no app type.
+const common = createRepository<WorkflowReads<unknown>, PagedName>(source).endpoints((build) => ({
+  inbox: build.infiniteQuery("inbox", { rows: "items" }),
+  inboxCount: build.query("inboxCount"),
+  listFlows: build.query("listFlows")
+}))
+
+export function workflowReads<App = BetterApp>() {
+  return createRepository<WorkflowReads<App>, PagedName>(source).endpoints((build) => ({
+    ...common.endpoints,
+    listRuns: build.infiniteQuery("list", { rows: "items" }),
+    listCheckRuns: build.infiniteQuery("listCheckRuns", { rows: "items" }),
+    run: build.query("get"),
+    latestRun: build.query("getLatest"),
+    runStatus: build.query("status"),
+    runHistory: build.infiniteQuery("history", { rows: "items" }),
+    organizationHistory: build.infiniteQuery("organizationHistory", { rows: "items" }),
+    flow: build.query("getFlow")
+  }))
 }

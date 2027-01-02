@@ -51,15 +51,15 @@ function resourceKey(name: ReadName, input: QueryData, missing: ReadName) {
 }
 
 /** A 401 ends the session. A 404 affects just one resource. A 403 follows the permission that was lost. */
-export function accessKey(name: ReadName, input: QueryData, refusal: { name: ReadName; status: 401 | 403 | 404 }) {
+export function accessKey(name: ReadName, input: QueryData, refusal: { action: ReadName; status: 401 | 403 | 404 }) {
   if (refusal.status === 401) {
     return "session"
   }
   if (refusal.status === 404) {
-    return resourceKey(name, input, refusal.name)
+    return resourceKey(name, input, refusal.action)
   }
 
-  const denied = access[refusal.name]
+  const denied = access[refusal.action]
   // Browsing the catalog needs either permission, so a denial rules out both.
   if (denied === "catalog") {
     return "session"

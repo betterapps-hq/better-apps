@@ -28,7 +28,7 @@ The hooks are made once, from the app's own type:
 
 ```ts
 // src/webhook-hooks.ts
-import { createWebhookHooks } from "@better-apps/webhooks/react"
+import { createWebhooksRepository } from "@better-apps/webhooks/react"
 import type { app } from "./server/app"
 
 export const {
@@ -44,7 +44,7 @@ export const {
   useWebhookConnection,
   useReceivedEvents,
   useReceivedEvent
-} = createWebhookHooks<typeof app>()
+} = createWebhooksRepository<typeof app>().views
 ```
 
 `import type` means nothing from the server reaches the page.

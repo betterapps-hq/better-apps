@@ -59,9 +59,7 @@ function joined(data: Loaded, field: string, idOf: Identity) {
 export function bindReads(
   client: object,
   repository: RepositoryDefinition<Endpoints>,
-  rows: Partial<Record<string, string>>,
-  idOf: Identity = (row) => row.id,
-  localError?: LocalError
+  { idOf = (row) => row.id, localError }: { idOf?: Identity; localError?: LocalError } = {}
 ) {
   const { feature, endpoints } = repository
   const cache = queryClientFor(client)
@@ -89,7 +87,8 @@ export function bindReads(
     if (held) {
       return held
     }
-    const field = rows[String(entry.queryKey[1])]
+    const op = reads.get(String(entry.queryKey[1]))
+    const field = op?.kind === "pages" ? op.rows : undefined
     const data = field && state.data ? joined(state.data as Loaded, field, idOf) : state.data
     const error = localError?.(entry.queryKey[2] as Data, refusalStatus(state.error)) ?? state.error
     const progress = data ? "ready" : "loading"
@@ -138,7 +137,7 @@ export function bindReads(
       } else {
         const options = op.options(client, input)
         const config = { ...options, meta: { ...options.meta, discardWhenHidden: true } }
-        const field = rows[name]
+        const field = op.rows
         const current = find(name, input)?.data as Data | undefined
         const count = field ? (current?.[field] as Data[] | undefined)?.length : 0
         const size = typeof input.limit === "number" ? input.limit : pageSize
@@ -165,10 +164,10 @@ export function bindReads(
   }
   async function loadMore(name: string, input: Data) {
     const op = operation(name)
-    const field = rows[name]
-    if (op.kind !== "pages" || !field) {
+    if (op.kind !== "pages" || !op.rows) {
       return
     }
+    const field = op.rows
     const entry = entryFor(name, input)
     const signal = featureSignal(client, feature)
     try {

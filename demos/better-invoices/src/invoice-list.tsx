@@ -1,4 +1,3 @@
-import { useThreadCounts } from "@better-apps/comments/react"
 import { Avatar, AvatarFallback } from "@buildkitgg/shadcn"
 import { Link } from "@tanstack/react-router"
 import { MessageSquareIcon } from "lucide-react"
@@ -9,6 +8,7 @@ import type { InvoiceStatus } from "./db/schema"
 import { formatDate, formatMoney, formatMonth, plural, totalsByCurrency } from "./format"
 import { DraftStanding, useWaitingForYou, type WaitingRequest } from "./invoice-approval"
 import type { ListedInvoice } from "./invoices.functions"
+import { commentsRepository } from "./repositories"
 
 /** The two halves of the list: what still needs something, and what's done. */
 export const invoiceViews = ["open", "paid"] as const
@@ -63,7 +63,7 @@ interface InvoiceGroupsProps {
 /** Invoices in groups, each opening from anywhere on its row. */
 export function InvoiceGroups({ invoices, order }: InvoiceGroupsProps) {
   const waiting = useWaitingForYou()
-  const counts = useThreadCounts(
+  const counts = commentsRepository.views.useThreadCounts(
     "invoice",
     invoices.map(({ id }) => id)
   )

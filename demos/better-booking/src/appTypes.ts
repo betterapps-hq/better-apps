@@ -1,5 +1,5 @@
 import type { AppAttachmentsTypes } from "@better-apps/attachments/client"
-import type { AppLinkSubjectType } from "@better-apps/short-links/client"
+import type { AppLinkSubjectType } from "@better-apps/short-links/query"
 import type { app } from "./server/app.server"
 
 /** The app's features, for typed clients and hooks. */

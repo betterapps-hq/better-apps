@@ -1,7 +1,6 @@
-import { useAttachments } from "@better-apps/attachments/react"
 import { FileTextIcon } from "lucide-react"
-import type { AttachmentTypes } from "../appTypes"
 import { fileSize } from "../lib/fileSize"
+import { attachmentsRepository } from "../repositories"
 import { commentSubject } from "./reactionEmojis"
 
 interface CommentFilesProps {
@@ -10,7 +9,7 @@ interface CommentFilesProps {
 
 /** The files on a comment. Each opens in its own tab. */
 export function CommentFiles({ commentId }: CommentFilesProps) {
-  const { files, state } = useAttachments<AttachmentTypes>(commentSubject(commentId))
+  const { files, state } = attachmentsRepository.views.useAttachments(commentSubject(commentId))
   if (state === "error") {
     return <p className="quiet">The files didn’t load.</p>
   }

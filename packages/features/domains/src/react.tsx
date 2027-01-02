@@ -1,24 +1,45 @@
-import { createHooks, type Repository, useBetterApps, usePendingWrites } from "@better-apps/react"
+import { createHooks, type Repository, usePendingWrites } from "@better-apps/react"
 import type { BetterApp } from "better-apps"
-import type { BetterAppsClient } from "better-apps/client"
 import { useMemo } from "react"
-import { domainList, domainStatus, domainCalls, createDomainsClient, type Domain, type DomainsClient } from "./client"
+import { domainList, type Domain } from "./query"
 import { createDomainsRepository as defineRepository } from "./query"
 
-export type DomainsRepository<App = BetterApp> = Repository<ReturnType<typeof defineRepository<App>>["endpoints"]>
+const views = { useDomains }
+
+export type DomainsRepository<App = BetterApp> = Repository<ReturnType<typeof defineRepository<App>>["endpoints"]> & {
+  views: typeof views
+}
 
 /** Bind once at module scope with the server app's type to narrow the available inputs. */
 export function createDomainsRepository<App = BetterApp>(): DomainsRepository<App> {
-  return createHooks(defineRepository<App>())
+  return createHooks(defineRepository<App>(), views)
 }
 
 export const domainsRepository: DomainsRepository = /* @__PURE__ */ createDomainsRepository()
 
-export * from "./client"
-
-/** The domains client for the nearest `BetterAppsProvider`. */
-export function useDomainsClient<App = BetterApp>(): DomainsClient {
-  return createDomainsClient(useBetterApps<BetterAppsClient<App>>())
+export type {
+  Domain,
+  DomainList,
+  NewDomain,
+  DomainStatus,
+  DomainKind,
+  CertificateStatus,
+  CheckedRecord,
+  DnsRecord,
+  RecordPurpose,
+  AddDomainInput
+} from "./query"
+export type DomainCall = "check" | "remove" | "primary"
+export type LoadState = "loading" | "ready" | "error"
+function domainCalls(pending: readonly { action: unknown; input: unknown }[]) {
+  const calls: Record<string, DomainCall> = {}
+  for (const { action, input } of pending) {
+    if (input && typeof input === "object" && "domainId" in input && typeof input.domainId === "string") {
+      const kind = action === "remove" ? "remove" : "check"
+      calls[input.domainId] = action === "setPrimary" ? "primary" : kind
+    }
+  }
+  return calls
 }
 
 const none: Domain[] = []
@@ -27,22 +48,20 @@ const none: Domain[] = []
  * The organization's domains and the calls that change them, loaded on first use. `list` holds the settings a screen
  * needs, such as whether the viewer can manage domains and the zone for subdomains, once loaded.
  */
-export function useDomains() {
-  const client = useDomainsClient()
-  const { data, error, isPending } = domainsRepository.useListDomains()
+function useDomains() {
+  const { data, error, isPending, refetch } = domainsRepository.useListDomains()
   const pending = usePendingWrites("domains")
   const list = useMemo(() => domainList(data), [data])
-  const state: import("./client").LoadState = isPending ? "loading" : domainStatus(error)
+  const settled = error ? "error" : "ready"
+  const state: LoadState = isPending ? "loading" : settled
   return {
     domains: list?.domains ?? none,
     list,
     state,
     error,
     calls: domainCalls(pending),
-    reload: client.load,
-    add: client.add,
-    check: client.check,
-    remove: client.remove,
-    setPrimary: client.setPrimary
+    async reload() {
+      await refetch({ throwOnError: true, cancelRefetch: false })
+    }
   }
 }

@@ -51,7 +51,8 @@ Use `useListLinks({})` to load the first page and `fetchNextPage()` on its resul
 `const remove = useRemoveLink()`. In the click handler, call `remove.mutateAsync({ linkId })`.
 [Feature repositories](../../core/query/README.md) describes shared reads, updates and permissions.
 
-Scheduling and Webhooks also expose these hooks for views with multiple pending actions.
+Feature authors can pass screen-level hooks as the second argument to `createHooks(repository, views)`. Callers access
+these through `repository.views`. Scheduling and Webhooks use the following helpers inside their views.
 
 - `useQueryRead(client, name, input)` subscribes while the view is mounted. It returns the query key, session number
   (`person`), current read and a refresh function. Pass `null` as the input to stop watching the query.

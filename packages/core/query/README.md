@@ -97,30 +97,79 @@ group. A temporary failure can keep the previous result. Keep private data out o
 
 ## Define a feature
 
-Use `actions<Feature, App>(featureId)` for the feature's HTTP actions. Choose `read`, `list`, `subjects`, `write` or
-`remove` for each operation. A bulk POST can be a read. Use `query`, `pages`, `mutation` and `command` for custom
-workflows. Each mutation declares the keys it changes. An empty list means the workflow handles its own refresh or no
-read is affected.
+Bind the feature once with `createRepository`. The endpoint name determines the hook name. The argument to `build.query`
+or `build.mutation` names a public server action and supplies its input and result types.
 
 ```ts
-import { actions, createRepository } from "@better-apps/query"
+import { createRepository } from "@better-apps/query"
 import type { BetterApp } from "better-apps"
 import type { DomainsFeature } from "./feature"
 
 export function createDomainsRepository<App = BetterApp>() {
-  const { read, write } = actions<DomainsFeature, App>("domains")
-  return createRepository({
-    feature: "domains",
-    endpoints: {
-      listDomains: read("list"),
-      setPrimaryDomain: write("setPrimary", () => [["domains"]])
-    }
-  })
+  return createRepository<DomainsFeature, App>({ feature: "domains" }).endpoints((build) => ({
+    listDomains: build.query("list"),
+    setPrimaryDomain: build.mutation("setPrimary", { invalidates: [["domains"]] })
+  }))
 }
 ```
 
 In the React entry point, `createHooks(createDomainsRepository<typeof app>())` from `@better-apps/react` adds
-`useListDomains` and `useSetPrimaryDomain`. The action definitions supply their argument and result types.
+`useListDomains` and `useSetPrimaryDomain`. React and headless callers share the same cache and write behavior.
 
-Keep permission rules, batching limits and which records a change affects in the feature. Let TanStack Query track
-subscribers, pending requests, pages and mutation results.
+| Builder         | Use it for                                                                                            |
+| --------------- | ----------------------------------------------------------------------------------------------------- |
+| `query`         | A cached read, including a POST that looks up a batch of statuses                                     |
+| `infiniteQuery` | A list with a cursor. TanStack tracks pages for each filter                                           |
+| `batchQuery`    | One cache entry per subject. Reads in the same turn share requests by viewer, action and subject type |
+| `mutation`      | A change with pending state, an error and a result                                                    |
+| `command`       | A call whose input and result should stay out of query and mutation history                           |
+
+For a direct mutation, specify the keys it invalidates. Use `commit` to patch loaded data before refetching and
+`ignoreMissing` for an idempotent removal. A custom `write` can adapt a different signature. Use `invalidates: []` when
+that function updates all affected reads.
+
+For a batch read, name the field containing the results by subject ID and the maximum subjects per request. For example,
+Comments uses `build.batchQuery("countThreads", { field: "counts", limit: 50 })`. All three read builders accept a
+`refetchInterval` callback. Attachments uses it to renew signed URLs before they expire.
+
+## Reuse a feature client
+
+If the client already coordinates writes, bind it once. Comments shares the reads from `queries.ts` between the headless
+client and the repository. Each mutation calls the matching client method with one input object. The client owns
+optimistic updates and invalidation.
+
+```ts
+import { createRepository } from "@better-apps/query"
+import type { BetterApp } from "better-apps"
+import { createCommentsClient } from "./client"
+import { commentReads } from "./queries"
+
+export function createCommentsRepository<App = BetterApp>() {
+  return createRepository({
+    reads: commentReads<App>(),
+    workflow: createCommentsClient<App>
+  }).endpoints((build) => ({
+    createThread: build.mutation("createThread"),
+    reply: build.mutation("reply")
+  }))
+}
+```
+
+For a client with a single `write(name, input)` method, use `dispatch<Writes<App>>(createSchedulingClient<App>)` as the
+workflow. The write map supplies each operation's input and result types. A workflow endpoint must have a distinct name
+from every shared read.
+
+## Use a composed view
+
+Features with composed views expose them on `repository.views`. Use a view when a screen needs several operations
+together, such as a booking and the actions available to the viewer. Use the generated hook directly for a single
+request.
+
+```ts
+import { createSchedulingRepository } from "@better-apps/scheduling/react"
+import type { app } from "./server/app"
+
+const scheduling = createSchedulingRepository<typeof app>()
+export const { useListBookings, useCancelBooking } = scheduling
+export const { useBooking } = scheduling.views
+```

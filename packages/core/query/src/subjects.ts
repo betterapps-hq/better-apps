@@ -1,16 +1,21 @@
 import { splitForAddress } from "better-apps/client"
+import { featureSignal } from "./session"
 
 type Subject = { subjectType: string; subjectId: string }
-type Item<Data> = { id: string; signal: AbortSignal; resolve: (value: Data) => void; reject: (error: unknown) => void }
+type Item = { id: string; signal: AbortSignal; resolve: (value: unknown) => void; reject: (error: unknown) => void }
+
+// Independently bound repositories for the same viewer and action share the current microtask.
+const queues = new WeakMap<AbortSignal, Map<string, Item[]>>()
 
 /** Each subject has its own cache entry. Only the request and its cancellation are shared. */
 export function batchSubjects<Data>(
+  feature: string,
+  action: string,
+  field: PropertyKey,
   max: number,
   load: (client: object, subjectType: string, ids: string[], signal: AbortSignal) => Promise<Record<string, Data>>
 ) {
-  const queues = new WeakMap<object, Map<string, Item<Data>[]>>()
-
-  async function send(client: object, subjectType: string, ids: string[], items: Item<Data>[]) {
+  async function send(client: object, subjectType: string, ids: string[], items: Item[]) {
     const controller = new AbortController()
     function cancel() {
       if (items.every((item) => item.signal.aborted)) {
@@ -41,19 +46,21 @@ export function batchSubjects<Data>(
   }
 
   return (client: object, { subjectType, subjectId }: Subject, signal: AbortSignal): Promise<Data> => {
-    const queue = queues.get(client) ?? new Map<string, Item<Data>[]>()
-    queues.set(client, queue)
-    return new Promise((resolve, reject) => {
+    const session = featureSignal(client, feature)
+    const key = JSON.stringify([action, field, max, subjectType])
+    const queue = queues.get(session) ?? new Map<string, Item[]>()
+    queues.set(session, queue)
+    return new Promise<unknown>((resolve, reject) => {
       const item = { id: subjectId, signal, resolve, reject }
-      const pending = queue.get(subjectType)
+      const pending = queue.get(key)
       if (pending) {
         pending.push(item)
         return
       }
       const items = [item]
-      queue.set(subjectType, items)
+      queue.set(key, items)
       queueMicrotask(() => {
-        queue.delete(subjectType)
+        queue.delete(key)
         const waiting = items.filter((entry) => {
           if (!entry.signal.aborted) {
             return true
@@ -71,6 +78,6 @@ export function batchSubjects<Data>(
           offset += ids.length
         }
       })
-    })
+    }) as Promise<Data>
   }
 }

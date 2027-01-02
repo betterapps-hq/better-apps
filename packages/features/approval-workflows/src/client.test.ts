@@ -6,6 +6,7 @@ import { createWorkflowsClient } from "./client"
 import { workflowsHttp } from "./http"
 import type { Flow } from "./index"
 import type { CheckKeyOf } from "./options"
+import { createWorkflowsRepository } from "./query"
 
 stopTheClock()
 
@@ -30,6 +31,16 @@ function inboxBehindProxy(status: number) {
 }
 
 describe("the store", () => {
+  it("applies a repository decision to the loaded run without waiting for another read", async () => {
+    const { api, as, client, workflows } = open()
+    const { run } = await api.start(record, as("dana"))
+    await workflows.load("getLatest", record)
+    const { respond } = createWorkflowsRepository().endpoints
+    const answer = await respond.run(client, { stepId: stepOf({ run }), decision: "approve" })
+    expect(workflows.find("getLatest", record)?.data?.run).toEqual(answer.run)
+    expect(answer.run.step?.key).toBe("finance")
+  })
+
   it("holds what was read, with its dates as dates again", async () => {
     const { api, as, workflows } = open()
     expect(workflows.find("getLatest", record)).toBeUndefined()
@@ -604,7 +615,12 @@ describe("an organization's history", () => {
 
 describe("the app's own types", () => {
   it("say what each call takes", () => {
-    const { workflows } = browser(flows, { userId: null })
+    const { app, workflows } = browser(flows, { userId: null })
+    const { latestRun, startRun } = createWorkflowsRepository<typeof app>().endpoints
+    expectTypeOf<Parameters<typeof latestRun.run>[1]>().toEqualTypeOf<
+      Parameters<typeof workflows.load<"getLatest">>[1]
+    >()
+    expectTypeOf<Parameters<typeof startRun.run>[1]>().toEqualTypeOf<Parameters<typeof workflows.write<"start">>[1]>()
     type Latest = Parameters<typeof workflows.load<"getLatest">>[1]
     expectTypeOf<Latest["flow"]>().toEqualTypeOf<keyof typeof flows>()
     const start = async () =>

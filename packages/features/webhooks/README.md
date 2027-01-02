@@ -200,10 +200,11 @@ await client.webhooks.addConnectionSecret({ connectionId: connection.id, secret 
 `@better-apps/webhooks/react` has hooks with no UI. Make them once, from the app's type:
 
 ```ts
-import { createWebhookHooks } from "@better-apps/webhooks/react"
+import { createWebhooksRepository } from "@better-apps/webhooks/react"
 import type { app } from "./server/app"
 
-export const { useWebhookDestinations, useWebhookDestination, useWebhookDeliveries } = createWebhookHooks<typeof app>()
+export const { useWebhookDestinations, useWebhookDestination, useWebhookDeliveries } =
+  createWebhooksRepository<typeof app>().views
 ```
 
 ```tsx

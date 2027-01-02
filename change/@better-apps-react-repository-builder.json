@@ -1,0 +1,7 @@
+{
+  "type": "minor",
+  "comment": "Supports typed composed views as the second argument to createHooks. A repository exposes those views alongside its generated hooks.",
+  "packageName": "@better-apps/react",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}

@@ -1,4 +1,3 @@
-import { useThreads } from "@better-apps/comments/react"
 import {
   Avatar,
   AvatarFallback,
@@ -15,13 +14,13 @@ import { BanknoteIcon, CheckIcon, ClockIcon, SendHorizontalIcon, Undo2Icon, XIco
 import { useRef, useState, type ComponentType, type ReactNode } from "react"
 import type { Activity, ActivityType } from "./activity"
 import { initials } from "./app-shell"
-import type { CommentTypes } from "./app-types"
 import { reasonIdOf } from "./approval-reason"
 import type { ApprovalPlan } from "./approvals.functions"
 import { formatDay } from "./format"
 import { anyOf, useActivity, useApprovers, type Approver } from "./invoice-approval"
 import { Composer, ThreadStop, useInvoiceComments, type Thread } from "./invoice-comments"
 import type { SummarizedInvoice } from "./invoice-summary"
+import { commentsRepository } from "./repositories"
 import { Stop } from "./stop"
 import { alerts } from "./ui"
 import { useViewer } from "./viewer"
@@ -140,7 +139,7 @@ interface TimelineProps {
 export function Timeline({ invoice, activity, plan }: TimelineProps) {
   const viewer = useViewer()
   const { subject, commenter } = useInvoiceComments()
-  const { threads, state, error, hasMore, loadMore, refresh } = useThreads<CommentTypes>(subject)
+  const { threads, state, error, hasMore, loadMore, refresh } = commentsRepository.views.useThreads(subject)
   const approvers = useApprovers(invoice, plan)
   const headingRef = useRef<HTMLHeadingElement>(null)
   const isOwed = invoice.status === "sent" || invoice.status === "overdue"

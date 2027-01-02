@@ -1,8 +1,8 @@
 import { queryClientFor, type Denial, type InfiniteData } from "@better-apps/query"
 import { queryKey, refusalStatus, type BetterAppsClient, type Serialized } from "better-apps/client"
-import type { LinkFilter, BrowserLinkInput } from "./client"
 import type { LinkPage } from "./feature"
 import type { ShortLink, NewShortLink } from "./link"
+import type { LinkFilter, BrowserLinkInput } from "./linkList"
 import type { UpdateLinkInput, LinkInput, ListLinksInput } from "./options"
 
 type LinkResult = { link: Link }
@@ -34,7 +34,9 @@ function change(client: object, apply: (links: Link[]) => Link[], created?: Link
       continue
     }
     if (entry.state.fetchStatus === "fetching") {
-      void entry.cancel({ silent: true, revert: true })
+      // Silent cancellation forwards the caller to a replacement fetch. Patched pages resume with their updated data.
+      const restart = !entry.state.data || (created !== undefined && filter.sort === "clicks")
+      void entry.cancel({ silent: restart, revert: true })
       if (!entry.state.data) {
         // No page to patch yet. Restart the read so it includes existing rows and the real cursor.
         void entry.fetch().catch(() => undefined)
@@ -113,13 +115,13 @@ export function linkAccess(name: string, input: LinkFilter, { status }: Denial) 
   }
   return status === 404 ? queryKey(name, input) : "management"
 }
-export function replaceLink(client: object, _input: UpdateLinkInput, { link }: LinkResult) {
+function replaceLink(client: object, _input: UpdateLinkInput, { link }: LinkResult) {
   change(client, (links) => links.map((row) => (row.id === link.id && row.updatedAt <= link.updatedAt ? link : row)))
 }
-export function dropLink(client: object, { linkId }: LinkInput) {
+function dropLink(client: object, { linkId }: LinkInput) {
   change(client, (links) => links.filter((link) => link.id !== linkId))
 }
-export async function createLink<S extends string>(client: object, input: BrowserLinkInput<S>, signal: AbortSignal) {
+async function createLink<S extends string>(client: object, input: BrowserLinkInput<S>, signal: AbortSignal) {
   const checks = pending.get(client) ?? new Set<LinkFilter[]>()
   pending.set(client, checks)
   const refused: LinkFilter[] = []
@@ -142,3 +144,13 @@ export async function createLink<S extends string>(client: object, input: Browse
     checks.delete(refused)
   }
 }
+
+const details = [
+  ["shortLinks", "get"],
+  ["shortLinks", "clicksByDay"],
+  ["shortLinks", "clickTotals"],
+  ["shortLinks", "clicksBy"]
+]
+export const createsLink = <Subject extends string>() => ({ write: createLink<Subject>, invalidates: details })
+export const updatesLink = { commit: replaceLink, invalidates: details }
+export const removesLink = { commit: dropLink, ignoreMissing: true, invalidates: details } as const

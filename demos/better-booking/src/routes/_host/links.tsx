@@ -34,7 +34,7 @@ function LinksPage() {
   const origin = Route.useLoaderData()
   const targets = useLinkTargets()
   const list = useStudioLinks()
-  const { links, state, cursor, loadMore, client } = list
+  const { links, state, cursor, loadMore } = list
   const [editing, setEditing] = useState<ShortLink | "new" | null>(null)
   const titleOf = ({ target }: ShortLink) =>
     target.type === "subject"
@@ -75,7 +75,7 @@ function LinksPage() {
               <Link key="bookings" to="/bookings" search={{ via: link.code ?? undefined }} className="text-link">
                 See bookings<span className="visually-hidden"> from /s/{link.code}</span>
               </Link>,
-              <LinkActions key="actions" link={link} client={client} onEdit={() => setEditing(link)} />
+              <LinkActions key="actions" link={link} onEdit={() => setEditing(link)} />
             ]
           }))}
         />
@@ -90,7 +90,7 @@ function LinksPage() {
       {editing && (
         <LinkDialog
           link={editing === "new" ? null : editing}
-          client={client}
+
           targets={targets}
           origin={origin}
           onClose={() => setEditing(null)}

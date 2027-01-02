@@ -1,7 +1,7 @@
 // An organization's domains settings: add a subdomain or a custom domain, see the DNS records a custom domain needs and
 // whether the last check found them, check again, choose the primary domain and remove domains.
-import type { Domain, DomainStatus } from "@better-apps/domains/client"
-import { useDomains } from "@better-apps/domains/react"
+import type { Domain, DomainStatus } from "@better-apps/domains/query"
+import { domainsRepository } from "@better-apps/domains/react"
 import {
   Badge,
   Button,
@@ -58,7 +58,7 @@ function done(title: string) {
 
 /** The page's content for a signed-in person: the form to add a domain for the owner, and the organization's domains. */
 export function DomainSettings() {
-  const { domains, list, state, error, calls, reload } = useDomains()
+  const { domains, list, state, error, calls, reload } = domainsRepository.views.useDomains()
   if (state === "loading") {
     return (
       <output className="muted domain-loading">
@@ -148,7 +148,7 @@ const nameProblems = new Set(["INVALID_INPUT", "TAKEN"])
 
 /** Adds a subdomain of the app's zone, or a domain the organization owns. */
 function AddDomain({ subdomainZone, customDomains }: AddDomainProps) {
-  const { add } = useDomains()
+  const { mutateAsync: add } = domainsRepository.useAddDomain()
   const kinds: Kind[] = [
     ...(subdomainZone ? (["subdomain"] as const) : []),
     ...(customDomains ? (["custom"] as const) : [])
@@ -159,7 +159,7 @@ function AddDomain({ subdomainZone, customDomains }: AddDomainProps) {
     validators: {
       onSubmitAsync: async ({ value: { kind, name } }) => {
         try {
-          const domain = await add(kind === "subdomain" ? { kind, label: name } : { kind, hostname: name })
+          const { domain } = await add(kind === "subdomain" ? { kind, label: name } : { kind, hostname: name })
           done(`${domain.hostname} added`)
           return undefined
         } catch (caught) {
@@ -263,7 +263,9 @@ interface DomainItemProps {
 
 /** One domain: its status, the records a custom domain needs, and what the owner can do with it. */
 function DomainItem({ domain, canManage, call }: DomainItemProps) {
-  const { check, remove, setPrimary } = useDomains()
+  const { mutateAsync: check } = domainsRepository.useCheckDomain(domain.id)
+  const { mutateAsync: remove } = domainsRepository.useRemoveDomain(domain.id)
+  const { mutateAsync: setPrimary } = domainsRepository.useSetPrimaryDomain(domain.id)
   const { hostname } = domain
   const busy = call !== undefined
   const headingId = `domain-${domain.id}`
@@ -272,7 +274,7 @@ function DomainItem({ domain, canManage, call }: DomainItemProps) {
 
   async function checkNow() {
     try {
-      const checked = await check(domain.id)
+      const { domain: checked } = await check({ domainId: domain.id })
       done(checked.status === "active" ? `${hostname} is ready` : `Checked ${hostname}`)
     } catch (caught) {
       reportError(`${hostname} couldn’t be checked`, caught)
@@ -281,7 +283,7 @@ function DomainItem({ domain, canManage, call }: DomainItemProps) {
 
   async function makePrimary() {
     try {
-      await setPrimary(domain.id)
+      await setPrimary({ domainId: domain.id, primary: true })
       heading.current?.focus()
       done(`${hostname} is now the primary domain`)
     } catch (caught) {
@@ -301,7 +303,7 @@ function DomainItem({ domain, canManage, call }: DomainItemProps) {
       return
     }
     try {
-      await remove(domain.id)
+      await remove({ domainId: domain.id })
       document.getElementById(listHeadingId)?.focus()
       done(`${hostname} removed`)
     } catch (caught) {

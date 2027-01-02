@@ -20,15 +20,17 @@ import { OutputOfAction } from '@better-apps/query';
 import { PageInput } from '@better-apps/query';
 import { PageOperation } from '@better-apps/query';
 import { QueryOperation } from '@better-apps/query';
+import { QuerySubject } from '@better-apps/query';
 import { StandardSchemaV1 } from 'better-apps';
 import { SubjectArgs } from 'better-apps';
 import { UserProfile } from 'better-apps';
 
 // @public (undocumented)
 export function createReactionsRepository<App = BetterApp>(): FeatureRepository<    {
-listReactions: QueryOperation<Subject<AppReactionsTypes<App>["subjectType"]>, ReactionSummary[] | null>;
+listReactions: QueryOperation<QuerySubject<InputOfAction<ReactionsFeature, App, "listReactions">>, ReactionSummary[] | null>;
 reactionSettings: QueryOperation<InputOfAction<ReactionsFeature, App, "getSettings">, OutputOfAction<ReactionsFeature, App, "getSettings">>;
 listReactors: PageOperation<PageInput<InputOfAction<ReactionsFeature, App, "listReactors">>, OutputOfAction<ReactionsFeature, App, "listReactors">>;
+} & {
 addReaction: MutationOperation<ReactionTarget<AppReactionsTypes<App>>, ReactResult>;
 removeReaction: MutationOperation<ReactionTarget<AppReactionsTypes<App>>, UnreactResult>;
 clearReactions: MutationOperation<Subject<AppReactionsTypes<App>["subjectType"]>, {
@@ -47,15 +49,15 @@ removed: number;
 
 // Warnings were encountered during analysis:
 //
-// dist/query.d.ts:5:3 - (ae-forgotten-export) The symbol "Subject" needs to be exported by the entry point query.d.ts
-// dist/query.d.ts:5:3 - (ae-forgotten-export) The symbol "AppReactionsTypes" needs to be exported by the entry point query.d.ts
+// dist/query.d.ts:5:3 - (ae-forgotten-export) The symbol "ReactionsFeature" needs to be exported by the entry point query.d.ts
 // dist/query.d.ts:5:3 - (ae-forgotten-export) The symbol "ReactionSummary" needs to be exported by the entry point query.d.ts
-// dist/query.d.ts:6:3 - (ae-forgotten-export) The symbol "ReactionsFeature" needs to be exported by the entry point query.d.ts
-// dist/query.d.ts:8:3 - (ae-forgotten-export) The symbol "ReactionTarget" needs to be exported by the entry point query.d.ts
-// dist/query.d.ts:8:3 - (ae-forgotten-export) The symbol "ReactResult" needs to be exported by the entry point query.d.ts
-// dist/query.d.ts:9:3 - (ae-forgotten-export) The symbol "UnreactResult" needs to be exported by the entry point query.d.ts
-// dist/query.d.ts:16:3 - (ae-forgotten-export) The symbol "ReactorTarget" needs to be exported by the entry point query.d.ts
-// dist/query.d.ts:19:3 - (ae-forgotten-export) The symbol "UserReactionTarget" needs to be exported by the entry point query.d.ts
+// dist/query.d.ts:9:3 - (ae-forgotten-export) The symbol "ReactionTarget" needs to be exported by the entry point query.d.ts
+// dist/query.d.ts:9:3 - (ae-forgotten-export) The symbol "AppReactionsTypes" needs to be exported by the entry point query.d.ts
+// dist/query.d.ts:9:3 - (ae-forgotten-export) The symbol "ReactResult" needs to be exported by the entry point query.d.ts
+// dist/query.d.ts:10:3 - (ae-forgotten-export) The symbol "UnreactResult" needs to be exported by the entry point query.d.ts
+// dist/query.d.ts:11:3 - (ae-forgotten-export) The symbol "Subject" needs to be exported by the entry point query.d.ts
+// dist/query.d.ts:17:3 - (ae-forgotten-export) The symbol "ReactorTarget" needs to be exported by the entry point query.d.ts
+// dist/query.d.ts:20:3 - (ae-forgotten-export) The symbol "UserReactionTarget" needs to be exported by the entry point query.d.ts
 
 // (No @packageDocumentation comment for this package)
 

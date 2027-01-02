@@ -1,4 +1,4 @@
-import { useLinks, useShortLinks, type ShortLink } from "@better-apps/short-links/react"
+import { type ShortLink } from "@better-apps/short-links/react"
 import {
   Button,
   Dialog,
@@ -27,6 +27,7 @@ import { CopyIcon, Share2Icon, Trash2Icon } from "lucide-react"
 import { useId, useState } from "react"
 import { formatTime, plural, shownAddress } from "./format"
 import { LinkActivity } from "./link-activity"
+import { shortLinksRepository } from "./repositories"
 import { modals } from "./ui"
 import { useTeamMember } from "./viewer"
 
@@ -43,7 +44,8 @@ type Access = "organization" | "view" | "comment"
  */
 export function ShareInvoice({ invoiceId, number }: { invoiceId: string; number: string }) {
   const subject = { subjectType: "invoice", subjectId: invoiceId } as const
-  const { links, state, error, cursor, loadMore, client } = useLinks(subject)
+  const { links, state, error, cursor, loadMore } = shortLinksRepository.views.useLinks(subject)
+  const { mutateAsync: createLink } = shortLinksRepository.useCreateLink(invoiceId)
   const [access, setAccess] = useState<Access>("organization")
   const [busy, setBusy] = useState(false)
   const member = useTeamMember()
@@ -51,7 +53,7 @@ export function ShareInvoice({ invoiceId, number }: { invoiceId: string; number:
   async function create() {
     setBusy(true)
     try {
-      const link = await client.create({
+      const { link } = await createLink({
         target: subject,
         // Without it, the link only leads to the invoice, which its organization's people can see anyway.
         grantsView: access !== "organization",
@@ -188,12 +190,13 @@ function describe(link: ShortLink) {
 
 /** One link: its address, who it lets in, how often it was opened, and what can be done to it. */
 function LinkRow({ link }: { link: ShortLink }) {
-  const client = useShortLinks()
+  const { mutateAsync: update } = shortLinksRepository.useUpdateLink(link.id)
+  const { mutateAsync: removeLink } = shortLinksRepository.useRemoveLink(link.id)
   const address = link.shortUrl
 
   async function setEnabled(enabled: boolean) {
     try {
-      await client.update({ linkId: link.id, enabled })
+      await update({ linkId: link.id, enabled })
     } catch (caught) {
       toast.add({ title: "The link couldn’t be changed", description: messageOf(caught) })
     }
@@ -209,7 +212,7 @@ function LinkRow({ link }: { link: ShortLink }) {
       return
     }
     try {
-      await client.remove(link.id)
+      await removeLink({ linkId: link.id })
     } catch (caught) {
       toast.add({ title: "The link couldn’t be deleted", description: messageOf(caught) })
     }

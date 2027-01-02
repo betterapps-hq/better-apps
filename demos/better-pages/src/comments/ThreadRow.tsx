@@ -1,5 +1,4 @@
-import { useThread } from "@better-apps/comments/react"
-import type { CommentTypes } from "../appTypes"
+import { commentsRepository } from "../repositories"
 import { AuthorLine } from "./AuthorLine"
 import { CommentText } from "./CommentText"
 import { useAuthorOf } from "./useAuthorOf"
@@ -12,7 +11,7 @@ interface ThreadRowProps {
 
 /** A thread that isn't open: who started it, what they said, and how many replied. */
 export function ThreadRow({ thread, onOpen }: ThreadRowProps) {
-  const { comments, users } = useThread<CommentTypes>(thread.id)
+  const { comments, users } = commentsRepository.views.useThread(thread.id)
   const authorOf = useAuthorOf(users)
   const [first] = comments
   if (!first) {

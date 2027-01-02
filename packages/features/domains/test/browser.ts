@@ -1,7 +1,6 @@
 // A browser's view of the test app: a Better Apps client whose fetch goes straight to `app.handler`, signed in as one of
-// the test users, and the domains client on top of it.
+// the test users.
 import { createBetterAppsClient } from "better-apps/client"
-import { createDomainsClient } from "../src/client"
 import { domainsHttp } from "../src/http"
 import { setup, type UserId } from "./app"
 
@@ -38,5 +37,5 @@ export function browser(userId: UserId | null = "ada") {
       release()
     }
   }
-  return { ...server, client, domains: createDomainsClient(client), requests, hold }
+  return { ...server, client, requests, hold }
 }

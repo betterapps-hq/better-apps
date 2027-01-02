@@ -1,8 +1,9 @@
-import { useLinks, type ShortLink } from "@better-apps/short-links/react"
+import { type ShortLink } from "@better-apps/short-links/react"
 import { useDocumentVisibility } from "@mantine/hooks"
 import { useEffect } from "react"
 import { shownAddress } from "../lib/addresses"
 import { linkNotes, type LinkNotes } from "../links/linkNotes"
+import { shortLinksRepository } from "../repositories"
 import { formType } from "../server/recordTypes"
 
 /** A form's short link, as the team sees it. */
@@ -28,7 +29,7 @@ function toFormLink({ id, code, shortUrl, metadata, enabled, clicks }: ShortLink
 
 /** A form's short links, the first one it had on top. How often each was opened is read again when someone comes back. */
 export function useFormLinks(formId: string) {
-  const { links, cursor, state, error, loadMore, client } = useLinks<typeof formType>({
+  const { links, cursor, state, error, loadMore, reload } = shortLinksRepository.views.useLinks({
     subjectType: formType,
     subjectId: formId
   })
@@ -37,9 +38,9 @@ export function useFormLinks(formId: string) {
 
   useEffect(() => {
     if (isVisible) {
-      client.load({ subjectType: formType, subjectId: formId }).catch(() => undefined)
+      void reload().catch(() => undefined)
     }
-  }, [client, formId, isVisible])
+  }, [reload, formId, isVisible])
 
   useEffect(() => {
     if (hasMore) {
@@ -52,9 +53,6 @@ export function useFormLinks(formId: string) {
     /** Whether they've been read at least once. */
     isLoaded: links.length > 0 || state === "ready",
     error,
-    reload: () => client.load({ subjectType: formType, subjectId: formId }),
-    client
+    reload
   }
 }
-
-export type LinksClient = ReturnType<typeof useFormLinks>["client"]

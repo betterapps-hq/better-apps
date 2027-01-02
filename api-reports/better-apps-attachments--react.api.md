@@ -4,17 +4,32 @@
 
 ```ts
 
+import { ActionDefinition } from 'better-apps';
 import { Actor } from 'better-apps';
 import { BetterApp } from 'better-apps';
 import { BetterAppsClient } from 'better-apps/client';
+import { BetterAppsEvent } from 'better-apps';
 import { CallOptions } from 'better-apps/client';
+import { EventContext } from 'better-apps';
+import { EventDefinition } from 'better-apps';
+import { EventHandlers } from 'better-apps';
 import { FeatureRepository } from '@better-apps/query';
+import { FeatureSchema } from 'better-apps';
+import { InputOfAction } from '@better-apps/query';
 import { MutationOperation } from '@better-apps/query';
+import { OrgEventDefinition } from 'better-apps';
+import { OutputOfAction } from '@better-apps/query';
+import { PageInput } from '@better-apps/query';
 import { PageOperation } from '@better-apps/query';
 import { QueryOperation } from '@better-apps/query';
+import { QuerySubject } from '@better-apps/query';
 import { Repository } from '@better-apps/react';
+import { RouteDefinition } from 'better-apps';
 import { Serialized } from 'better-apps/client';
+import { StandardSchemaV1 } from 'better-apps';
 import { SubjectArgs } from 'better-apps';
+import { SubjectDefinition } from 'better-apps';
+import { SubjectRow } from '@better-apps/query';
 
 // Warning: (ae-forgotten-export) The symbol "AttachmentsFeatureOf" needs to be exported by the entry point react.d.ts
 //
@@ -72,7 +87,9 @@ export interface AttachmentsOptions {
 // Warning: (ae-forgotten-export) The symbol "createAttachmentsRepository_2" needs to be exported by the entry point react.d.ts
 //
 // @public (undocumented)
-export type AttachmentsRepository<App = BetterApp> = Repository<ReturnType<typeof createAttachmentsRepository_2<App>>["endpoints"]>;
+export type AttachmentsRepository<App = BetterApp> = Repository<ReturnType<typeof createAttachmentsRepository_2<App>>["endpoints"]> & {
+    views: ReturnType<typeof views<App>>;
+};
 
 // @public (undocumented)
 export const attachmentsRepository: AttachmentsRepository;
@@ -258,9 +275,6 @@ export type UploadTransport = (request: TransportRequest) => Promise<{
 }>;
 
 // @public
-export function useAttachments<Types extends AttachmentsTypes = AttachmentsTypes>(subject: Subject<Types["subjectType"]>): AttachmentsResult;
-
-// @public
 export function useAttachmentsClient<App = BetterApp>(): {
     store: {
         getSnapshot: () => AttachmentsState;
@@ -294,21 +308,15 @@ export function useAttachmentsClient<App = BetterApp>(): {
     }) => Promise<FileInfo>;
     cancel: (uploadId: string) => void;
     dismiss: (uploadIds: readonly string[]) => void;
-    attach: (input: Subject<AppAttachmentsTypes<App>["subjectType"]>, fileIds: readonly string[]) => Promise<AttachedFile[]>;
-    detach: (input: Subject<AppAttachmentsTypes<App>["subjectType"]>, fileId: string) => Promise<void>;
-    reorder: (input: Subject<AppAttachmentsTypes<App>["subjectType"]>, fileIds: readonly string[]) => Promise<void>;
-    deleteFile: (fileId: string) => Promise<void>;
+    attach: (input: AttachInput<AppAttachmentsTypes<App>["subjectType"]>) => Promise<AttachedFile[]>;
+    detach: (input: DetachInput<AppAttachmentsTypes<App>["subjectType"]>) => Promise<void>;
+    reorder: (input: ReorderInput<AppAttachmentsTypes<App>["subjectType"]>) => Promise<void>;
+    deleteFile: (input: FileInput) => Promise<void>;
     applyEvent: (event: ClientAttachmentEvent | null) => void;
     dehydrate: () => DehydratedAttachments;
     hydrate: (snapshot: DehydratedAttachments) => void;
     reset: () => void;
     onReset: (listener: () => void) => () => undefined;
-};
-
-// @public
-export function useAttachmentSettings<Types extends AttachmentsTypes = AttachmentsTypes>(subjectType?: Types["subjectType"]): {
-    settings: AttachmentSettings | null;
-    error: Error | null;
 };
 
 // @public
@@ -328,6 +336,14 @@ export function useUpload<Types extends AttachmentsTypes = AttachmentsTypes>(tar
     cancel: (uploadId: string) => void;
     dismiss: (forgotten: readonly string[]) => void;
 };
+
+// Warnings were encountered during analysis:
+//
+// dist/react.d.ts:10:3 - (ae-forgotten-export) The symbol "views" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:52:3 - (ae-forgotten-export) The symbol "AttachInput" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:53:3 - (ae-forgotten-export) The symbol "DetachInput" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:54:3 - (ae-forgotten-export) The symbol "ReorderInput" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:55:3 - (ae-forgotten-export) The symbol "FileInput" needs to be exported by the entry point react.d.ts
 
 // (No @packageDocumentation comment for this package)
 

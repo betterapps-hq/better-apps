@@ -5,6 +5,8 @@ import { queryClientFor, type Permission } from "./session"
 
 export type PageOperation<Input, Data> = {
   kind: "pages"
+  /** The array to join when a screen displays the loaded pages as one list. */
+  rows?: string
   action: string
   refetchInterval?(data: InfiniteData<Data, string | null> | undefined): number | false
   key: (input: Input, client?: object) => QueryKey

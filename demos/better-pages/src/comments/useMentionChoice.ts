@@ -1,6 +1,6 @@
-import { useSuggestMentions } from "@better-apps/comments/react"
 import { useEditorState, type Editor } from "@tiptap/react"
 import { useEffect, useEffectEvent, useState } from "react"
+import { commentsRepository } from "../repositories"
 import { useSpace } from "../spaces/useSpace"
 import type { pageSubject } from "../subjects"
 import { mentionQueryIn } from "./mentionQuery"
@@ -14,7 +14,7 @@ const mostShown = 5
 /** The people to choose from while a name is typed after `@`, and which of them Enter would pick. */
 export function useMentionChoice(editor: Editor | null, target: MentionTarget) {
   const { viewer } = useSpace()
-  const { search } = useSuggestMentions(target)
+  const { search } = commentsRepository.views.useSuggestMentions(target)
   const typed = useEditorState({ editor, selector: ({ editor: now }) => now && mentionQueryIn(now) })
   const [found, setFound] = useState<readonly { id: string; name: string }[]>([])
   const [index, setIndex] = useState(0)

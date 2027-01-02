@@ -10,12 +10,12 @@ import { browser } from "../test/browser"
 import { testQueue } from "../test/queues"
 import { createLatch } from "../test/receivers"
 import { fromShopify, fromStripe, shopifySecret, stripeEvent, stripeSecret } from "../test/senders"
-import { createWebhookHooks } from "./react"
+import { createWebhooksRepository } from "./react"
 import { github, shopify, stripe } from "./sources"
 
 stopTheClock()
 
-const hooks = createWebhookHooks<TestApp["app"]>()
+const hooks = createWebhooksRepository<TestApp["app"]>().views
 
 // Some databases that the tests run on take longer than the second that this library waits.
 configure({ asyncUtilTimeout: 10_000 })
@@ -121,7 +121,7 @@ describe("useWebhookDestinations", () => {
 
   it("shows those with some value in the app's own data, and waits while it's given nothing", async () => {
     const t = setup({ metadata: z.object({ formId: z.string() }) })
-    const formHooks = createWebhookHooks<(typeof t)["app"]>()
+    const formHooks = createWebhooksRepository<(typeof t)["app"]>().views
     for (const formId of ["one", "two"]) {
       await t.api.create({ url: receiver, events: ["*"], metadata: { formId } }, t.as("alex"))
     }
@@ -144,7 +144,7 @@ describe("useWebhookDestinations", () => {
   it("keeps a cached form empty after the same user loses management access", async () => {
     let allowed = true
     const t = setup({ metadata: z.object({ formId: z.string() }), canManage: () => allowed })
-    const formHooks = createWebhookHooks<(typeof t)["app"]>()
+    const formHooks = createWebhooksRepository<(typeof t)["app"]>().views
     for (const formId of ["one", "two"]) {
       await t.api.create({ url: receiver, events: ["*"], metadata: { formId } }, t.as("alex"))
     }
@@ -563,7 +563,7 @@ describe("what comes in", () => {
     }
     return { t, send, fix: (next: () => Promise<void> | void = () => undefined) => (work = next) }
   }
-  const sourceHooks = createWebhookHooks<ReturnType<typeof billing>["t"]["app"]>()
+  const sourceHooks = createWebhooksRepository<ReturnType<typeof billing>["t"]["app"]>().views
 
   it("has its sources for the app's own people, and none for a customer's admin", async () => {
     const { t } = billing()
@@ -653,7 +653,7 @@ describe("customers' own systems", () => {
     })
     return t
   }
-  const connectionHooks = createWebhookHooks<ReturnType<typeof connecting>["app"]>()
+  const connectionHooks = createWebhooksRepository<ReturnType<typeof connecting>["app"]>().views
 
   it("hides the source catalog when the only permission that allowed it is revoked", async () => {
     let allowed = true

@@ -13,19 +13,6 @@ import { QueryData } from 'better-apps/client';
 import { QueryKey } from '@tanstack/query-core';
 import { Store } from 'better-apps/client';
 
-// Warning: (ae-forgotten-export) The symbol "Feature" needs to be exported by the entry point index.d.ts
-// Warning: (ae-forgotten-export) The symbol "Access" needs to be exported by the entry point index.d.ts
-//
-// @public
-export function actions<F extends Feature, App = unknown>(feature: F["id"], access?: Access): {
-    read: <K extends ActionName<F>>(name: K) => QueryOperation<InputOfAction<F, App, K>, OutputOfAction<F, App, K>>;
-    list: <K extends ActionName<F>>(name: K, onError?: (client: object, input: PageInput<InputOfAction<F, unknown, K>>, error: unknown) => void) => PageOperation<PageInput<InputOfAction<F, App, K>>, OutputOfAction<F, App, K>>;
-    write: <K extends ActionName<F>>(name: K, invalidates: (input: InputOfAction<F, unknown, K>, output: OutputOfAction<F, App, K>) => readonly QueryKey[], commit?: (client: object, input: InputOfAction<F, unknown, K>, output: OutputOfAction<F, unknown, K>) => void) => MutationOperation<InputOfAction<F, App, K>, OutputOfAction<F, App, K>>;
-    remove: <K extends ActionName<F>>(name: K, invalidates: (input: InputOfAction<F, unknown, K>) => readonly QueryKey[], commit?: (client: object, input: InputOfAction<F, unknown, K>) => void) => MutationOperation<InputOfAction<F, App, K>, void>;
-    subjects: <K extends ActionName<F>, Field extends keyof OutputOfAction<F, unknown, K>>(name: K, field: Field, max: number) => QueryOperation<QuerySubject<InputOfAction<F, App, K>>, SubjectRow<OutputOfAction<F, App, K>, Field>>;
-    preview: <K extends ActionName<F>>(name: K) => CommandOperation<InputOfAction<F, App, K>, OutputOfAction<F, App, K>>;
-};
-
 // @public (undocumented)
 export type Activity = {
     person: number;
@@ -35,11 +22,11 @@ export type Activity = {
 // @public (undocumented)
 export type Args<Input> = undefined extends Input ? [input?: Input] : [input: Input];
 
-// Warning: (ae-forgotten-export) The symbol "Identity" needs to be exported by the entry point index.d.ts
-// Warning: (ae-forgotten-export) The symbol "LocalError" needs to be exported by the entry point index.d.ts
-//
 // @public
-export function bindReads(client: object, repository: RepositoryDefinition<Endpoints>, rows: Partial<Record<string, string>>, idOf?: Identity, localError?: LocalError): {
+export function bindReads(client: object, repository: RepositoryDefinition<Endpoints>, input?: {
+    idOf?: Identity;
+    localError?: LocalError;
+}): {
     activity: Store<Activity>;
     subscribe: (notify: () => void) => () => void;
     snapshot: (name: string, input: Data) => ReadView<unknown> | undefined;
@@ -54,8 +41,20 @@ export function bindReads(client: object, repository: RepositoryDefinition<Endpo
     reset: () => void;
 };
 
+// Warning: (ae-forgotten-export) The symbol "Calls" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "Name" needs to be exported by the entry point index.d.ts
+//
 // @public (undocumented)
-export function command<Input, Data>(feature: string, action: string, definition: WriteOptions<Input, Data>): CommandOperation<Input, Data>;
+export type ClientCommand<R extends Calls, K extends Name<R>> = CommandOperation<R[K]["input"], R[K]["output"]>;
+
+// @public (undocumented)
+export type ClientMutation<R extends Calls, K extends Name<R>> = MutationOperation<R[K]["input"], R[K]["output"]>;
+
+// @public (undocumented)
+export type ClientPage<R extends Calls, K extends Name<R>> = PageOperation<R[K]["input"], R[K]["output"]>;
+
+// @public (undocumented)
+export type ClientQuery<R extends Calls, K extends Name<R>> = QueryOperation<R[K]["input"], R[K]["output"]>;
 
 // @public
 export type CommandOperation<Input, Data> = {
@@ -63,13 +62,44 @@ export type CommandOperation<Input, Data> = {
     run: (client: object, ...args: Args<Input>) => Promise<Data>;
 };
 
+// Warning: (ae-forgotten-export) The symbol "Feature" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "FeatureOptions" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "Definition" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "endpointBuilder" needs to be exported by the entry point index.d.ts
+//
 // @public
-export function createRepository<T extends Endpoints>(input: RepositoryDefinition<T>): FeatureRepository<T>;
+export function createRepository<F extends Feature, App = unknown>(options: FeatureOptions<F>): Definition<ReturnType<typeof endpointBuilder<F, App>>>;
+
+// Warning: (ae-forgotten-export) The symbol "ReadOptions" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "ReadBuilder" needs to be exported by the entry point index.d.ts
+//
+// @public (undocumented)
+export function createRepository<R extends Calls, P extends Name<R>, Base extends Record<P, {
+    output: unknown;
+}> = R>(options: ReadOptions<R>): Definition<ReadBuilder<R, P, Base>>;
+
+// Warning: (ae-forgotten-export) The symbol "WorkflowOptions" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "MethodBuilder" needs to be exported by the entry point index.d.ts
+//
+// @public (undocumented)
+export function createRepository<R extends Endpoints, W extends object>(options: WorkflowOptions<R, (client: never) => W>): Definition<MethodBuilder<W>, R>;
+
+// Warning: (ae-forgotten-export) The symbol "WriteBuilder" needs to be exported by the entry point index.d.ts
+//
+// @public (undocumented)
+export function createRepository<R extends Endpoints, W extends Calls>(options: WorkflowOptions<R, ReturnType<typeof dispatch<W>>>): Definition<WriteBuilder<W>, R>;
 
 // @public (undocumented)
 export type Denial = {
     action: string;
     status: 401 | 403 | 404;
+};
+
+// Warning: (ae-forgotten-export) The symbol "Dispatcher" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function dispatch<W extends Calls>(workflow: (client: never) => Dispatcher<W>): {
+    dispatch: (client: object, name: Name<W>, input: W[Name<W>]["input"]) => Promise<W[Name<W>]["output"]>;
 };
 
 // @public (undocumented)
@@ -94,13 +124,11 @@ export function forget(client: object, feature: string): void;
 
 export { InfiniteData }
 
-// Warning: (ae-forgotten-export) The symbol "Method" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "ActionName" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "Method$1" needs to be exported by the entry point index.d.ts
 //
 // @public (undocumented)
-export type InputOfAction<F extends Feature, App, K extends ActionName<F>> = Method<F, App, K> extends ((...args: infer Args) => unknown) ? Args[0] : never;
-
-// @public (undocumented)
-export function mutation<Input, Data>(feature: string, action: string, definition: WriteOptions<Input, Data>): MutationOperation<Input, Data>;
+export type InputOfAction<F extends Feature, App, K extends ActionName<F>> = Method$1<F, App, K> extends ((...args: infer Args) => unknown) ? Args[0] : never;
 
 // @public (undocumented)
 export type MutationOperation<Input, Data> = {
@@ -116,7 +144,7 @@ export type MutationOperation<Input, Data> = {
 export function onFeatureReset(client: object, feature: string, reset: () => void): () => void;
 
 // @public (undocumented)
-export type OutputOfAction<F extends Feature, App, K extends ActionName<F>> = Method<F, App, K> extends ((...args: never[]) => Promise<infer D>) ? D : never;
+export type OutputOfAction<F extends Feature, App, K extends ActionName<F>> = Method$1<F, App, K> extends ((...args: never[]) => Promise<infer D>) ? D : never;
 
 // @public (undocumented)
 export type PageInput<I> = I extends object ? Omit<I, "cursor"> : I;
@@ -124,6 +152,7 @@ export type PageInput<I> = I extends object ? Omit<I, "cursor"> : I;
 // @public (undocumented)
 export type PageOperation<Input, Data> = {
     kind: "pages";
+    rows?: string;
     action: string;
     refetchInterval?(data: InfiniteData<Data, string | null> | undefined): number | false;
     key: (input: Input, client?: object) => QueryKey;
@@ -144,17 +173,6 @@ export type PageOperation<Input, Data> = {
 };
 
 // @public (undocumented)
-export interface PageOptions<Input, Data> extends Omit<ReadOptions<Input, Data>, "read"> {
-    // (undocumented)
-    cursor?: (last: Data) => string | null;
-    // (undocumented)
-    read: (client: object, input: Input, signal: AbortSignal, cursor: string | null) => Promise<Data>;
-}
-
-// @public (undocumented)
-export function pages<Input, Data>(feature: string, action: string, definition: PageOptions<Input, Data>): PageOperation<Input, Data>;
-
-// @public (undocumented)
 export type Permission = (refusal: Denial) => string;
 
 // @public
@@ -163,8 +181,10 @@ export function project<T>(client: object, feature: string, select: (entries: Qu
     notify: () => void;
 };
 
+// Warning: (ae-forgotten-export) The symbol "ReadOptions$1" needs to be exported by the entry point index.d.ts
+//
 // @public (undocumented)
-export function query<Input = void, Data = unknown>(feature: string, action: string, definition: ReadOptions<Input, Data>): QueryOperation<Input, Data>;
+export function query<Input = void, Data = unknown>(feature: string, action: string, definition: ReadOptions$1<Input, Data>): QueryOperation<Input, Data>;
 
 export { QueryClient }
 
@@ -200,14 +220,6 @@ export type QuerySubject<Input> = {
 };
 
 // @public (undocumented)
-export type ReadOptions<Input, Data> = {
-    read: (client: object, input: Input, signal: AbortSignal) => Promise<Data>;
-    key?: (input: Input, client?: object) => unknown;
-    refetchOnDenial?: (denial: Denial) => boolean;
-    access?: (input: Input, status: Denial["status"], action: string) => string;
-};
-
-// @public (undocumented)
 export type ReadSource = {
     activity: Store<Activity>;
     subscribe: (notify: () => void) => () => void;
@@ -230,6 +242,9 @@ export function refresh(client: object, keys: readonly QueryKey[]): Promise<void
 export function reload<I, D>(client: object, operation: QueryOperation<I, D>, input: I): Promise<D>;
 
 // @public (undocumented)
+export function reload<I, D>(client: object, operation: PageOperation<I, D>, input: I): Promise<InfiniteData<D, string | null>>;
+
+// @public (undocumented)
 export function replaceData<Data>(client: object, key: QueryKey, value: Data): void;
 
 // @public (undocumented)
@@ -250,16 +265,11 @@ export type Snapshot<T> = {
 // @public (undocumented)
 export type SubjectRow<Data, Field extends PropertyKey> = Data extends Record<Field, Record<string, infer T>> ? T : never;
 
-// @public (undocumented)
-export type WriteOptions<Input, Data> = {
-    write: (client: object, input: Input, signal: AbortSignal) => Promise<Data>;
-    invalidates: readonly QueryKey[] | ((input: Input, result: Data) => readonly QueryKey[]);
-};
-
 // Warnings were encountered during analysis:
 //
-// dist/index.d.ts:109:3 - (ae-forgotten-export) The symbol "ActionName" needs to be exported by the entry point index.d.ts
-// dist/index.d.ts:151:3 - (ae-forgotten-export) The symbol "Data" needs to be exported by the entry point index.d.ts
+// dist/index.d.ts:229:3 - (ae-forgotten-export) The symbol "Identity" needs to be exported by the entry point index.d.ts
+// dist/index.d.ts:230:3 - (ae-forgotten-export) The symbol "LocalError" needs to be exported by the entry point index.d.ts
+// dist/index.d.ts:234:3 - (ae-forgotten-export) The symbol "Data" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
 

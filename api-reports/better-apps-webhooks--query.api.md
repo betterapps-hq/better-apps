@@ -10,7 +10,10 @@ import { Author } from 'better-apps';
 import { BetterApp } from 'better-apps';
 import { BetterAppsClient } from 'better-apps/client';
 import { CallOptions } from 'better-apps/client';
-import { CommandOperation } from '@better-apps/query';
+import { ClientCommand } from '@better-apps/query';
+import { ClientMutation } from '@better-apps/query';
+import { ClientPage } from '@better-apps/query';
+import { ClientQuery } from '@better-apps/query';
 import { DatabaseAdapter } from 'better-apps';
 import { EventContext } from 'better-apps';
 import { EventDefinition } from 'better-apps';
@@ -18,11 +21,8 @@ import { FeatureRepository } from '@better-apps/query';
 import { FeatureSchema } from 'better-apps';
 import { InferSchemaInput } from 'better-apps';
 import { InferSchemaOutput } from 'better-apps';
-import { MutationOperation } from '@better-apps/query';
 import { OrgEvent } from 'better-apps';
 import { OrgEventDefinition } from 'better-apps';
-import { PageOperation } from '@better-apps/query';
-import { QueryOperation } from '@better-apps/query';
 import { RouteDefinition } from 'better-apps';
 import { ScheduledContext } from 'better-apps';
 import { Serialized } from 'better-apps/client';
@@ -31,60 +31,64 @@ import { SubjectRef } from 'better-apps';
 
 // @public (undocumented)
 export function createWebhooksRepository<App = BetterApp>(): FeatureRepository<    {
-listWebhookEventTypes: WebhookQuery<App, "listEventTypes">;
-webhookEventType: WebhookQuery<App, "getEventType">;
-listQueueTypes: WebhookQuery<App, "listQueueTypes">;
-queueType: WebhookQuery<App, "getQueueType">;
-listDestinations: WebhookPage<App, "list">;
-destination: WebhookQuery<App, "get">;
-createDestination: WebhookCommand<App, "create">;
-updateDestination: WebhookMutation<App, "update">;
-removeDestination: WebhookMutation<App, "remove">;
-listDestinationSecrets: WebhookQuery<App, "listSecrets">;
-destinationSecret: WebhookQuery<App, "getSecret">;
-rotateDestinationSecret: WebhookCommand<App, "rotateSecret">;
-removeDestinationSecret: WebhookMutation<App, "removeSecret">;
-listDeliveries: WebhookPage<App, "listDeliveries">;
-listSubjectDeliveries: WebhookPage<App, "listSubjectDeliveries">;
-delivery: WebhookQuery<App, "getDelivery">;
-listAttempts: WebhookPage<App, "listAttempts">;
-attempt: WebhookQuery<App, "getAttempt">;
-sendTest: WebhookMutation<App, "sendTest">;
-resend: WebhookMutation<App, "resend">;
-listSources: WebhookQuery<App, "listSources">;
-source: WebhookQuery<App, "getSource">;
-listSourceEvents: WebhookPage<App, "listSourceEvents">;
-listConnections: WebhookPage<App, "listConnections">;
-connection: WebhookQuery<App, "getConnection">;
-createConnection: WebhookCommand<App, "createConnection">;
-updateConnection: WebhookMutation<App, "updateConnection">;
-removeConnection: WebhookMutation<App, "removeConnection">;
-listConnectionSecrets: WebhookQuery<App, "listConnectionSecrets">;
-connectionSecret: WebhookQuery<App, "getConnectionSecret">;
-addConnectionSecret: WebhookCommand<App, "addConnectionSecret">;
-removeConnectionSecret: WebhookMutation<App, "removeConnectionSecret">;
-listConnectionEvents: WebhookPage<App, "listConnectionEvents">;
-receivedEvent: WebhookQuery<App, "getReceivedEvent">;
-updateReceivedEvent: WebhookMutation<App, "updateReceivedEvent">;
+listWebhookEventTypes: ClientQuery<Reads<App>, "listEventTypes">;
+webhookEventType: ClientQuery<Reads<App>, "getEventType">;
+listQueueTypes: ClientQuery<Reads<App>, "listQueueTypes">;
+queueType: ClientQuery<Reads<App>, "getQueueType">;
+listDestinations: ClientPage<Reads<App>, "list">;
+destination: ClientQuery<Reads<App>, "get">;
+listDestinationSecrets: ClientQuery<Reads<App>, "listSecrets">;
+destinationSecret: ClientQuery<Reads<App>, "getSecret">;
+listDeliveries: ClientPage<Reads<App>, "listDeliveries">;
+listSubjectDeliveries: ClientPage<Reads<App>, "listSubjectDeliveries">;
+delivery: ClientQuery<Reads<App>, "getDelivery">;
+listAttempts: ClientPage<Reads<App>, "listAttempts">;
+attempt: ClientQuery<Reads<App>, "getAttempt">;
+listSources: ClientQuery<Reads<App>, "listSources">;
+source: ClientQuery<Reads<App>, "getSource">;
+listSourceEvents: ClientPage<Reads<App>, "listSourceEvents">;
+listConnections: ClientPage<Reads<App>, "listConnections">;
+connection: ClientQuery<Reads<App>, "getConnection">;
+listConnectionSecrets: ClientQuery<Reads<App>, "listConnectionSecrets">;
+connectionSecret: ClientQuery<Reads<App>, "getConnectionSecret">;
+listConnectionEvents: ClientPage<Reads<App>, "listConnectionEvents">;
+receivedEvent: ClientQuery<Reads<App>, "getReceivedEvent">;
+} & {
+createDestination: ClientCommand<Writes<App>, "create">;
+updateDestination: ClientMutation<Writes<App>, "update">;
+removeDestination: ClientMutation<Writes<App>, "remove">;
+rotateDestinationSecret: ClientCommand<Writes<App>, "rotateSecret">;
+removeDestinationSecret: ClientMutation<Writes<App>, "removeSecret">;
+sendTest: ClientMutation<Writes<App>, "sendTest">;
+resend: ClientMutation<Writes<App>, "resend">;
+createConnection: ClientCommand<Writes<App>, "createConnection">;
+updateConnection: ClientMutation<Writes<App>, "updateConnection">;
+removeConnection: ClientMutation<Writes<App>, "removeConnection">;
+addConnectionSecret: ClientCommand<Writes<App>, "addConnectionSecret">;
+removeConnectionSecret: ClientMutation<Writes<App>, "removeConnectionSecret">;
+updateReceivedEvent: ClientMutation<Writes<App>, "updateReceivedEvent">;
 }>;
-
-// Warning: (ae-forgotten-export) The symbol "WriteName" needs to be exported by the entry point query.d.ts
-// Warning: (ae-forgotten-export) The symbol "InputOf" needs to be exported by the entry point query.d.ts
-// Warning: (ae-forgotten-export) The symbol "OutputOf" needs to be exported by the entry point query.d.ts
-//
-// @public (undocumented)
-export type WebhookCommand<App, K extends WriteName> = CommandOperation<InputOf<App, K>, OutputOf<App, K>>;
-
-// @public (undocumented)
-export type WebhookMutation<App, K extends WriteName> = MutationOperation<InputOf<App, K>, OutputOf<App, K>>;
 
 // Warning: (ae-forgotten-export) The symbol "ReadName" needs to be exported by the entry point query.d.ts
 //
 // @public (undocumented)
-export type WebhookPage<App, K extends ReadName> = PageOperation<InputOf<App, K>, OutputOf<App, K>>;
+export type Reads<App> = { [K in ReadName]: {
+        input: InputOf<App, K>;
+        output: OutputOf<App, K>;
+    }; };
 
+// Warning: (ae-forgotten-export) The symbol "WriteName" needs to be exported by the entry point query.d.ts
+//
 // @public (undocumented)
-export type WebhookQuery<App, K extends ReadName> = QueryOperation<InputOf<App, K>, OutputOf<App, K>>;
+export type Writes<App> = { [K in WriteName]: {
+        input: InputOf<App, K>;
+        output: OutputOf<App, K>;
+    }; };
+
+// Warnings were encountered during analysis:
+//
+// dist/query-32c1f356.d.ts:4:3 - (ae-forgotten-export) The symbol "InputOf" needs to be exported by the entry point query.d.ts
+// dist/query-32c1f356.d.ts:5:3 - (ae-forgotten-export) The symbol "OutputOf" needs to be exported by the entry point query.d.ts
 
 // (No @packageDocumentation comment for this package)
 

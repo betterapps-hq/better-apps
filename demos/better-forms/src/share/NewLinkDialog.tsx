@@ -8,15 +8,14 @@ import { useAppForm } from "../fields/useAppForm"
 import { toSlug, whyNotEnding } from "../forms/slug"
 import { shownAddress } from "../lib/addresses"
 import { useAction } from "../lib/useAction"
+import { shortLinksRepository } from "../repositories"
 import { formType } from "../server/recordTypes"
 import { checkFreeEnding } from "./share.functions"
-import type { LinksClient } from "./useFormLinks"
 
 interface NewLinkDialogProps {
   formId: string
   /** Where short links open. */
   linksOrigin: string
-  client: LinksClient
   onMade: (linkId: string) => void
   onClose: () => void
 }
@@ -24,14 +23,17 @@ interface NewLinkDialogProps {
 const toEnding = (typed: string) => typed.trim().toLowerCase()
 
 /** Makes a short link for one place. Its ending comes from the place's name until someone types their own. */
-export function NewLinkDialog({ formId, linksOrigin, client, onMade, onClose }: NewLinkDialogProps) {
+export function NewLinkDialog({ formId, linksOrigin, onMade, onClose }: NewLinkDialogProps) {
+  const { mutateAsync: create } = shortLinksRepository.useCreateLink(formId)
   const { writeError, run } = useAction()
   const [isOwnEnding, setOwnEnding] = useState(false)
   const form = useAppForm({
     defaultValues: { name: "", ending: "" },
     onSubmit: async ({ value: { name, ending } }) => {
       await run(async () => {
-        const { id } = await client.create({
+        const {
+          link: { id }
+        } = await create({
           target: { subjectType: formType, subjectId: formId },
           owner: "org",
           code: toEnding(ending),

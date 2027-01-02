@@ -486,79 +486,62 @@ If the server denies access to a list, the client removes matching links from al
 the denied filter still returns its result to the caller but leaves the cached lists unchanged. A 401 on a list clears
 the session’s cached records. A temporary outage keeps the last successful result.
 
-Configure the HTTP actions on your client. `@better-apps/short-links/client` uses the shared cache for its lists.
+Use the query repository outside React. The same client shares results with mounted hooks.
 
 ```ts
-import { createShortLinksClient } from "@better-apps/short-links/client"
 import { shortLinksHttp } from "@better-apps/short-links/http"
+import { createShortLinksRepository } from "@better-apps/short-links/query"
 import { createBetterAppsClient } from "better-apps/client"
 
 const client = createBetterAppsClient<App>({ http: { shortLinks: shortLinksHttp } })
-const links = createShortLinksClient(client)
-await links.load({ subjectType: "invoice", subjectId: "inv-1" })
-const link = await links.create({ target: { subjectType: "invoice", subjectId: "inv-1" }, grantsView: true })
-await links.update({ linkId: link.id, enabled: false })
-await links.remove(link.id)
+const links = createShortLinksRepository<App>()
+const { listLinks, createLink, updateLink, removeLink } = links.endpoints
+const target = { subjectType: "invoice", subjectId: "inv-1" } as const
+const first = await listLinks.run(client, target)
+await listLinks.more(client, target)
+const { link } = await createLink.run(client, { target, grantsView: true })
+await updateLink.run(client, { linkId: link.id, enabled: false })
+await removeLink.run(client, { linkId: link.id })
 ```
 
-- `load(filter)` loads a list's first page, `loadMore(filter)` the next. A filter is a record, an `owner`, or nothing
-  for every link the person manages. Read `links.list(filter)` for the current links, `state` and `error`.
-- `create` puts the new link first in the loaded lists it belongs in. `update` and `remove` show in every list. A list
-  that was loading when one of them answered keeps the change, even when its answer was read before it. Removing a link
-  that's already gone is done too.
-- `create` takes `signIn: true` with `for`, since only the app's server makes a link for a person who doesn't sign in.
-- `createShortLinksRepository().endpoints.needsSignIn.run(client, subject)` checks whether a visitor must sign in.
-- Dates arrive as `Date`s.
-- Lists are newest first. For top links and charts, call the actions on the Better Apps client, such as
-  `client.shortLinks.list({ sort: "clicks", limit: 5 })` and `client.shortLinks.clicksByDay(range)`.
-- `reset()` clears cached links and cancels calls under way, for when someone else signs in without a page load.
+- Filter by record or owner. Pass `{}` for every link the person manages. Results include the loaded pages and their
+  cursors.
+- New links appear in matching lists. Changes and removals apply across lists, even during a refresh. Removing a missing
+  link succeeds.
+- Include `signIn: true` when creating a link for a person. Only the server can create a personal link without sign-in.
+- Responses use ISO dates. Use `linkFromJson` to restore dates for a single link.
+- Call `links.reset(client)` to clear cached links and cancel requests when the viewer changes.
 
-`@better-apps/short-links/react` provides hooks that read from the same client cache.
+### React
 
-### `useLinks`
-
-A list of links, loaded on first use: a record's, or every link the person manages. It comes with the client that
-changes them:
+The list view combines loaded pages, removes duplicate links and converts dates. It returns `reload` and `loadMore`. Use
+generated hooks for individual changes, even on screens that don't display a list.
 
 ```tsx
-import { useLinks } from "@better-apps/short-links/react"
+import { createShortLinksRepository } from "@better-apps/short-links/react"
+import type { app } from "./server/app"
 
-const subject = { subjectType: "invoice", subjectId } as const
-const { links, state, error, cursor, loadMore, client } = useLinks(subject)
+const links = createShortLinksRepository<typeof app>()
 
-const share = () => client.create({ target: subject, grantsView: true, metadata: { canComment: true } })
-const stop = (linkId: string) => client.update({ linkId, enabled: false })
-```
-
-`code` and `shortUrl` are `null` on a link for a person who doesn't sign in, so show `link.for?.name` instead of its
-address. They're also `null` on a link the server made that lets people in, unless this person could make it.
-
-### `useShortLinks`
-
-The client alone, for a component that changes links without listing them:
-
-```tsx
-import { useShortLinks } from "@better-apps/short-links/react"
-
-const links = useShortLinks<typeof app>()
-const inviteToSign = (person: { email: string; name: string }) =>
-  links.create({ target: subject, grantsView: true, for: person, signIn: true })
-```
-
-### `useNeedsSignIn`
-
-Whether a link this browser opened to a record is waiting for sign-in, for the page someone gets when they can't see it:
-
-```tsx
-import { useNeedsSignIn } from "@better-apps/short-links/react"
-
-function CantSeeInvoice({ subjectId, user }: { subjectId: string; user: User | null }) {
-  const { needsSignIn, state } = useNeedsSignIn({ subjectType: "invoice", subjectId })
-  if (state === "idle" || state === "loading") return <Spinner />
-  if (!needsSignIn) return <NotFound />
-  return user ? <p>Sign in with the email address this was shared with.</p> : <SignIn />
+function useInvoiceLinks(subjectId: string) {
+  const subject = { subjectType: "invoice", subjectId } as const
+  const list = links.views.useLinks(subject)
+  const { mutateAsync: create } = links.useCreateLink(subjectId)
+  const { mutateAsync: update } = links.useUpdateLink(subjectId)
+  return {
+    list,
+    share: () => create({ target: subject, grantsView: true }),
+    stop: (linkId: string) => update({ linkId, enabled: false })
+  }
 }
 ```
+
+When `code` and `shortUrl` are null, show the recipient's name instead of an address.
+
+### Sign-in checks
+
+`links.useNeedsSignIn(subject)` shares the visitor's sign-in check for a record. Check `isPending` and `error` before
+using `data.needsSignIn`. A signed-in visitor may still need to verify their email address.
 
 ## Tables
 

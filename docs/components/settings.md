@@ -10,8 +10,8 @@ in the middle and another company's website. So it's several components, and eac
 
 | Component        | Shows                                                                 | Hook                                    |
 | ---------------- | --------------------------------------------------------------------- | --------------------------------------- |
-| `DomainSettings` | The whole screen: the list, a way to add one, and the one that's open | `useDomains`                            |
-| `DomainList`     | An organization's domains, with their state                           | `useDomains`                            |
+| `DomainSettings` | The whole screen: the list, a way to add one, and the one that's open | `domainsRepository.views.useDomains`    |
+| `DomainList`     | An organization's domains, with their state                           | `domainsRepository.views.useDomains`    |
 | `DomainStatus`   | One word for where a domain is, such as "Waiting for DNS"             | The domain's `status` and `certificate` |
 | `AddDomain`      | A field for an own domain, or a name under the app's                  | `add`                                   |
 | `DomainSetup`    | What's left to do for one domain, step by step                        | The domain                              |
@@ -100,16 +100,16 @@ From `@better-apps/webhooks/components`.
 
 From `@better-apps/short-links/components`.
 
-| Component      | Shows                                                           | Hook                         |
-| -------------- | --------------------------------------------------------------- | ---------------------------- |
-| `ShareDialog`  | A record's links, and making one: for anyone, or for one person | `useLinks`, `useShortLinks`  |
-| `ShareButton`  | Opens it                                                        | None                         |
-| `CopyLink`     | An address with a copy button                                   | None                         |
-| `LinkList`     | Every link someone manages, with its clicks                     | `useLinks`, without a record |
-| `LinkSettings` | One link: its address, when it ends, and turning it off         | `update`, `remove`           |
-| `LinkClicks`   | Clicks by day, and by country, site or address                  | `clicksByDay`, `clicksBy`    |
-| `LinkQrCode`   | The address as a QR code, to save as a picture                  | None                         |
-| `SignInNotice` | "Sign in to see this", for a link that asks for it              | `useNeedsSignIn`             |
+| Component      | Shows                                                           | Hook                                                                        |
+| -------------- | --------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| `ShareDialog`  | A record's links, and making one: for anyone, or for one person | `shortLinksRepository.views.useLinks`, `shortLinksRepository.useCreateLink` |
+| `ShareButton`  | Opens it                                                        | None                                                                        |
+| `CopyLink`     | An address with a copy button                                   | None                                                                        |
+| `LinkList`     | Every link someone manages, with its clicks                     | `shortLinksRepository.views.useLinks`, without a record                     |
+| `LinkSettings` | One link: its address, when it ends, and turning it off         | `update`, `remove`                                                          |
+| `LinkClicks`   | Clicks by day, and by country, site or address                  | `clicksByDay`, `clicksBy`                                                   |
+| `LinkQrCode`   | The address as a QR code, to save as a picture                  | None                                                                        |
+| `SignInNotice` | "Sign in to see this", for a link that asks for it              | `shortLinksRepository.useNeedsSignIn`                                       |
 
 ```tsx
 <ShareDialog record={{ subjectType: "design", subjectId }}>

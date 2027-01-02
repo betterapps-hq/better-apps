@@ -80,8 +80,9 @@ export default {
 - `standalone` allows files on their own, owned by a person or an organization. `canManage` says who deletes an
   organization's files.
 - `secret`, at least 32 characters, signs download URLs so they work without the request's sign-in for an hour, such as
-  in `<img src>` with a bearer token. Each file's `urlExpiresAt` says until when, `useAttachments` loads a record again
-  before then, and past it the request's own sign-in still counts.
+  in `<img src>` with a bearer token. Each file's `urlExpiresAt` says until when,
+  `attachmentsRepository.views.useAttachments` loads a record again before then, and past it the request's own sign-in
+  still counts.
 - `path` is where the upload and download routes are, `/api/apps/attachments` by default. `baseUrl` makes returned URLs
   absolute. `uploadTtl`, `draftTtl` and `downloadTtl` are in seconds. `maxDrafts` caps how many files one person can
   have uploading, waiting as drafts, or deleted while their upload address is open, 50 by default. `previews` makes
@@ -189,9 +190,9 @@ for up to 20 records at a time. Each call waits only for the pages containing it
 `@better-apps/attachments/react` has hooks over it, with no UI:
 
 ```tsx
-import { useAttachments, useDraftAttachments, useUpload } from "@better-apps/attachments/react"
+import { attachmentsRepository, useDraftAttachments, useUpload } from "@better-apps/attachments/react"
 
-const { files, detach, reorder } = useAttachments({ subjectType: "invoice", subjectId })
+const { files, detach, reorder } = attachmentsRepository.views.useAttachments({ subjectType: "invoice", subjectId })
 const { upload, uploads, cancel } = useUpload({ subjectType: "invoice", subjectId })
 const drafts = useDraftAttachments("comments.comment")
 // drafts.add(files) while writing, then drafts.attachTo(comment.id) once the comment is posted.
@@ -202,13 +203,13 @@ const drafts = useDraftAttachments("comments.comment")
 - `prepareUpload(file, target)` and `finishUpload(prepared)` on the client are the steps around the bytes, for an engine
   that sends them itself. [`@better-apps/uploadcn`](../../integrations/uploadcn/README.md) uses them to upload with
   [UploadCN](https://uploadcn.dev)'s engine and blocks.
-- `useAttachmentSettings(subjectType)` loads the limits, for a file input's `accept`. Once loaded, files they refuse
-  fail at once, without a call.
+- `attachmentsRepository.useAttachmentSettings({ subjectType })` loads the limits, for a file input's `accept`. Once
+  loaded, files they refuse fail at once, without a call.
 - `detach` and `reorder` show at once and roll back when the server refuses. Removing a file that's already gone, such
   as in another tab, counts as done. `applyEvent` loads a record again for an event from `toClientEvent`. `dehydrate`,
   `hydrate` and `reset` work as in the other features.
-- `useAttachments` reports a `writeError` only if the most recent `detach` or `reorder` on the current record fails.
-  Starting another change, switching records or resetting the client clears the error.
+- `attachmentsRepository.views.useAttachments` reports a `writeError` only if the most recent `detach` or `reorder` on
+  the current record fails. Starting another change, switching records or resetting the client clears the error.
 
 ## Tables
 

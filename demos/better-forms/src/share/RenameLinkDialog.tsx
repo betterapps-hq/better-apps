@@ -4,22 +4,23 @@ import { Sheet } from "../dialogs/Sheet"
 import { checkGiven } from "../fields/checks"
 import { useAppForm } from "../fields/useAppForm"
 import { useAction } from "../lib/useAction"
-import type { FormLink, LinksClient } from "./useFormLinks"
+import { shortLinksRepository } from "../repositories"
+import type { FormLink } from "./useFormLinks"
 
 interface RenameLinkDialogProps {
   link: FormLink
-  client: LinksClient
   onClose: () => void
 }
 
 /** Changes the team's name for a short link. Its address stays. */
-export function RenameLinkDialog({ link: { id, address, notes }, client, onClose }: RenameLinkDialogProps) {
+export function RenameLinkDialog({ link: { id, address, notes }, onClose }: RenameLinkDialogProps) {
+  const { mutateAsync: update } = shortLinksRepository.useUpdateLink(id)
   const { writeError, run } = useAction()
   const form = useAppForm({
     defaultValues: { name: notes.name },
     onSubmit: async ({ value }) => {
       const metadata = { ...notes, name: value.name.trim() }
-      if (await run(() => client.update({ linkId: id, metadata }), "The link has a new name")) {
+      if (await run(() => update({ linkId: id, metadata }), "The link has a new name")) {
         onClose()
       }
     }

@@ -41,8 +41,8 @@ export function SharePage({ content, url, slug, linksOrigin, answers, isNew }: S
   const navigate = useNavigate()
   const dates = useDates()
   const found = useFormLinks(form.id)
-  const { links, client } = found
-  const { turnOff, turnOn } = useTurnLink(client)
+  const { links } = found
+  const { turnOff, turnOn } = useTurnLink()
   const [open, setOpen] = useState<Open | null>(null)
   const [pickedId, setPickedId] = useState<string | null>(null)
   const [madeId, setMadeId] = useState<string | null>(null)
@@ -123,15 +123,15 @@ export function SharePage({ content, url, slug, linksOrigin, answers, isNew }: S
         <div className="side-stage is-only-wide" />
       )}
       {open?.what === "new" && (
-        <NewLinkDialog formId={form.id} linksOrigin={linksOrigin} client={client} onMade={takeMade} onClose={close} />
+        <NewLinkDialog formId={form.id} linksOrigin={linksOrigin} onMade={takeMade} onClose={close} />
       )}
       {open?.what === "code" && (
         <CodeScreen title={content.name} link={links[0] ?? { url, address: shownAddress(url) }} onClose={close} />
       )}
       {opened && open?.what === "linkCode" && <CodeScreen title={content.name} link={opened} onClose={close} />}
-      {opened && open?.what === "rename" && <RenameLinkDialog link={opened} client={client} onClose={close} />}
+      {opened && open?.what === "rename" && <RenameLinkDialog link={opened} onClose={close} />}
       {opened && open?.what === "words" && (
-        <PosterWordsDialog link={opened} words={posterWords(opened.notes, content)} client={client} onClose={close} />
+        <PosterWordsDialog link={opened} words={posterWords(opened.notes, content)} onClose={close} />
       )}
       {opened && open?.what === "sheet" && (
         <LinkSheet

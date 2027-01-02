@@ -1,8 +1,7 @@
-import { useReopenThread, useReply, useResolveThread, useThread } from "@better-apps/comments/react"
 import { Button } from "@buildkitgg/shadcn"
 import { CheckIcon, RotateCcwIcon } from "lucide-react"
 import { useEffect, useRef } from "react"
-import type { CommentTypes } from "../appTypes"
+import { commentsRepository } from "../repositories"
 import { CommentForm } from "./CommentForm"
 import { Message } from "./Message"
 import { reportRefusal } from "./reportRefusal"
@@ -17,10 +16,10 @@ interface ThreadCardProps {
 
 /** The thread that's open: the words it's about, everything said, and a reply. */
 export function ThreadCard({ thread, comments: { announce, openThread, reload }, areRowsLoaded }: ThreadCardProps) {
-  const { comments, users, viewer, state, hasMore, loadMore } = useThread<CommentTypes>(thread.id)
-  const { mutate: reply } = useReply()
-  const { mutate: resolve } = useResolveThread()
-  const { mutate: reopen } = useReopenThread()
+  const { comments, users, viewer, state, hasMore, loadMore } = commentsRepository.views.useThread(thread.id)
+  const { mutateAsync: reply } = commentsRepository.useReply()
+  const { mutateAsync: resolve } = commentsRepository.useResolveThread()
+  const { mutateAsync: reopen } = commentsRepository.useReopenThread()
   const card = useRef<HTMLElement>(null)
   const isResolved = thread.status === "resolved"
   const quote = wordsOf(thread)?.quote

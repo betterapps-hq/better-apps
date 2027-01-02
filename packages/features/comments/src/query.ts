@@ -1,48 +1,49 @@
-import { createRepository, actions } from "@better-apps/query"
+import { createRepository, featureSignal } from "@better-apps/query"
 import type { BetterApp } from "better-apps"
-import { queryKey } from "better-apps/client"
-import type { CommentsFeature } from "./feature"
+import type { BetterAppsClient } from "better-apps/client"
+import { createCommentsClient } from "./client"
+import type { ThreadTarget } from "./options"
+import { commentReads } from "./queries"
 
-/** Shared by headless callers and the React repository. */
+function commentWrites<App>(client: BetterAppsClient<App>) {
+  const comments = createCommentsClient(client)
+  // A headless caller can start with just an id. The optimistic workflow needs the thread and its viewer.
+  function withThread<Input extends ThreadTarget, Output>(write: (input: Input) => Promise<Output>) {
+    return async (input: Input) => {
+      if (!comments.store.getSnapshot().threads[input.threadId]) {
+        const signal = featureSignal(client, "comments")
+        await comments.loadThread(input.threadId)
+        // Loading can discover a new viewer. Never submit the previous viewer's draft as that person.
+        signal.throwIfAborted()
+      }
+      return write(input)
+    }
+  }
+  return {
+    ...comments,
+    updateThread: withThread(comments.updateThread),
+    resolveThread: withThread(comments.resolveThread),
+    reopenThread: withThread(comments.reopenThread),
+    updateAnchor: withThread(comments.updateAnchor),
+    removeAnchor: withThread(comments.removeAnchor),
+    reply: withThread(comments.reply)
+  }
+}
+
 export function createCommentsRepository<App = BetterApp>() {
-  const { read, list, write, remove, subjects } = actions<CommentsFeature, App>(
-    "comments",
-    (name, input, { status }) => {
-      if (status === 401) {
-        return "session"
-      }
-      const { subjectType, subjectId, threadId } = input
-      if (subjectId !== undefined) {
-        return queryKey("subject", { subjectType, subjectId })
-      }
-      if (threadId !== undefined) {
-        return queryKey("thread", { threadId })
-      }
-      return queryKey(name, input)
-    }
-  )
-  // A reply can also change thread ordering, visibility and counts.
-  const changed = () => [["comments"]]
   return createRepository({
-    feature: "comments",
-    endpoints: {
-      listThreads: list("listThreads"),
-      thread: read("getThread"),
-      threadCounts: subjects("countThreads", "counts", 50),
-      createThread: write("createThread", changed),
-      updateThread: write("updateThread", changed),
-      deleteThread: remove("deleteThread", changed),
-      resolveThread: write("resolveThread", changed),
-      reopenThread: write("reopenThread", changed),
-      updateAnchor: write("updateAnchor", changed),
-      removeAnchor: write("removeAnchor", changed),
-      listComments: list("listComments"),
-      comment: read("getComment"),
-      reply: write("reply", changed),
-      editComment: write("editComment", changed),
-      deleteComment: write("deleteComment", changed),
-      threadMentionSuggestions: read("suggestMentions"),
-      newThreadMentionSuggestions: read("suggestMentionsForNewThread")
-    }
-  })
+    reads: commentReads<App>(),
+    workflow: commentWrites<App>
+  }).endpoints((build) => ({
+    createThread: build.mutation("createThread"),
+    updateThread: build.mutation("updateThread"),
+    deleteThread: build.mutation("deleteThread"),
+    resolveThread: build.mutation("resolveThread"),
+    reopenThread: build.mutation("reopenThread"),
+    updateAnchor: build.mutation("updateAnchor"),
+    removeAnchor: build.mutation("removeAnchor"),
+    reply: build.mutation("reply"),
+    editComment: build.mutation("editComment"),
+    deleteComment: build.mutation("deleteComment")
+  }))
 }

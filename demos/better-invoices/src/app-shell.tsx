@@ -1,4 +1,4 @@
-import { createWorkflowHooks } from "@better-apps/approval-workflows/react"
+import { createWorkflowsRepository } from "@better-apps/approval-workflows/react"
 import {
   Avatar,
   AvatarFallback,
@@ -56,7 +56,7 @@ import { useOrganizationCheck } from "./use-organization-check"
 import { useViewer } from "./viewer"
 import type { Viewer } from "./viewer.functions"
 
-const { useWorkflowInboxCount } = createWorkflowHooks<App>()
+const { useWorkflowInboxCount } = createWorkflowsRepository<App>().views
 
 /** The initials of a name, for avatars. */
 export function initials(name: string | null | undefined) {

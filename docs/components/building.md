@@ -298,8 +298,8 @@ The goal is [WCAG 2.2 AA](https://www.w3.org/TR/WCAG22/), for every component.
 ## Types
 
 - **Every component is a plain import**, so a page loads only the ones it uses. The hooks of approvals, scheduling and
-  webhooks are made with a function, such as `createWorkflowHooks`. Components can't be: in a test with esbuild and
-  Vite, a page that took one component from such a function loaded all of them.
+  webhooks are made with a function, such as `createWorkflowsRepository`. Components can't be: in a test with esbuild
+  and Vite, a page that took one component from such a function loaded all of them.
 - **An app's own types go in the tag**, where they matter. A flow the app doesn't have then doesn't compile:
 
   ```tsx

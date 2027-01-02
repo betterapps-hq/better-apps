@@ -12,7 +12,7 @@ import type {
   UnreactResult
 } from "./feature"
 import type { ReactionFilter, ReactionsOptions, ReactionsTypes, ReactionTarget, TypesOf } from "./options"
-import { createReactionsRepository } from "./query"
+import { reactionReads } from "./queries"
 import { duringRead } from "./summary"
 
 export { normalizeEmoji } from "./emoji"
@@ -181,7 +181,7 @@ function createReactionsClientFor<Types extends ReactionsTypes>(
   call: (feature: string, action: string, input: unknown, options: CallOptions) => Promise<unknown>
 ) {
   const cache = queryClientFor(client)
-  const { listReactions, reactionSettings, listReactors } = createReactionsRepository().endpoints
+  const { listReactions, reactionSettings, listReactors } = reactionReads().endpoints
   let calls = new AbortController()
   let generation = 0
   const chains = new Map<string, Promise<unknown>>()

@@ -1,5 +1,5 @@
-import { useCreateThread } from "@better-apps/comments/react"
 import { useRef } from "react"
+import { commentsRepository } from "../repositories"
 import { pageSubject } from "../subjects"
 import { CommentForm } from "./CommentForm"
 import type { PageComments } from "./usePageComments"
@@ -12,7 +12,7 @@ interface NewThreadProps {
 
 /** Where a comment about the words someone selected is written. */
 export function NewThread({ words, comments }: NewThreadProps) {
-  const { mutate: create } = useCreateThread()
+  const { mutateAsync: create } = commentsRepository.useCreateThread()
   const subject = pageSubject(comments.pageId)
   const card = useRef<HTMLElement>(null)
 

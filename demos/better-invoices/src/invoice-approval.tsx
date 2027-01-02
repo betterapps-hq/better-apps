@@ -1,6 +1,5 @@
 import { createWorkflowsClient } from "@better-apps/approval-workflows/client"
-import { createWorkflowHooks } from "@better-apps/approval-workflows/react"
-import { useThreads } from "@better-apps/comments/react"
+import { createWorkflowsRepository } from "@better-apps/approval-workflows/react"
 import { useBetterApps } from "@better-apps/react"
 import { Button, DialogFooter, FieldError, Spinner, toast } from "@buildkitgg/shadcn"
 import type { ModalSlotProps } from "@buildkitgg/shadcn-modals-manager"
@@ -10,18 +9,19 @@ import { useRouter } from "@tanstack/react-router"
 import { useRef, useState } from "react"
 import { z } from "zod"
 import { activityOfRun, isStarterStep, type Activity } from "./activity"
-import type { App, CommentTypes } from "./app-types"
+import type { App } from "./app-types"
 import { approvalOf, ownStep, peopleAsked, type Approvers, type NamedPerson } from "./approval"
 import { reasonIdOf } from "./approval-reason"
 import type { ApprovalPlan } from "./approvals.functions"
 import { StatusLabel } from "./components"
 import { CommentQuote } from "./invoice-comments"
 import type { SummarizedInvoice } from "./invoice-summary"
+import { commentsRepository } from "./repositories"
 import { SubmitButton } from "./submit-button"
 import { modals } from "./ui"
 import { useViewer } from "./viewer"
 
-const { useInvoiceApproval, useFlowPreview, useWorkflowInbox } = createWorkflowHooks<App>()
+const { useInvoiceApproval, useFlowPreview, useWorkflowInbox } = createWorkflowsRepository<App>().views
 
 export { useInvoiceApproval }
 
@@ -278,7 +278,7 @@ export function ApprovalPanel({ invoice, isSending, onSend }: ApprovalPanelProps
   const signedIn = useViewer()
   const approval = useInvoiceApproval(approvalOf(invoice.id))
   const { run, viewer, state, error, writeError } = approval
-  const comments = useThreads<CommentTypes>({ subjectType: "invoice", subjectId: invoice.id })
+  const comments = commentsRepository.views.useThreads({ subjectType: "invoice", subjectId: invoice.id })
   const headingRef = useRef<HTMLHeadingElement>(null)
   const [busy, setBusy] = useState(false)
   /** An error that's over, since the viewer went on to give another answer. */

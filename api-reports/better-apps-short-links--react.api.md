@@ -7,7 +7,6 @@
 import { ActionDefinition } from 'better-apps';
 import { Actor } from 'better-apps';
 import { BetterApp } from 'better-apps';
-import { BetterAppsClient } from 'better-apps/client';
 import { BetterAppsEvent } from 'better-apps';
 import { EventContext } from 'better-apps';
 import { EventDefinition } from 'better-apps';
@@ -103,9 +102,6 @@ export interface CreateLinkInput<SubjectType extends string = string> {
 }
 
 // @public (undocumented)
-export function createShortLinksClient<App = BetterApp>(client: BetterAppsClient<App>): ShortLinksClient<AppLinkSubjectType<App>>;
-
-// @public (undocumented)
 export function createShortLinksRepository<App = BetterApp>(): ShortLinksRepository<App>;
 
 // @public
@@ -124,6 +120,9 @@ export interface LinkFilter<SubjectType extends string = string> {
     // (undocumented)
     subjectType?: SubjectType | undefined;
 }
+
+// @public
+export function linkFromJson(link: Serialized<ShortLink>): ShortLink;
 
 // @public
 export interface LinkInput {
@@ -169,12 +168,6 @@ export interface LinkPerson {
 
 // @public
 export type LinkSort = "createdAt" | "clicks";
-
-// @public (undocumented)
-export interface LinksResult<SubjectType extends string> extends LinkList {
-    client: ShortLinksClient<SubjectType>;
-    loadMore(): Promise<void>;
-}
 
 // @public
 export interface LinkSubject<SubjectType extends string = string> {
@@ -225,11 +218,6 @@ export interface ShortLink {
     updatedAt: Date;
 }
 
-// Warning: (ae-forgotten-export) The symbol "createShortLinksClientFor" needs to be exported by the entry point react.d.ts
-//
-// @public (undocumented)
-export type ShortLinksClient<SubjectType extends string = string> = ReturnType<typeof createShortLinksClientFor<SubjectType>>;
-
 // @public
 export interface ShortLinksOptions {
     baseUrl?: string | undefined;
@@ -256,7 +244,9 @@ export interface ShortLinksOptions {
 // Warning: (ae-forgotten-export) The symbol "createShortLinksRepository_2" needs to be exported by the entry point react.d.ts
 //
 // @public (undocumented)
-export type ShortLinksRepository<App = BetterApp> = Repository<ReturnType<typeof createShortLinksRepository_2<App>>["endpoints"]>;
+export type ShortLinksRepository<App = BetterApp> = Repository<ReturnType<typeof createShortLinksRepository_2<App>>["endpoints"]> & {
+    views: ReturnType<typeof views<App>>;
+};
 
 // @public (undocumented)
 export const shortLinksRepository: ShortLinksRepository;
@@ -270,15 +260,6 @@ export type ShortLinkTarget = {
     subjectType: string;
     subjectId: string;
 };
-
-// @public
-export interface SignInCheck {
-    // (undocumented)
-    error: Error | null;
-    needsSignIn: boolean;
-    // (undocumented)
-    state: LoadState;
-}
 
 // @public
 export type SubjectTypeOf<Options extends ShortLinksOptions> = Options["subjects"] extends Readonly<Record<string, LinkRules>> ? keyof Options["subjects"] & string : never;
@@ -298,22 +279,9 @@ export interface UrlTarget {
     url: string;
 }
 
-// @public
-export function useLinks<SubjectType extends string = string>(filter?: LinkFilter<SubjectType>): LinksResult<SubjectType>;
-
-// @public
-export function useNeedsSignIn<SubjectType extends string = string>(subject: LinkSubject<SubjectType>): SignInCheck;
-
-// @public (undocumented)
-export function useShortLinks<App = BetterApp>(): {
-    list(filter?: LinkFilter<AppLinkSubjectType<App>>): LinkList;
-    load(filter?: LinkFilter<AppLinkSubjectType<App>>): Promise<void>;
-    loadMore: (filter?: LinkFilter<AppLinkSubjectType<App>>) => Promise<void>;
-    create(input: BrowserLinkInput<AppLinkSubjectType<App>>): Promise<NewShortLink>;
-    update(input: UpdateLinkInput): Promise<ShortLink>;
-    remove: (linkId: string) => Promise<void>;
-    reset: () => void;
-};
+// Warnings were encountered during analysis:
+//
+// dist/react.d.ts:16:3 - (ae-forgotten-export) The symbol "views" needs to be exported by the entry point react.d.ts
 
 // (No @packageDocumentation comment for this package)
 

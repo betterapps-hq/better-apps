@@ -505,14 +505,14 @@ const file = await attachments.upload(input.files[0], { subjectType: "invoice", 
 
 `@better-apps/attachments/react` has hooks, with no UI:
 
-- `useAttachments(subject)`: `{ files, state, error, detach, reorder, isPending }`, loaded on first use. Records that
-  mount together load in one call. A record with signed URLs loads again a minute before the first expires, while it's
-  shown.
+- `attachmentsRepository.views.useAttachments(subject)`: `{ files, state, error, detach, reorder, isPending }`, loaded
+  on first use. Records that mount together load in one call. A record with signed URLs loads again a minute before the
+  first expires, while it's shown.
 - `useUpload(target)`: `{ upload(files), uploads, cancel, dismiss }` for a record that exists, or files on their own.
 - `useDraftAttachments(subjectType)`: for a composer. `add(files)` uploads drafts, `uploads` shows them, `remove(id)`
   cancels or deletes one, `attachTo(subjectId)` attaches the finished ones once the record is saved, and `clear()`
   empties the composer.
-- `useAttachmentSettings(subjectType)`: the limits, for a picker's `accept`.
+- `attachmentsRepository.useAttachmentSettings({ subjectType })`: the limits, for a picker's `accept`.
 
 Apps announce progress and errors themselves, such as with a polite live region for progress and an alert for a failure.
 The example app shows one way.

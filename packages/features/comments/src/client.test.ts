@@ -16,6 +16,28 @@ const at = (minutes: number) => new Date(Date.UTC(2026, 0, 1, 0, minutes))
 const ids = (state: CommentsState, key = listKey(onInvoice)) => state.lists[key]?.ids ?? []
 
 describe("loading", () => {
+  it("does not send a reply as a different viewer discovered while loading its thread", async () => {
+    const { api, as, client, comments, become, requests } = browser()
+    const { thread } = await api.createThread({ ...onInvoice, comment: { text: "First" } }, as("bob"))
+    await comments.loadThreads({ ...onInvoice, subjectId: "inv-2" })
+    become({ userId: "ada" })
+    const { reply } = createCommentsRepository().endpoints
+    await expect(reply.run(client, { threadId: thread.id, text: "From Bob" })).rejects.toMatchObject({
+      name: "AbortError"
+    })
+    expect(requests.every((request) => request.startsWith("GET"))).toBe(true)
+  })
+
+  it("resolves a thread from its id alone and reuses the loaded thread for later writes", async () => {
+    const { api, as, client, requests } = browser()
+    const { thread } = await api.createThread({ ...onInvoice, comment: { text: "First" } }, as("bob"))
+    const { resolveThread, reopenThread } = createCommentsRepository().endpoints
+    const target = { threadId: thread.id }
+    await expect(resolveThread.run(client, target)).resolves.toMatchObject({ status: "resolved" })
+    await expect(reopenThread.run(client, target)).resolves.toMatchObject({ status: "open" })
+    expect(requests.filter((request) => request.startsWith("GET"))).toEqual([`GET /threads/${thread.id}`])
+  })
+
   it("shows the latest thread when the list and detail refresh independently", async () => {
     const { comments, api, as } = browser()
     const { thread } = await api.createThread({ ...onInvoice, comment: { text: "First" } }, as("ada"))

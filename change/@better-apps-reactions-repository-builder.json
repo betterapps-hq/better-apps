@@ -1,0 +1,7 @@
+{
+  "type": "minor",
+  "comment": "Moves reaction views to reactionsRepository.views and settings to a generated query. Hooks and headless callers share batched reads and writes.",
+  "packageName": "@better-apps/reactions",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}
