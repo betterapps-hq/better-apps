@@ -14,8 +14,8 @@ configure({ asyncUtilTimeout: 20_000 })
 
 const inv1 = { subjectType: "invoice", subjectId: "inv-1" } as const
 
-function rendered(userId: "ada" | "bob" | "gus" | null = "bob") {
-  const view = browser(userId)
+function rendered(userId: "ada" | "bob" | "gus" | null = "bob", options?: Parameters<typeof browser>[1]) {
+  const view = browser(userId, options)
   const wrapper = ({ children }: { children: ReactNode }) => (
     <BetterAppsProvider client={view.client}>{children}</BetterAppsProvider>
   )
@@ -48,6 +48,32 @@ describe("reactions hooks", () => {
     })
     expect(result.current.first.isPending("👍")).toBe(false)
     expect(result.current.first.writeError).toBeNull()
+  })
+
+  it("keeps the single-reaction limit for mounted records after a reset", async () => {
+    const { api, as, wrapper, reactions, hold, requests } = rendered("bob", { maxPerUser: 1 })
+    await api.react({ ...inv1, emoji: "👍" }, as("bob"))
+    const { result } = renderHook(() => useSubjectReactions(inv1), { wrapper })
+    const ready = () =>
+      waitFor(() => {
+        expect(result.current.reactions[0]?.reacted).toBe(true)
+        expect(Object.values(reactions.store.getSnapshot().settings)[0]?.maxPerUser).toBe(1)
+      })
+    await ready()
+    act(() => reactions.reset())
+    await ready()
+    const release = hold("react")
+    let saving!: Promise<void>
+    act(() => {
+      saving = result.current.toggle("🎉")
+    })
+    const optimistic = result.current.reactions.map((row) => row.emoji)
+    await act(async () => {
+      release()
+      await saving
+    })
+    expect(optimistic).toEqual(["🎉"])
+    expect(requests.filter((name) => name === "getSettings")).toHaveLength(2)
   })
 
   it("report a refused toggle until the next one, and not one a reset cancelled", async () => {

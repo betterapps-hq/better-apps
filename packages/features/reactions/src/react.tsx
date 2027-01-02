@@ -71,7 +71,12 @@ export function useSubjectReactions<Types extends ReactionsTypes = ReactionsType
   const { run, clear, writeError } = useWriteError(key)
   const loadedState = loaded?.state
   reactionsRepository.useListReactions({ subjectType, subjectId })
-  useEffect(() => reactions.primeSettings(subjectType, subjectId), [reactions, subjectType, subjectId])
+  useEffect(() => {
+    // A reset starts a new load without changing the subject. Share one settings request per subject type.
+    if (loadedState === "loading" || loadedState === "ready") {
+      reactions.primeSettings(subjectType, subjectId)
+    }
+  }, [reactions, subjectType, subjectId, loadedState])
   useEffect(() => reactions.onReset(clear), [reactions, clear])
   const toggle = useCallback(
     async (emoji: string) => {
