@@ -93,7 +93,15 @@ export function mutation<Input, Data>(
   return {
     kind: "mutation",
     options,
-    run: (client, ...[input]) => new MutationObserver(queryClientFor(client), options(client)).mutate(input as Input)
+    async run(client, ...[input]) {
+      const observer = new MutationObserver(queryClientFor(client), options(client))
+      try {
+        return await observer.mutate(input as Input)
+      } finally {
+        // Imperative callers have no component unmount to release the observer.
+        observer.reset()
+      }
+    }
   }
 }
 

@@ -46,6 +46,28 @@ describe("repository sessions", () => {
   })
 })
 
+it("releases successful and failed imperative writes while the client is still in use", async () => {
+  vi.useFakeTimers()
+  try {
+    const client = {}
+    const cache = queryClientFor(client).getMutationCache()
+    const error = new Error("offline")
+    const write = vi
+      .fn<(client: object, input: string) => Promise<string>>()
+      .mockResolvedValueOnce("saved")
+      .mockRejectedValueOnce(error)
+    const save = mutation("drafts", "save", { write, invalidates: [] })
+    const first = save.run(client, "first draft")
+    expect(cache.getAll()).toHaveLength(1)
+    await expect(first).resolves.toBe("saved")
+    await expect(save.run(client, "second draft")).rejects.toBe(error)
+    await vi.runOnlyPendingTimersAsync()
+    expect(cache.getAll()).toHaveLength(0)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
 it("ignores an in-flight private response after logout even when transport ignores cancellation", async () => {
   const client = {}
   const save = mutation("account", "save", {
