@@ -291,6 +291,17 @@ function createDocument<S extends Schema>(room: RecordHandle<S>): DocumentHandle
       set({ canRead: false, canEdit: false }, all)
     }, w.ttl)
     if (w.canEdit && installed && !writer.some(Boolean) && !blocked) {
+      // A writer reservation belongs to one uninterrupted grant. Keep the live
+      // document and its binding, but start the next grant under an unused ID.
+      let client: number
+      do {
+        client = crypto.getRandomValues(new Uint32Array(1))[0]!
+      } while (!client || working.store.clients.has(client) || client === working.clientID)
+      working.clientID = client
+      if (bound?.source === working) {
+        bound.doc.clientID = client
+      }
+      next = 1n
       open(true)
       return
     }
@@ -507,25 +518,25 @@ function createDocument<S extends Schema>(room: RecordHandle<S>): DocumentHandle
     }
     return installed
   }
-  let bound: Y.Doc | undefined
+  let bound: { source: Y.Doc; doc: Y.Doc } | undefined
   const result: DocumentHandle<S> = {
     status: () => status,
     bind(doc) {
-      if (!readable() || doc.store.clients.size || doc === working || bound === working) {
+      if (!readable() || doc.store.clients.size || doc === working || bound?.source === working) {
         throw new DocumentError("invalid")
       }
       const source = working
-      bound = source
+      bound = { source, doc }
       // Keep the agreed writer ID on the application document. Applying an update under the
       // same ID to another Y.Doc makes Yjs rotate its client ID, so restore it before resume.
-      const writerId = source.clientID
       const incoming = {}
       applyCommitted(doc, Y.encodeStateAsUpdate(source), incoming)
-      doc.clientID = writerId
+      doc.clientID = source.clientID
       const forward = (bytes: Uint8Array, from: unknown) => {
         if (from !== incoming && installed && source === working && status.canEdit) {
           try {
             perform(() => {
+              const writerId = source.clientID
               source.clientID = 0
               try {
                 applyCommitted(source, bytes, mirror)
@@ -546,14 +557,14 @@ function createDocument<S extends Schema>(room: RecordHandle<S>): DocumentHandle
           try {
             applyCommitted(doc, bytes, incoming)
           } finally {
-            doc.clientID = writerId
+            doc.clientID = source.clientID
           }
         }
       }
       doc.on("update", forward)
       source.on("update", receive)
       return () => {
-        if (bound === source) {
+        if (bound?.doc === doc) {
           bound = undefined
         }
         doc.off("update", forward)
@@ -561,11 +572,12 @@ function createDocument<S extends Schema>(room: RecordHandle<S>): DocumentHandle
       }
     },
     ready() {
+      // A rejected write can leave the authoritative document readable after retirement.
+      if (online && status.canRead && status.confirmed) {
+        return Promise.resolve(status.confirmed)
+      }
       if (closed || blocked) {
         return Promise.reject(new DocumentError(status.problem ?? "denied", status.outcome))
-      }
-      if (online && status.confirmed) {
-        return Promise.resolve(status.confirmed)
       }
       return wait()
     },

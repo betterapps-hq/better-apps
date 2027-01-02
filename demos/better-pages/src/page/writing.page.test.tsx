@@ -334,6 +334,27 @@ describe("who may write", () => {
     await waitFor(() => expect(grace.sees().words).toMatch(/^Welcome in\. /))
   })
 
+  it("shows the authorized text and later edits after rejecting an offline change", async () => {
+    await addPage({ id: "open-day-sign", title: "The sign for the door" })
+    await openPage("/pages/open-day-sign", day.grace)
+    const editor = await pageText()
+    await goAfter(editor, "Welcome")
+    network.pullTheCable()
+    await type(editor, " offline")
+    expect(editor.textContent).toContain("Welcome offline")
+    network.putTheCableBack()
+    await day.ada.ask(() => setRole({ data: { userId: day.grace.id, role: "viewer" } }))
+    network.closeConnections()
+    await wait(3500)
+    await waitFor(async () => expect((await pageText()).getAttribute("contenteditable")).toBe("false"))
+    expect((await pageText()).textContent).toContain("Welcome.")
+    const ada = openElsewhere(day.ada, "open-day-sign")
+    await waitFor(() => expect(ada.status()).toBe("saved"))
+    ada.goAfter("Welcome")
+    ada.write(" back")
+    await waitFor(async () => expect((await pageText()).textContent).toContain("Welcome back."))
+  })
+
   it("stops someone who isn't allowed to anymore, who then only reads for everyone else too", async () => {
     await addPage({ id: "open-day-sign", title: "The sign for the door" })
     await openPage("/pages/open-day-sign", day.grace)

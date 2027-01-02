@@ -172,9 +172,10 @@ client after final release.
 
 `doc.read` distinguishes loading from a value. `doc.entry` also distinguishes a missing map key from null.
 `doc.subscribe(listener, { field, path })` narrows updates. A rich-text read returns snapshot bytes. Decode those in a
-separate Yjs document. For a live copy, pass a fresh Y.Doc to `doc.bind(copy)` after `ready()` and call the returned
-function before destroying the copy. Bind one copy per record handle. Unsent updates from that copy can share one batch
-behind an outstanding receipt. A flush sets a batch boundary. Editor-specific packages remain separate.
+separate Yjs document. After a rejected write, `ready()` resolves once the server supplies an authorized read-only copy.
+Pending writes still fail `flush()`. For a live copy, pass a fresh Y.Doc to `doc.bind(copy)` after `ready()` and call
+the returned function before destroying the copy. Bind one copy per record handle. Unsent updates from that copy can
+share one batch behind an outstanding receipt. A flush sets a batch boundary. Editor-specific packages remain separate.
 
 Transactions are synchronous. Text offsets use UTF-16. Inputs for map values and array elements must be JSON values. Use
 `undo()` and `redo()` for local changes. A group label joins consecutive transactions until `endGroup()`. `flush()`

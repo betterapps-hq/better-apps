@@ -16,6 +16,30 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
+it("retains the editor binding but starts a new writer when permission returns", () => {
+  const r = load()
+  const editor = new Y.Doc()
+  const stop = r.doc.bind(editor)
+  const old = editor.clientID
+  editor.getText("title").insert(0, "first")
+  r.save()
+  for (const canEdit of [false, true]) {
+    r.disconnect()
+    r.welcome.canEdit = canEdit
+    r.connect()
+    r.base()
+    expect(r.doc.status().canEdit).toBe(canEdit)
+  }
+  expect(editor.clientID).not.toBe(old)
+  editor.getText("title").insert(5, " again")
+  const { batch } = r.save()
+  expect(new DataView(batch.buffer, batch.byteOffset).getBigUint64(16, true)).toBe(1n)
+  expect(Y.decodeUpdate(batch.slice(24)).structs[0]?.id.client).toBe(editor.clientID)
+  expect(r.server.getText("title").toString()).toBe("first again")
+  stop()
+  r.close()
+})
+
 it("keeps one unsent batch when a bound writer holds Backspace, preserving the in-flight edit", async () => {
   const r = load()
   const doc = new Y.Doc()
@@ -194,6 +218,7 @@ it("recovers a committed unknown outcome after write access is lost and isolates
   r.base()
   expect(r.doc.status()).toMatchObject({ state: "blocked", outcome: { kind: "committed" }, pending: 1 })
   expect(r.doc.read("title")).toMatchObject({ value: "mine" })
+  await expect(r.doc.ready()).resolves.toEqual(r.doc.status().confirmed)
   await expect(r.doc.flush()).rejects.toMatchObject({ problem: "denied" })
   const discarded = r.doc.discardPending()
   r.base()

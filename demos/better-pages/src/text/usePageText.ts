@@ -25,9 +25,11 @@ export function usePageText(pageId: string, onSaved?: () => void) {
   const state = useCollaboration(room)
   const handle = documentOf(room)
   const current = useDocument(room, handle)
-  const [view, setView] = useState(() => ({ doc: new Doc(), ready: false }))
+  const [empty] = useState(() => new Doc())
+  const [view, setView] = useState<Doc | null>(null)
   const saved = useEffectEvent(() => onSaved?.())
-  const generation = current.confirmed?.generation
+  const generation = current.canRead ? current.confirmed?.generation : undefined
+  const blocked = current.state === "blocked"
   useEffect(() => {
     if (!generation) {
       return
@@ -41,9 +43,10 @@ export function usePageText(pageId: string, onSaved?: () => void) {
         }
         const doc = new Doc()
         const detach = handle.bind(doc)
-        setView({ doc, ready: true })
+        setView(doc)
         close = () => {
           detach()
+          setView(null)
           doc.destroy()
         }
       },
@@ -59,7 +62,7 @@ export function usePageText(pageId: string, onSaved?: () => void) {
         )
       }
     }
-  }, [handle, generation])
+  }, [handle, generation, blocked])
   useEffect(() => {
     if (!current.pending) {
       return
@@ -75,9 +78,9 @@ export function usePageText(pageId: string, onSaved?: () => void) {
   }, [current.outcome])
   const status = textStatus(current, state.showReconnecting)
   return {
-    doc: view.doc,
+    doc: view ?? empty,
     handle,
-    status: !view.ready && status !== "refused" ? ("opening" as const) : status,
+    status: (!view || !generation) && status !== "refused" ? ("opening" as const) : status,
     canWrite: current.canEdit
   }
 }

@@ -153,6 +153,49 @@ export function roots(doc: Y.Doc, schema: Schema) {
     }
   })
 }
+// Yjs updates encode items, not the declared root type. Inspect the resolved parents
+// after applying the update to the candidate, including items that refer to older ones.
+export function validContent(doc: Y.Doc, client: number) {
+  for (const item of doc.store.clients.get(client) ?? []) {
+    if (!(item instanceof Y.Item) || item.deleted) {
+      continue
+    }
+    const { parent, content, parentSub } = item
+    if (parentSub !== null) {
+      if (
+        !(parent instanceof Y.Map || parent instanceof Y.XmlElement) ||
+        !(content instanceof Y.ContentAny) ||
+        content.getLength() !== 1
+      ) {
+        return false
+      }
+    } else if (parent instanceof Y.XmlFragment) {
+      if (
+        !(content instanceof Y.ContentType) ||
+        !(content.type instanceof Y.XmlElement || content.type instanceof Y.XmlText)
+      ) {
+        return false
+      }
+    } else if (parent instanceof Y.Text) {
+      if (content instanceof Y.ContentFormat && parent instanceof Y.XmlText) {
+        copy(content.value as Value)
+        continue
+      }
+      if (!(content instanceof Y.ContentString)) {
+        return false
+      }
+    } else if (!(parent instanceof Y.Array && content instanceof Y.ContentAny)) {
+      return false
+    }
+    if (content instanceof Y.ContentAny) {
+      for (const value of content.getContent()) {
+        copy(value as Value)
+      }
+    }
+  }
+  return true
+}
+
 export function mutate<S extends Schema>(doc: Y.Doc, schema: S, origin: object, callback: (fields: Fields<S>) => void) {
   let active = true
   let failed = false

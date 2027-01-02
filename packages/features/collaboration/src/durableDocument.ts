@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto"
 import * as Y from "yjs"
-import { applyCommitted, roots } from "./operations.js"
+import { applyCommitted, roots, validContent } from "./operations.js"
 import type { Schema } from "./schema.js"
 import { counter, hex, id, join, maxDocument, readCounter, tags, type Packet } from "./wire.js"
 
@@ -117,6 +117,7 @@ export class DurableDocument {
         if (!old || old.retired || old.client !== client) {
           return fault(tags.open, 8)
         }
+        this.kv.put("writer:" + key, { ...old, expires: Date.now() + ttl })
         writer = key
       } else {
         if (
@@ -208,6 +209,7 @@ export class DurableDocument {
       if (
         doc.store.pendingStructs ||
         doc.store.pendingDs ||
+        !validContent(doc, row.client) ||
         [...doc.share.keys()].some((k) => !Object.hasOwn(fields, k))
       ) {
         return fault(tag, 5)

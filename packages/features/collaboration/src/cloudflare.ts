@@ -44,6 +44,19 @@ type Member = Omit<Grant, "seed" | "schema" | "guard" | "validate" | "validateMe
 }
 type Ticket = { expires: number; grant: Member }
 const deny = (status = 403) => new Response(null, { status })
+function allowedState(value: Member["state"], active: number) {
+  const state = { ...value }
+  if (active < 16) {
+    delete state.metadata
+  }
+  if (active % 16 < 8) {
+    delete state.selection
+  }
+  if (active % 8 < 4) {
+    delete state.typing
+  }
+  return state
+}
 function entry(peer: Member) {
   return { id: peer.id, person: peer.person, name: peer.name, color: peer.color ?? null, state: peer.state }
 }
@@ -58,6 +71,7 @@ function prefix(id: number) {
 
 /** Bind one SQLite Durable Object per room. Only the upgrade route may be forwarded from the public Worker. */
 export class CollaborationRoom {
+  private visible = 0
   private peers = new Map<Socket, Member>()
   private cursors = new Map<Socket, Cursor>()
   private incoming = new WeakMap<Socket, ReturnType<typeof receiver>>()
@@ -70,7 +84,7 @@ export class CollaborationRoom {
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"))
     for (const socket of ctx.getWebSockets()) {
       const peer = socket.deserializeAttachment() as Member
-      this.peers.set(socket, peer)
+      this.add(socket, peer)
     }
   }
   private send(socket: Socket, packet: Packet) {
@@ -81,11 +95,17 @@ export class CollaborationRoom {
       }
     }
   }
+  private add(socket: Socket, peer: Member) {
+    this.peers.set(socket, peer)
+    if (!peer.hidden && peer.presence) {
+      this.visible++
+    }
+  }
   private active(peer: Member) {
     let bits = peer.presence
     peer.limits.forEach((limit, i) => {
       const bit = 2 ** (i + 1)
-      if (limit && this.peers.size > limit && Math.floor(bits / bit) % 2) {
+      if (limit && this.visible > limit && Math.floor(bits / bit) % 2) {
         bits -= bit
       }
     })
@@ -95,7 +115,11 @@ export class CollaborationRoom {
     const watching = [...this.peers.values()].some((peer) => peer.hidden)
     for (const [socket, p] of this.peers) {
       if (socket.readyState === 1) {
-        socket.send(JSON.stringify({ type: "signals", active: this.active(p), watching }))
+        const active = this.active(p)
+        if (active % 4 < 2) {
+          this.cursors.delete(socket)
+        }
+        socket.send(JSON.stringify({ type: "signals", active, watching }))
       }
     }
   }
@@ -128,7 +152,7 @@ export class CollaborationRoom {
       const { 0: client, 1: socket } = new WebSocketPair()
       this.ctx.acceptWebSocket(socket)
       socket.serializeAttachment(peer)
-      this.peers.set(socket, peer)
+      this.add(socket, peer)
       const schema = this.kv.get<number[]>("schema")
       socket.send(
         JSON.stringify({
@@ -146,6 +170,7 @@ export class CollaborationRoom {
         })
       )
       const members = []
+      const active = this.active(peer)
       for (const [other, p] of this.peers) {
         if (p.actor === peer.actor) {
           if (other !== socket && p.tab === peer.tab) {
@@ -153,12 +178,16 @@ export class CollaborationRoom {
           }
           continue
         }
-        if (!peer.hidden && other.readyState === 1) {
+        if (!peer.hidden && peer.presence && p.presence && other.readyState === 1) {
           other.send(JSON.stringify({ type: "join", member: entry(peer) }))
         }
-        if (!p.hidden) {
-          const cursor = this.cursors.get(other)
-          members.push({ ...entry(p), ...(cursor ? { position: [...cursorFrame(cursor, null, 0)] } : {}) })
+        if (!p.hidden && p.presence && peer.presence) {
+          const cursor = active % 4 >= 2 ? this.cursors.get(other) : undefined
+          members.push({
+            ...entry(p),
+            state: allowedState(p.state, active),
+            ...(cursor ? { position: [...cursorFrame(cursor, null, 0)] } : {})
+          })
         }
       }
       socket.send(JSON.stringify({ type: "roster", members, complete: true }))
@@ -175,7 +204,7 @@ export class CollaborationRoom {
         return new Response(this.doc.snapshot().slice())
       }
       if (path.endsWith("/members")) {
-        return Response.json([...this.peers.values()].filter((p) => !p.hidden).map(entry))
+        return Response.json([...this.peers.values()].filter((p) => !p.hidden && p.presence).map(entry))
       }
       return guard ? Response.json({ guard, fence: fence ?? null }) : deny(404)
     }
@@ -230,6 +259,8 @@ export class CollaborationRoom {
         socket.close(4000, "Access changed")
       }
       this.peers.clear()
+      this.cursors.clear()
+      this.visible = 0
       return deny(204)
     }
     if (method !== "POST" || !path.endsWith("/tickets")) {
@@ -285,16 +316,7 @@ export class CollaborationRoom {
         if (message.length > 4096) {
           throw new Error()
         }
-        const state = activity.parse(JSON.parse(message))
-        if (active < 16) {
-          delete state.metadata
-        }
-        if (active % 16 < 8) {
-          delete state.selection
-        }
-        if (active % 8 < 4) {
-          delete state.typing
-        }
+        const state = allowedState(activity.parse(JSON.parse(message)), active)
         peer.state = state
         socket.serializeAttachment(peer)
         outgoing = JSON.stringify({ type: "state", id: peer.id, state })
@@ -332,7 +354,8 @@ export class CollaborationRoom {
     const peer = this.peers.get(socket)
     this.peers.delete(socket)
     this.cursors.delete(socket)
-    if (peer && !peer.hidden) {
+    if (peer && !peer.hidden && peer.presence) {
+      this.visible--
       for (const [other, p] of this.peers) {
         if (other.readyState === 1 && peer.actor !== p.actor) {
           other.send(JSON.stringify({ type: "leave", id: peer.id }))

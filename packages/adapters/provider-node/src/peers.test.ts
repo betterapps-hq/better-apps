@@ -1,5 +1,6 @@
 import { once } from "node:events"
 import { createServer, connect, type AddressInfo } from "node:net"
+import * as tls from "node:tls"
 import { expect, it } from "vite-plus/test"
 import { peerNetwork, privateAddress } from "./peers.js"
 
@@ -16,6 +17,22 @@ it("encrypts private traffic and rejects plaintext before it reaches the room li
   await once(rooms, "listening")
   const tunnel = await peerNetwork(local, Buffer.alloc(32, 42), (rooms.address() as AddressInfo).port, 0)
   try {
+    const impostor = tls.connect({
+      host: local,
+      port: Number(tunnel.env.COLLAB_PEER.split(":")[1]),
+      maxVersion: "TLSv1.2",
+      ciphers: "DHE-PSK-AES256-GCM-SHA384",
+      pskCallback: () => ({ identity: "better-apps-collaboration", psk: Buffer.alloc(32, 17) })
+    })
+    const handshake = await Promise.race([
+      once(impostor, "error").then(() => "rejected"),
+      once(impostor, "secureConnect").then(
+        () => "accepted",
+        () => "rejected"
+      )
+    ])
+    impostor.destroy()
+    expect(handshake).toBe("rejected")
     const direct = connect(Number(tunnel.env.COLLAB_PEER.split(":")[1]), local)
     direct.write("invalid handshake")
     await once(direct, "close")

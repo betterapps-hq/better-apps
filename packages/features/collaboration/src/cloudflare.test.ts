@@ -31,14 +31,14 @@ const schema = schemaBytes(fields)
 const empty = new Uint8Array(16)
 const ref = { subjectId: "one", subjectType: "page", organizationId: "org" }
 const actor = { actor: "user:ada", tab: "tab", edit: true }
-function open(client: number, writer = empty, revision = 0n) {
+function open(client: number, writer = empty, revision = 0n, encoded = schema) {
   const resume = writer !== empty
   return {
     tag: tags.open,
     body: join(
       Uint8Array.of(Number(resume)),
-      num(schema.length, 2),
-      schema,
+      num(encoded.length, 2),
+      encoded,
       writer,
       num(client),
       counter(revision),
@@ -49,6 +49,73 @@ function open(client: number, writer = empty, revision = 0n) {
 afterEach(() => {
   vi.useRealTimers()
   vi.unstubAllGlobals()
+})
+
+it("renews an idle writer only for its authorized owner", () => {
+  vi.useFakeTimers()
+  const store = new DurableDocument(storage())
+  store.initialize([...schema], [])
+  const session = { ...actor }
+  const base = store.receive(session, open(42), vi.fn())
+  const resume = open(42, base.body.slice(9, 25))
+  vi.advanceTimersByTime(23 * 3600000)
+  expect(store.receive(session, resume, vi.fn()).tag).toBe(tags.base)
+  vi.advanceTimersByTime(2 * 3600000)
+  expect(store.expire()).toBeGreaterThan(Date.now())
+  expect(store.receive({ ...actor, actor: "user:other" }, resume, vi.fn()).tag).toBe(tags.fault)
+  vi.advanceTimersByTime(22 * 3600000)
+  expect(store.expire()).toBe(Infinity)
+})
+
+it.each(["richText", "text", "map", "array"] as const)(
+  "rejects incompatible %s updates without publishing or storing them",
+  (kind) => {
+    const store = new DurableDocument(storage())
+    const encoded = schemaBytes({ content: kind })
+    store.initialize([...encoded], [])
+    const before = store.snapshot()
+    const session = { ...actor }
+    const doc = new Y.Doc()
+    const emit = vi.fn<() => void>()
+    const writer = store.receive(session, open(doc.clientID, empty, 0n, encoded), emit).body.slice(9, 25)
+    if (kind === "array") {
+      doc.getText("content").insert(0, "text")
+    } else {
+      doc.getArray("content").insert(0, ["value"])
+    }
+    expect(
+      store.receive(session, { tag: tags.change, body: join(writer, counter(1n), Y.encodeStateAsUpdate(doc)) }, emit)
+        .tag
+    ).toBe(tags.fault)
+    expect(store.snapshot()).toEqual(before)
+    expect(emit).not.toHaveBeenCalled()
+  }
+)
+
+it("allows formatted XML but rejects a nested non-XML child", () => {
+  const store = new DurableDocument(storage())
+  const encoded = schemaBytes({ body: "richText", info: "map", items: "array" })
+  store.initialize([...encoded], [])
+  const session = { ...actor }
+  const doc = new Y.Doc()
+  const emit = vi.fn<() => void>()
+  const writer = store.receive(session, open(doc.clientID, empty, 0n, encoded), emit).body.slice(9, 25)
+  const paragraph = new Y.XmlElement("p")
+  doc.getXmlFragment("body").insert(0, [paragraph])
+  const text = new Y.XmlText()
+  paragraph.insert(0, [text])
+  text.insert(0, "one", { bold: true })
+  paragraph.setAttribute("align", "left")
+  doc.getMap("info").set("key", { title: "one" })
+  doc.getArray("items").push([1])
+  function submit(n: bigint, bytes: Uint8Array) {
+    return store.receive(session, { tag: tags.change, body: join(writer, counter(n), bytes) }, emit).tag
+  }
+  expect(submit(1n, Y.encodeStateAsUpdate(doc))).toBe(tags.saved)
+  const vector = Y.encodeStateVector(doc)
+  paragraph.insert(1, [new Y.Map() as unknown as Y.XmlElement])
+  expect(submit(2n, Y.encodeStateAsUpdate(doc, vector))).toBe(tags.fault)
+  expect(emit).toHaveBeenCalledOnce()
 })
 
 it("stores multi-part snapshots with the receipt and never applies a retried sequence twice", () => {
@@ -161,6 +228,37 @@ function worker() {
     }
   }
 }
+
+it("counts only visible participants and omits old positions once delivery stops", async () => {
+  const w = worker()
+  async function add(name: string, hidden = false, documentOnly = false) {
+    const ticket = await w.host.issue(
+      ref,
+      await w.host.guard(ref),
+      {
+        sharedFields: fields,
+        ...(documentOnly ? {} : { presence: { cursors: { maxConnections: 1 } } })
+      },
+      { ...actor, actor: name, hidden }
+    )
+    await w.upgrade(ticket.ticket)
+    return w.ends.at(-1)!
+  }
+  const first = await add("first")
+  const hidden = await add("hidden", true)
+  await add("server", false, true)
+  expect(JSON.parse(String(first.send.mock.lastCall![0])).active).toBe(3)
+  const position = { x: 0.2, y: 0.1, target: "page", width: 300, height: 200, since: 1, at: 5 }
+  w.room.webSocketMessage(first as unknown as Socket, cursorFrame(position, null, 0).slice().buffer)
+  expect(hidden.send.mock.lastCall![0]).toBeInstanceOf(Uint8Array)
+  const second = await add("second")
+  const roster = second.send.mock.calls.map(([data]) => JSON.parse(String(data))).find((m) => m.type === "roster")
+  expect(roster.members).toHaveLength(1)
+  expect(roster.members[0]).not.toHaveProperty("position")
+  expect(JSON.parse(String(first.send.mock.lastCall![0])).active).toBe(1)
+  w.room.webSocketClose(second as unknown as Socket)
+  expect(JSON.parse(String(first.send.mock.lastCall![0])).active).toBe(3)
+})
 
 it("rebuilds live membership after sleep and rejects reused and stale tickets", async () => {
   vi.useFakeTimers()

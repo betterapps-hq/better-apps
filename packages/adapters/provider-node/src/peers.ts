@@ -59,8 +59,9 @@ export async function peerNetwork(address: string, psk: Buffer, listener = 8094,
         ...options,
         host: bytes.join("."),
         port: inbound.port,
-        // The only enabled cipher authenticates both ends using the shared key instead of certificates.
-        rejectUnauthorized: false,
+        // This listener only accepts DHE-PSK. Node's default identity check requires a certificate.
+        checkServerIdentity: (_, cert) =>
+          Object.keys(cert).length ? new Error("Unexpected certificate on a PSK connection.") : undefined,
         pskCallback: () => ({ psk, identity })
       })
       bridge(socket, remote)
