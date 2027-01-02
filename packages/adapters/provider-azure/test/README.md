@@ -23,12 +23,10 @@ node $cli deploy --plan --config $config --env sandbox
 node $cli deploy --plan --live --config $config --env sandbox
 ```
 
-For a new database, generate the initial migration once. Review it before deploying.
+Review the automatic migrations in the plan. A new sandbox needs no SQL files.
 
 ```powershell
-$sql = '.generated/azure/migrations'
-node $cli generate --config $config -o "$sql/001_initial.sql"
-node $cli deploy --config $config --env sandbox --migrations $sql
+node $cli deploy --config $config --env sandbox
 ```
 
 Confirm the subscription, resource group and services at the prompt. In automation, `--yes` approves the live plan.
@@ -46,9 +44,8 @@ group for the environment. Leave that group under Azure's control.
 
 ## Enable more features
 
-To expand the comments sandbox, switch to `test/invoices.config.ts`. Generate the complete schema to a file **outside**
-the migration directory and compare it with the deployed schema. Put just the new tables, indexes and constraints into
-`002_services.sql`. Preserve the applied files and deploy with the same migration directory.
+To expand the comments sandbox, switch to `test/invoices.config.ts`. Review the plan and deploy to the same environment.
+The job adds the missing feature tables. If an earlier release used `--migrations`, keep passing the original directory.
 
 - Upload a test attachment, check full and ranged reads and remove it. Confirm anonymous reads fail and the cleanup job
   succeeds.

@@ -81,12 +81,14 @@ leaves your Docker login settings unchanged.
 
 ```sh
 better-apps deploy --env staging --plan --live
-better-apps deploy --env staging --migrations ./migrations
+better-apps deploy --env staging
 ```
 
 The first command reads the active account, stack ownership and existing resources. The second checks again before
-making changes. Use reviewed, numbered migrations such as `001_initial.sql` for a managed database. Keep the original
-files for subsequent releases and append new files for schema changes. For an external database omit `--migrations`.
+making changes. The CLI [migrates enabled features](../../tooling/cli/README.md#automatic-migrations) on managed
+PostgreSQL. For app tables, pass `--migrations ./migrations` with numbered files such as `001_initial.sql`. Keep the
+original files for subsequent releases and append new files for schema changes. For an external database omit
+`--migrations`.
 
 The provider builds a Linux image and uses the
 [RDS trust bundle](https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem) for PostgreSQL. The foundation

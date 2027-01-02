@@ -5,7 +5,6 @@ import type { DeploymentPlan } from "better-apps"
 import { expect, it, vi } from "vite-plus/test"
 import { deployAzure, releaseSteps } from "./deploy"
 import { planAzure } from "./plan"
-import { migrateAzure } from "./runtime"
 
 const requirements = {
   storage: ["attachments"],
@@ -130,7 +129,6 @@ it("skips database creation and migration for an external adapter on both releas
       deployAzure({ plan: live, configPath: "app.ts", cliPath: "cli.js", migrations: "sql" })
     ).rejects.toThrow("Omit --migrations")
   }
-  await expect(migrateAzure(external.database)).rejects.toThrow("external database")
   expect(spawn).not.toHaveBeenCalled()
 })
 

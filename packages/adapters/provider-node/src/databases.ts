@@ -7,7 +7,7 @@ import { PgTable } from "drizzle-orm/pg-core"
 import { Kysely, PostgresDialect } from "kysely"
 import { Client, Pool } from "pg"
 import { connection, required } from "./environment.js"
-import { migrate, migrationFiles } from "./migrations.js"
+import { migrate } from "./migrations.js"
 
 function postgresPool() {
   const pool = new Pool({ ...connection(), max: 5, allowExitOnIdle: true })
@@ -16,7 +16,6 @@ function postgresPool() {
 }
 
 export const postgres: DatabaseCapabilities["engines"][string] & {
-  migrationFiles: typeof migrationFiles
   migrate(): Promise<void>
 } = {
   defaultAdapter: "kysely",
@@ -43,7 +42,6 @@ export const postgres: DatabaseCapabilities["engines"][string] & {
       return drizzleAdapter(db, { provider: "pg", schema })
     }
   },
-  migrationFiles,
   async migrate() {
     const client = new Client(connection())
     await client.connect()

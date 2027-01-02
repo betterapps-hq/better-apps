@@ -15,6 +15,29 @@ export function deploymentResources(input: {
     externalDatabase: () => void;
 };
 
+// @public
+export type FeatureMigration = {
+    feature: string;
+    version: number;
+    checksum: string;
+    sql: string;
+};
+
+// @public
+export function migrationNames(migrations: readonly FeatureMigration[]): string[];
+
+// @public
+export function migrationPreview<Plan extends {
+    database: {
+        mode: "managed" | "external";
+    };
+}>(plan: Plan, migrations?: readonly FeatureMigration[]): Plan & {
+    featureMigrations?: Omit<FeatureMigration, "sql">[];
+};
+
+// @public
+export function pendingMigrations(names: readonly string[], applied: readonly string[]): string[];
+
 // @public (undocumented)
 export type PlannedResource = {
     key: string;

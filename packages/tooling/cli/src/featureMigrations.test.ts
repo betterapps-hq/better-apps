@@ -1,0 +1,64 @@
+import { DatabaseSync } from "node:sqlite"
+import type { DeploymentPlan, BetterAppsFeature } from "better-apps"
+import { it, expect } from "vite-plus/test"
+import { featureMigrations } from "./featureMigrations"
+
+const notes: BetterAppsFeature = {
+  id: "notes",
+  schema: {
+    book: { fields: { title: { type: "string" } } },
+    entry: { fields: { bookId: { type: "string", references: { model: "book", field: "id" } } } },
+    view: { disableMigration: true, fields: {} }
+  }
+}
+const plan: DeploymentPlan = {
+  database: { mode: "managed", engine: "sqlite", adapter: "kysely" },
+  project: "example",
+  environment: "production",
+  provider: "test",
+  region: "test",
+  features: ["notes"],
+  resources: [],
+  requirements: { rooms: ["collaboration"] }
+}
+
+it("adopts existing SQLite tables and creates missing ones with their references", () => {
+  const db = new DatabaseSync(":memory:")
+  try {
+    db.exec(
+      "CREATE TABLE btap_notes_book (id text primary key, title text); INSERT INTO btap_notes_book VALUES ('1','existing')"
+    )
+    const migrations = featureMigrations(plan, [notes, { id: "stateless" }])
+    expect(migrations.map((row) => row.feature)).toEqual(["$core", "notes"])
+    for (const row of migrations) {
+      db.exec(row.sql)
+    }
+    expect(db.prepare("SELECT title FROM btap_notes_book").get()).toEqual({ title: "existing" })
+    expect(db.prepare("PRAGMA foreign_key_list(btap_notes_entry)").get()).toMatchObject({ table: "btap_notes_book" })
+    expect(db.prepare("PRAGMA table_info(btap_notes_view)").all()).toEqual([])
+  } finally {
+    db.close()
+  }
+})
+
+it("only adds the managed room store for PostgreSQL deployments requesting rooms", () => {
+  const pg = { ...plan, database: { mode: "managed", engine: "postgres", adapter: "drizzle" } } as const
+  const rows = featureMigrations(pg, [notes])
+  expect(rows.map((row) => row.feature)).toEqual(["$core", "notes", "$rooms"])
+  expect(rows[2]?.sql).toContain("ba_ticket_expiry")
+  expect(featureMigrations({ ...pg, requirements: {} }, [notes])).toEqual(rows.slice(0, 2))
+  expect(featureMigrations({ ...plan, database: { mode: "external" } }, [notes])).toEqual([])
+})
+
+it("keeps the history stable across config order and line endings and uses only the selected engine", () => {
+  const explicit = { id: "extra", migrations: { sqlite: ["SELECT 1;\r\n", "SELECT 2;"], postgres: ["SELECT 3;"] } }
+  const a = featureMigrations(plan, [notes, explicit])
+  const b = featureMigrations(plan, [{ ...explicit, migrations: { sqlite: ["SELECT 1;", "SELECT 2;"] } }, notes])
+  expect(a).toEqual(b)
+  expect(a.slice(1, 3)).toMatchObject([
+    { feature: "extra", version: 1, sql: "SELECT 1;" },
+    { feature: "extra", version: 2, sql: "SELECT 2;" }
+  ])
+  expect(() => featureMigrations(plan, [{ id: "empty", migrations: { sqlite: [] } }])).toThrow("initial migration")
+  expect(() => featureMigrations(plan, [{ id: "empty", migrations: { sqlite: [" "] } }])).toThrow("Add SQL")
+})

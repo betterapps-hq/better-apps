@@ -61,11 +61,18 @@ export function controls(options: CloudflareOptions, commandFor = cli) {
   }
 }
 
-export async function deploy({ configPath, migrations, plan }: DeploymentRequest, command: Command, existing?: string) {
+export async function deploy(
+  { configPath, migrations, plan, featureMigrations = [] }: DeploymentRequest,
+  command: Command,
+  existing?: string
+) {
+  if (plan.database.mode === "external" && (migrations !== undefined || featureMigrations.length)) {
+    throw new Error("Omit --migrations and manage the external database schema separately.")
+  }
   const directory = await mkdtemp(join(tmpdir(), "better-apps-worker-"))
   try {
     const managed = plan.database.mode === "managed"
-    const files = managed ? await stageMigrations(migrations, directory) : []
+    const files = managed ? await stageMigrations(migrations, directory, featureMigrations) : []
     await bundle(directory, configPath, plan)
     const secrets: Record<string, string> = {}
     if (plan.requirements.rooms && resource(plan, "roomKey").action === "create") {
@@ -97,7 +104,7 @@ export async function deploy({ configPath, migrations, plan }: DeploymentRequest
       if (!id) {
         throw new Error("Cloudflare did not return the D1 database ID.")
       }
-      await applyMigrations(command, id, directory, files)
+      await applyMigrations(command, id, directory, files, featureMigrations)
       await writeConfig(directory, plan, id)
     }
     const bucket = plan.resources.find((r) => r.key === "storage")

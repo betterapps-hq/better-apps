@@ -77,7 +77,7 @@ export const app = createBetterApps({
 })
 ```
 
-Prepare the reviewed SQL with Drizzle Kit. Keep each migration's number unique and preserve the applied history.
+The CLI creates the feature tables during deployment. Keep the generated Drizzle schema in sync with the features.
 
 ### Use an existing database
 
@@ -123,18 +123,19 @@ native preview before applying each template. Ordinary releases have no deletion
 ## Deploy
 
 Use Azure CLI with Bicep, PowerShell 7, Vite+ in the project and Docker for Linux containers. Deployments create
-billable resources. For a new managed database, start with an empty environment and reviewed PostgreSQL migrations.
+billable resources. The CLI [migrates enabled features](../../tooling/cli/README.md#automatic-migrations) on managed
+PostgreSQL.
 
 ```sh
 better-apps deploy --plan --live --env staging
-better-apps deploy --env staging --migrations ./migrations
+better-apps deploy --env staging
 ```
 
 The CLI checks Azure again, asks for confirmation and packages the app. Use `--yes` to approve a noninteractive run. The
-default migration directory is `migrations` beside the config. Use unique numbers with leading zeros so the files sort
-in numeric order, for example `001_initial.sql` and `002_comments.sql`. The private migration job checks applied names
-and checksums and runs pending SQL in a transaction. Keep migrations compatible with the running revision. Preserve
-every applied file and add a new file for each schema change.
+optional directory for app migrations is `migrations` beside the config. To choose another, pass
+`--migrations <directory>`. Use unique numbers with leading zeros, for example `001_initial.sql` and `002_orders.sql`.
+The private migration job checks applied names and checksums and runs pending SQL in a transaction. Keep migrations
+compatible with the running revision. Preserve every applied file and add a new file for each schema change.
 
 The first release creates the group and shared services. Container Apps manages an additional infrastructure group.
 Later releases can add managed storage, a webhook key, Collaboration and Front Door. They leave existing services and

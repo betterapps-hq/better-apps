@@ -130,7 +130,7 @@ export function untilRemoved(call: Promise<unknown>): Promise<void>;
 
 // Warnings were encountered during analysis:
 //
-// dist/client-e22d8ff6.d.ts:1151:3 - (ae-forgotten-export) The symbol "FeatureHttp" needs to be exported by the entry point client.d.ts
+// dist/client-e22d8ff6.d.ts:1164:3 - (ae-forgotten-export) The symbol "FeatureHttp" needs to be exported by the entry point client.d.ts
 
 // (No @packageDocumentation comment for this package)
 

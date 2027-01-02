@@ -50,15 +50,14 @@ each environment.
 
 ```powershell
 New-Item -ItemType Directory -Path $folder
-node $cli generate --config $config -o "$folder/001_features.sql"
 Copy-Item demos/better-pages/postgres.sql "$folder/002_pages.sql"
 node demos/better-pages/seed-hosted.ts "$folder/003_samples.sql" "$HOME/better-pages-$cloud.txt"
-Copy-Item servers/collaboration/src/schema.sql "$folder/004_collaboration.sql"
 ```
 
-For a demo that already has migrations 001 through 003, add only 004. The first time a page opens, Collaboration
-initializes it from the sample fixture. There is no import from the earlier text service. Subsequent deployments
-preserve committed changes. Removing old provider resources requires a separate review.
+The CLI creates the feature tables and room store. Keep all files from earlier deployments, including any generated
+feature and room migrations. The first time a page opens, Collaboration initializes it from the sample fixture. There is
+no import from the earlier text service. Subsequent deployments preserve committed changes. Removing old provider
+resources requires a separate review.
 
 Review the SQL, then run the deployment command. To release another version, run the same command with the original
 migration files and any new numbered migrations.

@@ -60,11 +60,20 @@ export type DeploymentPlan = DeploymentTarget & {
   resources: readonly PlannedResource[]
 }
 
+/** An independent, append-only SQL history for a feature or the core. Versions start at one. */
+export type FeatureMigration = {
+  feature: string
+  version: number
+  checksum: string
+  sql: string
+}
+
 /** A live plan approved by the caller and the inputs needed to build the same app. */
 export type DeploymentRequest = {
   plan: DeploymentPlan
   configPath: string
   migrations?: string
+  featureMigrations?: readonly FeatureMigration[]
   cliPath: string
 }
 

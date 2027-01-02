@@ -15,6 +15,8 @@ export interface BetterAppsFeature<Events = NoEvents> {
   requires?: readonly Capability[] | undefined
   /** Tables the feature stores. Omit it for features that keep no data in the database. */
   schema?: FeatureSchema | undefined
+  /** Ordered, immutable SQL versions for managed databases. Overrides the generated initial schema for that engine. */
+  migrations?: { postgres?: readonly string[]; sqlite?: readonly string[] } | undefined
   /** Server functions, keyed by name. Declare each with `defineAction` to keep its types. */
   actions?: Readonly<Record<string, ActionDefinition<StandardSchemaV1 | undefined, unknown, Events>>> | undefined
   /**

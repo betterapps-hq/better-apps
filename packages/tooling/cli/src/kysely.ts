@@ -54,12 +54,14 @@ const deleteActions = {
 }
 
 /** SQLite needs inline references. Other databases can add them after all tables and unique indexes exist. */
-export function kyselySchema(schema: DatabaseSchema, provider: Provider, schemaName?: string) {
+export function kyselySchema(schema: DatabaseSchema, provider: Provider, schemaName?: string, managed = false) {
   if (provider === "mongodb") {
     throw new Error("Kysely requires a SQL database.")
   }
   const statements: string[] = []
   const constraints: string[] = []
+  const existing: string[] = []
+  const guard = managed ? "IF NOT EXISTS " : ""
   const identifier = provider === "mysql" ? (name: string) => "`" + name.replaceAll("`", "``") + "`" : quote
   const table = (name: string) => (schemaName ? qualifiedTable(name, schemaName) : identifier(name))
   if (schemaName) {
@@ -67,6 +69,10 @@ export function kyselySchema(schema: DatabaseSchema, provider: Provider, schemaN
   }
   for (const { tableName, columns, indexes } of sqlTables(schema, provider)) {
     const from = table(tableName)
+    const fresh = "new_table_" + existing.length
+    if (managed && provider === "pg") {
+      existing.push(`${fresh} boolean := to_regclass('${from.replaceAll("'", "''")}') IS NULL;`)
+    }
     const definitions = columns.map(({ key, name, type, length, optional, references }) => {
       let storage = types[provider === "cockroachdb" ? "pg" : provider][type]
       if (provider === "cockroachdb" && (type === "number" || type === "number[]")) {
@@ -92,18 +98,25 @@ export function kyselySchema(schema: DatabaseSchema, provider: Provider, schemaN
         if (provider === "sqlite") {
           definition += " " + reference
         } else {
-          constraints.push(`ALTER TABLE ${from} ADD FOREIGN KEY (${identifier(name)}) ${reference};`)
+          const add = `ALTER TABLE ${from} ADD FOREIGN KEY (${identifier(name)}) ${reference};`
+          constraints.push(managed ? `IF ${fresh} THEN ${add} END IF;` : add)
         }
       }
       return definition
     })
     const options = provider === "mysql" ? " ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin" : ""
-    statements.push(`CREATE TABLE ${from} (\n  ${definitions.join(",\n  ")}\n)${options};`)
+    statements.push(`CREATE TABLE ${guard}${from} (\n  ${definitions.join(",\n  ")}\n)${options};`)
     for (const index of indexes) {
       statements.push(
-        `CREATE ${index.unique ? "UNIQUE " : ""}INDEX ${identifier(index.name)} ON ${from} (${index.columns.map(identifier).join(", ")})${index.filter ? " WHERE " + index.filter : ""};`
+        `CREATE ${index.unique ? "UNIQUE " : ""}INDEX ${guard}${identifier(index.name)} ON ${from} (${index.columns.map(identifier).join(", ")})${index.filter ? " WHERE " + index.filter : ""};`
       )
     }
   }
-  return [...statements, ...constraints].join("\n\n") + "\n"
+  const sql = [...statements, ...constraints].join("\n\n") + "\n"
+  if (!managed || !constraints.length) {
+    return sql
+  }
+  // Existing app migrations may already have created these tables and their foreign keys.
+  const block = `DECLARE\n${existing.join("\n")}\nBEGIN\n${sql}END;`
+  return `DO '${block.replaceAll("'", "''")}';\n`
 }

@@ -139,6 +139,7 @@ export type {
   DeploymentPlan,
   DeploymentProvider,
   DeploymentRequest,
+  FeatureMigration,
   DeploymentTarget,
   ManagedApp,
   ManagedFeature,

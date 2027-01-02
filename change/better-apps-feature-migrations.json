@@ -1,0 +1,7 @@
+{
+  "type": "minor",
+  "comment": "Adds versioned feature migrations to managed deployments. Deployments can now apply the SQL for enabled features while keeping app migrations separate.",
+  "packageName": "better-apps",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}

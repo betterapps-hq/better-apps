@@ -3,13 +3,15 @@ import { basename, dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { build, createBuilder } from "vite-plus"
 import { postgres } from "../dist/databases.js"
+import { stagePostgresMigrations } from "../dist/review.js"
 
 // Build a fresh, allowlisted Docker context. Never send the checkout, environment or developer credentials to a builder.
 const [, , config, review, output, migrations] = process.argv
 if (!config || !review || !output) {
   throw new Error("Pass an app config, a reviewed deployment plan and a new output directory.")
 }
-const { database, web, provider, requirements } = JSON.parse(await readFile(review, "utf8"))
+const plan = JSON.parse(await readFile(review, "utf8"))
+const { database, web, provider, requirements } = plan
 const engine = database.mode === "managed" ? postgres : undefined
 if (engine && (database.engine !== "postgres" || !Object.hasOwn(engine.adapters, database.adapter))) {
   throw new Error("Choose a supported PostgreSQL adapter and review the deployment again.")
@@ -22,9 +24,7 @@ const directory = resolve(output)
 await mkdir(directory)
 await mkdir(join(directory, "migrations"))
 if (engine) {
-  for (const file of await engine.migrationFiles(migrations)) {
-    await copyFile(join(migrations, file), join(directory, "migrations", file))
-  }
+  await stagePostgresMigrations(plan, dirname(review), join(directory, "migrations"), migrations)
 }
 const base = await readFile(new URL("./Dockerfile", import.meta.url), "utf8")
 let image = base
