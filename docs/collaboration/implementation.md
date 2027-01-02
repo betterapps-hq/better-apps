@@ -116,8 +116,8 @@ bindings, schema conversion or UI changes.
   those rooms. Leave credentials and unrelated configuration alone.
 - For a self-hosted installation, run the [portable server](self-hosting.md) with a persistent volume or a supported
   database. An external room endpoint satisfies the room requirement without provisioning a local room service.
-- For Cloudflare, require an external endpoint for the first release. Plan no local room objects. Keep application
-  projections separate. An entirely native room host is a later alternative.
+- On Cloudflare, route the public WebSocket upgrade through the Worker and keep ticket issuance and administration on a
+  private binding. Use one SQLite Durable Object per room. Keep search and list projections in D1.
 - For AWS and Azure, plan the same server image with a durable store. Exclude WebRTC, managed message hubs and Redis
   from the single-server plan. Block multi-instance deployments until the distributed ownership tests pass. Derive
   requirements from declared capabilities. Check the offline plan, stable resource names, region and cost impact. Refuse

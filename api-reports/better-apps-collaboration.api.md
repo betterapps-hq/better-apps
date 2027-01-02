@@ -63,6 +63,7 @@ export type Guard = z.infer<typeof guardType>;
 
 // @public (undocumented)
 export type Host = {
+    path(ref: RecordKey): Promise<string>;
     guard(ref: RecordKey): Promise<Guard>;
     issue<S extends Schema>(ref: RecordKey, guard: Guard, rules: HostedRoom<S>, who: Admission): Promise<Ticket>;
     pendingFence(ref: RecordKey): Promise<{
@@ -84,6 +85,7 @@ export type Host = {
 export type HostedRoom<S extends Schema = Schema> = Omit<RoomRules, "sharedFields"> & {
     sharedFields?: S;
     document?: DocumentRules<S>;
+    shareUserIds?: boolean;
     validateMetadata?: (ref: RecordKey, value: unknown) => boolean | Promise<boolean>;
 };
 
@@ -93,6 +95,7 @@ export type HostOptions = {
     secret: string;
     deployment: string;
     socketOrigin?: string;
+    request?: (url: string, init: RequestInit) => Promise<Response>;
     colors?: readonly string[];
 };
 
@@ -151,7 +154,7 @@ export type Ticket = {
 
 // Warnings were encountered during analysis:
 //
-// dist/host.d.ts:27:5 - (ae-forgotten-export) The symbol "DocumentRules" needs to be exported by the entry point index.d.ts
+// dist/host.d.ts:29:5 - (ae-forgotten-export) The symbol "DocumentRules" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
 

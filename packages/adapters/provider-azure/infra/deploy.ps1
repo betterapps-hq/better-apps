@@ -257,6 +257,7 @@ foreach ($Stage in $Steps.Split(',')) {
     else {
       $params.external = $external
       $params.stage = $Stage
+      $params.collaboration = $reviewed.features -contains 'collaboration'
       Invoke-GroupTemplate 'release' $params $allowed
     }
   } else { Invoke-GroupTemplate $Stage $params $allowed }

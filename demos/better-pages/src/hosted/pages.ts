@@ -1,4 +1,5 @@
 import { createHmac } from "node:crypto"
+import { roomHost } from "@better-apps/collaboration"
 import { createBetterApps, type DeploymentProvider } from "better-apps"
 import type { identity } from "../server/app.server.ts"
 import { managedFeatures, createSubjects } from "../server/features.ts"
@@ -17,7 +18,13 @@ export function pages(provider: DeploymentProvider, runtime?: Runtime) {
     features: managedFeatures({
       spacesOf,
       url: runtime?.url ?? new URL("https://pages.example"),
-      rooms: runtime?.rooms,
+      rooms:
+        runtime?.rooms ??
+        roomHost({
+          origin: "https://pages.example",
+          secret: "only-for-generating-the-schema-0000",
+          deployment: "better-pages"
+        }),
       secret: runtime
         ? createHmac("sha256", runtime.secret).update("better-pages/attachments").digest("hex")
         : "only-for-generating-the-schema-0000"

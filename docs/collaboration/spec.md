@@ -40,7 +40,7 @@ of transient state per participant and, only when requested, a shared document. 
 that validates it. See [the implementation plan](implementation.md) for the modules and test seams.
 
 Ship a single process with durable storage first. One machine can use SQLite on a persistent volume. AWS and Azure can
-use the same server image with PostgreSQL. A Cloudflare app can connect directly to an external room endpoint. A
+use the same server image with PostgreSQL. Cloudflare runs a SQLite Durable Object per room in the same account. A
 deployment that needs failover or exceeds one instance's tested capacity requires the
 [distributed design](scaling.md#distributing-open-rooms). Qualify multi-instance deployments with load and failover
 tests before offering them.
@@ -93,7 +93,7 @@ createBetterApps({ provider, database, identity, subjects, features: [rooms] })
 ```
 
 `invoiceActivity` is an app-defined schema for transient values. The sample page above illustrates a fresh schema.
-Better Pages uses a single rich-text `content` field for title and body. The app passes a provider or binds an adapter
+Better Pages uses a single rich-text `text` field for title and body. The app passes a provider or binds an adapter
 explicitly. A room is created on demand. No subject declaration grants access to a record.
 
 | Declaration            | Meaning                                                                                                               |

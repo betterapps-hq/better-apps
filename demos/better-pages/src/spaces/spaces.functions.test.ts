@@ -379,11 +379,11 @@ describe("what people may do", () => {
   it("has every page ask again who may open it, also those that nobody seems to have open", async () => {
     const { rooms } = await import("../server/app.server")
     const pageId = await addPage({ title: "Plan" })
-    const recheck = vi.spyOn(rooms, "recheck")
+    const fence = vi.spyOn(rooms, "fence")
 
     await day.ada.ask(() => removePerson({ data: { userId: day.alan.id } }))
 
-    expect(recheck).toHaveBeenCalledWith(pageId)
+    expect(fence).toHaveBeenCalledWith(expect.objectContaining({ subjectId: pageId, subjectType: "page" }))
   })
 
   it("can't be changed by anyone else", async () => {

@@ -9,8 +9,8 @@ It runs on [TanStack Start](https://tanstack.com/start). Use [Void](https://void
 [Yjs](https://yjs.dev) merges what people write. People sign in with [Better Auth](https://www.better-auth.com), and
 each space is one of its organizations. These features run together:
 
-- [`@better-apps/presence`](../../packages/features/presence/README.md) shows who's in the space, who's in each page and
-  what they're doing there.
+- [Collaboration](../../packages/features/collaboration/README.md) shares the page text, cursors and selections. A
+  separate room tracks who's in the space.
 - [`@better-apps/comments`](../../packages/features/comments/README.md) keeps the threads, and
   [`@better-apps/anchors`](../../packages/features/anchors/README.md) keeps each one on its words while the page
   changes.
@@ -86,29 +86,21 @@ in the app.
 
 ## How it works
 
-Page edits and Presence use separate connections. On a page with two signed-in people and one active tab each, Presence
-can send mouse positions directly over WebRTC. The top bar shows **Managed** while the room carries them.
-[Try it on two devices](hosted.md#test-cursors-on-two-devices).
+**Each page** uses one Collaboration WebSocket for edits, names, typing, mouse positions, carets and selections. The app
+admits each tab with a single-use ticket. Visitors watching an invite link stay invisible and read-only. Guests who join
+the space participate according to their role. When access changes, the room asks tabs to rejoin.
 
-**Presence** says who's there: names, away, typing, mouse cursors, carets and selections. Yjs has a way to share these
-too, called awareness, and it stays empty here. Presence already knows who may join, who left and who's away, and a
-second list could disagree with it.
+The editor works on a Yjs document bound to the room. Each end of a selection identifies a position relative to the
+surrounding text. The receiving browser draws the selection on its own lines, even at a different screen width. While
+edits are pending, the previous position moves with the words. After confirmation the tab sends its latest selection.
+Fast mouse motion glides between nearby samples. New gestures appear immediately.
 
-Carets and selections travel as the app's own values in presence. Each end is a Yjs relative position, which names the
-letter it's beside and not a number of letters from the start, so it stays there while others write above it. The app
-places it in its own copy of the text, and `createGlide` moves it like a mouse cursor.
+**Saved** means the room has confirmed the edit. The tab combines unsent editor updates while waiting for a receipt. It
+retries the same submitted change after a disconnect and keeps sending pending edits after in-app navigation. Pending
+edits live in memory. Keep the tab open until it says **Saved**. A brief reconnect keeps the last visible positions.
+After two seconds the page warns the writer.
 
-**The text** goes through a [PostgreSQL-backed service on AWS and Azure](hosted.md). On Cloudflare it goes through a
-room of its own, a Durable Object that keeps it in its SQLite database.
-
-- The app's `texts` feature lets a tab in by the same rules as presence, and says whether it may write. It returns a
-  ticket that works once, within a minute. The room closes each connection after 15 minutes, and the tab asks again.
-- Whoever can't write, or watches from an invite link, gets a ticket to read. The room drops any changes they send.
-- When someone is taken out of the space or may do less, every page's room has its tabs ask again right away.
-- "Saved" means the room has confirmed it. A change made without a connection is sent later, even if whoever wrote it
-  has left the page for another part of the app. Until then, the browser asks before closing the tab.
-- A connection can die without the tab hearing of it. A tab checks every 10 seconds, after it writes, and when someone
-  comes back to it. Without an answer in 3 seconds it connects again.
+[Try two devices](hosted.md#test-cursors-on-two-devices) on Cloudflare, AWS or Azure.
 
 Whoever changes a page also has the server read its title and words from the room and save them in the database, where
 lists and search find them.
@@ -138,8 +130,7 @@ wrong under each field and goes to the first one that needs a change. `src/sessi
 - `src/server` sets up the features and sign-in.
 - `src/roomRules.ts` says what presence sends. In a page's room, mouse cursors go off above 25 connections, and typing
   above 50.
-- `src/text` has the text's connection: the feature that lets tabs in, the room and the tab's side. Only `pageRoom.ts`
-  and `textLink.ts` know it goes through [`y-partyserver`](https://www.npmjs.com/package/y-partyserver).
+- `src/text` binds the editor document, prepares the sample pages and extracts text for search.
 - `src/editor` has the editor, its menus and toolbars, and where things are on the page.
 - `src/people` draws everyone else: faces, carets, selections and mouse cursors.
 - `src/comments` has the threads and marks their words in the page.

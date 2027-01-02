@@ -189,8 +189,8 @@ impl Members {
                     roster.clear();
                 }
             }
-            if !roster.is_empty() {
-                p.json(json!({"type":"roster","members":roster}));
+            if !roster.is_empty() || g.hidden {
+                p.json(json!({"type":"roster","members":roster,"complete":true}));
             }
         }
         self.peers.insert(id, p);

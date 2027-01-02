@@ -1,7 +1,7 @@
 import { attachments, type AttachmentsOptions, type StorageAdapter } from "@better-apps/attachments"
+import { collaboration, type Host, type SubjectRules } from "@better-apps/collaboration"
 import { commentMentions, comments, commentSubjectTypes } from "@better-apps/comments"
 import { mentions } from "@better-apps/mentions"
-import { presence, type PresenceAdapter, type PresenceSubjects } from "@better-apps/presence"
 import { reactions } from "@better-apps/reactions"
 import { shortLinks } from "@better-apps/short-links"
 import { defineFeature, type SubjectDefinition } from "better-apps"
@@ -11,8 +11,7 @@ import { wordsAnchor } from "../comments/wordsAnchor.ts"
 import { roomRules } from "../roomRules.ts"
 import { canComment, canWrite, invitedRoles, isOwner } from "../spaces/roles.ts"
 import { spaceSubject } from "../subjects.ts"
-import type { PageRooms, PageDocuments } from "../text/rooms"
-import { pageTexts } from "../text/textFeature.ts"
+import { firstText } from "../text/firstText.ts"
 import { linkAddress } from "./linkAddress.ts"
 
 /** The largest file, in bytes. */
@@ -35,10 +34,7 @@ export interface FeatureOptions {
   storage: StorageAdapter
   /** Signs download addresses. */
   secret: string
-  /** The rooms that show who's here. */
-  presence: PresenceAdapter
-  /** The rooms that keep the pages' text. */
-  rooms?: PageRooms | PageDocuments | undefined
+  rooms: Host
   /** The space each page is in, in the same order, or `null` for one that doesn't exist. */
   spacesOf(pageIds: readonly string[]): Promise<(string | null)[]>
 }
@@ -90,13 +86,20 @@ const linkedPages = ({ spacesOf }: Pick<FeatureOptions, "spacesOf">) =>
   })
 
 /** Who joins a page's room. Whoever opened a link that takes guests can watch, and shows up to nobody. */
-const pageRules = {
+export const pageRules = {
+  shareUserIds: true,
+  canPublish: ({ actor }) => !!actor.orgId && actor.roles.length > 0,
+  document: { seed: ({ subjectId }) => firstText(subjectId) },
+  canEdit: ({ actor }) => canWrite(actor),
   ...roomRules.page,
   canJoinWhenShared: ({ share }) => share.metadata?.guests === true
-} satisfies PresenceSubjects[string]
+} satisfies SubjectRules
 
-type SharedOptions = Omit<FeatureOptions, "storage" | "presence">
-const subjects = { page: pageRules, space: roomRules.space }
+type SharedOptions = Omit<FeatureOptions, "storage">
+const subjects = {
+  page: pageRules,
+  space: { ...roomRules.space, shareUserIds: true, canPublish: pageRules.canPublish }
+}
 const files = (secret: string) =>
   ({
     secret,
@@ -112,21 +115,17 @@ const files = (secret: string) =>
   }) satisfies Omit<AttachmentsOptions, "storage">
 
 export function createFeatures(options: FeatureOptions) {
-  return [
-    presence({ subjects, adapter: options.presence }),
-    ...common(options),
-    attachments({ ...files(options.secret), storage: options.storage })
-  ] as const
+  return [...common(options), attachments({ ...files(options.secret), storage: options.storage })] as const
 }
 
 export function managedFeatures(options: SharedOptions) {
-  return [presence({ subjects }), ...common(options), attachments(files(options.secret))] as const
+  return [...common(options), attachments(files(options.secret))] as const
 }
 
 function common(options: SharedOptions) {
   const { rooms, url } = options
   return [
-    pageTexts({ rooms, canWrite, rules: pageRules }),
+    collaboration({ host: rooms, subjects }),
     linkedPages(options),
     comments({
       subjects: { page: { canComment: ({ actor }) => canComment(actor), canModerate: ({ actor }) => isOwner(actor) } },

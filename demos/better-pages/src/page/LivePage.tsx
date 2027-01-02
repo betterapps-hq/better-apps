@@ -1,5 +1,6 @@
 import { EditorContent, useEditor, useEditorState, type Editor } from "@tiptap/react"
-import { useCallback, useRef, useState, type CSSProperties, type RefObject } from "react"
+import { useCallback, useRef, useMemo, type CSSProperties, type RefObject } from "react"
+import type { Doc } from "yjs"
 import { extensionsFor } from "../editor/extensions"
 import { spotOf } from "../editor/geometry"
 import { findCaret } from "../editor/sharedCaret"
@@ -27,32 +28,48 @@ const editorProps = { attributes: { class: "page-text", "aria-label": "Page", ro
  */
 export function LivePage({ page, writers, level: Heading = "h2" }: LivePageProps) {
   const { doc, status } = usePageText(page.id)
-  const [extensions] = useState(() => extensionsFor(doc))
-  const editor = useEditor({
-    extensions,
-    editable: false,
-    immediatelyRender: false,
-    shouldRerenderOnTransaction: false,
-    editorProps
-  })
+  if (status === "opening" || status === "refused") {
+    return <Preview page={page} level={Heading} />
+  }
+  return <LiveText key={doc.guid} page={page} writers={writers} level={Heading} doc={doc} />
+}
+function Preview({ page, level: Heading = "h2" }: Pick<LivePageProps, "page" | "level">) {
+  return (
+    <>
+      <Heading className="live-title">{titleOf(page)}</Heading>
+      <div className="live-page" data-clips>
+        <div className="page-text">
+          {page.words.split("\n", 6).map((words, index) => (
+            <p key={index}>{words}</p>
+          ))}
+        </div>
+      </div>
+    </>
+  )
+}
+function LiveText({ doc, page, writers, level: Heading = "h2" }: LivePageProps & { doc: Doc }) {
+  const extensions = useMemo(() => extensionsFor(doc), [doc])
+  const editor = useEditor(
+    {
+      extensions,
+      editable: false,
+      immediatelyRender: false,
+      shouldRerenderOnTransaction: false,
+      editorProps
+    },
+    [doc]
+  )
   const inks = useWriterInks(writers)
   const frame = useRef<HTMLDivElement>(null)
   const title = useEditorState({ editor, selector: ({ editor: now }) => now?.state.doc.firstChild?.textContent })
-  const isReady = editor !== null && status !== "opening" && status !== "refused"
+  if (!editor) {
+    return <Preview page={page} level={Heading} />
+  }
   return (
     <>
-      <Heading className="live-title">{titleOf({ title: isReady ? (title ?? "") : page.title })}</Heading>
+      <Heading className="live-title">{titleOf({ title: title ?? page.title })}</Heading>
       <div className="live-page" ref={frame} data-clips style={inks}>
-        {isReady ? (
-          <Following editor={editor} writers={writers} frame={frame} />
-        ) : (
-          <div className="page-text">
-            {page.words.split("\n", 6).map((words, index) => (
-              // Lines have nothing else to go by, and they never move.
-              <p key={index}>{words}</p>
-            ))}
-          </div>
-        )}
+        <Following editor={editor} writers={writers} frame={frame} />
       </div>
     </>
   )

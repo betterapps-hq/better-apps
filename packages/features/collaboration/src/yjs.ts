@@ -58,6 +58,8 @@ type MapName<S extends Schema> = { [P in keyof S]: S[P] extends "map" ? P : neve
 export type DocumentHandle<S extends Schema> = {
   ready(): Promise<Saved>
   status(): Status
+  /** Bind a fresh application-owned Y.Doc to this record. Returns a function that detaches it. */
+  bind(doc: Y.Doc): () => void
   snapshot(): Uint8Array
   recoverySnapshot(): Uint8Array | null
   read<K extends keyof S & string>(key: K): Read<View[S[K]]>
@@ -70,7 +72,7 @@ export type DocumentHandle<S extends Schema> = {
   flush(): Promise<Saved>
   discardPending(): Promise<Saved>
 }
-type Batch = { sequence: bigint; bytes: Uint8Array; sent: boolean }
+type Batch = { sequence: bigint; bytes: Uint8Array; sent: boolean; mergeable: boolean }
 type Wait = { resolve: (value: Saved) => void; reject: (error: DocumentError) => void; target?: bigint }
 const handles = new WeakMap<object, unknown>()
 export function documentOf<S extends Schema>(record: [S] extends [never] ? never : RecordHandle<S>): DocumentHandle<S> {
@@ -86,6 +88,7 @@ function createDocument<S extends Schema>(room: RecordHandle<S>): DocumentHandle
   const fields = room.schema,
     encoded = schemaBytes(fields)
   const origin = {},
+    mirror = {},
     remote = {}
   let working = new Y.Doc(),
     undo: Y.UndoManager
@@ -168,7 +171,7 @@ function createDocument<S extends Schema>(room: RecordHandle<S>): DocumentHandle
       })
     }
     working.on("update", (bytes: Uint8Array, from: unknown) => {
-      if (from === origin || from === undo) {
+      if (from === origin || from === undo || from === mirror) {
         captured = bytes.slice()
       }
     })
@@ -205,7 +208,7 @@ function createDocument<S extends Schema>(room: RecordHandle<S>): DocumentHandle
   }
   function send(tag: number, body: Uint8Array) {
     clearTimeout(deadline)
-    deadline = setTimeout(() => room.reconnect(), 30000)
+    deadline = setTimeout(() => room.reconnect(), tag === tags.change && body.length <= 65536 ? 2500 : 30000)
     room.send({ tag, body })
   }
   function open(fresh: boolean, readOnly = false) {
@@ -287,7 +290,16 @@ function createDocument<S extends Schema>(room: RecordHandle<S>): DocumentHandle
     authorization = setTimeout(() => {
       set({ canRead: false, canEdit: false }, all)
     }, w.ttl)
+    if (w.canEdit && installed && !writer.some(Boolean) && !blocked) {
+      open(true)
+      return
+    }
     if (!w.canEdit && writer.some(Boolean) && !blocked) {
+      if (!queue.length) {
+        set({ canEdit: false })
+        open(true, true)
+        return
+      }
       block("denied")
       return
     }
@@ -443,7 +455,7 @@ function createDocument<S extends Schema>(room: RecordHandle<S>): DocumentHandle
     pump()
   }
 
-  function perform(work: () => void) {
+  function perform(work: () => void, fromBinding = false) {
     if (!installed || !status.canEdit || blocked || busy) {
       throw new DocumentError("denied")
     }
@@ -460,8 +472,17 @@ function createDocument<S extends Schema>(room: RecordHandle<S>): DocumentHandle
         if (update.length + pendingBytes > maxDocument) {
           throw new DocumentError("limit")
         }
-        queue.push({ sequence: next++, bytes: update, sent: false })
-        pendingBytes += update.length
+        // An editor can generate several transactions per round trip. Merge only unsent
+        // editor changes. Retries must keep the exact bytes of the original sequence.
+        const tail = queue.at(-1)
+        if (fromBinding && tail?.mergeable && !tail.sent && tail.bytes.length + update.length <= 65536) {
+          const merged = Y.mergeUpdates([tail.bytes, update])
+          pendingBytes += merged.length - tail.bytes.length
+          tail.bytes = merged
+        } else {
+          queue.push({ sequence: next++, bytes: update, sent: false, mergeable: fromBinding })
+          pendingBytes += update.length
+        }
         set({ state: online ? "saving" : "offline" }, changed)
         pump()
       }
@@ -486,8 +507,59 @@ function createDocument<S extends Schema>(room: RecordHandle<S>): DocumentHandle
     }
     return installed
   }
+  let bound: Y.Doc | undefined
   const result: DocumentHandle<S> = {
     status: () => status,
+    bind(doc) {
+      if (!readable() || doc.store.clients.size || doc === working || bound === working) {
+        throw new DocumentError("invalid")
+      }
+      const source = working
+      bound = source
+      // Keep the agreed writer ID on the application document. Applying an update under the
+      // same ID to another Y.Doc makes Yjs rotate its client ID, so restore it before resume.
+      const writerId = source.clientID
+      const incoming = {}
+      applyCommitted(doc, Y.encodeStateAsUpdate(source), incoming)
+      doc.clientID = writerId
+      const forward = (bytes: Uint8Array, from: unknown) => {
+        if (from !== incoming && installed && source === working && status.canEdit) {
+          try {
+            perform(() => {
+              source.clientID = 0
+              try {
+                applyCommitted(source, bytes, mirror)
+              } finally {
+                source.clientID = writerId
+              }
+            }, true)
+          } catch {
+            if (!blocked) {
+              block("local")
+            }
+          }
+        }
+      }
+      const receive = (bytes: Uint8Array, from: unknown) => {
+        if (from !== mirror) {
+          doc.clientID = 0
+          try {
+            applyCommitted(doc, bytes, incoming)
+          } finally {
+            doc.clientID = writerId
+          }
+        }
+      }
+      doc.on("update", forward)
+      source.on("update", receive)
+      return () => {
+        if (bound === source) {
+          bound = undefined
+        }
+        doc.off("update", forward)
+        source.off("update", receive)
+      }
+    },
     ready() {
       if (closed || blocked) {
         return Promise.reject(new DocumentError(status.problem ?? "denied", status.outcome))
@@ -502,7 +574,11 @@ function createDocument<S extends Schema>(room: RecordHandle<S>): DocumentHandle
         return Promise.reject(new DocumentError(status.problem ?? "denied", status.outcome))
       }
       const tail = queue.at(-1)
-      return tail ? wait(tail.sequence) : result.ready()
+      if (!tail) {
+        return result.ready()
+      }
+      tail.mergeable = false
+      return wait(tail.sequence)
     },
     snapshot() {
       if (!readable()) {

@@ -2,6 +2,7 @@ import { createServer } from "node:http"
 import { Readable } from "node:stream"
 import { pipeline } from "node:stream/promises"
 import { getFeatureTables, type BetterApp, type Deployment, type PlannedDatabase } from "better-apps"
+import { runRooms } from "./collaboration.js"
 import { postgres } from "./databases.js"
 import { required } from "./environment.js"
 
@@ -138,6 +139,10 @@ export async function runNode(app: Workload, command = process.argv[2] ?? "serve
     throw new Error("Verify the deployed database schema before starting the app.")
   }
   const { http, drain } = server(app, origin)
-  process.once("SIGTERM", () => void drain())
+  const stop = "collaboration" in app.api ? runRooms(http, origin) : undefined
+  process.once("SIGTERM", () => {
+    stop?.()
+    void drain()
+  })
   http.listen(8080, new URL(origin).hostname === "localhost" ? "127.0.0.1" : "0.0.0.0")
 }

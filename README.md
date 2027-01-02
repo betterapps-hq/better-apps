@@ -10,7 +10,8 @@ Folders under `packages/` say what each package is for.
 
 The [AWS provider](packages/adapters/provider-aws/README.md) deploys a Fargate service with CloudFormation and enables
 RDS, S3 and AppSync Events as needed. The [Cloudflare provider](packages/adapters/provider-cloudflare/README.md) plans
-and deploys a self-hosted Worker with D1, R2 and Durable Object bindings.
+and deploys a self-hosted Worker with D1, R2 and Durable Object bindings. [Better Pages](demos/better-pages/hosted.md)
+uses Collaboration for page edits and presence on all three clouds.
 
 The experimental [Azure provider](packages/adapters/provider-azure/README.md) deploys managed services for the app's
 enabled features. Preview them offline with `better-apps deploy --plan` or check the subscription with `--plan --live`.

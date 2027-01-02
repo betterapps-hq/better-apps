@@ -1,29 +1,29 @@
-import type { PresenceState } from "@better-apps/presence/react"
 import { Button, DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@buildkitgg/shadcn"
 import { Link } from "@tanstack/react-router"
 import { ChevronLeftIcon, MessageSquareIcon, MoonIcon, SunIcon } from "lucide-react"
-import type { PageRoomTypes } from "../appTypes"
 import type { PageComments } from "../comments/usePageComments"
 import { ThemeChoice } from "../components/ThemeChoice"
 import { InviteButton } from "../invite/InviteButton"
 import { Faces } from "../people/Faces"
 import { statusOf } from "../people/peopleStatus"
 import type { Someone } from "../people/person"
+import type { PagePeople } from "../people/useRoom"
 import { canWrite } from "../spaces/roles"
 import { useSpace } from "../spaces/useSpace"
-import type { TextStatus } from "../text/textConnection"
+import type { TextStatus } from "../text/usePageText"
 import { PageMenu } from "./PageMenu"
 
 interface TopBarProps {
   pageId: string
   text: TextStatus
-  here: PresenceState<PageRoomTypes>
+  here: PagePeople
   typing: readonly Someone[]
   comments: PageComments
 }
 
 const saying: Partial<Record<TextStatus, string>> = {
   saved: "Saved",
+  blocked: "Couldn’t save your changes",
   saving: "Saving…",
   reconnecting: "Reconnecting…"
 }
@@ -31,8 +31,7 @@ const saying: Partial<Record<TextStatus, string>> = {
 export function TopBar({ pageId, text, here, typing, comments }: TopBarProps) {
   const { name, viewer } = useSpace()
   const mayWrite = canWrite({ roles: [viewer.role] })
-  const { status } = here.me ?? {}
-  const people = [{ userId: viewer.id, name: viewer.name, status: status ?? null }, ...here.others]
+  const people = [{ userId: viewer.id, name: viewer.name }, ...here.others]
   return (
     <header className="top-bar">
       <Link to="/" className="back">
@@ -45,12 +44,6 @@ export function TopBar({ pageId, text, here, typing, comments }: TopBarProps) {
       </span>
       {/* Only trouble is worth interrupting someone for. */}
       <output className="visually-hidden">{text === "reconnecting" && "Connection lost. Reconnecting…"}</output>
-      {here.connection === "open" && here.sends?.cursors && here.others.some((person) => person.userId) && (
-        <span className="cursor-route" data-route={here.cursorTransport}>
-          <span className="visually-hidden">Cursor connection, </span>
-          {here.cursorTransport === "webrtc" ? "WebRTC" : "Managed"}
-        </span>
-      )}
       <span className="people-status">{statusOf(here, typing)}</span>
       <Faces people={people} viewerId={viewer.id} label="Who’s here" />
       <Button

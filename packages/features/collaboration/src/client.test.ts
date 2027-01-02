@@ -118,6 +118,28 @@ async function connected(admit = connect) {
   ws.emit({ type: "roster", members: [{ ...other, state: { typing: true }, position: [...cursorFrame(p, null, 0)] }] })
   return { ...f, ws }
 }
+it("rejoins after a deployment interrupts ticket issuance and respects a subsequent refusal", async () => {
+  const ticket = await connect()
+  const issue = vi
+    .fn<typeof connect>()
+    .mockResolvedValueOnce(ticket)
+    .mockRejectedValueOnce({ code: "INTERNAL_ERROR", status: 500 })
+    .mockRejectedValueOnce({ code: "HTTP_ERROR", status: 503 })
+    .mockRejectedValueOnce({ code: "NETWORK_ERROR", status: 0 })
+    .mockResolvedValueOnce(ticket)
+    .mockRejectedValueOnce({ code: "FORBIDDEN", status: 403 })
+  const { client, record, ws, sockets } = await connected(issue)
+  ws.onclose!()
+  await vi.advanceTimersByTimeAsync(2400)
+  expect(record.snapshot().connection).toBe("reconnecting")
+  expect(sockets).toHaveLength(2)
+  sockets[1]!.emit(welcome)
+  expect(record.snapshot()).toMatchObject({ connection: "open", showReconnecting: false })
+  sockets[1]!.onclose!()
+  await vi.advanceTimersByTimeAsync(500)
+  expect(record.snapshot().connection).toBe("refused")
+  client.dispose()
+})
 it("keeps display positions during a reconnect without faking live peers or carrying typing state", async () => {
   const { client, record, ws, sockets } = await connected()
   ws.onclose!()
@@ -272,6 +294,32 @@ it("resets compressed positions on a target change, rejects missing definitions 
   show(null)
   expect(draw).toHaveBeenLastCalledWith(null)
 })
+it("glides between steady fast samples and snaps to the final point or a fresh gesture", () => {
+  vi.useFakeTimers()
+  const draw = vi.fn<(point: typeof p | null) => void>()
+  let step: FrameRequestCallback = () => undefined
+  vi.stubGlobal("requestAnimationFrame", (fn: FrameRequestCallback) => {
+    step = fn
+    return 1
+  })
+  vi.stubGlobal("cancelAnimationFrame", vi.fn<() => void>())
+  const show = smoothCursor(draw)
+  show(p)
+  vi.advanceTimersByTime(20)
+  show({ ...p, x: 0.4, at: 220 })
+  step(performance.now() + 10)
+  expect(draw.mock.lastCall![0]?.x).toBeCloseTo(0.35)
+  vi.advanceTimersByTime(20)
+  show({ ...p, x: 0.5, at: 240 })
+  step(performance.now() + 10)
+  expect(draw.mock.lastCall![0]?.x).toBeCloseTo(0.45)
+  step(performance.now() + 20)
+  expect(draw.mock.lastCall![0]?.x).toBe(0.5)
+  const fresh = { ...p, at: 260, since: 260 }
+  show(fresh)
+  expect(draw).toHaveBeenLastCalledWith(fresh)
+})
+
 it("round trips full 64-bit counters and ordered fragments, refusing cross-generation and partial frames", () => {
   const n = 9007199254740995n
   expect(readCounter(counter(n))).toBe(n)

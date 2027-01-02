@@ -1,9 +1,10 @@
 # Collaboration
 
-`@better-apps/collaboration` gives each record a room for presence, a shared document, or both. This workspace preview
-uses a [Rust room server](../../../servers/collaboration/README.md). The server owns revisions and receipts. The app
-owns record access. Use SQLite for one process or PostgreSQL for
-[multiple replicas](../../../docs/collaboration/replicas.md).
+`@better-apps/collaboration` gives each record a room for presence, a shared document, or both. The app owns record
+access. The room owns revisions and receipts. Run the [Rust server](../../../servers/collaboration/README.md) with
+SQLite for one process or PostgreSQL for [multiple replicas](../../../docs/collaboration/replicas.md). On Cloudflare,
+bind a SQLite Durable Object per room with `@better-apps/collaboration/cloudflare`. See
+[the Better Pages deployments](../../../demos/better-pages/hosted.md).
 
 ## Declare rooms on the app server
 
@@ -37,16 +38,17 @@ const rooms = collaboration({
 
 Register `rooms` in `createBetterApps` with the app's identity and subjects. The app's `pages.canEdit` checks a write.
 Joining checks subject visibility and any `canJoin` rule. Public subjects require explicit admission. Shared access
-requires `canJoinWhenShared` and an identified visitor. Anonymous and shared visitors only observe. Use `canPublish` to
-restrict presence updates from signed-in members. The server resolves names from identity and exposes a room-scoped
-identifier. A tab ID carries no authority.
+requires `canJoinWhenShared` and an identified visitor. Shared visitors only observe. The server resolves names from
+identity. By default participant IDs are scoped to a room. Set `shareUserIds` only if every reader can see member IDs. A
+tab ID carries no authority.
 
 ### Control who appears and what they send
 
-Anonymous members and guests admitted through a shared link can watch without a roster entry. They cannot edit or
-publish activity. A signed-in member with `canPublish` set to return false stays visible. Their edit permission is
-independent. Direct users of the trusted host can set `hidden: true` on admission for a private, read-only guest. A
-hidden viewer can cause a cursor stream to start. The writer learns that a recipient exists, without a name or ID.
+Visitors watching a shared link stay hidden and cannot publish or edit. Anonymous members also stay hidden unless the
+app explicitly returns true from `canPublish`. An admitted member still needs `canEdit` to write. A signed-in member
+with `canPublish` set to return false stays visible. Their edit permission is independent. Direct users of the trusted
+host can set `hidden: true` on admission for a private, read-only guest. A hidden viewer can cause a cursor stream to
+start. The writer learns that a recipient exists, without a name or ID.
 
 Supply an optional palette of color tokens or six-digit hex values to `roomHost`. Use the room snapshot's `color` for
 yourself and each participant's `color` for their avatar and pointer. Both are null without a palette. The same
@@ -154,7 +156,9 @@ client after final release.
 
 `doc.read` distinguishes loading from a value. `doc.entry` also distinguishes a missing map key from null.
 `doc.subscribe(listener, { field, path })` narrows updates. A rich-text read returns snapshot bytes. Decode those in a
-separate Yjs document. No editor binding is included.
+separate Yjs document. For a live copy, pass a fresh Y.Doc to `doc.bind(copy)` after `ready()` and call the returned
+function before destroying the copy. Bind one copy per record handle. Unsent updates from that copy can share one batch
+behind an outstanding receipt. A flush sets a batch boundary. Editor-specific packages remain separate.
 
 Transactions are synchronous. Text offsets use UTF-16. Inputs for map values and array elements must be JSON values. Use
 `undo()` and `redo()` for local changes. A group label joins consecutive transactions until `endGroup()`. `flush()`

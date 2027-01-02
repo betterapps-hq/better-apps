@@ -1,7 +1,7 @@
 import { attachmentsHttp } from "@better-apps/attachments/http"
+import { collaborationHttp } from "@better-apps/collaboration/http"
 import { commentsHttp } from "@better-apps/comments/http"
 import { mentionsHttp } from "@better-apps/mentions/http"
-import { presenceHttp } from "@better-apps/presence/http"
 import { reactionsHttp } from "@better-apps/reactions/http"
 import { shortLinksHttp } from "@better-apps/short-links/http"
 import { createBetterAppsClient } from "better-apps/client"
@@ -9,7 +9,6 @@ import type { App } from "../src/appTypes"
 import { findWords } from "../src/comments/findWords"
 import { pageSubject } from "../src/subjects"
 import { firstDoc } from "../src/text/firstText"
-import { textsHttp } from "../src/text/textsHttp"
 import type { Browser } from "./browser"
 import { pass, second } from "./clock"
 
@@ -21,10 +20,9 @@ export const clientOf = (browser: Browser) =>
       attachments: attachmentsHttp,
       comments: commentsHttp,
       mentions: mentionsHttp,
-      presence: presenceHttp,
+      collaboration: collaborationHttp,
       reactions: reactionsHttp,
-      shortLinks: shortLinksHttp,
-      texts: textsHttp
+      shortLinks: shortLinksHttp
     }
   })
 

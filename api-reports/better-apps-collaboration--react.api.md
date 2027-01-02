@@ -4,6 +4,7 @@
 
 ```ts
 
+import * as Y from 'yjs';
 import { z } from 'zod';
 
 // Warning: (ae-forgotten-export) The symbol "Schema" needs to be exported by the entry point react.d.ts

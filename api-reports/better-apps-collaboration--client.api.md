@@ -52,6 +52,11 @@ export type Cursor = {
     since: number;
 };
 
+// @public (undocumented)
+export type FieldsOf<T> = T extends {
+    sharedFields: infer Fields extends Schema;
+} ? Fields : never;
+
 // Warning: (ae-forgotten-export) The symbol "member" needs to be exported by the entry point client.d.ts
 //
 // @public (undocumented)
@@ -93,6 +98,7 @@ export type RoomState = {
     connection: Connection;
     others: readonly Participant[];
     canEdit: boolean;
+    canPublish: boolean;
     color: string | null;
     visibleOthers: readonly VisibleParticipant[];
     showReconnecting: boolean;
@@ -122,8 +128,7 @@ export type Welcome = Extract<z.infer<typeof control>, {
 
 // Warnings were encountered during analysis:
 //
-// dist/client.d.ts:104:5 - (ae-forgotten-export) The symbol "Packet" needs to be exported by the entry point client.d.ts
-// dist/client.d.ts:129:5 - (ae-forgotten-export) The symbol "FieldsOf" needs to be exported by the entry point client.d.ts
+// dist/client.d.ts:105:5 - (ae-forgotten-export) The symbol "Packet" needs to be exported by the entry point client.d.ts
 // dist/schema.d.ts:18:5 - (ae-forgotten-export) The symbol "SignalOptions" needs to be exported by the entry point client.d.ts
 
 // (No @packageDocumentation comment for this package)

@@ -3,7 +3,7 @@ import { cursorFrame, readCursor, type Cursor } from "./cursor.js"
 import { checkRooms, signals, type Rooms, type Ref, type Ticket, type FieldsOf, type Schema } from "./schema.js"
 import { frames, receiver, type Packet } from "./wire.js"
 export { smoothCursor, type Cursor } from "./cursor.js"
-export type { Ticket, Ref, Schema, RoomRules, Rooms } from "./schema.js"
+export type { Ticket, Ref, Schema, RoomRules, Rooms, FieldsOf } from "./schema.js"
 const activity = z.object({
   away: z.boolean().optional(),
   typing: z.boolean().optional(),
@@ -48,6 +48,7 @@ export type RoomState = {
   connection: Connection
   others: readonly Participant[]
   canEdit: boolean
+  canPublish: boolean
   color: string | null
   /** Avatars and cursors to draw, including the last positions during a short reconnect. */
   visibleOthers: readonly VisibleParticipant[]
@@ -120,6 +121,7 @@ function createRecord(options: ClientOptions<Rooms>, ref: Ref, tab: string, remo
     visibleOthers: [],
     showReconnecting: false,
     canEdit: false,
+    canPublish: false,
     color: null
   }
   // Only the display can use these positions. A new socket has its own IDs and cursor deltas.
@@ -194,6 +196,7 @@ function createRecord(options: ClientOptions<Rooms>, ref: Ref, tab: string, remo
       visibleOthers,
       showReconnecting: connection === "reconnecting" && grace === undefined,
       color: welcome?.color ?? previous?.color ?? null,
+      canPublish: !!welcome && !welcome.observer,
       canEdit: welcome?.canEdit ?? false
     }
     for (const listener of subscriptions) {
@@ -223,7 +226,20 @@ function createRecord(options: ClientOptions<Rooms>, ref: Ref, tab: string, remo
     sent = last
     lastMove = performance.now()
   }
+  let idle: ReturnType<typeof setTimeout> | undefined
+  function heartbeat() {
+    clearTimeout(idle)
+    if (welcome) {
+      idle = setTimeout(() => {
+        if (socket?.readyState === 1) {
+          socket.send("ping")
+          idle = setTimeout(reconnect, 3000)
+        }
+      }, 8000)
+    }
+  }
   function leave() {
+    clearTimeout(idle)
     epoch++
     clearTimeout(renewal)
     clearTimeout(retry)
@@ -283,7 +299,16 @@ function createRecord(options: ClientOptions<Rooms>, ref: Ref, tab: string, remo
       if (run !== epoch) {
         return
       }
-      if (e instanceof TypeError) {
+      if (
+        e instanceof TypeError ||
+        (e &&
+          typeof e === "object" &&
+          "code" in e &&
+          (e.code === "NETWORK_ERROR" ||
+            e.code === "INTERNAL_ERROR" ||
+            ("status" in e && typeof e.status === "number" && e.status >= 500) ||
+            e.code === "RATE_LIMITED"))
+      ) {
         reconnect()
         return
       }
@@ -311,6 +336,10 @@ function createRecord(options: ClientOptions<Rooms>, ref: Ref, tab: string, remo
         return
       }
       try {
+        heartbeat()
+        if (event.data === "pong") {
+          return
+        }
         if (typeof event.data === "string") {
           const message = control.parse(JSON.parse(event.data))
           switch (message.type) {
@@ -325,6 +354,7 @@ function createRecord(options: ClientOptions<Rooms>, ref: Ref, tab: string, remo
                 clearGrace()
               }
               welcome = message
+              heartbeat()
               if (message.observer) {
                 clearTimeout(typing)
                 last = null

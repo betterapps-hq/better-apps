@@ -4,6 +4,7 @@
 
 ```ts
 
+import * as Y from 'yjs';
 import { z } from 'zod';
 
 // @public (undocumented)
@@ -27,6 +28,7 @@ export class DocumentError extends Error {
 export type DocumentHandle<S extends Schema> = {
     ready(): Promise<Saved>;
     status(): Status;
+    bind(doc: Y.Doc): () => void;
     snapshot(): Uint8Array;
     recoverySnapshot(): Uint8Array | null;
     read<K extends keyof S & string>(key: K): Read<View[S[K]]>;
@@ -52,6 +54,7 @@ export function documentOf<S extends Schema>(record: [S] extends [never] ? never
 
 // @public (undocumented)
 export type DocumentRules<S extends Schema> = {
+    seed?: (ref: RecordKey) => Uint8Array;
     initialize?(ref: RecordKey, fields: Fields<S>): void;
     validate?: (ref: RecordKey, candidate: Uint8Array) => boolean | Promise<boolean>;
 };
@@ -166,10 +169,10 @@ export type XmlInput = {
 
 // Warnings were encountered during analysis:
 //
-// dist/operations.d.ts:56:5 - (ae-forgotten-export) The symbol "RecordKey" needs to be exported by the entry point yjs.d.ts
-// dist/yjs.d.ts:57:5 - (ae-forgotten-export) The symbol "Read" needs to be exported by the entry point yjs.d.ts
-// dist/yjs.d.ts:57:5 - (ae-forgotten-export) The symbol "View" needs to be exported by the entry point yjs.d.ts
-// dist/yjs.d.ts:58:5 - (ae-forgotten-export) The symbol "MapName" needs to be exported by the entry point yjs.d.ts
+// dist/operations.d.ts:57:5 - (ae-forgotten-export) The symbol "RecordKey" needs to be exported by the entry point yjs.d.ts
+// dist/yjs.d.ts:60:5 - (ae-forgotten-export) The symbol "Read" needs to be exported by the entry point yjs.d.ts
+// dist/yjs.d.ts:60:5 - (ae-forgotten-export) The symbol "View" needs to be exported by the entry point yjs.d.ts
+// dist/yjs.d.ts:61:5 - (ae-forgotten-export) The symbol "MapName" needs to be exported by the entry point yjs.d.ts
 
 // (No @packageDocumentation comment for this package)
 

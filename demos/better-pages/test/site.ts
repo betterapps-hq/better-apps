@@ -43,6 +43,10 @@ export async function during<Result>(request: Request, work: () => Promise<Resul
 export async function answer(request: Request): Promise<Response> {
   return underWay(async () => {
     const { pathname } = new URL(request.url)
+    if (pathname.startsWith("/rooms/")) {
+      const { upgrade } = await import("../src/server/roomBinding")
+      return upgrade(request, siteUrl)
+    }
     const load = routes.find(([start]) => pathname.startsWith(start))?.[1]
     if (!load) {
       return new Response(null, { status: 404 })

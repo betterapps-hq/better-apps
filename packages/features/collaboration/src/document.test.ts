@@ -16,6 +16,32 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
+it("keeps one unsent batch when a bound writer holds Backspace, preserving the in-flight edit", async () => {
+  const r = load()
+  const doc = new Y.Doc()
+  const stop = r.doc.bind(doc)
+  const text = doc.getText("title")
+  text.insert(0, "Keep" + "x".repeat(45))
+  const initial = r.doc.flush()
+  for (let i = 0; i < 45; i++) {
+    text.delete(text.length - 1, 1)
+  }
+  expect(r.doc.status().pending).toBe(2)
+  const saved = r.doc.flush()
+  r.save()
+  expect(await initial).toMatchObject({ revision: 1n })
+  expect(r.server.getText("title").length).toBe(49)
+  r.save()
+  expect(await saved).toMatchObject({ revision: 2n })
+  expect(r.server.getText("title").toString()).toBe("Keep")
+  expect(r.doc.status().pending).toBe(0)
+  r.remote((d) => d.getText("title").insert(4, "!"))
+  expect(text.toString()).toBe("Keep!")
+  stop()
+  doc.destroy()
+  r.close()
+})
+
 it("loads shared fields once and resolves each flush at its own receipt", async () => {
   const r = fixture(fields)
   const d = r.doc

@@ -34,6 +34,7 @@ export function fixture<S extends Schema>(schema: S, seed?: Uint8Array) {
       connection: "open",
       others: [],
       visibleOthers: [],
+      canPublish: true,
       showReconnecting: false,
       canEdit: true,
       color: null

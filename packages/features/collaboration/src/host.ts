@@ -10,6 +10,8 @@ export type HostOptions = {
   secret: string
   deployment: string
   socketOrigin?: string
+  /** Private transport for a bound room service. Never pass through an incoming request. */
+  request?: (url: string, init: RequestInit) => Promise<Response>
   colors?: readonly string[]
 }
 export type Admission = {
@@ -23,9 +25,12 @@ export type Admission = {
 export type HostedRoom<S extends Schema = Schema> = Omit<RoomRules, "sharedFields"> & {
   sharedFields?: S
   document?: DocumentRules<S>
+  /** Opt in only if every reader may see the user IDs of participating members. */
+  shareUserIds?: boolean
   validateMetadata?: (ref: RecordKey, value: unknown) => boolean | Promise<boolean>
 }
 export type Host = {
+  path(ref: RecordKey): Promise<string>
   guard(ref: RecordKey): Promise<Guard>
   issue<S extends Schema>(ref: RecordKey, guard: Guard, rules: HostedRoom<S>, who: Admission): Promise<Ticket>
   pendingFence(ref: RecordKey): Promise<{ guard: Guard; operation: string } | null>
@@ -71,7 +76,7 @@ export function roomHost(options: HostOptions): Host {
     body?: object,
     tag?: string
   ): Promise<unknown> => {
-    const response = await fetch(base + path, {
+    const response = await (options.request ?? fetch)(base + path, {
       method,
       redirect: "error",
       signal: AbortSignal.timeout(15000),
@@ -93,6 +98,7 @@ export function roomHost(options: HostOptions): Host {
   }
   return {
     guard,
+    path: async (ref: RecordKey) => address(key(ref)),
     async pendingFence(ref) {
       const { guard, fence } = z
         .object({ guard: guardType, fence: z.string().nullable() })
@@ -105,7 +111,7 @@ export function roomHost(options: HostOptions): Host {
       }
       const fields = rules.sharedFields
       const seed =
-        fields && rules.document?.initialize
+        fields && (rules.document?.initialize || rules.document?.seed)
           ? (await import("./operations.js")).initial(ref, fields, rules.document)
           : new Uint8Array()
       const identity = await crypto.subtle.importKey(
@@ -129,7 +135,10 @@ export function roomHost(options: HostOptions): Host {
       const grant = {
         guard: checked,
         actor: who.actor,
-        person: hex(new Uint8Array(signature).subarray(0, 16)),
+        person:
+          rules.shareUserIds && !who.hidden && who.actor.startsWith("user:")
+            ? who.actor.slice(5)
+            : hex(new Uint8Array(signature).subarray(0, 16)),
         name: who.hidden ? "" : (who.name ?? ""),
         color,
         tab: who.tab,

@@ -1,7 +1,7 @@
 # Deploy Better Pages
 
-For a Worker with both room classes, follow the [Cloudflare steps](#cloudflare). For PostgreSQL, use the Better Apps CLI
-on [AWS or Azure](#aws-or-azure).
+For a Worker with SQLite Durable Objects, follow the [Cloudflare steps](#cloudflare). For PostgreSQL, use the Better
+Apps CLI on [AWS or Azure](#aws-or-azure).
 
 ## AWS or Azure
 
@@ -9,16 +9,17 @@ Use the [AWS provider](../../packages/adapters/provider-aws/README.md) or
 [Azure provider](../../packages/adapters/provider-azure/README.md) prerequisites. Build the workspace packages first.
 These deployments use paid services and provider hostnames. No DNS changes are required.
 
-| Service                        | AWS in Ohio               | Azure in Australia East            |
-| ------------------------------ | ------------------------- | ---------------------------------- |
-| Site                           | Fargate behind CloudFront | Azure Container Apps               |
-| People, selections and cursors | AppSync Events and Valkey | Web PubSub and Azure Managed Redis |
-| Pages, accounts and comments   | RDS for PostgreSQL        | Azure Database for PostgreSQL      |
-| Attachments                    | S3                        | Blob Storage                       |
+| Service                      | AWS in Ohio               | Azure in Australia East           |
+| ---------------------------- | ------------------------- | --------------------------------- |
+| Site                         | Fargate behind CloudFront | Azure Container Apps              |
+| Page and space rooms         | Axum and Yrs on Fargate   | Axum and Yrs in the app container |
+| Pages, accounts and comments | RDS for PostgreSQL        | Azure Database for PostgreSQL     |
+| Attachments                  | S3                        | Blob Storage                      |
 
-Each tab exchanges Yjs changes with the site over HTTPS. The server checks page access on each request, locks the page
-while merging edits and saves the resulting document in PostgreSQL. Tabs check for remote edits 750 milliseconds after
-the previous exchange finishes. Presence uses a separate live connection.
+The app image includes the [room server](../../servers/collaboration/README.md). The app forwards same-origin WebSocket
+upgrades to it on loopback. Page edits and presence share the same connection. A separate space room tracks activity
+across pages. The demo uses one active server with a PostgreSQL lock. During a release the replacement may wait for the
+previous revision to stop. The client retries admission. HTTP health alone does not verify room access.
 
 ### Plan a deployment
 
@@ -50,7 +51,12 @@ New-Item -ItemType Directory -Path $folder
 node $cli generate --config $config -o "$folder/001_features.sql"
 Copy-Item demos/better-pages/postgres.sql "$folder/002_pages.sql"
 node demos/better-pages/seed-hosted.ts "$folder/003_samples.sql" "$HOME/better-pages-$cloud.txt"
+Copy-Item servers/collaboration/src/schema.sql "$folder/004_collaboration.sql"
 ```
+
+For a demo that already has migrations 001 through 003, add only 004. The first time a page opens, Collaboration
+initializes it from the sample fixture. There is no import from the earlier text service. Subsequent deployments
+preserve committed changes. Removing old provider resources requires a separate review.
 
 Review the SQL, then run the deployment command. To release another version, run the same command with the original
 migration files and any new numbered migrations.
@@ -61,8 +67,10 @@ node $cli deploy --config $config --env sandbox --migrations $folder
 
 ## Cloudflare
 
-Use a Worker on workers.dev, a D1 database and a private R2 bucket. Keep the same names, database ID and secrets on each
-release. Build the workspace packages first.
+Use a Worker on workers.dev, a D1 database and a private R2 bucket. Each room runs in a SQLite Durable Object in the
+same Cloudflare account. PAGE_ROOM handles both page and space rooms. The original PRESENCE_ROOM binding remains for
+existing deployments and returns HTTP 410. No external room endpoint is required. Keep the same names, database ID and
+secrets on each release. Build the workspace packages first.
 
 For an empty database, apply the SQL migrations in `demos/better-pages/db/migrations` in order. Generate the sample
 space once with the `cloudflare` argument so dates and flags use SQLite values. Apply the resulting migration to D1.
@@ -93,13 +101,13 @@ bindings, then repeat without `--dry-run`. For later releases, apply only new mi
 
 ## Test cursors on two devices
 
-Open one page with a different sample account on each device. Keep both tabs visible. The top bar shows **WebRTC** when
-cursors travel directly and **Managed** while the cloud carries them. A third tab on the same page switches everyone to
-managed delivery. Sign-ins and page edits still use the deployment.
+Use two different accounts. Two private windows of the same browser can share a login. Use a regular window and a
+private window or separate browser profiles. Keep both windows visible. Move the mouse quickly, stop on a word and
+select several lines. Verify the other window shows the same words selected. Touch devices can show a remote cursor
+without sending a hovering pointer.
 
-The page room uses Cloudflare STUN to help establish the direct connection. Peers can learn each other's network
-addresses. Use trusted test devices. Move a mouse over the page to share its position. Touch input has no hovering
-pointer.
+Type a temporary sentence and hold Backspace to erase it. Check that the second window follows the text, then reload
+after **Saved** and verify the original words remain.
 
 ## Try two sessions
 

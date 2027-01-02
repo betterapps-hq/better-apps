@@ -520,6 +520,11 @@ async fn session(endpoint: Endpoint, room: Arc<Room>, id: u32, g: Arc<Grant>, po
                 let Some(msg) = incoming else {break};
                 last_seen = Instant::now();
                 match msg {
+                    Message::Text(text) if text.as_str()=="ping" => {
+                        if let Some(me)=room.members.lock().unwrap().peers.get(&id) {
+                            me.send(Message::Text("pong".into()));
+                        }
+                    }
                     Message::Close(_) => break,
                     Message::Ping(_) | Message::Pong(_) => {}
                     Message::Binary(bytes) if bytes.first().is_some_and(|tag| *tag>=OPEN) => {

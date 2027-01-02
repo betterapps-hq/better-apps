@@ -1,4 +1,5 @@
 param names object
+param collaboration bool = false
 param external object = {}
 param owner string
 param environment string
@@ -134,7 +135,7 @@ resource app 'Microsoft.App/containerApps@2024-03-01' = if (stage == 'serve') {
       secrets: secrets
     }
     template: {
-      scale: { minReplicas: 1, maxReplicas: 3 }
+      scale: { minReplicas: 1, maxReplicas: collaboration ? 1 : 3 }
       containers: [
         {
           name: 'app'

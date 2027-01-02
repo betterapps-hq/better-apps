@@ -2,13 +2,14 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { describe, expect, it, vi } from "vite-plus/test"
 import { minute, second } from "../../test/clock"
-import { goAfter, pageText, select, type } from "../../test/editing"
+import { goAfter, pageText, pressKey, select, type } from "../../test/editing"
 import { openElsewhere, type OtherTab } from "../../test/elsewhere"
 import { corner, letter } from "../../test/layout"
 import { addPage } from "../../test/openDay"
 import { openPage, press, wait, wordsIn } from "../../test/page"
 import { setUpOpenDay } from "../../test/setUpOpenDay"
 import { user } from "../../test/user"
+import { SocketEnd } from "../../test/workers/sockets"
 import { isWriting } from "../people/person"
 
 const day = setUpOpenDay()
@@ -28,6 +29,35 @@ async function openWith(others: Parameters<typeof openElsewhere>[0][], who = day
   // Who's here has a connection of its own. Everyone sees everyone else once they've all joined.
   await waitFor(() => expect(tabs.map((tab) => tab.others("page").length)).toEqual(tabs.map(() => tabs.length)))
   return { text, tabs: tabs as [OtherTab, ...OtherTab[]] }
+}
+
+/** Let readers receive edits, but delay the writer's save receipts (wire tag 68). */
+function holdReceipts() {
+  const receipts: Array<() => void> = []
+  const send = SocketEnd.prototype.send
+  const delay = vi.spyOn(SocketEnd.prototype, "send").mockImplementation(function (this: SocketEnd, frame) {
+    if (frame instanceof Uint8Array && frame[0] === 68) {
+      receipts.push(() => {
+        if (this.readyState === SocketEnd.OPEN) {
+          send.call(this, frame)
+        }
+      })
+    } else {
+      send.call(this, frame)
+    }
+  })
+  return {
+    async confirm() {
+      await waitFor(() => expect(receipts).toHaveLength(1))
+      await act(async () => receipts.shift()!())
+    },
+    restore() {
+      delay.mockRestore()
+      for (const deliver of receipts) {
+        deliver()
+      }
+    }
+  }
 }
 
 /** Someone's caret, once it's drawn. */
@@ -228,6 +258,57 @@ describe("the viewer's own mouse and caret", () => {
     await waitFor(() => expect(ada()?.isPointing).toBe(true))
     fireEvent.pointerLeave(surface, { pointerType: "mouse" })
     await waitFor(() => expect(ada()?.isPointing).toBe(false))
+  })
+
+  it("moves the caret with each confirmed batch while the writer keeps typing", async () => {
+    const {
+      text,
+      tabs: [grace]
+    } = await openWith([day.grace])
+    await goAfter(text, "Eleven")
+    const caret = () => grace.beforeCaret("Ada Lovelace")
+    await waitFor(() => expect(caret()).toBe("Eleven"))
+    const receipts = holdReceipts()
+    try {
+      await type(text, "aaaaaa")
+      await waitFor(() => expect(grace.sees().words).toContain("Elevena:"))
+      await receipts.confirm()
+      await waitFor(() => expect(caret()).toBe("Elevena"))
+      expect(document.querySelector(".text-status")?.textContent).toBe("Saving…")
+      await receipts.confirm()
+      await waitFor(() => expect(caret()).toBe("Elevenaaaaaa"))
+      expect(grace.sees().words).toContain("Elevenaaaaaa:")
+    } finally {
+      receipts.restore()
+    }
+  })
+
+  it("keeps the caret beside the remaining words when Backspace repeats faster than saves", async () => {
+    const {
+      text,
+      tabs: [grace]
+    } = await openWith([day.grace])
+    const line = "Five: switch it off, and count the visitors out."
+    await goAfter(text, line)
+    const caret = () => grace.beforeCaret("Ada Lovelace")
+    await waitFor(() => expect(caret()).toBe(line))
+    const receipts = holdReceipts()
+    try {
+      for (let i = 0; i < 5; i++) {
+        // happy-dom leaves the DOM selection at the old offset after deleting a character.
+        await goAfter(text, line.slice(0, line.length - i))
+        await pressKey(text, "Backspace")
+      }
+      await waitFor(() => expect(grace.sees().words).toMatch(/visitors out$/))
+      expect(caret()).toBe(line.slice(0, -1))
+      await receipts.confirm()
+      await waitFor(() => expect(grace.sees().words).toMatch(/the visitors$/))
+      await receipts.confirm()
+      await waitFor(() => expect(caret()).toBe(line.slice(0, -5)))
+      expect(document.querySelector(".text-status")?.textContent).toBe("Saved")
+    } finally {
+      receipts.restore()
+    }
   })
 
   it("share what's selected, from where it starts to where it ends", async () => {

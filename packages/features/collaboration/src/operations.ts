@@ -55,6 +55,8 @@ export type Roots = {
 }
 export type Fields<S extends Schema> = { readonly [K in keyof S]: Roots[S[K]] }
 export type DocumentRules<S extends Schema> = {
+  /** An existing, trusted Yjs update. Provides stable item IDs for anchored content. */
+  seed?: (ref: RecordKey) => Uint8Array
   initialize?(ref: RecordKey, fields: Fields<S>): void
   validate?: (ref: RecordKey, candidate: Uint8Array) => boolean | Promise<boolean>
 }
@@ -300,6 +302,12 @@ export function mutate<S extends Schema>(doc: Y.Doc, schema: S, origin: object, 
   }
 }
 export function initial<S extends Schema>(ref: RecordKey, schema: S, rules?: DocumentRules<S>) {
+  if (rules?.seed) {
+    if (rules.initialize) {
+      throw new Error("Choose a seed or an initializer.")
+    }
+    return rules.seed(ref).slice()
+  }
   const doc = new Y.Doc()
   try {
     if (rules?.initialize) {

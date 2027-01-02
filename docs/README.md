@@ -52,6 +52,7 @@
 - [Domains spec, with the one-time Cloudflare for SaaS setup](../packages/features/domains/docs/spec.md)
 - [Collaboration package](../packages/features/collaboration/README.md),
   [running the room server](../servers/collaboration/README.md),
+  [Better Pages deployment measurements](collaboration/better-pages.md),
   [replica settings and room handoff measurements](collaboration/replicas.md) and
   [single-server measurements](collaboration/single-server.md)
 - [Collaboration proposal](collaboration/spec.md), [Collaborative Documents](collaboration/documents.md),

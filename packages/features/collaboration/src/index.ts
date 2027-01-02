@@ -57,9 +57,10 @@ async function admit(
     (config.canJoin ? await config.canJoin({ ...ref, actor }) : !(await subjects.isPublic(ref)))
   ) {
     user = "user:" + actor.userId
-    hidden = !!actor.anonymous
-    observer = actor.anonymous || !((await config.canPublish?.({ ...ref, actor })) ?? true)
-    edit = !actor.anonymous && !!config.sharedFields && !!(await config.canEdit?.({ ...ref, actor }))
+    const publish = await config.canPublish?.({ ...ref, actor })
+    hidden = !!actor.anonymous && publish !== true
+    observer = hidden || publish === false
+    edit = !hidden && !!config.sharedFields && !!(await config.canEdit?.({ ...ref, actor }))
     const list = await ctx.identity.getUsers?.([actor.userId])
     name = list?.find((x) => x.id === actor.userId)?.name ?? ""
   } else if (config.canJoinWhenShared) {

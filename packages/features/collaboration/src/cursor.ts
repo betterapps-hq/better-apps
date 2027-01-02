@@ -77,13 +77,22 @@ export function readCursor(bytes: Uint8Array, prior: (id: number) => Cursor | nu
   }
 }
 
-/** Draw steady positions immediately. Smooth bursts over a short, bounded interval. */
+/** Smooth continuous fast movement for one sample. Keep slow movement and new gestures immediate. */
 export function smoothCursor(draw: (point: Cursor | null) => void) {
   let last: Cursor | null = null,
     displayed: Cursor | null = null,
     received = 0,
     jitter = 0,
     frame = 0
+  let duration = 0
+  let start: Cursor | null = null
+  function position(time: number) {
+    if (!start || !last || !duration) {
+      return last
+    }
+    const t = Math.min(1, Math.max(0, (time - received) / duration))
+    return { ...last, x: start.x + (last.x - start.x) * t, y: start.y + (last.y - start.y) * t }
+  }
   function show(p: Cursor | null) {
     displayed = p
     draw(p)
@@ -91,7 +100,7 @@ export function smoothCursor(draw: (point: Cursor | null) => void) {
   return (next: Cursor | null) => {
     const now = performance.now(),
       old = last,
-      from = displayed
+      from = frame ? position(now) : displayed
     if (frame) {
       cancelAnimationFrame(frame)
       frame = 0
@@ -105,23 +114,28 @@ export function smoothCursor(draw: (point: Cursor | null) => void) {
       !next ||
       old.target !== next.target ||
       next.since > old.at ||
-      next.at < old.at ||
+      next.at <= old.at ||
       elapsed > 180 ||
       globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches
     ) {
       jitter = 0
+      duration = 0
       show(next)
       return
     }
     jitter = Math.min(45, Math.max(jitter * 0.75, Math.abs(elapsed - (next.at - old.at))))
-    if (jitter < 8) {
+    const interval = next.at - old.at
+    const distance = Math.hypot((next.x - old.x) * next.width, (next.y - old.y) * next.height)
+    const glide = interval > 0 && interval <= 65 && distance >= Math.max(4, interval * 0.35)
+    duration = Math.max(glide ? Math.min(26, interval) : 0, jitter < 8 ? 0 : jitter)
+    start = from
+    if (!duration) {
       show(next)
       return
     }
     function advance(time: number) {
-      const t = Math.max(0, Math.min(1, (time - now) / jitter))
-      show({ ...next!, x: from!.x + (next!.x - from!.x) * t, y: from!.y + (next!.y - from!.y) * t })
-      frame = t < 1 ? requestAnimationFrame(advance) : 0
+      show(position(time))
+      frame = time - now < duration ? requestAnimationFrame(advance) : 0
     }
     frame = requestAnimationFrame(advance)
   }

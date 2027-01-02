@@ -201,6 +201,38 @@ describe("a connection that's lost", () => {
     await waitFor(() => expect(text.textContent).toContain("Welcome back."))
   })
 
+  it("keeps the editor open through a release, saves a pending edit once and shares selections again", async () => {
+    const { text, grace } = await openTogether()
+    await goAfter(text, "Welcome")
+    const fetch = day.ada.fetch
+    let failures = 0
+    const unavailable = vi.spyOn(day.ada, "fetch").mockImplementation(async (address, init) => {
+      if (String(address).endsWith("/tickets")) {
+        failures++
+        return new Response("Service unavailable", { status: 503 })
+      }
+      return fetch(address, init)
+    })
+    try {
+      network.closeConnections()
+      await type(text, " back")
+      await wait(3000)
+      expect(failures).toBeGreaterThan(0)
+      expect(saying()).toBe("Reconnecting…")
+      expect(screen.getByRole("textbox", { name: "Page" })).toBe(text)
+      expect(text.textContent).toContain("Welcome back.")
+      expect(grace.sees().words).toMatch(/^Welcome\. /)
+    } finally {
+      unavailable.mockRestore()
+    }
+    await wait(15000)
+    await waitFor(() => expect(saying()).toBe("Saved"))
+    expect(screen.getByRole("textbox", { name: "Page" })).toBe(text)
+    await waitFor(() => expect(grace.sees().words).toMatch(/^Welcome back\. /))
+    await select(text, "back")
+    await waitFor(() => expect(grace.wordsOf("Ada Lovelace")).toBe("back"))
+  })
+
   it("comes back by itself after the site was updated, without a word about it", async () => {
     const { text, grace } = await openTogether()
 

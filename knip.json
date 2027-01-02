@@ -139,6 +139,7 @@
         "db/postgres.ts",
         "db/postgres-columns.ts",
         "seed-hosted.ts",
+        "src/hosted/app.server.ts",
         "src/hosted/database.server.ts",
         "void.config.ts",
         "env.ts",

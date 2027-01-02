@@ -9,12 +9,16 @@ const [, , config, review, output, migrations] = process.argv
 if (!config || !review || !output) {
   throw new Error("Pass an app config, a reviewed deployment plan and a new output directory.")
 }
-const { database, resources, provider } = JSON.parse(await readFile(review, "utf8"))
+const { database, resources, provider, features } = JSON.parse(await readFile(review, "utf8"))
 const engine = database.mode === "managed" ? postgres : undefined
 if (engine && (database.engine !== "postgres" || !Object.hasOwn(engine.adapters, database.adapter))) {
   throw new Error("Choose a supported PostgreSQL adapter and review the deployment again.")
 }
 const web = resources.some((resource) => resource.key === "authKey")
+const collaboration = features.includes("collaboration")
+if (collaboration && (!web || !engine)) {
+  throw new Error("Collaboration needs a site and managed PostgreSQL.")
+}
 const directory = resolve(output)
 await mkdir(directory)
 await mkdir(join(directory, "migrations"))
@@ -23,7 +27,27 @@ if (engine) {
     await copyFile(join(migrations, file), join(directory, "migrations", file))
   }
 }
-await copyFile(new URL("./Dockerfile", import.meta.url), join(directory, "Dockerfile"))
+const base = await readFile(new URL("./Dockerfile", import.meta.url), "utf8")
+let image = base
+if (collaboration) {
+  const server = fileURLToPath(new URL("../../../../servers/collaboration/", import.meta.url))
+  const path = join(directory, "collaboration")
+  await mkdir(path)
+  for (const name of ["Cargo.toml", "Cargo.lock"]) {
+    await copyFile(join(server, name), join(path, name))
+  }
+  await cp(join(server, "src"), join(path, "src"), {
+    recursive: true,
+    filter: async (file) => {
+      const stat = await lstat(file)
+      return stat.isDirectory() || (stat.isFile() && /\.(rs|sql)$/.test(file))
+    }
+  })
+  image =
+    (await readFile(join(server, "Dockerfile"), "utf8")) +
+    base.replace("WORKDIR /app", "WORKDIR /app\nCOPY --from=rooms /rooms /app/rooms")
+}
+await writeFile(join(directory, "Dockerfile"), image)
 if (web) {
   const root = dirname(resolve(config))
   const original = process.cwd()
@@ -95,4 +119,4 @@ if (provider === "AWS" && engine) {
   }
   await writeFile(join(directory, "bundle", "rds.pem"), pem)
 }
-await writeFile(join(directory, ".dockerignore"), "*\n!Dockerfile\n!bundle/\n!migrations/\n")
+await writeFile(join(directory, ".dockerignore"), "*\n!Dockerfile\n!bundle/\n!migrations/\n!collaboration/\n")

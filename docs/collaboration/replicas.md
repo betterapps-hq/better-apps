@@ -1,5 +1,30 @@
 # Scaling the Collaboration server
 
+## Better Pages release check
+
+The January 1 repeat used the three workloads below, one five-second run per cell, with the room server, driver and
+PostgreSQL on one Docker host. Each replica had four CPUs and 4 GiB. Cursor and edit measure receipt by another client.
+Saved measures the writer's receipt. A fresh reader checked each active room, for 3,000 successful snapshot checks
+across the nine trials.
+
+| Workload | Connections | Rooms | Active rooms | Replicas | Cursor p95 (ms) | Edit p95 (ms) | Saved p95 (ms) |
+| -------- | ----------: | ----: | -----------: | -------: | --------------: | ------------: | -------------: |
+| Spread   |      10,000 | 2,000 |          200 |        1 |           0.473 |         1.967 |          1.851 |
+| Spread   |      10,000 | 2,000 |          200 |        2 |           0.710 |         3.031 |          2.978 |
+| Spread   |      10,000 | 2,000 |          200 |        4 |           2.342 |         6.855 |          6.807 |
+| Busy     |      10,000 |   400 |          400 |        1 |          22.392 |        78.591 |         95.442 |
+| Busy     |      10,000 |   400 |          400 |        2 |           1.455 |         3.409 |          3.239 |
+| Busy     |      10,000 |   400 |          400 |        4 |          10.982 |        16.095 |         15.491 |
+| Burst    |      20,000 | 4,000 |          400 |        1 |           0.565 |        42.581 |         41.658 |
+| Burst    |      20,000 | 4,000 |          400 |        2 |           0.807 |         6.660 |          6.628 |
+| Burst    |      20,000 | 4,000 |          400 |        4 |           1.038 |        12.978 |         13.457 |
+
+Two replicas reduced edit delays under the busy and burst workloads. Four shared the same host and ran slower in this
+repeat. These short runs cannot establish sustained capacity or predict internet latency. See the
+[deployed app measurements](better-pages.md) for the two-client checks.
+
+## Replica configuration
+
 [Run a standalone server or a PostgreSQL cluster](../../servers/collaboration/README.md). Decide how much latency,
 throughput and spare capacity the deployment needs. The server samples demand and recommends a replica count. A
 self-hosted deployment controller decides when to start or stop processes. Starting and stopping replicas changes

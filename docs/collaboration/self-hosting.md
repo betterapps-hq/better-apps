@@ -11,12 +11,13 @@ the same TLS endpoint as the app. A single room host needs no cluster, shared me
 app still owns identity, permissions and business actions.
 
 For an app running entirely on Cloudflare, an external server creates another service to provision, protect, back up and
-monitor. The first release uses the portable server for all apps. An entirely native Cloudflare installation would
-require a separate implementation and its own qualification.
+monitor. [Better Pages](../../demos/better-pages/hosted.md) uses a native room on Cloudflare. Its SQLite Durable Objects
+implement the same client protocol as the portable server. The portable server measurements below apply only to Rust.
 
 | App host                                    | Proposed room host                                                  | Durable document state                                              |
 | ------------------------------------------- | ------------------------------------------------------------------- | ------------------------------------------------------------------- |
 | One machine                                 | One Axum process with Yrs, listening behind the app's reverse proxy | Local SQLite on a persistent volume with backups and restore checks |
+| Cloudflare                                  | Worker and one Durable Object per room                              | SQLite in the Durable Object                                        |
 | AWS or Azure                                | The same image on ECS Fargate or Container Apps                     | PostgreSQL with fenced ownership for multiple writers across rooms  |
 | Any provider with an existing room endpoint | The customer's external WebSocket service                           | The endpoint owns the update log and receipt store                  |
 

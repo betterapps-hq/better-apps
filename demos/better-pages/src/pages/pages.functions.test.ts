@@ -93,7 +93,9 @@ describe("deleting a page", () => {
     expect(await day.grace.ask(() => deletePage({ data: { pageId: plan } }))).toEqual({ ok: true, value: null })
 
     expect(await listsOf(day.ada)).toEqual(["open-day-sign"])
-    expect(await refusalOf(clientOf(day.ada).texts.open({ pageId: plan }))).toBe("NOT_FOUND")
+    expect(
+      await refusalOf(clientOf(day.ada).collaboration.connect({ subjectType: "page", subjectId: plan, tab: "test" }))
+    ).toBe("FORBIDDEN")
     // Back under the same id, it has none of the comments it had.
     await addPage({ id: plan })
     const threadsOn = async (id: string) =>
