@@ -1,6 +1,6 @@
 import type { CdnManagementClient } from "@azure/arm-cdn"
 import { expect, it, vi } from "vite-plus/test"
-import { frontDoor } from "./domains.js"
+import { frontDoor } from "./domains"
 
 const hostname = "invoices.example.org"
 const pending = { id: "domain", hostName: hostname, validationProperties: { validationToken: "token" } }

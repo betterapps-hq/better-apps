@@ -1,7 +1,7 @@
 // The bookings that a list has for a status are those that are left of all of them when the others are taken out.
-import type { BookingStatus } from "../src/index.js"
-import type { TestApp } from "./app.js"
-import { compare, type Chance } from "./random.js"
+import type { BookingStatus } from "../src/index"
+import type { TestApp } from "./app"
+import { compare, type Chance } from "./random"
 
 const all: readonly BookingStatus[] = [
   "confirmed",

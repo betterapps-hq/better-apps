@@ -1,5 +1,5 @@
-import type { SeedContext } from "../../../tooling/adapter-test/test/seed-context.js"
-import { linkModel, clickModel, type LinkRow, type ClickRow } from "../src/schema.js"
+import type { SeedContext } from "../../../tooling/adapter-test/test/seed-context"
+import { linkModel, clickModel, type LinkRow, type ClickRow } from "../src/schema"
 
 export function seedShortLinks(
   random: SeedContext,

@@ -12,10 +12,10 @@ import {
   sendJson,
   type Draft,
   type EveryonesUpdate
-} from "./change.js"
-import { toJson } from "./config.js"
-import { findIn, groupsOf, isPresent, unique, type Engine } from "./engine.js"
-import type { SentData, SentMessages } from "./events.js"
+} from "./change"
+import { toJson } from "./config"
+import { findIn, groupsOf, isPresent, unique, type Engine } from "./engine"
+import type { SentData, SentMessages } from "./events"
 import {
   emptyCrowd,
   endIfRunOut,
@@ -33,11 +33,11 @@ import {
   type LoadedEvent,
   type LoadedSeries,
   type Placed
-} from "./load.js"
-import { makeChange } from "./makeChange.js"
-import { aboutConfirmed, toPersonIn } from "./messages.js"
-import { addPlace, setPlace } from "./places.js"
-import type { BookingStatus } from "./records.js"
+} from "./load"
+import { makeChange } from "./makeChange"
+import { aboutConfirmed, toPersonIn } from "./messages"
+import { addPlace, setPlace } from "./places"
+import type { BookingStatus } from "./records"
 import {
   attendeeModel,
   bookingModel,
@@ -46,9 +46,9 @@ import {
   type AttendeeRow,
   type BookingRow,
   type EventRow
-} from "./schema.js"
-import { firstStatus, toPlaceStatus } from "./views.js"
-import { hopeful, isHopeful, noLonger } from "./wholeSeries.js"
+} from "./schema"
+import { firstStatus, toPlaceStatus } from "./views"
+import { hopeful, isHopeful, noLonger } from "./wholeSeries"
 
 type SeriesMessageType = "series.extended" | "series.updated" | "series.rescheduled" | "series.cancelled"
 

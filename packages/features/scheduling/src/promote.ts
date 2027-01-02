@@ -1,16 +1,16 @@
 // Giving someone on a waitlist a place at once, past everyone who's before them.
-import { isStaff, standingsFor, type OpenBooking, type ShownBooking } from "./access.js"
-import { changeOpened, dateIn } from "./bookingChange.js"
-import { byStaff, type Draft } from "./change.js"
-import type { Config } from "./config.js"
-import { engineOf, requireActor, type Context, type Engine } from "./engine.js"
-import { forbid } from "./errors.js"
-import type { Parsed } from "./inputs.js"
-import { wholeSeriesOf, freeOf, isPartOfIt, type BookedEvent, type Crowd, type LoadedSeries } from "./load.js"
-import { cancelledSeries, full, refuse, type Refusal } from "./notice.js"
-import type { BookingStatus } from "./records.js"
-import { givePlaces, giveMember } from "./waitlist.js"
-import { isOnWaitlist } from "./waitlistTime.js"
+import { isStaff, standingsFor, type OpenBooking, type ShownBooking } from "./access"
+import { changeOpened, dateIn } from "./bookingChange"
+import { byStaff, type Draft } from "./change"
+import type { Config } from "./config"
+import { engineOf, requireActor, type Context, type Engine } from "./engine"
+import { forbid } from "./errors"
+import type { Parsed } from "./inputs"
+import { wholeSeriesOf, freeOf, isPartOfIt, type BookedEvent, type Crowd, type LoadedSeries } from "./load"
+import { cancelledSeries, full, refuse, type Refusal } from "./notice"
+import type { BookingStatus } from "./records"
+import { givePlaces, giveMember } from "./waitlist"
+import { isOnWaitlist } from "./waitlistTime"
 
 function requireStaffIn(engine: Engine, isTheirs: boolean): void {
   if (!isTheirs) {

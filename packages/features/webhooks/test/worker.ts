@@ -1,10 +1,10 @@
 // A Worker that does what webhooks does on Cloudflare: it starts the feature, sends a request, and checks one.
-import { webhooks } from "../src/index.js"
-import { SendError } from "../src/sendError.js"
-import { createWorkersSend } from "../src/sendFromWorkers.js"
-import { createSecret, sign } from "../src/signature.js"
-import { standardWebhooks } from "../src/sources.js"
-import { verifyWebhook } from "../src/verify.js"
+import { webhooks } from "../src/index"
+import { SendError } from "../src/sendError"
+import { createWorkersSend } from "../src/sendFromWorkers"
+import { createSecret, sign } from "../src/signature"
+import { standardWebhooks } from "../src/sources"
+import { verifyWebhook } from "../src/verify"
 
 type Input = { url: string; timeoutMs: number; maxAnswerBytes?: number }
 

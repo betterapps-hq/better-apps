@@ -5,7 +5,7 @@
 ```ts
 
 import { ActionDefinition } from 'better-apps';
-import type { Actor } from 'better-apps';
+import { Actor } from 'better-apps';
 import { BetterAppsError } from 'better-apps';
 import { BetterAppsEvent } from 'better-apps';
 import { EventContext } from 'better-apps';
@@ -16,9 +16,9 @@ import { ReceivedEventData } from 'better-apps';
 import { RouteDefinition } from 'better-apps';
 import { StandardSchemaIssue } from 'better-apps';
 import { StandardSchemaV1 } from 'better-apps';
-import type { SubjectArgs } from 'better-apps';
+import { SubjectArgs } from 'better-apps';
 import { SubjectGrants } from 'better-apps';
-import type { SubjectRef } from 'better-apps';
+import { SubjectRef } from 'better-apps';
 
 // @public
 export type ClickDimension = "host" | "country" | "referrer" | "outcome";
@@ -60,8 +60,7 @@ export interface ClicksByDay {
 }
 
 // @public
-export interface ClicksByDayInput extends LinkInput, DayRangeInput {
-}
+export interface ClicksByDayInput extends LinkInput, DayRangeInput {}
 
 // @public
 export interface ClicksByInput extends DayRangeInput {

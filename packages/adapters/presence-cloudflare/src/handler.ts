@@ -1,7 +1,7 @@
 import type { Arrival, RoomRef } from "@better-apps/presence/room"
 import { env } from "cloudflare:workers"
-import { defaultBinding, disconnect, join, list, namespaceIn, open } from "./namespace.js"
-import { isSame, readSecret, secretLength } from "./secret.js"
+import { defaultBinding, disconnect, join, list, namespaceIn, open } from "./namespace"
+import { isSame, readSecret, secretLength } from "./secret"
 
 /** Options for an app that only has rooms. */
 export interface RoomsHandlerOptions {

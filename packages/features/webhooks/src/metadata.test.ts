@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test"
 import { z } from "zod"
-import { receiver, setup, stopTheClock } from "../test/app.js"
-import { codeOf, refusal } from "../test/errors.js"
+import { receiver, setup, stopTheClock } from "../test/app"
+import { codeOf, refusal } from "../test/errors"
 
 stopTheClock()
 

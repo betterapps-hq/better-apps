@@ -8,8 +8,8 @@ import { PrismaBetterSqlite3 } from "@prisma/adapter-better-sqlite3"
 import { PrismaMariaDb } from "@prisma/adapter-mariadb"
 import { PrismaMssql } from "@prisma/adapter-mssql"
 import { PrismaPg } from "@prisma/adapter-pg"
-import { sqlFixture, type providers } from "../../../tooling/adapter-test/test/sql.js"
-import { prismaAdapter, type PrismaDatabase } from "../src/index.js"
+import { sqlFixture, type providers } from "../../../tooling/adapter-test/test/sql"
+import { prismaAdapter, type PrismaDatabase } from "../src/index"
 
 type Client = PrismaDatabase & { $disconnect(): Promise<void> }
 export function recordingClient(calls: unknown[][]): PrismaDatabase {
@@ -107,8 +107,8 @@ export function prismaFixture(provider: (typeof providers)[number], folderName: 
       })
       if (provider === "pg" || provider === "cockroachdb") {
         // CockroachDB needs the CREATE committed before SET NOT NULL changes the column metadata.
-        const { requiredListMigrations } = await import("../../../tooling/cli/src/prisma.js")
-        const { sqlTables } = await import("../../../tooling/cli/src/sql-schema.js")
+        const { requiredListMigrations } = await import("../../../tooling/cli/src/prisma")
+        const { sqlTables } = await import("../../../tooling/cli/src/sql-schema")
         for (const { sql } of requiredListMigrations(sqlTables(schemaForRun, provider), f.options.schemaName)) {
           await client.$executeRawUnsafe(sql)
         }

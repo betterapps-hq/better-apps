@@ -1,26 +1,16 @@
 // Bookings that wait for a host to say yes. One holds everyone's time until its `answerBy`, and is over at that moment.
 // Its timer only saves that, unless a change that needs the time gets there first.
-import { busyRange } from "./availability.js"
-import {
-  byRule,
-  changeEvent,
-  changePlace,
-  logBooking,
-  logEvent,
-  rowsIn,
-  send,
-  type Draft,
-  type RanOut
-} from "./change.js"
-import { findIn, groupsOf, isPresent, unique } from "./engine.js"
-import { startsFor } from "./filters.js"
-import { longestBreak } from "./limits.js"
-import { loadHosts, notRunOut, type BookedEvent, type HostedEvent, type LoadedBooking } from "./load.js"
-import { minute } from "./localTime.js"
-import { freeHosts, holdHosts, setPlace, type Hold } from "./places.js"
-import { isClear, isWithin, merge, type Range } from "./ranges.js"
-import { attendeeModel, eventModel, type AttendeeRow, type EventRow } from "./schema.js"
-import { setTimer } from "./timers.js"
+import { busyRange } from "./availability"
+import { byRule, changeEvent, changePlace, logBooking, logEvent, rowsIn, send, type Draft, type RanOut } from "./change"
+import { findIn, groupsOf, isPresent, unique } from "./engine"
+import { startsFor } from "./filters"
+import { longestBreak } from "./limits"
+import { loadHosts, notRunOut, type BookedEvent, type HostedEvent, type LoadedBooking } from "./load"
+import { minute } from "./localTime"
+import { freeHosts, holdHosts, setPlace, type Hold } from "./places"
+import { isClear, isWithin, merge, type Range } from "./ranges"
+import { attendeeModel, eventModel, type AttendeeRow, type EventRow } from "./schema"
+import { setTimer } from "./timers"
 
 /** When a request ends by itself: at the start, or sooner when a host has less time to answer. */
 function lastMoment({ startTime, settings: { confirmWithin } }: EventRow, now: Date): Date {

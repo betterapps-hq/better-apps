@@ -1,8 +1,8 @@
-import { AttachmentsError } from "./errors.js"
-import { allowsType, cleanContentTypes, tooLargeMessage } from "./files.js"
-import type { AttachmentRules, AttachmentsOptions, PreviewOptions, StandaloneRules } from "./options.js"
-import type { StorageAdapter } from "./storage.js"
-import { createSigner, type Signer } from "./tokens.js"
+import { AttachmentsError } from "./errors"
+import { allowsType, cleanContentTypes, tooLargeMessage } from "./files"
+import type { AttachmentRules, AttachmentsOptions, PreviewOptions, StandaloneRules } from "./options"
+import type { StorageAdapter } from "./storage"
+import { createSigner, type Signer } from "./tokens"
 
 /** Size and count limits. */
 export const limits = {

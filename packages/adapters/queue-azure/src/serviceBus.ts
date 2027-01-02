@@ -1,6 +1,6 @@
 import { WebhooksError, type QueueAdapter, type SendResult } from "@better-apps/webhooks"
-import { readConnectionString, type ConnectionString } from "./connectionString.js"
-import { signToken } from "./sign.js"
+import { readConnectionString, type ConnectionString } from "./connectionString"
+import { signToken } from "./sign"
 
 /** What a customer fills in for a queue of theirs. */
 export type AzureServiceBusInput = {

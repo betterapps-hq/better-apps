@@ -1,11 +1,11 @@
 // Bulk jobs: the sweep of expired and deleted files, removing and moving a record's files, removing a person's files, and
 // following comments' threads and comments. Each call or delivery does one page.
 import type { EventHandlers, SubjectRef, WriteOperation } from "better-apps"
-import { orgsOf, userOwner, type Context } from "./access.js"
-import { settingsOf, type Config } from "./config.js"
-import type { attachmentEvents } from "./events.js"
-import { measured } from "./measured.js"
-import { eventFile } from "./present.js"
+import { orgsOf, userOwner, type Context } from "./access"
+import { settingsOf, type Config } from "./config"
+import type { attachmentEvents } from "./events"
+import { measured } from "./measured"
+import { eventFile } from "./present"
 import {
   bulkPage,
   deleteFiles,
@@ -20,7 +20,7 @@ import {
   settleMs,
   type BulkStep,
   type Writer
-} from "./removals.js"
+} from "./removals"
 import {
   attachmentModel,
   fileModel,
@@ -28,7 +28,7 @@ import {
   type Attachment,
   type AttachmentFile,
   type AttachmentMove
-} from "./schema.js"
+} from "./schema"
 
 /** How many of a person's files one call of `removeUser` deletes, with the records each is on. */
 const userPageSize = 20

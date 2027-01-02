@@ -4,8 +4,8 @@ import { isSqlite } from "@better-apps/testing/database"
 import { drizzle as drizzleMysql } from "drizzle-orm/mysql-proxy"
 import { drizzle as drizzlePg } from "drizzle-orm/pg-proxy"
 import { describe, expect, it } from "vite-plus/test"
-import { setup } from "../test/app.js"
-import { attachments, memoryStorage } from "./index.js"
+import { setup } from "../test/app"
+import { attachments, memoryStorage } from "./index"
 
 describe("the attachments tables", () => {
   it.skipIf(!isSqlite)("find a person's files and attachments by index when they go to another user", async () => {

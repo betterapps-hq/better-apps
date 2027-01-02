@@ -1,6 +1,6 @@
-import type { Row } from "./database.js"
-import { jsonInsertBatches } from "./json-inserts.js"
-import type { FieldAttribute } from "./schema.js"
+import type { Row } from "./database"
+import { jsonInsertBatches } from "./json-inserts"
+import type { FieldAttribute } from "./schema"
 
 function storage(field: FieldAttribute) {
   switch (field.type) {

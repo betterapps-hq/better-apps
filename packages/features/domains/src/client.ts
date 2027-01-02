@@ -1,20 +1,13 @@
-// The framework-free browser half of domains: a store of the organization's domains that any framework binds to, for
-// a settings screen. It imports no server code.
+import { queryClientFor, forget } from "@better-apps/query"
 import type { BetterApp } from "better-apps"
-import {
-  createStore,
-  refusalStatus,
-  untilRemoved,
-  type BetterAppsClient,
-  type Serialized,
-  type Store
-} from "better-apps/client"
-import type { Domain, DomainList } from "./feature.js"
+import type { BetterAppsClient, Serialized } from "better-apps/client"
+import type { Domain, DomainList } from "./feature"
+import { createDomainsRepository } from "./query"
 
-export type { Domain, DomainList } from "./feature.js"
-export type { AddDomainInput } from "./options.js"
-export type { CertificateStatus, DnsRecord, RecordPurpose } from "./provider.js"
-export type { CheckedRecord, DomainKind, DomainStatus } from "./schema.js"
+export type { Domain, DomainList } from "./feature"
+export type { AddDomainInput } from "./options"
+export type { CertificateStatus, DnsRecord, RecordPurpose } from "./provider"
+export type { CheckedRecord, DomainKind, DomainStatus } from "./schema"
 
 /** Where the list's load stands. */
 export type LoadState = "idle" | "loading" | "ready" | "error"
@@ -22,7 +15,6 @@ export type LoadState = "idle" | "loading" | "ready" | "error"
 /** What a domain is waiting on. */
 export type DomainCall = "check" | "remove" | "primary"
 
-/** Everything the store holds. */
 export interface DomainsState {
   state: LoadState
   error: Error | null
@@ -33,9 +25,6 @@ export interface DomainsState {
 }
 
 const empty: DomainsState = { state: "idle", error: null, list: null, calls: {} }
-
-/** What a call about one domain answers. */
-type Answer = { domain: Serialized<Domain> }
 
 const date = (value: string | null) => (value === null ? null : new Date(value))
 
@@ -53,171 +42,82 @@ function fromJson(domain: Serialized<Domain>): Domain {
 /** What the browser can add: a subdomain label, or a custom hostname. */
 export type NewDomain = { kind: "subdomain"; label: string } | { kind: "custom"; hostname: string }
 
-type Call = (feature: string, action: string, input?: unknown) => Promise<unknown>
+const endpoints = createDomainsRepository().endpoints
 
 const clients = new WeakMap<object, DomainsClient>()
-
-/**
- * Creates the domains store for a Better Apps client. Each Better Apps client has one store, so calling this again
- * with the same client, as `useDomains` does, returns the store already made. When someone else signs in without a
- * page load, call `reset()`.
- */
 export function createDomainsClient<App = BetterApp>(client: BetterAppsClient<App>): DomainsClient {
-  let domains = clients.get(client)
+  let domains = clients.get(queryClientFor(client))
   if (!domains) {
-    domains = createDomainsClientFor((client as BetterAppsClient).$call)
-    clients.set(client, domains)
+    domains = createDomainsClientFor(client)
+    clients.set(queryClientFor(client), domains)
   }
   return domains
 }
 
-function createDomainsClientFor(call: Call): DomainsClient {
-  const store: Store<DomainsState> = createStore(empty)
-  // Bumped by `reset`, so answers to calls made for the previous person are dropped.
-  let generation = 0
-  let loading: Promise<void> | null = null
+function createDomainsClientFor(client: object): DomainsClient {
+  const cache = queryClientFor(client)
+  const listOptions = endpoints.listDomains.options(client, undefined)
 
-  // Replay successful edits over the server snapshot, including edits made during the first load.
-  type Edit = (domains: Domain[]) => Domain[]
-  let edits: Edit[] | undefined
-  function change(edit: Edit) {
-    edits?.push(edit)
-    store.setState((state) =>
-      state.list ? { ...state, list: { ...state.list, domains: edit(state.list.domains) } } : state
-    )
-  }
-
-  async function loadList(): Promise<void> {
-    const started = generation
-    const pending: Edit[] = []
-    edits = pending
-    store.setState((state) => ({ ...state, state: "loading", error: null }))
-    try {
-      const list = (await call("domains", "list")) as Serialized<DomainList>
-      if (started === generation) {
-        store.setState((state) => ({
-          ...state,
-          state: "ready",
-          list: { ...list, domains: pending.reduce((rows, edit) => edit(rows), list.domains.map(fromJson)) }
-        }))
-      }
-    } catch (caught) {
-      if (started === generation) {
-        store.setState((state) => ({
-          ...state,
-          state: "error",
-          error: caught as Error,
-          list: refusalStatus(caught) ? null : state.list
-        }))
-      }
-      throw caught
+  function current(): DomainsState {
+    const entry = cache.getQueryState<Serialized<DomainList>>(listOptions.queryKey)
+    if (!entry) {
+      return empty
     }
-  }
-
-  const setCall = (domainId: string, kind: DomainCall | null) =>
-    store.setState((state) => {
-      const calls = { ...state.calls }
-      if (kind) {
-        calls[domainId] = kind
-      } else {
-        delete calls[domainId]
-      }
-      return { ...state, calls }
-    })
-
-  /** Puts a domain the server returned in the list, in its place or last, and keeps one primary domain. */
-  const put = (domain: Domain) =>
-    change((domains) => {
-      const others = domains.map((existing) =>
-        domain.primary && existing.id !== domain.id ? { ...existing, primary: false } : existing
+    const pending = cache.getMutationCache().findAll({ mutationKey: ["domains"], status: "pending" })
+    return {
+      state: entry.status === "pending" ? "loading" : domainStatus(entry.error),
+      error: entry.error,
+      list: domainList(entry.data),
+      calls: domainCalls(
+        pending.map(({ options, state }) => ({ action: options.mutationKey?.[1], input: state.variables }))
       )
-      const index = others.findIndex((existing) => existing.id === domain.id)
-      return index === -1 ? [...others, domain] : others.map((existing, at) => (at === index ? domain : existing))
-    })
-
-  /** Runs a call for one domain, marking it busy meanwhile. Answers for a previous person are dropped. */
-  async function withCall<Result>(
-    domainId: string,
-    kind: DomainCall,
-    run: () => Promise<Result>,
-    apply: (result: Result) => void
-  ) {
-    const started = generation
-    setCall(domainId, kind)
-    try {
-      const result = await run()
-      if (started === generation) {
-        apply(result)
-      }
-      return result
-    } finally {
-      if (started === generation) {
-        setCall(domainId, null)
-      }
     }
   }
-
   return {
-    store,
-    load(): Promise<void> {
-      const started = generation
-      loading ??= loadList().finally(() => {
-        if (started === generation) {
-          loading = null
-          edits = undefined
+    current,
+    async load() {
+      try {
+        await cache.query({ ...listOptions, staleTime: 0 })
+      } catch (error) {
+        if (cache.getQueryState(listOptions.queryKey)?.status === "error") {
+          throw error
         }
-      })
-      return loading
-    },
-    async add(input: NewDomain): Promise<Domain> {
-      const started = generation
-      const fields =
-        input.kind === "subdomain"
-          ? { kind: input.kind, label: input.label }
-          : { kind: input.kind, hostname: input.hostname }
-      const { domain: added } = (await call("domains", "add", fields)) as Answer
-      const domain = fromJson(added)
-      if (started === generation) {
-        put(domain)
       }
-      return domain
     },
-    check(domainId: string): Promise<Domain> {
-      return withCall(
-        domainId,
-        "check",
-        async () => fromJson(((await call("domains", "check", { domainId })) as Answer).domain),
-        put
-      )
+    async add(input: NewDomain) {
+      return fromJson((await endpoints.addDomain.run(client, input)).domain)
     },
-    remove(domainId: string): Promise<void> {
-      return withCall(
-        domainId,
-        "remove",
-        () => untilRemoved(call("domains", "remove", { domainId })),
-        () => change((domains) => domains.filter((domain) => domain.id !== domainId))
-      )
+    async check(domainId: string) {
+      return fromJson((await endpoints.checkDomain.run(client, { domainId })).domain)
     },
-    setPrimary(domainId: string, primary = true): Promise<Domain> {
-      return withCall(
-        domainId,
-        "primary",
-        async () => fromJson(((await call("domains", "setPrimary", { domainId, primary })) as Answer).domain),
-        put
-      )
+    remove: (domainId: string) => endpoints.removeDomain.run(client, { domainId }),
+    async setPrimary(domainId: string, primary = true) {
+      return fromJson((await endpoints.setPrimaryDomain.run(client, { domainId, primary })).domain)
     },
-    reset(): void {
-      generation++
-      edits = undefined
-      loading = null
-      store.setState(empty)
+    reset() {
+      forget(client, "domains")
+      cache.removeQueries({ queryKey: ["domains"], type: "inactive" })
     }
   }
 }
-
-/** The domains store and the calls that keep it up to date. */
+export function domainStatus(error: Error | null) {
+  return error ? ("error" as const) : ("ready" as const)
+}
+export function domainCalls(pending: readonly { action: unknown; input: unknown }[]) {
+  const calls: Record<string, DomainCall> = {}
+  for (const { action, input } of pending) {
+    if (input && typeof input === "object" && "domainId" in input && typeof input.domainId === "string") {
+      const kind = action === "remove" ? "remove" : "check"
+      calls[input.domainId] = action === "setPrimary" ? "primary" : kind
+    }
+  }
+  return calls
+}
+export function domainList(data: Serialized<DomainList> | undefined) {
+  return data ? { ...data, domains: data.domains.map(fromJson) } : null
+}
 export interface DomainsClient {
-  store: Store<DomainsState>
+  current(): DomainsState
   /** Loads the organization's domains and settings. Loads asked for while one is under way share it. */
   load(): Promise<void>
   /** Adds a domain and shows it last. */

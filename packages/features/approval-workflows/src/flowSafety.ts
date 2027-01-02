@@ -9,7 +9,7 @@ import {
   type Requirement,
   type Route,
   type Step
-} from "./flow.js"
+} from "./flow"
 
 type Edge = { outcome: Outcome; route: Route }
 

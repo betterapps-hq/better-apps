@@ -1,12 +1,12 @@
-import type { Config } from "./config.js"
-import { refuseInput } from "./errors.js"
-import { asSaved, jsonBytes } from "./json.js"
-import { limits } from "./limits.js"
-import { findRun, type Context } from "./loadRun.js"
-import type { AnchorInput, MoveSpotInput } from "./options.js"
-import { runModel, type RunRow } from "./schema.js"
-import { notFound } from "./updateRun.js"
-import { viewForServer, type WorkflowRun } from "./viewRuns.js"
+import type { Config } from "./config"
+import { refuseInput } from "./errors"
+import { asSaved, jsonBytes } from "./json"
+import { limits } from "./limits"
+import { findRun, type Context } from "./loadRun"
+import type { AnchorInput, MoveSpotInput } from "./options"
+import { runModel, type RunRow } from "./schema"
+import { notFound } from "./updateRun"
+import { viewForServer, type WorkflowRun } from "./viewRuns"
 
 /** Where a run's pin goes, as it's stored. */
 export type Pin = Pick<RunRow, "anchorKind" | "anchor" | "anchorVersion">

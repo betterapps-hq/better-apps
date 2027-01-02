@@ -1,8 +1,8 @@
 import { defineEvent, type SubjectRef, type Subjects } from "better-apps"
-import { exampleFlow, exampleResponse, exampleRun, exampleStep, exampleVotes, exampleWaiting } from "./examples.js"
-import type { WorkflowsOptions } from "./options.js"
-import type { EventPerson } from "./people.js"
-import type { BlockedBy, Decision, RunState, StepState, VoteTotals } from "./schema.js"
+import { exampleFlow, exampleResponse, exampleRun, exampleStep, exampleVotes, exampleWaiting } from "./examples"
+import type { WorkflowsOptions } from "./options"
+import type { EventPerson } from "./people"
+import type { BlockedBy, Decision, RunState, StepState, VoteTotals } from "./schema"
 
 /** The run an event is about, as the change left it. */
 export type EventRun = {

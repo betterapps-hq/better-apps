@@ -1,5 +1,5 @@
-import type { SeedContext } from "../../../tooling/adapter-test/test/seed-context.js"
-import { fileModel, attachmentModel, type AttachmentFile, type Attachment } from "../src/schema.js"
+import type { SeedContext } from "../../../tooling/adapter-test/test/seed-context"
+import { fileModel, attachmentModel, type AttachmentFile, type Attachment } from "../src/schema"
 
 export function seedAttachments(
   random: SeedContext,

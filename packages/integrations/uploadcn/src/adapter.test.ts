@@ -3,7 +3,7 @@ import { subjectKey, type FileInfo } from "@better-apps/attachments/client"
 import { createUploader, UploadError, type UploadAdapterContext, type UploadItem, type Uploader } from "@uploadcn/core"
 import { BetterAppsClientError } from "better-apps/client"
 import { describe, expect, it, vi } from "vite-plus/test"
-import { inv1, pick, setup } from "../test/app.js"
+import { inv1, pick, setup } from "../test/app"
 import {
   attachmentsAdapter,
   isUnderWay,
@@ -11,7 +11,7 @@ import {
   uploadLimits,
   type AttachmentsResumeState,
   type UploadTarget
-} from "./index.js"
+} from "./index"
 
 type Setup = ReturnType<typeof setup>
 

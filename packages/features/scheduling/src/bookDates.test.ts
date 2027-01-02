@@ -14,9 +14,9 @@ import {
   visitor,
   weekdays,
   type TestApp
-} from "../test/app.js"
-import { checkEverything } from "../test/check.js"
-import { schedulingSubjectTypes } from "./index.js"
+} from "../test/app"
+import { checkEverything } from "../test/check"
+import { schedulingSubjectTypes } from "./index"
 
 stopTheClock()
 

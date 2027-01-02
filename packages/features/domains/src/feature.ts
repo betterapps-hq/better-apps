@@ -11,29 +11,23 @@ import {
   type WriteOperation
 } from "better-apps"
 import { z } from "zod"
-import { announce, hasPrimary, removeDomain, runCheck, scheduleCheck, scheduledCheck } from "./checking.js"
-import { checkCooldownMs, nextCheckAt, ownershipRecord, proveError, unchecked } from "./checks.js"
-import { limits, resolve, type Config } from "./config.js"
-import { DomainsError } from "./errors.js"
-import { domainEvents, type DomainsEventData } from "./events.js"
-import {
-  customHostnameProblem,
-  labelProblem,
-  maxHostnameLength,
-  normalizeHostname,
-  normalizeLabel
-} from "./hostname.js"
-import { domainsHttp } from "./http.js"
-import { measured } from "./measured.js"
-import type { AddDomainInput, DomainInput, DomainsOptions, ListDomainsInput, SetPrimaryInput } from "./options.js"
-import type { HostnameProvider } from "./provider.js"
-import { publicOrg, summary, toDomain, type Domain } from "./rows.js"
-import { domainModel, domainsSchema, type DomainKind, type DomainRow, type DomainStatus } from "./schema.js"
+import { announce, hasPrimary, removeDomain, runCheck, scheduleCheck, scheduledCheck } from "./checking"
+import { checkCooldownMs, nextCheckAt, ownershipRecord, proveError, unchecked } from "./checks"
+import { limits, resolve, type Config } from "./config"
+import { DomainsError } from "./errors"
+import { domainEvents, type DomainsEventData } from "./events"
+import { customHostnameProblem, labelProblem, maxHostnameLength, normalizeHostname, normalizeLabel } from "./hostname"
+import { domainsHttp } from "./http"
+import { measured } from "./measured"
+import type { AddDomainInput, DomainInput, DomainsOptions, ListDomainsInput, SetPrimaryInput } from "./options"
+import type { HostnameProvider } from "./provider"
+import { publicOrg, summary, toDomain, type Domain } from "./rows"
+import { domainModel, domainsSchema, type DomainKind, type DomainRow, type DomainStatus } from "./schema"
 
 const { defineAction, defineFeature } = setupFeature({ events: domainEvents })
 
-export { limits } from "./config.js"
-export type { Domain } from "./rows.js"
+export { limits } from "./config"
+export type { Domain } from "./rows"
 
 /** What `list` returns: an organization's domains and everything a settings screen needs to manage them. */
 export interface DomainList {

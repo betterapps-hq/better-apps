@@ -1,7 +1,7 @@
 // What a feature that hears every event gets of scheduling's messages.
 import { describe, expect, it } from "vite-plus/test"
-import { at, guest, openForBooking, setup, stopTheClock, visitor } from "../test/app.js"
-import { schedulingSubjectTypes } from "./index.js"
+import { at, guest, openForBooking, setup, stopTheClock, visitor } from "../test/app"
+import { schedulingSubjectTypes } from "./index"
 
 stopTheClock()
 

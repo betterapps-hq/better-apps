@@ -1,7 +1,7 @@
 import { defineEvent, type ReceivedEventData, type SubjectRef, type Subjects } from "better-apps"
-import { isThreadRestricted } from "./access.js"
-import { aboutComment, aboutThread, exampleComment, exampleLater, exampleThread } from "./examples.js"
-import type { Comment, CommentThread } from "./schema.js"
+import { isThreadRestricted } from "./access"
+import { aboutComment, aboutThread, exampleComment, exampleLater, exampleThread } from "./examples"
+import type { Comment, CommentThread } from "./schema"
 
 /** What every thread event carries, so a subscriber never needs to query back. */
 export interface ThreadEventData {

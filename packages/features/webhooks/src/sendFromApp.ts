@@ -1,6 +1,6 @@
-import { QueueSetupError } from "./errors.js"
-import type { SendWebhook } from "./options.js"
-import { SendError } from "./sendError.js"
+import { QueueSetupError } from "./errors"
+import type { SendWebhook } from "./options"
+import { SendError } from "./sendError"
 
 export const isTimeout = (error: unknown): boolean =>
   error instanceof Error && ["TimeoutError", "AbortError"].includes(error.name)

@@ -1,7 +1,7 @@
 import type { DatabaseAdapter } from "@better-apps/core"
 import pg from "pg"
 import { expect, it, onTestFinished } from "vite-plus/test"
-import { connectionString } from "./postgres.js"
+import { connectionString } from "./postgres"
 
 // Generated tables use jsonb. Existing PostgreSQL tables may use json, which has no equality operator.
 async function usePlainJson(schema: string) {

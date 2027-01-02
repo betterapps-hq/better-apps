@@ -13,9 +13,9 @@ import {
   stopTheClock,
   visitor,
   type TestApp
-} from "../test/app.js"
-import { checkEverything, tables } from "../test/check.js"
-import { pagesOf } from "./pagesOf.js"
+} from "../test/app"
+import { checkEverything, tables } from "../test/check"
+import { pagesOf } from "./pagesOf"
 
 stopTheClock()
 

@@ -1,6 +1,6 @@
 import type { Actor, SubjectArgs } from "better-apps"
-import type { AttachmentFile } from "./schema.js"
-import type { StorageAdapter, StoredBody } from "./storage.js"
+import type { AttachmentFile } from "./schema"
+import type { StorageAdapter, StoredBody } from "./storage"
 
 /** Which files a record or a standalone upload takes. */
 export interface FileLimits {

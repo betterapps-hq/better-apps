@@ -15,14 +15,14 @@ import {
   type WriteOperation
 } from "better-apps"
 import { z } from "zod"
-import { clickOf, grant, passed, perMinuteLimit, sampled, siteOf, type ClickRecord } from "./activity.js"
-import { codeLimits, generateCode, isValidCode, normalizeCode, reportedCode } from "./codes.js"
-import { httpUrl, resolve, rulesFor, rulesOf, type Config } from "./config.js"
-import { grantCookie, grantEntries, grantKey, reachesHost } from "./cookie.js"
-import { dayLimits, maxRangeDays, rangeOf, slotOf } from "./days.js"
-import { ShortLinksError } from "./errors.js"
-import { shortLinkEvents, type LinkField, type ShortLinksEventData } from "./events.js"
-import { shortLinksHttp } from "./http.js"
+import { clickOf, grant, passed, perMinuteLimit, sampled, siteOf, type ClickRecord } from "./activity"
+import { codeLimits, generateCode, isValidCode, normalizeCode, reportedCode } from "./codes"
+import { httpUrl, resolve, rulesFor, rulesOf, type Config } from "./config"
+import { grantCookie, grantEntries, grantKey, reachesHost } from "./cookie"
+import { dayLimits, maxRangeDays, rangeOf, slotOf } from "./days"
+import { ShortLinksError } from "./errors"
+import { shortLinkEvents, type LinkField, type ShortLinksEventData } from "./events"
+import { shortLinksHttp } from "./http"
 import {
   appOwner,
   isOpen,
@@ -32,7 +32,7 @@ import {
   toLink,
   type NewShortLink,
   type ShortLink
-} from "./link.js"
+} from "./link"
 import type {
   ClickDimension,
   ClicksByDayInput,
@@ -51,10 +51,10 @@ import type {
   ShortLinksOptions,
   SubjectTypeOf,
   UpdateLinkInput
-} from "./options.js"
-import { readParts, sortKeys } from "./pages.js"
-import { clickModel, linkModel, shortLinksSchema, type ClickRow, type LinkRow } from "./schema.js"
-import { allowsLink, awaitsSignIn, grantsFor } from "./shares.js"
+} from "./options"
+import { readParts, sortKeys } from "./pages"
+import { clickModel, linkModel, shortLinksSchema, type ClickRow, type LinkRow } from "./schema"
+import { allowsLink, awaitsSignIn, grantsFor } from "./shares"
 
 const { defineAction, defineRoute, defineFeature } = setupFeature({ events: shortLinkEvents })
 

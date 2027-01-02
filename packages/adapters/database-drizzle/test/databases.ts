@@ -21,7 +21,7 @@ import { drizzle as drizzleSqliteProxy } from "drizzle-orm/sqlite-proxy"
 import { Miniflare } from "miniflare"
 import { createConnection, createPool } from "mysql2/promise"
 import pg from "pg"
-import type { DrizzleAdapterConfig, DrizzleDatabase } from "../src/index.js"
+import type { DrizzleAdapterConfig, DrizzleDatabase } from "../src/index"
 
 /** Tables as an adapter is told of them, each with the same name as its model, whatever features call theirs. */
 export const tablesOf = (schema: FeatureSchema): DatabaseSchema =>

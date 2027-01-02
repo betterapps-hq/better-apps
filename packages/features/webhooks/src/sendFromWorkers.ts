@@ -1,6 +1,6 @@
-import { readRetryAfter, readText } from "./answer.js"
-import type { SendWebhook } from "./options.js"
-import { SendError } from "./sendError.js"
+import { readRetryAfter, readText } from "./answer"
+import type { SendWebhook } from "./options"
+import { SendError } from "./sendError"
 
 /** Reads the start of an answer, and gives up on the rest. */
 async function readStart(response: Response, most: number): Promise<string> {

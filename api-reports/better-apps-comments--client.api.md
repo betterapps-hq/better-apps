@@ -4,21 +4,21 @@
 
 ```ts
 
-import type { Actor } from 'better-apps';
-import type { Anchor } from '@better-apps/anchors';
-import type { AnchorKind } from '@better-apps/anchors';
-import type { Author } from 'better-apps';
-import type { BetterApp } from 'better-apps';
+import { Actor } from 'better-apps';
+import { Anchor } from '@better-apps/anchors';
+import { AnchorKind } from '@better-apps/anchors';
+import { Author } from 'better-apps';
+import { BetterApp } from 'better-apps';
 import { BetterAppsClient } from 'better-apps/client';
 import { CallOptions } from 'better-apps/client';
-import type { FieldAttribute } from 'better-apps';
+import { FieldAttribute } from 'better-apps';
 import { Serialized } from 'better-apps/client';
-import type { Share } from 'better-apps';
-import type { StandardSchemaV1 } from 'better-apps';
-import { Store } from 'better-apps/client';
-import type { SubjectArgs } from 'better-apps';
-import type { SubjectRef } from 'better-apps';
-import type { UserProfile } from 'better-apps';
+import { Share } from 'better-apps';
+import { Snapshot } from '@better-apps/query';
+import { StandardSchemaV1 } from 'better-apps';
+import { SubjectArgs } from 'better-apps';
+import { SubjectRef } from 'better-apps';
+import { UserProfile } from 'better-apps';
 
 // Warning: (ae-forgotten-export) The symbol "CommentsFeatureOf" needs to be exported by the entry point client.d.ts
 // Warning: (ae-forgotten-export) The symbol "TypesOf" needs to be exported by the entry point client.d.ts
@@ -46,6 +46,7 @@ export interface CommentsState<Thread = ShownThread, Message = ShownComment> {
     // (undocumented)
     counts: Readonly<Record<string, ThreadCounts & {
         state: LoadState;
+        stale?: boolean;
     }>>;
     // (undocumented)
     lists: Readonly<Record<string, ThreadList>>;
@@ -121,6 +122,8 @@ export interface ThreadComments {
     // (undocumented)
     ids: string[];
     // (undocumented)
+    stale?: boolean;
+    // (undocumented)
     state: LoadState;
     viewer: Viewer | null;
 }
@@ -135,6 +138,8 @@ export interface ThreadList {
     ids: string[];
     // (undocumented)
     sort: "lastActivityAt" | "createdAt";
+    // (undocumented)
+    stale?: boolean;
     // (undocumented)
     state: LoadState;
     // (undocumented)
@@ -161,7 +166,7 @@ export interface Viewer {
 
 // Warnings were encountered during analysis:
 //
-// dist/client.d.ts:15:5 - (ae-forgotten-export) The symbol "CommentsOptions" needs to be exported by the entry point client.d.ts
+// dist/client.d.ts:10:3 - (ae-forgotten-export) The symbol "CommentsOptions" needs to be exported by the entry point client.d.ts
 
 // (No @packageDocumentation comment for this package)
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test"
-import { readConnectionString } from "./connectionString.js"
+import { readConnectionString } from "./connectionString"
 
 const text =
   "Endpoint=sb://acme-prod.servicebus.windows.net/;SharedAccessKeyName=app;SharedAccessKey=c2VjcmV0MQ==;EntityPath="

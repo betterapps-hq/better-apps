@@ -1,5 +1,5 @@
 // A made-up reaction for the examples of reactions' events, which share it.
-import type { ReactionEventData } from "./events.js"
+import type { ReactionEventData } from "./events"
 
 export const exampleReaction: ReactionEventData = {
   subjectType: "comments.comment",

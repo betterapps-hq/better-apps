@@ -1,6 +1,6 @@
 // Made-up records for the examples of attachments' events, which share them.
-import type { EventFile } from "./events.js"
-import type { Attachment } from "./schema.js"
+import type { EventFile } from "./events"
+import type { Attachment } from "./schema"
 
 const createdAt = new Date("2027-01-05T09:30:00.000Z")
 

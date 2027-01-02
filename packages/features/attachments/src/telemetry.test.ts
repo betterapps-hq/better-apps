@@ -1,7 +1,7 @@
 import { recordTelemetry } from "@better-apps/testing/telemetry"
 import { describe, expect, it } from "vite-plus/test"
-import { acmePage, inv1, setup } from "../test/app.js"
-import type { AttachmentsOptions } from "./index.js"
+import { acmePage, inv1, setup } from "../test/app"
+import type { AttachmentsOptions } from "./index"
 
 function open(extra: Partial<AttachmentsOptions> = {}, signedUploads = false) {
   const { telemetry, spans } = recordTelemetry()

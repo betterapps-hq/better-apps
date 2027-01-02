@@ -4,12 +4,12 @@
 
 ```ts
 
-import type { BetterApp } from 'better-apps';
+import { BetterApp } from 'better-apps';
 import { BetterAppsClient } from 'better-apps/client';
 import { CallOptions } from 'better-apps/client';
 import { Serialized } from 'better-apps/client';
-import { Store } from 'better-apps/client';
-import type { SubjectArgs } from 'better-apps';
+import { Snapshot } from '@better-apps/query';
+import { SubjectArgs } from 'better-apps';
 import { UserProfile } from 'better-apps';
 
 // Warning: (ae-forgotten-export) The symbol "ReactionsFeatureOf" needs to be exported by the entry point client.d.ts
@@ -188,11 +188,9 @@ export interface TypesOf<Options extends ReactionsOptions> {
     // Warning: (ae-forgotten-export) The symbol "Listed" needs to be exported by the entry point client.d.ts
     //
     // (undocumented)
-    emoji: {
-        [Type in keyof Options["subjects"]]: Options["subjects"][Type] extends {
+    emoji: { [Type in keyof Options["subjects"]]: Options["subjects"][Type] extends {
             emojis: EmojiList;
-        } ? Listed<Options["subjects"][Type]["emojis"]> : Listed<Options["emojis"]>;
-    }[keyof Options["subjects"]];
+        } ? Listed<Options["subjects"][Type]["emojis"]> : Listed<Options["emojis"]>; }[keyof Options["subjects"]];
     // (undocumented)
     subjectType: keyof Options["subjects"] & string;
 }

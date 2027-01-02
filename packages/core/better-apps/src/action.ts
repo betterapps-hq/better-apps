@@ -1,9 +1,9 @@
 import type { DatabaseAdapter } from "@better-apps/core"
-import type { EmitOptions, EventData, NoEvents, OrgEventType } from "./events.js"
-import type { Actor, Author, Identity } from "./identity.js"
-import type { InferSchemaInput, InferSchemaOutput, StandardSchemaV1 } from "./standard-schema.js"
-import type { Subjects } from "./subjects.js"
-import type { Measure } from "./telemetry.js"
+import type { EmitOptions, EventData, NoEvents, OrgEventType } from "./events"
+import type { Actor, Author, Identity } from "./identity"
+import type { InferSchemaInput, InferSchemaOutput, StandardSchemaV1 } from "./standard-schema"
+import type { Subjects } from "./subjects"
+import type { Measure } from "./telemetry"
 
 /** What an action handler receives. */
 export interface ActionContext<Input, Events = NoEvents> {

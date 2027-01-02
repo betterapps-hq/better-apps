@@ -1,9 +1,9 @@
 // The kinds of source that come with webhooks. `docs/receiving.md` has what each sender signs, and where its id and type
 // are.
-import { defineSource } from "./defineSource.js"
-import { SourceError } from "./errors.js"
-import { hasSigned, readSecret } from "./signature.js"
-import { isRecent, isSigned, readJson } from "./sourceChecks.js"
+import { defineSource } from "./defineSource"
+import { SourceError } from "./errors"
+import { hasSigned, readSecret } from "./signature"
+import { isRecent, isSigned, readJson } from "./sourceChecks"
 
 /** A part of a signature that has to be there. */
 function required(value: string | null | undefined): string {

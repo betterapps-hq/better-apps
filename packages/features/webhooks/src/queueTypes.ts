@@ -1,10 +1,10 @@
 // The kinds of queue that a destination can be, with what an organization needs to know to let the app in.
-import { readOrg } from "./access.js"
-import type { Config } from "./config.js"
-import type { Context } from "./context.js"
-import { WebhooksError } from "./errors.js"
-import type { Parsed } from "./inputs.js"
-import type { QueueAdapter, WebhookQueueType } from "./queueAdapter.js"
+import { readOrg } from "./access"
+import type { Config } from "./config"
+import type { Context } from "./context"
+import { WebhooksError } from "./errors"
+import type { Parsed } from "./inputs"
+import type { QueueAdapter, WebhookQueueType } from "./queueAdapter"
 
 const toQueueType = (adapter: QueueAdapter, orgId: string | null): WebhookQueueType => ({
   ...adapter.getSetup?.({ orgId }),

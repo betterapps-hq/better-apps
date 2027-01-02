@@ -1,9 +1,9 @@
 import { recordTelemetry } from "@better-apps/testing/telemetry"
 import { eventModel } from "better-apps"
 import { expect, it } from "vite-plus/test"
-import { setup } from "../test/app.js"
-import { HostnameProviderError } from "./index.js"
-import { domainModel } from "./schema.js"
+import { setup } from "../test/app"
+import { HostnameProviderError } from "./index"
+import { domainModel } from "./schema"
 
 const hostname = "links.acme.com"
 

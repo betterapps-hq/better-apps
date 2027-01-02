@@ -3,7 +3,7 @@
 import { execFile } from "node:child_process"
 import { resolve } from "node:path"
 import { promisify } from "node:util"
-import { kindVariable } from "./kinds.js"
+import { kindVariable } from "./kinds"
 
 const compose = resolve(import.meta.dirname, "../../../adapters/database-drizzle/test/compose.yaml")
 

@@ -1,8 +1,8 @@
-import type { ActionDefinition } from "./action.js"
-import type { EventDefinition } from "./events.js"
-import type { BetterAppsFeature } from "./feature.js"
-import type { RouteDefinition } from "./route.js"
-import type { StandardSchemaV1 } from "./standard-schema.js"
+import type { ActionDefinition } from "./action"
+import type { EventDefinition } from "./events"
+import type { BetterAppsFeature } from "./feature"
+import type { RouteDefinition } from "./route"
+import type { StandardSchemaV1 } from "./standard-schema"
 
 type DeclaredEvents = Readonly<Record<string, EventDefinition>>
 

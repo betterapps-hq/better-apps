@@ -1,7 +1,7 @@
 // Who of an event type's hosts attends: all of them, or the fixed ones and one from each group.
-import { unique } from "./engine.js"
-import type { AvailabilityMethod } from "./records.js"
-import type { EventTypeHostRow } from "./schema.js"
+import { unique } from "./engine"
+import type { AvailabilityMethod } from "./records"
+import type { EventTypeHostRow } from "./schema"
 
 /** The hosts who attend every time, and the groups that one attends from each. */
 export type Team<Member> = { fixed: Member[]; groups: Member[][] }

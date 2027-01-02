@@ -1,21 +1,21 @@
-import type { Store } from "better-apps/client"
+import type { Snapshot } from "@better-apps/query"
 import { useRef, useSyncExternalStore } from "react"
 
 const same = <Value>(value: Value) => value
 
 /** Reads a store and re-renders when it changes. Works with server rendering, where the snapshot doesn't change. */
-export function useStore<State>(store: Store<State>): State
+export function useStore<State>(store: Snapshot<State>): State
 /**
  * Reads part of a store and re-renders only when that part changes. The selection is cached per state, so a selector
  * may build a new object or array; pass `isEqual` to also keep it across states that select equal values.
  */
 export function useStore<State, Selected>(
-  store: Store<State>,
+  store: Snapshot<State>,
   select: (state: State) => Selected,
   isEqual?: (previous: Selected, next: Selected) => boolean
 ): Selected
 export function useStore<State, Selected>(
-  store: Store<State>,
+  store: Snapshot<State>,
   select: (state: State) => Selected = same as (state: State) => Selected,
   isEqual: (previous: Selected, next: Selected) => boolean = Object.is
 ): Selected {

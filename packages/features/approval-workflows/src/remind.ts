@@ -1,13 +1,13 @@
-import type { Config } from "./config.js"
-import { findWaiting } from "./countStep.js"
-import { WorkflowsError } from "./errors.js"
-import { inputs } from "./inputs.js"
-import { engineOf, hasClosedVote, type Context } from "./loadRun.js"
-import { loadStep, requireOpen } from "./respond.js"
-import { requireManager, runHook } from "./rules.js"
-import { logModel, type LogRow } from "./schema.js"
-import { eventStep, eventWaiting, note, tell, updateRun } from "./updateRun.js"
-import { viewRun, type RunAndViewer } from "./viewRuns.js"
+import type { Config } from "./config"
+import { findWaiting } from "./countStep"
+import { WorkflowsError } from "./errors"
+import { inputs } from "./inputs"
+import { engineOf, hasClosedVote, type Context } from "./loadRun"
+import { loadStep, requireOpen } from "./respond"
+import { requireManager, runHook } from "./rules"
+import { logModel, type LogRow } from "./schema"
+import { eventStep, eventWaiting, note, tell, updateRun } from "./updateRun"
+import { viewRun, type RunAndViewer } from "./viewRuns"
 
 const restMs = 60 * 60_000
 

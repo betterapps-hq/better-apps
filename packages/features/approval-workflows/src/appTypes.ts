@@ -1,8 +1,8 @@
 import type { BetterApp, InferSchemaOutput, StandardSchemaV1 } from "better-apps"
 import type { Serialized } from "better-apps/client"
-import type { Flow } from "./flow.js"
-import type { FlowKeyOf, OrgSubjectTypeOf, StepKeyOf, SubjectTypeOf, WorkflowsOptions } from "./options.js"
-import type { RunAndViewer, RunStep, WorkflowRun } from "./viewRuns.js"
+import type { Flow } from "./flow"
+import type { FlowKeyOf, OrgSubjectTypeOf, StepKeyOf, SubjectTypeOf, WorkflowsOptions } from "./options"
+import type { RunAndViewer, RunStep, WorkflowRun } from "./viewRuns"
 
 type WorkflowsOf<App> = App extends BetterApp<infer Features> ? Extract<Features[number], { id: "workflows" }> : never
 

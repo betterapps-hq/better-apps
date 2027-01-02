@@ -1,12 +1,12 @@
 // Runs the app's code for something that came in, and saves how that went.
-import type { Config } from "./config.js"
-import type { HandlingTools } from "./context.js"
-import { NonRetryableError } from "./errors.js"
-import { handleEvent } from "./handleEvent.js"
-import { giveUp, handlingTimeMs, shownError, stillTaken, toReceivedEvent, waitOrGiveUp } from "./received.js"
-import { toForwardedType, type Source } from "./resolveSources.js"
-import { receivedEventModel, type ReceivedRow } from "./schema.js"
-import { tidyText } from "./tidy.js"
+import type { Config } from "./config"
+import type { HandlingTools } from "./context"
+import { NonRetryableError } from "./errors"
+import { handleEvent } from "./handleEvent"
+import { giveUp, handlingTimeMs, shownError, stillTaken, toReceivedEvent, waitOrGiveUp } from "./received"
+import { toForwardedType, type Source } from "./resolveSources"
+import { receivedEventModel, type ReceivedRow } from "./schema"
+import { tidyText } from "./tidy"
 
 /** The longest message of an error that the log keeps, in characters. */
 const longestError = 1000

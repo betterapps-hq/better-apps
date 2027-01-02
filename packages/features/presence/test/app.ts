@@ -4,14 +4,8 @@ import { createTestApp } from "@better-apps/testing"
 import type { TestUser } from "@better-apps/testing/identity"
 import { defineFeature, type Share, type SubjectDefinition, type Telemetry } from "better-apps"
 import { z } from "zod"
-import {
-  localPresence,
-  presence,
-  type ConnectResult,
-  type PresenceOptions,
-  type PresenceSubjects
-} from "../src/index.js"
-import type { PageMessage, PersonState, RoomMessage } from "../src/protocol.js"
+import { localPresence, presence, type ConnectResult, type PresenceOptions, type PresenceSubjects } from "../src/index"
+import type { PageMessage, PersonState, RoomMessage } from "../src/protocol"
 
 export const users = [
   { id: "ada", name: "Ada Lovelace", image: "https://img.test/ada.png", orgId: "acme", roles: ["admin"] },

@@ -1,5 +1,5 @@
 import { createInterface } from "node:readline/promises"
-import { run } from "./cli.js"
+import { run } from "./cli"
 
 async function confirm(question: string) {
   const prompt = createInterface({ input: process.stdin, output: process.stdout })

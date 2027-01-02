@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vite-plus/test"
-import { cloudflarePresence, remotePresence } from "./index.js"
-import type { RemotePresenceOptions } from "./index.js"
+import { cloudflarePresence, remotePresence } from "./index"
+import type { RemotePresenceOptions } from "./index"
 
 const room = { subjectType: "invoice", subjectId: "inv-1", orgId: "acme" }
 const secret = "a-test-secret-with-32-characters"

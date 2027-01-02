@@ -1,17 +1,8 @@
 // What a page knows about a room, in the stores its interface reads: who's there, and where their cursors, selections
 // and typing are. Objects and lists stay the same while nothing in them changed, so little is drawn again.
 import { createStore, type BetterAppsClientError } from "better-apps/client"
-import type { Person, RecordTypes } from "./options.js"
-import type {
-  CursorPlace,
-  JsonObject,
-  PersonChange,
-  PersonState,
-  Place,
-  Profile,
-  RoomMessage,
-  Sends
-} from "./protocol.js"
+import type { Person, RecordTypes } from "./options"
+import type { CursorPlace, JsonObject, PersonChange, PersonState, Place, Profile, RoomMessage, Sends } from "./protocol"
 
 /**
  * Where a page's connection to a room stands. `reconnecting` is a network or server failure it's getting over, and

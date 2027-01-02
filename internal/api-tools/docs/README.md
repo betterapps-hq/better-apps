@@ -3,8 +3,19 @@
 This private workspace runs Microsoft API Extractor against compiled declarations. Configuration is shared and public
 entry points are discovered from workspace manifests. [API report workflow](../../../api-reports/README.md).
 
-The extractor uses its own supported TypeScript compiler to read declarations. Package compilation continues to use the
-repository's native TypeScript version. It does not bundle or rewrite shipped declarations.
+## Library bundles
+
+`pnpm build:packages` runs `vp pack` in each library. The [shared configuration](../../../vite.config.ts) reads the
+export map in each package's `package.json`. An export pointing to `./dist/client.js` builds from `src/client.ts` or
+`src/client.tsx`. Relative imports between TypeScript modules omit the extension. Vite+ bundles the modules, writes ESM
+imports between shared chunks and emits declarations with the workspace TypeScript compiler. Dependencies stay external.
+The CLI executable and the database test runners also have entries because other tools load them by filename.
+
+The [bundle tests](../src/pack.test.ts) follow shared chunks from browser and server entry points. They also build a
+consumer that imports only two helpers to check that unused React and query code drops out. Browser code can import
+`BetterAppsError` from `better-apps/errors` to share the server's error class without loading the server.
+
+API Extractor uses its own supported TypeScript compiler to read the bundled declarations.
 
 Redux Toolkit ships `dist/uncheckedindexed.ts` behind a declaration import. The extractor analyzes it normally; only
 that exact dependency file's wrong-input-extension notice is informational. The same warning for our files still fails

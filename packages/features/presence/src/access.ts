@@ -1,9 +1,9 @@
 // Who joins a record's room. The app's server works it out from the request, so a page never says who it is.
 import type { ActionContext, Actor, Author, SubjectRef } from "better-apps"
-import type { Arrival } from "./adapter.js"
-import { PresenceError } from "./errors.js"
-import { cut, fits, limits } from "./limits.js"
-import type { PresenceRules } from "./options.js"
+import type { Arrival } from "./adapter"
+import { PresenceError } from "./errors"
+import { cut, fits, limits } from "./limits"
+import type { PresenceRules } from "./options"
 
 /** What access checks read from a call. */
 type Caller = Pick<ActionContext<unknown>, "actor" | "request" | "subjects" | "identity">

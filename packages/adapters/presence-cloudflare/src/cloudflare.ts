@@ -1,5 +1,5 @@
 import type { PresenceAdapter } from "@better-apps/presence"
-import { defaultBinding, disconnect, join, list, namespaceIn, open } from "./namespace.js"
+import { defaultBinding, disconnect, join, list, namespaceIn, open } from "./namespace"
 
 /** Options for rooms in the app itself. */
 export interface CloudflarePresenceOptions {

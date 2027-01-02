@@ -3,7 +3,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test"
-import { run, type CliContext } from "./cli.js"
+import { run, type CliContext } from "./cli"
 
 const fixtures = fileURLToPath(new URL("../test/fixtures/", import.meta.url))
 let output: string

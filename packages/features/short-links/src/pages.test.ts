@@ -1,8 +1,8 @@
 // Listing links a page at a time. Rows go straight into the table, so tests choose the ids, times and clicks that tie.
 import { isSqlite } from "@better-apps/testing/database"
 import { describe, expect, it, vi } from "vite-plus/test"
-import { setup } from "../test/app.js"
-import { linkModel, type LinkSort, type OwnerType } from "./index.js"
+import { setup } from "../test/app"
+import { linkModel, type LinkSort, type OwnerType } from "./index"
 
 type App = ReturnType<typeof setup>
 type Seed = { id: string; owner: string; orgId: string; createdBy: string; clicks?: number; minute?: number }

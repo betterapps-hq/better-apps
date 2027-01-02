@@ -16,9 +16,9 @@ export type AnchorResolution = {
     element: Element;
     x: number;
     y: number;
-}
+} |
 /** The spot isn't on this page, so the UI lists the record separately rather than losing it. */
-| {
+    {
     status: "detached";
 };
 

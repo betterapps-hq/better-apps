@@ -1,6 +1,6 @@
 import { largestPage, maxIdLength } from "better-apps"
 import { z } from "zod"
-import { longestUrl } from "./url.js"
+import { longestUrl } from "./url"
 
 /** The most events that a destination can name. With more, it takes all of them. */
 const mostEvents = 200

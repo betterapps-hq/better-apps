@@ -1,7 +1,7 @@
 import { generateTables } from "@better-apps/cli"
 import type { DatabaseSchema } from "@better-apps/core"
 import { Miniflare } from "miniflare"
-import { d1Adapter } from "../src/index.js"
+import { d1Adapter } from "../src/index"
 
 export async function generatedD1(schema: DatabaseSchema) {
   const runtime = new Miniflare({

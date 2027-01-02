@@ -4,28 +4,28 @@
 
 ```ts
 
-import type { ActionContext } from 'better-apps';
+import { ActionContext } from 'better-apps';
 import { ActionDefinition } from 'better-apps';
-import type { Actor } from 'better-apps';
-import { BetterAppsError } from 'better-apps';
+import { Actor } from 'better-apps';
+import { BetterAppsError } from 'better-apps/errors';
 import { BetterAppsEvent } from 'better-apps';
-import type { DatabaseAdapter } from 'better-apps';
+import { DatabaseAdapter } from 'better-apps';
 import { EventContext } from 'better-apps';
 import { EventDefinition } from 'better-apps';
-import type { Identity } from 'better-apps';
-import type { IdentityUser } from 'better-apps';
-import type { InferSchemaInput } from 'better-apps';
-import type { InferSchemaOutput } from 'better-apps';
+import { Identity } from 'better-apps';
+import { IdentityUser } from 'better-apps';
+import { InferSchemaInput } from 'better-apps';
+import { InferSchemaOutput } from 'better-apps';
 import { JsonValue } from 'better-apps/client';
 import { OrgEventDefinition } from 'better-apps';
-import type { Serialized } from 'better-apps/client';
-import type { Share } from 'better-apps';
+import { Serialized } from 'better-apps/client';
+import { Share } from 'better-apps';
 import { StandardSchemaIssue } from 'better-apps';
 import { StandardSchemaV1 } from 'better-apps';
 import { SubjectDefinition } from 'better-apps';
-import type { Subjects } from 'better-apps';
-import type { Where } from 'better-apps';
-import type { WriteOperation } from 'better-apps';
+import { Subjects } from 'better-apps';
+import { Where } from 'better-apps';
+import { WriteOperation } from 'better-apps';
 import { z } from 'zod';
 
 // @public
@@ -137,17 +137,17 @@ export type BeforeHooks<TypeData extends MaybeSchema = MaybeSchema, Data extends
         eventTypes: readonly EventType<DataOf<TypeData>>[];
     }> | undefined;
     createEvent?: Hook<CreateEventInput<CheckedData<Data, "metadata">, Date | string>> | undefined;
-    updateEvent?: Hook<UpdateEventInput<CheckedData<Data, "metadata">, Date>, AboutEvent_2<Data, Fields>> | undefined;
+    updateEvent?: Hook<UpdateEventInput<CheckedData<Data, "metadata">, Date>, AboutEvent<Data, Fields>> | undefined;
     cancelEvent?: Hook<{
         eventId: string;
         reason?: string | undefined;
-    }, AboutEvent_2<Data, Fields>> | undefined;
-    invite?: Hook<InviteInput, AboutEvent_2<Data, Fields>> | undefined;
-    updateSeries?: Hook<UpdateSeriesInput<CheckedData<Data, "metadata">, Date | string>, AboutSeries_2<Data>> | undefined;
-    cancelSeries?: Hook<CancelSeriesInput, AboutSeries_2<Data>> | undefined;
-    inviteToSeries?: Hook<InviteToSeriesInput, AboutSeries_2<Data>> | undefined;
-    addSeriesAttendees?: Hook<AddSeriesAttendeesInput<CheckedData<Fields, "additionalFields">>, AboutSeries_2<Data>> | undefined;
-    markAttendance?: Hook<MarkAttendanceInput, AboutEvent_2<Data, Fields>> | undefined;
+    }, AboutEvent<Data, Fields>> | undefined;
+    invite?: Hook<InviteInput, AboutEvent<Data, Fields>> | undefined;
+    updateSeries?: Hook<UpdateSeriesInput<CheckedData<Data, "metadata">, Date | string>, AboutSeries<Data>> | undefined;
+    cancelSeries?: Hook<CancelSeriesInput, AboutSeries<Data>> | undefined;
+    inviteToSeries?: Hook<InviteToSeriesInput, AboutSeries<Data>> | undefined;
+    addSeriesAttendees?: Hook<AddSeriesAttendeesInput<CheckedData<Fields, "additionalFields">>, AboutSeries<Data>> | undefined;
+    markAttendance?: Hook<MarkAttendanceInput, AboutEvent<Data, Fields>> | undefined;
     book?: Hook<BookInput<CheckedData<Fields, "additionalFields">, Date>, SchedulingSubject<TypeData, Data, Fields>> | undefined;
     updateBooking?: Hook<UpdateBookingInput<CheckedData<Fields, "additionalFields">>, AboutBooking<Data, Fields>> | undefined;
     rescheduleBooking?: Hook<RescheduleBookingInput<Date>, AboutBooking<Data, Fields>> | undefined;
@@ -306,9 +306,7 @@ export type CannotBookReason = "cancelled" | "alreadyBooked" | "bookedAsWhole" |
 export type ChangedBy = "attendee" | "user" | "app" | EndingRule;
 
 // @public
-export type CheckedData<Schema extends MaybeSchema, Key extends string> = {
-    [Name in Key]?: (undefined extends Schema ? Record<string, unknown> : DataOf<Schema>) | undefined;
-};
+export type CheckedData<Schema extends MaybeSchema, Key extends string> = { [Name in Key]?: (undefined extends Schema ? Record<string, unknown> : DataOf<Schema>) | undefined; };
 
 // @public (undocumented)
 export type CreateEventAnswer<Data extends MaybeSchema, Fields extends MaybeSchema> = EventAnswer<Data, Fields> & {
@@ -350,20 +348,10 @@ export type CreateScheduleInput = PersonScheduleInput | LocationScheduleInput;
 // Warning: (ae-forgotten-export) The symbol "Scalar" needs to be exported by the entry point index.d.ts
 //
 // @public
-export type DataFilter<Schema extends MaybeSchema> = [Schema] extends [undefined] ? undefined : undefined extends Schema ? Readonly<Record<string, OneOrMore<Scalar>>> : {
-    [Key in keyof InferSchemaOutput<NonNullable<Schema>> as Extract<InferSchemaOutput<NonNullable<Schema>>[Key], Scalar> extends never ? never : Key]?: OneOrMore<Extract<InferSchemaOutput<NonNullable<Schema>>[Key], Scalar>>;
-};
+export type DataFilter<Schema extends MaybeSchema> = [Schema] extends [undefined] ? undefined : undefined extends Schema ? Readonly<Record<string, OneOrMore<Scalar>>> : { [Key in keyof InferSchemaOutput<NonNullable<Schema>> as Extract<InferSchemaOutput<NonNullable<Schema>>[Key], Scalar> extends never ? never : Key]?: OneOrMore<Extract<InferSchemaOutput<NonNullable<Schema>>[Key], Scalar>>; };
 
 // @public
-export type DataInput<Schema extends MaybeSchema, Key extends string> = [Schema] extends [undefined] ? {
-    [Name in Key]?: undefined;
-} : undefined extends Schema ? {
-    [Name in Key]?: Record<string, unknown> | undefined;
-} : Record<never, never> extends InferSchemaInput<NonNullable<Schema>> ? {
-    [Name in Key]?: InferSchemaInput<NonNullable<Schema>> | undefined;
-} : {
-    [Name in Key]: InferSchemaInput<NonNullable<Schema>>;
-};
+export type DataInput<Schema extends MaybeSchema, Key extends string> = [Schema] extends [undefined] ? { [Name in Key]?: undefined; } : undefined extends Schema ? { [Name in Key]?: Record<string, unknown> | undefined; } : Record<never, never> extends InferSchemaInput<NonNullable<Schema>> ? { [Name in Key]?: InferSchemaInput<NonNullable<Schema>> | undefined; } : { [Name in Key]: InferSchemaInput<NonNullable<Schema>>; };
 
 // @public
 export type DataOf<Schema extends MaybeSchema> = [Schema] extends [undefined] ? null : undefined extends Schema ? unknown : InferSchemaOutput<NonNullable<Schema>>;
@@ -985,16 +973,12 @@ export type SchedulingErrorCode = "INVALID_INPUT" | "UNAUTHENTICATED" | "FORBIDD
 // Warning: (ae-forgotten-export) The symbol "Messages" needs to be exported by the entry point index.d.ts
 //
 // @public
-export type SchedulingEventData<TypeData extends MaybeSchema = MaybeSchema, Data extends MaybeSchema = MaybeSchema, Fields extends MaybeSchema = MaybeSchema> = {
-    [Type in keyof Messages<TypeData, Data, Fields>]: Serialized<Messages<TypeData, Data, Fields>[Type]>;
-};
+export type SchedulingEventData<TypeData extends MaybeSchema = MaybeSchema, Data extends MaybeSchema = MaybeSchema, Fields extends MaybeSchema = MaybeSchema> = { [Type in keyof Messages<TypeData, Data, Fields>]: Serialized<Messages<TypeData, Data, Fields>[Type]>; };
 
 // Warning: (ae-forgotten-export) The symbol "AboutInOrg" needs to be exported by the entry point index.d.ts
 //
 // @public (undocumented)
-export type SchedulingEvents<TypeData extends MaybeSchema, Data extends MaybeSchema, Fields extends MaybeSchema> = {
-    [Type in keyof SchedulingEventData]: SchedulingEventData[Type] extends AboutInOrg ? OrgEventDefinition<SchedulingEventData<TypeData, Data, Fields>[Type]> : EventDefinition<SchedulingEventData<TypeData, Data, Fields>[Type]>;
-};
+export type SchedulingEvents<TypeData extends MaybeSchema, Data extends MaybeSchema, Fields extends MaybeSchema> = { [Type in keyof SchedulingEventData]: SchedulingEventData[Type] extends AboutInOrg ? OrgEventDefinition<SchedulingEventData<TypeData, Data, Fields>[Type]> : EventDefinition<SchedulingEventData<TypeData, Data, Fields>[Type]>; };
 
 // Warning: (ae-forgotten-export) The symbol "createFeature" needs to be exported by the entry point index.d.ts
 //
@@ -1274,31 +1258,27 @@ export type Waitlist = {
 };
 
 // @public
-export type WaitlistInput = {
-    [Setting in keyof Waitlist]?: Waitlist[Setting] | undefined;
-};
+export type WaitlistInput = { [Setting in keyof Waitlist]?: Waitlist[Setting] | undefined; };
 
 // @public
-export type WeeklyHours = {
-    [Day in "MO" | "TU" | "WE" | "TH" | "FR" | "SA" | "SU"]?: readonly (readonly [from: string, to: string])[] | undefined;
-};
+export type WeeklyHours = { [Day in "MO" | "TU" | "WE" | "TH" | "FR" | "SA" | "SU"]?: readonly (readonly [from: string, to: string])[] | undefined; };
 
 // @public
 export type When = Date | string;
 
 // Warnings were encountered during analysis:
 //
-// dist/callInputs.d.ts:389:5 - (ae-forgotten-export) The symbol "TimeInput" needs to be exported by the entry point index.d.ts
-// dist/callInputs.d.ts:512:5 - (ae-forgotten-export) The symbol "DateResources" needs to be exported by the entry point index.d.ts
-// dist/calls.d.ts:145:5 - (ae-forgotten-export) The symbol "Call" needs to be exported by the entry point index.d.ts
-// dist/groupByDay.d.ts:12:5 - (ae-forgotten-export) The symbol "Moment" needs to be exported by the entry point index.d.ts
-// dist/options.d.ts:33:5 - (ae-forgotten-export) The symbol "OrNew" needs to be exported by the entry point index.d.ts
-// dist/options.d.ts:112:5 - (ae-forgotten-export) The symbol "Hook" needs to be exported by the entry point index.d.ts
-// dist/options.d.ts:129:5 - (ae-forgotten-export) The symbol "AboutEvent_2" needs to be exported by the entry point index.d.ts
-// dist/options.d.ts:135:5 - (ae-forgotten-export) The symbol "AboutSeries_2" needs to be exported by the entry point index.d.ts
-// dist/options.d.ts:141:5 - (ae-forgotten-export) The symbol "AboutBooking" needs to be exported by the entry point index.d.ts
-// dist/options.d.ts:171:5 - (ae-forgotten-export) The symbol "Check" needs to be exported by the entry point index.d.ts
-// dist/options.d.ts:180:5 - (ae-forgotten-export) The symbol "Sees" needs to be exported by the entry point index.d.ts
+// dist/subjectTypes-a560d12b.d.ts:1873:3 - (ae-forgotten-export) The symbol "TimeInput" needs to be exported by the entry point index.d.ts
+// dist/subjectTypes-a560d12b.d.ts:1994:3 - (ae-forgotten-export) The symbol "DateResources" needs to be exported by the entry point index.d.ts
+// dist/subjectTypes-a560d12b.d.ts:2236:3 - (ae-forgotten-export) The symbol "OrNew" needs to be exported by the entry point index.d.ts
+// dist/subjectTypes-a560d12b.d.ts:2315:3 - (ae-forgotten-export) The symbol "Hook" needs to be exported by the entry point index.d.ts
+// dist/subjectTypes-a560d12b.d.ts:2332:3 - (ae-forgotten-export) The symbol "AboutEvent" needs to be exported by the entry point index.d.ts
+// dist/subjectTypes-a560d12b.d.ts:2338:3 - (ae-forgotten-export) The symbol "AboutSeries" needs to be exported by the entry point index.d.ts
+// dist/subjectTypes-a560d12b.d.ts:2344:3 - (ae-forgotten-export) The symbol "AboutBooking" needs to be exported by the entry point index.d.ts
+// dist/subjectTypes-a560d12b.d.ts:2374:3 - (ae-forgotten-export) The symbol "Check" needs to be exported by the entry point index.d.ts
+// dist/subjectTypes-a560d12b.d.ts:2383:3 - (ae-forgotten-export) The symbol "Sees" needs to be exported by the entry point index.d.ts
+// dist/subjectTypes-a560d12b.d.ts:3264:3 - (ae-forgotten-export) The symbol "Call" needs to be exported by the entry point index.d.ts
+// dist/subjectTypes-a560d12b.d.ts:5876:3 - (ae-forgotten-export) The symbol "Moment" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
 

@@ -1,14 +1,14 @@
 // What the browser's store holds: every read under its input, and what a write changes about each.
 import type { Serialized } from "better-apps/client"
-import type { HistoryEntry } from "./history.js"
-import { sortedJson } from "./json.js"
-import type { OneOfMany } from "./oneOfMany.js"
-import type { FlowRef, PreviewInput, RecordInput, RunInput } from "./options.js"
-import type { OrganizationEntry, OrganizationHistoryInput } from "./organizationHistory.js"
-import type { OrganizationFlow, OrganizationFlowSummary } from "./orgFlows.js"
-import type { FlowPreview } from "./preview.js"
-import type { ListCheckRunsInput, ListInput, RunStatus, StatusInput } from "./readRuns.js"
-import type { RunAndViewer, RunResponse, RunStep, WorkflowRun } from "./viewRuns.js"
+import type { HistoryEntry } from "./history"
+import { sortedJson } from "./json"
+import type { OneOfMany } from "./oneOfMany"
+import type { FlowRef, PreviewInput, RecordInput, RunInput } from "./options"
+import type { OrganizationEntry, OrganizationHistoryInput } from "./organizationHistory"
+import type { OrganizationFlow, OrganizationFlowSummary } from "./orgFlows"
+import type { FlowPreview } from "./preview"
+import type { ListCheckRunsInput, ListInput, RunStatus, StatusInput } from "./readRuns"
+import type { RunAndViewer, RunResponse, RunStep, WorkflowRun } from "./viewRuns"
 
 /** The part of a longer list that's loaded. */
 export type Loaded<Item> = {

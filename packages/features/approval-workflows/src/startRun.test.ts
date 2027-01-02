@@ -1,8 +1,8 @@
 import type { Actor } from "better-apps"
 import { describe, expect, expectTypeOf, it } from "vite-plus/test"
 import { z } from "zod"
-import { flows, linkFor, refusal, sam, setup, setupVersioned, stepOf, visit } from "../test/app.js"
-import { WorkflowsError, type Flow } from "./index.js"
+import { flows, linkFor, refusal, sam, setup, setupVersioned, stepOf, visit } from "../test/app"
+import { WorkflowsError, type Flow } from "./index"
 
 const review = { name: "Review", steps: [{ key: "legal", requires: [{ group: "legal" }] }] } as const satisfies Flow
 const record = { subjectType: "design", subjectId: "acme-site", flow: "review" } as const

@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vite-plus/test"
-import { chance } from "../test/random.js"
-import { addDays, datesBetween, weekdayOf, weekdays } from "./localTime.js"
-import { localTimeAt } from "./localTime.js"
-import { plannedDates, readRule, shiftRule, withEnd } from "./recurrence.js"
+import { chance } from "../test/random"
+import { addDays, datesBetween, weekdayOf, weekdays } from "./localTime"
+import { localTimeAt } from "./localTime"
+import { plannedDates, readRule, shiftRule, withEnd } from "./recurrence"
 
 const london = "Europe/London"
 const datesOf = (

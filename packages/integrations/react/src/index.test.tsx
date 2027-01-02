@@ -1,5 +1,6 @@
+import { bindReads, query, pages } from "@better-apps/query"
 import { act, render, renderHook, screen } from "@testing-library/react"
-import { BetterAppsClientError, createBetterAppsClient, createQueryStore, createStore } from "better-apps/client"
+import { BetterAppsClientError, createBetterAppsClient, createStore } from "better-apps/client"
 import type { ReactNode } from "react"
 import { describe, expect, it, vi } from "vite-plus/test"
 import {
@@ -10,12 +11,12 @@ import {
   useQueryRead,
   useStore,
   useWriteError
-} from "./index.js"
+} from "./index"
 
 describe("shared queries", () => {
   it("keeps one subscription across equivalent inputs and stops on null", async () => {
     const read = vi.fn<() => Promise<{ rows: number[] }>>(async () => ({ rows: [1] }))
-    const client = createQueryStore({ read })
+    const client = bindReads({}, { feature: "test", endpoints: { list: query("test", "list", { read }) } }, {})
     const show = vi.spyOn(client, "show")
     const view = renderHook((input: object | null) => useQueryRead(client, "list", input), {
       initialProps: { a: 1, b: 2 } as object | null
@@ -35,11 +36,12 @@ describe("shared queries", () => {
   })
 
   it("loads the next page for the active key only", async () => {
-    const client = createQueryStore({
-      read: async (_, input) =>
-        input.cursor ? { rows: [{ id: "2" }], cursor: null } : { rows: [{ id: "1" }], cursor: "next" },
-      page: () => ({ rows: "rows" })
+    const list = pages("test", "list", {
+      read: async (_c, _input, _signal, cursor) =>
+        cursor ? { rows: [{ id: "2" }], cursor: null } : { rows: [{ id: "1" }], cursor: "next" },
+      cursor: (page) => page.cursor
     })
+    const client = bindReads({}, { feature: "test", endpoints: { list } }, { list: "rows" })
     const view = renderHook(
       (enabled) => {
         const { key, read } = useQueryRead(client, "list", enabled ? { limit: 1 } : null)
@@ -60,7 +62,7 @@ describe("shared queries", () => {
   })
 
   it("treats an id containing a newline as one pending record", () => {
-    const { store } = createQueryStore({ read: async () => ({}) })
+    const store = createStore<{ pending: string[]; person: number }>({ pending: [], person: 0 })
     store.setState((state) => ({ ...state, pending: ["one\ntwo", "other"] }))
     const { result } = renderHook(() => usePending(store, ["one\ntwo"]))
     expect(result.current()).toBe(true)

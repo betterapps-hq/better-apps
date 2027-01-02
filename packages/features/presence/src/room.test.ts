@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
-import { invoice, setup, teamShare, type Page } from "../test/app.js"
-import { limits, pageShare } from "./limits.js"
-import type { PresenceSubjects, RoomFacts } from "./options.js"
-import type { CursorPlace, JsonObject, Place, RoomMessage } from "./protocol.js"
-import { createRoom, resolveSubjects, type Arrival, type RoomHost } from "./room.js"
+import { invoice, setup, teamShare, type Page } from "../test/app"
+import { limits, pageShare } from "./limits"
+import type { PresenceSubjects, RoomFacts } from "./options"
+import type { CursorPlace, JsonObject, Place, RoomMessage } from "./protocol"
+import { createRoom, resolveSubjects, type Arrival, type RoomHost } from "./room"
 
 const tick = async (ms = 60) => vi.advanceTimersByTimeAsync(ms)
 const values = { selectedRows: ["row-1"], activeField: null }

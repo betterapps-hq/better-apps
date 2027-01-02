@@ -1,6 +1,6 @@
 // Keeps secrets unreadable in the database, with AES-GCM. Each is tied to its owner, a destination or a
 // connection, so one that's copied to another row can't be read.
-import { fromBase64, toBase64 } from "./base64.js"
+import { fromBase64, toBase64 } from "./base64"
 
 const encoder = new TextEncoder()
 const shortestKey = 32

@@ -1,7 +1,7 @@
-import type { LinkClick, LinkGrant, OpenedLink } from "./events.js"
-import { ownerOf, personOf } from "./link.js"
-import type { LinkEventOptions } from "./options.js"
-import type { LinkRow } from "./schema.js"
+import type { LinkClick, LinkGrant, OpenedLink } from "./events"
+import { ownerOf, personOf } from "./link"
+import type { LinkEventOptions } from "./options"
+import type { LinkRow } from "./schema"
 
 /** How often opening links emits events, checked once when the feature is created. */
 export interface EventSettings {

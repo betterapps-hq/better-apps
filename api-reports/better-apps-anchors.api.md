@@ -4,7 +4,7 @@
 
 ```ts
 
-import type { StandardSchemaV1 } from 'better-apps';
+import { StandardSchemaV1 } from 'better-apps';
 
 // @public
 export interface Anchor {

@@ -1,15 +1,15 @@
 import type { StandardSchemaV1 } from "better-apps"
-import { eventViewer, isStaff, openEvent, showEvent, standingsIn, whoActs, whoLeft, type OpenEvent } from "./access.js"
-import { findOverlaps } from "./availability.js"
-import { changeEvent, logEvent, placeEvent, send, type Draft } from "./change.js"
-import { changesIn, isSame } from "./changesIn.js"
-import { checkData, keptData, withoutUndefined, type Config } from "./config.js"
-import { engineOf, findIn, membersAmong, requireActor, unique, type Context, type Engine } from "./engine.js"
-import { forbid, refuseInput, SchedulingError } from "./errors.js"
-import { setResources } from "./eventResources.js"
-import { withSettings } from "./eventTypes.js"
-import type { Parsed } from "./inputs.js"
-import { longestEvent } from "./limits.js"
+import { eventViewer, isStaff, openEvent, showEvent, standingsIn, whoActs, whoLeft, type OpenEvent } from "./access"
+import { findOverlaps } from "./availability"
+import { changeEvent, logEvent, placeEvent, send, type Draft } from "./change"
+import { changesIn, isSame } from "./changesIn"
+import { checkData, keptData, withoutUndefined, type Config } from "./config"
+import { engineOf, findIn, membersAmong, requireActor, unique, type Context, type Engine } from "./engine"
+import { forbid, refuseInput, SchedulingError } from "./errors"
+import { setResources } from "./eventResources"
+import { withSettings } from "./eventTypes"
+import type { Parsed } from "./inputs"
+import { longestEvent } from "./limits"
 import {
   as,
   hostsIn,
@@ -20,12 +20,12 @@ import {
   readDirectory,
   type LoadedEvent,
   type Placed
-} from "./load.js"
-import { minute } from "./localTime.js"
-import { makeChange } from "./makeChange.js"
-import { aboutConfirmed, aboutEvent, statusBefore } from "./messages.js"
-import { isStillOpen, isWaitingForTime, refuse, refuseSeriesSettings } from "./notice.js"
-import { readNumbers } from "./numbers.js"
+} from "./load"
+import { minute } from "./localTime"
+import { makeChange } from "./makeChange"
+import { aboutConfirmed, aboutEvent, statusBefore } from "./messages"
+import { isStillOpen, isWaitingForTime, refuse, refuseSeriesSettings } from "./notice"
+import { readNumbers } from "./numbers"
 import {
   addHost,
   bringEveryone,
@@ -41,16 +41,16 @@ import {
   takeTurnsBack,
   touchEveryone,
   watch
-} from "./places.js"
-import type { Overlap, ScheduledEvent, Viewer } from "./records.js"
-import { canManage, requireMembers, runHook } from "./rules.js"
-import { attendeeModel, type AttendeeRow, type EventRow, type EventSettings } from "./schema.js"
-import { readStart } from "./seriesStart.js"
-import { overlapsOfResources } from "./settleResources.js"
-import { setTimer } from "./timers.js"
-import { toEndedBy, toEvent, toHost } from "./views.js"
-import { passOn } from "./waitlist.js"
-import { endRequests, hasDateAhead, isHopeful, noLonger } from "./wholeSeries.js"
+} from "./places"
+import type { Overlap, ScheduledEvent, Viewer } from "./records"
+import { canManage, requireMembers, runHook } from "./rules"
+import { attendeeModel, type AttendeeRow, type EventRow, type EventSettings } from "./schema"
+import { readStart } from "./seriesStart"
+import { overlapsOfResources } from "./settleResources"
+import { setTimer } from "./timers"
+import { toEndedBy, toEvent, toHost } from "./views"
+import { passOn } from "./waitlist"
+import { endRequests, hasDateAhead, isHopeful, noLonger } from "./wholeSeries"
 
 export type ShownEvent = { event: ScheduledEvent; viewer: Viewer }
 

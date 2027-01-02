@@ -1,9 +1,9 @@
-import { refuseInput } from "./errors.js"
-import { longestEvent } from "./limits.js"
-import { minute } from "./localTime.js"
-import type { Range } from "./ranges.js"
-import type { Answer } from "./records.js"
-import type { AttendeeRow, EventRow } from "./schema.js"
+import { refuseInput } from "./errors"
+import { longestEvent } from "./limits"
+import { minute } from "./localTime"
+import type { Range } from "./ranges"
+import type { Answer } from "./records"
+import type { AttendeeRow, EventRow } from "./schema"
 
 /** The time someone proposes in place of an event's, as long as the event unless they say. */
 export function readProposal(

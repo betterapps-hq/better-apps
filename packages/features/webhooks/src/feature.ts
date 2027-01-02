@@ -7,39 +7,39 @@ import {
   type ManagedFeature,
   type BetterAppsFeature
 } from "better-apps"
-import type { WebhooksCalls } from "./calls.js"
-import { resolveConfig, type Config } from "./config.js"
-import { createConnection, getConnection, listConnections, updateConnection } from "./connectionCalls.js"
+import type { WebhooksCalls } from "./calls"
+import { resolveConfig, type Config } from "./config"
+import { createConnection, getConnection, listConnections, updateConnection } from "./connectionCalls"
 import {
   addConnectionSecret,
   getConnectionSecret,
   listConnectionSecrets,
   removeConnectionSecret
-} from "./connectionSecrets.js"
-import type { Context } from "./context.js"
-import { createDestination } from "./createDestination.js"
-import type { MaybeSchema } from "./data.js"
-import type { SourceDefinitions } from "./defineSource.js"
-import { forwardedEvents, webhooksEvents, type WebhooksEvents } from "./events.js"
-import { getEventType, listEventTypes } from "./eventTypes.js"
-import { handleEvent } from "./handleEvent.js"
-import { webhooksHttp } from "./http.js"
-import { inputs } from "./inputs.js"
-import { runJob } from "./job.js"
-import { getDestination, listDestinations } from "./listDestinations.js"
-import { getAttempt, getDelivery, listAttempts, listDeliveries } from "./log.js"
-import type { WebhooksOptions } from "./options.js"
-import type { QueueAdapters } from "./queueAdapter.js"
-import { getQueueType, listQueueTypes } from "./queueTypes.js"
-import { receiveFromConnection, receiveFromSource } from "./receiveRequest.js"
-import { removeConnection } from "./removeConnection.js"
-import { removeDestination } from "./removeDestination.js"
-import { removeOrganization, removeUser } from "./removeOwner.js"
-import { removeSubject } from "./removeSubject.js"
-import { toForwardedType } from "./resolveSources.js"
-import { webhooksSchema } from "./schema.js"
-import { getSecret, listSecrets, removeSecret, rotateSecret } from "./secrets.js"
-import { resend, sendTest } from "./sendNow.js"
+} from "./connectionSecrets"
+import type { Context } from "./context"
+import { createDestination } from "./createDestination"
+import type { MaybeSchema } from "./data"
+import type { SourceDefinitions } from "./defineSource"
+import { forwardedEvents, webhooksEvents, type WebhooksEvents } from "./events"
+import { getEventType, listEventTypes } from "./eventTypes"
+import { handleEvent } from "./handleEvent"
+import { webhooksHttp } from "./http"
+import { inputs } from "./inputs"
+import { runJob } from "./job"
+import { getDestination, listDestinations } from "./listDestinations"
+import { getAttempt, getDelivery, listAttempts, listDeliveries } from "./log"
+import type { WebhooksOptions } from "./options"
+import type { QueueAdapters } from "./queueAdapter"
+import { getQueueType, listQueueTypes } from "./queueTypes"
+import { receiveFromConnection, receiveFromSource } from "./receiveRequest"
+import { removeConnection } from "./removeConnection"
+import { removeDestination } from "./removeDestination"
+import { removeOrganization, removeUser } from "./removeOwner"
+import { removeSubject } from "./removeSubject"
+import { toForwardedType } from "./resolveSources"
+import { webhooksSchema } from "./schema"
+import { getSecret, listSecrets, removeSecret, rotateSecret } from "./secrets"
+import { resend, sendTest } from "./sendNow"
 import {
   getReceivedEvent,
   getSource,
@@ -48,10 +48,10 @@ import {
   listSources,
   receive,
   updateReceivedEvent
-} from "./sourceCalls.js"
-import { listSubjectDeliveries } from "./subjectLog.js"
-import { updateDestination } from "./updateDestination.js"
-import { wantEvents } from "./wantEvents.js"
+} from "./sourceCalls"
+import { listSubjectDeliveries } from "./subjectLog"
+import { updateDestination } from "./updateDestination"
+import { wantEvents } from "./wantEvents"
 
 /** What an app's `transform` returns. It's open for code that doesn't know the app, which may have none. */
 type TransformOf<Sent> = [Sent] extends [never]

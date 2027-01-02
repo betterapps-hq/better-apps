@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from "vite-plus/test"
-import { add, encryptionKey, hours, minutes, setup, start, stopTheClock, travel, type UserId } from "../test/app.js"
-import { createLatch } from "../test/receivers.js"
-import { fromShopify, fromStandard, fromStripe, shopifySecret, stripeEvent, stripeSecret } from "../test/senders.js"
-import type { SourceOptions } from "./defineSource.js"
-import { NonRetryableError, shopify, standardWebhooks, stripe } from "./sources.js"
+import { add, encryptionKey, hours, minutes, setup, start, stopTheClock, travel, type UserId } from "../test/app"
+import { createLatch } from "../test/receivers"
+import { fromShopify, fromStandard, fromStripe, shopifySecret, stripeEvent, stripeSecret } from "../test/senders"
+import type { SourceOptions } from "./defineSource"
+import { NonRetryableError, shopify, standardWebhooks, stripe } from "./sources"
 
 stopTheClock()
 

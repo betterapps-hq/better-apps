@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test"
-import { linkFor, named, pathOf, refusal, sam, setup, setupVersioned, stepOf, visit, type UserId } from "../test/app.js"
-import type { Flow, WorkflowsOptions } from "./index.js"
+import { linkFor, named, pathOf, refusal, sam, setup, setupVersioned, stepOf, visit, type UserId } from "../test/app"
+import type { Flow, WorkflowsOptions } from "./index"
 
 const record = { subjectType: "design", subjectId: "acme-site", flow: "review" } as const
 const page = { ...record, subjectType: "page" } as const

@@ -1,7 +1,7 @@
 import { mentionToken, parseMentions } from "@better-apps/mentions"
 import { describe, expect, it } from "vite-plus/test"
-import { checkContent, checkFields, escapeMentions, jsonBytes, limits, stableJson } from "./content.js"
-import { isUlid, ulid } from "./index.js"
+import { checkContent, checkFields, escapeMentions, jsonBytes, limits, stableJson } from "./content"
+import { isUlid, ulid } from "./index"
 
 describe("ulid", () => {
   it("encodes the time first, so ids sort by creation", () => {

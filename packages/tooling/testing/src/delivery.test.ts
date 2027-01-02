@@ -2,7 +2,7 @@
 // core.
 import { defineEvent, defineFeature, eventModel, setupFeature, type BetterAppsEvent } from "better-apps"
 import { afterEach, describe, expect, it, vi } from "vite-plus/test"
-import { createTestApp } from "./index.js"
+import { createTestApp } from "./index"
 
 const minute = 60_000
 

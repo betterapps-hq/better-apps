@@ -1,7 +1,7 @@
 // Erases what was sent about something that the app deleted.
 import type { DatabaseAdapter, Where } from "better-apps"
-import { deliveryModel, eventModel, eventSubjectModel, type EventRow } from "./schema.js"
-import { isIn, isNot } from "./where.js"
+import { deliveryModel, eventModel, eventSubjectModel, type EventRow } from "./schema"
+import { isIn, isNot } from "./where"
 
 /** What an erased event's row still says, next to its id and times. */
 const erased: Pick<EventRow, "type" | "orgId" | "author" | "data"> = { type: "", orgId: null, author: null, data: null }

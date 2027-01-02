@@ -1,3 +1,3 @@
-export type { AmazonSqsSetup } from "./client.js"
-export type { AmazonCredentials } from "./sign.js"
-export { amazonSqs, type AmazonSqsInput, type AmazonSqsOptions, type AmazonSqsSettings } from "./sqs.js"
+export type { AmazonSqsSetup } from "./client"
+export type { AmazonCredentials } from "./sign"
+export { amazonSqs, type AmazonSqsInput, type AmazonSqsOptions, type AmazonSqsSettings } from "./sqs"

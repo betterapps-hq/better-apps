@@ -1,9 +1,9 @@
 import { BetterAppsClientError, createBetterAppsClient } from "better-apps/client"
 import { describe, expect, it, vi } from "vite-plus/test"
-import { inv1, secret } from "../test/app.js"
-import { browser, pick } from "../test/browser.js"
-import { createAttachmentsClient, fileUrl, subjectKey } from "./client.js"
-import { attachmentsHttp } from "./http.js"
+import { inv1, secret } from "../test/app"
+import { browser, pick } from "../test/browser"
+import { createAttachmentsClient, fileUrl, subjectKey } from "./client"
+import { attachmentsHttp } from "./http"
 
 const key1 = subjectKey("invoice", "inv-1")
 const tick = (ms = 0) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -40,11 +40,6 @@ describe("attachments client", () => {
     expect(attachments.store.getSnapshot().subjects[key1]?.state).toBe("ready")
   })
 
-  it("is one per Better Apps client", () => {
-    const { client, attachments } = browser()
-    expect(createAttachmentsClient(client)).toBe(attachments)
-  })
-
   it("loads records asked for in the same tick in one call, 20 a call", async () => {
     const { attachments, requests, upload } = browser()
     await upload("bob", inv1)
@@ -79,6 +74,57 @@ describe("attachments client", () => {
     await expect(attachments.load("ticket" as "invoice", ["t-1"])).rejects.toMatchObject({ code: "INVALID_INPUT" })
     expect(attachments.store.getSnapshot().subjects[subjectKey("ticket", "t-1")]?.state).toBe("error")
   })
+
+  it("keeps the files already on the record when uploading before the first read", async () => {
+    const { attachments, upload } = browser()
+    const { file } = await upload("bob", inv1)
+    const added = await attachments.upload(pick("next"), inv1)
+    expect(attachments.store.getSnapshot().subjects[key1]?.files.map((row) => row.id)).toEqual([file.id, added.id])
+  })
+
+  it("keeps existing files when an upload finishes during the first read", async () => {
+    const { attachments, answered, holdAnswer, upload } = browser()
+    const { file } = await upload("bob", inv1)
+    const release = holdAnswer("listFiles")
+    const loading = attachments.load("invoice", ["inv-1"])
+    await until(() => expect(answered).toContain("listFiles"))
+    const uploading = attachments.upload(pick("next"), inv1)
+    await until(() => expect(answered).toContain("completeUpload"))
+    await tick()
+    release()
+    const [added] = await Promise.all([uploading, loading])
+    expect(attachments.store.getSnapshot().subjects[key1]?.files.map((row) => row.id)).toEqual([file.id, added.id])
+  })
+
+  it.each(["detach", "reorder"] as const)(
+    "keeps the full list when %s finishes during the first read",
+    async (action) => {
+      const { client, upload, answered } = browser()
+      const first = (await upload("bob", inv1)).file.id
+      const second = (await upload("bob", inv1)).file.id
+      let release!: () => void
+      const gate = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      const call = vi.fn<typeof client.$call>(client.$call).mockImplementationOnce(async (...args) => {
+        const result = await client.$call(...args)
+        await gate
+        return result
+      })
+      const attachments = createAttachmentsClient({ ...client, $call: call })
+      const loading = attachments.load("invoice", ["inv-1"])
+      await until(() => expect(answered).toContain("listFiles"))
+      if (action === "detach") {
+        await attachments.detach(inv1, first)
+      } else {
+        await attachments.reorder(inv1, [second, first])
+      }
+      release()
+      await loading
+      const files = attachments.store.getSnapshot().subjects[key1]?.files
+      expect(files?.map((file) => file.id)).toEqual(action === "detach" ? [second] : [second, first])
+    }
+  )
 
   it("uploads onto a record with progress, and adds the file to the record", async () => {
     const { attachments, progress } = browser()
@@ -171,6 +217,20 @@ describe("attachments client", () => {
     expect(requests).toContain("deleteFile")
     attachments.dismiss([started.id])
     expect(attachments.store.getSnapshot().uploads).toEqual({})
+  })
+
+  it("ignores an answer that was read before the draft was attached", async () => {
+    const { attachments, answered, holdAnswer } = browser()
+    const draft = await attachments.upload(pick("draft"), { subjectType: "invoice" })
+    const release = holdAnswer("listFiles")
+    const loading = attachments.load("invoice", ["inv-1"])
+    await until(() => expect(answered).toContain("listFiles"))
+    const attaching = attachments.attach(inv1, [draft.id])
+    await until(() => expect(answered).toContain("attach"))
+    await tick()
+    release()
+    await Promise.all([loading, attaching])
+    expect(attachments.store.getSnapshot().subjects[key1]?.files.map((file) => file.id)).toEqual([draft.id])
   })
 
   it("attaches drafts and loads the record again", async () => {

@@ -5,7 +5,7 @@
 ```ts
 
 import { ActionDefinition } from 'better-apps';
-import type { Actor } from 'better-apps';
+import { Actor } from 'better-apps';
 import { BetterAppsError } from 'better-apps';
 import { BetterAppsEvent } from 'better-apps';
 import { EventContext } from 'better-apps';

@@ -1,6 +1,6 @@
 // Made-up records for the examples of comments' events, which share them.
-import type { CommentEventData, ThreadEventData } from "./events.js"
-import type { Comment, CommentThread } from "./schema.js"
+import type { CommentEventData, ThreadEventData } from "./events"
+import type { Comment, CommentThread } from "./schema"
 
 const writtenAt = new Date("2027-01-05T09:30:00.000Z")
 

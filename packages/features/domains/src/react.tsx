@@ -1,13 +1,22 @@
-// A React hook over the domains store, with no UI: apps bring their own settings screen.
-import { useBetterApps, useStore } from "@better-apps/react"
+import { createHooks, type Repository, useBetterApps, usePendingWrites } from "@better-apps/react"
 import type { BetterApp } from "better-apps"
 import type { BetterAppsClient } from "better-apps/client"
-import { useEffect } from "react"
-import { createDomainsClient, type Domain, type DomainsClient } from "./client.js"
+import { useMemo } from "react"
+import { domainList, domainStatus, domainCalls, createDomainsClient, type Domain, type DomainsClient } from "./client"
+import { createDomainsRepository as defineRepository } from "./query"
 
-export * from "./client.js"
+export type DomainsRepository<App = BetterApp> = Repository<ReturnType<typeof defineRepository<App>>["endpoints"]>
 
-/** The domains client for the nearest `BetterAppsProvider`. Each Better Apps client has one, so hooks share one store. */
+/** Bind once at module scope with the server app's type to narrow the available inputs. */
+export function createDomainsRepository<App = BetterApp>(): DomainsRepository<App> {
+  return createHooks(defineRepository<App>())
+}
+
+export const domainsRepository: DomainsRepository = /* @__PURE__ */ createDomainsRepository()
+
+export * from "./client"
+
+/** The domains client for the nearest `BetterAppsProvider`. */
 export function useDomainsClient<App = BetterApp>(): DomainsClient {
   return createDomainsClient(useBetterApps<BetterAppsClient<App>>())
 }
@@ -20,20 +29,16 @@ const none: Domain[] = []
  */
 export function useDomains() {
   const client = useDomainsClient()
-  const state = useStore(client.store)
-  const loadState = state.state
-  useEffect(() => {
-    if (loadState === "idle") {
-      client.load().catch(() => undefined)
-    }
-  }, [client, loadState])
+  const { data, error, isPending } = domainsRepository.useListDomains()
+  const pending = usePendingWrites("domains")
+  const list = useMemo(() => domainList(data), [data])
+  const state: import("./client").LoadState = isPending ? "loading" : domainStatus(error)
   return {
-    domains: state.list?.domains ?? none,
-    list: state.list,
-    state: loadState === "idle" ? "loading" : loadState,
-    error: state.error,
-    /** What each domain is waiting on, such as `check`, by id. */
-    calls: state.calls,
+    domains: list?.domains ?? none,
+    list,
+    state,
+    error,
+    calls: domainCalls(pending),
     reload: client.load,
     add: client.add,
     check: client.check,

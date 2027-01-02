@@ -1,7 +1,7 @@
-import type { When } from "./callInputs.js"
-import { refuseInput } from "./errors.js"
-import { isDate, isInCalendar, isTimeZone, localTimePattern, readMoment } from "./localTime.js"
-import { readRepeat, readStart } from "./seriesStart.js"
+import type { When } from "./callInputs"
+import { refuseInput } from "./errors"
+import { isDate, isInCalendar, isTimeZone, localTimePattern, readMoment } from "./localTime"
+import { readRepeat, readStart } from "./seriesStart"
 
 export type PreviewDatesInput = {
   /** The rule, such as `FREQ=WEEKLY;BYDAY=TU,TH`. */

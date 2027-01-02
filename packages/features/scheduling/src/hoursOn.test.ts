@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test"
-import { everyDay, setup, stopTheClock } from "../test/app.js"
-import { hoursOn } from "./client.js"
-import type { DateOverride, WeeklyHours } from "./records.js"
+import { everyDay, setup, stopTheClock } from "../test/app"
+import { hoursOn } from "./client"
+import type { DateOverride, WeeklyHours } from "./records"
 
 stopTheClock()
 

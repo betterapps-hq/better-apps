@@ -1,10 +1,10 @@
-import { AppCodeError, appCodeFor, naming, routeResponse, runInfo } from "./appCode.js"
-import { countStep, isLeftOut } from "./countStep.js"
-import { decideStep } from "./decideStep.js"
-import { getStep, keyOf, type Outcome, type Requirement } from "./flow.js"
-import { randomCode } from "./ids.js"
-import { definitionAt, type LoadedRun } from "./loadRun.js"
-import { moveRun, type Move } from "./moveRun.js"
+import { AppCodeError, appCodeFor, naming, routeResponse, runInfo } from "./appCode"
+import { countStep, isLeftOut } from "./countStep"
+import { decideStep } from "./decideStep"
+import { getStep, keyOf, type Outcome, type Requirement } from "./flow"
+import { randomCode } from "./ids"
+import { definitionAt, type LoadedRun } from "./loadRun"
+import { moveRun, type Move } from "./moveRun"
 import {
   addressesAmong,
   isSomeone,
@@ -15,8 +15,8 @@ import {
   toParty,
   uniqueParties,
   type Party
-} from "./people.js"
-import { deadlineEvents, lapseEvents, lastCheck, schedule } from "./schedule.js"
+} from "./people"
+import { deadlineEvents, lapseEvents, lastCheck, schedule } from "./schedule"
 import {
   assignmentModel,
   type AssignmentRow,
@@ -25,8 +25,8 @@ import {
   type StepRow,
   type StepState,
   type VoteTotals
-} from "./schema.js"
-import { eventResponse, eventStep, eventWaiting, note, plan as planEvent, tell, type Draft } from "./updateRun.js"
+} from "./schema"
+import { eventResponse, eventStep, eventWaiting, note, plan as planEvent, tell, type Draft } from "./updateRun"
 
 /** What an assignment without a deadline sorts by, so an inbox puts it last. MySQL's timestamps end in January 2038. */
 export const noDeadline = new Date("2037-12-31T00:00:00.000Z")

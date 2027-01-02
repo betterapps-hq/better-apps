@@ -1,10 +1,10 @@
 // Who comments belong to, and what a browser is told about it.
 import type { Author, SubjectRef } from "better-apps"
-import type { Access } from "./access.js"
-import { CommentsError } from "./errors.js"
-import type { ShownAuthor } from "./options.js"
-import type { Context } from "./runtime.js"
-import type { Comment } from "./schema.js"
+import type { Access } from "./access"
+import { CommentsError } from "./errors"
+import type { ShownAuthor } from "./options"
+import type { Context } from "./runtime"
+import type { Comment } from "./schema"
 
 /** Who's reading a record's comments, and what they may do there, so a page shows the right buttons. */
 export interface Viewer {

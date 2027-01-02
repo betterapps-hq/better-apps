@@ -1,5 +1,5 @@
-import type { WriteResult } from "./database.js"
-import type { AdapterDriver, ColumnWrite } from "./factory.js"
+import type { WriteResult } from "./database"
+import type { AdapterDriver, ColumnWrite } from "./factory"
 
 const ownWrite = Symbol("application write")
 /** Supply a write that runs on the same transaction and returns its affected row count. */

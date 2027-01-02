@@ -1,8 +1,8 @@
 // When a waitlist closes, and what ends then. It's worked out from the event each time, so nobody's row has to change
 // when the event moves.
-import { minute } from "./localTime.js"
-import type { BookingStatus, EndingRule, Waitlist } from "./records.js"
-import type { EventRow, SeriesRow } from "./schema.js"
+import { minute } from "./localTime"
+import type { BookingStatus, EndingRule, Waitlist } from "./records"
+import type { EventRow, SeriesRow } from "./schema"
 
 type Dated = Pick<EventRow, "startTime" | "settings">
 

@@ -10,7 +10,7 @@ import {
   roundToNearestMinutes,
   startOfDay
 } from "date-fns"
-import { ShortLinksError } from "./errors.js"
+import { ShortLinksError } from "./errors"
 
 /**
  * The first and last days clicks are counted on. Since 2011, every zone's offset has been a whole number of 15 minutes

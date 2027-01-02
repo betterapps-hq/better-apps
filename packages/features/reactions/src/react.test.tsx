@@ -4,9 +4,9 @@ import { act, configure, renderHook, waitFor } from "@testing-library/react"
 import { BetterAppsClientError } from "better-apps/client"
 import type { ReactNode } from "react"
 import { describe, expect, it, vi } from "vite-plus/test"
-import { acmePage } from "../test/app.js"
-import { browser } from "../test/browser.js"
-import { useReactionSettings, useReactions, useReactors, useSubjectReactions } from "./react.js"
+import { acmePage } from "../test/app"
+import { browser } from "../test/browser"
+import { useReactionSettings, useReactors, useSubjectReactions } from "./react"
 
 // `waitFor` gives up after a second by default, and a busy computer can take longer. The limit only ends a wait that
 // would never finish, short of the test's own timeout so the failure says what it waited for.
@@ -14,8 +14,8 @@ configure({ asyncUtilTimeout: 20_000 })
 
 const inv1 = { subjectType: "invoice", subjectId: "inv-1" } as const
 
-function rendered(userId: "ada" | "bob" | "gus" | null = "bob") {
-  const view = browser(userId)
+function rendered(userId: "ada" | "bob" | "gus" | null = "bob", options?: Parameters<typeof browser>[1]) {
+  const view = browser(userId, options)
   const wrapper = ({ children }: { children: ReactNode }) => (
     <BetterAppsProvider client={view.client}>{children}</BetterAppsProvider>
   )
@@ -23,12 +23,6 @@ function rendered(userId: "ada" | "bob" | "gus" | null = "bob") {
 }
 
 describe("reactions hooks", () => {
-  it("share one reactions client per Better Apps client", () => {
-    const { wrapper } = rendered()
-    const { result } = renderHook(() => [useReactions(), useReactions()], { wrapper })
-    expect(result.current[0]).toBe(result.current[1])
-  })
-
   it("load records that mount together in one call, and toggle at once", async () => {
     const { api, as, requests, wrapper } = rendered()
     await api.react({ ...inv1, emoji: "👍" }, as("ada"))
@@ -56,6 +50,32 @@ describe("reactions hooks", () => {
     expect(result.current.first.writeError).toBeNull()
   })
 
+  it("keeps the single-reaction limit for mounted records after a reset", async () => {
+    const { api, as, wrapper, reactions, hold, requests } = rendered("bob", { maxPerUser: 1 })
+    await api.react({ ...inv1, emoji: "👍" }, as("bob"))
+    const { result } = renderHook(() => useSubjectReactions(inv1), { wrapper })
+    const ready = () =>
+      waitFor(() => {
+        expect(result.current.reactions[0]?.reacted).toBe(true)
+        expect(Object.values(reactions.store.getSnapshot().settings)[0]?.maxPerUser).toBe(1)
+      })
+    await ready()
+    act(() => reactions.reset())
+    await ready()
+    const release = hold("react")
+    let saving!: Promise<void>
+    act(() => {
+      saving = result.current.toggle("🎉")
+    })
+    const optimistic = result.current.reactions.map((row) => row.emoji)
+    await act(async () => {
+      release()
+      await saving
+    })
+    expect(optimistic).toEqual(["🎉"])
+    expect(requests.filter((name) => name === "getSettings")).toHaveLength(2)
+  })
+
   it("report a refused toggle until the next one, and not one a reset cancelled", async () => {
     const { reactions, wrapper } = rendered()
     const locked = { subjectType: "invoice", subjectId: "inv-locked" } as const
@@ -71,6 +91,52 @@ describe("reactions hooks", () => {
       reactions.reset()
       await toggling
     })
+    expect(result.current.writeError).toBeNull()
+  })
+
+  it("ignore a late refusal on a locked invoice after a successful toggle on another invoice", async () => {
+    const { api, as, wrapper, holdAnswer, answered } = rendered()
+    await api.react({ ...inv1, emoji: "👍" }, as("bob"))
+    const { result, rerender } = renderHook((subjectId) => useSubjectReactions({ subjectType: "invoice", subjectId }), {
+      wrapper,
+      initialProps: "inv-locked"
+    })
+    await waitFor(() => expect(result.current.state).toBe("ready"))
+    const release = holdAnswer("react")
+    let toggling!: Promise<void>
+    act(() => {
+      toggling = result.current.toggle("👍")
+    })
+    await waitFor(() => expect(answered).toContain("react"))
+    rerender("inv-1")
+    await waitFor(() => expect(result.current.reactions[0]?.reacted).toBe(true))
+    await act(async () => {
+      await result.current.toggle("👍")
+    })
+    expect(result.current.reactions).toEqual([])
+    await act(async () => {
+      release()
+      await toggling
+    })
+    expect(result.current.writeError).toBeNull()
+  })
+
+  it.each(["invoice change", "reset"])("clear a visible toggle error on %s", async (change) => {
+    const { wrapper, reactions } = rendered()
+    const { result, rerender } = renderHook((subjectId) => useSubjectReactions({ subjectType: "invoice", subjectId }), {
+      wrapper,
+      initialProps: "inv-locked"
+    })
+    await waitFor(() => expect(result.current.state).toBe("ready"))
+    await act(async () => {
+      await result.current.toggle("👍")
+    })
+    expect(result.current.writeError).toMatchObject({ code: "FORBIDDEN" })
+    if (change === "reset") {
+      act(() => reactions.reset())
+    } else {
+      rerender("inv-1")
+    }
     expect(result.current.writeError).toBeNull()
   })
 
@@ -146,4 +212,16 @@ describe("useReactionSettings", () => {
     })
     await waitFor(() => expect(hidden.result.current.error).toMatchObject({ code: "NOT_FOUND" }))
   })
+})
+
+it("clears a previous settings refusal when the record changes", async () => {
+  const { wrapper } = rendered()
+  const view = renderHook((id: string) => useReactionSettings({ subjectType: "invoice", subjectId: id }), {
+    wrapper,
+    initialProps: "inv-globex"
+  })
+  await waitFor(() => expect(view.result.current.error).toBeTruthy())
+  view.rerender("inv-1")
+  expect(view.result.current.error).toBeNull()
+  await waitFor(() => expect(view.result.current.settings).toBeTruthy())
 })

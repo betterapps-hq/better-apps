@@ -4,8 +4,8 @@
 
 ```ts
 
-import type { Actor } from 'better-apps';
-import type { Identity } from 'better-apps';
+import { Actor } from 'better-apps';
+import { Identity } from 'better-apps';
 
 // @public
 export interface TestIdentity extends Identity {

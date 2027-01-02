@@ -1,8 +1,8 @@
 import { maxIdLength, type Identity } from "better-apps"
 import { z } from "zod"
-import type { Person } from "./flow.js"
-import { limits } from "./limits.js"
-import type { AssignmentRow, ResponseRow, RunRow } from "./schema.js"
+import type { Person } from "./flow"
+import { limits } from "./limits"
+import type { AssignmentRow, ResponseRow, RunRow } from "./schema"
 
 /** Someone a run knows: a user, or a person without an account, who has an `id` the app gave or an email address. */
 export type Party = {

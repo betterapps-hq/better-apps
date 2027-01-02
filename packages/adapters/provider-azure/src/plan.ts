@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto"
 import type { DeploymentPlan, DeploymentTarget, PlannedResource } from "better-apps"
-import { managedEngine } from "./databases.js"
+import { managedEngine } from "./databases"
 
 export type AzureStorage =
   | { name?: string; containerName?: string; existing?: never }

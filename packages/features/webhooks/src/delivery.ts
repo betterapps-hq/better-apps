@@ -1,10 +1,10 @@
 // A delivery and its attempts as calls give them back, with what's read from the other tables for that.
 import type { DatabaseAdapter, SubjectRef } from "better-apps"
-import { isKept } from "./eraseEvents.js"
-import { groupBy } from "./groupBy.js"
-import type { WebhookAttempt, WebhookDelivery } from "./records.js"
-import { isAccepted } from "./request.js"
-import { isDown } from "./schedule.js"
+import { isKept } from "./eraseEvents"
+import { groupBy } from "./groupBy"
+import type { WebhookAttempt, WebhookDelivery } from "./records"
+import { isAccepted } from "./request"
+import { isDown } from "./schedule"
 import {
   attemptModel,
   eventModel,
@@ -14,8 +14,8 @@ import {
   type DestinationRow,
   type EventRow,
   type EventSubjectRow
-} from "./schema.js"
-import { isIn, isNot } from "./where.js"
+} from "./schema"
+import { isIn, isNot } from "./where"
 
 /** What the last try of a delivery is read with. The answer can be long, and a list doesn't show it. */
 const lastAttemptFields = ["deliveryId", "startTime", "durationMs", "statusCode", "error"] as const

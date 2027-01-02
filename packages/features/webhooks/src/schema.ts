@@ -1,13 +1,7 @@
 import type { Author, FeatureSchema } from "better-apps"
-import type { Refusal } from "./errors.js"
-import type { WebhookQueue } from "./queueAdapter.js"
-import type {
-  AttemptError,
-  DeliveryStatus,
-  DestinationStatus,
-  ReceivedEventWithPayload,
-  StatusReason
-} from "./records.js"
+import type { Refusal } from "./errors"
+import type { WebhookQueue } from "./queueAdapter"
+import type { AttemptError, DeliveryStatus, DestinationStatus, ReceivedEventWithPayload, StatusReason } from "./records"
 
 export const destinationModel = "webhooks.destination"
 export const subscriptionModel = "webhooks.subscription"

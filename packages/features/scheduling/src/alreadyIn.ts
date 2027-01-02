@@ -1,10 +1,10 @@
 import type { Where } from "better-apps"
-import { findIn, isPresent, readOwnEmail, readVerifiedEmails, unique, type Engine } from "./engine.js"
-import { inSomeOf } from "./filters.js"
-import { hasRunOut, notRunOut, partOfIt, type ReadOwn } from "./load.js"
-import type { Booker } from "./newEvent.js"
-import type { BookingStatus } from "./records.js"
-import { attendeeModel, bookingModel, type AttendeeRow, type BookingRow } from "./schema.js"
+import { findIn, isPresent, readOwnEmail, readVerifiedEmails, unique, type Engine } from "./engine"
+import { inSomeOf } from "./filters"
+import { hasRunOut, notRunOut, partOfIt, type ReadOwn } from "./load"
+import type { Booker } from "./newEvent"
+import type { BookingStatus } from "./records"
+import { attendeeModel, bookingModel, type AttendeeRow, type BookingRow } from "./schema"
 
 type Named = Pick<Booker, "userId" | "email">
 

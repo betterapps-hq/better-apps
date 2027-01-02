@@ -3,18 +3,18 @@
 // pictures. It imports no server code.
 import type { BetterApp } from "better-apps"
 import type { BetterAppsClient, CallOptions, Store } from "better-apps/client"
-import { createActivity } from "./activity.js"
-import type { ConnectResult } from "./feature.js"
-import type { PageSocketConstructor } from "./local.js"
-import type { PresenceOptions, RecordTypes, TypesOf } from "./options.js"
-import { createRecord, type RecordContext } from "./record.js"
-import type { PresenceState, ReadPlace, SharedCursor, SharedPlace, SharedTyping } from "./view.js"
+import { createActivity } from "./activity"
+import type { ConnectResult } from "./feature"
+import type { PageSocketConstructor } from "./local"
+import type { PresenceOptions, RecordTypes, TypesOf } from "./options"
+import { createRecord, type RecordContext } from "./record"
+import type { PresenceState, ReadPlace, SharedCursor, SharedPlace, SharedTyping } from "./view"
 
-export { createGlide, type Glide, type GlidePoint, type GlideStop } from "./glide.js"
-export type { PageSocket, PageSocketConstructor } from "./local.js"
-export type { Person, RecordTypes } from "./options.js"
-export type { CursorPlace, JsonObject, PersonType, Place, Sends, Status } from "./protocol.js"
-export type { ConnectionState, PresenceState, ReadPlace, SharedCursor, SharedPlace, SharedTyping } from "./view.js"
+export { createGlide, type Glide, type GlidePoint, type GlideStop } from "./glide"
+export type { PageSocket, PageSocketConstructor } from "./local"
+export type { Person, RecordTypes } from "./options"
+export type { CursorPlace, JsonObject, PersonType, Place, Sends, Status } from "./protocol"
+export type { ConnectionState, PresenceState, ReadPlace, SharedCursor, SharedPlace, SharedTyping } from "./view"
 
 type PresenceFeatureOf<App> =
   App extends BetterApp<infer Features> ? Extract<Features[number], { id: "presence" }> : never

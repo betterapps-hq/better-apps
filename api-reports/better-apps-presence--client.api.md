@@ -4,17 +4,17 @@
 
 ```ts
 
-import type { Actor } from 'better-apps';
-import type { BetterApp } from 'better-apps';
-import type { BetterAppsClient } from 'better-apps/client';
+import { Actor } from 'better-apps';
+import { BetterApp } from 'better-apps';
+import { BetterAppsClient } from 'better-apps/client';
 import { BetterAppsClientError } from 'better-apps/client';
-import type { InferSchemaInput } from 'better-apps';
-import type { InferSchemaOutput } from 'better-apps';
-import type { JsonValue } from 'better-apps/client';
-import type { Serialized } from 'better-apps/client';
-import type { Share } from 'better-apps';
-import type { StandardSchemaV1 } from 'better-apps';
-import type { Store } from 'better-apps/client';
+import { InferSchemaInput } from 'better-apps';
+import { InferSchemaOutput } from 'better-apps';
+import { JsonValue } from 'better-apps/client';
+import { Serialized } from 'better-apps/client';
+import { Share } from 'better-apps';
+import { StandardSchemaV1 } from 'better-apps';
+import { Store } from 'better-apps/client';
 
 // Warning: (ae-forgotten-export) The symbol "PresenceFeatureOf" needs to be exported by the entry point client.d.ts
 // Warning: (ae-forgotten-export) The symbol "TypesOf" needs to be exported by the entry point client.d.ts
@@ -210,7 +210,7 @@ export interface Subject<SubjectType extends string = string> {
 
 // Warnings were encountered during analysis:
 //
-// dist/client.d.ts:16:5 - (ae-forgotten-export) The symbol "PresenceOptions" needs to be exported by the entry point client.d.ts
+// dist/client-27fb6cc3.d.ts:68:3 - (ae-forgotten-export) The symbol "PresenceOptions" needs to be exported by the entry point client.d.ts
 
 // (No @packageDocumentation comment for this package)
 

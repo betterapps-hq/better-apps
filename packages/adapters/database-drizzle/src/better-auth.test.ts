@@ -1,9 +1,9 @@
 import { drizzle } from "drizzle-orm/sqlite-proxy"
-import { betterAuthTests } from "../../../tooling/adapter-test/test/better-auth.js"
-import { makeTables } from "../../../tooling/testing/src/tables.js"
-import { open } from "../test/databases.js"
-import { generatedServer } from "../test/generated.js"
-import { drizzleAdapter } from "./index.js"
+import { betterAuthTests } from "../../../tooling/adapter-test/test/better-auth"
+import { makeTables } from "../../../tooling/testing/src/tables"
+import { open } from "../test/databases"
+import { generatedServer } from "../test/generated"
+import { drizzleAdapter } from "./index"
 
 await betterAuthTests("drizzle-sqlite", async (schema) => {
   const { tables, statements } = await makeTables(schema, "sqlite")

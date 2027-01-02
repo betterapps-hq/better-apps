@@ -1,8 +1,8 @@
 // Events that several people can book: which there are at a time, and how many can still get in.
 import type { Where } from "better-apps"
-import { readAlreadyIn } from "./alreadyIn.js"
-import { bookingWindow, type Asking } from "./availability.js"
-import { findIn, isPresent, listSize, type Engine } from "./engine.js"
+import { readAlreadyIn } from "./alreadyIn"
+import { bookingWindow, type Asking } from "./availability"
+import { findIn, isPresent, listSize, type Engine } from "./engine"
 import {
   countWhere,
   crowdOf,
@@ -16,12 +16,12 @@ import {
   type LoadedEvent,
   type Placed,
   type ReadOwn
-} from "./load.js"
-import { pagesOf } from "./pagesOf.js"
-import { hostIds } from "./places.js"
-import type { Range } from "./ranges.js"
-import { readResourceIds } from "./resourceLinks.js"
-import { attendeeModel, eventModel, type AttendeeRow, type EventRow } from "./schema.js"
+} from "./load"
+import { pagesOf } from "./pagesOf"
+import { hostIds } from "./places"
+import type { Range } from "./ranges"
+import { readResourceIds } from "./resourceLinks"
+import { attendeeModel, eventModel, type AttendeeRow, type EventRow } from "./schema"
 
 const eventFields = [
   "id",

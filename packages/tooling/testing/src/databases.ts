@@ -1,3 +1,3 @@
-export { testDatabase, type StatementListener, type TestDatabase, type WriteListener } from "./database.js"
-export { databaseKind, databaseKinds, isSqlite, type DatabaseKind } from "./kinds.js"
-export { countsQueries, limitQueries } from "./limitQueries.js"
+export { testDatabase, type StatementListener, type TestDatabase, type WriteListener } from "./database"
+export { databaseKind, databaseKinds, isSqlite, type DatabaseKind } from "./kinds"
+export { countsQueries, limitQueries } from "./limitQueries"

@@ -1,6 +1,6 @@
 // What presence asks of its rooms, in the app's telemetry.
 import type { Measure } from "better-apps"
-import type { PresenceRooms } from "./adapter.js"
+import type { PresenceRooms } from "./adapter"
 
 /**
  * The rooms, with each request to one recorded: what it was and how it went, never which room or who's in it. Wrap them

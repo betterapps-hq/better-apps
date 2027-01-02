@@ -1,10 +1,10 @@
 // What some dates of a series use instead of the series' own resources, such as another room on the day that the usual
 // one is taken.
-import type { Draft } from "./change.js"
-import { unique } from "./engine.js"
-import { refuseInput } from "./errors.js"
-import type { Parsed } from "./inputs.js"
-import { requireResources } from "./resourceDays.js"
+import type { Draft } from "./change"
+import { unique } from "./engine"
+import { refuseInput } from "./errors"
+import type { Parsed } from "./inputs"
+import { requireResources } from "./resourceDays"
 
 /** What someone picked for a date of a series, by its day. `undefined` when it uses what the series does. */
 export type PickedFor = (day: string) => readonly string[] | undefined

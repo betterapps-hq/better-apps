@@ -1,0 +1,7 @@
+{
+  "type": "minor",
+  "comment": "Expose BetterAppsError through better-apps/errors so browser code can share the error class without loading the server.",
+  "packageName": "better-apps",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}

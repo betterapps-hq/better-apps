@@ -3,11 +3,12 @@ import { mentionToken } from "@better-apps/mentions"
 import type { BetterAppsEvent } from "better-apps"
 import { BetterAppsClientError, createBetterAppsClient } from "better-apps/client"
 import { describe, expect, expectTypeOf, it, vi } from "vite-plus/test"
-import { setup } from "../test/app.js"
-import { browser } from "../test/browser.js"
-import { countKey, createCommentsClient, listKey, type CommentsState } from "./client.js"
-import { exampleThread } from "./examples.js"
-import { commentsHttp } from "./http.js"
+import { setup } from "../test/app"
+import { browser } from "../test/browser"
+import { countKey, createCommentsClient, listKey, type CommentsState } from "./client"
+import { exampleThread } from "./examples"
+import { commentsHttp } from "./http"
+import { createCommentsRepository } from "./query"
 
 const onInvoice = { subjectType: "invoice", subjectId: "inv-1" } as const
 const seed = { author: { type: "system", name: "Seed" } } as const
@@ -15,6 +16,41 @@ const at = (minutes: number) => new Date(Date.UTC(2026, 0, 1, 0, minutes))
 const ids = (state: CommentsState, key = listKey(onInvoice)) => state.lists[key]?.ids ?? []
 
 describe("loading", () => {
+  it("shows the latest thread when the list and detail refresh independently", async () => {
+    const { comments, api, as } = browser()
+    const { thread } = await api.createThread({ ...onInvoice, comment: { text: "First" } }, as("ada"))
+    const target = { threadId: thread.id }
+    const status = () => comments.store.getSnapshot().threads[thread.id]?.status
+    await comments.loadThreads(onInvoice)
+    await comments.loadThread(thread.id)
+    await api.resolveThread(target, as("ada"))
+    await comments.loadThreads(onInvoice)
+    expect(status()).toBe("resolved")
+    await api.reopenThread(target, as("ada"))
+    await comments.loadThread(thread.id)
+    expect(status()).toBe("open")
+  })
+
+  it("exposes next-page failures without losing comments and clears the error on retry", async () => {
+    const { client, api, as } = browser()
+    const { thread } = await api.createThread({ ...onInvoice, comment: { text: "First" } }, as("ada"))
+    for (let i = 0; i < 20; i++) {
+      await api.reply({ threadId: thread.id, text: String(i) }, as("bob"))
+    }
+    const call = vi.fn<typeof client.$call>(client.$call)
+    const comments = createCommentsClient({ ...client, $call: call })
+    const read = () => comments.store.getSnapshot().threadComments[thread.id]
+    await comments.loadThread(thread.id)
+    const first = read()
+    const error = new BetterAppsClientError("HTTP_ERROR", "", { status: 503 })
+    call.mockRejectedValueOnce(error)
+    await expect(comments.loadMoreComments(thread.id)).rejects.toBe(error)
+    expect(read()).toMatchObject({ state: "error", error, ids: first?.ids, cursor: first?.cursor })
+    await comments.loadMoreComments(thread.id)
+    expect(read()).toMatchObject({ state: "ready", error: null, cursor: null })
+    expect(read()?.ids).toHaveLength(21)
+  })
+
   it.each([401, 403, 503])("keeps previously loaded records only for temporary failures (%i)", async (status) => {
     const { client, api, as } = browser()
     await api.createThread({ ...onInvoice, comment: { text: "Private" } }, as("ada"))
@@ -28,6 +64,25 @@ describe("loading", () => {
     await expect(comments.loadThreads(onInvoice)).rejects.toBe(error)
     expect(records()).toHaveLength(status === 503 ? 1 : 0)
   })
+
+  it.each([401, 403, 404, 503])(
+    "preserves replies across a temporary failure and retries after HTTP %i",
+    async (status) => {
+      const { client, api, as } = browser()
+      const { thread } = await api.createThread({ ...onInvoice, comment: { text: "First" } }, as("ada"))
+      const call = vi.fn<typeof client.$call>(client.$call)
+      const comments = createCommentsClient({ ...client, $call: call })
+      const messages = () => comments.store.getSnapshot().threadComments[thread.id]?.ids ?? []
+      await comments.loadThread(thread.id)
+      expect(messages()).toHaveLength(1)
+      const error = new BetterAppsClientError("HTTP_ERROR", "", { status })
+      call.mockRejectedValueOnce(error)
+      await expect(comments.loadThread(thread.id)).rejects.toBe(error)
+      expect(messages()).toHaveLength(status === 503 ? 1 : 0)
+      await comments.loadThread(thread.id)
+      expect(messages()).toHaveLength(1)
+    }
+  )
 
   it("drops all filters, thread details and counts for a refused subject", async () => {
     const { client, api, as } = browser()
@@ -136,7 +191,10 @@ describe("loading", () => {
     const call = vi.fn<typeof client.$call>(client.$call)
     const comments = createCommentsClient({ ...client, $call: call })
     const denied = new BetterAppsClientError("FORBIDDEN", "", { status: 403 })
-    call.mockResolvedValueOnce({ counts: { first: { open: 1, total: 2 } } }).mockRejectedValueOnce(denied)
+    const counts = Object.fromEntries(
+      ["first", ...Array.from({ length: 49 }, (_, i) => String(i))].map((id) => [id, { open: 1, total: 2 }])
+    )
+    call.mockResolvedValueOnce({ counts }).mockRejectedValueOnce(denied)
     await expect(
       comments.loadCounts("invoice", ["first", ...Array.from({ length: 50 }, (_, i) => String(i))])
     ).rejects.toBe(denied)
@@ -548,27 +606,6 @@ describe("applyEvent", () => {
 })
 
 describe("createCommentsClient", () => {
-  it("keeps one store per Better Apps client", () => {
-    const { client, comments } = browser()
-    expect(createCommentsClient(client)).toBe(comments)
-    expect(createCommentsClient(createBetterAppsClient())).not.toBe(comments)
-  })
-})
-
-describe("reset", () => {
-  it("empties the store, so the next person loads their own threads", async () => {
-    const { api, as, comments } = browser()
-    const { thread } = await api.createThread({ ...onInvoice, comment: { text: "Private to Bob's view" } }, as("bob"))
-    await comments.loadThreads(onInvoice)
-    await comments.loadThread(thread.id)
-    expect(comments.store.getSnapshot().threads[thread.id]).toBeDefined()
-    comments.reset()
-    const state = comments.store.getSnapshot()
-    expect(state.threads).toEqual({})
-    expect(state.lists).toEqual({})
-    expect(state.users).toEqual({})
-  })
-
   it("cancels requests made before it and ignores their answers", async () => {
     const { api, as, comments } = browser()
     const { thread } = await api.createThread({ ...onInvoice, comment: { text: "Before the switch" } }, as("bob"))
@@ -647,18 +684,18 @@ describe("dehydrate and hydrate", () => {
     expect(Object.values(state.comments)[0]?.createdAt).toBeInstanceOf(Date)
   })
 
-  it("carry only loaded counts", () => {
-    const { comments } = browser()
+  it("carry only loaded counts", async () => {
+    const { client, api, as } = browser()
+    await api.createThread({ ...onInvoice, comment: { text: "Visible" } }, as("ada"))
+    const call = vi.fn<typeof client.$call>(client.$call)
+    const comments = createCommentsClient({ ...client, $call: call })
     const ready = countKey("invoice", "inv-1")
-    comments.store.setState((state) => ({
-      ...state,
-      counts: {
-        [ready]: { open: 1, total: 2, state: "ready" },
-        [countKey("invoice", "inv-2")]: { open: 0, total: 0, state: "loading" },
-        [countKey("invoice", "inv-3")]: { open: 0, total: 0, state: "error" }
-      }
-    }))
+    await comments.loadCounts("invoice", ["inv-1"])
+    call.mockRejectedValueOnce(new Error("offline"))
+    await expect(comments.loadCounts("invoice", ["inv-3"])).rejects.toThrow("offline")
+    const pending = comments.loadCounts("invoice", ["inv-2"])
     const snapshot = comments.dehydrate()
+    await pending
     expect(Object.keys(snapshot.counts)).toEqual([ready])
     const failed = { [countKey("invoice", "inv-4")]: { open: 0, total: 0, state: "error" as const } }
     const fresh = createCommentsClient(createBetterAppsClient())
@@ -676,4 +713,17 @@ describe("the browser client's types", () => {
     type Input = Parameters<typeof client.comments.createThread>[0]
     expectTypeOf<Input["subjectType"]>().toEqualTypeOf<"invoice" | "page">()
   })
+})
+
+it("shares thread reads with the repository and commits replies into the same cached thread", async () => {
+  const { client, comments, api, as, requests } = browser()
+  const { thread } = await api.createThread({ ...onInvoice, comment: { text: "Hello" } }, as("ada"))
+  const { thread: detail } = createCommentsRepository().endpoints
+  const input = { threadId: thread.id }
+  await Promise.all([comments.loadThread(thread.id), detail.run(client, input)])
+  expect(requests).toHaveLength(1)
+  await comments.reply({ ...input, text: "Welcome" })
+  const data = await detail.run(client, input)
+  expect(data.comments.map((item) => item.text)).toEqual(["Hello", "Welcome"])
+  expect(requests).toHaveLength(2)
 })

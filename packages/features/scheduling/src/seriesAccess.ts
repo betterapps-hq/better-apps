@@ -11,10 +11,10 @@ import {
   seriesStandings,
   sharesOf,
   type Standing
-} from "./access.js"
-import type { Config } from "./config.js"
-import { engineOf, membersAmong, readOwnEmail, refuseHidden, type Context, type Engine } from "./engine.js"
-import { ofEvent } from "./filters.js"
+} from "./access"
+import type { Config } from "./config"
+import { engineOf, membersAmong, readOwnEmail, refuseHidden, type Context, type Engine } from "./engine"
+import { ofEvent } from "./filters"
 import {
   askingIn,
   isPartOfIt,
@@ -25,7 +25,7 @@ import {
   type BookedEvent,
   type Directory,
   type LoadedSeries
-} from "./load.js"
+} from "./load"
 import {
   cancelledSeries,
   noDatesLeft,
@@ -35,11 +35,11 @@ import {
   whyNotSignUp,
   whyNotWait,
   type Asking
-} from "./notice.js"
-import type { EventSeries, Viewer } from "./records.js"
-import { attendeeModel, eventModel, type AttendeeRow, type SeriesRow } from "./schema.js"
-import { toRights, toSeries } from "./views.js"
-import { seriesWaitlistCloses } from "./waitlistTime.js"
+} from "./notice"
+import type { EventSeries, Viewer } from "./records"
+import { attendeeModel, eventModel, type AttendeeRow, type SeriesRow } from "./schema"
+import { toRights, toSeries } from "./views"
+import { seriesWaitlistCloses } from "./waitlistTime"
 
 export type OpenSeries = {
   loaded: LoadedSeries

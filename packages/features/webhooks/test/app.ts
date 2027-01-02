@@ -15,9 +15,9 @@ import {
   type Telemetry
 } from "better-apps"
 import { afterEach, beforeEach, vi } from "vite-plus/test"
-import type { MaybeSchema } from "../src/data.js"
-import type { SourceDefinitions } from "../src/defineSource.js"
-import { webhooks, webhooksEvents, type QueueAdapters, type WebhooksOptions } from "../src/index.js"
+import type { MaybeSchema } from "../src/data"
+import type { SourceDefinitions } from "../src/defineSource"
+import { webhooks, webhooksEvents, type QueueAdapters, type WebhooksOptions } from "../src/index"
 import type {
   AttemptRow,
   ConnectionRow,
@@ -26,8 +26,8 @@ import type {
   EventRow,
   ReceivedRow,
   SecretRow
-} from "../src/schema.js"
-import { createReceivers } from "./receivers.js"
+} from "../src/schema"
+import { createReceivers } from "./receivers"
 
 export const users = [
   { id: "alex", name: "Alex Acme", orgId: "acme", roles: ["owner"] },

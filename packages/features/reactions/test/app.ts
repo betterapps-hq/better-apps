@@ -11,7 +11,7 @@ import {
   type OrgEvent,
   type SubjectDefinition
 } from "better-apps"
-import { reactionEvents, reactions, type ReactionsOptions } from "../src/index.js"
+import { reactionEvents, reactions, type ReactionsOptions } from "../src/index"
 
 export const users = [
   { id: "ada", name: "Ada Lovelace", orgId: "acme", roles: ["admin"] },

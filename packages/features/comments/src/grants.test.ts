@@ -1,8 +1,8 @@
 import { createTestApp } from "@better-apps/testing"
 import { defineFeature, type BetterAppsEvent, type Share } from "better-apps"
 import { describe, expect, it, vi } from "vite-plus/test"
-import { expectCode, setup, sharing, subjects, visiting } from "../test/app.js"
-import { commentSubjectTypes, comments } from "./index.js"
+import { expectCode, setup, sharing, subjects, visiting } from "../test/app"
+import { commentSubjectTypes, comments } from "./index"
 
 // Gus's organization owns inv-globex; Bob, in another one, sees it only through a grant, such as a share link.
 const shared = { subjectType: "invoice", subjectId: "inv-globex" } as const

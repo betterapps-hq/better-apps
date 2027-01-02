@@ -1,4 +1,4 @@
-import { getStep, isEnd, keyOf, routesFor, type Outcome, type Plan, type Step } from "./flow.js"
+import { getStep, isEnd, keyOf, routesFor, type Outcome, type Plan, type Step } from "./flow"
 
 /** The most steps a run can open or pass over. */
 export const maxStepsPerRun = 500

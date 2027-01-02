@@ -1,4 +1,4 @@
-import { isStaff, openBooking, type OpenBooking } from "./access.js"
+import { isStaff, openBooking, type OpenBooking } from "./access"
 import {
   openStarts,
   readDays,
@@ -11,33 +11,27 @@ import {
   type Reading,
   type Places,
   type Whereabouts
-} from "./availability.js"
-import type { EventTypeTimesInput } from "./callInputs.js"
-import type { Config } from "./config.js"
-import { engineOf, findIn, membersAmong, requireActor, unique, type Context, type Engine } from "./engine.js"
-import { forbid, notFound, refuseInput } from "./errors.js"
-import { isStaffOf, openEventTypes, readHosts, whyNotOpenNow, type OpenEventType } from "./eventTypes.js"
-import { freeTimes, readFree, requireColleagues } from "./freeTimes.js"
-import { alwaysIn, longestAgo, sizeOf, teamOf, withHost } from "./hosting.js"
-import type { Parsed } from "./inputs.js"
-import { loadPeople, readDirectory, type BookedEvent } from "./load.js"
-import { minute } from "./localTime.js"
-import { notAllowed, refuse } from "./notice.js"
-import { holdWithout, hostIds } from "./places.js"
-import { intersect, isWithin, type Range } from "./ranges.js"
-import type { Slot } from "./records.js"
-import { requireResources } from "./resourceDays.js"
-import { readResourceIds } from "./resourceLinks.js"
-import { requireAttendees, requireStaff, runHook } from "./rules.js"
-import {
-  eventTypeHostModel,
-  eventTypeModel,
-  type EventRow,
-  type EventTypeHostRow,
-  type EventTypeRow
-} from "./schema.js"
-import { findShared, isInWindow, readAlreadyThere, seatsToMove, type Shared } from "./seats.js"
-import { toEventType } from "./views.js"
+} from "./availability"
+import type { EventTypeTimesInput } from "./callInputs"
+import type { Config } from "./config"
+import { engineOf, findIn, membersAmong, requireActor, unique, type Context, type Engine } from "./engine"
+import { forbid, notFound, refuseInput } from "./errors"
+import { isStaffOf, openEventTypes, readHosts, whyNotOpenNow, type OpenEventType } from "./eventTypes"
+import { freeTimes, readFree, requireColleagues } from "./freeTimes"
+import { alwaysIn, longestAgo, sizeOf, teamOf, withHost } from "./hosting"
+import type { Parsed } from "./inputs"
+import { loadPeople, readDirectory, type BookedEvent } from "./load"
+import { minute } from "./localTime"
+import { notAllowed, refuse } from "./notice"
+import { holdWithout, hostIds } from "./places"
+import { intersect, isWithin, type Range } from "./ranges"
+import type { Slot } from "./records"
+import { requireResources } from "./resourceDays"
+import { readResourceIds } from "./resourceLinks"
+import { requireAttendees, requireStaff, runHook } from "./rules"
+import { eventTypeHostModel, eventTypeModel, type EventRow, type EventTypeHostRow, type EventTypeRow } from "./schema"
+import { findShared, isInWindow, readAlreadyThere, seatsToMove, type Shared } from "./seats"
+import { toEventType } from "./views"
 
 /** Who hosts, by which of their schedules, and when they last had a turn. */
 export type HostRef = { userId: string; scheduleId: string | null; lastTurnAt: Date | null }

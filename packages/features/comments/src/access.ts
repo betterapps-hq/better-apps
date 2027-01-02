@@ -9,9 +9,9 @@ import {
   type SubjectRef,
   type Subjects
 } from "better-apps"
-import { CommentsError } from "./errors.js"
-import type { CommentRules } from "./options.js"
-import type { CommentThread } from "./schema.js"
+import { CommentsError } from "./errors"
+import type { CommentRules } from "./options"
+import type { CommentThread } from "./schema"
 
 /** What a caller may do with a subject's threads in one visibility. */
 export interface Access {

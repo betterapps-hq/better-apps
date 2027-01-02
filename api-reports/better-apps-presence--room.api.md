@@ -4,8 +4,8 @@
 
 ```ts
 
-import type { JsonValue } from 'better-apps/client';
-import type { StandardSchemaV1 } from 'better-apps';
+import { JsonValue } from 'better-apps/client';
+import { StandardSchemaV1 } from 'better-apps';
 
 // @public
 export interface Arrival {

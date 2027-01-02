@@ -1,6 +1,6 @@
 import { describe, expect, expectTypeOf, it, onTestFinished, vi } from "vite-plus/test"
-import { memoryDatabase } from "../test/memory-database.js"
-import { BetterAppsClientError, createBetterAppsClient } from "./client.js"
+import { memoryDatabase } from "../test/memory-database"
+import { BetterAppsClientError, createBetterAppsClient } from "./client"
 import {
   BetterAppsError,
   createBetterApps,
@@ -10,7 +10,7 @@ import {
   type ActionHttp,
   type FeatureHttp,
   type StandardSchemaV1
-} from "./index.js"
+} from "./index"
 
 /** A schema that takes anything, so a test sees the input as the call carried it. */
 const any = <Input>(): StandardSchemaV1<Input> => ({

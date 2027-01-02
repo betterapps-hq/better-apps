@@ -4,19 +4,35 @@
 
 ```ts
 
-import type { Actor } from 'better-apps';
-import type { BetterApp } from 'better-apps';
+import { ActionDefinition } from 'better-apps';
+import { Actor } from 'better-apps';
+import { BetterApp } from 'better-apps';
 import { BetterAppsClient } from 'better-apps/client';
-import { CallOptions } from 'better-apps/client';
-import type { StandardSchemaV1 } from 'better-apps';
-import { Store } from 'better-apps/client';
-import type { SubjectArgs } from 'better-apps';
-import type { SubjectRef } from 'better-apps';
+import { BetterAppsEvent } from 'better-apps';
+import { EventContext } from 'better-apps';
+import { EventDefinition } from 'better-apps';
+import { FeatureRepository } from '@better-apps/query';
+import { FeatureSchema } from 'better-apps';
+import { InfiniteData } from '@better-apps/query';
+import { InputOfAction } from '@better-apps/query';
+import { MutationOperation } from '@better-apps/query';
+import { OrgEventDefinition } from 'better-apps';
+import { OutputOfAction } from '@better-apps/query';
+import { PageInput } from '@better-apps/query';
+import { PageOperation } from '@better-apps/query';
+import { QueryOperation } from '@better-apps/query';
+import { Repository } from '@better-apps/react';
+import { RouteDefinition } from 'better-apps';
+import { Serialized } from 'better-apps/client';
+import { StandardSchemaV1 } from 'better-apps';
+import { SubjectArgs } from 'better-apps';
+import { SubjectGrants } from 'better-apps';
+import { SubjectRef } from 'better-apps';
 
 // Warning: (ae-forgotten-export) The symbol "ShortLinksFeatureOf" needs to be exported by the entry point react.d.ts
 //
 // @public
-export type AppLinkSubjectType<App> = ShortLinksFeatureOf<App> extends {
+export type AppLinkSubjectType<App> = [ShortLinksFeatureOf<App>] extends [never] ? string : ShortLinksFeatureOf<App> extends {
     options: infer Options extends ShortLinksOptions;
 } ? SubjectTypeOf<Options> : string;
 
@@ -51,8 +67,7 @@ export interface ClicksByDay {
 }
 
 // @public
-export interface ClicksByDayInput extends LinkInput, DayRangeInput {
-}
+export interface ClicksByDayInput extends LinkInput, DayRangeInput {}
 
 // @public
 export interface ClicksByInput extends DayRangeInput {
@@ -87,8 +102,11 @@ export interface CreateLinkInput<SubjectType extends string = string> {
     target: LinkTarget<SubjectType>;
 }
 
-// @public
+// @public (undocumented)
 export function createShortLinksClient<App = BetterApp>(client: BetterAppsClient<App>): ShortLinksClient<AppLinkSubjectType<App>>;
+
+// @public (undocumented)
+export function createShortLinksRepository<App = BetterApp>(): ShortLinksRepository<App>;
 
 // @public
 export interface DayRangeInput {
@@ -123,6 +141,11 @@ export interface LinkList {
     state: LoadState;
 }
 
+// Warning: (ae-forgotten-export) The symbol "Loaded" needs to be exported by the entry point react.d.ts
+//
+// @public (undocumented)
+export function linkList(data: Loaded | undefined, error: Error | null, pending: boolean): LinkList;
+
 // @public
 export type LinkOwner = {
     type: OwnerType;
@@ -147,7 +170,7 @@ export interface LinkPerson {
 // @public
 export type LinkSort = "createdAt" | "clicks";
 
-// @public
+// @public (undocumented)
 export interface LinksResult<SubjectType extends string> extends LinkList {
     client: ShortLinksClient<SubjectType>;
     loadMore(): Promise<void>;
@@ -161,9 +184,6 @@ export interface LinkSubject<SubjectType extends string = string> {
 
 // @public
 export type LinkTarget<SubjectType extends string = string> = UrlTarget | RecordTarget<SubjectType>;
-
-// @public
-export function listKey(filter?: LinkFilter): string;
 
 // @public
 export type LoadState = "idle" | "loading" | "ready" | "error";
@@ -207,7 +227,7 @@ export interface ShortLink {
 
 // Warning: (ae-forgotten-export) The symbol "createShortLinksClientFor" needs to be exported by the entry point react.d.ts
 //
-// @public
+// @public (undocumented)
 export type ShortLinksClient<SubjectType extends string = string> = ReturnType<typeof createShortLinksClientFor<SubjectType>>;
 
 // @public
@@ -233,13 +253,13 @@ export interface ShortLinksOptions {
     validateUrl?: ((args: ValidateUrlArgs) => boolean | string | Promise<boolean | string>) | undefined;
 }
 
-// @public
-export interface ShortLinksState {
-    // (undocumented)
-    lists: Readonly<Record<string, LinkList>>;
-    // (undocumented)
-    signInChecks: Readonly<Record<string, SignInCheck>>;
-}
+// Warning: (ae-forgotten-export) The symbol "createShortLinksRepository_2" needs to be exported by the entry point react.d.ts
+//
+// @public (undocumented)
+export type ShortLinksRepository<App = BetterApp> = Repository<ReturnType<typeof createShortLinksRepository_2<App>>["endpoints"]>;
+
+// @public (undocumented)
+export const shortLinksRepository: ShortLinksRepository;
 
 // @public
 export type ShortLinkTarget = {
@@ -259,9 +279,6 @@ export interface SignInCheck {
     // (undocumented)
     state: LoadState;
 }
-
-// @public
-export function subjectKey(input: LinkSubject): string;
 
 // @public
 export type SubjectTypeOf<Options extends ShortLinksOptions> = Options["subjects"] extends Readonly<Record<string, LinkRules>> ? keyof Options["subjects"] & string : never;
@@ -287,16 +304,15 @@ export function useLinks<SubjectType extends string = string>(filter?: LinkFilte
 // @public
 export function useNeedsSignIn<SubjectType extends string = string>(subject: LinkSubject<SubjectType>): SignInCheck;
 
-// @public
+// @public (undocumented)
 export function useShortLinks<App = BetterApp>(): {
-    store: Store<ShortLinksState>;
-    load: (filter?: LinkFilter<AppLinkSubjectType<App>>) => Promise<void>;
+    list(filter?: LinkFilter<AppLinkSubjectType<App>>): LinkList;
+    load(filter?: LinkFilter<AppLinkSubjectType<App>>): Promise<void>;
     loadMore: (filter?: LinkFilter<AppLinkSubjectType<App>>) => Promise<void>;
     create(input: BrowserLinkInput<AppLinkSubjectType<App>>): Promise<NewShortLink>;
     update(input: UpdateLinkInput): Promise<ShortLink>;
-    remove(linkId: string): Promise<void>;
-    checkSignIn: (subject: LinkSubject<AppLinkSubjectType<App>>) => Promise<void>;
-    reset(): void;
+    remove: (linkId: string) => Promise<void>;
+    reset: () => void;
 };
 
 // (No @packageDocumentation comment for this package)

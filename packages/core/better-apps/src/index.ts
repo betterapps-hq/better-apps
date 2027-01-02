@@ -5,9 +5,9 @@ export {
   type ActionInput,
   type CallInput,
   type CallOutput
-} from "./action.js"
-export { featureSegment } from "./address.js"
-export type { AppEmit, AppEmitOptions, AppEvent, AppEventHandlers, AppEvents } from "./app-events.js"
+} from "./action"
+export { featureSegment } from "./address"
+export type { AppEmit, AppEmitOptions, AppEvent, AppEventHandlers, AppEvents } from "./app-events"
 export {
   createBetterApps,
   type ApiCallOptions,
@@ -19,7 +19,7 @@ export {
   type FeatureApi,
   type FeatureEvent,
   type HandlerContext
-} from "./app.js"
+} from "./app"
 export {
   type JoinOption,
   type AnyOfWhere,
@@ -38,7 +38,7 @@ export {
   type WriteOperation,
   type WriteResult
 } from "@better-apps/core"
-export { BetterAppsError, type ErrorCode, type InputIssue } from "./errors.js"
+export { BetterAppsError, type ErrorCode, type InputIssue } from "./errors"
 export {
   defineEvent,
   eventModel,
@@ -58,10 +58,10 @@ export {
   type ReceivedEventData,
   type ScheduledContext,
   type ScheduledWork
-} from "./events.js"
-export { defineFeature, type BetterAppsFeature } from "./feature.js"
+} from "./events"
+export { defineFeature, type BetterAppsFeature } from "./feature"
 export { hideQueryValues } from "@better-apps/core"
-export { setupFeature, type FeatureSetup } from "./setup.js"
+export { setupFeature, type FeatureSetup } from "./setup"
 export {
   isInOwningOrg,
   isOrgAdmin,
@@ -74,14 +74,14 @@ export {
   type LocalUser,
   type RoleMembers,
   type UserProfile
-} from "./identity.js"
-export type { ActionHttp, FeatureHttp, HeaderField, QueryKind } from "./http.js"
-export { openTelemetry, type OpenTelemetryMetrics, type OpenTelemetryTrace } from "./open-telemetry.js"
-export type { BetterAppsOptions } from "./options.js"
-export type { DeliverOptions, DeliveryReport, ErrorContext } from "./outbox.js"
-export { guestCookie, type GuestCookieOptions } from "./guest.js"
-export { largestPage, pageSize } from "./page-size.js"
-export { pageCursor, readPage, type CursorFields, type CursorPosition, type Page, type PageRequest } from "./page.js"
+} from "./identity"
+export type { ActionHttp, FeatureHttp, HeaderField, QueryKind } from "./http"
+export { openTelemetry, type OpenTelemetryMetrics, type OpenTelemetryTrace } from "./open-telemetry"
+export type { BetterAppsOptions } from "./options"
+export type { DeliverOptions, DeliveryReport, ErrorContext } from "./outbox"
+export { guestCookie, type GuestCookieOptions } from "./guest"
+export { largestPage, pageSize } from "./page-size"
+export { pageCursor, readPage, type CursorFields, type CursorPosition, type Page, type PageRequest } from "./page"
 export {
   defineRoute,
   type RouteAnswer,
@@ -91,7 +91,7 @@ export {
   type RouteDocs,
   type RouteField,
   type RouteMethod
-} from "./route.js"
+} from "./route"
 export {
   maxIdLength,
   type DatabaseSchema,
@@ -117,7 +117,7 @@ export {
   type ViewOptions,
   type Visitor,
   type VisitorOptions
-} from "./subjects.js"
+} from "./subjects"
 export type {
   InferSchemaInput,
   InferSchemaOutput,
@@ -125,18 +125,11 @@ export type {
   StandardSchemaProps,
   StandardSchemaResult,
   StandardSchemaV1
-} from "./standard-schema.js"
-export { getFeatureTables } from "./tables.js"
-export type {
-  DurationMetric,
-  Measure,
-  RecordedSpan,
-  Telemetry,
-  TelemetryAttributes,
-  TelemetrySpan
-} from "./telemetry.js"
-export { workersTracing, type WorkersTracing } from "./workers-tracing.js"
-export { createDatabaseAdapter } from "./database.js"
+} from "./standard-schema"
+export { getFeatureTables } from "./tables"
+export type { DurationMetric, Measure, RecordedSpan, Telemetry, TelemetryAttributes, TelemetrySpan } from "./telemetry"
+export { workersTracing, type WorkersTracing } from "./workers-tracing"
+export { createDatabaseAdapter } from "./database"
 export type {
   Capability,
   DatabaseCapabilities,
@@ -151,4 +144,4 @@ export type {
   ManagedFeature,
   ManagedOptions,
   PlannedResource
-} from "./deployment.js"
+} from "./deployment"

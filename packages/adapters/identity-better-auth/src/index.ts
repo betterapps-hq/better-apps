@@ -4,4 +4,4 @@ export {
   type BetterAuthIdentityOptions,
   type BetterAuthInstance,
   type BetterAuthWhere
-} from "./identity.js"
+} from "./identity"

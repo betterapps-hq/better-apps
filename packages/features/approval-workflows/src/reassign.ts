@@ -1,13 +1,13 @@
-import { newAssignment, settle } from "./advanceRun.js"
-import type { Config } from "./config.js"
-import { isLeftOut } from "./countStep.js"
-import { isPastDue } from "./deadlines.js"
-import { WorkflowsError, refuseInput } from "./errors.js"
-import type { AssignmentEventData } from "./events.js"
-import { keyOf, type Requirement } from "./flow.js"
-import { inputs } from "./inputs.js"
-import { askedAt, engineOf, type Context } from "./loadRun.js"
-import type { ReassignInput } from "./options.js"
+import { newAssignment, settle } from "./advanceRun"
+import type { Config } from "./config"
+import { isLeftOut } from "./countStep"
+import { isPastDue } from "./deadlines"
+import { WorkflowsError, refuseInput } from "./errors"
+import type { AssignmentEventData } from "./events"
+import { keyOf, type Requirement } from "./flow"
+import { inputs } from "./inputs"
+import { askedAt, engineOf, type Context } from "./loadRun"
+import type { ReassignInput } from "./options"
 import {
   addressesAmong,
   isSamePerson,
@@ -18,12 +18,12 @@ import {
   toParty,
   type Addresses,
   type Party
-} from "./people.js"
-import { loadStep, requireOpen } from "./respond.js"
-import { requireManager, runHook } from "./rules.js"
-import { assignmentModel, type AssignmentRow, type StepRow } from "./schema.js"
-import { eventStep, note, tell, updateRun, type Draft } from "./updateRun.js"
-import { viewRun, type RunAndViewer } from "./viewRuns.js"
+} from "./people"
+import { loadStep, requireOpen } from "./respond"
+import { requireManager, runHook } from "./rules"
+import { assignmentModel, type AssignmentRow, type StepRow } from "./schema"
+import { eventStep, note, tell, updateRun, type Draft } from "./updateRun"
+import { viewRun, type RunAndViewer } from "./viewRuns"
 
 /** Takes people off an open step, and says so. The step isn't counted again yet. */
 export function dropAssignments(

@@ -4,7 +4,7 @@ import { createRequire } from "node:module"
 import { join, dirname } from "node:path"
 import { generateTables } from "@better-apps/cli"
 import type { DatabaseSchema } from "@better-apps/core"
-import { prismaAdapter, type MongoDatabase } from "../src/index.js"
+import { prismaAdapter, type MongoDatabase } from "../src/index"
 const require = createRequire(import.meta.url)
 
 interface Client extends MongoDatabase {
@@ -74,8 +74,8 @@ ${code}`
       }
     }
     try {
-      const { mongoUniqueIndexes } = await import("../../../tooling/cli/src/prisma.js")
-      const { sqlTables } = await import("../../../tooling/cli/src/sql-schema.js")
+      const { mongoUniqueIndexes } = await import("../../../tooling/cli/src/prisma")
+      const { sqlTables } = await import("../../../tooling/cli/src/sql-schema")
       const ids = objectId === true ? Object.keys(schemaForRun) : objectId || []
       for (const commands of mongoUniqueIndexes(sqlTables(schemaForRun, "mongodb"), ids)) {
         for (const command of commands) {

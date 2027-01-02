@@ -1,8 +1,8 @@
 // What the calls and webhooks' own events give back.
 import type { SubjectRef } from "better-apps"
-import type { Refusal } from "./errors.js"
-import type { WebhookQueue } from "./queueAdapter.js"
-import type { WebhookEvent } from "./verify.js"
+import type { Refusal } from "./errors"
+import type { WebhookQueue } from "./queueAdapter"
+import type { WebhookEvent } from "./verify"
 
 /** Whether a destination gets its events: `paused` keeps them waiting, and `disabled` leaves them out. */
 export type DestinationStatus = "enabled" | "paused" | "disabled"

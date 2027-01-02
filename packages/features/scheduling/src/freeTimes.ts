@@ -1,16 +1,16 @@
 // When people and resources are free, without an event type, such as to find a time and a room for a meeting.
-import { busyRange, readDays, readSchedules } from "./availability.js"
-import type { KnownDays } from "./change.js"
-import { findIn, isPresent, membersAmong, orgOf, readVerifiedEmails, requireActor, type Engine } from "./engine.js"
-import { forbid } from "./errors.js"
-import { startsFor } from "./filters.js"
-import { openRanges } from "./hours.js"
-import { hasRunOut } from "./load.js"
-import { minute } from "./localTime.js"
-import { intersect, merge, subtract, type Range } from "./ranges.js"
-import type { Slot } from "./records.js"
-import { freeIn, readResourcesByIds, requireResources } from "./resourceDays.js"
-import { attendeeModel, type AttendeeRow } from "./schema.js"
+import { busyRange, readDays, readSchedules } from "./availability"
+import type { KnownDays } from "./change"
+import { findIn, isPresent, membersAmong, orgOf, readVerifiedEmails, requireActor, type Engine } from "./engine"
+import { forbid } from "./errors"
+import { startsFor } from "./filters"
+import { openRanges } from "./hours"
+import { hasRunOut } from "./load"
+import { minute } from "./localTime"
+import { intersect, merge, subtract, type Range } from "./ranges"
+import type { Slot } from "./records"
+import { freeIn, readResourcesByIds, requireResources } from "./resourceDays"
+import { attendeeModel, type AttendeeRow } from "./schema"
 
 /** Lets someone ask about themselves, and about the members and the resources of the organization they're acting in. */
 export async function requireColleagues(

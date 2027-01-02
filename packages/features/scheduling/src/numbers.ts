@@ -1,9 +1,9 @@
 // The numbers that keep two changes from taking the same time of someone. Nobody has one twice, so a change that was worked
 // out before another one was saved is refused. See docs/tables.md.
 import type { Where, WriteOperation } from "better-apps"
-import { claim, create, type Draft } from "./change.js"
-import { findIn, isPresent, unique, type Engine } from "./engine.js"
-import { attendeeModel, type AttendeeRow } from "./schema.js"
+import { claim, create, type Draft } from "./change"
+import { findIn, isPresent, unique, type Engine } from "./engine"
+import { attendeeModel, type AttendeeRow } from "./schema"
 
 /** Reads the last number of everyone whose time a change sets. It has to come before what the change is decided by. */
 export async function readNumbers(draft: Draft, userIds: readonly string[]): Promise<void> {

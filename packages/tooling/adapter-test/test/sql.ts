@@ -8,9 +8,9 @@ import mssql from "mssql"
 import { createConnection } from "mysql2/promise"
 import pg from "pg"
 import { it, expect } from "vite-plus/test"
-import { measureAdapter } from "./performance.js"
-import { connectionString, fixture } from "./postgres.js"
-import { registerCases, registerBenchmark } from "./selection.js"
+import { measureAdapter } from "./performance"
+import { connectionString, fixture } from "./postgres"
+import { registerCases, registerBenchmark } from "./selection"
 
 export const providers = ["sqlite", "mysql", "pg", "mssql", "cockroachdb"] as const
 export const enabled = (provider: SqlProvider) =>
@@ -139,7 +139,7 @@ export function sqlFixture(provider: SqlProvider) {
 // Adapted from Better Auth's schema-diff and Kysely PostgreSQL JSON array regressions.
 export function sqlSchemaTests(factory: () => DatabaseAdapterFactory) {
   it("reports an unmodeled required column using its physical name", async () => {
-    const { adapterTestSchema } = await import("../src/schema.js")
+    const { adapterTestSchema } = await import("../src/schema")
     const comment = adapterTestSchema.comment!
     const fields = { ...comment.fields }
     delete fields.subjectId
@@ -184,7 +184,7 @@ export function sqlTests(
     expect(await open().verifySchema!()).toEqual([])
   })
   it("round-trips the same seeded comments and reactions across providers", async () => {
-    const { createDataset } = await import("./dataset.js")
+    const { createDataset } = await import("./dataset")
     const db = open()
     const { comments, reactions } = createDataset({
       seed: 42,

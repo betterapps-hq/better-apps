@@ -24,9 +24,9 @@ import type {
   UpdateScheduleInput,
   UpdateSeriesInput,
   WaitlistInput
-} from "./callInputs.js"
-import type { CheckedData, DataFilter, DataOf, DataSchema, MaybeSchema, OneOrMore } from "./data.js"
-import type { SchedulingLimits } from "./limits.js"
+} from "./callInputs"
+import type { CheckedData, DataFilter, DataOf, DataSchema, MaybeSchema, OneOrMore } from "./data"
+import type { SchedulingLimits } from "./limits"
 import type {
   AvailabilityMethod,
   Booking,
@@ -37,7 +37,7 @@ import type {
   Schedule,
   ScheduledEvent,
   WeeklyHours
-} from "./records.js"
+} from "./records"
 
 type Check<Args> = (args: Args) => boolean | Promise<boolean>
 

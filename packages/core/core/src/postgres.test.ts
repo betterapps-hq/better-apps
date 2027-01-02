@@ -1,10 +1,10 @@
 import { PGlite, type Transaction } from "@electric-sql/pglite"
 import { expect, it, beforeAll, beforeEach, afterAll } from "vite-plus/test"
-import { adapterTestSchema as schema, runAdapterTests } from "../../../tooling/adapter-test/src/index.js"
-import { outputTransformTests } from "../../../tooling/adapter-test/test/output-transforms.js"
-import { fixture } from "../../../tooling/adapter-test/test/postgres.js"
-import type { Row } from "./index.js"
-import { sqlAdapter, transactionWrite, type SqlConnection } from "./sql.js"
+import { adapterTestSchema as schema, runAdapterTests } from "../../../tooling/adapter-test/src/index"
+import { outputTransformTests } from "../../../tooling/adapter-test/test/output-transforms"
+import { fixture } from "../../../tooling/adapter-test/test/postgres"
+import type { Row } from "./index"
+import { sqlAdapter, transactionWrite, type SqlConnection } from "./sql"
 
 const f = fixture()
 // Keep timestamps without a zone as text. The SQL adapter interprets them as UTC.

@@ -1,11 +1,11 @@
 import { readPage, type Where } from "better-apps"
-import type { Config } from "./config.js"
-import { describeRows, findVisible, type HistoryEntry } from "./history.js"
-import { findIn, type Context } from "./loadRun.js"
-import type { PageInput, When } from "./options.js"
-import { requireOrgManager } from "./rules.js"
-import { logModel, runModel, type LogRow, type RunRow } from "./schema.js"
-import { seeRuns, type SeenRun, type WorkflowRun } from "./viewRuns.js"
+import type { Config } from "./config"
+import { describeRows, findVisible, type HistoryEntry } from "./history"
+import { findIn, type Context } from "./loadRun"
+import type { PageInput, When } from "./options"
+import { requireOrgManager } from "./rules"
+import { logModel, runModel, type LogRow, type RunRow } from "./schema"
+import { seeRuns, type SeenRun, type WorkflowRun } from "./viewRuns"
 
 /** One thing that happened in an organization, with the run it happened to. */
 export type OrganizationEntry = HistoryEntry & {

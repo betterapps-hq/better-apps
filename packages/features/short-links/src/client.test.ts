@@ -1,8 +1,10 @@
+import { queryClientFor } from "@better-apps/query"
 import { BetterAppsClientError } from "better-apps/client"
 import { describe, expect, it, vi } from "vite-plus/test"
-import { cookieOf } from "../test/app.js"
-import { browser } from "../test/browser.js"
-import { createShortLinksClient, listKey, subjectKey } from "./client.js"
+import { cookieOf } from "../test/app"
+import { browser } from "../test/browser"
+import { createShortLinksClient } from "./client"
+import { createShortLinksRepository } from "./query"
 
 const inv1 = { subjectType: "invoice", subjectId: "inv-1" } as const
 const docs = { url: "https://docs.test/start" }
@@ -14,7 +16,7 @@ describe("short links client", () => {
     const call = vi.fn<typeof client.$call>(client.$call)
     const links = createShortLinksClient<typeof app>({ ...client, $call: call })
     await links.load(inv1)
-    const records = () => links.store.getSnapshot().lists[listKey(inv1)]?.links
+    const records = () => links.list(inv1)?.links
     expect(records()).toHaveLength(1)
     const error = new BetterAppsClientError("HTTP_ERROR", "", { status })
     call.mockRejectedValueOnce(error)
@@ -32,9 +34,9 @@ describe("short links client", () => {
     call.mockRejectedValueOnce(error)
     await expect(links.load()).rejects.toBe(error)
     const link = await links.create({ target: docs })
-    const { lists } = links.store.getSnapshot()
-    expect(lists[listKey()]?.links).toEqual([link])
-    expect(lists[listKey(inv1)]?.links).toEqual([])
+
+    expect(links.list()?.links).toEqual([link])
+    expect(links.list(inv1)?.links).toEqual([])
   })
 
   it.each([403, 404])("ignores only pending creations covered by a refused list (%i)", async (status) => {
@@ -54,14 +56,15 @@ describe("short links client", () => {
     call.mockImplementationOnce(delayed).mockImplementationOnce(delayed)
     const hidden = links.create({ target: inv1 })
     const visible = links.create({ target: docs })
+    await vi.waitFor(() => expect(call).toHaveBeenCalledTimes(4))
     const error = new BetterAppsClientError("HTTP_ERROR", "", { status })
     call.mockRejectedValueOnce(error)
     await expect(links.load(inv1)).rejects.toBe(error)
     release()
     const [, link] = await Promise.all([hidden, visible])
-    const { lists } = links.store.getSnapshot()
-    expect(lists[listKey(inv1)]?.links).toEqual([])
-    expect(lists[listKey()]?.links).toEqual([link])
+
+    expect(links.list(inv1)?.links).toEqual([])
+    expect(links.list()?.links).toEqual([link])
   })
 
   it("removes refused links from overlapping lists and retains unrelated links", async () => {
@@ -74,7 +77,7 @@ describe("short links client", () => {
     const error = new BetterAppsClientError("FORBIDDEN", "", { status: 403 })
     call.mockRejectedValueOnce(error)
     await expect(links.load(inv1)).rejects.toBe(error)
-    expect(links.store.getSnapshot().lists[listKey()]?.links.map((row) => row.id)).toEqual([link.id])
+    expect(links.list()?.links.map((row) => row.id)).toEqual([link.id])
   })
 
   it("loads a record's links with their dates as Dates, sharing a load under way", async () => {
@@ -82,10 +85,10 @@ describe("short links client", () => {
     await api.create({ target: inv1, expiresAt: new Date(Date.now() + 60_000) }, as("ada"))
     const first = links.load(inv1)
     const second = links.load(inv1)
-    expect(links.store.getSnapshot().lists[listKey(inv1)]?.state).toBe("loading")
+    expect(links.list(inv1)?.state).toBe("loading")
     await Promise.all([first, second])
     expect(requests).toEqual(["GET /api/apps/short-links"])
-    const list = links.store.getSnapshot().lists[listKey(inv1)]
+    const list = links.list(inv1)
     expect(list?.state).toBe("ready")
     expect(list?.links).toHaveLength(1)
     expect(list?.links[0]?.createdAt).toBeInstanceOf(Date)
@@ -99,14 +102,14 @@ describe("short links client", () => {
       await api.create({ target: docs }, as("ada"))
     }
     await links.load()
-    expect(links.store.getSnapshot().lists[listKey()]?.links).toHaveLength(20)
+    expect(links.list()?.links).toHaveLength(20)
     await links.loadMore()
-    const list = links.store.getSnapshot().lists[listKey()]
+    const list = links.list()
     expect(list?.links).toHaveLength(22)
     expect(list?.cursor).toBeNull()
     // Nothing more to load.
     await links.loadMore()
-    expect(links.store.getSnapshot().lists[listKey()]?.links).toHaveLength(22)
+    expect(links.list()?.links).toHaveLength(22)
   })
 
   it("puts new links first in the lists they belong in, and shows changes and removals in all of them", async () => {
@@ -114,19 +117,48 @@ describe("short links client", () => {
     await Promise.all([links.load(inv1), links.load(), links.load({ owner: "user" })])
     const link = await links.create({ target: inv1, grantsView: true })
     const url = await links.create({ target: docs, owner: "user" })
-    const lists = () => links.store.getSnapshot().lists
-    expect(lists()[listKey(inv1)]?.links.map((shown) => shown.code)).toEqual([link.code])
-    expect(lists()[listKey()]?.links.map((shown) => shown.code)).toEqual([url.code, link.code])
-    expect(lists()[listKey({ owner: "user" })]?.links.map((shown) => shown.code)).toEqual([url.code])
+
+    expect(links.list(inv1)?.links.map((shown) => shown.code)).toEqual([link.code])
+    expect(links.list()?.links.map((shown) => shown.code)).toEqual([url.code, link.code])
+    expect(links.list({ owner: "user" })?.links.map((shown) => shown.code)).toEqual([url.code])
 
     const off = await links.update({ linkId: link.id, enabled: false })
     expect(off.enabled).toBe(false)
-    expect(lists()[listKey(inv1)]?.links[0]?.enabled).toBe(false)
-    expect(lists()[listKey()]?.links[1]?.enabled).toBe(false)
+    expect(links.list(inv1)?.links[0]?.enabled).toBe(false)
+    expect(links.list()?.links[1]?.enabled).toBe(false)
 
     await links.remove(link.id)
-    expect(lists()[listKey(inv1)]?.links).toEqual([])
-    expect(lists()[listKey()]?.links.map((shown) => shown.code)).toEqual([url.code])
+    expect(links.list(inv1)?.links).toEqual([])
+    expect(links.list()?.links.map((shown) => shown.code)).toEqual([url.code])
+  })
+
+  it("keeps the most opened links first when creating a link across cached pages", async () => {
+    const { api, as, client, links } = browser()
+    const { link: popular } = await api.create({ target: inv1 }, as("ada"))
+    await api.recordClicks({ linkId: popular.id, clicks: [{ at: new Date() }] })
+    const { link: older } = await api.create({ target: inv1 }, as("ada"))
+    const { listLinks } = createShortLinksRepository().endpoints
+    const filter = { ...inv1, sort: "clicks", limit: 1 } as const
+    await listLinks.run(client, filter)
+    await listLinks.more(client, filter)
+    const added = await links.create({ target: inv1 })
+    expect(links.list(filter)?.links.map((row) => row.id)).toEqual([popular.id, added.id])
+    await listLinks.more(client, filter)
+    expect(links.list(filter)?.links.map((row) => row.id)).toEqual([popular.id, added.id, older.id])
+  })
+
+  it("reports a failed refresh on the sorted list without failing a successful creation", async () => {
+    const { client, app } = browser()
+    const error = new BetterAppsClientError("HTTP_ERROR", "", { status: 503 })
+    const call = vi.fn<typeof client.$call>(client.$call)
+    const links = createShortLinksClient<typeof app>({ ...client, $call: call })
+    const filter = { ...inv1, sort: "clicks" } as const
+    await links.load(filter)
+    call.mockImplementationOnce(client.$call).mockRejectedValueOnce(error)
+    const link = await links.create({ target: inv1 })
+    expect(links.list(filter)?.error).toBe(error)
+    await links.load(filter)
+    expect(links.list(filter)?.links.map((row) => row.id)).toEqual([link.id])
   })
 
   it("takes a link out of the lists when someone else removed it first", async () => {
@@ -135,19 +167,28 @@ describe("short links client", () => {
     await links.load()
     await api.remove({ linkId: link.id })
     await links.remove(link.id)
-    expect(links.store.getSnapshot().lists[listKey()]?.links).toEqual([])
+    expect(links.list()?.links).toEqual([])
   })
 
   it("keeps a link made while the first page was on its way, though the page was read before it", async () => {
-    const { links, hold } = browser()
+    const { api, as, links, hold } = browser()
+    const { link: existing } = await api.create({ target: inv1 }, as("ada"))
+    const { link: elsewhere } = await api.create({ target: docs }, as("ada"))
     const release = hold("GET", { answer: true })
     const loading = links.load(inv1)
+    const all = links.load()
     const link = await links.create({ target: inv1, grantsView: true })
     release()
-    await loading
-    const list = links.store.getSnapshot().lists[listKey(inv1)]
+    await Promise.all([loading, all])
+    const list = links.list(inv1)
     expect(list?.state).toBe("ready")
-    expect(list?.links.map((shown) => shown.code)).toEqual([link.code])
+    expect(list?.links.map((shown) => shown.code).sort()).toEqual([link.code, existing.code].sort())
+    expect(
+      links
+        .list()
+        ?.links.map((row) => row.id)
+        .sort()
+    ).toEqual([existing.id, elsewhere.id, link.id].sort())
   })
 
   it("keeps a removed link out, and a change in, when a reload read before them answers after", async () => {
@@ -161,17 +202,17 @@ describe("short links client", () => {
     await links.update({ linkId: kept.id, enabled: false })
     release()
     await reloading
-    const list = links.store.getSnapshot().lists[listKey(inv1)]
+    const list = links.list(inv1)
     expect(list?.links.map((shown) => [shown.code, shown.enabled])).toEqual([[kept.code, false]])
     // A later load has nothing to catch up on.
     await links.load(inv1)
-    expect(links.store.getSnapshot().lists[listKey(inv1)]?.links.map((shown) => shown.code)).toEqual([kept.code])
+    expect(links.list(inv1)?.links.map((shown) => shown.code)).toEqual([kept.code])
   })
 
   it("keeps a failed load's error, and throws it", async () => {
     const { links } = browser(null)
     await expect(links.load()).rejects.toMatchObject({ code: "UNAUTHENTICATED" })
-    const list = links.store.getSnapshot().lists[listKey()]
+    const list = links.list()
     expect(list?.state).toBe("error")
     expect(list?.error).toMatchObject({ code: "UNAUTHENTICATED" })
   })
@@ -183,34 +224,36 @@ describe("short links client", () => {
     links.reset()
     release()
     await expect(loading).rejects.toMatchObject({ code: "ABORTED" })
-    expect(links.store.getSnapshot().lists).toEqual({})
+    expect(links.list(inv1).state).toBe("idle")
   })
 
-  it("asks once whether a link is waiting for sign-in, and again after a reset", async () => {
-    const { api, as, links, open, requests, cookies, hold } = browser(null)
+  it("shares public sign-in checks and discards a late answer on reset", async () => {
+    const { client, api, as, links, open, requests, cookies, hold } = browser(null)
     const { link } = await api.create({ target: inv1, grantsView: true, signIn: true }, as("ada"))
     cookies.push(cookieOf(await open(link.code).response))
-    const check = () => links.store.getSnapshot().signInChecks[subjectKey(inv1)]
-    await Promise.all([links.checkSignIn(inv1), links.checkSignIn(inv1)])
-    expect(check()).toEqual({ needsSignIn: true, state: "ready", error: null })
+    const { needsSignIn } = createShortLinksRepository().endpoints
+    const check = () => needsSignIn.run(client, inv1)
+    const [a, b] = await Promise.all([check(), check()])
+    expect(a).toEqual({ needsSignIn: true })
+    expect(b).toEqual(a)
     expect(requests).toEqual(["GET /api/apps/short-links/subjects/invoice/inv-1/access"])
-
-    // An answer for the person signed in before doesn't count after a reset.
+    links.reset()
     const release = hold("GET")
-    const late = links.checkSignIn(inv1).catch(() => undefined)
+    const late = check().catch(() => undefined)
     links.reset()
     release()
     await late
-    expect(check()).toBeUndefined()
+    expect(queryClientFor(client).getQueryData(needsSignIn.key(inv1))).toBeUndefined()
   })
 
-  it("keeps the error when it can't tell whether a link is waiting", async () => {
-    const { links } = browser(null)
-    const missing = { subjectType: "order" as "invoice", subjectId: "o-1" }
-    await expect(links.checkSignIn(missing)).rejects.toThrow("order")
-    expect(links.store.getSnapshot().signInChecks[subjectKey(missing)]).toMatchObject({
-      needsSignIn: false,
-      state: "error"
+  it("surfaces an unknown subject instead of silently allowing access", async () => {
+    const { client } = browser(null)
+    const { needsSignIn } = createShortLinksRepository().endpoints
+    const missing = { subjectType: "order", subjectId: "o-1" }
+    await expect(needsSignIn.run(client, missing)).rejects.toThrow("order")
+    expect(queryClientFor(client).getQueryState(needsSignIn.key(missing))).toMatchObject({
+      status: "error",
+      data: undefined
     })
   })
 })

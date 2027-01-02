@@ -1,5 +1,5 @@
-import type { SeedContext } from "../../../tooling/adapter-test/test/seed-context.js"
-import { hashOf } from "../src/ids.js"
+import type { SeedContext } from "../../../tooling/adapter-test/test/seed-context"
+import { hashOf } from "../src/ids"
 import {
   flowModel,
   runModel,
@@ -13,7 +13,7 @@ import {
   type AssignmentRow,
   type ResponseRow,
   type LogRow
-} from "../src/schema.js"
+} from "../src/schema"
 
 export async function seedWorkflows(
   random: SeedContext,

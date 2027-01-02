@@ -1,5 +1,5 @@
 import { describe, expect, expectTypeOf, it } from "vite-plus/test"
-import { memoryDatabase } from "../test/memory-database.js"
+import { memoryDatabase } from "../test/memory-database"
 import {
   createBetterApps,
   defineAction,
@@ -15,7 +15,7 @@ import {
   type ReceivedEventData,
   type RouteContext,
   type StandardSchemaV1
-} from "./index.js"
+} from "./index"
 
 const events = {
   "note.added": defineEvent<{ noteId: string; addedAt: Date }>(),

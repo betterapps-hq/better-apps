@@ -1,4 +1,4 @@
-import type { AttemptError } from "./records.js"
+import type { AttemptError } from "./records"
 
 /** Why nothing came back. With `NOT_SENT` the platform allowed no more requests, so it wasn't a try. */
 export class SendError extends Error {

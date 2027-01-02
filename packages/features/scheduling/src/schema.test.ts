@@ -1,7 +1,7 @@
 // The rules that every database has to keep, since the feature relies on them when two people do something at once.
 import { describe, expect, it } from "vite-plus/test"
-import { at, guest, openForBooking, setup, stopTheClock, visitor } from "../test/app.js"
-import { attendeeModel, bookingModel, type AttendeeRow, type BookingRow } from "./schema.js"
+import { at, guest, openForBooking, setup, stopTheClock, visitor } from "../test/app"
+import { attendeeModel, bookingModel, type AttendeeRow, type BookingRow } from "./schema"
 
 stopTheClock()
 

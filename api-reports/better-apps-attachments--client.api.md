@@ -4,13 +4,12 @@
 
 ```ts
 
-import type { Actor } from 'better-apps';
-import type { BetterApp } from 'better-apps';
+import { Actor } from 'better-apps';
+import { BetterApp } from 'better-apps';
 import { BetterAppsClient } from 'better-apps/client';
 import { CallOptions } from 'better-apps/client';
 import { Serialized } from 'better-apps/client';
-import { Store } from 'better-apps/client';
-import type { SubjectArgs } from 'better-apps';
+import { SubjectArgs } from 'better-apps';
 
 // Warning: (ae-forgotten-export) The symbol "AttachmentsFeatureOf" needs to be exported by the entry point client.d.ts
 //

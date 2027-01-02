@@ -6,10 +6,10 @@ import { drizzle as ws } from "drizzle-orm/neon-serverless"
 import { drizzle as pgDriver } from "drizzle-orm/node-postgres"
 import { createPool } from "mysql2/promise"
 import pg from "pg"
-import { sqlFixture } from "../../../tooling/adapter-test/test/sql.js"
-import { makeTables } from "../../../tooling/testing/src/tables.js"
-import { drizzleAdapter } from "../src/index.js"
-import { neonUrl } from "./databases.js"
+import { sqlFixture } from "../../../tooling/adapter-test/test/sql"
+import { makeTables } from "../../../tooling/testing/src/tables"
+import { drizzleAdapter } from "../src/index"
+import { neonUrl } from "./databases"
 
 // Each suite owns a private namespace. Reuse its name when the suite changes models.
 export function generatedServer(kind: "pg" | "http" | "ws" | "mysql") {

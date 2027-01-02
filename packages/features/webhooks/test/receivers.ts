@@ -1,5 +1,5 @@
 // Receivers that a test decides about, instead of real ones on the internet.
-import type { SendResult, SendWebhook } from "../src/index.js"
+import type { SendResult, SendWebhook } from "../src/index"
 
 export type SentRequest = Parameters<SendWebhook>[0] & {
   /** What was in the body. */

@@ -4,9 +4,23 @@
 
 ```ts
 
-import type { BetterApp } from 'better-apps';
+import { ActionDefinition } from 'better-apps';
+import { Actor } from 'better-apps';
+import { BetterApp } from 'better-apps';
 import { BetterAppsClient } from 'better-apps/client';
-import { Store } from 'better-apps/client';
+import { BetterAppsEvent } from 'better-apps';
+import { EventContext } from 'better-apps';
+import { EventDefinition } from 'better-apps';
+import { FeatureRepository } from '@better-apps/query';
+import { FeatureSchema } from 'better-apps';
+import { InputOfAction } from '@better-apps/query';
+import { MutationOperation } from '@better-apps/query';
+import { OrgEventDefinition } from 'better-apps';
+import { OutputOfAction } from '@better-apps/query';
+import { QueryOperation } from '@better-apps/query';
+import { Repository } from '@better-apps/react';
+import { Serialized } from 'better-apps/client';
+import { z } from 'zod';
 
 // Warning: (ae-forgotten-export) The symbol "AddSubdomainInput" needs to be exported by the entry point react.d.ts
 // Warning: (ae-forgotten-export) The symbol "AddCustomDomainInput" needs to be exported by the entry point react.d.ts
@@ -22,8 +36,11 @@ export interface CheckedRecord extends DnsRecord {
     found: boolean | null;
 }
 
-// @public
+// @public (undocumented)
 export function createDomainsClient<App = BetterApp>(client: BetterAppsClient<App>): DomainsClient;
+
+// @public
+export function createDomainsRepository<App = BetterApp>(): DomainsRepository<App>;
 
 // @public
 export interface DnsRecord {
@@ -59,6 +76,12 @@ export interface Domain {
 // @public
 export type DomainCall = "check" | "remove" | "primary";
 
+// @public (undocumented)
+export function domainCalls(pending: readonly {
+    action: unknown;
+    input: unknown;
+}[]): Record<string, DomainCall>;
+
 // @public
 export type DomainKind = "subdomain" | "custom";
 
@@ -71,19 +94,36 @@ export interface DomainList {
     subdomainZone: string | null;
 }
 
-// @public
+// @public (undocumented)
+export function domainList(data: Serialized<DomainList> | undefined): {
+    canManage: boolean;
+    subdomainZone: string | null;
+    customDomains: boolean;
+    maxPerOrg: number;
+    domains: Domain[];
+} | null;
+
+// @public (undocumented)
 export interface DomainsClient {
     add(input: NewDomain): Promise<Domain>;
     check(domainId: string): Promise<Domain>;
+    // (undocumented)
+    current(): DomainsState;
     load(): Promise<void>;
     remove(domainId: string): Promise<void>;
     reset(): void;
     setPrimary(domainId: string, primary?: boolean): Promise<Domain>;
-    // (undocumented)
-    store: Store<DomainsState>;
 }
 
-// @public
+// Warning: (ae-forgotten-export) The symbol "createDomainsRepository_2" needs to be exported by the entry point react.d.ts
+//
+// @public (undocumented)
+export type DomainsRepository<App = BetterApp> = Repository<ReturnType<typeof createDomainsRepository_2<App>>["endpoints"]>;
+
+// @public (undocumented)
+export const domainsRepository: DomainsRepository;
+
+// @public (undocumented)
 export interface DomainsState {
     calls: Readonly<Record<string, DomainCall>>;
     // (undocumented)
@@ -95,6 +135,9 @@ export interface DomainsState {
 
 // @public
 export type DomainStatus = "pending" | "active" | "failed";
+
+// @public (undocumented)
+export function domainStatus(error: Error | null): "error" | "ready";
 
 // @public
 export type LoadState = "idle" | "loading" | "ready" | "error";
@@ -114,10 +157,16 @@ export type RecordPurpose = "routing" | "ownership" | "prevalidation" | "certifi
 // @public
 export function useDomains(): {
     domains: Domain[];
-    list: DomainList | null;
+    list: {
+        canManage: boolean;
+        subdomainZone: string | null;
+        customDomains: boolean;
+        maxPerOrg: number;
+        domains: Domain[];
+    } | null;
     state: "error" | "loading" | "ready";
     error: Error | null;
-    calls: Readonly<Record<string, DomainCall>>;
+    calls: Record<string, DomainCall>;
     reload: () => Promise<void>;
     add: (input: NewDomain) => Promise<Domain>;
     check: (domainId: string) => Promise<Domain>;

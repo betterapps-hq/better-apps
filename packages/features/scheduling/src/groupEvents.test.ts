@@ -14,10 +14,10 @@ import {
   visit,
   visitor,
   type TestApp
-} from "../test/app.js"
-import { checkEverything } from "../test/check.js"
-import type { SchedulingOptions } from "./index.js"
-import { attendeeModel, bookingModel } from "./schema.js"
+} from "../test/app"
+import { checkEverything } from "../test/check"
+import type { SchedulingOptions } from "./index"
+import { attendeeModel, bookingModel } from "./schema"
 
 stopTheClock()
 

@@ -1,5 +1,5 @@
 // Forked from Better Auth's drizzle-adapter/src/date-columns.ts.
-import type { Provider } from "./query-builders.js"
+import type { Provider } from "./query-builders"
 
 /**
  * Whether a Drizzle column stores its value as a string and passes it to the driver unchanged, such as

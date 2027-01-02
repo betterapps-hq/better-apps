@@ -1,13 +1,13 @@
 import type { DatabaseAdapter, Identity } from "better-apps"
-import { checkFlow, type FlowProblem } from "./checkFlow.js"
-import { rulesFor, stepsOf, type Config, type StartableFlow } from "./config.js"
-import { WorkflowsError, refuseInput } from "./errors.js"
-import { countOf, keyOf } from "./flow.js"
-import { asSaved, jsonBytes } from "./json.js"
-import { limits } from "./limits.js"
-import { findIn } from "./loadRun.js"
-import type { StartInput } from "./options.js"
-import { flowModel, type Definition, type FlowRow, type RunRow } from "./schema.js"
+import { checkFlow, type FlowProblem } from "./checkFlow"
+import { rulesFor, stepsOf, type Config, type StartableFlow } from "./config"
+import { WorkflowsError, refuseInput } from "./errors"
+import { countOf, keyOf } from "./flow"
+import { asSaved, jsonBytes } from "./json"
+import { limits } from "./limits"
+import { findIn } from "./loadRun"
+import type { StartInput } from "./options"
+import { flowModel, type Definition, type FlowRow, type RunRow } from "./schema"
 
 type FlowName = { subjectType: string; flow: string }
 

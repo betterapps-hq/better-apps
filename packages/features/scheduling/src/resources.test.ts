@@ -16,10 +16,10 @@ import {
   stopTheClock,
   visitor,
   type TestApp
-} from "../test/app.js"
-import { checkEverything } from "../test/check.js"
-import { openClub, whyNot } from "../test/club.js"
-import type { SchedulingOptions } from "./options.js"
+} from "../test/app"
+import { checkEverything } from "../test/check"
+import { openClub, whyNot } from "../test/club"
+import type { SchedulingOptions } from "./options"
 
 stopTheClock()
 

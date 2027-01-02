@@ -11,8 +11,7 @@ import { DatabaseSchema } from 'better-apps';
 export function generateSchema(input: GenerateSchemaOptions): Promise<SchemaGeneratorResult>;
 
 // @public
-export interface GenerateSchemaOptions extends BetterAppsOptions, Pick<GenerateTablesOptions, "file"> {
-}
+export interface GenerateSchemaOptions extends BetterAppsOptions, Pick<GenerateTablesOptions, "file"> {}
 
 // @public
 export function generateTables(input: GenerateTablesOptions): Promise<SchemaGeneratorResult>;

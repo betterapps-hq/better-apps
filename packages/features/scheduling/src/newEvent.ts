@@ -1,11 +1,11 @@
 // The rows of something new: an event with its hosts, and a booking.
-import { create, type Draft } from "./change.js"
-import type { Engine } from "./engine.js"
-import { setResources } from "./eventResources.js"
-import { randomKey } from "./ids.js"
-import { emptyCrowd, hostsIn, type Directory, type LoadedEvent, type LoadedSeries } from "./load.js"
-import { addHost } from "./places.js"
-import { bookingModel, eventModel, type BookingRow, type EventRow } from "./schema.js"
+import { create, type Draft } from "./change"
+import type { Engine } from "./engine"
+import { setResources } from "./eventResources"
+import { randomKey } from "./ids"
+import { emptyCrowd, hostsIn, type Directory, type LoadedEvent, type LoadedSeries } from "./load"
+import { addHost } from "./places"
+import { bookingModel, eventModel, type BookingRow, type EventRow } from "./schema"
 
 export type NewEvent = Pick<
   EventRow,

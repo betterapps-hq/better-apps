@@ -4,7 +4,7 @@
 
 ```ts
 
-import type { Author } from 'better-apps';
+import { Author } from 'better-apps';
 
 // @public
 export function verifyWebhook<Event extends WebhookEvent = WebhookEvent>(request: Request, secret: string | readonly string[], input?: {

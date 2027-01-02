@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 import { z } from "zod"
-import { invoice, setup } from "../test/app.js"
-import { browser } from "../test/browser.js"
-import { limits } from "./limits.js"
+import { invoice, setup } from "../test/app"
+import { browser } from "../test/browser"
+import { limits } from "./limits"
 
 const tick = async (ms = 120) => vi.advanceTimersByTimeAsync(ms)
 const nothing = { selectedRows: [], activeField: null }

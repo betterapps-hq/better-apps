@@ -2,11 +2,11 @@
 // answer, book again and leave, while hosts promote them, decide, and change the seats, the waitlist and the time. What
 // everyone has, and what they were told, is checked against a second, simpler calculation.
 import { describe, expect, it, vi } from "vite-plus/test"
-import { adminSeesAll, at, colleagues, guest, setup, stopTheClock, type TestApp } from "../test/app.js"
-import { checkEverything } from "../test/check.js"
-import { chance, compare, seedsFor } from "../test/random.js"
-import { checkStatuses } from "../test/statuses.js"
-import { SchedulingError } from "./errors.js"
+import { adminSeesAll, at, colleagues, guest, setup, stopTheClock, type TestApp } from "../test/app"
+import { checkEverything } from "../test/check"
+import { chance, compare, seedsFor } from "../test/random"
+import { checkStatuses } from "../test/statuses"
+import { SchedulingError } from "./errors"
 
 stopTheClock()
 

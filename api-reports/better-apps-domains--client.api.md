@@ -4,9 +4,9 @@
 
 ```ts
 
-import type { BetterApp } from 'better-apps';
+import { BetterApp } from 'better-apps';
 import { BetterAppsClient } from 'better-apps/client';
-import { Store } from 'better-apps/client';
+import { Serialized } from 'better-apps/client';
 
 // Warning: (ae-forgotten-export) The symbol "AddSubdomainInput" needs to be exported by the entry point client.d.ts
 // Warning: (ae-forgotten-export) The symbol "AddCustomDomainInput" needs to be exported by the entry point client.d.ts
@@ -22,7 +22,7 @@ export interface CheckedRecord extends DnsRecord {
     found: boolean | null;
 }
 
-// @public
+// @public (undocumented)
 export function createDomainsClient<App = BetterApp>(client: BetterAppsClient<App>): DomainsClient;
 
 // @public
@@ -59,6 +59,12 @@ export interface Domain {
 // @public
 export type DomainCall = "check" | "remove" | "primary";
 
+// @public (undocumented)
+export function domainCalls(pending: readonly {
+    action: unknown;
+    input: unknown;
+}[]): Record<string, DomainCall>;
+
 // @public
 export type DomainKind = "subdomain" | "custom";
 
@@ -71,19 +77,28 @@ export interface DomainList {
     subdomainZone: string | null;
 }
 
-// @public
+// @public (undocumented)
+export function domainList(data: Serialized<DomainList> | undefined): {
+    canManage: boolean;
+    subdomainZone: string | null;
+    customDomains: boolean;
+    maxPerOrg: number;
+    domains: Domain[];
+} | null;
+
+// @public (undocumented)
 export interface DomainsClient {
     add(input: NewDomain): Promise<Domain>;
     check(domainId: string): Promise<Domain>;
+    // (undocumented)
+    current(): DomainsState;
     load(): Promise<void>;
     remove(domainId: string): Promise<void>;
     reset(): void;
     setPrimary(domainId: string, primary?: boolean): Promise<Domain>;
-    // (undocumented)
-    store: Store<DomainsState>;
 }
 
-// @public
+// @public (undocumented)
 export interface DomainsState {
     calls: Readonly<Record<string, DomainCall>>;
     // (undocumented)
@@ -95,6 +110,9 @@ export interface DomainsState {
 
 // @public
 export type DomainStatus = "pending" | "active" | "failed";
+
+// @public (undocumented)
+export function domainStatus(error: Error | null): "error" | "ready";
 
 // @public
 export type LoadState = "idle" | "loading" | "ready" | "error";

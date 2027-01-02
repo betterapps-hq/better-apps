@@ -1,8 +1,8 @@
 // Giving an event or a series what it uses, such as a room. Nothing else changes that.
-import { logResource, takeResources, type Draft, type UsesResources } from "./change.js"
-import type { LoadedSeries } from "./load.js"
-import { requireResources } from "./resourceDays.js"
-import { changeLinks } from "./resourceLinks.js"
+import { logResource, takeResources, type Draft, type UsesResources } from "./change"
+import type { LoadedSeries } from "./load"
+import { requireResources } from "./resourceDays"
+import { changeLinks } from "./resourceLinks"
 
 /** The ones in a list that aren't in another. */
 const notIn = (ids: readonly string[], others: readonly string[]) => ids.filter((id) => !others.includes(id))

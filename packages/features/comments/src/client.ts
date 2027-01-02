@@ -1,29 +1,34 @@
 // The framework-free browser half of comments: a store of threads and comments that any framework binds to, with
 // optimistic writes under client-generated ids and live updates through `applyEvent`. It imports no server code.
 import type { Anchor } from "@better-apps/anchors"
+import {
+  refresh as refreshQueries,
+  onFeatureReset,
+  forget,
+  queryClientFor,
+  project,
+  reload,
+  type InfiniteData
+} from "@better-apps/query"
 import type { Author, BetterApp, UserProfile } from "better-apps"
 import {
-  createStore,
+  BetterAppsClientError,
   refusalStatus,
-  splitForAddress,
   untilRemoved,
   type BetterAppsClient,
   type CallOptions,
-  type Serialized,
-  type Store
+  type Serialized
 } from "better-apps/client"
-import type { Viewer } from "./authors.js"
-import type { DeleteResult, EditResult, WriteResult } from "./feature.js"
+import type { Viewer } from "./authors"
+import type { DeleteResult, EditResult, WriteResult } from "./feature"
 import type {
   AnchorInput,
   CommentTarget,
   CommentsOptions,
   CommentsTypes,
   ContentInput,
-  CountThreadsInput,
   CreateThreadInput,
   EditCommentInput,
-  ListCommentsInput,
   ListThreadsInput,
   ReplyInput,
   ShownAuthor,
@@ -33,14 +38,15 @@ import type {
   TypesOf,
   UpdateAnchorInput,
   UpdateThreadInput
-} from "./options.js"
-import type { ClientEvent, CommentPage, ThreadCounts, ThreadPage } from "./reads.js"
-import type { ShownComment, ShownThread } from "./shown.js"
-import { ulid } from "./ulid.js"
+} from "./options"
+import { createCommentsRepository } from "./query"
+import type { ClientEvent, CommentPage, ThreadCounts, ThreadPage } from "./reads"
+import type { ShownComment, ShownThread } from "./shown"
+import { ulid } from "./ulid"
 
-export type { Viewer } from "./authors.js"
-export type { ShownComment, ShownThread } from "./shown.js"
-export { isUlid, ulid } from "./ulid.js"
+export type { Viewer } from "./authors"
+export type { ShownComment, ShownThread } from "./shown"
+export { isUlid, ulid } from "./ulid"
 
 type CommentsFeatureOf<App> =
   App extends BetterApp<infer Features> ? Extract<Features[number], { id: "comments" }> : never
@@ -69,6 +75,7 @@ export type LoadState = "idle" | "loading" | "ready" | "error"
 
 /** A loaded list of a subject's threads, as ids into `threads`. */
 export interface ThreadList {
+  stale?: boolean
   subjectType: string
   subjectId: string
   status: "open" | "resolved" | null
@@ -83,6 +90,7 @@ export interface ThreadList {
 
 /** A thread's loaded comments, oldest first, as ids into `comments`. */
 export interface ThreadComments {
+  stale?: boolean
   ids: string[]
   cursor: string | null
   state: LoadState
@@ -106,7 +114,7 @@ export interface CommentsState<Thread = ShownThread, Message = ShownComment> {
   comments: Readonly<Record<string, Message>>
   threadComments: Readonly<Record<string, ThreadComments>>
   lists: Readonly<Record<string, ThreadList>>
-  counts: Readonly<Record<string, ThreadCounts & { state: LoadState }>>
+  counts: Readonly<Record<string, ThreadCounts & { state: LoadState; stale?: boolean }>>
   /** Names and avatars by user id, from reads. */
   users: Readonly<Record<string, UserProfile>>
   /** Ids of threads and comments written here and not yet confirmed by the server. */
@@ -200,21 +208,24 @@ const clients = new WeakMap<object, CommentsClient>()
  * so the server refuses one typed by someone who's gone.
  */
 export function createCommentsClient<App = BetterApp>(client: BetterAppsClient<App>) {
-  let comments = clients.get(client)
+  let comments = clients.get(queryClientFor(client))
   if (!comments) {
-    comments = createCommentsClientFor((client as BetterAppsClient).$call)
-    clients.set(client, comments)
+    comments = createCommentsClientFor(client, (client as BetterAppsClient).$call)
+    clients.set(queryClientFor(client), comments)
   }
   return comments as unknown as CommentsClient<AppCommentsTypes<App>>
 }
 
 function createCommentsClientFor<Types extends CommentsTypes>(
+  client: object,
   call: (feature: string, action: string, input: unknown, options: CallOptions) => Promise<unknown>
 ) {
   type Thread = ThreadOf<Types>
   type Message = CommentOf<Types>
   type State = CommentsState<Thread, Message>
-  const store: Store<State> = createStore(empty as State)
+  const cache = queryClientFor(client)
+  const endpoints = createCommentsRepository().endpoints
+  const { listThreads, thread: detail, threadCounts } = endpoints
   // reset() cancels calls still under way, so one waiting on its headers never goes out as the next person.
   let calls = new AbortController()
   const run = (action: string, input: unknown) => call("comments", action, input, { signal: calls.signal })
@@ -223,18 +234,215 @@ function createCommentsClientFor<Types extends CommentsTypes>(
   // Reads and live events update the confirmed state. A refused write removes only its own preview.
   type Change = (state: State) => State
   const previews = new Set<Change>()
-  let confirmed: State | undefined
-  const update = (change: Change) =>
-    store.setState((current) => {
-      let next = change(confirmed ?? current)
-      confirmed = previews.size ? next : undefined
-      for (const preview of previews) {
-        next = preview(next)
+
+  // The list and detail queries own their pages. Only unattached live events need a separate entry.
+  const detached = ["comments", "unlisted"]
+  const { snapshot: store, notify } = project<State>(client, "comments", () => {
+    let current = readDiscussion()
+    for (const preview of previews) {
+      current = preview(current)
+    }
+    return current
+  })
+  // Keep mounted reads in a loading state until the previous viewer has been cleared.
+  function hiddenDiscussion(): State {
+    const waiting = { ids: [], cursor: null, viewer: null, state: "loading" as const, error: null }
+    const lists: Record<string, ThreadList> = {}
+    const threadComments: Record<string, ThreadComments> = {}
+    for (const {
+      queryKey: [, action, input]
+    } of cache.getQueryCache().findAll({ queryKey: ["comments"] })) {
+      if (action === "getThread") {
+        threadComments[(input as ThreadTarget).threadId] = waiting
       }
-      return next
-    })
-  // reset() starts a new generation. Answers to requests made before it belong to the previous person, so an
-  // operation applies its changes only while its generation is current.
+      if (action === "listThreads") {
+        const target = input as Subject & ListOptions
+        lists[listKey(target, target)] = {
+          ...target,
+          ...waiting,
+          status: target.status ?? null,
+          sort: target.sort ?? "lastActivityAt"
+        }
+      }
+    }
+    return { ...(empty as State), lists, threadComments }
+  }
+  function readDiscussion(): State {
+    const extra = cache.getQueryData<Pick<State, "threads" | "comments">>(detached)
+    const threads: Record<string, Thread> = { ...extra?.threads }
+    const comments: Record<string, Message> = { ...extra?.comments }
+    const lists: Record<string, ThreadList> = {}
+    const threadComments: Record<string, ThreadComments> = {}
+    const counts: Record<string, ThreadCounts & { state: LoadState; stale?: boolean }> = {}
+    const users: Record<string, UserProfile> = {}
+    // The same thread can appear in several lists and its detail. Apply the newest answer last.
+    const entries = cache.getQueryCache().findAll({ queryKey: ["comments"] })
+    entries.sort((a, b) => a.state.dataUpdatedAt - b.state.dataUpdatedAt)
+    for (const {
+      state,
+      queryKey: [, action, input]
+    } of entries) {
+      if (state.status === "pending" && state.fetchStatus === "idle") {
+        continue
+      }
+      const stale = state.isInvalidated && state.fetchStatus === "idle"
+      const progress = state.fetchStatus === "fetching" ? "loading" : "ready"
+      const status: LoadState = state.error ? "error" : progress
+      if (action === "listThreads") {
+        const { subjectType, subjectId, sort = "lastActivityAt", status: filter } = input as Subject & ListOptions
+        const pages = (state.data as InfiniteData<ThreadPage<Thread>> | undefined)?.pages ?? []
+        const ids = new Set<string>()
+        for (const page of pages) {
+          for (const row of page.threads) {
+            threads[row.id] = reviveThread(row)
+            ids.add(row.id)
+          }
+          Object.assign(users, page.users)
+        }
+        const page = pages.at(-1)
+        if (page && isSomeoneElse({ subjectType, subjectId }, page.viewer.author)) {
+          return hiddenDiscussion()
+        }
+        const list = {
+          subjectType,
+          subjectId,
+          status: filter ?? null,
+          sort,
+          ids: [...ids],
+          cursor: page?.cursor ?? null,
+          viewer: page?.viewer ?? null,
+          error: state.error,
+          state: status,
+          ...(stale && { stale })
+        }
+        lists[listKey(list, { status: filter, sort })] = list
+      }
+      if (action === "getThread") {
+        const { threadId } = input as ThreadTarget
+        const page = state.data as (CommentPage<Message> & { thread: Thread }) | undefined
+        if (page?.thread && page.viewer && isSomeoneElse(page.thread, page.viewer.author)) {
+          return hiddenDiscussion()
+        }
+        if (page?.thread) {
+          threads[threadId] = reviveThread(page.thread)
+        }
+        for (const row of page?.comments ?? []) {
+          comments[row.id] = reviveComment(row)
+        }
+        Object.assign(users, page?.users)
+        threadComments[threadId] = {
+          ids: page?.comments.map((row) => row.id) ?? [],
+          cursor: page?.cursor ?? null,
+          viewer: page?.viewer ?? null,
+          error: state.error,
+          state: status,
+          ...(stale && { stale })
+        }
+      }
+      if (action === "countThreads") {
+        const { subjectType, subjectId } = input as Subject
+        counts[countKey(subjectType, subjectId)] = {
+          ...((state.data as ThreadCounts | null) ?? { open: 0, total: 0 }),
+          ...(stale && { stale }),
+          state: state.data !== undefined ? "ready" : status
+        }
+      }
+    }
+    return { threads, comments, lists, threadComments, counts, users, pending: {} }
+  }
+
+  // Cache the wire representation, including ISO timestamps.
+  const toJson = (value: object): unknown => {
+    const json = JSON.stringify(value)
+    return JSON.parse(json)
+  }
+  function update(change: Change) {
+    const current = readDiscussion()
+    const next = change(current)
+    if (next === current) {
+      notify()
+      return
+    }
+    const threads = { ...next.threads }
+    const comments = { ...next.comments }
+    const { users } = next
+    for (const [key, list] of Object.entries(next.lists)) {
+      const { subjectType, subjectId, status, sort, viewer, cursor } = list
+      const queryKey = listThreads.key({
+        subjectType,
+        subjectId,
+        status: status ?? undefined,
+        sort: sort === "lastActivityAt" ? undefined : sort
+      })
+      const rows = list.ids.flatMap((id) => (next.threads[id] ? [next.threads[id]] : []))
+      for (const row of rows) {
+        delete threads[row.id]
+      }
+      if (list.state === "error" && refusalStatus(list.error)) {
+        deny(queryKey, list.error)
+      } else if (
+        list.state === "ready" &&
+        (list !== current.lists[key] || rows.some((row) => current.threads[row.id] !== row))
+      ) {
+        cache.setQueryData(queryKey, toJson({ pages: [{ threads: rows, cursor, viewer, users }], pageParams: [null] }))
+      }
+    }
+    for (const [threadId, page] of Object.entries(next.threadComments)) {
+      const thread = next.threads[threadId]
+      const { viewer, cursor } = page
+      const queryKey = detail.key({ threadId })
+      if (page.state === "error" && refusalStatus(page.error)) {
+        deny(queryKey, page.error)
+      }
+      if (!thread || page.state !== "ready") {
+        continue
+      }
+      const rows = page.ids.flatMap((id) => (next.comments[id] ? [next.comments[id]] : []))
+      delete threads[threadId]
+      for (const row of rows) {
+        delete comments[row.id]
+      }
+      if (
+        current.threadComments[threadId] !== page ||
+        thread !== current.threads[threadId] ||
+        rows.some((row) => current.comments[row.id] !== row)
+      ) {
+        cache.setQueryData(queryKey, toJson({ thread, comments: rows, cursor, viewer, users }))
+      }
+    }
+    for (const threadId of Object.keys(current.threadComments)) {
+      if (!next.threadComments[threadId]) {
+        cache.removeQueries({ queryKey: detail.key({ threadId }), exact: true })
+      }
+    }
+    for (const [key, count] of Object.entries(next.counts)) {
+      if (current.counts[key] === count) {
+        continue
+      }
+      const [subjectType, subjectId] = JSON.parse(key) as [string, string]
+      const queryKey = threadCounts.key({ subjectType, subjectId })
+      if (count.state === "ready") {
+        cache.setQueryData(queryKey, { total: count.total, open: count.open })
+      }
+      if (count.state === "error") {
+        deny(queryKey, refusals.get(key)?.error)
+      }
+    }
+    if (Object.keys(threads).length || Object.keys(comments).length) {
+      cache.setQueryData(detached, { threads, comments })
+    } else {
+      cache.removeQueries({ queryKey: detached })
+    }
+    notify()
+  }
+  function deny(queryKey: readonly unknown[], error: Error | null | undefined) {
+    const query = cache.getQueryCache().find({ queryKey })
+    if (!query || !refusalStatus(error)) {
+      return
+    }
+    void query.cancel({ silent: true })
+    query.setState({ ...query.state, data: undefined, error, fetchStatus: "idle", status: "error" })
+  }
   let generation = 0
   const scoped = () => {
     const started = generation
@@ -266,21 +474,36 @@ function createCommentsClientFor<Types extends CommentsTypes>(
   const threadRefusal = (thread: Thread, since: number) =>
     refusalSince(thread.id, since) ?? subjectRefusal(thread, since)
 
-  const clear = (next: State = empty as State) => {
+  // An automatic reset must preserve the author of a composer that is still open.
+  let replacement: State | undefined
+  function clear(next: State = empty as State) {
+    replacement = next
+    forget(client, "comments")
+  }
+  onFeatureReset(client, "comments", () => {
+    const next = replacement
+    replacement = undefined
+    if (!next) {
+      shown.clear()
+      shownBy.clear()
+    }
     generation += 1
     calls.abort()
     calls = new AbortController()
     applied.length = 0
     previews.clear()
-    confirmed = undefined
+
     readers.clear()
     refusals.clear()
     guestName = ""
-    store.setState(() => next)
+    if (next && next !== empty) {
+      update(() => next)
+    }
+    notify()
     for (const listener of Array.from(resetListeners)) {
       listener()
     }
-  }
+  })
 
   /**
    * Whether a read shows someone else than the store's other reads. A guest, or a person a share was made for, has
@@ -362,9 +585,6 @@ function createCommentsClientFor<Types extends CommentsTypes>(
     guestName = typed.trim()
     update(named)
   }
-
-  const mergeUsers = (state: State, users: Record<string, UserProfile> | undefined): State =>
-    users && Object.keys(users).length > 0 ? { ...state, users: { ...state.users, ...users } } : state
 
   /**
    * Keeps a thread's place in its subject's lists: a new thread goes on top, a new comment moves its thread to the top
@@ -467,7 +687,8 @@ function createCommentsClientFor<Types extends CommentsTypes>(
           return state
         }
         refusals.set(threadId, { at: ++revision, error })
-        return removeThread(state, threadId)
+        const next = removeThread(state, threadId)
+        return { ...next, threadComments: { ...next.threadComments, [threadId]: failed } }
       }
       const matches = (item: Subject) =>
         item.subjectType === subject.subjectType && item.subjectId === subject.subjectId
@@ -499,6 +720,7 @@ function createCommentsClientFor<Types extends CommentsTypes>(
     confirm: (state: State, output: Output) => State
   ): Promise<Output> {
     const apply = scoped()
+    const signal = calls.signal
     const since = revision
     // A refusal invalidates both the preview and its eventual confirmation. If the thread
     // was already gone when the write started, we cannot rule out a match by subject.
@@ -518,6 +740,12 @@ function createCommentsClientFor<Types extends CommentsTypes>(
     }
     previews.delete(preview)
     apply((state) => (refused() ? state : confirm(change(state), output)))
+    if (!signal.aborted) {
+      await refreshQueries(client, [
+        ["comments", "listComments"],
+        ["comments", "getComment"]
+      ])
+    }
     return output
   }
 
@@ -566,51 +794,14 @@ function createCommentsClientFor<Types extends CommentsTypes>(
      */
     async loadCounts(subjectType: Types["subjectType"], subjectIds: readonly string[]) {
       const started = generation
-      const apply = scoped()
-      const since = revision
-      const unique = [...new Set(subjectIds)]
-      // Counts not loaded yet are marked as loading, so a reset meanwhile shows they're missing again.
-      const placeholders = (state: CommentsState["counts"], loadState: LoadState, ids = unique) =>
-        Object.fromEntries(
-          ids.flatMap((subjectId) => {
-            const key = countKey(subjectType, subjectId)
-            const current = state[key]
-            return current?.state === "ready" ? [] : [[key, { open: 0, total: 0, state: loadState }] as const]
-          })
-        )
-      apply((state) => ({ ...state, counts: { ...state.counts, ...placeholders(state.counts, "loading") } }))
       await Promise.all(
-        splitForAddress(unique, "subjectIds", 50).map(async (page) => {
+        [...new Set(subjectIds)].map(async (subjectId) => {
+          const target = { subjectType, subjectId }
           try {
-            const input: CountThreadsInput = { subjectType, subjectIds: page }
-            const { counts } = (await run("countThreads", input)) as { counts: Record<string, ThreadCounts | null> }
-            apply((state) => ({
-              ...state,
-              counts: {
-                ...state.counts,
-                ...Object.fromEntries(
-                  page
-                    .filter((subjectId) => !subjectRefusal({ subjectType, subjectId }, since))
-                    .map((subjectId) => [
-                      countKey(subjectType, subjectId),
-                      { ...(counts[subjectId] ?? { open: 0, total: 0 }), state: "ready" as const }
-                    ])
-                )
-              }
-            }))
+            await reload(client, threadCounts, target)
           } catch (error) {
-            if (started === generation && refusalStatus(error)) {
-              for (const subjectId of page) {
-                if (started !== generation) {
-                  break
-                }
-                refuse(error as Error, { subjectType, subjectId })
-              }
-            } else {
-              apply((state) => ({
-                ...state,
-                counts: { ...state.counts, ...placeholders(state.counts, "error", page) }
-              }))
+            if (started === generation) {
+              refuse(error as Error, target)
             }
             throw error
           }
@@ -854,6 +1045,10 @@ function createCommentsClientFor<Types extends CommentsTypes>(
       if (applied.includes(event.id)) {
         return
       }
+      void refreshQueries(client, [
+        ["comments", "listComments"],
+        ["comments", "getComment"]
+      ])
       applied.push(event.id)
       applied.splice(0, Math.max(0, applied.length - remembered))
       const thread = reviveThread<Thread>(event.thread)
@@ -897,9 +1092,7 @@ function createCommentsClientFor<Types extends CommentsTypes>(
      * store also does this by itself when a read shows someone else than the last one did.
      */
     reset() {
-      shown.clear()
-      shownBy.clear()
-      clear()
+      forget(client, "comments")
     },
 
     /**
@@ -1010,140 +1203,122 @@ function createCommentsClientFor<Types extends CommentsTypes>(
   /** Loads a page of a list: the first one, or the one after `cursor`. */
   async function loadPage(subject: Subject, options: ListOptions, cursor: string | null): Promise<void> {
     const since = revision
-    const key = listKey(subject, options)
     const { subjectType, subjectId } = subject
     const { status, sort } = options
-    const blank: ThreadList = {
-      subjectType,
-      subjectId,
-      status: status ?? null,
-      sort: sort ?? "lastActivityAt",
-      ids: [],
-      cursor: null,
-      state: "loading",
-      error: null,
-      viewer: null
-    }
-    const change = (changed: Partial<ThreadList>) => (state: State) => ({
-      ...state,
-      lists: { ...state.lists, [key]: { ...(state.lists[key] ?? blank), ...changed } }
-    })
+    const input = { subjectType, subjectId, status, sort: sort === "lastActivityAt" ? undefined : sort }
     const started = generation
-    const apply = scoped()
-    apply(change({ state: "loading", error: null }))
-    let page: ThreadPage<unknown>
     try {
-      const input: ListThreadsInput = { subjectType, subjectId, status, sort, cursor: cursor ?? undefined }
-      page = (await run("listThreads", input)) as typeof page
-    } catch (error) {
-      if (started === generation) {
-        refuse(error as Error, subject)
-        update(change({ state: "error", error: error as Error }))
+      if (cursor) {
+        await listThreads.more(client, input)
+      } else {
+        await cache.infiniteQuery({ ...listThreads.options(client, input), staleTime: 0, pages: 1 })
       }
+    } catch (error) {
+      if (started !== generation) {
+        throw aborted()
+      }
+      refuse(error as Error, subject)
       throw error
     }
     if (started !== generation || subjectRefusal(subject, since)) {
       return
     }
+    const page = cache.getQueryData<InfiniteData<ThreadPage<Thread>>>(listThreads.key(input))?.pages.at(-1)
+    if (!page) {
+      return
+    }
     if (isSomeoneElse(subject, page.viewer.author)) {
-      // Asked again rather than shown at once, so the page renders without a viewer in between and lets go of what the
-      // previous person was typing.
       clear()
       return loadPage(subject, options, null)
     }
-    const threads = page.threads
-      .map((thread) => reviveThread<Thread>(thread))
-      .filter((thread) => !refusalSince(thread.id, since))
-    const ids = threads.map((thread) => thread.id)
-    showedTo(subject, page.viewer, ids, null)
-    update((state) => {
-      const listed = cursor === null ? [] : (state.lists[key]?.ids ?? [])
-      // Threads that moved up through an event while paging are already listed, so they aren't repeated.
-      const merged = [...listed, ...ids.filter((id) => !listed.includes(id))]
-      const next = change({
-        ids: merged,
-        cursor: page.cursor,
-        state: "ready",
-        error: null,
-        viewer: namedViewer(page.viewer)
-      })(state)
-      return mergeUsers(
-        { ...next, threads: { ...next.threads, ...Object.fromEntries(threads.map((thread) => [thread.id, thread])) } },
-        page.users
-      )
-    })
+    showedTo(
+      subject,
+      page.viewer,
+      page.threads.map((thread) => thread.id),
+      null
+    )
+    if (guestName) {
+      update(named)
+    }
   }
 
-  /** Loads a thread and a page of its comments: the first one, or the one after `cursor`. */
+  function aborted() {
+    return new BetterAppsClientError("ABORTED", "The request was cancelled.", { status: 0 })
+  }
+
   async function loadComments(threadId: string, cursor: string | null): Promise<void> {
     const since = revision
-    const blank: ThreadComments = { ids: [], cursor: null, state: "loading", error: null, viewer: null }
-    const change = (changed: Partial<ThreadComments>) => (state: State) => ({
-      ...state,
-      threadComments: {
-        ...state.threadComments,
-        [threadId]: { ...(state.threadComments[threadId] ?? blank), ...changed }
-      }
-    })
     const started = generation
-    const apply = scoped()
-    apply(change({ state: "loading", error: null }))
-    const loading = (confirmed ?? store.getSnapshot()).threadComments[threadId]
-    let page: CommentPage<unknown> & { thread?: unknown }
+    const target = { threadId }
+    const key = detail.key(target)
+    const current = cache.getQueryData<CommentPage<Message> & { thread: Thread }>(key)
     try {
-      if (cursor === null) {
-        page = (await run("getThread", { threadId })) as typeof page
-      } else {
-        const input: ListCommentsInput = { threadId, cursor }
-        page = (await run("listComments", input)) as typeof page
+      if (cursor && current) {
+        const extra = await endpoints.listComments
+          .options(client, target)
+          .queryFn({ signal: calls.signal, pageParam: cursor })
+        if (started !== generation) {
+          throw aborted()
+        }
+        if (threadRefusal(current.thread, since)) {
+          return
+        }
+        if (isSomeoneElse(current.thread, extra.viewer.author)) {
+          clear()
+          return loadComments(threadId, null)
+        }
+        const latest = cache.getQueryData<typeof current>(key)
+        if (latest && latest.cursor === cursor) {
+          const known = new Set(latest.comments.map((row) => row.id))
+          // This page adds replies without refreshing the thread itself.
+          cache.setQueryData(
+            key,
+            {
+              ...latest,
+              cursor: extra.cursor,
+              comments: [...latest.comments, ...extra.comments.filter((row) => !known.has(row.id))],
+              users: { ...latest.users, ...extra.users }
+            },
+            { updatedAt: cache.getQueryState(key)?.dataUpdatedAt }
+          )
+        }
+        return
+      }
+      if (cache.getQueryState(key)?.fetchStatus === "fetching" && revision > 0) {
+        void cache.cancelQueries({ queryKey: key, exact: true })
+      }
+      const page = await reload(client, detail, target)
+      const thread = reviveThread<Thread>(page.thread)
+      const denied = threadRefusal(thread, since)
+      if (denied) {
+        deny(key, denied)
+        return
+      }
+      if (isSomeoneElse(thread, page.viewer.author)) {
+        clear()
+        return loadComments(threadId, null)
+      }
+      showedTo(thread, page.viewer, [threadId], threadId)
+      if (guestName) {
+        update(named)
       }
     } catch (error) {
-      if (started === generation) {
-        refuse(error as Error, undefined, threadId)
-        update(change({ state: "error", error: error as Error }))
+      if (started !== generation) {
+        throw aborted()
       }
+      if (!cache.getQueryState(key)?.error && revision !== since) {
+        return
+      }
+      if (cursor && current && error instanceof Error && !refusalStatus(error)) {
+        const entry = cache.getQueryCache().find({ queryKey: key })
+        if (entry?.state.data === current && entry.state.fetchStatus === "idle") {
+          entry.setState({ error, status: "error" })
+        }
+      }
+      refuse(error as Error, undefined, threadId)
+      deny(key, error as Error)
       throw error
     }
-    if (started !== generation) {
-      return
-    }
-    // Later pages come without the thread, which the first one brought. It's gone when it was deleted meanwhile.
-    const thread = page.thread ? reviveThread<Thread>(page.thread) : store.getSnapshot().threads[threadId]
-    if (!thread) {
-      return
-    }
-    const error = threadRefusal(thread, since)
-    if (error) {
-      // The first page can be the first time we learn the subject. Only settle this load's own placeholder.
-      apply((state) =>
-        state.threadComments[threadId] === loading ? change({ ...blank, state: "error", error })(state) : state
-      )
-      return
-    }
-    if (isSomeoneElse(thread, page.viewer.author)) {
-      clear()
-      return loadComments(threadId, null)
-    }
-    showedTo(thread, page.viewer, [threadId], threadId)
-    const comments = page.comments.map((comment) => reviveComment<Message>(comment))
-    const ids = comments.map((comment) => comment.id)
-    update((state) => {
-      const loaded = cursor === null ? [] : (state.threadComments[threadId]?.ids ?? [])
-      const next = change({
-        ids: [...loaded, ...ids.filter((id) => !loaded.includes(id))],
-        cursor: page.cursor,
-        state: "ready",
-        error: null,
-        viewer: namedViewer(page.viewer)
-      })(putThread(state, thread))
-      return mergeUsers(
-        {
-          ...next,
-          comments: { ...next.comments, ...Object.fromEntries(comments.map((comment) => [comment.id, comment])) }
-        },
-        page.users
-      )
-    })
   }
 
   async function setStatus(

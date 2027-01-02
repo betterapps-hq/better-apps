@@ -2,7 +2,7 @@ import { commentSubjectTypes, comments } from "@better-apps/comments"
 import { reactions } from "@better-apps/reactions"
 import { defineFeature, type BetterAppsApi, type OrgEvent } from "better-apps"
 import { describe, expect, it } from "vite-plus/test"
-import { add, minutes, receiver, setup, stopTheClock, travel, type TestApp } from "../test/app.js"
+import { add, minutes, receiver, setup, stopTheClock, travel, type TestApp } from "../test/app"
 
 stopTheClock()
 

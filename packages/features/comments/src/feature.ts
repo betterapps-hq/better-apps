@@ -1,8 +1,8 @@
 import type { AnchorKind } from "@better-apps/anchors"
 import { setupFeature, type Actor, type BetterAppsEvent, type UserProfile, type StandardSchemaV1 } from "better-apps"
-import { commentEvents } from "./events.js"
-import { commentsHttp } from "./http.js"
-import { inputs } from "./inputs.js"
+import { commentEvents } from "./events"
+import { commentsHttp } from "./http"
+import { inputs } from "./inputs"
 import type {
   CommentTarget,
   CommentsOptions,
@@ -19,7 +19,7 @@ import type {
   TypesOf,
   UpdateAnchorInput,
   UpdateThreadInput
-} from "./options.js"
+} from "./options"
 import {
   canViewThread,
   countThreads,
@@ -38,12 +38,12 @@ import {
   type ThreadCounts,
   type ThreadPage,
   type ThreadWithComments
-} from "./reads.js"
-import type { Config, Context } from "./runtime.js"
-import { commentsSchema } from "./schema.js"
-import type { ShownComment, ShownThread } from "./shown.js"
-import { commentGrants, commentSubjects } from "./subjects.js"
-import { moveSubject, recountThreads, removePerson, removeSubject, removeUser, type UpkeepStep } from "./upkeep.js"
+} from "./reads"
+import type { Config, Context } from "./runtime"
+import { commentsSchema } from "./schema"
+import type { ShownComment, ShownThread } from "./shown"
+import { commentGrants, commentSubjects } from "./subjects"
+import { moveSubject, recountThreads, removePerson, removeSubject, removeUser, type UpkeepStep } from "./upkeep"
 import {
   createThread,
   deleteComment,
@@ -55,7 +55,7 @@ import {
   resolveThread,
   updateAnchor,
   updateThread
-} from "./writes.js"
+} from "./writes"
 
 const { defineAction, defineFeature } = setupFeature({ events: commentEvents })
 

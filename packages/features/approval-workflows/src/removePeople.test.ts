@@ -12,9 +12,9 @@ import {
   stepOf,
   stopTheClock,
   type UserId
-} from "../test/app.js"
-import type { Flow } from "./index.js"
-import type { RemoveUserInput } from "./removePeople.js"
+} from "../test/app"
+import type { Flow } from "./index"
+import type { RemoveUserInput } from "./removePeople"
 import {
   assignmentModel,
   flowModel,
@@ -25,7 +25,7 @@ import {
   type LogRow,
   type ResponseRow,
   type RunRow
-} from "./schema.js"
+} from "./schema"
 
 stopTheClock()
 

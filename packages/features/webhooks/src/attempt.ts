@@ -1,16 +1,16 @@
 // The tries of deliveries, and what they mean for the destination. An address gets one event in a request, and a queue
 // gets many in one call, so what a try came to is saved for several at once.
 import type { WriteOperation } from "better-apps"
-import type { Config } from "./config.js"
-import type { Tools } from "./context.js"
-import { toFailed } from "./delivery.js"
-import { readDestination } from "./destinations.js"
-import { markOf } from "./encryption.js"
-import { isKept } from "./eraseEvents.js"
-import { paceOf, sendToQueue } from "./queue.js"
-import type { AttemptError } from "./records.js"
-import { isAccepted, sendRequest, type Answer, type NotMade } from "./request.js"
-import { isDown, spacingMs, wake } from "./schedule.js"
+import type { Config } from "./config"
+import type { Tools } from "./context"
+import { toFailed } from "./delivery"
+import { readDestination } from "./destinations"
+import { markOf } from "./encryption"
+import { isKept } from "./eraseEvents"
+import { paceOf, sendToQueue } from "./queue"
+import type { AttemptError } from "./records"
+import { isAccepted, sendRequest, type Answer, type NotMade } from "./request"
+import { isDown, spacingMs, wake } from "./schedule"
 import {
   attemptModel,
   deliveryModel,
@@ -21,10 +21,10 @@ import {
   type DestinationRow,
   type EventRow,
   type SecretRow
-} from "./schema.js"
-import { readSecrets } from "./storedSecrets.js"
-import { after, dayMs, hourMs, longestJitter, longestScheduleMs, secondMs } from "./times.js"
-import { contains, hasTime, is, isAfter, isIn, isNot, isUntil } from "./where.js"
+} from "./schema"
+import { readSecrets } from "./storedSecrets"
+import { after, dayMs, hourMs, longestJitter, longestScheduleMs, secondMs } from "./times"
+import { contains, hasTime, is, isAfter, isIn, isNot, isUntil } from "./where"
 
 /** A delivery that somebody has taken to try, with all that a try needs. */
 export type Taken = {

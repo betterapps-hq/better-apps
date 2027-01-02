@@ -1,5 +1,5 @@
 // What the app hears, made of the same records the calls return, with everything in them.
-import { isPresent, type Engine } from "./engine.js"
+import { isPresent, type Engine } from "./engine"
 import {
   as,
   isWhole,
@@ -10,10 +10,10 @@ import {
   type LoadedEvent,
   type LoadedSeries,
   type Placed
-} from "./load.js"
-import { whyNotLeave } from "./notice.js"
-import type { BookingStatus, EventSeries, Person, PersonInSeries, ScheduledEvent } from "./records.js"
-import { firstStatus, toBooking, toBookingEvent, toEvent, toPlaceStatus, toRights, toSeries } from "./views.js"
+} from "./load"
+import { whyNotLeave } from "./notice"
+import type { BookingStatus, EventSeries, Person, PersonInSeries, ScheduledEvent } from "./records"
+import { firstStatus, toBooking, toBookingEvent, toEvent, toPlaceStatus, toRights, toSeries } from "./views"
 
 function toPerson({ now }: Engine, loaded: BookedEvent): Person {
   const { id, userId, name, email, timeZone, additionalFields } = loaded.booking

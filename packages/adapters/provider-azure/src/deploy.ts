@@ -3,7 +3,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import type { DeploymentPlan, DeploymentRequest } from "better-apps"
-import { managedEngine } from "./databases.js"
+import { managedEngine } from "./databases"
 
 const additions = {
   storage: ["storage", "container"],

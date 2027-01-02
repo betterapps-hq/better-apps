@@ -1,5 +1,5 @@
 import { defineEvent, type ReceivedEventData, type Subjects } from "better-apps"
-import { exampleReaction } from "./examples.js"
+import { exampleReaction } from "./examples"
 
 /** What both reaction events carry, so a subscriber never needs to query back. */
 export interface ReactionEventData {

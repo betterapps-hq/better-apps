@@ -1,9 +1,9 @@
 import type { Actor, GrantCheck, Share, SubjectContext, SubjectDefinition, SubjectGrants } from "better-apps"
-import type { Config } from "./config.js"
-import { findIn } from "./loadRun.js"
-import { isSamePerson, partyOf, readAddresses, userParty, type Addresses } from "./people.js"
-import { canManage, canSeeData } from "./rules.js"
-import { assignmentModel, runModel, type AssignmentRow, type RunRow } from "./schema.js"
+import type { Config } from "./config"
+import { findIn } from "./loadRun"
+import { isSamePerson, partyOf, readAddresses, userParty, type Addresses } from "./people"
+import { canManage, canSeeData } from "./rules"
+import { assignmentModel, runModel, type AssignmentRow, type RunRow } from "./schema"
 
 /** The subject type for a run, so other features can attach to one, such as a discussion or a signed form. */
 export const workflowSubjectTypes = { run: "workflows.run" } as const

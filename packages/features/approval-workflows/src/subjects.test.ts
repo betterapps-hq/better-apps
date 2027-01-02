@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test"
-import { linkFor, sam, setup, visit } from "../test/app.js"
-import { workflowSubjectTypes, type Flow } from "./index.js"
+import { linkFor, sam, setup, visit } from "../test/app"
+import { workflowSubjectTypes, type Flow } from "./index"
 
 const review = { name: "Review", steps: [{ key: "legal", requires: [{ group: "legal" }] }] } as const satisfies Flow
 

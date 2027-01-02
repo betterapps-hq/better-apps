@@ -1,5 +1,5 @@
-import type { SeedContext } from "../../../tooling/adapter-test/test/seed-context.js"
-import type { DomainRow } from "../src/schema.js"
+import type { SeedContext } from "../../../tooling/adapter-test/test/seed-context"
+import type { DomainRow } from "../src/schema"
 
 export function seedDomains(random: SeedContext, orgId: string, createdBy: string): DomainRow[] {
   const hostname = orgId + ".example.test"

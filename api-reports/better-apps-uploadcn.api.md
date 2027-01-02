@@ -4,8 +4,8 @@
 
 ```ts
 
-import type { AttachmentsClient } from '@better-apps/attachments/client';
-import type { AttachmentSettings } from '@better-apps/attachments/client';
+import { AttachmentsClient } from '@better-apps/attachments/client';
+import { AttachmentSettings } from '@better-apps/attachments/client';
 import { FileInfo } from '@better-apps/attachments/client';
 import { Transport } from '@uploadcn/core';
 import { UploadAdapter } from '@uploadcn/core';

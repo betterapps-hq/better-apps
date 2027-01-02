@@ -1,4 +1,4 @@
-import type { DurationMetric, Telemetry, TelemetryAttributes } from "./telemetry.js"
+import type { DurationMetric, Telemetry, TelemetryAttributes } from "./telemetry"
 
 /** The part of an OpenTelemetry span that's used here. */
 export interface OpenTelemetrySpan {

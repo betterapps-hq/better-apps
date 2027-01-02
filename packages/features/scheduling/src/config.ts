@@ -1,11 +1,11 @@
 import type { StandardSchemaV1 } from "better-apps"
 import type { Serialized } from "better-apps/client"
 import type { z } from "zod"
-import { refuseInput, SchedulingError } from "./errors.js"
-import { createInputs, type Inputs } from "./inputs.js"
-import { defaultLimits, type SchedulingLimits } from "./limits.js"
-import type { SchedulingOptions } from "./options.js"
-import type { EventSettings, EventTypeSettings } from "./schema.js"
+import { refuseInput, SchedulingError } from "./errors"
+import { createInputs, type Inputs } from "./inputs"
+import { defaultLimits, type SchedulingLimits } from "./limits"
+import type { SchedulingOptions } from "./options"
+import type { EventSettings, EventTypeSettings } from "./schema"
 
 /** The options, checked once when the feature is created. */
 export type Config = {

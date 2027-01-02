@@ -41,7 +41,8 @@ export const AddsASubdomain: Story = {
     const added = within(await canvas.findByRole("article", { name: "acme.better-invoices.localhost" }))
     expect(added.getByText("Ready")).toBeVisible()
     expect(added.getByText("Primary")).toBeVisible()
-    expect(field).toHaveValue("")
+    // The list updates before the async submit finishes and resets the form.
+    await waitFor(() => expect(field).toHaveValue(""))
     expect(field).not.toHaveAttribute("aria-invalid", "true")
   }
 }

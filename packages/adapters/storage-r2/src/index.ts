@@ -1,7 +1,7 @@
 import type { StorageAdapter, StorageRange, StoredBody, StoredObject } from "@better-apps/attachments"
-import { encodeRfc3986, presign } from "./sigv4.js"
+import { encodeRfc3986, presign } from "./sigv4"
 
-export { presign, type Credentials, type PresignInput } from "./sigv4.js"
+export { presign, type Credentials, type PresignInput } from "./sigv4"
 
 /** An R2 range as the binding reports it. */
 export type R2RangeLike = { offset?: number | undefined; length?: number | undefined } | { suffix: number }

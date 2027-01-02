@@ -1,12 +1,12 @@
 import type { AnchorKind } from "@better-apps/anchors"
 import type { StandardSchemaV1 } from "better-apps"
-import { checkFlow, type FlowProblem, type KnownNames } from "./checkFlow.js"
-import { refuseInput } from "./errors.js"
-import { planFlow, type Flow, type Step } from "./flow.js"
-import { hookNameOf, sharedHooks } from "./hookNames.js"
-import { limits } from "./limits.js"
-import type { SubjectRules, WorkflowsOptions } from "./options.js"
-import type { Definition } from "./schema.js"
+import { checkFlow, type FlowProblem, type KnownNames } from "./checkFlow"
+import { refuseInput } from "./errors"
+import { planFlow, type Flow, type Step } from "./flow"
+import { hookNameOf, sharedHooks } from "./hookNames"
+import { limits } from "./limits"
+import type { SubjectRules, WorkflowsOptions } from "./options"
+import type { Definition } from "./schema"
 
 /** A flow a run can start with: how it's kept, and the schema that checks its data. */
 export type StartableFlow = {

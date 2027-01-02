@@ -1,4 +1,4 @@
-import { isValidCode, normalizeCode } from "./codes.js"
+import { isValidCode, normalizeCode } from "./codes"
 
 /** How many links that grant access the cookie remembers: the ones opened last. */
 export const rememberedGrants = 20

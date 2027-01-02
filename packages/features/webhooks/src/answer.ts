@@ -1,5 +1,5 @@
 // What's kept of a receiver's answer.
-import { secondMs } from "./times.js"
+import { secondMs } from "./times"
 
 /** The most that's kept of an answer, in bytes, and all that's read of an address's. */
 export const longestAnswer = 1024

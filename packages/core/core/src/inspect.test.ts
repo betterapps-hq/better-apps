@@ -1,5 +1,5 @@
 import { expect, it } from "vite-plus/test"
-import { verifySqlSchema } from "./inspect.js"
+import { verifySqlSchema } from "./inspect"
 
 it("accepts only the SQL Server unique filter for the nullable key columns", async () => {
   const schema = {

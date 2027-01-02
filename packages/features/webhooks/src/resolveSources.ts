@@ -1,6 +1,6 @@
 // The sources an app gives, checked once when it starts.
-import type { SourceDefinition, SourceDefinitions, SourceOptions } from "./defineSource.js"
-import { webhooksEvents } from "./events.js"
+import type { SourceDefinition, SourceDefinitions, SourceOptions } from "./defineSource"
+import { webhooksEvents } from "./events"
 
 /** 1 MB, which is more than nearly every sender sends. */
 const usualBodySize = 1024 * 1024

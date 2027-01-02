@@ -1,7 +1,7 @@
 // What a kind of source checks a request with.
-import { fromBase64 } from "./base64.js"
-import { SourceError } from "./errors.js"
-import { isSignedWith, joinBytes } from "./hmac.js"
+import { fromBase64 } from "./base64"
+import { SourceError } from "./errors"
+import { isSignedWith, joinBytes } from "./hmac"
 
 /** How far from now a signed time can be, either way. Stripe and Standard Webhooks both advise this. */
 const toleranceSeconds = 5 * 60

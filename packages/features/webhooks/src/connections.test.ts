@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vite-plus/test"
-import { add, encryptionKey, hours, minutes, setup, start, stopTheClock, travel, type UserId } from "../test/app.js"
-import { fromGithub, fromShopify, fromStandard, shopifySecret, standardSecret, stripeSecret } from "../test/senders.js"
-import type { WebhookConnection, WebhooksOptions } from "./index.js"
-import { github, shopify, standardWebhooks, stripe } from "./sources.js"
+import { add, encryptionKey, hours, minutes, setup, start, stopTheClock, travel, type UserId } from "../test/app"
+import { fromGithub, fromShopify, fromStandard, shopifySecret, standardSecret, stripeSecret } from "../test/senders"
+import type { WebhookConnection, WebhooksOptions } from "./index"
+import { github, shopify, standardWebhooks, stripe } from "./sources"
 
 stopTheClock()
 

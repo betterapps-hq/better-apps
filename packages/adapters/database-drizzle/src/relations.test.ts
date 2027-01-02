@@ -1,9 +1,9 @@
 import { sqliteTable, text } from "drizzle-orm/sqlite-core"
 import { drizzle } from "drizzle-orm/sqlite-proxy"
 import { afterEach, beforeEach } from "vite-plus/test"
-import { relationSchema, relationTests } from "../../../tooling/adapter-test/test/relations.js"
-import { open, sqliteSchema } from "../test/databases.js"
-import { drizzleAdapter } from "./index.js"
+import { relationSchema, relationTests } from "../../../tooling/adapter-test/test/relations"
+import { open, sqliteSchema } from "../test/databases"
+import { drizzleAdapter } from "./index"
 
 const schema = {
   ...sqliteSchema,

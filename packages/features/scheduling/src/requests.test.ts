@@ -15,7 +15,7 @@ import {
   stopTheClock,
   visitor,
   type TestApp
-} from "../test/app.js"
+} from "../test/app"
 
 stopTheClock()
 

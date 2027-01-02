@@ -29,7 +29,7 @@
     "CHANGELOG.md"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
+    "build": "vp pack",
     "prepack": "pnpm build",
     "sync:better-auth": "node scripts/sync-better-auth.ts",
     "test": "vp test run",

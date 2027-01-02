@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vite-plus/test"
-import { memoryDatabase } from "../test/memory-database.js"
-import { BetterAppsError, pageCursor, readPage, type Row, type SortBy } from "./index.js"
+import { memoryDatabase } from "../test/memory-database"
+import { BetterAppsError, pageCursor, readPage, type Row, type SortBy } from "./index"
 
 const start = Date.UTC(2026, 0, 1)
 const idOf = (index: number) => `note-${String(index).padStart(4, "0")}`

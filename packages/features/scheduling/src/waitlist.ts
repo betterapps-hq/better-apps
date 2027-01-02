@@ -2,8 +2,8 @@
 // the change that sets it free, so nobody who comes later can book it first. Only so many people are helped in one
 // change. The others follow right after, and until then nobody can slip past them.
 import type { Where } from "better-apps"
-import { byRule, logEvent, logSeries, rowsIn, send, type Draft, type PlaceUpdate } from "./change.js"
-import { groupsOf, isPresent, unique, type Engine } from "./engine.js"
+import { byRule, logEvent, logSeries, rowsIn, send, type Draft, type PlaceUpdate } from "./change"
+import { groupsOf, isPresent, unique, type Engine } from "./engine"
 import {
   wholeSeriesOf,
   endedByRule,
@@ -20,12 +20,12 @@ import {
   type LoadedBooking,
   type LoadedEvent,
   type LoadedSeries
-} from "./load.js"
-import { minute } from "./localTime.js"
-import { aboutBooking, aboutConfirmed, aboutWaiting, statusBefore } from "./messages.js"
-import { setPlace } from "./places.js"
-import type { EndingRule, Waitlist } from "./records.js"
-import { askHosts } from "./requests.js"
+} from "./load"
+import { minute } from "./localTime"
+import { aboutBooking, aboutConfirmed, aboutWaiting, statusBefore } from "./messages"
+import { setPlace } from "./places"
+import type { EndingRule, Waitlist } from "./records"
+import { askHosts } from "./requests"
 import {
   attendeeModel,
   bookingModel,
@@ -33,10 +33,10 @@ import {
   type AttendeeRow,
   type BookingRow,
   type EventSettings
-} from "./schema.js"
-import { toEndedBy } from "./views.js"
-import { seriesWaitlistCloses, isWaitlistClosed, waitlistCloses } from "./waitlistTime.js"
-import { aheadIn, askToJoin, leftOf, setMember } from "./wholeSeries.js"
+} from "./schema"
+import { toEndedBy } from "./views"
+import { seriesWaitlistCloses, isWaitlistClosed, waitlistCloses } from "./waitlistTime"
+import { aheadIn, askToJoin, leftOf, setMember } from "./wholeSeries"
 
 /** What's written for someone who gets a place, besides the place itself: their booking, the log and messages. */
 const rowsOfEach = 4

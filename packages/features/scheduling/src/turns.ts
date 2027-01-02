@@ -3,7 +3,7 @@
 // slow down the one who gets through. Only so many read at once too, or a crowd would keep everyone waiting until it's
 // too late for all of them. It goes for one server, and nothing relies on it: another server can still be first. Each
 // waits on a timer of its own, since one request on Cloudflare Workers can't wait for something that another one does.
-import type { Draft } from "./change.js"
+import type { Draft } from "./change"
 
 /** Someone who's changing something now. Those who came first go first. */
 type Place = {

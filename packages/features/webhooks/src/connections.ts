@@ -1,8 +1,8 @@
 import type { DatabaseAdapter, WriteOperation } from "better-apps"
-import type { Config } from "./config.js"
-import type { WebhookConnection } from "./records.js"
-import { connectionModel, secretModel, type ConnectionRow, type SecretRow } from "./schema.js"
-import { is, isIn } from "./where.js"
+import type { Config } from "./config"
+import type { WebhookConnection } from "./records"
+import { connectionModel, secretModel, type ConnectionRow, type SecretRow } from "./schema"
+import { is, isIn } from "./where"
 
 /** Where a connection's sender posts to, under the app's origin. */
 export const toConnectionPath = ({ path }: Pick<Config, "path">, id: string): string =>

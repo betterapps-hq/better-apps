@@ -5,8 +5,8 @@ import { presence } from "@better-apps/presence"
 import { webhooks } from "@better-apps/webhooks"
 import { createBetterApps, localIdentity } from "better-apps"
 import { afterEach, expect, it, vi } from "vite-plus/test"
-import { azureDns } from "./dns.js"
-import { azure, runAzure } from "./index.js"
+import { azureDns } from "./dns"
+import { azure, runAzure } from "./index"
 
 vi.mock("node:dns/promises", async (importOriginal) => ({
   ...(await importOriginal<typeof import("node:dns/promises")>()),

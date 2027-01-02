@@ -9,11 +9,11 @@ import type {
   Subjects,
   Where
 } from "better-apps"
-import type { Config } from "./config.js"
-import { notFound, SchedulingError, type Thing } from "./errors.js"
-import type { SentEvents } from "./events.js"
-import { pagesOf } from "./pagesOf.js"
-import { scheduleModel, type ScheduleRow } from "./schema.js"
+import type { Config } from "./config"
+import { notFound, SchedulingError, type Thing } from "./errors"
+import type { SentEvents } from "./events"
+import { pagesOf } from "./pagesOf"
+import { scheduleModel, type ScheduleRow } from "./schema"
 
 export type Context = ActionContext<unknown, SentEvents>
 

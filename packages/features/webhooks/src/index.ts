@@ -1,4 +1,4 @@
-export type { ConnectableSourceName, WebhookEventOf, WebhookEventType } from "./appTypes.js"
+export type { ConnectableSourceName, WebhookEventOf, WebhookEventType } from "./appTypes"
 export type {
   AddConnectionSecretInput,
   AttemptPage,
@@ -41,13 +41,13 @@ export type {
   WebhooksCalls,
   WebhookTargetInput,
   WhoseInput
-} from "./calls.js"
-export { defaultRetryDelays } from "./config.js"
-export type { DataSchema, MaybeSchema, MetadataFilter, MetadataInput, MetadataOf } from "./data.js"
-export { QueueSetupError, WebhooksError, type Refusal, type WebhooksErrorCode } from "./errors.js"
-export { webhooksEvents, type WebhooksEventData, type WebhooksEvents } from "./events.js"
-export { webhooks, type WebhooksFeature } from "./feature.js"
-export type { OutgoingEvent, SendResult, SendWebhook, WebhooksOptions } from "./options.js"
+} from "./calls"
+export { defaultRetryDelays } from "./config"
+export type { DataSchema, MaybeSchema, MetadataFilter, MetadataInput, MetadataOf } from "./data"
+export { QueueSetupError, WebhooksError, type Refusal, type WebhooksErrorCode } from "./errors"
+export { webhooksEvents, type WebhooksEventData, type WebhooksEvents } from "./events"
+export { webhooks, type WebhooksFeature } from "./feature"
+export type { OutgoingEvent, SendResult, SendWebhook, WebhooksOptions } from "./options"
 export type {
   QueueAdapter,
   QueueAdapters,
@@ -57,7 +57,7 @@ export type {
   QueueTypeIn,
   WebhookQueue,
   WebhookQueueType
-} from "./queueAdapter.js"
+} from "./queueAdapter"
 export type {
   AttemptError,
   DeliveryStatus,
@@ -82,5 +82,5 @@ export type {
   WebhookSecret,
   WebhookSource,
   WebhookTarget
-} from "./records.js"
-export { webhooksSchema } from "./schema.js"
+} from "./records"
+export { webhooksSchema } from "./schema"

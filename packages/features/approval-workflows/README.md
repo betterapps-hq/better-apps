@@ -624,3 +624,9 @@ that [hears every event](../../core/better-apps/README.md#hearing-every-event) g
 
 `workflows.run` answers `isRestricted` by the same rule for its record, and for a run that's gone, so what other
 features attach to a run follows it too.
+
+## Query repository
+
+Use `createWorkflowsRepository<typeof app>().endpoints` from `@better-apps/approval-workflows/query` in loaders and
+`createWorkflowsRepository<typeof app>()` from `@better-apps/approval-workflows/react` for typed hooks. Both use the
+[same client cache](../../core/query/README.md).

@@ -1,9 +1,9 @@
-import type { Config } from "./config.js"
-import type { Step } from "./flow.js"
-import type { AskCondition } from "./moveRun.js"
-import type { RouteResponse, RunInfo } from "./options.js"
-import { peopleInput, starterOf, toParty, toPerson, type Party } from "./people.js"
-import type { BlockedBy, ResponseRow, RunRow, StepRow } from "./schema.js"
+import type { Config } from "./config"
+import type { Step } from "./flow"
+import type { AskCondition } from "./moveRun"
+import type { RouteResponse, RunInfo } from "./options"
+import { peopleInput, starterOf, toParty, toPerson, type Party } from "./people"
+import type { BlockedBy, ResponseRow, RunRow, StepRow } from "./schema"
 
 /** Code of the app's that failed, named for its admins. The cause is the app's own error. */
 export class AppCodeError extends Error {

@@ -1,9 +1,9 @@
 import { setupFeature } from "better-apps"
 import { describe, expect, it, vi } from "vite-plus/test"
-import { add, hours, minutes, receiver, setup, stopTheClock, type TestApp } from "../test/app.js"
-import { createLatch } from "../test/receivers.js"
-import { fromStripe, stripeEvent, stripeSecret } from "../test/senders.js"
-import { stripe } from "./sources.js"
+import { add, hours, minutes, receiver, setup, stopTheClock, type TestApp } from "../test/app"
+import { createLatch } from "../test/receivers"
+import { fromStripe, stripeEvent, stripeSecret } from "../test/senders"
+import { stripe } from "./sources"
 
 stopTheClock()
 

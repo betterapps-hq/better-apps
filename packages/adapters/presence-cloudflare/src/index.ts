@@ -1,2 +1,2 @@
-export { cloudflarePresence, type CloudflarePresenceOptions } from "./cloudflare.js"
-export { remotePresence, type RemotePresenceOptions } from "./remote.js"
+export { cloudflarePresence, type CloudflarePresenceOptions } from "./cloudflare"
+export { remotePresence, type RemotePresenceOptions } from "./remote"

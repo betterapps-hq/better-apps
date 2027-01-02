@@ -1,6 +1,6 @@
 import { adapterTestSchema as schema } from "@better-apps/adapter-test"
 import { it, expect } from "vite-plus/test"
-import { prismaAdapter, transactionWrite } from "./index.js"
+import { prismaAdapter, transactionWrite } from "./index"
 
 function recordingMongo() {
   const pipelines: unknown[][] = []

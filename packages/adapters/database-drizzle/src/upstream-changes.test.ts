@@ -1,5 +1,5 @@
 import { expect, it } from "vite-plus/test"
-import { compareTests } from "../scripts/upstream-changes.js"
+import { compareTests } from "../scripts/upstream-changes"
 
 const suites = [
   { include: ["packages/core/**/*.test.ts"], review: ["factory.test.ts"] },

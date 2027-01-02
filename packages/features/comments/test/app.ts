@@ -13,7 +13,7 @@ import {
   type Share,
   type SubjectDefinition
 } from "better-apps"
-import { commentEvents, comments, CommentsError, type CommentsOptions } from "../src/index.js"
+import { commentEvents, comments, CommentsError, type CommentsOptions } from "../src/index"
 
 export const users = [
   { id: "ada", name: "Ada Lovelace", email: "ada@acme.test", orgId: "acme", roles: ["admin"] },

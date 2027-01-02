@@ -5,29 +5,37 @@
 ```ts
 
 import { ActionDefinition } from 'better-apps';
-import type { Actor } from 'better-apps';
-import type { Anchor } from '@better-apps/anchors';
-import type { AnchorKind } from '@better-apps/anchors';
-import type { Author } from 'better-apps';
-import type { BetterApp } from 'better-apps';
+import { Actor } from 'better-apps';
+import { Anchor } from '@better-apps/anchors';
+import { AnchorKind } from '@better-apps/anchors';
+import { Author } from 'better-apps';
+import { BetterApp } from 'better-apps';
 import { BetterAppsClient } from 'better-apps/client';
 import { BetterAppsEvent } from 'better-apps';
 import { CallOptions } from 'better-apps/client';
+import { CommandOperation } from '@better-apps/query';
 import { EventContext } from 'better-apps';
 import { EventDefinition } from 'better-apps';
 import { EventHandlers } from 'better-apps';
+import { FeatureRepository } from '@better-apps/query';
 import { FeatureSchema } from 'better-apps';
-import type { InferSchemaInput } from 'better-apps';
-import type { InferSchemaOutput } from 'better-apps';
+import { InferSchemaInput } from 'better-apps';
+import { InferSchemaOutput } from 'better-apps';
 import { InputIssue } from 'better-apps';
+import { InputOfAction } from '@better-apps/query';
 import { JsonValue } from 'better-apps/client';
+import { MutationOperation } from '@better-apps/query';
 import { OrgEventDefinition } from 'better-apps';
+import { OutputOfAction } from '@better-apps/query';
+import { PageOperation } from '@better-apps/query';
+import { QueryOperation } from '@better-apps/query';
+import { Repository } from '@better-apps/react';
 import { RouteDefinition } from 'better-apps';
-import type { Serialized } from 'better-apps/client';
-import type { Share as Share_2 } from 'better-apps';
+import { Serialized } from 'better-apps/client';
+import { Share as Share_2 } from 'better-apps';
+import { Snapshot } from '@better-apps/query';
 import { StandardSchemaV1 } from 'better-apps';
-import { Store } from 'better-apps/client';
-import type { SubjectArgs } from 'better-apps';
+import { SubjectArgs } from 'better-apps';
 import { SubjectDefinition } from 'better-apps';
 import { SubjectGrants } from 'better-apps';
 import { SubjectRef } from 'better-apps';
@@ -51,6 +59,9 @@ export function createWorkflowHooks<App = BetterApp>(): WorkflowHooks<App>;
 export function createWorkflowsClient<App = BetterApp>(client: BetterAppsClient<App>): WorkflowsClient<App>;
 
 // @public
+export function createWorkflowsRepository<App = BetterApp>(): WorkflowsRepository<App>;
+
+// @public
 export type DehydratedWorkflows = {
     reads: Record<string, JsonValue>;
 };
@@ -59,15 +70,13 @@ export type DehydratedWorkflows = {
 // Warning: (ae-forgotten-export) The symbol "WorkflowRun" needs to be exported by the entry point react.d.ts
 //
 // @public
-export type FlowRun<Options extends WorkflowsOptions, Key extends FlowKeyOf<Options> = FlowKeyOf<Options>> = {
-    [Each in Key]: Omit<WorkflowRun, "subjectType" | "flow" | "data" | "step" | "steps"> & {
+export type FlowRun<Options extends WorkflowsOptions, Key extends FlowKeyOf<Options> = FlowKeyOf<Options>> = { [Each in Key]: Omit<WorkflowRun, "subjectType" | "flow" | "data" | "step" | "steps"> & {
         subjectType: SubjectTypeOf<Options>;
         flow: Each;
         data: DataOf<Options["flows"][Each]>;
         step: FlowStep<Options["flows"][Each]> | null;
         steps: FlowStep<Options["flows"][Each]>[];
-    };
-}[Key];
+    }; }[Key];
 
 // Warning: (ae-forgotten-export) The symbol "RunAndViewer" needs to be exported by the entry point react.d.ts
 //
@@ -80,7 +89,7 @@ export type FlowRunAndViewer<Options extends WorkflowsOptions> = Omit<RunAndView
 // Warning: (ae-forgotten-export) The symbol "ServerOnly" needs to be exported by the entry point react.d.ts
 //
 // @public
-export type FlowStartInput<Options extends WorkflowsOptions, Key extends FlowKeyOf<Options>> = OwnStartInputOf<Options, Key> extends infer Start ? Start extends unknown ? Omit<Start, "subjectType" | "subjectId" | "spot" | "flow" | ServerOnly> : never : never;
+export type FlowStartInput<Options extends WorkflowsOptions, Key extends FlowKeyOf<Options>> = OwnStartInputOf<Options, Key> extends (infer Start) ? Start extends unknown ? Omit<Start, "subjectType" | "subjectId" | "spot" | "flow" | ServerOnly> : never : never;
 
 // Warning: (ae-forgotten-export) The symbol "Flow" needs to be exported by the entry point react.d.ts
 // Warning: (ae-forgotten-export) The symbol "RunStep" needs to be exported by the entry point react.d.ts
@@ -156,9 +165,7 @@ export type OrganizationFlowsResult<Options extends WorkflowsOptions> = ReadResu
 // Warning: (ae-forgotten-export) The symbol "StartInput" needs to be exported by the entry point react.d.ts
 //
 // @public
-export type OrganizationWorkflowResult<Options extends WorkflowsOptions> = LatestRunResult<OrganizationFlowRun<Options>, [
-input?: Pick<StartInput, "anchor" | "version" | "title" | "data" | "approvers">
-]>;
+export type OrganizationWorkflowResult<Options extends WorkflowsOptions> = LatestRunResult<OrganizationFlowRun<Options>, [input?: Pick<StartInput, "anchor" | "version" | "title" | "data" | "approvers">]>;
 
 // @public
 export type PagedName = "list" | "listCheckRuns" | "inbox" | "history" | "organizationHistory";
@@ -269,7 +276,7 @@ export type Said = {
 // Warning: (ae-forgotten-export) The symbol "StartInputOf" needs to be exported by the entry point react.d.ts
 //
 // @public
-export type SpotStartInput<Options extends WorkflowsOptions> = StartInputOf<Options> extends infer Start ? Start extends unknown ? Omit<Start, "subjectType" | "subjectId" | ServerOnly> : never : never;
+export type SpotStartInput<Options extends WorkflowsOptions> = StartInputOf<Options> extends (infer Start) ? Start extends unknown ? Omit<Start, "subjectType" | "subjectId" | ServerOnly> : never : never;
 
 // @public
 export type StatusTarget<Options extends WorkflowsOptions> = RecordTarget<SubjectTypeOf<Options>> & {
@@ -290,7 +297,7 @@ export type WorkflowResult<Options extends WorkflowsOptions, Key extends FlowKey
 
 // @public
 export type WorkflowsClient<App = BetterApp> = {
-    store: Store<WorkflowsState>;
+    store: Snapshot<WorkflowsState>;
     find<Name extends ReadName>(name: Name, input: ReadInput<App, Name>): Read<Reads[Name]["data"]> | undefined;
     load<Name extends ReadName>(name: Name, input: ReadInput<App, Name>): Promise<void>;
     loadMore<Name extends PagedName>(name: Name, input: ReadInput<App, Name>): Promise<void>;
@@ -304,6 +311,14 @@ export type WorkflowsClient<App = BetterApp> = {
     dehydrate(): DehydratedWorkflows;
     hydrate(snapshot: DehydratedWorkflows): void;
 };
+
+// Warning: (ae-forgotten-export) The symbol "createWorkflowsRepository_2" needs to be exported by the entry point react.d.ts
+//
+// @public (undocumented)
+export type WorkflowsRepository<App = BetterApp> = Repository<ReturnType<typeof createWorkflowsRepository_2<App>>["endpoints"]>;
+
+// @public (undocumented)
+export const workflowsRepository: WorkflowsRepository;
 
 // @public
 export type WorkflowsState = {
@@ -353,33 +368,33 @@ export type Writes = {
 
 // Warnings were encountered during analysis:
 //
-// dist/appTypes.d.ts:18:5 - (ae-forgotten-export) The symbol "StepKeyOf" needs to be exported by the entry point react.d.ts
-// dist/appTypes.d.ts:23:9 - (ae-forgotten-export) The symbol "SubjectTypeOf" needs to be exported by the entry point react.d.ts
-// dist/appTypes.d.ts:25:9 - (ae-forgotten-export) The symbol "DataOf" needs to be exported by the entry point react.d.ts
-// dist/react.d.ts:95:9 - (ae-forgotten-export) The symbol "OneOfMany" needs to be exported by the entry point react.d.ts
-// dist/react.d.ts:103:5 - (ae-forgotten-export) The symbol "ReassignInput" needs to be exported by the entry point react.d.ts
-// dist/react.d.ts:105:5 - (ae-forgotten-export) The symbol "OverrideInputOf" needs to be exported by the entry point react.d.ts
-// dist/react.d.ts:111:5 - (ae-forgotten-export) The symbol "ExtendInput" needs to be exported by the entry point react.d.ts
-// dist/react.d.ts:112:5 - (ae-forgotten-export) The symbol "CancelInput" needs to be exported by the entry point react.d.ts
-// dist/react.d.ts:116:5 - (ae-forgotten-export) The symbol "OrganizationFlowSummary" needs to be exported by the entry point react.d.ts
-// dist/react.d.ts:118:5 - (ae-forgotten-export) The symbol "OrganizationFlow" needs to be exported by the entry point react.d.ts
-// dist/react.d.ts:119:5 - (ae-forgotten-export) The symbol "CreateFlowInputOf" needs to be exported by the entry point react.d.ts
-// dist/react.d.ts:120:5 - (ae-forgotten-export) The symbol "UpdateFlowInputOf" needs to be exported by the entry point react.d.ts
-// dist/react.d.ts:122:5 - (ae-forgotten-export) The symbol "RemoveFlowInput" needs to be exported by the entry point react.d.ts
-// dist/react.d.ts:130:5 - (ae-forgotten-export) The symbol "RunFlowKeyOf" needs to be exported by the entry point react.d.ts
-// dist/react.d.ts:133:5 - (ae-forgotten-export) The symbol "CheckKeyOf" needs to be exported by the entry point react.d.ts
-// dist/reads.d.ts:22:9 - (ae-forgotten-export) The symbol "RunInput" needs to be exported by the entry point react.d.ts
-// dist/reads.d.ts:26:9 - (ae-forgotten-export) The symbol "LatestInput" needs to be exported by the entry point react.d.ts
-// dist/reads.d.ts:30:9 - (ae-forgotten-export) The symbol "ListInput" needs to be exported by the entry point react.d.ts
-// dist/reads.d.ts:34:9 - (ae-forgotten-export) The symbol "ListCheckRunsInput" needs to be exported by the entry point react.d.ts
-// dist/reads.d.ts:47:9 - (ae-forgotten-export) The symbol "HistoryEntry" needs to be exported by the entry point react.d.ts
-// dist/reads.d.ts:51:9 - (ae-forgotten-export) The symbol "StatusInput" needs to be exported by the entry point react.d.ts
-// dist/reads.d.ts:52:9 - (ae-forgotten-export) The symbol "RunStatus" needs to be exported by the entry point react.d.ts
-// dist/reads.d.ts:55:9 - (ae-forgotten-export) The symbol "PreviewInput" needs to be exported by the entry point react.d.ts
-// dist/reads.d.ts:56:9 - (ae-forgotten-export) The symbol "FlowPreview" needs to be exported by the entry point react.d.ts
-// dist/reads.d.ts:63:9 - (ae-forgotten-export) The symbol "FlowRef" needs to be exported by the entry point react.d.ts
-// dist/reads.d.ts:67:9 - (ae-forgotten-export) The symbol "OrganizationHistoryInput" needs to be exported by the entry point react.d.ts
-// dist/reads.d.ts:68:9 - (ae-forgotten-export) The symbol "OrganizationEntry" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:20:3 - (ae-forgotten-export) The symbol "StepKeyOf" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:24:3 - (ae-forgotten-export) The symbol "SubjectTypeOf" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:26:3 - (ae-forgotten-export) The symbol "DataOf" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:126:5 - (ae-forgotten-export) The symbol "OneOfMany" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:134:3 - (ae-forgotten-export) The symbol "ReassignInput" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:136:3 - (ae-forgotten-export) The symbol "OverrideInputOf" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:142:3 - (ae-forgotten-export) The symbol "ExtendInput" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:143:3 - (ae-forgotten-export) The symbol "CancelInput" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:147:3 - (ae-forgotten-export) The symbol "OrganizationFlowSummary" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:149:3 - (ae-forgotten-export) The symbol "OrganizationFlow" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:150:3 - (ae-forgotten-export) The symbol "CreateFlowInputOf" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:151:3 - (ae-forgotten-export) The symbol "UpdateFlowInputOf" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:153:3 - (ae-forgotten-export) The symbol "RemoveFlowInput" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:161:3 - (ae-forgotten-export) The symbol "RunFlowKeyOf" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:164:3 - (ae-forgotten-export) The symbol "CheckKeyOf" needs to be exported by the entry point react.d.ts
+// dist/reads-a8e3b1a4.d.ts:15:5 - (ae-forgotten-export) The symbol "RunInput" needs to be exported by the entry point react.d.ts
+// dist/reads-a8e3b1a4.d.ts:19:5 - (ae-forgotten-export) The symbol "LatestInput" needs to be exported by the entry point react.d.ts
+// dist/reads-a8e3b1a4.d.ts:23:5 - (ae-forgotten-export) The symbol "ListInput" needs to be exported by the entry point react.d.ts
+// dist/reads-a8e3b1a4.d.ts:27:5 - (ae-forgotten-export) The symbol "ListCheckRunsInput" needs to be exported by the entry point react.d.ts
+// dist/reads-a8e3b1a4.d.ts:40:5 - (ae-forgotten-export) The symbol "HistoryEntry" needs to be exported by the entry point react.d.ts
+// dist/reads-a8e3b1a4.d.ts:44:5 - (ae-forgotten-export) The symbol "StatusInput" needs to be exported by the entry point react.d.ts
+// dist/reads-a8e3b1a4.d.ts:45:5 - (ae-forgotten-export) The symbol "RunStatus" needs to be exported by the entry point react.d.ts
+// dist/reads-a8e3b1a4.d.ts:48:5 - (ae-forgotten-export) The symbol "PreviewInput" needs to be exported by the entry point react.d.ts
+// dist/reads-a8e3b1a4.d.ts:49:5 - (ae-forgotten-export) The symbol "FlowPreview" needs to be exported by the entry point react.d.ts
+// dist/reads-a8e3b1a4.d.ts:56:5 - (ae-forgotten-export) The symbol "FlowRef" needs to be exported by the entry point react.d.ts
+// dist/reads-a8e3b1a4.d.ts:60:5 - (ae-forgotten-export) The symbol "OrganizationHistoryInput" needs to be exported by the entry point react.d.ts
+// dist/reads-a8e3b1a4.d.ts:61:5 - (ae-forgotten-export) The symbol "OrganizationEntry" needs to be exported by the entry point react.d.ts
 
 // (No @packageDocumentation comment for this package)
 

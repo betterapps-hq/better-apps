@@ -1,6 +1,6 @@
 import type { DatabaseAdapterFactory, DatabaseSchema } from "better-apps"
 import { expect, it } from "vite-plus/test"
-import { generateSchema, generateTables } from "./generate.js"
+import { generateSchema, generateTables } from "./generate"
 
 const tables: DatabaseSchema = {
   "notes.entry": {

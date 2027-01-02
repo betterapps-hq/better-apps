@@ -1,21 +1,17 @@
-// The browser half of webhooks, for any framework: a store of what's been read, and the calls that change it. It
-// imports nothing that only a server needs.
+import { onFeatureReset, queryClientFor, bindReads, type ReadSource, type ReadView as Read } from "@better-apps/query"
 import type { BetterApp } from "better-apps"
 import {
-  createQueryStore,
   queryKey,
   type QueryData as Answer,
-  type QueryRead as Read,
-  type QueryState as WebhooksState,
   untilRemoved,
   type BetterAppsClient,
   type CallOptions,
-  type Serialized,
-  type Store
+  type Serialized
 } from "better-apps/client"
-import { accessKey, errorFor, type ReadName } from "./accessKey.js"
-import type { WebhookEventOf, WebhookEventType } from "./appTypes.js"
-import type { WebhooksFeature } from "./feature.js"
+import { errorFor, type ReadName } from "./accessKey"
+import type { WebhookEventOf, WebhookEventType } from "./appTypes"
+import type { WebhooksFeature } from "./feature"
+import { createWebhooksRepository } from "./query"
 import type {
   EventTypeExample,
   NewWebhookConnectionSecret,
@@ -30,8 +26,8 @@ import type {
   WebhookDestinationWithCounts,
   WebhookSecret,
   WebhookTarget
-} from "./records.js"
-import type { WebhookEvent } from "./verify.js"
+} from "./records"
+import type { WebhookEvent } from "./verify"
 
 type Api = BetterAppsClient<BetterApp<readonly [WebhooksFeature]>>["webhooks"]
 
@@ -227,10 +223,10 @@ export type PagedName =
 /** The calls that change something, or send something. */
 export type WriteName = Exclude<CallName, ReadName>
 
-export type { Read, WebhooksState }
+export type { Read }
 
-export type WebhooksClient<App = BetterApp> = {
-  store: Store<WebhooksState>
+export type WebhooksClient<App = BetterApp> = ReadSource & {
+  entries(): Read[]
   /** What the store has of a read, or `undefined` before it's first asked for. */
   find<Name extends ReadName>(name: Name, input: InputOf<App, Name>): Read<OutputOf<App, Name>> | undefined
   /** Loads something into the store. A list that's longer than a page keeps its length. Any error is in the store. */
@@ -330,27 +326,30 @@ const removals: Partial<Record<WriteName, string>> = {
   removeConnectionSecret: "secretId"
 }
 
-function createClientFor(api: Record<CallName, (input: unknown, options: CallOptions) => Promise<unknown>>) {
+function createClientFor(
+  client: object,
+  api: Record<CallName, (input: unknown, options: CallOptions) => Promise<unknown>>
+) {
   const removedIds = new Set<unknown>()
   const send = async (name: CallName, input: Answer, signal: AbortSignal) =>
     (await api[name](input, { signal })) as Answer
-  const { write, reset, invalidate, ...queries } = createQueryStore<ReadName, Answer | undefined>({
-    read: send,
-    accessKey,
-    errorFor: errorFor(removedIds),
-    page(name) {
-      const rows = pagedRows[name]
-      return rows ? { rows } : undefined
-    }
+  onFeatureReset(client, "webhooks", () => {
+    removedIds.clear()
   })
-
+  const { write, invalidate, ...queries } = bindReads(
+    client,
+    createWebhooksRepository(),
+    pagedRows,
+    undefined,
+    errorFor(removedIds)
+  )
   async function makeChange(name: WriteName, input: Answer, signal: AbortSignal): Promise<Answer | undefined> {
     const removed = removals[name]
     if (removed !== undefined) {
       await untilRemoved(send(name, input, signal))
       if (!signal.aborted) {
         const id = input[removed] as string
-        const { reads: held } = queries.store.getSnapshot()
+        const held = queries.entries()
         const deliveryIds =
           name === "remove" ? Object.values(held).flatMap(({ data }) => deliveriesTo(id, data as Answer | null)) : []
         ;[id, ...deliveryIds].forEach((each) => removedIds.add(each))
@@ -369,10 +368,6 @@ function createClientFor(api: Record<CallName, (input: unknown, options: CallOpt
     ...queries,
     write(name: WriteName, input: Answer) {
       return write(JSON.stringify([name, input]), idsOf(name, input), (signal) => makeChange(name, input, signal))
-    },
-    reset() {
-      removedIds.clear()
-      reset()
     }
   }
 }
@@ -384,11 +379,11 @@ const clients = new WeakMap<object, WebhooksClient<never>>()
  * Pass `typeof app` as the client's type for the names of the app's own events.
  */
 export function createWebhooksClient<App = BetterApp>(client: BetterAppsClient<App>): WebhooksClient<App> {
-  let webhooks = clients.get(client)
+  let webhooks = clients.get(queryClientFor(client))
   if (!webhooks) {
     // The store doesn't know the app's events. Its types do.
-    webhooks = createClientFor((client as unknown as { webhooks: never }).webhooks) as never
-    clients.set(client, webhooks)
+    webhooks = createClientFor(client, (client as unknown as { webhooks: never }).webhooks) as never
+    clients.set(queryClientFor(client), webhooks)
   }
   return webhooks as unknown as WebhooksClient<App>
 }

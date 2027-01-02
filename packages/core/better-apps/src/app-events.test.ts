@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, expectTypeOf, it, vi } from "vite-plus/test"
-import { memoryDatabase, memoryWrite } from "../test/memory-database.js"
+import { memoryDatabase, memoryWrite } from "../test/memory-database"
 import {
   createBetterApps,
   defineEvent,
@@ -14,7 +14,7 @@ import {
   type EventHandlers,
   type Identity,
   type ReceivedEventData
-} from "./index.js"
+} from "./index"
 
 const alex: Actor = { userId: "alex", orgId: "acme", roles: ["admin"] }
 const signedIn = new Request("https://app.example.com/invoices", { headers: { "x-user": "alex" } })

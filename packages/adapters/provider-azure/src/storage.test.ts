@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vite-plus/test"
-import { blobStorage } from "./storage.js"
+import { blobStorage } from "./storage"
 
 const key = "invoices/test 1.pdf"
 const headers = {

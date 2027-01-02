@@ -13,9 +13,9 @@ import {
   type OrgEvent
 } from "better-apps"
 import { afterEach, beforeEach, vi } from "vite-plus/test"
-import type { MaybeSchema } from "../src/data.js"
-import { schedulingEvents } from "../src/events.js"
-import { scheduling, type SchedulingOptions, type WeeklyHours } from "../src/index.js"
+import type { MaybeSchema } from "../src/data"
+import { schedulingEvents } from "../src/events"
+import { scheduling, type SchedulingOptions, type WeeklyHours } from "../src/index"
 
 export { limitQueries } from "@better-apps/testing/database"
 

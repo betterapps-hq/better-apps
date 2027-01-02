@@ -6,8 +6,8 @@
 
 import { BetterApp } from 'better-apps';
 import { Deployment } from 'better-apps';
-import type { DeploymentPlan } from 'better-apps';
-import type { DeploymentProvider } from 'better-apps';
+import { DeploymentPlan } from 'better-apps';
+import { DeploymentProvider } from 'better-apps';
 
 // @public
 export function azure(options: AzureOptions): DeploymentProvider;

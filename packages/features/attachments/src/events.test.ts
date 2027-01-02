@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test"
-import { inv1, setup } from "../test/app.js"
-import { fileSubjectType } from "./index.js"
+import { inv1, setup } from "../test/app"
+import { fileSubjectType } from "./index"
 
 const salaries = { subjectType: "invoice", subjectId: "inv-salaries" } as const
 

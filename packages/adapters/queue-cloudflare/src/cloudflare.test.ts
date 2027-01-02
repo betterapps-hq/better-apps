@@ -5,7 +5,7 @@ import { createApiMock } from "@buildkitgg/api-mocker"
 import { BetterAppsError, createBetterApps, defineEvent } from "better-apps"
 import { setupServer } from "msw/node"
 import { afterAll, afterEach, beforeAll, describe, expect, expectTypeOf, it } from "vite-plus/test"
-import { cloudflareQueues, type CloudflareQueueInput } from "./index.js"
+import { cloudflareQueues, type CloudflareQueueInput } from "./index"
 
 const server = setupServer()
 const bodies: unknown[] = []

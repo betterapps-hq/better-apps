@@ -1,5 +1,5 @@
 // Picks who hosts an appointment that repeats, which is the same people on every date.
-import type { Team } from "./hosting.js"
+import type { Team } from "./hosting"
 
 /** After this many tries, the best so far is picked. Only several groups with busy hosts take that many. */
 const mostTries = 10_000

@@ -1,11 +1,11 @@
 import type { AnchorKind } from "@better-apps/anchors"
 import type { MentionScope } from "@better-apps/mentions"
 import { BetterAppsError, type ActionContext, type FieldAttribute, type StandardSchemaV1 } from "better-apps"
-import { accessTo, mentionable, missing, nothing, orgOf, subjectOf, type Access } from "./access.js"
-import { CommentsError } from "./errors.js"
-import type { commentEvents } from "./events.js"
-import type { BeforeHooks, CommentRules, HookArgs } from "./options.js"
-import { commentModel, threadModel, type Comment, type CommentThread } from "./schema.js"
+import { accessTo, mentionable, missing, nothing, orgOf, subjectOf, type Access } from "./access"
+import { CommentsError } from "./errors"
+import type { commentEvents } from "./events"
+import type { BeforeHooks, CommentRules, HookArgs } from "./options"
+import { commentModel, threadModel, type Comment, type CommentThread } from "./schema"
 
 /** The options, resolved once when the feature is created. */
 export interface Config {

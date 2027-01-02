@@ -1,8 +1,8 @@
 // The events an app can send, worked out from the app's own type.
 import type { BetterApp, OrgEventDefinition } from "better-apps"
 import type { Serialized } from "better-apps/client"
-import type { Forwarded } from "./defineSource.js"
-import type { WebhookEvent } from "./verify.js"
+import type { Forwarded } from "./defineSource"
+import type { WebhookEvent } from "./verify"
 
 type FeaturesOf<App> = App extends BetterApp<infer Features, infer _Events> ? Features[number] : never
 /** The app's own events, in the shape of a feature's. */

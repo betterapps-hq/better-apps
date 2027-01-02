@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vite-plus/test"
-import { memoryDatabase } from "../test/memory-database.js"
+import { memoryDatabase } from "../test/memory-database"
 import {
   createBetterApps,
   defineAction,
@@ -9,7 +9,7 @@ import {
   setupFeature,
   type BetterAppsFeature,
   type ErrorContext
-} from "./index.js"
+} from "./index"
 
 const own = setupFeature({ events: { "file.added": defineEvent<{ fileId: string }>() } })
 const files = own.defineFeature({

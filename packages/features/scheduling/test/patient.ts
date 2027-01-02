@@ -2,4 +2,4 @@
 // never gets its turn ends with its test's own time limit.
 import { vi } from "vite-plus/test"
 
-vi.mock("../src/patience.js", () => ({ patience: Infinity }))
+vi.mock("../src/patience", () => ({ patience: Infinity }))

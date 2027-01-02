@@ -1,6 +1,6 @@
 // What a change does to the rows of everyone in an event: when they're busy, what a host asks, and whose turn it was.
 import type { Where } from "better-apps"
-import { withBreaks } from "./availability.js"
+import { withBreaks } from "./availability"
 import {
   change,
   changeForEveryone,
@@ -10,8 +10,8 @@ import {
   type Draft,
   type EveryonesUpdate,
   type PlaceUpdate
-} from "./change.js"
-import { findIn, isPresent, unique, type Engine } from "./engine.js"
+} from "./change"
+import { findIn, isPresent, unique, type Engine } from "./engine"
 import {
   forgetOldTime,
   isIn,
@@ -25,10 +25,10 @@ import {
   type HostedEvent,
   type LoadedEvent,
   type Placed
-} from "./load.js"
-import { takeNextNumbers, takeNumber } from "./numbers.js"
-import { attendeeModel, eventTypeHostModel, type AttendeeRow, type EventRow, type EventTypeHostRow } from "./schema.js"
-import { isOnWaitlist } from "./waitlistTime.js"
+} from "./load"
+import { takeNextNumbers, takeNumber } from "./numbers"
+import { attendeeModel, eventTypeHostModel, type AttendeeRow, type EventRow, type EventTypeHostRow } from "./schema"
+import { isOnWaitlist } from "./waitlistTime"
 
 export const hostIds = ({ hosts }: Pick<LoadedEvent, "hosts">): string[] =>
   hosts.map(({ userId }) => userId).filter(isPresent)

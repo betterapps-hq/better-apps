@@ -1,7 +1,7 @@
 // The calls at their addresses, through the app's handler: what each answers, and what it refuses.
 import { describe, expect, it, vi } from "vite-plus/test"
-import { expectCode, setup } from "../test/app.js"
-import type { ShortLink } from "./index.js"
+import { expectCode, setup } from "../test/app"
+import type { ShortLink } from "./index"
 
 const inv1 = { subjectType: "invoice", subjectId: "inv-1" } as const
 const docs = { url: "https://docs.test/start" }

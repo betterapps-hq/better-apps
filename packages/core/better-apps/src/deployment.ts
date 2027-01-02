@@ -1,9 +1,9 @@
 import type { DatabaseAdapterFactory, DatabaseSchema } from "@better-apps/core"
-import type { AppEvents } from "./app-events.js"
-import type { BetterApp, CreateBetterAppsOptions } from "./app.js"
-import type { BetterAppsFeature } from "./feature.js"
-import type { BetterAppsOptions } from "./options.js"
-import { getFeatureTables } from "./tables.js"
+import type { BetterApp, CreateBetterAppsOptions } from "./app"
+import type { AppEvents } from "./app-events"
+import type { BetterAppsFeature } from "./feature"
+import type { BetterAppsOptions } from "./options"
+import { getFeatureTables } from "./tables"
 
 /** Resource roles shared between features. A role can have several consumers. */
 const capabilities = ["storage", "rooms", "hostnames", "subdomains", "webhookKey", "sweep"] as const

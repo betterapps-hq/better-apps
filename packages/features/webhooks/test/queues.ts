@@ -1,7 +1,7 @@
 // A kind of queue that a test decides about. Its requests go to the test's receivers, at an address for each queue.
 import { BetterAppsError } from "better-apps"
-import type { QueueAdapter } from "../src/index.js"
-import type { SentRequest } from "./receivers.js"
+import type { QueueAdapter } from "../src/index"
+import type { SentRequest } from "./receivers"
 
 export type TestQueueInput = { type: "testQueue"; name: string; token: string }
 

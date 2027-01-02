@@ -1,8 +1,8 @@
 import type { Actor, OrgEvent } from "better-apps"
-import type { DataSchema, MaybeSchema, MetadataOf } from "./data.js"
-import type { SourceDefinitions } from "./defineSource.js"
-import type { QueueAdapters, QueueIn } from "./queueAdapter.js"
-import type { WebhookDestination } from "./records.js"
+import type { DataSchema, MaybeSchema, MetadataOf } from "./data"
+import type { SourceDefinitions } from "./defineSource"
+import type { QueueAdapters, QueueIn } from "./queueAdapter"
+import type { WebhookDestination } from "./records"
 
 /** An event, as `canReceive` and `transform` get it: without the fields that never leave the app. */
 export type OutgoingEvent = OrgEvent

@@ -11,10 +11,10 @@ import {
   stopTheClock,
   visitor,
   type TestApp
-} from "../test/app.js"
-import { checkEverything } from "../test/check.js"
-import { schedulingHttp } from "./http.js"
-import { attendeeModel, type AttendeeRow } from "./schema.js"
+} from "../test/app"
+import { checkEverything } from "../test/check"
+import { schedulingHttp } from "./http"
+import { attendeeModel, type AttendeeRow } from "./schema"
 
 stopTheClock()
 

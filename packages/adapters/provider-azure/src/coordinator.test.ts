@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vite-plus/test"
-import { coordinate } from "./coordinator.js"
+import { coordinate } from "./coordinator"
 
 const client = vi.hoisted(() => ({
   on: vi.fn<() => void>(),

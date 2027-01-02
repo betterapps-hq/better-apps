@@ -5,27 +5,26 @@
 ```ts
 
 import { ActionDefinition } from 'better-apps';
-import type { Actor } from 'better-apps';
-import type { Author } from 'better-apps';
-import type { BetterApp } from 'better-apps';
+import { Actor } from 'better-apps';
+import { Author } from 'better-apps';
+import { BetterApp } from 'better-apps';
 import { BetterAppsClient } from 'better-apps/client';
 import { CallOptions } from 'better-apps/client';
 import { DatabaseAdapter } from 'better-apps';
 import { EventContext } from 'better-apps';
 import { EventDefinition } from 'better-apps';
 import { FeatureSchema } from 'better-apps';
-import type { InferSchemaInput } from 'better-apps';
-import type { InferSchemaOutput } from 'better-apps';
+import { InferSchemaInput } from 'better-apps';
+import { InferSchemaOutput } from 'better-apps';
 import { OrgEvent } from 'better-apps';
-import type { OrgEventDefinition } from 'better-apps';
-import { QueryRead as Read } from 'better-apps/client';
+import { OrgEventDefinition } from 'better-apps';
+import { ReadView as Read } from '@better-apps/query';
+import { ReadSource as ReadSource_2 } from '@better-apps/query';
 import { RouteDefinition } from 'better-apps';
 import { ScheduledContext } from 'better-apps';
 import { Serialized } from 'better-apps/client';
 import { StandardSchemaV1 } from 'better-apps';
-import { Store } from 'better-apps/client';
-import type { SubjectRef } from 'better-apps';
-import { QueryState as WebhooksState } from 'better-apps/client';
+import { SubjectRef } from 'better-apps';
 
 // @public
 export type ChosenEvent<App = BetterApp> = EventName<App> | "*";
@@ -151,8 +150,8 @@ export type SourceName<App = BetterApp> = SentInput<App, "listSourceEvents"> ext
 } ? Name : never;
 
 // @public (undocumented)
-export type WebhooksClient<App = BetterApp> = {
-    store: Store<WebhooksState>;
+export type WebhooksClient<App = BetterApp> = ReadSource_2 & {
+    entries(): Read[];
     find<Name extends ReadName>(name: Name, input: InputOf<App, Name>): Read<OutputOf<App, Name>> | undefined;
     load<Name extends ReadName>(name: Name, input: InputOf<App, Name>): Promise<void>;
     loadMore<Name extends PagedName>(name: Name, input: InputOf<App, Name>): Promise<void>;
@@ -162,17 +161,15 @@ export type WebhooksClient<App = BetterApp> = {
     reset(): void;
 };
 
-export { WebhooksState }
-
 // @public
 export type WriteName = Exclude<CallName, ReadName>;
 
 // Warnings were encountered during analysis:
 //
-// dist/client.d.ts:39:5 - (ae-forgotten-export) The symbol "MetadataIn" needs to be exported by the entry point client.d.ts
-// dist/client.d.ts:52:5 - (ae-forgotten-export) The symbol "WebhookEvent" needs to be exported by the entry point client.d.ts
-// dist/client.d.ts:52:5 - (ae-forgotten-export) The symbol "WebhookEventOf" needs to be exported by the entry point client.d.ts
-// dist/client.d.ts:97:5 - (ae-forgotten-export) The symbol "WebhookAttempt" needs to be exported by the entry point client.d.ts
+// dist/client-2bd1d847.d.ts:63:3 - (ae-forgotten-export) The symbol "MetadataIn" needs to be exported by the entry point client.d.ts
+// dist/client-2bd1d847.d.ts:76:3 - (ae-forgotten-export) The symbol "WebhookEvent" needs to be exported by the entry point client.d.ts
+// dist/client-2bd1d847.d.ts:76:3 - (ae-forgotten-export) The symbol "WebhookEventOf" needs to be exported by the entry point client.d.ts
+// dist/client-2bd1d847.d.ts:121:3 - (ae-forgotten-export) The symbol "WebhookAttempt" needs to be exported by the entry point client.d.ts
 
 // (No @packageDocumentation comment for this package)
 

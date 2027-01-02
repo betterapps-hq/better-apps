@@ -5,11 +5,11 @@
 ```ts
 
 import { ActionDefinition } from 'better-apps';
-import type { Actor } from 'better-apps';
+import { Actor } from 'better-apps';
 import { BetterAppsEvent } from 'better-apps';
 import { EventHandler } from 'better-apps';
 import { FeatureSchema } from 'better-apps';
-import type { Identity } from 'better-apps';
+import { Identity } from 'better-apps';
 import { UserProfile } from 'better-apps';
 import { z } from 'zod';
 
@@ -78,9 +78,7 @@ export type MentionHandler<Data = unknown> = {
 }["handle"];
 
 // @public
-export type MentionHandlers<EventData> = {
-    readonly [Type in keyof EventData]?: MentionHandler<EventData[Type]>;
-};
+export type MentionHandlers<EventData> = { readonly [Type in keyof EventData]?: MentionHandler<EventData[Type]>; };
 
 // @public
 export const mentionModel = "mentions.mention";

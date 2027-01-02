@@ -1,5 +1,5 @@
 // What each call takes and answers, typed by the app's own schemas.
-import type { AttendeePage, SeriesAttendeePage } from "./attendees.js"
+import type { AttendeePage, SeriesAttendeePage } from "./attendees"
 import type {
   AddedPerson,
   AddSeriesAttendeesInput,
@@ -42,8 +42,8 @@ import type {
   UpdateResourceInput,
   UpdateScheduleInput,
   UpdateSeriesInput
-} from "./callInputs.js"
-import type { DataInput, DataOf, MaybeSchema } from "./data.js"
+} from "./callInputs"
+import type { DataInput, DataOf, MaybeSchema } from "./data"
 import type {
   Attendee,
   Booking,
@@ -57,8 +57,8 @@ import type {
   ScheduledEvent,
   Slot,
   Viewer
-} from "./records.js"
-import type { RemovalStep } from "./removePeople.js"
+} from "./records"
+import type { RemovalStep } from "./removePeople"
 
 export type BookingAnswer<Data extends MaybeSchema, Fields extends MaybeSchema> = {
   booking: Booking<DataOf<Fields>>

@@ -1,7 +1,7 @@
-import { sqlServerInserts } from "./mssql-inserts.js"
-export { jsonInsertBatches } from "./json-inserts.js"
-import { verifySqlSchema } from "./inspect.js"
-export { verifySqlSchema } from "./inspect.js"
+import { sqlServerInserts } from "./mssql-inserts"
+export { jsonInsertBatches } from "./json-inserts"
+import { verifySqlSchema } from "./inspect"
+export { verifySqlSchema } from "./inspect"
 import {
   createAdapterFactory,
   hideQueryValues,
@@ -12,10 +12,10 @@ import {
   type ColumnJoin,
   type ColumnWrite,
   transactionBatch
-} from "./adapter.js"
-import { identifiers, statement, alternatives, type SqlProvider } from "./sql-query.js"
+} from "./adapter"
+import { identifiers, statement, alternatives, type SqlProvider } from "./sql-query"
 
-export { transactionWrite } from "./batch.js"
+export { transactionWrite } from "./batch"
 export type { SqlProvider }
 export interface SqlOptions {
   /** Generates a missing string ID for the mapped table. Defaults to a random UUID. */
@@ -37,7 +37,7 @@ export interface SqlConnection {
   /** ORM relation reads can delegate unsupported predicates to the SQL planner. */
   readRelations?(
     input: Parameters<AdapterDriver["findMany"]>[0],
-    schema: import("./schema.js").DatabaseSchema
+    schema: import("./schema").DatabaseSchema
   ): Promise<Row[]> | undefined
   parameterPrefix?: "@" | "@P"
   query(sql: string, parameters: unknown[]): Promise<Row[]>
@@ -50,8 +50,8 @@ export interface SqlConnection {
   client: object
 }
 
-export type * from "./database.js"
-export type * from "./schema.js"
+export type * from "./database"
+export type * from "./schema"
 
 // A failed conditional batch inside the caller's transaction must roll back only its own writes.
 function nested(db: SqlConnection, mssql: boolean): SqlConnection {

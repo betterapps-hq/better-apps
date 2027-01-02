@@ -16,8 +16,8 @@ import {
   type Where
 } from "better-apps"
 import { z } from "zod"
-import { mentionsHttp } from "./http.js"
-import { parseMentions, truncateText } from "./tokens.js"
+import { mentionsHttp } from "./http"
+import { parseMentions, truncateText } from "./tokens"
 
 /** The model of the mentions table. */
 export const mentionModel = "mentions.mention"

@@ -12,8 +12,8 @@ import {
   plansOf,
   visitor,
   weekdays
-} from "../test/app.js"
-import type { TestApp } from "../test/app.js"
+} from "../test/app"
+import type { TestApp } from "../test/app"
 
 stopTheClock()
 

@@ -4,9 +4,9 @@ import { and, eq, sql } from "drizzle-orm"
 import type { DrizzleSqliteDODatabase } from "drizzle-orm/durable-sqlite"
 import type { SqliteRemoteDatabase } from "drizzle-orm/sqlite-proxy"
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vite-plus/test"
-import { registerCases } from "../../../tooling/adapter-test/test/selection.js"
-import { comments, databases, sqliteSchema, type TestDatabase } from "../test/databases.js"
-import { drizzleAdapter } from "./index.js"
+import { registerCases } from "../../../tooling/adapter-test/test/selection"
+import { comments, databases, sqliteSchema, type TestDatabase } from "../test/databases"
+import { drizzleAdapter } from "./index"
 
 const duplicate = /UNIQUE constraint failed|duplicate key value|Duplicate entry|Failed query/
 

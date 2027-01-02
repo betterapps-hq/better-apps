@@ -486,8 +486,7 @@ If the server denies access to a list, the client removes matching links from al
 the denied filter still returns its result to the caller but leaves the cached lists unchanged. A 401 on a list clears
 the session’s cached records. A temporary outage keeps the last successful result.
 
-The app's client needs the addresses of the calls. `@better-apps/short-links/client` then keeps lists of links in a
-store any framework can bind to, with no server code in the bundle:
+Configure the HTTP actions on your client. `@better-apps/short-links/client` uses the shared cache for its lists.
 
 ```ts
 import { createShortLinksClient } from "@better-apps/short-links/client"
@@ -503,19 +502,18 @@ await links.remove(link.id)
 ```
 
 - `load(filter)` loads a list's first page, `loadMore(filter)` the next. A filter is a record, an `owner`, or nothing
-  for every link the person manages. Lists are in `store`, keyed by `listKey(filter)`, with their `state` and `error`.
+  for every link the person manages. Read `links.list(filter)` for the current links, `state` and `error`.
 - `create` puts the new link first in the loaded lists it belongs in. `update` and `remove` show in every list. A list
   that was loading when one of them answered keeps the change, even when its answer was read before it. Removing a link
   that's already gone is done too.
 - `create` takes `signIn: true` with `for`, since only the app's server makes a link for a person who doesn't sign in.
-- `checkSignIn(subject)` asks `needsSignIn` about a record. The answer is in `store`, keyed by `subjectKey(subject)`.
+- `createShortLinksRepository().endpoints.needsSignIn.run(client, subject)` checks whether a visitor must sign in.
 - Dates arrive as `Date`s.
-- The store's lists are newest first. For top links and charts, call the actions on the Better Apps client, such as
+- Lists are newest first. For top links and charts, call the actions on the Better Apps client, such as
   `client.shortLinks.list({ sort: "clicks", limit: 5 })` and `client.shortLinks.clicksByDay(range)`.
-- `reset()` empties the store and cancels calls under way, for when someone else signs in without a page load.
+- `reset()` clears cached links and cancels calls under way, for when someone else signs in without a page load.
 
-`@better-apps/short-links/react` has hooks over the same store, with no UI. They share one store for each Better Apps
-client.
+`@better-apps/short-links/react` provides hooks that read from the same client cache.
 
 ### `useLinks`
 
@@ -573,3 +571,9 @@ key to its link, so removing a link removes its clicks where the database enforc
 MySQL's InnoDB do, and SQLite does with `PRAGMA foreign_keys = ON`. It has an index on the link and the click's
 15-minute slot for clicks over time. Run `better-apps generate` from [`@better-apps/cli`](../../tooling/cli/README.md)
 to add them to your schema.
+
+## Query repository
+
+Use `createShortLinksRepository<typeof app>().endpoints` from `@better-apps/short-links/query` in loaders and
+`createShortLinksRepository<typeof app>()` from `@better-apps/short-links/react` for typed hooks. Both use the
+[same client cache](../../core/query/README.md).

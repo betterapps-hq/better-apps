@@ -1,7 +1,7 @@
 // React bindings for anchors, with no UI: apps draw their own pins.
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type RefObject } from "react"
-import { onLayoutChange, resolveAnchor, type Anchored, type AnchorResolution } from "./dom.js"
-import type { Anchor } from "./index.js"
+import { onLayoutChange, resolveAnchor, type Anchored, type AnchorResolution } from "./dom"
+import type { Anchor } from "./index"
 
 function isSame(a: AnchorResolution | null, b: AnchorResolution | null): boolean {
   if (!a || !b || a.status === "detached" || b.status === "detached") {

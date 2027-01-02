@@ -1,6 +1,6 @@
 import type { AdapterDriver, ColumnWrite, DatabaseSchema, Row, WriteResult } from "@better-apps/core/db/adapter"
-import { byReference, idPage } from "./indexes.js"
-import { matches, order, project, rowsOf, type Tables } from "./query.js"
+import { byReference, idPage } from "./indexes"
+import { matches, order, project, rowsOf, type Tables } from "./query"
 
 export function createDriver(schema: DatabaseSchema): AdapterDriver {
   const models = Object.values(schema)

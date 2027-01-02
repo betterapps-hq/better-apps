@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vite-plus/test"
-import { createSecret, sign } from "./signature.js"
-import { verifyWebhook, WebhookVerificationError } from "./verify.js"
+import { createSecret, sign } from "./signature"
+import { verifyWebhook, WebhookVerificationError } from "./verify"
 
 // The example that Standard Webhooks publishes with its libraries.
 const published = {

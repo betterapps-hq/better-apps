@@ -1,5 +1,5 @@
-import type { SeedContext } from "../../../tooling/adapter-test/test/seed-context.js"
-import type { Reaction } from "../src/schema.js"
+import type { SeedContext } from "../../../tooling/adapter-test/test/seed-context"
+import type { Reaction } from "../src/schema"
 
 type Subject = { id: string; orgId: string; createdAt: Date }
 

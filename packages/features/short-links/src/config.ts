@@ -1,11 +1,11 @@
 // Short links' settings: what `shortLinks()` was given, checked once and with its defaults.
 import { isOrgAdmin } from "better-apps"
 import { z } from "zod"
-import { eventSettings, type EventSettings } from "./activity.js"
-import { codeLimits } from "./codes.js"
-import { isUnder, type CookieSettings } from "./cookie.js"
-import { ShortLinksError } from "./errors.js"
-import type { LinkHosts, LinkRules, LinkSource, ShortLinksOptions } from "./options.js"
+import { eventSettings, type EventSettings } from "./activity"
+import { codeLimits } from "./codes"
+import { isUnder, type CookieSettings } from "./cookie"
+import { ShortLinksError } from "./errors"
+import type { LinkHosts, LinkRules, LinkSource, ShortLinksOptions } from "./options"
 
 /** Short links' settings, checked once when the feature is created. */
 export interface Config {

@@ -1,6 +1,6 @@
 import type { DatabaseSchema } from "better-apps"
-import { sqlTables, qualifiedTable, quote, referencedColumn, type Provider } from "./sql-schema.js"
-import { toSnakeCase } from "./vendor/better-auth/packages/core/src/utils/string.js"
+import { sqlTables, qualifiedTable, quote, referencedColumn, type Provider } from "./sql-schema"
+import { toSnakeCase } from "./vendor/better-auth/packages/core/src/utils/string"
 
 const types = {
   pg: {

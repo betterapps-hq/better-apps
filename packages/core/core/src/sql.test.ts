@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test"
-import { adapterTestSchema as schema } from "../../../tooling/adapter-test/src/index.js"
-import { sqlAdapter, type SqlConnection } from "./sql.js"
+import { adapterTestSchema as schema } from "../../../tooling/adapter-test/src/index"
+import { sqlAdapter, type SqlConnection } from "./sql"
 
 function capture(matched = 1) {
   const calls: { sql: string; parameters: unknown[] }[] = []

@@ -1,10 +1,10 @@
 // Random series that are moved, changed, ended sooner or later and cancelled, all of them or one date alone,
 // while people sign up and leave. Everything is checked against a second calculation that shares no code with this one.
 import { describe, expect, it, vi } from "vite-plus/test"
-import { colleagues, everyDay, guest, setup, stopTheClock, type TestApp } from "../test/app.js"
-import { checkEverything } from "../test/check.js"
-import { dateAt } from "../test/model.js"
-import { chance, compare, places, seedsFor } from "../test/random.js"
+import { colleagues, everyDay, guest, setup, stopTheClock, type TestApp } from "../test/app"
+import { checkEverything } from "../test/check"
+import { dateAt } from "../test/model"
+import { chance, compare, places, seedsFor } from "../test/random"
 import {
   exists,
   isMoved,
@@ -15,10 +15,10 @@ import {
   type ModelDate,
   type ModelEnd,
   type RoomsOn
-} from "../test/seriesModel.js"
-import { checkStatuses } from "../test/statuses.js"
-import { SchedulingError } from "./errors.js"
-import type { Overlap } from "./records.js"
+} from "../test/seriesModel"
+import { checkStatuses } from "../test/statuses"
+import { SchedulingError } from "./errors"
+import type { Overlap } from "./records"
 
 stopTheClock()
 

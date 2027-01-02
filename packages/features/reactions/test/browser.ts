@@ -1,10 +1,10 @@
 // A browser's view of the test app: a Better Apps client whose fetch goes straight to `app.handler`, signed in as one of
 // the test users, and the reactions client on top of it.
 import { createBetterAppsClient } from "better-apps/client"
-import { createReactionsClient } from "../src/client.js"
-import { reactionsHttp } from "../src/http.js"
-import type { ReactionsOptions } from "../src/index.js"
-import { setup, type UserId } from "./app.js"
+import { createReactionsClient } from "../src/client"
+import { reactionsHttp } from "../src/http"
+import type { ReactionsOptions } from "../src/index"
+import { setup, type UserId } from "./app"
 
 /** The action a request calls, such as `react`. */
 function actionOf(method: string, path: string): string {

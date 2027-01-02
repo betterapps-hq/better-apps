@@ -1,5 +1,5 @@
-export { isEmoji, normalizeEmoji } from "./emoji.js"
-export { ReactionsError, type ReactionsErrorCode } from "./errors.js"
+export { isEmoji, normalizeEmoji } from "./emoji"
+export { ReactionsError, type ReactionsErrorCode } from "./errors"
 export {
   reactionEvents,
   type MoveFinishedData,
@@ -7,8 +7,8 @@ export {
   type ReactionRemovedData,
   type ReactionsEventData,
   type RemovalReason
-} from "./events.js"
-export { reactionsHttp } from "./http.js"
+} from "./events"
+export { reactionsHttp } from "./http"
 export {
   limits,
   reactions,
@@ -26,7 +26,7 @@ export {
   type RemovalStep,
   type UnreactResult,
   type UserReaction
-} from "./feature.js"
+} from "./feature"
 export type {
   EmojiList,
   EmojiListArgs,
@@ -41,5 +41,5 @@ export type {
   ReactorVisibility,
   TypesOf,
   UserReactionTarget
-} from "./options.js"
-export { moveModel, reactionModel, reactionsSchema, removalModel, type Reaction, type ReactionMove } from "./schema.js"
+} from "./options"
+export { moveModel, reactionModel, reactionsSchema, removalModel, type Reaction, type ReactionMove } from "./schema"

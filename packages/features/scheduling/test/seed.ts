@@ -1,4 +1,4 @@
-import type { SeedContext } from "../../../tooling/adapter-test/test/seed-context.js"
+import type { SeedContext } from "../../../tooling/adapter-test/test/seed-context"
 import {
   scheduleModel,
   eventTypeModel,
@@ -24,7 +24,7 @@ import {
   type AttendeeRow,
   type LogRow,
   type EventSettings
-} from "../src/schema.js"
+} from "../src/schema"
 
 export function seedScheduling(random: SeedContext, orgId: string, users: readonly string[], dates: number) {
   const timeZone = "UTC",

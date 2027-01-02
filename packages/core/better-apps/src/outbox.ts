@@ -1,13 +1,13 @@
 import type { DatabaseAdapter, Row, WriteOperation, WriteResult } from "@better-apps/core"
-import { appId } from "./app-events.js"
-import { eventModel, type BetterAppsEvent, type EmitOptions } from "./events.js"
-import type { BetterAppsFeature } from "./feature.js"
-import type { Actor, Author } from "./identity.js"
-import type { Run } from "./run.js"
-import { createSubscribers } from "./subscribers.js"
-import type { Recorder } from "./telemetry.js"
-import { takeTurns } from "./turns.js"
-import { reportingWaitUntil, type WaitUntil } from "./wait-until.js"
+import { appId } from "./app-events"
+import { eventModel, type BetterAppsEvent, type EmitOptions } from "./events"
+import type { BetterAppsFeature } from "./feature"
+import type { Actor, Author } from "./identity"
+import type { Run } from "./run"
+import { createSubscribers } from "./subscribers"
+import type { Recorder } from "./telemetry"
+import { takeTurns } from "./turns"
+import { reportingWaitUntil, type WaitUntil } from "./wait-until"
 
 /** How a delivery run went. */
 export interface DeliveryReport {

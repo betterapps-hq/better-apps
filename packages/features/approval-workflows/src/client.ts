@@ -1,22 +1,28 @@
-// The framework-free browser half of workflows: a store of what's been read, which any framework binds to, and writes
-// that put their answers in it. It imports no server code.
+import {
+  project,
+  onFeatureReset,
+  forget,
+  queryClientFor,
+  refresh,
+  type Snapshot,
+  type InfiniteData,
+  type QueryOperation,
+  type PageOperation
+} from "@better-apps/query"
 import type { BetterApp } from "better-apps"
 import {
-  createStore,
-  largestPage,
-  pageSize,
-  refusalStatus,
+  BetterAppsClientError,
   untilRemoved,
   type BetterAppsClient,
   type CallOptions,
   type JsonValue,
-  type Serialized,
-  type Store
+  type Serialized
 } from "better-apps/client"
-import type { WorkflowsFeature } from "./feature.js"
-import { limits } from "./limits.js"
-import type { OneOfMany } from "./oneOfMany.js"
-import type { OrganizationFlow } from "./orgFlows.js"
+import type { WorkflowsFeature } from "./feature"
+import { limits } from "./limits"
+import type { OneOfMany } from "./oneOfMany"
+import type { OrganizationFlow } from "./orgFlows"
+import { createWorkflowsRepository } from "./query"
 import {
   effectOf,
   findRun,
@@ -33,11 +39,12 @@ import {
   type ReadName,
   type ReadRef,
   type Reads
-} from "./reads.js"
-import type { Decision } from "./schema.js"
-import type { RunAndViewer } from "./viewRuns.js"
+} from "./reads"
+import type { Decision } from "./schema"
+import type { RunAndViewer } from "./viewRuns"
+import { paged, workflowReads } from "./workflowReads"
 
-export type { Loaded, PagedName, ReadName, Reads } from "./reads.js"
+export type { Loaded, PagedName, ReadName, Reads } from "./reads"
 
 /** One read, as the store holds it. */
 export type Read<Data = unknown> = {
@@ -107,7 +114,7 @@ export type WriteInput<App, Name extends WriteName> = Name extends ResponseName
 
 /** The workflows client: a store, plus the reads and writes that fill it. */
 export type WorkflowsClient<App = BetterApp> = {
-  store: Store<WorkflowsState>
+  store: Snapshot<WorkflowsState>
   /** What the store holds of a read, or `undefined` when nothing has read it. */
   find<Name extends ReadName>(name: Name, input: ReadInput<App, Name>): Read<Reads[Name]["data"]> | undefined
   /** Reads from the server into the store. A longer list keeps as much as it had. */
@@ -151,77 +158,15 @@ const clients = new WeakMap<object, WorkflowsClient>()
  * create a new Better Apps client.
  */
 export function createWorkflowsClient<App = BetterApp>(client: BetterAppsClient<App>): WorkflowsClient<App> {
-  let workflows = clients.get(client)
+  let workflows = clients.get(queryClientFor(client))
   if (!workflows) {
-    workflows = createClientFor((client as unknown as { workflows: Api }).workflows)
-    clients.set(client, workflows)
+    workflows = createClientFor(client, (client as unknown as { workflows: Api }).workflows)
+    clients.set(queryClientFor(client), workflows)
   }
   return workflows as WorkflowsClient<App>
 }
 
-type LoadOptions = CallOptions & {
-  /** The page to start at, or `null` for the first. */
-  cursor: string | null
-  /** How many items a longer list should have. */
-  wanted: number
-}
-
-type Loaders = {
-  [Name in ReadName]: (input: Reads[Name]["input"], options: LoadOptions) => Promise<Serialized<Reads[Name]["data"]>>
-}
-
 type Writers = { [Name in WriteName]: (input: never, options: CallOptions) => Promise<Writes[Name]> }
-
-/** Reads pages one after another until there are as many items as wanted. */
-async function readPages<Item>(
-  { cursor, wanted, signal }: LoadOptions,
-  readPage: (page: { cursor?: string; limit: number }, options: CallOptions) => Promise<Loaded<Item>>
-): Promise<Loaded<Item>> {
-  const items: Item[] = []
-  let next = cursor
-  do {
-    const limit = Math.min(largestPage, wanted - items.length)
-    const page = await readPage(next === null ? { limit } : { limit, cursor: next }, { signal })
-    items.push(...page.items)
-    next = page.cursor
-  } while (next !== null && items.length < wanted)
-  return { items, cursor: next }
-}
-
-function loadersFor(api: Api): Loaders {
-  return {
-    get: async (input, { signal }) => api.get(input, { signal }),
-    getLatest: async (input, { signal }) => api.getLatest(input, { signal }),
-    list: async (input, options) =>
-      // A record has one latest run for each spot and flow, and a page draws them all.
-      readPages(input.latest ? { ...options, wanted: Number.POSITIVE_INFINITY } : options, async (page, call) => {
-        const { runs, cursor } = await api.list({ ...input, ...page }, call)
-        return { items: runs, cursor }
-      }),
-    listCheckRuns: async (input, options) =>
-      readPages(options, async (page, call) => {
-        const { runs, cursor } = await api.listCheckRuns({ ...input, ...page }, call)
-        return { items: runs, cursor }
-      }),
-    inbox: async (_input, options) => readPages(options, async (page, call) => api.inbox(page, call)),
-    inboxCount: async (_input, { signal }) => (await api.inboxCount(undefined, { signal })).count,
-    history: async (input, options) =>
-      readPages(options, async (page, call) => {
-        const { entries, cursor } = await api.history({ ...input, ...page }, call)
-        return { items: entries, cursor }
-      }),
-    // `status` alone refuses a record the caller can't see, and this says `null` as it does for a list.
-    status: async (input, { signal }) => (await api.statusMany({ records: [input] }, { signal })).statuses[0] ?? null,
-    preview: async (input, { signal }) => api.preview(input, { signal }),
-    listFlows: async (_input, { signal }) => (await api.listFlows(undefined, { signal })).flows,
-    getFlow: async (input, { signal }) => (await api.getFlow(input, { signal })).flow,
-    organizationHistory: async (input, options) =>
-      readPages(options, async (page, call) => {
-        const { entries, cursor } = await api.organizationHistory({ ...input, ...page }, call)
-        return { items: entries, cursor }
-      })
-  }
-}
 
 function writersFor(api: Api): Writers {
   type Answer = Promise<Serialized<RunAndViewer>>
@@ -272,35 +217,89 @@ function viewsIn(output: Exclude<Writes[WriteName], OrganizationFlow | undefined
   return "results" in output ? output.results.flatMap((result) => (result.ok ? [result] : [])) : [output]
 }
 
-/** What a call read for one key. */
-type Answer = {
-  data: unknown
-  /** The runs it read just now, when it's a list of them. A next page's answer also holds the pages before it. */
-  runs?: readonly RunAndViewer[]
-}
-
 /** Whether a call for many was refused for any of them. */
 function hasRefusal(output: Exclude<Writes[WriteName], OrganizationFlow | undefined>): boolean {
   return "results" in output && output.results.some(({ ok }) => !ok)
 }
 
-/** How many items a longer list has, or a first page's worth. */
-function heldItems(read: Read | undefined): number {
-  const { items = [] } = (read?.data ?? {}) as Partial<Loaded<unknown>>
-  return Math.max(pageSize, items.length)
-}
-
 const missing: Read = { state: "loading", data: null, error: null, stale: true }
 
-function createClientFor(api: Api): WorkflowsClient {
-  const store = createStore<WorkflowsState>({ reads: {} })
-  const loaders = loadersFor(api)
+// Reads expose one list. TanStack needs each original cursor and page to refetch the same window.
+function updatePages(previous: InfiniteData<Loaded<unknown>> | undefined, list: Loaded<unknown>) {
+  if (
+    !previous ||
+    previous.pages.at(-1)?.cursor !== list.cursor ||
+    previous.pages.reduce((count, page) => count + page.items.length, 0) !== list.items.length
+  ) {
+    return { pages: [list], pageParams: [null] }
+  }
+  let offset = 0
+  const pages = previous.pages.map((page) => {
+    const start = offset
+    offset += page.items.length
+    return { ...page, items: list.items.slice(start, offset) }
+  })
+  return { ...previous, pages }
+}
+
+function createClientFor(client: object, api: Api): WorkflowsClient {
+  const cache = queryClientFor(client)
+  const repository = createWorkflowsRepository()
+  type Value = Reads[ReadName]["data"]
+  type Operation = QueryOperation<never, Value> | PageOperation<never, Loaded<unknown>>
+  const operations = new Map<string, Operation>()
+  for (const endpoint of Object.values(repository.endpoints)) {
+    if ((endpoint.kind === "query" || endpoint.kind === "pages") && endpoint.action !== "statusMany") {
+      operations.set(endpoint.action, endpoint as Operation)
+    }
+  }
+  operations.set("preview", workflowReads<BetterApp>().read("preview"))
+  const cacheKey = (key: string) => {
+    const { name, input } = refOf(key)
+    return ["workflows", name, input]
+  }
+  const { snapshot: store } = project<WorkflowsState>(client, "workflows", (entries) => {
+    const reads: Record<string, Read> = {}
+    for (const {
+      queryKey: [, action, input],
+      state
+    } of entries) {
+      const name = action as ReadName
+      if (
+        !operations.has(name) ||
+        (state.status === "pending" && state.fetchStatus === "idle" && !state.isInvalidated)
+      ) {
+        continue
+      }
+      const key = readKey(name, input as never)
+      const pages = paged.has(name) ? (state.data as InfiniteData<Loaded<unknown>> | undefined)?.pages : undefined
+      const data = pages
+        ? { items: pages.flatMap((page) => page.items), cursor: pages.at(-1)?.cursor ?? null }
+        : state.data
+      const initial = state.error ? "error" : "loading"
+      reads[key] = {
+        state: data !== undefined ? "ready" : initial,
+        data: data ?? null,
+        error: state.error,
+        stale: state.isInvalidated && state.fetchStatus === "idle"
+      }
+    }
+    return { reads }
+  })
   const writers = writersFor(api)
   const resetListeners = new Set<() => void>()
   // reset() cancels calls still under way, so one waiting on its headers never goes out as the next person.
   let calls = new AbortController()
-  /** The latest call for each read. An answer from any other call is out of date, so it's dropped. */
-  const latestCalls = new Map<string, object>()
+  onFeatureReset(client, "workflows", () => {
+    calls.abort()
+    calls = new AbortController()
+    changedAt.clear()
+
+    for (const listener of Array.from(resetListeners)) {
+      listener()
+    }
+  })
+  const fetching = (key: string) => cache.getQueryState(cacheKey(key))?.fetchStatus === "fetching"
   /** How many hooks show each read. */
   const shown = new Map<string, number>()
   /** Counts changes to the store, and when each read last changed, to tell which came after a write began. */
@@ -314,7 +313,22 @@ function createClientFor(api: Api): WorkflowsClient {
       for (const key of changes.keys()) {
         changedAt.set(key, changeCount)
       }
-      store.setState(({ reads }) => ({ reads: { ...reads, ...Object.fromEntries(changes) } }))
+      for (const [key, read] of changes) {
+        const queryKey = cacheKey(key)
+        void cache.cancelQueries({ queryKey, exact: true })
+        if (read.state === "ready" && !read.error) {
+          if (paged.has(refOf(key).name)) {
+            cache.setQueryData<InfiniteData<Loaded<unknown>>>(queryKey, (previous) =>
+              updatePages(previous, read.data as Loaded<unknown>)
+            )
+          } else {
+            cache.setQueryData(queryKey, read.data)
+          }
+        }
+        if (read.stale) {
+          void cache.invalidateQueries({ queryKey, exact: true, refetchType: "none" })
+        }
+      }
     }
   }
 
@@ -328,7 +342,7 @@ function createClientFor(api: Api): WorkflowsClient {
     }
     return Object.entries(store.getSnapshot().reads).flatMap(([listKey, { state, stale, error, data }]) => {
       const list = refOf(listKey)
-      const isCurrent = state === "ready" && !stale && !error && !latestCalls.has(listKey)
+      const isCurrent = state === "ready" && !stale && !error && !fetching(listKey)
       const view = isCurrent ? findRun(ref, list, runsIn(list, data)) : undefined
       return view ? [{ listKey, view }] : []
     })
@@ -343,7 +357,7 @@ function createClientFor(api: Api): WorkflowsClient {
     const changes = new Map<string, Read>()
     for (const [key, read] of runs.length > 0 ? Object.entries(store.getSnapshot().reads) : []) {
       // One still on its way is compared when it lands.
-      const view = latestCalls.has(key) ? undefined : findRun(refOf(key), list, runs)
+      const view = fetching(key) ? undefined : findRun(refOf(key), list, runs)
       if (view && !isSameView(read.data, view)) {
         const isOverlapped = changedSince(key, beganAt)
         changes.set(key, isOverlapped ? { ...read, stale: true } : { ...read, state: "ready", data: view, error: null })
@@ -362,91 +376,52 @@ function createClientFor(api: Api): WorkflowsClient {
     }
   }
 
-  /** Makes one call for some reads and puts its answers in the store, in the order of the keys. */
-  async function fill(keys: readonly string[], call: (signal: AbortSignal) => Promise<readonly Answer[]>) {
-    const current = {}
-    for (const key of keys) {
-      latestCalls.set(key, current)
-    }
-    /** Puts each answer that's still wanted in the store, and returns their keys. */
-    const settle = (answer: (key: string, index: number) => Partial<Read>) => {
-      const changes = new Map<string, Read>()
-      for (const [index, key] of keys.entries()) {
-        if (latestCalls.get(key) === current) {
-          latestCalls.delete(key)
-          changes.set(key, { ...missing, ...readAt(key), ...answer(key, index) })
-        }
-      }
-      put(changes)
-      return changes
-    }
-    put(
-      new Map(
-        keys.map((key) => {
-          const held = readAt(key) ?? missing
-          return [key, { ...held, state: held.state === "ready" ? "ready" : "loading", error: null, stale: false }]
-        })
-      )
-    )
-    const beganAt = changeCount
+  async function loadOne(key: string, ref = refOf(key), more = false, status?: () => Promise<Value>) {
+    const op = operations.get(ref.name)!
+    const { signal } = calls
+    const beganAt = ++changeCount
+    changedAt.set(key, beganAt)
+    const input = ref.input as never
     try {
-      const answers = await call(calls.signal)
-      const settled = settle((_key, index) => ({ state: "ready", data: answers[index]?.data, error: null }))
-      for (const [index, key] of keys.entries()) {
-        if (settled.has(key)) {
-          followList(key, answers[index]?.runs ?? [], beganAt)
-          checkAgainstLists(key, beganAt)
+      if (op.kind === "pages") {
+        if (more) {
+          await op.more(client, input)
+        } else {
+          await cache.infiniteQuery({ ...op.options(client, input), staleTime: 0 })
         }
+      } else {
+        const config = op.options(client, input)
+        await cache.query({ ...config, queryFn: status ?? config.queryFn, staleTime: 0 })
       }
     } catch (error) {
-      // What was shown before a refusal may be another person's, such as when someone signed in from another tab.
-      settle((key) => {
-        const isKept = readAt(key)?.state === "ready" && refusalStatus(error) === undefined
-        return { ...(isKept ? {} : { state: "error", data: null }), error: toError(error) }
-      })
-      throw error
-    }
-  }
-
-  async function callFor<Name extends ReadName>(
-    { name, input }: ReadRef<Name>,
-    options: LoadOptions
-  ): Promise<Reads[Name]["data"]> {
-    return revive[name](await loaders[name](input, options))
-  }
-
-  async function loadOne(key: string, ref = refOf(key)) {
-    const wanted = heldItems(readAt(key))
-    await fill([key], async (signal) => {
-      const data = await callFor(ref, { signal, cursor: null, wanted })
-      return [{ data, runs: runsIn(ref, data) }]
-    })
-  }
-
-  /** Load other reads individually and send each group of statuses in one request, in key order. */
-  async function loadKeys(keys: readonly string[]) {
-    const loads: Promise<void>[] = []
-    const statuses: { key: string; input: Reads["status"]["input"] }[] = []
-    for (const key of keys) {
-      const ref = refOf(key)
-      if (ref.name === "status") {
-        statuses.push({ key, input: ref.input })
-      } else {
-        loads.push(loadOne(key, ref))
+      if (signal.aborted) {
+        throw new BetterAppsClientError("ABORTED", "The request was cancelled.", { status: 0 })
       }
+      if (readAt(key)?.error) {
+        throw error
+      }
+      return
     }
-    for (let start = 0; start < statuses.length; start += limits.bulk) {
-      const page = statuses.slice(start, start + limits.bulk)
-      const records = page.map(({ input }) => input)
-      loads.push(
-        fill(
-          page.map(({ key }) => key),
-          async (signal) => {
-            const answer = await api.statusMany({ records }, { signal })
-            return answer.statuses.map((data) => ({ data }))
-          }
-        )
-      )
+    changedAt.set(key, ++changeCount)
+    const data = cache.getQueryData<InfiniteData<Loaded<unknown>>>(cacheKey(key))
+    const runs =
+      op.kind === "pages"
+        ? (more ? data?.pages.slice(-1) : data?.pages)?.flatMap((page) => runsIn(ref, page) ?? [])
+        : []
+    followList(key, runs ?? [], beganAt)
+    checkAgainstLists(key, beganAt)
+  }
+
+  async function loadKeys(keys: readonly string[]) {
+    const statuses = keys.filter((key) => refOf(key).name === "status")
+    const loads = keys.filter((key) => refOf(key).name !== "status").map((key) => loadOne(key))
+    for (let i = 0; i < statuses.length; i += limits.bulk) {
+      const batch = statuses.slice(i, i + limits.bulk)
+      const records = batch.map((key) => refOf(key).input as Reads["status"]["input"])
+      const answer = api.statusMany({ records }, { signal: calls.signal })
+      for (const [index, key] of batch.entries()) {
+        loads.push(loadOne(key, refOf(key), false, async () => (await answer).statuses[index] ?? null))
+      }
     }
     await Promise.all(loads)
   }
@@ -455,7 +430,6 @@ function createClientFor(api: Api): WorkflowsClient {
   function outdate(keys: readonly string[]) {
     const changes = new Map<string, Read>()
     for (const key of keys) {
-      latestCalls.delete(key)
       changes.set(key, { ...missing, ...readAt(key), stale: true })
     }
     put(changes)
@@ -483,7 +457,6 @@ function createClientFor(api: Api): WorkflowsClient {
       for (const view of views) {
         const changed = apply(refOf(key), changes.get(key) ?? read, view)
         if (changed) {
-          latestCalls.delete(key)
           const isOverlapped = changedSince(key, beganAt)
           changes.set(key, isOverlapped ? { ...(read.data === null ? changed : read), stale: true } : changed)
         }
@@ -512,7 +485,7 @@ function createClientFor(api: Api): WorkflowsClient {
       // An answer that something outdated on its way is dropped, so without an earlier one there's nothing to find yet.
       do {
         await loadOne(key)
-      } while (readAt(key)?.state === "loading" && !latestCalls.has(key))
+      } while (readAt(key)?.state === "loading" && !fetching(key))
     },
     async loadMore(name, input) {
       const key = readKey(name, input as never)
@@ -521,18 +494,11 @@ function createClientFor(api: Api): WorkflowsClient {
       if (!held?.cursor) {
         return
       }
-      const { cursor } = held
-      const { signal: person } = calls
-      const isCurrent = !stale && !latestCalls.has(key)
+      const { signal } = calls
       try {
-        await fill([key], async (signal) => {
-          const more = (await callFor(refOf(key), { signal, cursor, wanted: pageSize })) as Loaded<unknown>
-          const data = { items: [...held.items, ...more.items], cursor: more.cursor }
-          return [{ data, runs: runsIn(refOf(key), more) }]
-        })
+        await loadOne(key, refOf(key), true)
       } finally {
-        // The page's own call says nothing about the items before it, whether it worked or not.
-        if (!isCurrent && !person.aborted) {
+        if (stale && !signal.aborted) {
           outdate([key])
         }
       }
@@ -555,6 +521,7 @@ function createClientFor(api: Api): WorkflowsClient {
             outdateAll()
           }
         }
+        await refresh(client, [["workflows", "statusMany"]])
         return output
       } catch (error) {
         // A refusal often means the page is out of date, such as when someone else has ended the step.
@@ -590,7 +557,7 @@ function createClientFor(api: Api): WorkflowsClient {
       const needed: string[] = []
       for (const key of new Set(keys)) {
         const read = readAt(key)
-        if (latestCalls.has(key) || (read && !read.stale)) {
+        if (fetching(key) || (read && !read.stale)) {
           continue
         }
         // A list on screen already has the runs its rows are about, so they needn't read their own. When two lists say
@@ -607,14 +574,7 @@ function createClientFor(api: Api): WorkflowsClient {
     },
     reload: async (keys) => loadKeys([...new Set(keys)]).catch(() => undefined),
     reset() {
-      calls.abort()
-      calls = new AbortController()
-      latestCalls.clear()
-      changedAt.clear()
-      store.setState({ reads: {} })
-      for (const listener of Array.from(resetListeners)) {
-        listener()
-      }
+      forget(client, "workflows")
     },
     onReset(listener) {
       resetListeners.add(listener)
@@ -629,16 +589,15 @@ function createClientFor(api: Api): WorkflowsClient {
     hydrate({ reads }) {
       put(
         new Map(
-          Object.entries(reads).map(([key, data]) => [
-            key,
-            { state: "ready", data: revive[refOf(key).name](data as never), error: null, stale: false }
-          ])
+          // A route loader can return an older snapshot while a live refresh is already in flight.
+          Object.entries(reads)
+            .filter(([key]) => !fetching(key))
+            .map(([key, data]) => [
+              key,
+              { state: "ready", data: revive[refOf(key).name](data as never), error: null, stale: false }
+            ])
         )
       )
     }
   }
-}
-
-function toError(error: unknown): Error {
-  return error instanceof Error ? error : new Error(String(error))
 }

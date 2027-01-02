@@ -1,5 +1,5 @@
 import { createAdapterFactory, type DatabaseAdapterFactory, type DatabaseLimits } from "@better-apps/core/db/adapter"
-import { createDriver } from "./driver.js"
+import { createDriver } from "./driver"
 /** Creates isolated, process-local storage for each database opened with the factory. */
 export function memoryAdapter(
   options: { limits?: DatabaseLimits; generateId?: () => string } = {}

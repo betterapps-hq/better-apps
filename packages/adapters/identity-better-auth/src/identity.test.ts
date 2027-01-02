@@ -4,7 +4,7 @@ import { getMigrations } from "better-auth/db/migration"
 import { anonymous } from "better-auth/plugins/anonymous"
 import { organization } from "better-auth/plugins/organization"
 import { describe, expect, it, vi } from "vite-plus/test"
-import { betterAuthIdentity } from "./index.js"
+import { betterAuthIdentity } from "./index"
 
 const baseURL = "https://app.test"
 const common = {

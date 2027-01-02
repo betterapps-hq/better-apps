@@ -1,7 +1,7 @@
 // Who can see and change events and bookings. A list and a page ask the same way, so they never disagree.
 import type { Where } from "better-apps"
-import { byStaff, type Draft } from "./change.js"
-import type { OneOrMore } from "./data.js"
+import { byStaff, type Draft } from "./change"
+import type { OneOrMore } from "./data"
 import {
   findIn,
   isPresent,
@@ -12,8 +12,8 @@ import {
   refuseHidden,
   unique,
   type Engine
-} from "./engine.js"
-import { notFound } from "./errors.js"
+} from "./engine"
+import { notFound } from "./errors"
 import {
   asList,
   hostedBy,
@@ -25,7 +25,7 @@ import {
   waysOf,
   withDate,
   type FilteredRows
-} from "./filters.js"
+} from "./filters"
 import {
   askingIn,
   wholeSeriesOf,
@@ -47,7 +47,7 @@ import {
   type LoadedSeries,
   type Placed,
   type ReadOwn
-} from "./load.js"
+} from "./load"
 import {
   isStillOpen,
   nothingToBook,
@@ -56,10 +56,10 @@ import {
   whyNotLeave,
   whyNotReschedule,
   whyNotWait
-} from "./notice.js"
-import { pagesOf } from "./pagesOf.js"
-import type { Booking, BookingEvent, EndedBy, Host, ScheduledEvent, Viewer } from "./records.js"
-import { canManage, couldManage } from "./rules.js"
+} from "./notice"
+import { pagesOf } from "./pagesOf"
+import type { Booking, BookingEvent, EndedBy, Host, ScheduledEvent, Viewer } from "./records"
+import { canManage, couldManage } from "./rules"
 import {
   attendeeModel,
   bookingModel,
@@ -71,10 +71,10 @@ import {
   type EventRow,
   type LogRow,
   type SeriesRow
-} from "./schema.js"
-import { schedulingSubjectTypes } from "./subjectTypes.js"
-import { toBooking, toBookingEvent, toEvent, toHost, toRights, toSeries } from "./views.js"
-import { waitlistCloses } from "./waitlistTime.js"
+} from "./schema"
+import { schedulingSubjectTypes } from "./subjectTypes"
+import { toBooking, toBookingEvent, toEvent, toHost, toRights, toSeries } from "./views"
+import { waitlistCloses } from "./waitlistTime"
 
 const isPlace: Where = { field: "role", value: "attendee" }
 

@@ -1,5 +1,5 @@
-import type { SeedContext } from "../../../tooling/adapter-test/test/seed-context.js"
-import type { ElementAnchor } from "../src/index.js"
+import type { SeedContext } from "../../../tooling/adapter-test/test/seed-context"
+import type { ElementAnchor } from "../src/index"
 
 export function seedAnchor(random: SeedContext) {
   const value = {

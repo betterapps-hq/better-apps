@@ -1,7 +1,7 @@
 // Something that repeats: its dates, the ones that are added later, and who sees it.
 import { describe, expect, it } from "vite-plus/test"
-import { at, guest, limitQueries, refusal, setup, setupTeam, stopTheClock, type TestApp } from "../test/app.js"
-import { checkEverything } from "../test/check.js"
+import { at, guest, limitQueries, refusal, setup, setupTeam, stopTheClock, type TestApp } from "../test/app"
+import { checkEverything } from "../test/check"
 
 stopTheClock()
 

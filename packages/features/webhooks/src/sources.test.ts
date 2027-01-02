@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vite-plus/test"
-import { setup, stopTheClock, travel } from "../test/app.js"
+import { setup, stopTheClock, travel } from "../test/app"
 import {
   fromGithub,
   fromShopify,
@@ -10,7 +10,7 @@ import {
   standardSecret,
   stripeEvent,
   stripeSecret
-} from "../test/senders.js"
+} from "../test/senders"
 import {
   defineSource,
   github,
@@ -21,7 +21,7 @@ import {
   SourceError,
   standardWebhooks,
   stripe
-} from "./sources.js"
+} from "./sources"
 
 stopTheClock()
 

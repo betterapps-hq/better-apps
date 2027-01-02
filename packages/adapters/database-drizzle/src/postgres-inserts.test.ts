@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm"
 import { customType, jsonb, integer, pgTable, text, PgDialect } from "drizzle-orm/pg-core"
 import { expect, it } from "vite-plus/test"
-import { postgresInserts } from "./postgres-inserts.js"
+import { postgresInserts } from "./postgres-inserts"
 
 const table = pgTable("entries", {
   id: text("id").primaryKey(),

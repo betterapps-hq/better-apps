@@ -1,12 +1,12 @@
 // When resources are open, and which events have them on.
-import type { Draft } from "./change.js"
-import { findIn, groupsOf, isPresent, unique, type Engine } from "./engine.js"
-import { refuseInput } from "./errors.js"
-import { ofEvent, startsFor } from "./filters.js"
-import { openRanges } from "./hours.js"
-import { intersect, merge, overlaps, subtract, type Range } from "./ranges.js"
-import type { ResourceBusyTime, TakenReason } from "./records.js"
-import { usesOneOf } from "./resourceLinks.js"
+import type { Draft } from "./change"
+import { findIn, groupsOf, isPresent, unique, type Engine } from "./engine"
+import { refuseInput } from "./errors"
+import { ofEvent, startsFor } from "./filters"
+import { openRanges } from "./hours"
+import { intersect, merge, overlaps, subtract, type Range } from "./ranges"
+import type { ResourceBusyTime, TakenReason } from "./records"
+import { usesOneOf } from "./resourceLinks"
 import {
   attendeeModel,
   eventModel,
@@ -16,7 +16,7 @@ import {
   type EventRow,
   type ResourceRow,
   type ScheduleRow
-} from "./schema.js"
+} from "./schema"
 
 /** An event that has a resource on. */
 export type ResourceUse = Range & {

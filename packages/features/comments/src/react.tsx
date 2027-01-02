@@ -1,9 +1,9 @@
 // React hooks over the comments store, with no UI: apps bring their own composer, thread list and pin styles.
-import { useBetterApps, useStore } from "@better-apps/react"
+import { createHooks, type Repository, useBetterApps, useStore } from "@better-apps/react"
 import type { BetterApp, UserProfile } from "better-apps"
 import { BetterAppsClientError, type BetterAppsClient } from "better-apps/client"
 import { useCallback, useEffect, useRef, useState } from "react"
-import type { Viewer } from "./authors.js"
+import type { Viewer } from "./authors"
 import {
   countKey,
   createCommentsClient,
@@ -15,10 +15,20 @@ import {
   type LoadState,
   type Subject,
   type ThreadOf
-} from "./client.js"
-import type { CommentsTypes } from "./options.js"
+} from "./client"
+import type { CommentsTypes } from "./options"
+import { createCommentsRepository as defineRepository } from "./query"
 
-export * from "./client.js"
+export type CommentsRepository<App = BetterApp> = Repository<ReturnType<typeof defineRepository<App>>["endpoints"]>
+
+/** Bind once at module scope with the server app's type to narrow the available inputs. */
+export function createCommentsRepository<App = BetterApp>(): CommentsRepository<App> {
+  return createHooks(defineRepository<App>())
+}
+
+export const commentsRepository: CommentsRepository = /* @__PURE__ */ createCommentsRepository()
+
+export * from "./client"
 
 /**
  * The comments client for the nearest `BetterAppsProvider`. Each Better Apps client has one, so every hook shares one
@@ -71,7 +81,7 @@ export function useThreads<Types extends CommentsTypes = CommentsTypes>(
     sameItems
   ) as ThreadOf<Types>[]
   const users = useCommentsState((state) => state.users)
-  const listState = list?.state
+  const listState = list?.stale ? undefined : list?.state
   useEffect(() => {
     if (listState === undefined) {
       comments.loadThreads({ subjectType, subjectId }, { status, sort }).catch(() => undefined)
@@ -113,7 +123,7 @@ export function useThread<Types extends CommentsTypes = CommentsTypes>(threadId:
   ) as CommentOf<Types>[]
   const users = useCommentsState((state) => state.users)
   const pending = useCommentsState((state) => state.pending)
-  const loadedState = loaded?.state
+  const loadedState = loaded?.stale ? undefined : loaded?.state
   useEffect(() => {
     if (threadId && loadedState === undefined) {
       comments.loadThread(threadId).catch(() => undefined)
@@ -148,7 +158,11 @@ export function useThreadCounts<Types extends CommentsTypes = CommentsTypes>(
   const idsKey = subjectIds.join("\u0000")
   // Ids with no counts at all, not even loading ones. A reset empties the store, so its ids show up here again.
   const missing = useCommentsState(
-    (state) => subjectIds.filter((subjectId) => !state.counts[countKey(subjectType, subjectId)]),
+    (state) =>
+      subjectIds.filter((subjectId) => {
+        const count = state.counts[countKey(subjectType, subjectId)]
+        return !count || count.stale
+      }),
     sameItems
   )
   const counts = useCommentsState(

@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test"
-import { hour, refusal, sam, setup, stepOf, stopTheClock } from "../test/app.js"
-import type { Flow } from "./index.js"
+import { hour, refusal, sam, setup, stepOf, stopTheClock } from "../test/app"
+import type { Flow } from "./index"
 
 stopTheClock()
 

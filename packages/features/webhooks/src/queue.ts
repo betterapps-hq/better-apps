@@ -1,15 +1,15 @@
 // Customers' own queues: what they fill in, and the calls that put events in them.
 import type { Measure } from "better-apps"
-import { longestQueueAnswer } from "./answer.js"
-import type { Config } from "./config.js"
-import { refuseInput } from "./errors.js"
-import type { QueueAdapter, QueueTarget } from "./queueAdapter.js"
-import { measureSend, noAnswer, toAnswer, toPayload, userAgent, type Answer } from "./request.js"
-import type { DestinationRow, EventRow, PlaceRow } from "./schema.js"
-import { SendError } from "./sendError.js"
-import { isTimeout, sendWithin, waitWithin } from "./sendFromApp.js"
-import { secondMs } from "./times.js"
-import { findUrlProblem } from "./url.js"
+import { longestQueueAnswer } from "./answer"
+import type { Config } from "./config"
+import { refuseInput } from "./errors"
+import type { QueueAdapter, QueueTarget } from "./queueAdapter"
+import { measureSend, noAnswer, toAnswer, toPayload, userAgent, type Answer } from "./request"
+import type { DestinationRow, EventRow, PlaceRow } from "./schema"
+import { SendError } from "./sendError"
+import { isTimeout, sendWithin, waitWithin } from "./sendFromApp"
+import { secondMs } from "./times"
+import { findUrlProblem } from "./url"
 
 /** A destination that's a queue. */
 export type QueueRow = Extract<DestinationRow, { url: null }>

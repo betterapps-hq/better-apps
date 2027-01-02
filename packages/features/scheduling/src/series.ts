@@ -1,31 +1,24 @@
 // The dates of a series: the first ones when it's made, and the ones that are added as time passes.
-import { changeSeries, create, logSeries, send, type Draft } from "./change.js"
-import { membersAmong, unique, type Engine } from "./engine.js"
-import { refuseInput } from "./errors.js"
-import { setSeriesResources } from "./eventResources.js"
-import type { Parsed } from "./inputs.js"
-import { emptyCrowd, loadSeries, readDirectory, type LoadedEvent, type LoadedSeries } from "./load.js"
-import { addDays, dateAt, minute } from "./localTime.js"
-import { makeChange } from "./makeChange.js"
-import { addEvent } from "./newEvent.js"
-import { readNumbers } from "./numbers.js"
-import { overlaps } from "./ranges.js"
-import type { Overlap } from "./records.js"
-import { hasNoEnd, plannedDates, type Planned } from "./recurrence.js"
-import { readPicked, type PickedFor } from "./resourcesByDate.js"
-import {
-  eventModel,
-  seriesHostModel,
-  seriesModel,
-  type EventRow,
-  type SeriesHostRow,
-  type SeriesRow
-} from "./schema.js"
-import { tellExtended } from "./seriesDates.js"
-import { readRepeat } from "./seriesStart.js"
-import { settleResources } from "./settleResources.js"
-import { lastToPlan, setSeriesTimer, settleSeries } from "./settleSeries.js"
-import { setTimer } from "./timers.js"
+import { changeSeries, create, logSeries, send, type Draft } from "./change"
+import { membersAmong, unique, type Engine } from "./engine"
+import { refuseInput } from "./errors"
+import { setSeriesResources } from "./eventResources"
+import type { Parsed } from "./inputs"
+import { emptyCrowd, loadSeries, readDirectory, type LoadedEvent, type LoadedSeries } from "./load"
+import { addDays, dateAt, minute } from "./localTime"
+import { makeChange } from "./makeChange"
+import { addEvent } from "./newEvent"
+import { readNumbers } from "./numbers"
+import { overlaps } from "./ranges"
+import type { Overlap } from "./records"
+import { hasNoEnd, plannedDates, type Planned } from "./recurrence"
+import { readPicked, type PickedFor } from "./resourcesByDate"
+import { eventModel, seriesHostModel, seriesModel, type EventRow, type SeriesHostRow, type SeriesRow } from "./schema"
+import { tellExtended } from "./seriesDates"
+import { readRepeat } from "./seriesStart"
+import { settleResources } from "./settleResources"
+import { lastToPlan, setSeriesTimer, settleSeries } from "./settleSeries"
+import { setTimer } from "./timers"
 
 /** What a series is made from. Its first date starts at `startTime`. */
 type NewSeries = Pick<

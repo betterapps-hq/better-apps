@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vite-plus/test"
-import { day, hour, named, pathOf, refusal, sam, setup, stepOf, stopTheClock, visit, type UserId } from "../test/app.js"
-import type { CheckResponse, Flow, WorkflowsOptions } from "./index.js"
-import { WorkflowsError } from "./index.js"
+import { day, hour, named, pathOf, refusal, sam, setup, stepOf, stopTheClock, visit, type UserId } from "../test/app"
+import type { CheckResponse, Flow, WorkflowsOptions } from "./index"
+import { WorkflowsError } from "./index"
 
 stopTheClock()
 

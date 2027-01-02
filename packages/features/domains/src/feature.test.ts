@@ -1,7 +1,7 @@
 import { eventModel } from "better-apps"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
-import { setup, type UserId } from "../test/app.js"
-import { evictedError, expiredError, lookupError, releaseLeaseMs, releasingError } from "./checks.js"
+import { setup, type UserId } from "../test/app"
+import { evictedError, expiredError, lookupError, releaseLeaseMs, releasingError } from "./checks"
 import {
   checkWindowMs,
   domains,
@@ -10,8 +10,8 @@ import {
   recheckMs,
   type Domain,
   type HostnameProvider
-} from "./index.js"
-import { domainModel } from "./schema.js"
+} from "./index"
+import { domainModel } from "./schema"
 
 const start = new Date(Date.UTC(2026, 10, 9, 9, 0))
 const minutes = (count: number) => new Date(start.getTime() + count * 60_000)

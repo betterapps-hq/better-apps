@@ -1,6 +1,6 @@
 import { describe, expect, expectTypeOf, it } from "vite-plus/test"
 import { z } from "zod"
-import { at, guest, openForBooking, refusal, setup, stopTheClock, visit, weekdays } from "../test/app.js"
+import { at, guest, openForBooking, refusal, setup, stopTheClock, visit, weekdays } from "../test/app"
 
 stopTheClock()
 

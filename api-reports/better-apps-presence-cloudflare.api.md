@@ -4,7 +4,7 @@
 
 ```ts
 
-import type { PresenceAdapter } from '@better-apps/presence';
+import { PresenceAdapter } from '@better-apps/presence';
 
 // @public
 export function cloudflarePresence(input?: CloudflarePresenceOptions): PresenceAdapter;

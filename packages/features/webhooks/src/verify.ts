@@ -1,6 +1,6 @@
 // What a receiver checks a webhook with. It needs nothing but the Web Crypto of a browser, a Worker or Node.
 import type { Author } from "better-apps"
-import { hasSigned, readSecret } from "./signature.js"
+import { hasSigned, readSecret } from "./signature"
 
 /** An event as a receiver gets it. */
 export type WebhookEvent<Type extends string = string, Data = unknown> = {

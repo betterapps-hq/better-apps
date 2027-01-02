@@ -26,8 +26,8 @@ import {
   type Person,
   type SubjectRules,
   type WorkflowsOptions
-} from "../src/index.js"
-import { designApproval, hostApproval, invoicePayment, structureApplication } from "./flows.js"
+} from "../src/index"
+import { designApproval, hostApproval, invoicePayment, structureApplication } from "./flows"
 
 const committee = ["cal", "cam", "cat", "chi", "cody", "cora", "cy"] as const
 

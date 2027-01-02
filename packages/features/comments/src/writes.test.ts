@@ -1,8 +1,8 @@
 import { mentionToken } from "@better-apps/mentions"
 import { isSqlite } from "@better-apps/testing/database"
 import { describe, expect, it } from "vite-plus/test"
-import { expectCode, setup } from "../test/app.js"
-import { commentModel, threadModel, ulid, type CommentThread } from "./index.js"
+import { expectCode, setup } from "../test/app"
+import { commentModel, threadModel, ulid, type CommentThread } from "./index"
 
 const onInvoice = { subjectType: "invoice", subjectId: "inv-1" } as const
 
@@ -660,7 +660,7 @@ describe("before hooks", () => {
   })
 
   it("refuses with a hook's comments error code, or REJECTED_BY_HOOK for other errors", async () => {
-    const { CommentsError } = await import("./index.js")
+    const { CommentsError } = await import("./index")
     const { send, api, as } = setup({
       hooks: {
         before: {

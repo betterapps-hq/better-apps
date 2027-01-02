@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vite-plus/test"
-import { acmePage, bookAcme, bookGlobex, inv1, invoices, moving, secret, setup, vanishing } from "../test/app.js"
-import { attachmentModel, attachments, fileModel, memoryStorage } from "./index.js"
+import { acmePage, bookAcme, bookGlobex, inv1, invoices, moving, secret, setup, vanishing } from "../test/app"
+import { attachmentModel, attachments, fileModel, memoryStorage } from "./index"
 
 /** A call from a signed-out visitor: a request with no sign-in, rather than trusted server code. */
 const signedOut = () => ({ request: new Request("https://app.test") })

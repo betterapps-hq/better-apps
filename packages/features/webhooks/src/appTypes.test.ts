@@ -6,8 +6,8 @@ import { createBetterApps, defineEvent } from "better-apps"
 import { createBetterAppsClient, type JsonValue } from "better-apps/client"
 import { describe, expect, expectTypeOf, it } from "vite-plus/test"
 import { z } from "zod"
-import { testQueue } from "../test/queues.js"
-import { webhooksHttp } from "./http.js"
+import { testQueue } from "../test/queues"
+import { webhooksHttp } from "./http"
 import {
   webhooks,
   type ConnectableSourceName,
@@ -19,10 +19,10 @@ import {
   type WebhookEventType,
   type WebhooksEvents,
   type WebhooksFeature
-} from "./index.js"
-import { createWebhookHooks, type DeliveriesFilter } from "./react.js"
-import { github, shopify, stripe } from "./sources.js"
-import { verifyWebhook } from "./verify.js"
+} from "./index"
+import { createWebhookHooks, type DeliveriesFilter } from "./react"
+import { github, shopify, stripe } from "./sources"
+import { verifyWebhook } from "./verify"
 
 const encryptionKey = "a key that's long enough to start with"
 const threads = comments({ subjects: { invoice: { canComment: () => true } } })

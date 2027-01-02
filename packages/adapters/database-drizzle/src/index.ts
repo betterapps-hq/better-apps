@@ -1,1 +1,1 @@
-export { drizzleAdapter, type DrizzleAdapterConfig, type DrizzleDatabase } from "./drizzle-adapter.js"
+export { drizzleAdapter, type DrizzleAdapterConfig, type DrizzleDatabase } from "./drizzle-adapter"

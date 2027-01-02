@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test"
-import { cookieOf, expectCode, options, setup } from "../test/app.js"
-import { clickModel, shortLinks, type LinkHosts, type LinkRules, type ShortLink } from "./index.js"
+import { cookieOf, expectCode, options, setup } from "../test/app"
+import { clickModel, shortLinks, type LinkHosts, type LinkRules, type ShortLink } from "./index"
 
 const inv1 = { subjectType: "invoice", subjectId: "inv-1" } as const
 const docs = { url: "https://docs.test/start" }

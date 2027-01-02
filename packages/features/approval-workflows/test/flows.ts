@@ -1,4 +1,4 @@
-import type { Flow } from "../src/flow.js"
+import type { Flow } from "../src/flow"
 
 const days = (count: number) => count * 24 * 60 * 60
 

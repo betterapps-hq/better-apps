@@ -1,7 +1,7 @@
 // Waiting for a place in an event that's full, and getting it.
 import { describe, expect, it, vi } from "vite-plus/test"
-import { at, guest, limitQueries, openForBooking, refusal, setup, stopTheClock, type TestApp } from "../test/app.js"
-import { checkEverything } from "../test/check.js"
+import { at, guest, limitQueries, openForBooking, refusal, setup, stopTheClock, type TestApp } from "../test/app"
+import { checkEverything } from "../test/check"
 
 stopTheClock()
 

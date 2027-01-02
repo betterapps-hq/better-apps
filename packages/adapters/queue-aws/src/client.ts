@@ -1,5 +1,5 @@
 // What a page needs to help someone make the role. It has nothing of the server in it, so it can run in a browser.
-import { readQueueUrl } from "./queueUrl.js"
+import { readQueueUrl } from "./queueUrl"
 
 /** What a customer needs to know to let the app in. `listQueueTypes` has it for whoever asks. */
 export type AmazonSqsSetup = {

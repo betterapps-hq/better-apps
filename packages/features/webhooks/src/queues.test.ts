@@ -1,14 +1,14 @@
 import { describe, expect, it, vi } from "vite-plus/test"
-import { days, encryptionKey, hours, minutes, setup, start, stopTheClock, travel, type UserId } from "../test/app.js"
-import { refusal } from "../test/errors.js"
-import { messagesOf, queueUrl, testQueue } from "../test/queues.js"
-import { createLatch } from "../test/receivers.js"
-import { holdSleep } from "../test/sleep.js"
-import { QueueSetupError, webhooks, WebhooksError, type WebhooksOptions } from "./index.js"
-import { deliveryModel } from "./schema.js"
-import { SendError } from "./sendError.js"
+import { days, encryptionKey, hours, minutes, setup, start, stopTheClock, travel, type UserId } from "../test/app"
+import { refusal } from "../test/errors"
+import { messagesOf, queueUrl, testQueue } from "../test/queues"
+import { createLatch } from "../test/receivers"
+import { holdSleep } from "../test/sleep"
+import { QueueSetupError, webhooks, WebhooksError, type WebhooksOptions } from "./index"
+import { deliveryModel } from "./schema"
+import { SendError } from "./sendError"
 
-vi.mock("./sleep.js", async () => import("../test/sleep.js"))
+vi.mock("./sleep", async () => import("../test/sleep"))
 
 stopTheClock()
 

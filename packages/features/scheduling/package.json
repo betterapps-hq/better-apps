@@ -25,6 +25,10 @@
     "./http": {
       "types": "./dist/http.d.ts",
       "import": "./dist/http.js"
+    },
+    "./query": {
+      "types": "./dist/query.d.ts",
+      "import": "./dist/query.js"
     }
   },
   "types": "./dist/index.d.ts",
@@ -36,7 +40,7 @@
     "CHANGELOG.md"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
+    "build": "vp pack",
     "prepack": "pnpm build",
     "test": "vp test run",
     "test:coverage": "vp test run --coverage",
@@ -47,7 +51,8 @@
   "dependencies": {
     "@date-fns/tz": "^1.5.0",
     "rrule-temporal": "^2.3.2",
-    "zod": "^4.6.7"
+    "zod": "^4.6.7",
+    "@better-apps/query": "workspace:*"
   },
   "peerDependencies": {
     "@better-apps/react": "workspace:*",

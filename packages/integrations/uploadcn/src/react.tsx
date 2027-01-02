@@ -7,7 +7,7 @@ import type { Transport, UploadAdapter, Uploader } from "@uploadcn/core"
 import { useUploader, useUploadSelector, type UseUploaderOptions } from "@uploadcn/react"
 import { BetterAppsClientError } from "better-apps/client"
 import { useCallback, useEffect, useMemo, useState } from "react"
-import { attachmentsAdapter, isUnderWay, uploadLimits } from "./index.js"
+import { attachmentsAdapter, isUnderWay, uploadLimits } from "./index"
 
 // Uploaders emptying for a reset of the attachments client, such as when someone else signs in. What they held was the
 // previous person's, so it goes without a word to the server, which would take the calls as the new person's.

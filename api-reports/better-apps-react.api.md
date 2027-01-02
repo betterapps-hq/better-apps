@@ -4,13 +4,24 @@
 
 ```ts
 
-import type { BetterAppsClient } from 'better-apps/client';
+import { Activity } from '@better-apps/query';
+import { Args } from '@better-apps/query';
+import { BetterAppsClient } from 'better-apps/client';
+import { CommandOperation } from '@better-apps/query';
+import { Endpoints } from '@better-apps/query';
+import { FeatureRepository } from '@better-apps/query';
+import { InfiniteData } from '@better-apps/query';
 import { JSX } from 'react';
-import { QueryRead } from 'better-apps/client';
-import type { QueryState } from 'better-apps/client';
-import { QueryStore } from 'better-apps/client';
+import { MutationOperation } from '@better-apps/query';
+import { PageOperation } from '@better-apps/query';
+import { QueryOperation } from '@better-apps/query';
 import { ReactNode } from 'react';
-import type { Store } from 'better-apps/client';
+import { ReadSource } from '@better-apps/query';
+import { ReadView } from '@better-apps/query';
+import { Snapshot } from '@better-apps/query';
+import { UseInfiniteQueryResult } from '@tanstack/react-query';
+import { UseMutationResult } from '@tanstack/react-query';
+import { UseQueryResult } from '@tanstack/react-query';
 
 // @public
 export function BetterAppsProvider(input: {
@@ -19,30 +30,59 @@ export function BetterAppsProvider(input: {
 }): JSX.Element;
 
 // @public
+export function createHooks<T extends Endpoints>(definition: FeatureRepository<T>): Repository<T>;
+
+// @public (undocumented)
+export type Repository<T extends Endpoints> = FeatureRepository<T> & RepositoryHooks<T>;
+
+// Warning: (ae-forgotten-export) The symbol "Hook" needs to be exported by the entry point index.d.ts
+//
+// @public
+export type RepositoryHooks<T extends Endpoints> = { [K in keyof T & string as `use${Capitalize<K>}`]: Hook<T[K]>; };
+
+// @public (undocumented)
+export type SubscriptionOptions = {
+    enabled?: boolean;
+    refetchInterval?: number | false;
+    staleTime?: number;
+};
+
+// @public
 export function useBetterApps<Client extends object = BetterAppsClient>(): Client;
 
 // @public
-export function usePending(store: Store<QueryState>, ids: readonly string[]): (id?: string) => boolean;
+export function usePending(store: Snapshot<Activity>, ids: readonly string[]): (id?: string) => boolean;
 
 // @public
-export function useQueryPage<Name extends string>(client: Pick<QueryStore<Name, unknown>, "loadMore">, key: string | null, cursor: string | null | undefined): {
+export function usePendingWrites(feature: string): {
+    action: unknown;
+    input: unknown;
+}[];
+
+// @public
+export function useQueryPage<Name extends string>(client: {
+    loadMore(name: Name, input: never): Promise<void>;
+}, key: string | null, cursor: string | null | undefined): {
     hasMore: boolean;
     loadMore: () => Promise<void>;
 };
 
 // @public
-export function useQueryRead<Name extends string>(client: Pick<QueryStore<Name, unknown>, "store" | "show" | "load">, name: Name, input: object | null): {
+export function useQueryRead<Name extends string>(client: ReadSource & {
+    show(name: Name, input: never): () => void;
+    load(name: Name, input: never): Promise<void>;
+}, name: Name, input: object | null): {
     key: string | null;
     person: number;
-    read: QueryRead<unknown> | undefined;
+    read: ReadView<unknown> | undefined;
     refresh: () => Promise<void>;
 };
 
 // @public
-export function useStore<State>(store: Store<State>): State;
+export function useStore<State>(store: Snapshot<State>): State;
 
 // @public
-export function useStore<State, Selected>(store: Store<State>, select: (state: State) => Selected, isEqual?: (previous: Selected, next: Selected) => boolean): Selected;
+export function useStore<State, Selected>(store: Snapshot<State>, select: (state: State) => Selected, isEqual?: (previous: Selected, next: Selected) => boolean): Selected;
 
 // @public
 export function useWriteError(about: string): {

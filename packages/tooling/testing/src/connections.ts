@@ -6,10 +6,10 @@ import type { DrizzleDatabase } from "@better-apps/database-drizzle"
 import type { DatabaseSchema } from "better-apps"
 import type { Miniflare } from "miniflare"
 import type { Pool } from "pg"
-import type { StatementListener } from "./database.js"
-import { providers, type ServerKind } from "./kinds.js"
-import { createNeonFetch } from "./neonFetch.js"
-import { makeTables, type TableSet } from "./tables.js"
+import type { StatementListener } from "./database"
+import { providers, type ServerKind } from "./kinds"
+import { createNeonFetch } from "./neonFetch"
+import { makeTables, type TableSet } from "./tables"
 
 /** One of the databases that tests take turns with. */
 interface Connection {

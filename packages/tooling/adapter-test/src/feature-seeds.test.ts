@@ -1,14 +1,14 @@
 import assert from "node:assert/strict"
 import * as fc from "fast-check"
 import { expect, it } from "vite-plus/test"
-import { memoryAdapter } from "../../../adapters/database-memory/src/index.js"
-import { isSafeSelector } from "../../../features/anchors/src/index.js"
-import { commentModel, threadModel } from "../../../features/comments/src/schema.js"
-import { parseMentions } from "../../../features/mentions/src/tokens.js"
-import { reactionModel } from "../../../features/reactions/src/schema.js"
-import { testDatabase } from "../../testing/src/database.js"
-import { featureSchema as schema, createFeatureDataset, seedFeatures } from "../test/feature-seeds.js"
-import { registerBenchmark } from "../test/selection.js"
+import { memoryAdapter } from "../../../adapters/database-memory/src/index"
+import { isSafeSelector } from "../../../features/anchors/src/index"
+import { commentModel, threadModel } from "../../../features/comments/src/schema"
+import { parseMentions } from "../../../features/mentions/src/tokens"
+import { reactionModel } from "../../../features/reactions/src/schema"
+import { testDatabase } from "../../testing/src/database"
+import { featureSchema as schema, createFeatureDataset, seedFeatures } from "../test/feature-seeds"
+import { registerBenchmark } from "../test/selection"
 
 const options = { seed: 42, organizations: 2, usersPerOrganization: 7, threadsPerOrganization: 12 }
 

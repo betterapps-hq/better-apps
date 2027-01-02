@@ -1,13 +1,13 @@
 import type { WriteOperation } from "better-apps"
-import { requireConnection } from "./access.js"
-import type { Config } from "./config.js"
-import { readConnection } from "./connections.js"
-import type { Context } from "./context.js"
-import { deletePart } from "./deletePart.js"
-import type { Parsed } from "./inputs.js"
-import type { Run } from "./run.js"
-import { connectionModel, secretModel } from "./schema.js"
-import { hasTime, is, isIn } from "./where.js"
+import { requireConnection } from "./access"
+import type { Config } from "./config"
+import { readConnection } from "./connections"
+import type { Context } from "./context"
+import { deletePart } from "./deletePart"
+import type { Parsed } from "./inputs"
+import type { Run } from "./run"
+import { connectionModel, secretModel } from "./schema"
+import { hasTime, is, isIn } from "./where"
 
 /** Takes connections away at once, with their secrets. Runs delete their logs, a part at a time. */
 export function toConnectionRemovalWrites(connectionIds: readonly string[]): WriteOperation[] {

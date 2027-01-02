@@ -1,16 +1,16 @@
 // Sends one delivery because somebody asked, and waits for the answer: a test, and sending something again. When it's
 // refused, only the log shows it, since it says nothing about the tries that webhooks makes.
-import { notFound, requireDelivery, requireDestination } from "./access.js"
-import { makeAttempt, toBack, toDelivered } from "./attempt.js"
-import type { Config } from "./config.js"
-import type { Context } from "./context.js"
-import { toAttempt, toDeliveries, toDelivery } from "./delivery.js"
-import { isKept } from "./eraseEvents.js"
-import { WebhooksError } from "./errors.js"
-import { makeExample } from "./eventTypes.js"
-import type { Parsed } from "./inputs.js"
-import type { WebhookAttempt, WebhookDelivery } from "./records.js"
-import { isAccepted } from "./request.js"
+import { notFound, requireDelivery, requireDestination } from "./access"
+import { makeAttempt, toBack, toDelivered } from "./attempt"
+import type { Config } from "./config"
+import type { Context } from "./context"
+import { toAttempt, toDeliveries, toDelivery } from "./delivery"
+import { isKept } from "./eraseEvents"
+import { WebhooksError } from "./errors"
+import { makeExample } from "./eventTypes"
+import type { Parsed } from "./inputs"
+import type { WebhookAttempt, WebhookDelivery } from "./records"
+import { isAccepted } from "./request"
 import {
   attemptModel,
   deliveryModel,
@@ -20,9 +20,9 @@ import {
   type DestinationRow,
   type EventRow,
   type SecretRow
-} from "./schema.js"
-import { readSecrets } from "./storedSecrets.js"
-import { is } from "./where.js"
+} from "./schema"
+import { readSecrets } from "./storedSecrets"
+import { is } from "./where"
 
 /** What a test sends when nobody chose an event. Its data is empty, which is enough to see whether an address works. */
 const testType = "webhook.test"

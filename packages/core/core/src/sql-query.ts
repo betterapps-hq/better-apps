@@ -1,5 +1,5 @@
-import type { ColumnSort, ColumnWhere } from "./adapter.js"
-import { toSnakeCase } from "./string.js"
+import type { ColumnSort, ColumnWhere } from "./adapter"
+import { toSnakeCase } from "./string"
 
 // Only identifiers from the declared schema enter the SQL. Every value uses a positional parameter.
 export type SqlProvider = "pg" | "sqlite" | "mysql" | "mssql" | "cockroachdb"

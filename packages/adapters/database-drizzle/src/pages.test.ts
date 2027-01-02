@@ -1,8 +1,8 @@
 // Core's `readPage` on each database: random lists, with what comes and goes between their pages, and random cursors.
 import { BetterAppsError, readPage, type DatabaseAdapter, type Row, type SortBy, type Where } from "better-apps"
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vite-plus/test"
-import { databases, schema, type TestDatabase } from "../test/databases.js"
-import { drizzleAdapter } from "./index.js"
+import { databases, schema, type TestDatabase } from "../test/databases"
+import { drizzleAdapter } from "./index"
 
 /** Random numbers that are the same in every run, so a failure can be looked into. */
 function randomFrom(seed: number) {

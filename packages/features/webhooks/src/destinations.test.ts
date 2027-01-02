@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test"
-import { add, minutes, receiver, setup, start, stopTheClock, travel, type TestApp } from "../test/app.js"
-import { codeOf, refusal } from "../test/errors.js"
+import { add, minutes, receiver, setup, start, stopTheClock, travel, type TestApp } from "../test/app"
+import { codeOf, refusal } from "../test/errors"
 
 stopTheClock()
 

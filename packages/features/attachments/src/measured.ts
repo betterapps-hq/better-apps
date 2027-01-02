@@ -1,6 +1,6 @@
 // What attachments asks of services outside the app, in the app's telemetry.
 import type { Measure } from "better-apps"
-import type { Config } from "./config.js"
+import type { Config } from "./config"
 
 /**
  * The feature's options, with each request to storage and each preview recorded: what it was and how it went, never which

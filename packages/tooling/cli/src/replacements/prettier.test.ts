@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test"
-import prettier, { createFormatter } from "./prettier.js"
+import prettier, { createFormatter } from "./prettier"
 
 const missing = Object.assign(new Error("Cannot find package 'prettier' imported from cli"), {
   code: "ERR_MODULE_NOT_FOUND"

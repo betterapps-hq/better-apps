@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test"
-import { countBallots, decideStep, needsEveryone, type Ballots, type Standing } from "./decideStep.js"
-import type { Count, PeopleRequirement, Quorum, Step } from "./flow.js"
+import { countBallots, decideStep, needsEveryone, type Ballots, type Standing } from "./decideStep"
+import type { Count, PeopleRequirement, Quorum, Step } from "./flow"
 
 const ballots = (approved: number, rejected: number, abstained: number, waiting: number | null): Ballots => ({
   approved,

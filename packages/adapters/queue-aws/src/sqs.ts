@@ -1,8 +1,8 @@
 import { WebhooksError, type QueueAdapter, type SendResult } from "@better-apps/webhooks"
-import type { AmazonSqsSetup } from "./client.js"
-import { readQueueUrl, type Queue } from "./queueUrl.js"
-import { createRoles, isThrottled, toExternalId, type Assumed } from "./roles.js"
-import { callAmazon, type AmazonCredentials } from "./sign.js"
+import type { AmazonSqsSetup } from "./client"
+import { readQueueUrl, type Queue } from "./queueUrl"
+import { createRoles, isThrottled, toExternalId, type Assumed } from "./roles"
+import { callAmazon, type AmazonCredentials } from "./sign"
 
 /** What a customer fills in for a queue of theirs. */
 export type AmazonSqsInput = {

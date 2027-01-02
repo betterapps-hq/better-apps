@@ -5,4 +5,4 @@ export {
   type ClerkIdentityOptions,
   type ClerkMembership,
   type ClerkUser
-} from "./identity.js"
+} from "./identity"

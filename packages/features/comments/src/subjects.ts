@@ -1,7 +1,7 @@
 import type { Actor, DatabaseAdapter, Share, SubjectContext, SubjectDefinition, SubjectGrants } from "better-apps"
-import { canViewThreads, isThreadRestricted, sharesOfThreads } from "./access.js"
-import type { Config } from "./runtime.js"
-import { commentModel, threadModel, type Comment, type CommentThread } from "./schema.js"
+import { canViewThreads, isThreadRestricted, sharesOfThreads } from "./access"
+import type { Config } from "./runtime"
+import { commentModel, threadModel, type Comment, type CommentThread } from "./schema"
 
 /**
  * The subject types comments declare for their own records, so other features, such as reactions, can attach to a

@@ -9,8 +9,8 @@ import {
   logModel,
   resourceModel,
   seriesModel
-} from "../src/schema.js"
-import type { TestApp } from "./app.js"
+} from "../src/schema"
+import type { TestApp } from "./app"
 
 export type Place = {
   id: string

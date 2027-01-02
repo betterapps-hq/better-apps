@@ -4,12 +4,29 @@
 
 ```ts
 
-import type { BetterApp } from 'better-apps';
+import { ActionDefinition } from 'better-apps';
+import { Actor } from 'better-apps';
+import { BetterApp } from 'better-apps';
 import { BetterAppsClient } from 'better-apps/client';
+import { BetterAppsEvent } from 'better-apps';
 import { CallOptions } from 'better-apps/client';
+import { EventContext } from 'better-apps';
+import { EventDefinition } from 'better-apps';
+import { EventHandlers } from 'better-apps';
+import { FeatureRepository } from '@better-apps/query';
+import { FeatureSchema } from 'better-apps';
+import { InputOfAction } from '@better-apps/query';
+import { MutationOperation } from '@better-apps/query';
+import { OrgEventDefinition } from 'better-apps';
+import { OutputOfAction } from '@better-apps/query';
+import { PageInput } from '@better-apps/query';
+import { PageOperation } from '@better-apps/query';
+import { QueryOperation } from '@better-apps/query';
+import { Repository } from '@better-apps/react';
 import { Serialized } from 'better-apps/client';
-import { Store } from 'better-apps/client';
-import type { SubjectArgs } from 'better-apps';
+import { Snapshot } from '@better-apps/query';
+import { StandardSchemaV1 } from 'better-apps';
+import { SubjectArgs } from 'better-apps';
 import { UserProfile } from 'better-apps';
 
 // Warning: (ae-forgotten-export) The symbol "ReactionsFeatureOf" needs to be exported by the entry point react.d.ts
@@ -53,6 +70,9 @@ export interface ClientRecordChange {
 
 // @public
 export function createReactionsClient<App = BetterApp>(client: BetterAppsClient<App>): ReactionsClient<AppReactionsTypes<App>>;
+
+// @public
+export function createReactionsRepository<App = BetterApp>(): ReactionsRepository<App>;
 
 // @public
 export type DehydratedReactions = Serialized<ReactionsState>;
@@ -100,6 +120,14 @@ export interface ReactionsOptions {
     // Warning: (ae-forgotten-export) The symbol "ReactionRules" needs to be exported by the entry point react.d.ts
     subjects: Readonly<Record<string, ReactionRules>>;
 }
+
+// Warning: (ae-forgotten-export) The symbol "createReactionsRepository_2" needs to be exported by the entry point react.d.ts
+//
+// @public (undocumented)
+export type ReactionsRepository<App = BetterApp> = Repository<ReturnType<typeof createReactionsRepository_2<App>>["endpoints"]>;
+
+// @public (undocumented)
+export const reactionsRepository: ReactionsRepository;
 
 // @public
 export interface ReactionsState {
@@ -200,11 +228,9 @@ export interface TypesOf<Options extends ReactionsOptions> {
     // Warning: (ae-forgotten-export) The symbol "Listed" needs to be exported by the entry point react.d.ts
     //
     // (undocumented)
-    emoji: {
-        [Type in keyof Options["subjects"]]: Options["subjects"][Type] extends {
+    emoji: { [Type in keyof Options["subjects"]]: Options["subjects"][Type] extends {
             emojis: EmojiList;
-        } ? Listed<Options["subjects"][Type]["emojis"]> : Listed<Options["emojis"]>;
-    }[keyof Options["subjects"]];
+        } ? Listed<Options["subjects"][Type]["emojis"]> : Listed<Options["emojis"]>; }[keyof Options["subjects"]];
     // (undocumented)
     subjectType: keyof Options["subjects"] & string;
 }
@@ -217,11 +243,12 @@ export interface UnreactResult {
 
 // @public
 export function useReactions<App = BetterApp>(): {
-    store: Store<ReactionsState>;
+    store: Snapshot<ReactionsState>;
+    primeSettings: (subjectType: string, subjectId: string) => void;
     load: (subjectType: AppReactionsTypes<App>["subjectType"], subjectIds: readonly string[]) => Promise<void>;
     loadSettings: (subject: Subject<AppReactionsTypes<App>["subjectType"]>) => Promise<ReactionSettings>;
     loadReactors: (target: ReactionTarget<AppReactionsTypes<App>>) => Promise<void>;
-    loadMoreReactors(target: ReactionTarget<AppReactionsTypes<App>>): Promise<void>;
+    loadMoreReactors: (target: ReactionTarget<AppReactionsTypes<App>>) => Promise<void>;
     react: (target: ReactionTarget<AppReactionsTypes<App>>) => Promise<ReactResult>;
     unreact: (target: ReactionTarget<AppReactionsTypes<App>>) => Promise<UnreactResult>;
     toggle(target: ReactionTarget<AppReactionsTypes<App>>): Promise<ReactResult | UnreactResult>;
@@ -237,7 +264,13 @@ export function useReactions<App = BetterApp>(): {
 
 // @public
 export function useReactionSettings<Types extends ReactionsTypes = ReactionsTypes>(subject: Subject<Types["subjectType"]>): {
-    settings: ReactionSettings;
+    settings: {
+        emojis: string[] | null;
+        emojisByOrg: boolean;
+        maxPerUser: number;
+        maxEmojis: number;
+        reactorVisibility: ReactorVisibility;
+    } | null;
     error: Error | null;
 };
 

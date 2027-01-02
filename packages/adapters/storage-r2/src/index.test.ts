@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vite-plus/test"
-import { presign, r2Storage, type R2BucketLike, type R2ObjectLike, type R2RangeLike } from "./index.js"
+import { presign, r2Storage, type R2BucketLike, type R2ObjectLike, type R2RangeLike } from "./index"
 
 describe("presign", () => {
   it("matches AWS's published example of a presigned URL", async () => {

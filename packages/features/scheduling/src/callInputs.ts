@@ -1,5 +1,5 @@
 // What the calls take. `Time` is a `Date` or ISO text for a caller, and a `Date` for a before hook.
-import type { DataFilter, MaybeSchema, OneOrMore } from "./data.js"
+import type { DataFilter, MaybeSchema, OneOrMore } from "./data"
 import type {
   Answer,
   AvailabilityMethod,
@@ -9,7 +9,7 @@ import type {
   Reminder,
   Waitlist,
   WeeklyHours
-} from "./records.js"
+} from "./records"
 
 /** A moment, as a `Date` or ISO text. */
 export type When = Date | string

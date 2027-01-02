@@ -1,13 +1,13 @@
 // Who's in an event, for its hosts and for each other, and who came.
 import { readPage, type CountGroup, type Where, type WriteOperation } from "better-apps"
-import { isStaff, knowsWhere, openEvent, type OpenEvent } from "./access.js"
-import { byStaff, send } from "./change.js"
-import { requireStaffOf } from "./changeEvent.js"
-import type { Config } from "./config.js"
-import { engineOf, findIn, isPresent, requireActor, type Context, type Engine } from "./engine.js"
-import { forbid, SchedulingError } from "./errors.js"
-import { whereAnswer } from "./filters.js"
-import type { Parsed } from "./inputs.js"
+import { isStaff, knowsWhere, openEvent, type OpenEvent } from "./access"
+import { byStaff, send } from "./change"
+import { requireStaffOf } from "./changeEvent"
+import type { Config } from "./config"
+import { engineOf, findIn, isPresent, requireActor, type Context, type Engine } from "./engine"
+import { forbid, SchedulingError } from "./errors"
+import { whereAnswer } from "./filters"
+import type { Parsed } from "./inputs"
 import {
   countAhead,
   endIfRunOut,
@@ -18,11 +18,11 @@ import {
   withBookings,
   withoutRunOut,
   type LoadedSeries
-} from "./load.js"
-import { makeChange } from "./makeChange.js"
-import { hasStarted, refuse } from "./notice.js"
-import type { Attendee, AttendeeCounts, BookingStatus } from "./records.js"
-import { runHook } from "./rules.js"
+} from "./load"
+import { makeChange } from "./makeChange"
+import { hasStarted, refuse } from "./notice"
+import type { Attendee, AttendeeCounts, BookingStatus } from "./records"
+import { runHook } from "./rules"
 import {
   attendeeModel,
   bookingModel,
@@ -31,10 +31,10 @@ import {
   type BookingRow,
   type EventRow,
   type SeriesRow
-} from "./schema.js"
-import { openSeries } from "./seriesAccess.js"
-import { toAttendee, toEvent, toMember } from "./views.js"
-import { seriesWaitlistCloses, isOnWaitlist, isWaitlistClosed, waitlistCloses } from "./waitlistTime.js"
+} from "./schema"
+import { openSeries } from "./seriesAccess"
+import { toAttendee, toEvent, toMember } from "./views"
+import { seriesWaitlistCloses, isOnWaitlist, isWaitlistClosed, waitlistCloses } from "./waitlistTime"
 
 const inEvent = ({ id }: Pick<EventRow, "id">): Where[] => [
   { field: "eventId", value: id },

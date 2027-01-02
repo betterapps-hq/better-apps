@@ -1,5 +1,5 @@
 import type { FeatureSchema } from "better-apps"
-import type { CertificateStatus, DnsRecord } from "./provider.js"
+import type { CertificateStatus, DnsRecord } from "./provider"
 
 /** The model of the domains table. */
 export const domainModel = "domains.domain"

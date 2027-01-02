@@ -3,7 +3,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import type { Client } from "pg"
 import { expect, it, vi } from "vite-plus/test"
-import { migrate, migrationFiles } from "./migrations.js"
+import { migrate, migrationFiles } from "./migrations"
 
 it("locks and commits once, skips the same history, rolls back failures and rejects edits", async () => {
   const entries: { name: string; checksum: string }[] = []

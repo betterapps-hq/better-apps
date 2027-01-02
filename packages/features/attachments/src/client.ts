@@ -1,28 +1,32 @@
-// The framework-free browser half of attachments: a store of each record's files and the uploads under way, that any
-// framework binds to. Uploads send their bytes with XMLHttpRequest, for progress. It imports no server code.
+import {
+  refresh as refreshQueries,
+  queryClientFor,
+  project,
+  reload,
+  replaceData,
+  onFeatureReset,
+  forget
+} from "@better-apps/query"
 import type { BetterApp } from "better-apps"
 import {
   BetterAppsClientError,
-  createStore,
-  createSubjectLoader,
-  refusalStatus,
   untilRemoved,
   type BetterAppsClient,
   type CallOptions,
-  type Serialized,
-  type Store
+  type Serialized
 } from "better-apps/client"
-import type { ClientAttachmentEvent } from "./feature.js"
-import { allowsType, cleanContentType, tooLargeMessage } from "./files.js"
-import type { AttachmentsOptions, AttachmentsTypes, TypesOf, UploadTarget } from "./options.js"
-import type { AttachedFile, FileInfo } from "./present.js"
-import type { AttachmentSettings, AttachResult, ListFilesResult } from "./records.js"
-import type { CompleteUploadResult, CreateUploadResult, UploadRequest } from "./uploads.js"
+import type { ClientAttachmentEvent } from "./feature"
+import { allowsType, cleanContentType, tooLargeMessage } from "./files"
+import type { AttachmentsOptions, AttachmentsTypes, TypesOf, UploadTarget } from "./options"
+import type { AttachedFile, FileInfo } from "./present"
+import { createAttachmentsRepository } from "./query"
+import type { AttachmentSettings, AttachResult } from "./records"
+import type { CompleteUploadResult, CreateUploadResult, UploadRequest } from "./uploads"
 
-export type { ClientAttachmentEvent } from "./feature.js"
-export type { AttachmentsOptions, AttachmentsTypes, TypesOf, UploadTarget } from "./options.js"
-export type { AttachedFile, FileInfo, FileOwner } from "./present.js"
-export type { AttachmentSettings } from "./records.js"
+export type { ClientAttachmentEvent } from "./feature"
+export type { AttachmentsOptions, AttachmentsTypes, TypesOf, UploadTarget } from "./options"
+export type { AttachedFile, FileInfo, FileOwner } from "./present"
+export type { AttachmentSettings } from "./records"
 
 type AttachmentsFeatureOf<App> =
   App extends BetterApp<infer Features> ? Extract<Features[number], { id: "attachments" }> : never
@@ -132,9 +136,8 @@ export function fileUrl(url: string, { download, width }: { download?: boolean; 
   return query === "" ? url : `${url}${url.includes("?") ? "&" : "?"}${query}`
 }
 
-const empty: AttachmentsState = { subjects: {}, uploads: {}, settings: {} }
-const pageSize = 20
 // Headers a browser sets itself and refuses to have set.
+const fileStatus = (status: "pending" | "error") => (status === "pending" ? "loading" : "error")
 const unsafeHeaders = new Set(["content-length", "host", "connection"])
 
 const aborted = () => new BetterAppsClientError("ABORTED", "The upload was cancelled.", { status: 0 })
@@ -239,19 +242,60 @@ export function createAttachmentsClient<App = BetterApp>(
   client: BetterAppsClient<App>,
   options: AttachmentsClientOptions = {}
 ) {
-  let attachments = clients.get(client)
+  let attachments = clients.get(queryClientFor(client))
   if (!attachments) {
-    attachments = createAttachmentsClientFor((client as BetterAppsClient).$call, options)
-    clients.set(client, attachments)
+    attachments = createAttachmentsClientFor(client, (client as BetterAppsClient).$call, options)
+    clients.set(queryClientFor(client), attachments)
   }
   return attachments as unknown as AttachmentsClient<AppAttachmentsTypes<App>>
 }
 
 function createAttachmentsClientFor<Types extends AttachmentsTypes>(
+  client: object,
   call: (feature: string, action: string, input: unknown, options: CallOptions) => Promise<unknown>,
   options: AttachmentsClientOptions
 ) {
-  const store: Store<AttachmentsState> = createStore(empty)
+  const cache = queryClientFor(client)
+  const { attachmentFiles, attachmentSettings } = createAttachmentsRepository().endpoints
+  const removing = new Map<string, string[]>()
+  let uploads: Record<string, Upload> = {}
+  const keyOf = (key: string) => {
+    const [subjectType, subjectId] = JSON.parse(key) as [string, string]
+    return attachmentFiles.key({ subjectType, subjectId })
+  }
+  const filesIn = (data: unknown) =>
+    ((data ?? []) as Serialized<AttachedFile>[]).map((file) => reviveFile<AttachedFile>(file))
+  const base = (key: string) => filesIn(cache.getQueryData(keyOf(key)))
+  const setBase = (key: string, files: AttachedFile[]) => {
+    const serialized = JSON.stringify(inServerOrder(files))
+    replaceData(client, keyOf(key), JSON.parse(serialized))
+  }
+  const { snapshot: store, notify } = project<AttachmentsState>(client, "attachments", (entries) => {
+    const subjects: Record<string, SubjectFiles> = {}
+    const settings: Record<string, AttachmentSettings> = {}
+    for (const {
+      queryKey: [, action, input],
+      state
+    } of entries) {
+      const { subjectType, subjectId } = input as Subject
+      if (action === "getSettings" && state.data) {
+        settings[subjectType ?? ""] = state.data as AttachmentSettings
+      }
+      if (action !== "listFiles" || (state.status === "pending" && state.fetchStatus === "idle")) {
+        continue
+      }
+      const key = subjectKey(subjectType, subjectId)
+      const pending = removing.get(key) ?? []
+      const visible = filesIn(state.data).filter((file) => !pending.includes(file.id))
+      subjects[key] = {
+        files: inOrder(visible, reordering.get(key)?.order),
+        pending,
+        error: state.error,
+        state: state.status === "success" ? "ready" : fileStatus(state.status)
+      }
+    }
+    return { subjects, settings, uploads }
+  })
   const transport = options.transport ?? defaultTransport
   let controller = new AbortController()
   const resetListeners = new Set<() => void>()
@@ -259,7 +303,6 @@ function createAttachmentsClientFor<Types extends AttachmentsTypes>(
   // What the server last said about each record, in its order, kept up to date by this tab's writes once they're saved.
   // The store shows it with this tab's writes still under way on top: files being taken off are left out, and the latest
   // reorder's order is kept.
-  const bases = new Map<string, AttachedFile[]>()
   // Each record's version goes up when a write starts and when it settles, and with every event, so an answer that went
   // out before one is dropped and loaded again.
   const versions = new Map<string, number>()
@@ -267,11 +310,6 @@ function createAttachmentsClientFor<Types extends AttachmentsTypes>(
   const reordering = new Map<string, { order: readonly string[]; count: number }>()
   // A record's reorders go to the server one after another, so the order it keeps is the last one asked for.
   const reorderChains = new Map<string, Promise<unknown>>()
-  const lists = createSubjectLoader(pageSize, loadList)
-  // Loads of limits under way, by subject type, so every part of a page that needs them shares one call.
-  const settingsLoads = new Map<string, Promise<AttachmentSettings>>()
-  // Answers to calls made before a reset() belong to the previous person, so they change the store only in their
-  // generation.
   let generation = 0
   const scoped = () => {
     const started = generation
@@ -282,105 +320,61 @@ function createAttachmentsClientFor<Types extends AttachmentsTypes>(
     call("attachments", action, input, { signal: controller.signal }) as Promise<Output>
   const bump = (key: string) => versions.set(key, (versions.get(key) ?? 0) + 1)
 
-  const setSubject = (key: string, change: (current: SubjectFiles) => SubjectFiles) =>
-    store.setState((state) => {
-      const current = state.subjects[key] ?? { files: [], state: "idle", error: null, pending: [] }
-      return { ...state, subjects: { ...state.subjects, [key]: change(current) } }
-    })
-  /** Changes a record's entry, then shows the server's list for it with this tab's writes under way on top. */
-  const refresh = (key: string, change: (subject: SubjectFiles) => Partial<SubjectFiles> = () => ({})) =>
-    setSubject(key, (subject) => {
-      const next = { ...subject, ...change(subject) }
-      const files = (bases.get(key) ?? []).filter((file) => !next.pending.includes(file.id))
-      return { ...next, files: inOrder(files, reordering.get(key)?.order) }
-    })
-  const setBase = (key: string, files: readonly AttachedFile[]) => bases.set(key, inServerOrder(files))
-  const setUpload = (id: string, change: Partial<Upload>) =>
-    store.setState((state) => {
-      const current = state.uploads[id]
-      return current ? { ...state, uploads: { ...state.uploads, [id]: { ...current, ...change } } } : state
-    })
-
-  async function loadList(subjectType: string, subjectIds: readonly string[]) {
-    const current = scoped()
-    const started = new Map(subjectIds.map((id) => [id, versions.get(subjectKey(subjectType, id)) ?? 0]))
-    for (const id of subjectIds) {
-      setSubject(subjectKey(subjectType, id), (current) => ({ ...current, state: "loading", error: null }))
+  function setUpload(id: string, change: Partial<Upload>) {
+    const current = uploads[id]
+    if (current) {
+      uploads = { ...uploads, [id]: { ...current, ...change } }
+      notify()
     }
-    try {
-      const { files } = await run<Serialized<ListFilesResult>>("listFiles", { subjectType, subjectIds })
-      if (!current()) {
-        return
-      }
-      const stale: string[] = []
-      for (const id of subjectIds) {
-        const key = subjectKey(subjectType, id)
-        if ((versions.get(key) ?? 0) !== started.get(id)) {
-          stale.push(id)
-          continue
-        }
-        setBase(
-          key,
-          (files[id] ?? []).map((file) => reviveFile<AttachedFile>(file))
-        )
-        refresh(key, () => ({ state: "ready", error: null }))
-      }
-      if (stale.length > 0) {
-        await load(subjectType, stale)
-      }
-    } catch (error) {
-      if (current()) {
-        const status = refusalStatus(error)
-        const keys =
-          status === 401
-            ? Object.keys(store.getSnapshot().subjects)
-            : subjectIds.map((id) => subjectKey(subjectType, id))
-        if (status === 401) {
-          reset()
-        }
-        for (const key of keys) {
-          if (status) {
-            bases.delete(key)
-            bump(key)
+  }
+
+  async function load(subjectType: Types["subjectType"], subjectIds: readonly string[]) {
+    const current = scoped()
+    await Promise.all(
+      [...new Set(subjectIds)].map(async (subjectId) => {
+        const subject = { subjectType, subjectId }
+        try {
+          await reload(client, attachmentFiles, subject)
+        } catch (error) {
+          if (!current()) {
+            throw error
           }
-          refresh(key, () => ({ state: "error", error: error as Error }))
+          const latest = cache.getQueryCache().find({ queryKey: attachmentFiles.key(subject) })
+          if (latest?.state.fetchStatus === "fetching") {
+            // A write cancelled this read and started a replacement for the same subject.
+            await latest.promise
+          } else if (latest?.state.status !== "success") {
+            throw error
+          }
         }
-      }
-      throw error
+      })
+    )
+  }
+
+  function reloadAfterWrite(subjectType: Types["subjectType"], subjectId: string) {
+    const queryKey = attachmentFiles.key({ subjectType, subjectId })
+    void cache.cancelQueries({ queryKey, exact: true })
+    return load(subjectType, [subjectId]).catch(() => undefined)
+  }
+
+  function patchAfterWrite(
+    subjectType: Types["subjectType"],
+    subjectId: string,
+    patch: (files: AttachedFile[]) => AttachedFile[]
+  ) {
+    const key = subjectKey(subjectType, subjectId)
+    const list = cache.getQueryData(keyOf(key))
+    // A write returns only the changed files. Patch a complete list or read it from the server.
+    if (list === undefined) {
+      return reloadAfterWrite(subjectType, subjectId)
     }
+    setBase(key, patch(filesIn(list)))
   }
 
-  /** Loads records' files. Loads asked for in the same tick go out together. */
-  function load(subjectType: Types["subjectType"], subjectIds: readonly string[]): Promise<void> {
-    return lists.load(subjectType, subjectIds)
-  }
-
-  /** Loads the limits for a subject type, or for files on their own without one. Calls made meanwhile share its answer. */
   function loadSettings(subjectType?: Types["subjectType"]): Promise<AttachmentSettings> {
-    const key = subjectType ?? ""
-    const underway = settingsLoads.get(key)
-    if (underway) {
-      return underway
-    }
-    const current = scoped()
-    const loading = run<AttachmentSettings>("getSettings", subjectType === undefined ? {} : { subjectType })
-      .then((settings) => {
-        if (current()) {
-          store.setState((state) => ({ ...state, settings: { ...state.settings, [key]: settings } }))
-        }
-        return settings
-      })
-      .finally(() => {
-        // After a reset, this may already be the next person's.
-        if (settingsLoads.get(key) === loading) {
-          settingsLoads.delete(key)
-        }
-      })
-    settingsLoads.set(key, loading)
-    return loading
+    return reload(client, attachmentSettings, subjectType === undefined ? {} : { subjectType })
   }
 
-  /** Refuses a file the loaded limits don't allow, without a call. */
   function checkLocally(target: UploadTarget, contentType: string, size: number) {
     const settings = store.getSnapshot().settings[target.subjectType ?? ""]
     if (!settings) {
@@ -437,19 +431,33 @@ function createAttachmentsClientFor<Types extends AttachmentsTypes>(
     const completed = await (call("attachments", "completeUpload", { fileId: prepared.file.id }, { signal }) as Promise<
       Serialized<CompleteUploadResult>
     >)
-    if (current() && completed.attachment && key !== null && subjectId !== undefined) {
+    if (current() && completed.attachment && key !== null && subjectType !== undefined && subjectId !== undefined) {
       const changed = (versions.get(key) ?? 0) !== started
       bump(key)
       if (changed) {
-        // The record changed while the upload finished, such as the file being taken off after a load showed it, so
-        // this answer may be stale, and the record loads again instead.
-        await load(subjectType as Types["subjectType"], [subjectId]).catch(() => undefined)
+        await reloadAfterWrite(subjectType, subjectId)
       } else {
         // At the place the server saved it, so the server's order shows whichever answer lands first.
         const attached = reviveFile<AttachedFile>(completed.attachment)
-        setBase(key, [...(bases.get(key) ?? []).filter((item) => item.id !== attached.id), attached])
-        refresh(key)
+        await patchAfterWrite(subjectType, subjectId, (files) => [
+          ...files.filter((item) => item.id !== attached.id),
+          attached
+        ])
+        notify()
       }
+    }
+    if (current()) {
+      const keys =
+        subjectType !== undefined && subjectId !== undefined
+          ? [
+              ["attachments", "getFile"],
+              ["attachments", "listOwnFiles"]
+            ]
+          : [
+              ["attachments", "listOwnFiles"],
+              ["attachments", "getFile"]
+            ]
+      await refreshQueries(client, keys)
     }
     return reviveFile<FileInfo>(completed.file)
   }
@@ -501,7 +509,8 @@ function createAttachmentsClientFor<Types extends AttachmentsTypes>(
       file: null,
       target
     }
-    store.setState((state) => ({ ...state, uploads: { ...state.uploads, [id]: entry } }))
+    uploads = { ...uploads, [id]: entry }
+    notify()
     const own = new AbortController()
     uploadControllers.set(id, own)
     const signal = AbortSignal.any([own.signal, controller.signal])
@@ -546,29 +555,32 @@ function createAttachmentsClientFor<Types extends AttachmentsTypes>(
 
   /** Forgets finished, failed or cancelled uploads, such as once a composer is cleared. */
   function dismiss(uploadIds: readonly string[]) {
-    store.setState((state) => {
-      const uploads = { ...state.uploads }
-      for (const id of uploadIds) {
-        if (uploads[id]?.state !== "uploading" && uploads[id]?.state !== "finishing") {
-          delete uploads[id]
-        }
+    uploads = { ...uploads }
+    for (const id of uploadIds) {
+      if (uploads[id]?.state !== "uploading" && uploads[id]?.state !== "finishing") {
+        delete uploads[id]
       }
-      return { ...state, uploads }
-    })
+    }
+    notify()
   }
 
-  /** Puts drafts or files on their own on a record, then loads the record again. */
   async function attach({ subjectType, subjectId }: Subject<Types["subjectType"]>, fileIds: readonly string[]) {
     const key = subjectKey(subjectType, subjectId)
     const current = scoped()
     bump(key)
     try {
       const { files } = await run<Serialized<AttachResult>>("attach", { subjectType, subjectId, fileIds })
+      if (current()) {
+        await refreshQueries(client, [
+          ["attachments", "getFile"],
+          ["attachments", "listOwnFiles"]
+        ])
+      }
       return files.map((file) => reviveFile<AttachedFile>(file))
     } finally {
       if (current()) {
         bump(key)
-        await load(subjectType, [subjectId]).catch(() => undefined)
+        await reloadAfterWrite(subjectType, subjectId)
       }
     }
   }
@@ -580,31 +592,32 @@ function createAttachmentsClientFor<Types extends AttachmentsTypes>(
   async function detach({ subjectType, subjectId }: Subject<Types["subjectType"]>, fileId: string) {
     const key = subjectKey(subjectType, subjectId)
     const current = scoped()
-    const settled = (entry: SubjectFiles) => ({ pending: entry.pending.filter((id) => id !== fileId) })
     bump(key)
-    refresh(key, (entry) => ({ pending: [...entry.pending, fileId] }))
+    removing.set(key, [...(removing.get(key) ?? []), fileId])
+    notify()
     try {
       await untilRemoved(run("detach", { subjectType, subjectId, fileId }))
       if (current()) {
-        setBase(
-          key,
-          (bases.get(key) ?? []).filter((file) => file.id !== fileId)
-        )
-        // A load still under way may have read the file before it came off, so its answer is dropped and it loads again.
-        bump(key)
-        refresh(key, settled)
+        await patchAfterWrite(subjectType, subjectId, (files) => files.filter((file) => file.id !== fileId))
       }
-    } catch (error) {
-      // Refused, the file shows again as the server last listed it.
       if (current()) {
-        bump(key)
-        refresh(key, settled)
+        await refreshQueries(client, [
+          ["attachments", "getFile"],
+          ["attachments", "listOwnFiles"]
+        ])
       }
-      throw error
+    } finally {
+      if (current()) {
+        const pending = removing.get(key) ?? []
+        pending.splice(pending.indexOf(fileId), 1)
+        if (!pending.length) {
+          removing.delete(key)
+        }
+        bump(key)
+        notify()
+      }
     }
   }
-
-  /** Puts a record's files in a new order at once, and back when the server refuses. */
   async function reorder({ subjectType, subjectId }: Subject<Types["subjectType"]>, fileIds: readonly string[]) {
     const key = subjectKey(subjectType, subjectId)
     const current = scoped()
@@ -618,7 +631,7 @@ function createAttachmentsClientFor<Types extends AttachmentsTypes>(
       }
     }
     bump(key)
-    refresh(key)
+    notify()
     // The signal is taken now, so a reorder still waiting its turn when reset() runs never goes out as the next person.
     const { signal } = controller
     const write = (reorderChains.get(key) ?? Promise.resolve())
@@ -629,20 +642,21 @@ function createAttachmentsClientFor<Types extends AttachmentsTypes>(
       await write
       if (current()) {
         // The server wrote every position, so its list is now in this order.
-        setBase(key, inOrder(bases.get(key) ?? [], fileIds))
+        await patchAfterWrite(subjectType, subjectId, (files) => inOrder(files, fileIds))
+        if (!current()) {
+          return
+        }
         settle()
-        // A load still under way may have read the order from before the write, so its answer is dropped and it loads
-        // again.
         bump(key)
-        refresh(key)
+        notify()
       }
     } catch (error) {
       // Refused, the files show in the server's last order, or a later reorder's still under way, and load again.
       if (current()) {
         settle()
         bump(key)
-        refresh(key)
-        await load(subjectType, [subjectId]).catch(() => undefined)
+        notify()
+        await reloadAfterWrite(subjectType, subjectId)
       }
       throw error
     } finally {
@@ -665,15 +679,20 @@ function createAttachmentsClientFor<Types extends AttachmentsTypes>(
     // Every loaded record drops it, and loads under way, which may have read it before it went, load again.
     for (const key of Object.keys(store.getSnapshot().subjects)) {
       bump(key)
-      const files = bases.get(key)
+      const files = base(key)
       if (files?.some((file) => file.id === fileId)) {
         setBase(
           key,
           files.filter((file) => file.id !== fileId)
         )
-        refresh(key)
+        notify()
       }
     }
+    await refreshQueries(client, [
+      ["attachments", "listFiles"],
+      ["attachments", "listOwnFiles"],
+      ["attachments", "getFile", { fileId }]
+    ])
   }
 
   /** Applies an event from `toClientEvent`, such as from a live updates feature, by loading the record again. */
@@ -681,6 +700,13 @@ function createAttachmentsClientFor<Types extends AttachmentsTypes>(
     if (!event || event.type !== "subject.changed") {
       return
     }
+    void refreshQueries(client, [
+      ["attachments", "listOwnFiles"],
+      ["attachments", "getFile"]
+    ])
+    void cache.cancelQueries({
+      queryKey: attachmentFiles.key({ subjectType: event.subjectType, subjectId: event.subjectId })
+    })
     bump(subjectKey(event.subjectType, event.subjectId))
     load(event.subjectType, [event.subjectId]).catch(() => undefined)
   }
@@ -695,39 +721,30 @@ function createAttachmentsClientFor<Types extends AttachmentsTypes>(
 
   /** Takes a server render's loads. */
   function hydrate(snapshot: DehydratedAttachments) {
-    store.setState((state) => ({
-      ...state,
-      settings: { ...state.settings, ...(snapshot.settings as Record<string, AttachmentSettings>) }
-    }))
+    for (const [type, settings] of Object.entries(snapshot.settings)) {
+      cache.setQueryData(attachmentSettings.key(type ? { subjectType: type } : {}), settings)
+    }
     for (const [key, subject] of Object.entries(snapshot.subjects)) {
-      setBase(
-        key,
-        (subject.files as unknown as Serialized<AttachedFile>[]).map((file) => reviveFile<AttachedFile>(file))
-      )
-      refresh(key, () => ({ state: subject.state, error: null, pending: subject.pending }))
+      setBase(key, filesIn(subject.files))
     }
   }
-
-  /**
-   * Empties the store and cancels calls and uploads under way, such as when someone else signs in. They reject with an
-   * `ABORTED` error. A call it can't cancel, such as `finishUpload` with a signal of its own, changes nothing when it
-   * settles.
-   */
   function reset() {
+    forget(client, "attachments")
+  }
+  onFeatureReset(client, "attachments", () => {
     generation += 1
     controller.abort()
     controller = new AbortController()
-    lists.reset()
-    bases.clear()
+    removing.clear()
     versions.clear()
     reordering.clear()
     reorderChains.clear()
-    settingsLoads.clear()
-    store.setState(empty)
+    uploads = {}
+    notify()
     for (const listener of resetListeners) {
       listener()
     }
-  }
+  })
 
   /** Runs a function after each `reset`. Returns a function that stops it. */
   function onReset(listener: () => void) {
@@ -736,7 +753,7 @@ function createAttachmentsClientFor<Types extends AttachmentsTypes>(
   }
 
   return {
-    store,
+    store: { getSnapshot: store.getSnapshot, subscribe: store.subscribe },
     load,
     loadSettings,
     upload,

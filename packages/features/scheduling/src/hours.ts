@@ -1,8 +1,8 @@
-import { hoursOn, overrideOn, type HoursOnDate } from "./hoursOn.js"
-import { addDays, dateAt, datesBetween, dayLength, minutesOf, momentOf, startOfDay, weekdayOf } from "./localTime.js"
-import { intersect, merge, subtract, type Range } from "./ranges.js"
-import type { WeeklyHours } from "./records.js"
-import type { ScheduleRow } from "./schema.js"
+import { hoursOn, overrideOn, type HoursOnDate } from "./hoursOn"
+import { addDays, dateAt, datesBetween, dayLength, minutesOf, momentOf, startOfDay, weekdayOf } from "./localTime"
+import { intersect, merge, subtract, type Range } from "./ranges"
+import type { WeeklyHours } from "./records"
+import type { ScheduleRow } from "./schema"
 
 function toRanges(hours: HoursOnDate["hours"], date: string, timeZone: string): Range[] {
   return hours.map(([from, to]) => ({

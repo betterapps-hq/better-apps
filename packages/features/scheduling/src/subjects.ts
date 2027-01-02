@@ -1,8 +1,8 @@
 import type { Actor, SubjectContext, SubjectDefinition } from "better-apps"
-import { seenBookings, seenEvents, seenSeries } from "./access.js"
-import type { Config } from "./config.js"
-import { findIn, isPresent, nothingKnown, unique, type Engine } from "./engine.js"
-import { seenEventTypes } from "./eventTypes.js"
+import { seenBookings, seenEvents, seenSeries } from "./access"
+import type { Config } from "./config"
+import { findIn, isPresent, nothingKnown, unique, type Engine } from "./engine"
+import { seenEventTypes } from "./eventTypes"
 import {
   attendeeModel,
   eventModel,
@@ -12,8 +12,8 @@ import {
   type EventRow,
   type EventTypeRow,
   type SeriesRow
-} from "./schema.js"
-import { schedulingSubjectTypes } from "./subjectTypes.js"
+} from "./schema"
+import { schedulingSubjectTypes } from "./subjectTypes"
 
 type Pair = { actor: Actor; subjectId: string }
 

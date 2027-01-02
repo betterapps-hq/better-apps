@@ -1,7 +1,7 @@
 // Who may open a connection: tickets that work once, how often someone asked, and who the app disconnected. A room with
 // nobody connected can sleep and lose what's in memory, so all of it is also in the room's storage.
-import type { Arrival } from "./adapter.js"
-import { limits } from "./limits.js"
+import type { Arrival } from "./adapter"
+import { limits } from "./limits"
 
 /** What a room keeps while it sleeps: a few small JSON values. */
 export interface RoomStore {

@@ -1,1 +1,1 @@
-export { cloudflareHostnames, type CloudflareHostnamesOptions } from "./cloudflare.js"
+export { cloudflareHostnames, type CloudflareHostnamesOptions } from "./cloudflare"

@@ -12,12 +12,12 @@ import {
   setup,
   stopTheClock,
   type TestApp
-} from "../test/app.js"
-import { checkEverything } from "../test/check.js"
-import { newTurn } from "./turns.js"
+} from "../test/app"
+import { checkEverything } from "../test/check"
+import { newTurn } from "./turns"
 
-vi.mock("./turns.js", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("./turns.js")>()),
+vi.mock("./turns", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./turns")>()),
   newTurn: (): ReturnType<typeof newTurn> => ({
     start: async () => undefined,
     wait: async () => false,

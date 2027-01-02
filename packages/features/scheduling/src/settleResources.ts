@@ -1,13 +1,13 @@
 // Makes sure that nothing is used twice at once, such as a room: the one place that looks at it, for every change.
-import { eventsShownIn } from "./access.js"
-import { logResource, rowsIn, type Draft, type UsesResources } from "./change.js"
-import { isPresent, unique } from "./engine.js"
-import { SchedulingError } from "./errors.js"
-import { setResources } from "./eventResources.js"
-import { startsFor } from "./filters.js"
-import { notOpen, refuse } from "./notice.js"
-import type { Overlap } from "./records.js"
-import { endUnanswered } from "./requests.js"
+import { eventsShownIn } from "./access"
+import { logResource, rowsIn, type Draft, type UsesResources } from "./change"
+import { isPresent, unique } from "./engine"
+import { SchedulingError } from "./errors"
+import { setResources } from "./eventResources"
+import { startsFor } from "./filters"
+import { notOpen, refuse } from "./notice"
+import type { Overlap } from "./records"
+import { endUnanswered } from "./requests"
 import {
   inTheWayOf,
   issuesOf,
@@ -18,8 +18,8 @@ import {
   usedBy,
   type InTheWay,
   type ResourceUse
-} from "./resourceDays.js"
-import { eventModel, type EventRow } from "./schema.js"
+} from "./resourceDays"
+import { eventModel, type EventRow } from "./schema"
 
 /** What becomes of an event when something it wants is taken or closed. */
 type WhenTaken =

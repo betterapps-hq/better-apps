@@ -1,6 +1,6 @@
 // The hours of one day. The server holds bookings to them, and an app's pages show the same ones.
-import { weekdayOf } from "./localTime.js"
-import type { DateOverride, Schedule } from "./records.js"
+import { weekdayOf } from "./localTime"
+import type { DateOverride, Schedule } from "./records"
 
 export type HoursOnDate = {
   /** When it's open, such as `[["10:00", "14:00"]]`. An empty list is closed. */

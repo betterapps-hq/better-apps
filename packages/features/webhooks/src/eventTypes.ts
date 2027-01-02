@@ -1,11 +1,11 @@
 import type { OrgEventType } from "better-apps"
-import { requireManager } from "./access.js"
-import type { Config } from "./config.js"
-import type { Context } from "./context.js"
-import { refuseInput, WebhooksError } from "./errors.js"
-import type { Parsed } from "./inputs.js"
-import { toJson } from "./json.js"
-import type { EventTypeExample, OfferedEventType } from "./records.js"
+import { requireManager } from "./access"
+import type { Config } from "./config"
+import type { Context } from "./context"
+import { refuseInput, WebhooksError } from "./errors"
+import type { Parsed } from "./inputs"
+import { toJson } from "./json"
+import type { EventTypeExample, OfferedEventType } from "./records"
 
 const offeredTypes = (config: Config, { eventTypes }: Context) => eventTypes.filter(config.isOffered)
 

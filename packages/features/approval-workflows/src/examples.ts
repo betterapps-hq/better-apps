@@ -1,7 +1,7 @@
 // Made-up pieces for the examples of workflows' events, which share them.
-import type { EventFlow, EventResponse, EventRun, EventStep, WaitingEventData } from "./events.js"
-import type { EventPerson } from "./people.js"
-import type { VoteTotals } from "./schema.js"
+import type { EventFlow, EventResponse, EventRun, EventStep, WaitingEventData } from "./events"
+import type { EventPerson } from "./people"
+import type { VoteTotals } from "./schema"
 
 export const exampleRun: EventRun = {
   id: "run_example",

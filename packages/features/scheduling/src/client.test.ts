@@ -1,7 +1,7 @@
 import { createBetterAppsClient } from "better-apps/client"
 import { expect, it, vi } from "vite-plus/test"
-import { createSchedulingClient } from "./client.js"
-import { schedulingHttp } from "./http.js"
+import { createSchedulingClient } from "./client"
+import { schedulingHttp } from "./http"
 
 it("sends an identical write only once after a reset even when the cancelled write finishes late", async () => {
   let release = (): void => undefined

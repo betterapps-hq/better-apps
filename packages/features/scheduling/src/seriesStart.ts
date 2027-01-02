@@ -1,8 +1,8 @@
 // How something that repeats starts, from what someone typed. Saving it and showing its dates before that both come
 // through here, so a form never shows dates that it wouldn't get. It runs in a browser too.
-import { refuseInput } from "./errors.js"
-import { asPicked, localTimeAt, readLocalTime } from "./localTime.js"
-import { plannedDates, readRule, writeRule, type DateRange, type Planned, type Repeat } from "./recurrence.js"
+import { refuseInput } from "./errors"
+import { asPicked, localTimeAt, readLocalTime } from "./localTime"
+import { plannedDates, readRule, writeRule, type DateRange, type Planned, type Repeat } from "./recurrence"
 
 /** The moment that something starts at, when that can be a local time. */
 export function readStart(startTime: Date | string, timeZone: string): Date {

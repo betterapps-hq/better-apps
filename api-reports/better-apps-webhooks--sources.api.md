@@ -5,7 +5,7 @@
 ```ts
 
 import { BetterAppsError } from 'better-apps';
-import type { DatabaseAdapter } from 'better-apps';
+import { DatabaseAdapter } from 'better-apps';
 import { InputIssue } from 'better-apps';
 
 // @public
@@ -31,9 +31,7 @@ export type DefinedSource = {
 // Warning: (ae-forgotten-export) The symbol "AboutSecrets" needs to be exported by the entry point sources.d.ts
 //
 // @public
-export function defineSource(type: string, read: ReadSource, input?: {
-    [Name in keyof AboutSecrets]?: AboutSecrets[Name] | undefined;
-}): DefinedSource;
+export function defineSource(type: string, read: ReadSource, input?: { [Name in keyof AboutSecrets]?: AboutSecrets[Name] | undefined; }): DefinedSource;
 
 // @public
 export type Forwarded = {
@@ -127,11 +125,11 @@ export const stripe: DefinedSource;
 
 // Warnings were encountered during analysis:
 //
-// dist/defineSource.d.ts:103:5 - (ae-forgotten-export) The symbol "NamedOptions" needs to be exported by the entry point sources.d.ts
-// dist/defineSource.d.ts:103:5 - (ae-forgotten-export) The symbol "OwnOptions" needs to be exported by the entry point sources.d.ts
-// dist/defineSource.d.ts:103:5 - (ae-forgotten-export) The symbol "SentBy" needs to be exported by the entry point sources.d.ts
-// dist/defineSource.d.ts:104:5 - (ae-forgotten-export) The symbol "ConnectionOptions" needs to be exported by the entry point sources.d.ts
-// dist/defineSource.d.ts:106:5 - (ae-forgotten-export) The symbol "SharedOptions" needs to be exported by the entry point sources.d.ts
+// dist/defineSource-0424c75f.d.ts:566:3 - (ae-forgotten-export) The symbol "NamedOptions" needs to be exported by the entry point sources.d.ts
+// dist/defineSource-0424c75f.d.ts:566:3 - (ae-forgotten-export) The symbol "OwnOptions" needs to be exported by the entry point sources.d.ts
+// dist/defineSource-0424c75f.d.ts:566:3 - (ae-forgotten-export) The symbol "SentBy" needs to be exported by the entry point sources.d.ts
+// dist/defineSource-0424c75f.d.ts:567:3 - (ae-forgotten-export) The symbol "ConnectionOptions" needs to be exported by the entry point sources.d.ts
+// dist/defineSource-0424c75f.d.ts:569:3 - (ae-forgotten-export) The symbol "SharedOptions" needs to be exported by the entry point sources.d.ts
 
 // (No @packageDocumentation comment for this package)
 

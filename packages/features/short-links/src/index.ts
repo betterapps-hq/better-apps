@@ -1,5 +1,5 @@
-export { codeLimits, generateCode, isValidCode } from "./codes.js"
-export { ShortLinksError, type ShortLinksErrorCode } from "./errors.js"
+export { codeLimits, generateCode, isValidCode } from "./codes"
+export { ShortLinksError, type ShortLinksErrorCode } from "./errors"
 export {
   shortLinkEvents,
   type ClickOutcome,
@@ -9,7 +9,7 @@ export {
   type LinkNotFound,
   type OpenedLink,
   type ShortLinksEventData
-} from "./events.js"
+} from "./events"
 export {
   limits,
   shortLinks,
@@ -18,9 +18,9 @@ export {
   type ClickTotals,
   type LinkPage,
   type ShortLinksFeature
-} from "./feature.js"
-export { shortLinksHttp } from "./http.js"
-export type { LinkOwner, NewShortLink, ShortLink, ShortLinkTarget } from "./link.js"
+} from "./feature"
+export { shortLinksHttp } from "./http"
+export type { LinkOwner, NewShortLink, ShortLink, ShortLinkTarget } from "./link"
 export type {
   ClickDimension,
   ClicksByDayInput,
@@ -59,5 +59,5 @@ export type {
   UpdateLinkInput,
   UrlTarget,
   ValidateUrlArgs
-} from "./options.js"
-export { clickModel, linkModel, shortLinksSchema, type ClickRow, type LinkRow } from "./schema.js"
+} from "./options"
+export { clickModel, linkModel, shortLinksSchema, type ClickRow, type LinkRow } from "./schema"

@@ -1,27 +1,23 @@
-// The browser half of scheduling, for any framework: a store of what's been read, and the calls that change it. It
-// imports nothing that only a server needs.
+import { onFeatureReset, queryClientFor, bindReads, type ReadSource, type ReadView as Read } from "@better-apps/query"
 import type { BetterApp } from "better-apps"
 import {
   BetterAppsClientError,
-  createQueryStore,
   queryKey,
   type QueryData as Answer,
-  type QueryRead as Read,
-  type QueryState as SchedulingState,
   type BetterAppsClient,
-  type CallOptions,
-  type Store
+  type CallOptions
 } from "better-apps/client"
-import { accessKey } from "./accessKey.js"
-import type { SchedulingFeature } from "./feature.js"
-import type { Viewer } from "./records.js"
+import { schedulingCalls } from "./clientCalls"
+import type { SchedulingFeature } from "./feature"
+import { createSchedulingRepository } from "./query"
+import type { Viewer } from "./records"
 
-export type { When } from "./callInputs.js"
-export { groupByDay, type SlotDay } from "./groupByDay.js"
-export { hoursOn, type HoursOnDate } from "./hoursOn.js"
-export { defaultLimits, type SchedulingLimits } from "./limits.js"
-export { previewDates, type PreviewDatesInput } from "./previewDates.js"
-export { schedulingSubjectTypes } from "./subjectTypes.js"
+export type { When } from "./callInputs"
+export { groupByDay, type SlotDay } from "./groupByDay"
+export { hoursOn, type HoursOnDate } from "./hoursOn"
+export { defaultLimits, type SchedulingLimits } from "./limits"
+export { previewDates, type PreviewDatesInput } from "./previewDates"
+export { schedulingSubjectTypes } from "./subjectTypes"
 
 type Api = BetterAppsClient<BetterApp<readonly [SchedulingFeature]>>["scheduling"]
 
@@ -84,10 +80,10 @@ export type ReadInput<App, Name extends ReadName> = Name extends PagedName | "li
   ? Omit<NonNullable<InputOf<App, Name>>, "cursor">
   : NonNullable<InputOf<App, Name>>
 
-export type { Read, SchedulingState }
+export type { Read }
 
-export type SchedulingClient<App = BetterApp> = {
-  store: Store<SchedulingState>
+export type SchedulingClient<App = BetterApp> = ReadSource & {
+  entries(): Read[]
   /** What the store has of a read, or `undefined` before it's first asked for. */
   find<Name extends ReadName>(name: Name, input: ReadInput<App, Name>): Read<OutputOf<App, Name>> | undefined
   /** Loads something into the store. A list that's longer than a page keeps its length. Any error is in the store. */
@@ -122,19 +118,6 @@ const pagedRows: Partial<Record<ReadName, Rows>> = {
   listSeriesAttendees: "attendees",
   listSeries: "series",
   listEventTypes: "eventTypes"
-}
-
-const addIsHost = <Shown extends object>(shown: Shown): Shown => {
-  const { viewer } = shown as Row
-  return viewer ? { ...shown, viewer: { ...viewer, isHost: viewer.role === "host" } } : shown
-}
-
-/** Adds `isHost` to the answer's own `viewer`, or to the one of each row in a list. */
-function toShown(answer: unknown): Answer {
-  const shown = addIsHost((answer ?? {}) as Answer)
-  // `series` is a list, or the only one.
-  const rows = Object.entries(shown).filter((entry): entry is [string, Row[]] => Array.isArray(entry[1]))
-  return { ...shown, ...Object.fromEntries(rows.map(([name, list]) => [name, list.map(addIsHost)])) }
 }
 
 /** What a read would say now that a change has answered, until it's loaded again. */
@@ -190,49 +173,15 @@ function idsOf(name: WriteName, input: Answer): string[] {
   return ids.length > 0 ? ids : [name]
 }
 
-function createClientFor(api: Record<CallName, (input: unknown, options: CallOptions) => Promise<unknown>>) {
+function createClientFor(client: object) {
   /** The id that each booking was sent with, until there's an answer to it. */
   const idempotencyKeys = new Map<string, string>()
-  /** The key a booking got when its address changed, by the one it had before. */
-  const newKeys = new Map<string, string>()
-  /** The key that opens a booking now. A page that still has its first one can be several behind. */
-  const currentKey = (key: string): string => {
-    const next = newKeys.get(key)
-    return next === undefined ? key : currentKey(next)
-  }
-
-  /** Makes a call, with the key that opens the booking now. */
-  const send = async (name: CallName, input: Answer, signal: AbortSignal) => {
-    const key = input.key as string | undefined
-    const answer = await api[name](key === undefined ? input : { ...input, key: currentKey(key) }, { signal })
-    return toShown(answer)
-  }
-
-  /** Reads all of the time that was asked about, since a page with only some of it would show rooms as free. */
-  async function readBusyTimes(input: Answer, signal: AbortSignal): Promise<Answer> {
-    const busyTimes: unknown[] = []
-    let cursor: unknown
-    do {
-      const page = await send("listBusyTimes", { ...input, ...(cursor ? { cursor } : {}) }, signal)
-      busyTimes.push(...(page.busyTimes as unknown[]))
-      cursor = page.cursor
-    } while (cursor)
-    return { busyTimes, cursor: null }
-  }
-
-  const { write, reset, invalidate, ...queries } = createQueryStore<ReadName, Answer>({
-    accessKey,
-    read(name, input, signal) {
-      return name === "listBusyTimes" ? readBusyTimes(input, signal) : send(name, input, signal)
-    },
-    page(name, input) {
-      const rows = pagedRows[name]
-      // A calendar needs everything in its week.
-      const all = name === "listEvents" && input.from !== undefined && input.to !== undefined
-      return rows ? { rows, all, idOf: idOfRow } : undefined
-    }
+  const { send, currentKey, newKeys } = schedulingCalls(client)
+  onFeatureReset(client, "scheduling", () => {
+    idempotencyKeys.clear()
+    newKeys.clear()
   })
-
+  const { write, invalidate, ...queries } = bindReads(client, createSchedulingRepository(), pagedRows, idOfRow)
   async function sendWrite(name: WriteName, input: Answer, key: string, signal: AbortSignal): Promise<Answer> {
     if (name === "book" && !idempotencyKeys.has(key)) {
       idempotencyKeys.set(key, crypto.randomUUID())
@@ -263,12 +212,7 @@ function createClientFor(api: Record<CallName, (input: unknown, options: CallOpt
       const key = JSON.stringify([name, input])
       return write(key, idsOf(name, input), (signal) => sendWrite(name, input, key, signal))
     },
-    refresh: () => invalidate(),
-    reset() {
-      idempotencyKeys.clear()
-      newKeys.clear()
-      reset()
-    }
+    refresh: () => invalidate()
   }
 }
 
@@ -281,11 +225,11 @@ const clients = new WeakMap<object, SchedulingClient<never>>()
  * Pass `typeof app` as the client's type for the app's own schemas.
  */
 export function createSchedulingClient<App = BetterApp>(client: BetterAppsClient<App>): SchedulingClient<App> {
-  let scheduling = clients.get(client)
+  let scheduling = clients.get(queryClientFor(client))
   if (!scheduling) {
     // The store doesn't know the app's schemas. Its types do.
-    scheduling = createClientFor((client as unknown as { scheduling: never }).scheduling) as never
-    clients.set(client, scheduling)
+    scheduling = createClientFor(client) as never
+    clients.set(queryClientFor(client), scheduling)
   }
   return scheduling as unknown as SchedulingClient<App>
 }

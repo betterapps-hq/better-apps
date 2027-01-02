@@ -1,0 +1,7 @@
+{
+  "type": "minor",
+  "comment": "Share typed TanStack Query operations between feature repositories, server loaders and browser clients.",
+  "packageName": "@better-apps/query",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}

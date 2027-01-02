@@ -1,8 +1,8 @@
 import type { DatabaseAdapter } from "@better-apps/core"
-import { appId } from "./app-events.js"
-import type { BetterAppsEvent, EventHandler, OrgEvent, OrgEventDefinition, OrgEventType } from "./events.js"
-import type { BetterAppsFeature } from "./feature.js"
-import type { Subjects } from "./subjects.js"
+import { appId } from "./app-events"
+import type { BetterAppsEvent, EventHandler, OrgEvent, OrgEventDefinition, OrgEventType } from "./events"
+import type { BetterAppsFeature } from "./feature"
+import type { Subjects } from "./subjects"
 
 /** A feature, and how it handles an event. */
 export interface Subscriber {

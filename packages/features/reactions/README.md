@@ -244,6 +244,9 @@ const { settings } = useReactionSettings({ subjectType: "invoice", subjectId })
 
 Records that mount together, such as every comment in a thread, load in one call.
 
+`useSubjectReactions` reports a `writeError` only if the most recent toggle on the current record fails. Starting
+another toggle, switching records or resetting the client clears the error.
+
 ## Tables
 
 `reaction` holds the reactions. Unique indexes on the record, its organization, the user and either the emoji or the
@@ -253,3 +256,9 @@ reaction removed in the last hour by its id, so a second removal of it fails rat
 `reactionMove` holds where reactions expect each comments' thread whose move or deletion they followed to be, keyed by
 the thread's id, with a new `claim` each time a move takes it, until no move or deletion has written it for 30 days. Run
 `better-apps generate` from [`@better-apps/cli`](../../tooling/cli/README.md) to add them to your schema.
+
+## Query repository
+
+Use `createReactionsRepository<typeof app>().endpoints` from `@better-apps/reactions/query` in loaders and
+`createReactionsRepository<typeof app>()` from `@better-apps/reactions/react` for typed hooks. Both use the
+[same client cache](../../core/query/README.md).

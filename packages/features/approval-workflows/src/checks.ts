@@ -1,14 +1,14 @@
 import type { Actor } from "better-apps"
-import { rulesFor, type Config } from "./config.js"
-import { refuseInput } from "./errors.js"
-import { requirePossible } from "./findFlow.js"
-import { inputs } from "./inputs.js"
-import { engineOf, findRun, findStep, loadAround, notRetracted, type Context, type Engine } from "./loadRun.js"
-import type { CheckAnswer, RespondForCheckInput, StepCheckInput } from "./options.js"
-import { nobody } from "./people.js"
-import { isRepeat } from "./repeats.js"
-import { addResponse, findOpen, hashSent, requireOpen, requireSmall, stepEnded, takeBack, withdraw } from "./respond.js"
-import { runHook } from "./rules.js"
+import { rulesFor, type Config } from "./config"
+import { refuseInput } from "./errors"
+import { requirePossible } from "./findFlow"
+import { inputs } from "./inputs"
+import { engineOf, findRun, findStep, loadAround, notRetracted, type Context, type Engine } from "./loadRun"
+import type { CheckAnswer, RespondForCheckInput, StepCheckInput } from "./options"
+import { nobody } from "./people"
+import { isRepeat } from "./repeats"
+import { addResponse, findOpen, hashSent, requireOpen, requireSmall, stepEnded, takeBack, withdraw } from "./respond"
+import { runHook } from "./rules"
 import {
   assignmentModel,
   responseModel,
@@ -16,10 +16,10 @@ import {
   type ResponseRow,
   type RunRow,
   type StepRow
-} from "./schema.js"
-import { findLatest, runKey } from "./startRun.js"
-import { notFound, updateRun } from "./updateRun.js"
-import { viewForServer, viewRun, type RunAndViewer, type WorkflowRun } from "./viewRuns.js"
+} from "./schema"
+import { findLatest, runKey } from "./startRun"
+import { notFound, updateRun } from "./updateRun"
+import { viewForServer, viewRun, type RunAndViewer, type WorkflowRun } from "./viewRuns"
 
 /** What responding for a check needs, from the app's server or a program outside it. */
 export type CheckCaller = { engine: Engine; actor: Actor | null; request: Request | null }

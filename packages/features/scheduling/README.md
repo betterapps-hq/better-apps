@@ -385,8 +385,8 @@ function BookCall({ eventTypeId, month }: BookCallProps) {
   when someone comes back to the page.
 
 [Hooks](docs/hooks.md) has the details. `@better-apps/scheduling/client` has the same without React:
-`createSchedulingClient(client)` is a store with `load`, `show` and `write`. Identical writes share one request while it
-is in flight. `reset()` cancels those requests and clears the store when the person changes.
+`createSchedulingClient(client)` exposes `load`, `show` and `write`. Identical writes share one request while it is in
+flight. `reset()` cancels those requests and clears cached reads when the person changes.
 
 `groupByDay` sorts slots into dates in any time zone, [`previewDates`](docs/spec.md#dates-before-its-saved) shows a form
 which dates a `recurrence` gives before it's saved, and [`hoursOn`](docs/spec.md#hours-of-a-location) says when a
@@ -512,3 +512,9 @@ Their coming bookings are cancelled, and their name, address and what they typed
 other people's bookings are right, but no `key` opens them any more. The last call leaves the rest to
 `app.deliverEvents()`, and `user.removed` says when that's done. `moveUser({ fromUserId, toUserId })` moves an anonymous
 account's bookings to the one they sign up with, a part at a time too.
+
+## Query repository
+
+Use `createSchedulingRepository<typeof app>().endpoints` from `@better-apps/scheduling/query` in loaders and
+`createSchedulingRepository<typeof app>()` from `@better-apps/scheduling/react` for typed hooks. Both use the
+[same client cache](../../core/query/README.md).

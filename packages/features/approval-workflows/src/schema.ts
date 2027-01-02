@@ -1,6 +1,6 @@
 import type { FeatureSchema } from "better-apps"
-import type { Flow, Person } from "./flow.js"
-import type { Progress } from "./moveRun.js"
+import type { Flow, Person } from "./flow"
+import type { Progress } from "./moveRun"
 
 export const flowModel = "workflows.flow"
 export const runModel = "workflows.run"

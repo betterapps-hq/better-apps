@@ -14,7 +14,7 @@ import {
   type SubjectDefinition
 } from "better-apps"
 import { z } from "zod"
-import { linkModel, shortLinkEvents, shortLinks, type ShortLinksOptions } from "../src/index.js"
+import { linkModel, shortLinkEvents, shortLinks, type ShortLinksOptions } from "../src/index"
 
 export const users = [
   { id: "ada", name: "Ada Lovelace", orgId: "acme", roles: ["admin"] },

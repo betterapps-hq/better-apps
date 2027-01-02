@@ -16,6 +16,14 @@
     "./http": {
       "types": "./dist/http.d.ts",
       "import": "./dist/http.js"
+    },
+    "./query": {
+      "types": "./dist/query.d.ts",
+      "import": "./dist/query.js"
+    },
+    "./react": {
+      "types": "./dist/react.d.ts",
+      "import": "./dist/react.js"
     }
   },
   "types": "./dist/index.d.ts",
@@ -27,16 +35,19 @@
     "CHANGELOG.md"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
+    "build": "vp pack",
     "prepack": "pnpm build",
     "test": "vp test run",
     "test:coverage": "vp test run --coverage"
   },
   "dependencies": {
-    "zod": "^4.6.7"
+    "zod": "^4.6.7",
+    "@better-apps/query": "workspace:*"
   },
   "peerDependencies": {
-    "better-apps": "workspace:*"
+    "better-apps": "workspace:*",
+    "@better-apps/react": "workspace:*",
+    "react": "^19.0.0"
   },
   "devDependencies": {
     "@better-apps/testing": "workspace:*",
@@ -46,7 +57,10 @@
     "better-apps": "workspace:*",
     "typescript": "catalog:",
     "vitest": "catalog:",
-    "vite-plus": "catalog:"
+    "vite-plus": "catalog:",
+    "@better-apps/react": "workspace:*",
+    "react": "19.3.1",
+    "@types/react": "^19.3.4"
   },
   "repository": {
     "type": "git",
@@ -64,5 +78,13 @@
   "keywords": [
     "better-apps",
     "mentions"
-  ]
+  ],
+  "peerDependenciesMeta": {
+    "@better-apps/react": {
+      "optional": true
+    },
+    "react": {
+      "optional": true
+    }
+  }
 }

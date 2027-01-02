@@ -1,6 +1,6 @@
 import type { Anchor } from "@better-apps/anchors"
 import type { IdentityUser } from "better-apps"
-import { runInfo, stepInfo } from "./appCode.js"
+import { runInfo, stepInfo } from "./appCode"
 import {
   canRespondHere,
   identifyCallers,
@@ -9,13 +9,13 @@ import {
   shownAuthorOf,
   type Caller,
   type ShownAuthor
-} from "./caller.js"
-import type { Config } from "./config.js"
-import { metRequirements } from "./countStep.js"
-import { isEndedByDeadline } from "./deadlines.js"
-import { canUseFlows } from "./findFlow.js"
-import { planFlow } from "./flow.js"
-import { definitionAt, findIn, findRun, hasClosedVote, notRetracted, type Context, type LoadedRun } from "./loadRun.js"
+} from "./caller"
+import type { Config } from "./config"
+import { metRequirements } from "./countStep"
+import { isEndedByDeadline } from "./deadlines"
+import { canUseFlows } from "./findFlow"
+import { planFlow } from "./flow"
+import { definitionAt, findIn, findRun, hasClosedVote, notRetracted, type Context, type LoadedRun } from "./loadRun"
 import {
   getUsers,
   isSamePerson,
@@ -25,8 +25,8 @@ import {
   starterOf,
   type Addresses,
   type Party
-} from "./people.js"
-import { canManage, canSeeData, canStart } from "./rules.js"
+} from "./people"
+import { canManage, canSeeData, canStart } from "./rules"
 import {
   assignmentModel,
   responseModel,
@@ -40,7 +40,7 @@ import {
   type StepRow,
   type StepState,
   type VoteTotals
-} from "./schema.js"
+} from "./schema"
 
 /** Someone as a page shows them. */
 export type RunPerson = {

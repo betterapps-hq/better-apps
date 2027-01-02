@@ -1,16 +1,16 @@
 // Saves an event once, with a delivery for each destination that chose it, and starts the first tries. An address gets
 // its own right away. A queue gets one call for all events of the same second.
 import type { DatabaseAdapter, EventContext, OrgEvent, Where } from "better-apps"
-import { giveBack, tryDelivery } from "./attempt.js"
-import type { Config } from "./config.js"
-import type { HandlingTools } from "./context.js"
-import { toDestinations } from "./destinations.js"
-import type { WebhooksEvents } from "./events.js"
-import { groupBy } from "./groupBy.js"
-import { toJson } from "./json.js"
-import type { OutgoingEvent } from "./options.js"
-import { paceOf, type QueueRow } from "./queue.js"
-import { isDown, planCall, spacingMs, wake } from "./schedule.js"
+import { giveBack, tryDelivery } from "./attempt"
+import type { Config } from "./config"
+import type { HandlingTools } from "./context"
+import { toDestinations } from "./destinations"
+import type { WebhooksEvents } from "./events"
+import { groupBy } from "./groupBy"
+import { toJson } from "./json"
+import type { OutgoingEvent } from "./options"
+import { paceOf, type QueueRow } from "./queue"
+import { isDown, planCall, spacingMs, wake } from "./schedule"
 import {
   deliveryModel,
   destinationModel,
@@ -21,11 +21,11 @@ import {
   type DestinationRow,
   type EventRow,
   type EventSubjectRow
-} from "./schema.js"
-import { readSecrets } from "./storedSecrets.js"
-import { after } from "./times.js"
-import { takePlannedTurn } from "./turn.js"
-import { is, isIn } from "./where.js"
+} from "./schema"
+import { readSecrets } from "./storedSecrets"
+import { after } from "./times"
+import { takePlannedTurn } from "./turn"
+import { is, isIn } from "./where"
 
 /** Destinations that get events, or keep them until they're turned on again. */
 export const isListening = isIn("status", ["enabled", "paused"])

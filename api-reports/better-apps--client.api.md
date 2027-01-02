@@ -4,9 +4,9 @@
 
 ```ts
 
-import type { DatabaseAdapter } from '@better-apps/core';
-import type { DatabaseAdapterFactory } from '@better-apps/core';
-import type { FeatureSchema } from '@better-apps/core';
+import { DatabaseAdapter } from '@better-apps/core';
+import { DatabaseAdapterFactory } from '@better-apps/core';
+import { FeatureSchema } from '@better-apps/core';
 
 // Warning: (ae-forgotten-export) The symbol "BetterApp" needs to be exported by the entry point client.d.ts
 // Warning: (ae-forgotten-export) The symbol "FeaturesOf" needs to be exported by the entry point client.d.ts
@@ -41,9 +41,7 @@ export interface CallOptions {
 // Warning: (ae-forgotten-export) The symbol "BetterAppsFeature" needs to be exported by the entry point client.d.ts
 //
 // @public
-export type ClientApi<Features extends readonly BetterAppsFeature[]> = {
-    [Feature in Features[number] as Feature["id"]]: FeatureClient<Feature>;
-};
+export type ClientApi<Features extends readonly BetterAppsFeature[]> = { [Feature in Features[number] as Feature["id"]]: FeatureClient<Feature>; };
 
 // @public
 export interface ClientConnection {
@@ -76,16 +74,7 @@ export function createBetterAppsClient<App = BetterApp>(...args: ClientHttp<App>
 } ? [options: ClientOptions<App>] : [options?: ClientOptions<App>]): BetterAppsClient<App>;
 
 // @public
-export function createQueryStore<Name extends string, Result>(options: QueryOptions<Name>): QueryStore<Name, Result>;
-
-// @public
 export function createStore<State>(initial: State): Store<State>;
-
-// @public
-export function createSubjectLoader(max: number, read: (subjectType: string, subjectIds: readonly string[]) => Promise<void>): {
-    load(subjectType: string, subjectIds: readonly string[]): Promise<void>;
-    reset(): void;
-};
 
 // Warning: (ae-forgotten-export) The symbol "IsServerOnly" needs to be exported by the entry point client.d.ts
 // Warning: (ae-forgotten-export) The symbol "CallInput" needs to be exported by the entry point client.d.ts
@@ -94,9 +83,7 @@ export function createSubjectLoader(max: number, read: (subjectType: string, sub
 // @public
 export type FeatureClient<Feature> = Feature extends {
     actions: infer Actions;
-} ? {
-    [Name in keyof Actions as IsServerOnly<Actions[Name]> extends true ? never : Name]: ClientMethod<CallInput<Actions[Name]>, CallOutput<Actions[Name]>>;
-} : Record<never, never>;
+} ? { [Name in keyof Actions as IsServerOnly<Actions[Name]> extends true ? never : Name]: ClientMethod<CallInput<Actions[Name]>, CallOutput<Actions[Name]>>; } : Record<never, never>;
 
 // @public
 export type JsonValue = string | number | boolean | null | JsonValue[] | {
@@ -115,65 +102,17 @@ export function parseQueryKey<Name extends string = string, Input extends object
     input: Input;
 };
 
-// @public
+// @public (undocumented)
 export type QueryData = Record<string, unknown>;
 
 // @public
 export function queryKey(name: string, input: object): string;
 
 // @public
-export type QueryOptions<Name extends string> = {
-    read(name: Name, input: QueryData, signal: AbortSignal): Promise<QueryData>;
-    accessKey?(name: Name, input: QueryData, refusal: {
-        name: Name;
-        status: 401 | 403 | 404;
-    }): string;
-    page?(name: Name, input: QueryData): {
-        rows: string;
-        all?: boolean;
-        idOf?: (row: QueryData) => unknown;
-    } | undefined;
-    errorFor?(input: QueryData, relatedStatus?: 401 | 403 | 404): Error | undefined;
-};
-
-// @public
-export type QueryRead<Data = unknown> = {
-    state: "loading" | "ready" | "error";
-    data: Data | null;
-    error: Error | null;
-    isLoading: boolean;
-    isStale: boolean;
-};
-
-// @public
-export type QueryState = {
-    reads: Readonly<Record<string, QueryRead>>;
-    pending: readonly string[];
-    person: number;
-};
-
-// @public
-export type QueryStore<Name extends string, Result> = {
-    store: Store<QueryState>;
-    find(name: Name, input: object): QueryRead | undefined;
-    load(name: Name, input: object): Promise<void>;
-    loadMore(name: Name, input: object): Promise<void>;
-    show(name: Name, input: object): () => void;
-    refresh(): void;
-    invalidate(change?: (data: QueryData) => QueryData): void;
-    write(key: string, ids: readonly string[], send: (signal: AbortSignal) => Promise<Result>): Promise<Result>;
-    reset(): void;
-};
-
-// @public
 export function refusalStatus(error: unknown): 401 | 403 | 404 | undefined;
 
 // @public
-export type Serialized<Value> = unknown extends Value ? JsonValue : Value extends JsonValue ? Value : Value extends Date ? string : Value extends (...args: never[]) => unknown ? never : Value extends readonly unknown[] ? {
-    -readonly [Index in keyof Value]: Serialized<Value[Index]>;
-} : Value extends object ? {
-    [Key in keyof Value]: Serialized<Value[Key]>;
-} : Value;
+export type Serialized<Value> = unknown extends Value ? JsonValue : Value extends JsonValue ? Value : Value extends Date ? string : Value extends ((...args: never[]) => unknown) ? never : Value extends readonly unknown[] ? { -readonly [Index in keyof Value]: Serialized<Value[Index]>; } : Value extends object ? { [Key in keyof Value]: Serialized<Value[Key]>; } : Value;
 
 // @public
 export function splitForAddress(items: readonly string[], field: string, max: number): string[][];
@@ -191,7 +130,7 @@ export function untilRemoved(call: Promise<unknown>): Promise<void>;
 
 // Warnings were encountered during analysis:
 //
-// dist/client.d.ts:54:5 - (ae-forgotten-export) The symbol "FeatureHttp" needs to be exported by the entry point client.d.ts
+// dist/client-e22d8ff6.d.ts:1152:3 - (ae-forgotten-export) The symbol "FeatureHttp" needs to be exported by the entry point client.d.ts
 
 // (No @packageDocumentation comment for this package)
 

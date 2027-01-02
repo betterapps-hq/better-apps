@@ -2,7 +2,7 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http"
 import type { AddressInfo } from "node:net"
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test"
-import { bundleWorker, startWorker } from "../test/runtime.js"
+import { bundleWorker, startWorker } from "../test/runtime"
 
 const strictlyPublic = "global_fetch_strictly_public"
 let code = ""

@@ -1,10 +1,15 @@
 # Docs
 
 - [Packages and what each is for](../README.md#packages)
+- [Sync shared rules and best practices from Playbook](playbook.md)
+- [Library bundles, browser entry points and tree shaking](../internal/api-tools/docs/README.md#library-bundles)
+- [Define a feature repository, bind typed hooks and share queries](../packages/core/query/README.md)
 - [Batching record loads across feature clients](../packages/core/better-apps/README.md#batching-record-loads)
 - [Shared client queries, pagination, cache invalidation and pending writes](../packages/core/better-apps/README.md#shared-queries)
 - [React hooks for shared queries, pagination and pending writes](../packages/integrations/react/README.md#shared-queries)
-- [Write errors in React hooks](../packages/integrations/react/README.md#write-errors)
+- [Write errors in React hooks](../packages/integrations/react/README.md#write-errors), including
+  [file changes](../packages/features/attachments/README.md#in-the-browser) and
+  [reaction toggles](../packages/features/reactions/README.md#in-the-browser)
 - [Database schemas, field selection, joins, guarded counter updates and adapter factory](../packages/core/core/README.md)
 - [Database adapter support, atomic increments, JSON filters and bulk inserts](database-adapters.md)
 - [Database adapter contract tests, server suites, seed data and benchmarks](../packages/tooling/adapter-test/README.md)

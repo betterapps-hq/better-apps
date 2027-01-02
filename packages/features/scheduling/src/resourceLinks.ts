@@ -1,8 +1,8 @@
 // What an event type, a series and an event use, such as a room. Each has a list of its own.
 import type { DatabaseAdapter, Where } from "better-apps"
-import { create, need, unlink, type Draft } from "./change.js"
-import { findIn, groupsOf } from "./engine.js"
-import { eventResourceModel, eventTypeResourceModel, resourceModel, seriesResourceModel } from "./schema.js"
+import { create, need, unlink, type Draft } from "./change"
+import { findIn, groupsOf } from "./engine"
+import { eventResourceModel, eventTypeResourceModel, resourceModel, seriesResourceModel } from "./schema"
 
 const links = {
   eventType: { model: eventTypeResourceModel, field: "eventTypeId" },

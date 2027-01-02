@@ -1,4 +1,4 @@
-import { SourceError } from "./errors.js"
+import { SourceError } from "./errors"
 
 /** How many levels a payload can have in each other, which is what MySQL takes. */
 const mostLevels = 100

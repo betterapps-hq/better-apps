@@ -2,10 +2,10 @@
 // date that's left says the same. So a date's list and someone's calendar are read as for any other event. Whatever
 // changes who's in it takes the series' next number, so two people can't both get the last seat.
 import type { Where } from "better-apps"
-import { stepOf } from "./answerStep.js"
-import { changeBooking, changePlaces, logSeries, send, type Draft, type PlaceUpdate } from "./change.js"
-import { isPresent, type Engine } from "./engine.js"
-import { notFound } from "./errors.js"
+import { stepOf } from "./answerStep"
+import { changeBooking, changePlaces, logSeries, send, type Draft, type PlaceUpdate } from "./change"
+import { isPresent, type Engine } from "./engine"
+import { notFound } from "./errors"
 import {
   wholeSeriesOf,
   endedByRule,
@@ -20,15 +20,15 @@ import {
   type LoadedEvent,
   type LoadedSeries,
   type ReadOwn
-} from "./load.js"
-import { minute } from "./localTime.js"
-import { aboutBooking, aboutConfirmed, aboutWaiting, statusBefore } from "./messages.js"
-import { refuse, whyNotJoinSeries, type LettingIn, type Refusal } from "./notice.js"
-import { readNumbers } from "./numbers.js"
-import { addPlace, countIn, setPlace, takeOwnNumber } from "./places.js"
-import type { Answer, BookingStatus } from "./records.js"
-import { bookingModel, eventModel, type AttendeeRow, type BookingRow, type EventRow, type SeriesRow } from "./schema.js"
-import { toEndedBy } from "./views.js"
+} from "./load"
+import { minute } from "./localTime"
+import { aboutBooking, aboutConfirmed, aboutWaiting, statusBefore } from "./messages"
+import { refuse, whyNotJoinSeries, type LettingIn, type Refusal } from "./notice"
+import { readNumbers } from "./numbers"
+import { addPlace, countIn, setPlace, takeOwnNumber } from "./places"
+import type { Answer, BookingStatus } from "./records"
+import { bookingModel, eventModel, type AttendeeRow, type BookingRow, type EventRow, type SeriesRow } from "./schema"
+import { toEndedBy } from "./views"
 
 /** A series, with the dates that a place in it is for: the ones ahead, and the ones a host cancelled. */
 export type SeriesDates = { loaded: LoadedSeries; dates: LoadedEvent[] }

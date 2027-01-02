@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
-import { createGlide, type GlidePoint } from "./glide.js"
+import { createGlide, type GlidePoint } from "./glide"
 
 const frameMs = 1000 / 60
 let now = 0

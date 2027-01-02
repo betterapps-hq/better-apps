@@ -1,8 +1,8 @@
 // The addresses of workflows' calls, reached over HTTP as a program that knows only them would.
 import { describe, expect, it } from "vite-plus/test"
 import { z } from "zod"
-import { linkFor, setup, type Link, type UserId } from "../test/app.js"
-import type { Flow, OrganizationFlow, OrganizationHistoryPage, RunAndViewer, WorkflowRun } from "./index.js"
+import { linkFor, setup, type Link, type UserId } from "../test/app"
+import type { Flow, OrganizationFlow, OrganizationHistoryPage, RunAndViewer, WorkflowRun } from "./index"
 
 const record = { subjectType: "design", subjectId: "acme-site", flow: "review" } as const
 const site = "/subjects/design/acme-site/flows/review"

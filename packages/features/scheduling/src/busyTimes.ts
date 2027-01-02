@@ -1,16 +1,16 @@
 // When some rooms or other resources can't be used, and why, such as for a calendar with a column for each room.
 import { pageCursor } from "better-apps"
-import { eventsShownIn } from "./access.js"
-import type { BusyTimePage } from "./calls.js"
-import type { Config } from "./config.js"
-import { engineOf, isPresent, orgOf, unique, type Context, type Engine } from "./engine.js"
-import { startsFor } from "./filters.js"
-import { requireColleagues } from "./freeTimes.js"
-import type { Parsed } from "./inputs.js"
-import { dayLength } from "./localTime.js"
-import type { Range } from "./ranges.js"
-import type { ResourceBusyTime } from "./records.js"
-import { inTheWayOf, readResourcesByIds, toBusyTimes, type ResourceUse } from "./resourceDays.js"
+import { eventsShownIn } from "./access"
+import type { BusyTimePage } from "./calls"
+import type { Config } from "./config"
+import { engineOf, isPresent, orgOf, unique, type Context, type Engine } from "./engine"
+import { startsFor } from "./filters"
+import { requireColleagues } from "./freeTimes"
+import type { Parsed } from "./inputs"
+import { dayLength } from "./localTime"
+import type { Range } from "./ranges"
+import type { ResourceBusyTime } from "./records"
+import { inTheWayOf, readResourcesByIds, toBusyTimes, type ResourceUse } from "./resourceDays"
 
 /** Finds which of the events that use some resources the caller can be told about. */
 async function readShown(

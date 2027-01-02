@@ -1,9 +1,9 @@
 import type { Author, BetterAppsEvent } from "better-apps"
 import { createBetterAppsClient } from "better-apps/client"
 import { describe, expect, it } from "vite-plus/test"
-import { whenShared, type TestShare, type UserId } from "../test/app.js"
-import { browser } from "../test/browser.js"
-import { createCommentsClient, listKey } from "./client.js"
+import { whenShared, type TestShare, type UserId } from "../test/app"
+import { browser } from "../test/browser"
+import { createCommentsClient, listKey } from "./client"
 
 const invoice = { subjectType: "invoice", subjectId: "inv-1" } as const
 const other = { subjectType: "invoice", subjectId: "inv-2" } as const

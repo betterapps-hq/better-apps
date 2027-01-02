@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test"
-import { createKeyring, markOf, UnreadableError } from "./encryption.js"
+import { createKeyring, markOf, UnreadableError } from "./encryption"
 
 const first = "the first key of the app, long enough"
 const second = "the second key of the app, long enough"

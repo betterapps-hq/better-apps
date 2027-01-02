@@ -1,4 +1,4 @@
-import type { Telemetry } from "./telemetry.js"
+import type { Telemetry } from "./telemetry"
 
 /** The part of a span of Cloudflare Workers that's used here. */
 export interface WorkersSpan {

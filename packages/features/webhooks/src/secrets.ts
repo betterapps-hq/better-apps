@@ -1,12 +1,12 @@
-import { requireDestination } from "./access.js"
-import type { Config } from "./config.js"
-import type { Context } from "./context.js"
-import { readDestination } from "./destinations.js"
-import { WebhooksError } from "./errors.js"
-import type { Parsed } from "./inputs.js"
-import type { NewWebhookSecret, WebhookSecret } from "./records.js"
-import type { SecretRow } from "./schema.js"
-import { createSecret } from "./signature.js"
+import { requireDestination } from "./access"
+import type { Config } from "./config"
+import type { Context } from "./context"
+import { readDestination } from "./destinations"
+import { WebhooksError } from "./errors"
+import type { Parsed } from "./inputs"
+import type { NewWebhookSecret, WebhookSecret } from "./records"
+import type { SecretRow } from "./schema"
+import { createSecret } from "./signature"
 import {
   checkSecretCount,
   readSecrets,
@@ -14,7 +14,7 @@ import {
   toReplaceWrites,
   toSecretRemoval,
   toSecretRow
-} from "./storedSecrets.js"
+} from "./storedSecrets"
 
 /** Makes a secret for a destination: the row to save, and what's shown once. */
 export async function makeSecret(

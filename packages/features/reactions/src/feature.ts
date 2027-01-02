@@ -25,9 +25,9 @@ import {
   requireViewer,
   viewable,
   type Context
-} from "./access.js"
-import { isEmoji, maxEmojiLength, normalizeEmoji } from "./emoji.js"
-import { ReactionsError } from "./errors.js"
+} from "./access"
+import { isEmoji, maxEmojiLength, normalizeEmoji } from "./emoji"
+import { ReactionsError } from "./errors"
 import {
   eventsFor,
   reactionEvents,
@@ -35,8 +35,8 @@ import {
   type ReactionRemovedData,
   type ReactionsEventData,
   type RemovalReason
-} from "./events.js"
-import { reactionsHttp } from "./http.js"
+} from "./events"
+import { reactionsHttp } from "./http"
 import type {
   EmojiList,
   ListReactionsInput,
@@ -49,8 +49,8 @@ import type {
   ReactorVisibility,
   TypesOf,
   UserReactionTarget
-} from "./options.js"
-import { moveModel, reactionModel, reactionsSchema, removalModel, type Reaction, type ReactionMove } from "./schema.js"
+} from "./options"
+import { moveModel, reactionModel, reactionsSchema, removalModel, type Reaction, type ReactionMove } from "./schema"
 
 const { defineAction } = setupFeature({ events: reactionEvents })
 

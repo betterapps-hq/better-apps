@@ -6,39 +6,53 @@
     ".": {
       "entry": ["beachball.config.js", "dev-domains.config.ts"]
     },
-    "packages/core/core": { "entry": ["src/index.ts", "src/adapter.ts", "src/sql.ts"] },
+    "internal/api-tools": {
+      "entry": ["test/tree-shaking.ts"]
+    },
+    "packages/core/core": {
+      "entry": ["src/index.ts", "src/adapter.ts", "src/sql.ts"]
+    },
     "packages/core/better-apps": {
-      "entry": ["src/index.ts", "src/client.ts", "test/worker.ts"]
+      "entry": ["src/index.ts", "src/client.ts", "src/errors.ts", "test/worker.ts"]
     },
     "packages/features/anchors": {
       "entry": ["src/index.ts", "src/dom.ts", "src/react.ts"]
     },
     "packages/features/approval-workflows": {
-      "entry": ["src/index.ts", "src/client.ts", "src/react.ts"]
+      "entry": ["src/index.ts", "src/client.ts", "src/react.ts", "src/query.ts"]
     },
     "packages/features/attachments": {
-      "entry": ["src/index.ts", "src/client.ts", "src/react.tsx"]
+      "entry": ["src/index.ts", "src/client.ts", "src/react.tsx", "src/query.ts"]
     },
     "packages/features/comments": {
-      "entry": ["src/index.ts", "src/client.ts", "src/react.tsx"]
+      "entry": ["src/index.ts", "src/client.ts", "src/react.tsx", "src/query.ts"]
     },
     "packages/features/mentions": {
-      "entry": ["src/index.ts"]
+      "entry": ["src/index.ts", "src/query.ts", "src/react.ts"]
     },
     "packages/features/reactions": {
-      "entry": ["src/index.ts", "src/client.ts", "src/react.tsx"]
+      "entry": ["src/index.ts", "src/client.ts", "src/react.tsx", "src/query.ts"]
     },
     "packages/features/short-links": {
-      "entry": ["src/index.ts", "src/client.ts", "src/react.tsx"]
+      "entry": ["src/index.ts", "src/client.ts", "src/react.tsx", "src/query.ts"]
     },
     "packages/features/domains": {
-      "entry": ["src/index.ts", "src/client.ts", "src/react.tsx"]
+      "entry": ["src/index.ts", "src/client.ts", "src/react.tsx", "src/query.ts"]
     },
     "packages/features/scheduling": {
-      "entry": ["src/index.ts", "src/client.ts", "src/react.ts", "src/http.ts"]
+      "entry": ["src/index.ts", "src/client.ts", "src/react.ts", "src/http.ts", "src/query.ts"]
     },
     "packages/features/webhooks": {
-      "entry": ["src/index.ts", "src/http.ts", "src/sources.ts", "src/verify.ts", "test/worker.ts"]
+      "entry": [
+        "src/index.ts",
+        "src/http.ts",
+        "src/sources.ts",
+        "src/verify.ts",
+        "test/worker.ts",
+        "src/query.ts",
+        "src/client.ts",
+        "src/react.ts"
+      ]
     },
     "packages/features/presence": {
       "entry": ["src/index.ts", "src/client.ts", "src/react.ts", "src/room.ts"]
@@ -154,6 +168,9 @@
     },
     "apps/website": {
       "ignoreDependencies": ["@fontsource-variable/*"]
+    },
+    "packages/core/query": {
+      "entry": ["src/index.ts"]
     }
   }
 }

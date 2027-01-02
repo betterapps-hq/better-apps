@@ -1,7 +1,7 @@
 // Uses customers' roles: the app says who it is and for whom, and gets credentials that end by themselves.
 import { QueueSetupError, type QueueTarget, type SendResult } from "@better-apps/webhooks"
-import type { Queue } from "./queueUrl.js"
-import { callAmazon, type AmazonCredentials } from "./sign.js"
+import type { Queue } from "./queueUrl"
+import { callAmazon, type AmazonCredentials } from "./sign"
 
 /** The shortest that Amazon gives. A new one is asked for a minute before it ends. */
 const sessionSeconds = 900

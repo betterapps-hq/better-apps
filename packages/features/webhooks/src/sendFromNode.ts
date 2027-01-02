@@ -2,10 +2,10 @@
 // one a second later. So this looks it up itself, right before it connects, and connects to the address it checked.
 import type { LookupAddress } from "node:dns"
 import type { LookupFunction } from "node:net"
-import { readRetryAfter, readText } from "./answer.js"
-import type { SendResult, SendWebhook } from "./options.js"
-import { createPublicAddressCheck } from "./publicAddress.js"
-import { SendError } from "./sendError.js"
+import { readRetryAfter, readText } from "./answer"
+import type { SendResult, SendWebhook } from "./options"
+import { createPublicAddressCheck } from "./publicAddress"
+import { SendError } from "./sendError"
 
 /** Finds every address of a hostname. */
 export type Lookup = (hostname: string) => Promise<LookupAddress[]>

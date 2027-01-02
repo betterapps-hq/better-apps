@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 import { z } from "zod"
-import { invoice, setup, teamShare, users } from "../test/app.js"
-import { localPresence, presence, type PresenceSubjects } from "./index.js"
+import { invoice, setup, teamShare, users } from "../test/app"
+import { localPresence, presence, type PresenceSubjects } from "./index"
 
 const tick = async (ms = 60) => vi.advanceTimersByTimeAsync(ms)
 

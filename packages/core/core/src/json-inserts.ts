@@ -1,4 +1,4 @@
-import type { Row } from "./database.js"
+import type { Row } from "./database"
 
 /**
  * Pack a bulk insert into bound JSON arrays. Return undefined for small inserts or if any row

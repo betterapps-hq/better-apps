@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises"
 import { describe, expect, it } from "vite-plus/test"
-import { accountId, queueUrl } from "../test/amazon.js"
-import { describeRole } from "./client.js"
+import { accountId, queueUrl } from "../test/amazon"
+import { describeRole } from "./client"
 
 const templateUrl = "https://acme-public.s3.eu-west-1.amazonaws.com/role-template.json"
 const setup = { accountId, externalId: "org:acme", templateUrl }

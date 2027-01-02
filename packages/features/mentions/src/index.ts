@@ -14,6 +14,6 @@ export {
   type MentionsFeature,
   type MentionsOptions,
   type NewMention
-} from "./feature.js"
-export { mentionToken, parseMentions, replaceMentions } from "./tokens.js"
-export { checkMentions, suggestMentions, type MentionCheck, type MentionScope } from "./users.js"
+} from "./feature"
+export { mentionToken, parseMentions, replaceMentions } from "./tokens"
+export { checkMentions, suggestMentions, type MentionCheck, type MentionScope } from "./users"

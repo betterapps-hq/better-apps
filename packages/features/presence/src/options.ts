@@ -1,7 +1,7 @@
 import type { Actor, InferSchemaInput, InferSchemaOutput, Share, StandardSchemaV1 } from "better-apps"
 import type { Serialized } from "better-apps/client"
-import type { PresenceAdapter } from "./adapter.js"
-import type { JsonObject, PersonType, Sends, Status } from "./protocol.js"
+import type { PresenceAdapter } from "./adapter"
+import type { JsonObject, PersonType, Sends, Status } from "./protocol"
 
 /** What a record type's rooms send. Whatever is left out keeps its default. */
 export interface SendsSettings {

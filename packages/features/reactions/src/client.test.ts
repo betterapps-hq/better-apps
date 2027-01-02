@@ -1,8 +1,8 @@
 import type { BetterAppsEvent } from "better-apps"
 import { BetterAppsClientError } from "better-apps/client"
 import { describe, expect, it, vi } from "vite-plus/test"
-import { browser } from "../test/browser.js"
-import { createReactionsClient, reactionKey, subjectKey, type ClientReactionChange } from "./client.js"
+import { browser } from "../test/browser"
+import { createReactionsClient, reactionKey, subjectKey, type ClientReactionChange } from "./client"
 
 const inv1 = { subjectType: "invoice", subjectId: "inv-1" } as const
 const key1 = subjectKey("invoice", "inv-1")
@@ -111,11 +111,6 @@ describe("reactions client", () => {
       denied
     )
     expect(reactions.store.getSnapshot().subjects[key1]?.reactions).toHaveLength(1)
-  })
-
-  it("is one per Better Apps client", () => {
-    const { client, reactions } = browser()
-    expect(createReactionsClient(client)).toBe(reactions)
   })
 
   it("loads records asked for in the same tick in one call", async () => {

@@ -1,9 +1,9 @@
 import { describe, expect, expectTypeOf, it } from "vite-plus/test"
-import { refusal, setup, stepOf, stopTheClock, type UserId } from "../test/app.js"
-import type { BeforeHooks, Definition, Flow, WorkflowsOptions } from "./index.js"
-import { WorkflowsError } from "./index.js"
-import type { OrgSubjectTypeOf } from "./options.js"
-import { flowModel, type FlowRow } from "./schema.js"
+import { refusal, setup, stepOf, stopTheClock, type UserId } from "../test/app"
+import type { BeforeHooks, Definition, Flow, WorkflowsOptions } from "./index"
+import { WorkflowsError } from "./index"
+import type { OrgSubjectTypeOf } from "./options"
+import { flowModel, type FlowRow } from "./schema"
 
 stopTheClock()
 

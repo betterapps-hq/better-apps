@@ -1,5 +1,5 @@
 import { expect, it } from "vite-plus/test"
-import { sleep } from "./sleep.js"
+import { sleep } from "./sleep"
 
 it("waits for some time", async () => {
   const start = performance.now()

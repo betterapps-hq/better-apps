@@ -1,7 +1,7 @@
 import type { DatabaseAdapter } from "@better-apps/core"
-import type { Identity } from "./identity.js"
-import type { Subjects } from "./subjects.js"
-import type { WaitUntil } from "./wait-until.js"
+import type { Identity } from "./identity"
+import type { Subjects } from "./subjects"
+import type { WaitUntil } from "./wait-until"
 
 /** How long work goes on starting new things, so runs of a job that comes every minute don't pile up. */
 const longestWorkMs = 30_000

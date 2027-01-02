@@ -1,9 +1,9 @@
 // A browser's view of the test app: a Better Apps client whose fetch goes straight to `app.handler`, and the presence
 // client on top of it, connected to the test app's own rooms.
 import { createBetterAppsClient } from "better-apps/client"
-import { createPresenceClient } from "../src/client.js"
-import { presenceHttp } from "../src/http.js"
-import type { setup, Visitor } from "./app.js"
+import { createPresenceClient } from "../src/client"
+import { presenceHttp } from "../src/http"
+import type { setup, Visitor } from "./app"
 
 /** What stands between a page and the server. */
 export interface Network {

@@ -1,8 +1,8 @@
 // Which organization a host serves, and the origin of an organization's domain, for features that serve customers'
 // domains, such as short links' `hosts`.
 import { z } from "zod"
-import type { Domain, HostnameMatch } from "./feature.js"
-import { isWithin, maxHostnameLength, normalizeHostname } from "./hostname.js"
+import type { Domain, HostnameMatch } from "./feature"
+import { isWithin, maxHostnameLength, normalizeHostname } from "./hostname"
 
 /** The app's own URL: http or https, with any host, including `127.0.0.1` and `[::1]`. */
 const appUrl = z.url({ protocol: /^https?$/ })

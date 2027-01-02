@@ -11,7 +11,7 @@ import type {
 } from "better-apps"
 import { integer, sqliteTable, text, type SQLiteColumnBuilderBase } from "drizzle-orm/sqlite-core"
 import { drizzle, type SqliteRemoteDatabase } from "drizzle-orm/sqlite-proxy"
-import { databaseKind } from "./kinds.js"
+import { databaseKind, mostD1Queries } from "./kinds"
 
 /** Hears a statement's SQL before it's run, and its place in the batch it's sent with. One sent alone is at 0. */
 export type StatementListener = (sql: string, place: number) => void
@@ -157,9 +157,6 @@ const d1Limits = {
   likePatternLength: 50
 }
 
-/** The queries that D1 allows a request on its free plan. A batch counts as one. */
-export const mostD1Queries = 1000
-
 /** What an app got from `testDatabase()`. */
 export interface Opened extends Pick<TestDatabase, "readAtOnce"> {
   adapter: DatabaseAdapter
@@ -240,9 +237,10 @@ function telling(adapter: DatabaseAdapter, listeners: ReadonlySet<WriteListener>
  * The other databases, with their drivers and what makes their tables. They're only there when the tests run on one. The
  * path is a variable so that bundlers don't follow it, since stories and test Workers use `testDatabase()` too.
  */
-const serverPath = "./server.js"
-const server =
-  databaseKind === "sqlite" ? null : ((await import(/* @vite-ignore */ serverPath)) as typeof import("./server.js"))
+function loadServer(path: string): Promise<typeof import("./server")> {
+  return import(/* @vite-ignore */ path)
+}
+const server = databaseKind === "sqlite" ? null : await loadServer("./server.js")
 
 /**
  * A database for the features' tables, reached through `@better-apps/database-drizzle`, so tests run the same queries an app

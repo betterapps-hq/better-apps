@@ -1,8 +1,8 @@
 import { readPage, type WriteOperation } from "better-apps"
-import { subjectOf } from "./access.js"
-import { limits } from "./content.js"
-import type { Config, Context } from "./runtime.js"
-import { commentModel, threadModel, type Comment, type CommentThread } from "./schema.js"
+import { subjectOf } from "./access"
+import { limits } from "./content"
+import type { Config, Context } from "./runtime"
+import { commentModel, threadModel, type Comment, type CommentThread } from "./schema"
 
 // Upkeep for records and users that disappear while their comments remain. Each call does a bounded step and says
 // whether it's done, so an app calls again from a queue or a scheduled job and no request runs out of queries.

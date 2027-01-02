@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, expectTypeOf, it, vi } from "vite-plus/test"
-import { memoryDatabase, type MemoryDatabase } from "../test/memory-database.js"
+import { memoryDatabase, type MemoryDatabase } from "../test/memory-database"
 import {
   BetterAppsError,
   createBetterApps,
@@ -17,7 +17,7 @@ import {
   type Identity,
   type Row,
   type StandardSchemaV1
-} from "./index.js"
+} from "./index"
 
 // A Standard Schema validator, as zod or Valibot would provide.
 const noteInput: StandardSchemaV1<{ text: string }, { text: string }> = {

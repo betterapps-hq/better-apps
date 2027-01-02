@@ -1,6 +1,6 @@
 // When the dates of a series are once all of it moves, or once it ends at another time.
-import { refuseInput } from "./errors.js"
-import { addDays, asPicked, dateAt } from "./localTime.js"
+import { refuseInput } from "./errors"
+import { addDays, asPicked, dateAt } from "./localTime"
 import {
   countOf,
   hasNoEnd,
@@ -13,8 +13,8 @@ import {
   withEnd,
   writeRule,
   type Planned
-} from "./recurrence.js"
-import type { SeriesRow } from "./schema.js"
+} from "./recurrence"
+import type { SeriesRow } from "./schema"
 
 /** What a series has its dates by. */
 export type Plan = Pick<SeriesRow, "recurrence" | "startTime" | "timeZone" | "excludedDates" | "plannedUntil">

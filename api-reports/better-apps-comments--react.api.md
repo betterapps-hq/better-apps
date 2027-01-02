@@ -4,21 +4,38 @@
 
 ```ts
 
-import type { Actor } from 'better-apps';
-import type { Anchor } from '@better-apps/anchors';
-import type { AnchorKind } from '@better-apps/anchors';
-import type { Author } from 'better-apps';
-import type { BetterApp } from 'better-apps';
+import { ActionDefinition } from 'better-apps';
+import { Actor } from 'better-apps';
+import { Anchor } from '@better-apps/anchors';
+import { AnchorKind } from '@better-apps/anchors';
+import { Author } from 'better-apps';
+import { BetterApp } from 'better-apps';
 import { BetterAppsClient } from 'better-apps/client';
+import { BetterAppsEvent } from 'better-apps';
 import { CallOptions } from 'better-apps/client';
-import type { FieldAttribute } from 'better-apps';
+import { EventDefinition } from 'better-apps';
+import { FeatureRepository } from '@better-apps/query';
+import { FeatureSchema } from 'better-apps';
+import { FieldAttribute } from 'better-apps';
+import { InputOfAction } from '@better-apps/query';
+import { MutationOperation } from '@better-apps/query';
+import { OrgEventDefinition } from 'better-apps';
+import { OutputOfAction } from '@better-apps/query';
+import { PageInput } from '@better-apps/query';
+import { PageOperation } from '@better-apps/query';
+import { QueryOperation } from '@better-apps/query';
+import { QuerySubject } from '@better-apps/query';
+import { Repository } from '@better-apps/react';
 import { Serialized } from 'better-apps/client';
-import type { Share } from 'better-apps';
-import type { StandardSchemaV1 } from 'better-apps';
-import { Store } from 'better-apps/client';
-import type { SubjectArgs } from 'better-apps';
-import type { SubjectRef } from 'better-apps';
-import type { UserProfile } from 'better-apps';
+import { Share } from 'better-apps';
+import { Snapshot } from '@better-apps/query';
+import { StandardSchemaV1 } from 'better-apps';
+import { SubjectArgs } from 'better-apps';
+import { SubjectDefinition } from 'better-apps';
+import { SubjectGrants } from 'better-apps';
+import { SubjectRef } from 'better-apps';
+import { SubjectRow } from '@better-apps/query';
+import { UserProfile } from 'better-apps';
 
 // Warning: (ae-forgotten-export) The symbol "CommentsFeatureOf" needs to be exported by the entry point react.d.ts
 // Warning: (ae-forgotten-export) The symbol "TypesOf" needs to be exported by the entry point react.d.ts
@@ -37,6 +54,14 @@ export type CommentOf<Types extends CommentsTypes = CommentsTypes> = ShownCommen
 // @public
 export type CommentsClient<Types extends CommentsTypes = CommentsTypes> = ReturnType<typeof createCommentsClientFor<Types>>;
 
+// Warning: (ae-forgotten-export) The symbol "createCommentsRepository_2" needs to be exported by the entry point react.d.ts
+//
+// @public (undocumented)
+export type CommentsRepository<App = BetterApp> = Repository<ReturnType<typeof createCommentsRepository_2<App>>["endpoints"]>;
+
+// @public (undocumented)
+export const commentsRepository: CommentsRepository;
+
 // @public
 export interface CommentsState<Thread = ShownThread, Message = ShownComment> {
     // (undocumented)
@@ -46,6 +71,7 @@ export interface CommentsState<Thread = ShownThread, Message = ShownComment> {
     // (undocumented)
     counts: Readonly<Record<string, ThreadCounts & {
         state: LoadState;
+        stale?: boolean;
     }>>;
     // (undocumented)
     lists: Readonly<Record<string, ThreadList>>;
@@ -62,6 +88,9 @@ export function countKey(subjectType: string, subjectId: string): string;
 
 // @public
 export function createCommentsClient<App = BetterApp>(client: BetterAppsClient<App>): CommentsClient<AppCommentsTypes<App>>;
+
+// @public
+export function createCommentsRepository<App = BetterApp>(): CommentsRepository<App>;
 
 // @public
 export type DehydratedComments = Serialized<CommentsState>;
@@ -133,6 +162,8 @@ export interface ThreadComments {
     // (undocumented)
     ids: string[];
     // (undocumented)
+    stale?: boolean;
+    // (undocumented)
     state: LoadState;
     viewer: Viewer | null;
 }
@@ -147,6 +178,8 @@ export interface ThreadList {
     ids: string[];
     // (undocumented)
     sort: "lastActivityAt" | "createdAt";
+    // (undocumented)
+    stale?: boolean;
     // (undocumented)
     state: LoadState;
     // (undocumented)
@@ -185,7 +218,7 @@ export function ulid(time?: number): string;
 
 // @public
 export function useComments<App = BetterApp>(): {
-    store: Store<CommentsState<ThreadOf<AppCommentsTypes<App>>, CommentOf<AppCommentsTypes<App>>>>;
+    store: Snapshot<CommentsState<ThreadOf<AppCommentsTypes<App>>, CommentOf<AppCommentsTypes<App>>>>;
     loadThreads(subject: Subject<AppCommentsTypes<App>["subjectType"]>, options?: ListOptions): Promise<void>;
     loadMoreThreads(subject: Subject<AppCommentsTypes<App>["subjectType"]>, options?: ListOptions): Promise<void>;
     loadThread(threadId: string): Promise<void>;
@@ -319,17 +352,17 @@ export interface Viewer {
 
 // Warnings were encountered during analysis:
 //
-// dist/client.d.ts:15:5 - (ae-forgotten-export) The symbol "CommentsOptions" needs to be exported by the entry point react.d.ts
-// dist/react.d.ts:18:5 - (ae-forgotten-export) The symbol "CreateThreadInput" needs to be exported by the entry point react.d.ts
-// dist/react.d.ts:18:5 - (ae-forgotten-export) The symbol "ShownAuthor" needs to be exported by the entry point react.d.ts
-// dist/react.d.ts:23:5 - (ae-forgotten-export) The symbol "ContentInput" needs to be exported by the entry point react.d.ts
-// dist/react.d.ts:38:5 - (ae-forgotten-export) The symbol "CommentTarget" needs to be exported by the entry point react.d.ts
-// dist/react.d.ts:42:5 - (ae-forgotten-export) The symbol "ThreadTarget" needs to be exported by the entry point react.d.ts
-// dist/react.d.ts:44:5 - (ae-forgotten-export) The symbol "UpdateThreadInput" needs to be exported by the entry point react.d.ts
-// dist/react.d.ts:45:5 - (ae-forgotten-export) The symbol "UpdateAnchorInput" needs to be exported by the entry point react.d.ts
-// dist/react.d.ts:48:5 - (ae-forgotten-export) The symbol "SuggestMentionsForNewThreadInput" needs to be exported by the entry point react.d.ts
-// dist/react.d.ts:48:5 - (ae-forgotten-export) The symbol "SuggestMentionsInput" needs to be exported by the entry point react.d.ts
-// dist/react.d.ts:49:5 - (ae-forgotten-export) The symbol "ClientEvent" needs to be exported by the entry point react.d.ts
+// dist/client.d.ts:10:3 - (ae-forgotten-export) The symbol "CommentsOptions" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:23:3 - (ae-forgotten-export) The symbol "CreateThreadInput" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:23:3 - (ae-forgotten-export) The symbol "ShownAuthor" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:28:3 - (ae-forgotten-export) The symbol "ContentInput" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:43:3 - (ae-forgotten-export) The symbol "CommentTarget" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:47:3 - (ae-forgotten-export) The symbol "ThreadTarget" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:49:3 - (ae-forgotten-export) The symbol "UpdateThreadInput" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:50:3 - (ae-forgotten-export) The symbol "UpdateAnchorInput" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:53:3 - (ae-forgotten-export) The symbol "SuggestMentionsForNewThreadInput" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:53:3 - (ae-forgotten-export) The symbol "SuggestMentionsInput" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:54:3 - (ae-forgotten-export) The symbol "ClientEvent" needs to be exported by the entry point react.d.ts
 
 // (No @packageDocumentation comment for this package)
 

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vite-plus/test"
-import { setup as setupApp } from "../test/app.js"
-import { domainHosts, type Domain, type DomainHostsApi, type DomainKind, type DomainStatus } from "./index.js"
+import { setup as setupApp } from "../test/app"
+import { domainHosts, type Domain, type DomainHostsApi, type DomainKind, type DomainStatus } from "./index"
 
 interface Held {
   orgId: string | null

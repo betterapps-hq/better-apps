@@ -10,10 +10,10 @@ import {
   stopTheClock,
   travel,
   type TestApp
-} from "../test/app.js"
-import { codeOf, refusal } from "../test/errors.js"
-import { createLatch } from "../test/receivers.js"
-import { verifyWebhook } from "./verify.js"
+} from "../test/app"
+import { codeOf, refusal } from "../test/errors"
+import { createLatch } from "../test/receivers"
+import { verifyWebhook } from "./verify"
 
 stopTheClock()
 

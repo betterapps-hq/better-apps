@@ -14,7 +14,7 @@ const samples = 40
 /** An opt-in workload for a fresh database. Check the results before reporting timings. */
 export async function measureAdapter(db: DatabaseAdapter, name: string) {
   const model = "comment"
-  const { createDataset } = await import("./dataset.js")
+  const { createDataset } = await import("./dataset")
   const { comments: entries, reactions: children } = createDataset(workload)
   const byComment = new Map<string, number>()
   for (const { commentId } of children) {

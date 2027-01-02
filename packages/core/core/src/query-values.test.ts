@@ -1,6 +1,6 @@
 import { inspect } from "node:util"
 import { describe, expect, it } from "vite-plus/test"
-import { hideQueryValues } from "./index.js"
+import { hideQueryValues } from "./index"
 
 const address = "sam@client.test"
 

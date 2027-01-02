@@ -13,9 +13,9 @@ import {
   stopTheClock,
   visitor,
   type TestApp
-} from "../test/app.js"
-import { checkEverything, tables, type PutOn } from "../test/check.js"
-import type { Overlap } from "./index.js"
+} from "../test/app"
+import { checkEverything, tables, type PutOn } from "../test/check"
+import type { Overlap } from "./index"
 
 stopTheClock()
 

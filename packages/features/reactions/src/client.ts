@@ -1,30 +1,21 @@
-// The framework-free browser half of reactions: a store of each record's reactions that any framework binds to, with
-// optimistic toggles and live updates through `applyEvent`. It imports no server code.
+import { onFeatureReset, forget, project, reload, queryClientFor, type InfiniteData } from "@better-apps/query"
 import type { BetterApp, UserProfile } from "better-apps"
-import {
-  BetterAppsClientError,
-  createStore,
-  createSubjectLoader,
-  refusalStatus,
-  type BetterAppsClient,
-  type CallOptions,
-  type Serialized,
-  type Store
-} from "better-apps/client"
-import { normalizeEmoji } from "./emoji.js"
+import { BetterAppsClientError, type BetterAppsClient, type CallOptions, type Serialized } from "better-apps/client"
+import { normalizeEmoji } from "./emoji"
 import type {
   ClientReactionEvent,
-  ReactionList,
   ReactionSettings,
   ReactionSummary,
   ReactorPage,
   ReactResult,
   RemovalStep,
   UnreactResult
-} from "./feature.js"
-import type { ReactionFilter, ReactionsOptions, ReactionsTypes, ReactionTarget, TypesOf } from "./options.js"
+} from "./feature"
+import type { ReactionFilter, ReactionsOptions, ReactionsTypes, ReactionTarget, TypesOf } from "./options"
+import { createReactionsRepository } from "./query"
+import { duringRead } from "./summary"
 
-export { normalizeEmoji } from "./emoji.js"
+export { normalizeEmoji } from "./emoji"
 export type {
   ClientReactionChange,
   ClientReactionEvent,
@@ -35,7 +26,7 @@ export type {
   ReactResult,
   UnreactResult,
   UserReaction
-} from "./feature.js"
+} from "./feature"
 export type {
   ReactionFilter,
   ReactionsOptions,
@@ -43,7 +34,7 @@ export type {
   ReactionTarget,
   ReactorVisibility,
   TypesOf
-} from "./options.js"
+} from "./options"
 
 type ReactionsFeatureOf<App> =
   App extends BetterApp<infer Features> ? Extract<Features[number], { id: "reactions" }> : never
@@ -108,9 +99,8 @@ export function reactionKey(subjectType: string, subjectId: string, emoji: strin
   return JSON.stringify([subjectType, subjectId, emoji])
 }
 
-const empty: ReactionsState = { subjects: {}, reactors: {}, users: {}, settings: {} }
 const nothing: readonly string[] = []
-const pageSize = 50
+
 const remembered = 1000
 
 /**
@@ -141,9 +131,6 @@ function setMine(reactions: readonly ReactionSummary[], emoji: string, reacted: 
 }
 
 type Fix = (reactions: readonly ReactionSummary[]) => readonly ReactionSummary[]
-
-/** How many of a record's latest changes are kept, to make again on a load's answer that went out before them. */
-const keptChanges = 50
 
 /** One of this tab's writes the server hasn't answered yet. */
 interface Write {
@@ -181,158 +168,105 @@ const clients = new WeakMap<object, ReactionsClient>()
  * or create a new Better Apps client.
  */
 export function createReactionsClient<App = BetterApp>(client: BetterAppsClient<App>) {
-  let reactions = clients.get(client)
+  let reactions = clients.get(queryClientFor(client))
   if (!reactions) {
-    reactions = createReactionsClientFor((client as BetterAppsClient).$call)
-    clients.set(client, reactions)
+    reactions = createReactionsClientFor(client, (client as BetterAppsClient).$call)
+    clients.set(queryClientFor(client), reactions)
   }
   return reactions as unknown as ReactionsClient<AppReactionsTypes<App>>
 }
 
 function createReactionsClientFor<Types extends ReactionsTypes>(
+  client: object,
   call: (feature: string, action: string, input: unknown, options: CallOptions) => Promise<unknown>
 ) {
-  const store: Store<ReactionsState> = createStore(empty)
-  // reset() cancels calls still under way, so one waiting on its headers never goes out as the next person.
+  const cache = queryClientFor(client)
+  const { listReactions, reactionSettings, listReactors } = createReactionsRepository().endpoints
   let calls = new AbortController()
-  const run = (action: string, input: unknown) => call("reactions", action, input, { signal: calls.signal })
-  const update = (next: (state: ReactionsState) => ReactionsState) => store.setState(next)
-  // Answers to requests made before a reset() belong to the previous person, so they apply only in their generation.
   let generation = 0
-  const scoped = () => {
-    const started = generation
-    return (next: (state: ReactionsState) => ReactionsState) => {
-      if (started === generation) {
-        update(next)
-      }
-    }
-  }
-  const applied: string[] = []
-  const resetListeners = new Set<() => void>()
-
-  // Writes to one record go to the server one after another, so quick toggles end where the last click left them, and
-  // a reaction that replaces another one sees the one before it.
   const chains = new Map<string, Promise<unknown>>()
-  // What the server last said about each loaded record, kept up to date by answers and live events. The store shows it
-  // with this tab's writes still going on top, so a load or an event that lands meanwhile never loses one, and a
-  // refused write just drops out.
-  const confirmed = new Map<string, readonly ReactionSummary[]>()
   const writes = new Map<string, Write[]>()
-  // How many emoji each person may use per record, by subject type, learned from `getSettings` as records load, so a
-  // swap shows at once when each person has one.
-  const maxPerUser = new Map<string, number>()
-  // Each subject type's list of emoji, in order, from the same settings, so a new chip shows where a load will put it.
-  const listed = new Map<string, ReadonlyMap<string, number>>()
+  const applied: string[] = []
   const asked = new Set<string>()
-  // Records reloading after someone else's change; `true` when another change came meanwhile, so they load once more.
-  const refreshing = new Map<string, boolean>()
-
-  const setSubject = (state: ReactionsState, key: string, value: Partial<SubjectReactions>): ReactionsState => {
-    const current = state.subjects[key] ?? { reactions: [], state: "idle", error: null, pending: nothing }
-    return { ...state, subjects: { ...state.subjects, [key]: { ...current, ...value } } }
+  const resetListeners = new Set<() => void>()
+  const subject = (key: string) => {
+    const [subjectType, subjectId] = JSON.parse(key) as [string, string]
+    return { subjectType, subjectId }
   }
-
-  /** Shows a record as the server last had it, with this tab's writes on top. */
-  const show = (state: ReactionsState, key: string): ReactionsState => {
-    const going = writes.get(key) ?? []
-    const pending = going.length === 0 ? nothing : [...new Set(going.map((write) => write.emoji))]
-    const base = confirmed.get(key)
-    if (!base) {
-      return state.subjects[key] || going.length > 0 ? setSubject(state, key, { pending }) : state
-    }
-    const reactions = [...going.reduce(applyWrite, base)]
-    const order = orderOf(state, key)
-    if (order) {
-      // Emoji the list doesn't have keep their places after the listed ones; the sort is stable.
-      reactions.sort((a, b) => {
-        const listed = (order.get(a.emoji) ?? Infinity) - (order.get(b.emoji) ?? Infinity)
-        return Number.isNaN(listed) ? 0 : listed
-      })
-    }
-    return setSubject(state, key, { reactions, pending })
-  }
-
-  /**
-   * The order of a record's listed emoji: from its own settings when loaded, or else its subject type's, when the list
-   * doesn't depend on the organization.
-   */
-  const orderOf = (state: ReactionsState, key: string): ReadonlyMap<string, number> | undefined => {
-    const own = state.settings[key]
-    if (own) {
-      return own.emojis ? new Map(own.emojis.map((emoji, index) => [emoji, index])) : undefined
-    }
-    const [subjectType] = JSON.parse(key) as [string]
-    return listed.get(subjectType)
-  }
-
-  // Each record's version, raised whenever what the server said about it changes here, with the latest changes and how
-  // to make each again, or `null` when it can't be, so a load that went out before them doesn't undo them.
-  const versions = new Map<string, number>()
-  const history = new Map<string, { version: number; fix: Fix | null }[]>()
-  const bump = (key: string, fix: Fix | null) => {
-    const version = (versions.get(key) ?? 0) + 1
-    versions.set(key, version)
-    history.set(key, [...(history.get(key) ?? []), { version, fix }].slice(-keptChanges))
-  }
-
-  /**
-   * A load's answer with the changes made here since it was asked made again on top, in order, or `null` when one of
-   * them can't be, and the record should load again instead. Only the viewer's own changes can be made again: they
-   * are set rather than counted, so making one the answer already has changes nothing. Someone else's change, another
-   * load's answer or many changes at once can't, since whether the answer already has them can't be told.
-   */
-  const caughtUp = (key: string, asked: number, answer: readonly ReactionSummary[]) => {
-    const now = versions.get(key) ?? 0
-    const since = (history.get(key) ?? []).filter((entry) => entry.version > asked)
-    if (since.length !== now - asked) {
-      return null
-    }
-    let reactions = answer
-    for (const { fix } of since) {
-      if (!fix) {
-        return null
+  const confirmed = (key: string) =>
+    cache.getQueryData<ReactionSummary[] | null>(listReactions.key(subject(key))) ?? undefined
+  const { snapshot: store, notify } = project<ReactionsState>(client, "reactions", (entries) => {
+    const settings: Record<string, ReactionSettings> = {}
+    const subjects: Record<string, SubjectReactions> = {}
+    const reactors: Record<string, Reactors> = {}
+    const users: Record<string, UserProfile> = {}
+    for (const {
+      queryKey: [, action, input],
+      state
+    } of entries) {
+      const { subjectType, subjectId, emoji } = input as ReactionTarget
+      const key = subjectKey(subjectType, subjectId)
+      if (state.status === "pending" && state.fetchStatus === "idle") {
+        continue
       }
-      reactions = fix(reactions)
+      if (action === "getSettings" && state.data) {
+        settings[key] = state.data as ReactionSettings
+      }
+      const progress = state.fetchStatus === "fetching" ? "loading" : "ready"
+      const initial = state.error ? "error" : "loading"
+      if (action === "listReactors") {
+        const pages = (state.data as InfiniteData<ReactorPage> | undefined)?.pages ?? []
+        for (const page of pages) {
+          Object.assign(users, page.users)
+        }
+        reactors[reactionKey(subjectType, subjectId, emoji)] = {
+          userIds: [...new Set(pages.flatMap((page) => page.userIds))],
+          cursor: pages.at(-1)?.cursor ?? null,
+          state: state.error ? "error" : progress,
+          error: state.error,
+          stale: !state.error && state.isInvalidated
+        }
+      }
+      if (action === "listReactions") {
+        const pending = writes.get(key) ?? []
+        const base = (state.data ?? []) as ReactionSummary[]
+        const reactions = [...pending.reduce(applyWrite, base)]
+        subjects[key] = {
+          reactions,
+          pending: pending.length ? [...new Set(pending.map((w) => w.emoji))] : nothing,
+          state: state.data !== undefined ? "ready" : initial,
+          error: state.error
+        }
+      }
     }
-    return reactions
-  }
+    for (const [key, record] of Object.entries(subjects)) {
+      const { subjectType } = subject(key)
+      const options =
+        settings[key] ??
+        Object.entries(settings).find(
+          ([id, value]) => subject(id).subjectType === subjectType && !value.emojisByOrg
+        )?.[1]
+      if (options?.emojis) {
+        const order = new Map(options.emojis.map((emoji, i) => [emoji, i]))
+        record.reactions.sort((a, b) => (order.get(a.emoji) ?? Infinity) - (order.get(b.emoji) ?? Infinity))
+      }
+    }
+    return { subjects, settings, reactors, users }
+  })
 
-  /**
-   * Changes what the server last said about a record, once loaded, and remembers the change for a load under way.
-   * `again` is how to make it again on a newer answer, or `null` when it can't be.
-   */
-  const confirm = (key: string, next: Fix, again: Fix | null = next) => {
-    const base = confirmed.get(key)
+  function confirm(key: string, change: Fix, replay: Fix | null = change) {
+    duringRead(client, key, replay)
+    const base = confirmed(key)
     if (base) {
-      confirmed.set(key, next(base))
-    }
-    bump(key, again)
-  }
-
-  const setReactors = (state: ReactionsState, key: string, value: Partial<Reactors>): ReactionsState => {
-    const current = state.reactors[key] ?? { userIds: [], cursor: null, state: "idle", error: null, stale: false }
-    return { ...state, reactors: { ...state.reactors, [key]: { ...current, ...value } } }
-  }
-
-  // Lists of reactors are never changed in place: any change to a record's reactions marks them stale, and they load
-  // again when shown. Each record's lists have a version, so a page that was on its way during a change stays stale.
-  const reactorVersions = new Map<string, number>()
-
-  /** Marks a record's lists of reactors stale after its reactions changed, so they load again when shown. */
-  function forgetReactors(state: ReactionsState, record: string): ReactionsState {
-    reactorVersions.set(record, (reactorVersions.get(record) ?? 0) + 1)
-    const prefix = `${record.slice(0, -1)},`
-    return {
-      ...state,
-      reactors: Object.fromEntries(
-        Object.entries(state.reactors).map(([name, list]) => [
-          name,
-          name.startsWith(prefix) ? { ...list, stale: true } : list
-        ])
-      )
+      cache.setQueryData(listReactions.key(subject(key)), change(base))
     }
   }
 
+  function forgetReactors(record: string) {
+    const queryKey = ["reactions", "listReactors", subject(record)]
+    void cache.cancelQueries({ queryKey })
+    void cache.invalidateQueries({ queryKey })
+  }
   const reactedWith = (target: ReactionTarget) =>
     store
       .getSnapshot()
@@ -360,10 +294,13 @@ function createReactionsClientFor<Types extends ReactionsTypes>(
     const record = subjectKey(target.subjectType, target.subjectId)
     const started = generation
     const current = () => started === generation
-    const replaces = reacted && maxPerUser.get(target.subjectType) === 1
+    const settings = store.getSnapshot().settings
+    const rules =
+      settings[record] ?? Object.entries(settings).find(([id]) => subject(id).subjectType === target.subjectType)?.[1]
+    const replaces = reacted && rules?.maxPerUser === 1
     const pending: Write = { emoji: target.emoji, reacted, replaces }
     writes.set(record, [...(writes.get(record) ?? []), pending])
-    update((state) => show(state, record))
+    notify()
     // The signal is taken now, so a write still waiting its turn when reset() runs never goes out as the next person.
     const { signal } = calls
     let output: Output
@@ -378,7 +315,7 @@ function createReactionsClientFor<Types extends ReactionsTypes>(
           writes.delete(record)
         }
         // A refused write just stops showing, so toggles made meanwhile keep theirs.
-        update((state) => show(state, record))
+        notify()
       }
     }
     if (!current()) {
@@ -393,234 +330,67 @@ function createReactionsClientFor<Types extends ReactionsTypes>(
     for (const gone of replaced) {
       confirm(record, (reactions) => setMine(reactions, gone.emoji, false))
     }
-    update((state) => forgetReactors(show(state, record), record))
+    forgetReactors(record)
+
     return output
   }
 
-  function clear(next: ReactionsState = empty) {
-    generation += 1
+  function clear() {
+    forget(client, "reactions")
+  }
+  onFeatureReset(client, "reactions", () => {
+    generation++
     calls.abort()
     calls = new AbortController()
-    lists.reset()
-    reactorVersions.clear()
     applied.length = 0
     chains.clear()
-    confirmed.clear()
     writes.clear()
-    maxPerUser.clear()
-    listed.clear()
-    versions.clear()
-    history.clear()
     asked.clear()
-    refreshing.clear()
-    store.setState(() => next)
-    for (const listener of Array.from(resetListeners)) {
+    notify()
+    for (const listener of resetListeners) {
       listener()
     }
-  }
-
-  // Keep failed lists in the store so their hooks don't keep retrying. Names can require sign-in even
-  // when counts are public, so let mounted summaries reload under the current permissions in that case.
-  function expireSession(error: Error, source: "summaries" | "reactors") {
-    const { subjects, reactors } = store.getSnapshot()
-    const failed = { state: "error" as const, error }
-    clear({
-      ...empty,
-      subjects:
-        source === "reactors"
-          ? {}
-          : Object.fromEntries(
-              Object.keys(subjects).map((key) => [key, { ...failed, reactions: [], pending: nothing }])
-            ),
-      reactors: Object.fromEntries(
-        Object.keys(reactors).map((key) => [key, { ...failed, userIds: [], cursor: null, stale: false }])
-      )
-    })
-  }
-
-  function refuseReactors(state: ReactionsState, record: string, error: Error) {
-    const prefix = record.slice(0, -1) + ","
-    const reactors = { ...state.reactors }
-    const visible = new Set<string>()
-    reactorVersions.set(record, (reactorVersions.get(record) ?? 0) + 1)
-    for (const [key, list] of Object.entries(reactors)) {
-      if (key.startsWith(prefix)) {
-        reactors[key] = { state: "error", error, userIds: [], cursor: null, stale: false }
-      } else {
-        for (const id of list.userIds) {
-          visible.add(id)
-        }
-      }
-    }
-    return {
-      ...state,
-      reactors,
-      users: Object.fromEntries(Object.entries(state.users).filter(([id]) => visible.has(id)))
-    }
-  }
-
-  const lists = createSubjectLoader(pageSize, (subjectType, page) => {
-    const loading = loadPage(subjectType, page)
-    // Learn the settings once per subject type so a swap can show before the server answers.
-    const [first] = page
-    if (first !== undefined && !asked.has(subjectType)) {
-      asked.add(subjectType)
-      loadSettings({ subjectType, subjectId: first }).catch(() => asked.delete(subjectType))
-    }
-    return loading
   })
-
-  async function loadPage(subjectType: string, page: readonly string[]) {
-    const started = generation
-    const apply = scoped()
-    try {
-      const asked = new Map(page.map((subjectId) => [subjectId, versions.get(subjectKey(subjectType, subjectId)) ?? 0]))
-      const { reactions: found } = (await run("listReactions", { subjectType, subjectIds: page })) as ReactionList
-      const stale: string[] = []
-      apply((state) =>
-        page.reduce((next, subjectId) => {
-          const key = subjectKey(subjectType, subjectId)
-          // A write answered, or a live event applied, since this load went out may be newer than its answer, so
-          // it's made again on top; when one can't be, the record keeps what it has and loads again instead.
-          const reactions = caughtUp(key, asked.get(subjectId) ?? 0, found[subjectId] ?? [])
-          if (!reactions) {
-            stale.push(subjectId)
-            return next
-          }
-          confirmed.set(key, reactions)
-          bump(key, null)
-          return show(setSubject(next, key, { state: "ready", error: null }), key)
-        }, state)
-      )
-      for (const subjectId of stale) {
-        refresh(subjectType, subjectId)
-      }
-    } catch (error) {
-      if (started === generation) {
-        const status = refusalStatus(error)
-        if (status === 401) {
-          expireSession(error as Error, "summaries")
-          throw error
-        }
-        update((state) =>
-          page.reduce((next, id) => {
-            const key = subjectKey(subjectType, id)
-            const failed = { state: "error" as const, error: error as Error }
-            if (!status) {
-              return next.subjects[key]?.state === "ready" ? next : setSubject(next, key, failed)
-            }
-            confirmed.delete(key)
-            bump(key, null)
-            return setSubject(refuseReactors(next, key, failed.error), key, { ...failed, reactions: [] })
-          }, state)
-        )
-      }
-      throw error
-    }
-  }
-
-  function load(subjectType: string, subjectIds: readonly string[]): Promise<void> {
-    const ids = [...new Set(subjectIds)]
-    if (ids.length === 0) {
-      return Promise.resolve()
-    }
-    update((state) =>
-      ids.reduce((next, subjectId) => {
-        const key = subjectKey(subjectType, subjectId)
-        return next.subjects[key]?.state === "ready" ? next : setSubject(next, key, { state: "loading", error: null })
-      }, state)
-    )
-    return lists.load(subjectType, ids)
-  }
-
-  /**
-   * Loads a record again after someone else's change, so its counts match the server's even when the change was
-   * already in a load, or reported twice. Changes that come while it loads make it load once more.
-   */
-  function refresh(subjectType: string, subjectId: string) {
-    const key = subjectKey(subjectType, subjectId)
-    if (refreshing.has(key)) {
-      refreshing.set(key, true)
+  const loadSettings = (target: Subject): Promise<ReactionSettings> => reload(client, reactionSettings, target)
+  function primeSettings(subjectType: string, subjectId: string) {
+    if (asked.has(subjectType)) {
       return
     }
-    refreshing.set(key, false)
-    const started = generation
-    load(subjectType, [subjectId])
-      .catch(() => undefined)
-      .finally(() => {
-        if (started !== generation) {
-          return
-        }
-        const again = refreshing.get(key) === true
-        refreshing.delete(key)
-        if (again) {
-          refresh(subjectType, subjectId)
+    asked.add(subjectType)
+    void reactionSettings.run(client, { subjectType, subjectId }).catch(() => asked.delete(subjectType))
+  }
+  async function load(subjectType: string, ids: readonly string[]) {
+    const loading = [...new Set(ids)].map((subjectId) => reload(client, listReactions, { subjectType, subjectId }))
+    if (ids[0] !== undefined) {
+      queueMicrotask(() => {
+        if (
+          loading.length &&
+          cache.getQueryState(listReactions.key({ subjectType, subjectId: ids[0]! }))?.fetchStatus === "fetching"
+        ) {
+          primeSettings(subjectType, ids[0]!)
         }
       })
+    }
+    await Promise.all(loading)
   }
-
-  async function loadSettings(subject: Subject): Promise<ReactionSettings> {
-    const apply = scoped()
-    const settings = (await run("getSettings", subject)) as ReactionSettings
-    apply((state) => {
-      maxPerUser.set(subject.subjectType, settings.maxPerUser)
-      if (settings.emojis && !settings.emojisByOrg) {
-        listed.set(subject.subjectType, new Map(settings.emojis.map((emoji, index) => [emoji, index])))
-      } else {
-        listed.delete(subject.subjectType)
-      }
-      return {
-        ...state,
-        settings: { ...state.settings, [subjectKey(subject.subjectType, subject.subjectId)]: settings }
-      }
-    })
-    return settings
+  function refresh(subjectType: string, subjectId: string) {
+    void load(subjectType, [subjectId]).catch(() => undefined)
   }
-
-  async function loadReactorsPage(asked: ReactionTarget, cursor: string | undefined) {
+  async function loadReactorsPage(asked: ReactionTarget, more: boolean) {
     const target = { ...asked, emoji: normalizeEmoji(asked.emoji) }
-    const key = reactionKey(target.subjectType, target.subjectId, target.emoji)
-    const record = subjectKey(target.subjectType, target.subjectId)
-    const started = generation
-    const version = reactorVersions.get(record) ?? 0
-    const apply = scoped()
-    // A list that loads again keeps showing what it had until the page arrives.
-    apply((state) => setReactors(state, key, { state: "loading", error: null }))
+    const config = listReactors.options(client, target)
     try {
-      const page = (await run("listReactors", { ...target, cursor })) as ReactorPage
-      apply((state) => {
-        // A change to the record's reactions while the page was on its way may not be in it, so the list stays stale
-        // and loads again; a later page then isn't added to a first page that's out of date.
-        const stale = (reactorVersions.get(record) ?? 0) !== version
-        if (stale && refusalStatus(state.reactors[key]?.error)) {
-          return state
-        }
-        const loaded = state.reactors[key]?.userIds ?? []
-        const users = { ...state.users, ...page.users }
-        if (stale && cursor !== undefined) {
-          return { ...setReactors(state, key, { state: "ready", stale: true }), users }
-        }
-        const userIds =
-          cursor === undefined ? page.userIds : [...loaded, ...page.userIds.filter((id) => !loaded.includes(id))]
-        return {
-          ...setReactors(state, key, { userIds, cursor: page.cursor, state: "ready", error: null, stale }),
-          users
-        }
-      })
+      if (more) {
+        await listReactors.more(client, target)
+      } else {
+        await cache.infiniteQuery({ ...config, staleTime: 0, pages: 1 })
+      }
     } catch (error) {
-      if (started === generation && refusalStatus(error) === 401) {
-        expireSession(error as Error, "reactors")
+      if (cache.getQueryState(config.queryKey)?.error || !cache.getQueryState(config.queryKey)?.isInvalidated) {
         throw error
       }
-      apply((state) =>
-        refusalStatus(error)
-          ? refuseReactors(state, record, error as Error)
-          : setReactors(state, key, { state: "error", error: error as Error })
-      )
-      throw error
     }
   }
-
   /** Asks the server to remove a page of the reactions a filter picks out, with the call for just those. */
   async function removePage(filter: ReactionFilter, signal: AbortSignal): Promise<RemovalStep> {
     const { subjectType, subjectId, emoji, userId } = filter
@@ -640,6 +410,7 @@ function createReactionsClientFor<Types extends ReactionsTypes>(
 
   return {
     store,
+    primeSettings,
 
     /**
      * Loads many records' reactions. Loads asked for in the same tick share calls of up to 50 records, and records
@@ -655,16 +426,9 @@ function createReactionsClientFor<Types extends ReactionsTypes>(
     loadSettings: (subject: Subject<Types["subjectType"]>) => loadSettings(subject),
 
     /** Loads the first page of the people who reacted with one emoji, with their names and avatars. */
-    loadReactors: (target: ReactionTarget<Types>) => loadReactorsPage(target, undefined),
+    loadReactors: (target: ReactionTarget<Types>) => loadReactorsPage(target, false),
 
-    /** Loads the next page of reactors loaded with `loadReactors`. */
-    async loadMoreReactors(target: ReactionTarget<Types>) {
-      const reactors =
-        store.getSnapshot().reactors[reactionKey(target.subjectType, target.subjectId, normalizeEmoji(target.emoji))]
-      if (reactors?.cursor && reactors.state !== "loading") {
-        await loadReactorsPage(target, reactors.cursor)
-      }
-    },
+    loadMoreReactors: (target: ReactionTarget<Types>) => loadReactorsPage(target, true),
 
     /** Reacts with an emoji. It shows at once, and is rolled back if the server refuses it. */
     react: (target: ReactionTarget<Types>) => write<ReactResult>("react", target),
@@ -704,8 +468,8 @@ function createReactionsClientFor<Types extends ReactionsTypes>(
       } finally {
         if (output.removed > 0 && started === generation) {
           const record = subjectKey(filter.subjectType, filter.subjectId)
-          update((state) => forgetReactors(state, record))
-          await loadPage(filter.subjectType, [filter.subjectId]).catch(() => undefined)
+          forgetReactors(record)
+          await load(filter.subjectType, [filter.subjectId]).catch(() => undefined)
         }
       }
       return output
@@ -719,15 +483,16 @@ function createReactionsClientFor<Types extends ReactionsTypes>(
       if (applied.includes(event.id)) {
         return
       }
+
       applied.push(event.id)
       applied.splice(0, Math.max(0, applied.length - remembered))
       const key = subjectKey(event.subjectType, event.subjectId)
       if (event.type === "subject.changed") {
         // Many reactions changed at once, so a loaded record loads again, and its lists of reactors start over. A load
         // under way may have gone out before the change, so its answer can't be kept.
-        bump(key, null)
-        update((state) => forgetReactors(state, key))
-        if (confirmed.has(key)) {
+        duringRead(client, key, null)
+        forgetReactors(key)
+        if (confirmed(key)) {
           refresh(event.subjectType, event.subjectId)
         }
         return
@@ -735,7 +500,7 @@ function createReactionsClientFor<Types extends ReactionsTypes>(
       const added = event.type === "reaction.added"
       // The viewer's own changes are set rather than counted, so one this tab already applied counts once. Someone
       // else's shows at once, and the record loads again to match the server.
-      const base = confirmed.get(key)
+      const base = confirmed(key)
       const before = base?.find((reaction) => reaction.emoji === event.emoji)?.count ?? 0
       // An own change the store doesn't have yet, such as from another tab, or a late event for one this tab has since
       // taken back. It shows at once either way, and the record loads again to learn which.
@@ -755,7 +520,7 @@ function createReactionsClientFor<Types extends ReactionsTypes>(
         // and the record loads again once it lands.
         confirm(key, (reactions) => change(reactions, event.emoji, added ? 1 : -1, false), null)
       }
-      update((state) => forgetReactors(show(state, key), key))
+      forgetReactors(key)
       if (stale) {
         refresh(event.subjectType, event.subjectId)
       }
@@ -770,7 +535,7 @@ function createReactionsClientFor<Types extends ReactionsTypes>(
       const subjects = Object.fromEntries(
         Object.entries(ready(state.subjects)).map(([key, value]) => [
           key,
-          { ...value, reactions: confirmed.get(key) ?? value.reactions, pending: [] }
+          { ...value, reactions: confirmed(key) ?? value.reactions, pending: [] }
         ])
       )
       const json = JSON.stringify({ ...state, subjects, reactors: ready(state.reactors) })
@@ -778,30 +543,25 @@ function createReactionsClientFor<Types extends ReactionsTypes>(
     },
 
     /** Merges a snapshot from `dehydrate`, such as one a server render loaded. */
-    hydrate(snapshot: DehydratedReactions) {
-      const subjects = snapshot.subjects as Record<string, SubjectReactions>
-      for (const [key, value] of Object.entries(subjects)) {
-        confirmed.set(key, value.reactions)
-      }
-      const settings = (snapshot.settings ?? {}) as Record<string, ReactionSettings>
-      for (const [key, value] of Object.entries(settings)) {
-        const [subjectType] = JSON.parse(key) as [string]
-        maxPerUser.set(subjectType, value.maxPerUser)
-        if (value.emojis && !value.emojisByOrg) {
-          listed.set(subjectType, new Map(value.emojis.map((emoji, index) => [emoji, index])))
-        }
-        asked.add(subjectType)
-      }
-      update((state) =>
-        Object.keys(subjects).reduce((next, key) => show(next, key), {
-          subjects: { ...state.subjects, ...subjects },
-          reactors: { ...state.reactors, ...(snapshot.reactors as Record<string, Reactors>) },
-          users: { ...state.users, ...(snapshot.users as Record<string, UserProfile>) },
-          settings: { ...state.settings, ...settings }
-        })
-      )
-    },
 
+    hydrate(snapshot: DehydratedReactions) {
+      for (const [key, record] of Object.entries(snapshot.subjects)) {
+        cache.setQueryData(listReactions.key(subject(key)), record.reactions)
+      }
+      for (const [key, settings] of Object.entries(snapshot.settings)) {
+        const target = subject(key)
+        asked.add(target.subjectType)
+        cache.setQueryData(reactionSettings.key(target), settings)
+      }
+      for (const [key, record] of Object.entries(snapshot.reactors)) {
+        const [subjectType, subjectId, emoji] = JSON.parse(key) as [string, string, string]
+        const users = Object.fromEntries(record.userIds.map((id) => [id, snapshot.users[id]]))
+        cache.setQueryData(listReactors.key({ subjectType, subjectId, emoji }), {
+          pages: [{ userIds: record.userIds, cursor: record.cursor, users }],
+          pageParams: [null]
+        })
+      }
+    },
     /**
      * Empties the store, such as when the signed-in person changes without a page load. Calls still under way are
      * cancelled and reject with an `ABORTED` error.

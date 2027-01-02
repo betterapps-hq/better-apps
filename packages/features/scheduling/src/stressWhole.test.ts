@@ -1,11 +1,11 @@
 // Random series that are booked as a whole: people sign up, ask, are invited, answer and leave, while hosts move,
 // cancel and add dates and change the seats. What everyone has is checked against a second, simpler calculation.
 import { describe, expect, it, vi } from "vite-plus/test"
-import { at, colleagues, guest, setup, stopTheClock, type TestApp } from "../test/app.js"
-import { checkEverything } from "../test/check.js"
-import { chance, compare, seedsFor } from "../test/random.js"
-import { checkStatuses } from "../test/statuses.js"
-import { SchedulingError } from "./errors.js"
+import { at, colleagues, guest, setup, stopTheClock, type TestApp } from "../test/app"
+import { checkEverything } from "../test/check"
+import { chance, compare, seedsFor } from "../test/random"
+import { checkStatuses } from "../test/statuses"
+import { SchedulingError } from "./errors"
 
 stopTheClock()
 

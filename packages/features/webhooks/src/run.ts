@@ -1,8 +1,8 @@
-import type { Config } from "./config.js"
-import type { HandlingTools, Tools } from "./context.js"
-import { destinationModel, type DestinationRow } from "./schema.js"
-import { secondMs } from "./times.js"
-import { is } from "./where.js"
+import type { Config } from "./config"
+import type { HandlingTools, Tools } from "./context"
+import { destinationModel, type DestinationRow } from "./schema"
+import { secondMs } from "./times"
+import { is } from "./where"
 
 /** A run of the scheduled job, or a queue's turn right after an event. */
 export type Run = {

@@ -8,7 +8,7 @@ import {
   type PeopleRequirement,
   type Quorum,
   type Step
-} from "./flow.js"
+} from "./flow"
 
 /**
  * What the people a requirement asks have said, as numbers. It leaves out anyone who can't respond, such as the person who

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test"
-import { setup } from "../test/app.js"
+import { setup } from "../test/app"
 
 describe("a feature that hears every event", () => {
   it("hears which organization a domain is of", async () => {

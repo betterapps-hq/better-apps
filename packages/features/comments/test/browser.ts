@@ -1,10 +1,10 @@
 // A browser's view of the test app: a Better Apps client whose fetch goes straight to `app.handler`, signed in as one of
 // the test users or visiting through a share, and the comments client on top of it.
 import { createBetterAppsClient, type ClientOptions } from "better-apps/client"
-import { createCommentsClient } from "../src/client.js"
-import { commentsHttp } from "../src/http.js"
-import type { CommentsOptions } from "../src/index.js"
-import { setup, visitorHeaders, type TestShare, type UserId } from "./app.js"
+import { createCommentsClient } from "../src/client"
+import { commentsHttp } from "../src/http"
+import type { CommentsOptions } from "../src/index"
+import { setup, visitorHeaders, type TestShare, type UserId } from "./app"
 
 /** Who's at the browser: a user, or a visitor with what's shared with them and a hex digit that tells guests apart. */
 export interface Person {

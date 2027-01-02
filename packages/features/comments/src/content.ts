@@ -2,7 +2,7 @@ import type { AnchorKind } from "@better-apps/anchors"
 import { parseMentions } from "@better-apps/mentions"
 import type { FieldAttribute, StandardSchemaV1 } from "better-apps"
 import { z } from "zod"
-import { CommentsError } from "./errors.js"
+import { CommentsError } from "./errors"
 
 /** Size and count limits. */
 export const limits = {

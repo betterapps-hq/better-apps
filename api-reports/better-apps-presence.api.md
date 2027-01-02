@@ -5,15 +5,15 @@
 ```ts
 
 import { ActionDefinition } from 'better-apps';
-import type { Actor } from 'better-apps';
+import { Actor } from 'better-apps';
 import { BetterAppsError } from 'better-apps';
-import type { InferSchemaInput } from 'better-apps';
-import type { InferSchemaOutput } from 'better-apps';
-import type { JsonValue } from 'better-apps/client';
+import { InferSchemaInput } from 'better-apps';
+import { InferSchemaOutput } from 'better-apps';
+import { JsonValue } from 'better-apps/client';
 import { ManagedFeature } from 'better-apps';
 import { RouteDefinition } from 'better-apps';
-import type { Serialized } from 'better-apps/client';
-import type { Share } from 'better-apps';
+import { Serialized } from 'better-apps/client';
+import { Share } from 'better-apps';
 import { StandardSchemaIssue } from 'better-apps';
 import { StandardSchemaV1 } from 'better-apps';
 
@@ -342,13 +342,11 @@ export interface SharedJoinArgs {
 export type Status = "present" | "away";
 
 // @public
-export type TypesOf<Options extends PresenceOptions> = {
-    [SubjectType in keyof Options["subjects"] & string]: RecordTypesOf<SubjectType, Options["subjects"][SubjectType]>;
-};
+export type TypesOf<Options extends PresenceOptions> = { [SubjectType in keyof Options["subjects"] & string]: RecordTypesOf<SubjectType, Options["subjects"][SubjectType]>; };
 
 // Warnings were encountered during analysis:
 //
-// dist/options.d.ts:144:5 - (ae-forgotten-export) The symbol "Shared" needs to be exported by the entry point index.d.ts
+// dist/adapter-af0e43b2.d.ts:186:3 - (ae-forgotten-export) The symbol "Shared" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
 

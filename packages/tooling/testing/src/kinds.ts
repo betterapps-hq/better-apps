@@ -1,5 +1,8 @@
 // Which database the tests run on. It's SQLite in memory, unless `vp test run --mode <database>` names another one.
 
+/** The queries that D1 allows a request on its free plan. A batch counts as one. */
+export const mostD1Queries = 1000
+
 /** The databases that tests can run on. */
 export const databaseKinds = ["sqlite", "d1", "postgres", "neon", "mysql"] as const
 

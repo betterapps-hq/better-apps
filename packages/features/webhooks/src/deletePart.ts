@@ -1,7 +1,7 @@
 // Deletes what can be long a part at a time.
 import type { DatabaseAdapter, Where } from "better-apps"
-import { connectionModel, deliveryModel, destinationModel, receivedEventModel } from "./schema.js"
-import { is, isIn } from "./where.js"
+import { connectionModel, deliveryModel, destinationModel, receivedEventModel } from "./schema"
+import { is, isIn } from "./where"
 
 /** The most rows that go in one write, since D1 and SQLite let nobody else write meanwhile. */
 export const deletedAtOnce = 500

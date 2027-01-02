@@ -1,8 +1,8 @@
 import { eventModel } from "better-apps"
 import { describe, expect, it } from "vite-plus/test"
-import { crashOn, day, hour, pathOf, refusal, setup, stepOf, stopTheClock } from "../test/app.js"
-import type { Flow, Step } from "./index.js"
-import { logModel } from "./schema.js"
+import { crashOn, day, hour, pathOf, refusal, setup, stepOf, stopTheClock } from "../test/app"
+import type { Flow, Step } from "./index"
+import { logModel } from "./schema"
 
 stopTheClock()
 

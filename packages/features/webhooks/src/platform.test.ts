@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vite-plus/test"
-import { webhooks } from "./index.js"
-import { findPlatform } from "./platform.js"
-import { SendError } from "./sendError.js"
-import { createCustomSend } from "./sendFromApp.js"
-import { createWorkersSend } from "./sendFromWorkers.js"
+import { webhooks } from "./index"
+import { findPlatform } from "./platform"
+import { SendError } from "./sendError"
+import { createCustomSend } from "./sendFromApp"
+import { createWorkersSend } from "./sendFromWorkers"
 
 const encryptionKey = "a key that's long enough to start with"
 const request = { url: "https://example.com/", headers: {}, body: "{}", timeoutMs: 1000, maxAnswerBytes: 1024 }

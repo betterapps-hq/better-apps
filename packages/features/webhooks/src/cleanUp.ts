@@ -1,9 +1,9 @@
 // Deletes what's older than the log is kept, a part at a time.
 import type { Where } from "better-apps"
-import type { Run } from "./run.js"
-import { eventModel, receivedEventModel } from "./schema.js"
-import { after, dayMs } from "./times.js"
-import { isBefore, isIn, isNot } from "./where.js"
+import type { Run } from "./run"
+import { eventModel, receivedEventModel } from "./schema"
+import { after, dayMs } from "./times"
+import { isBefore, isIn, isNot } from "./where"
 
 const deletedAtOnce = 100
 const partsPerRun = 20

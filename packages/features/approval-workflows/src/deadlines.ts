@@ -1,8 +1,8 @@
 import type { Identity } from "better-apps"
-import { countStep } from "./countStep.js"
-import { decideStep } from "./decideStep.js"
-import { definitionAt, type LoadedRun } from "./loadRun.js"
-import type { StepRow } from "./schema.js"
+import { countStep } from "./countStep"
+import { decideStep } from "./decideStep"
+import { definitionAt, type LoadedRun } from "./loadRun"
+import type { StepRow } from "./schema"
 
 export function isPastDue(step: StepRow, now: Date): boolean {
   return step.dueAt !== null && step.dueAt.getTime() <= now.getTime()

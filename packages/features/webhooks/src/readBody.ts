@@ -1,5 +1,5 @@
-import { WebhooksError } from "./errors.js"
-import { joinBytes } from "./hmac.js"
+import { WebhooksError } from "./errors"
+import { joinBytes } from "./hmac"
 
 export const tooLarge = () => new WebhooksError("PAYLOAD_TOO_LARGE", "This request is too large.")
 

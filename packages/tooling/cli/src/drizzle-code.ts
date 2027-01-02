@@ -1,10 +1,10 @@
 // What we change in the Drizzle schema that Better Auth's generator writes, since that's an upstream copy we don't edit.
 // Each works on code with and without Prettier's formatting, which an app may not have.
 import type { DatabaseSchema, TableSchema } from "better-apps"
-import { longestText } from "./mysql.js"
-import type { DBAdapter } from "./replacements/adapter.js"
-import { getDatabaseFieldIndexName } from "./vendor/better-auth/packages/core/src/db/database-index.js"
-import { toSnakeCase } from "./vendor/better-auth/packages/core/src/utils/string.js"
+import { longestText } from "./mysql"
+import type { DBAdapter } from "./replacements/adapter"
+import { getDatabaseFieldIndexName } from "./vendor/better-auth/packages/core/src/db/database-index"
+import { toSnakeCase } from "./vendor/better-auth/packages/core/src/utils/string"
 
 type Provider = "pg" | "mysql" | "sqlite"
 
@@ -25,7 +25,7 @@ const withImport = (code: string, module: string, ...names: readonly string[]) =
  * encodes JSON for text columns itself.
  */
 const withoutMysqlJsonMode = (code: string) =>
-  code.replace(/\b(text|json)\((\s*(["'])[^"']*\3)\s*,\s*\{\s*mode:\s*(["'])json\4\s*,?\s*\}\s*\)/g, "$1($2)")
+  code.replace(/\b(text|json)\((\s*(["'])[^"']*\3)\s*,\s*\{\s*mode:\s*(["'])json\4\s*(?:,\s*)?\}\s*\)/g, "$1($2)")
 
 /** Makes MySQL's dates `datetime` columns, since a `timestamp` can't hold one after January 19, 2038. */
 function withMysqlDatetimes(code: string): string {

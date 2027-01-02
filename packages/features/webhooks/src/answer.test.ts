@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vite-plus/test"
-import { readRetryAfter } from "./answer.js"
+import { readRetryAfter } from "./answer"
 
 afterEach(() => void vi.useRealTimers())
 

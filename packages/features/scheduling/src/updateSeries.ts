@@ -1,4 +1,4 @@
-import { findOverlaps } from "./availability.js"
+import { findOverlaps } from "./availability"
 import {
   changeForEveryone,
   changePlace,
@@ -8,23 +8,23 @@ import {
   placeEvent,
   send,
   type Draft
-} from "./change.js"
-import { changesIn, isSame } from "./changesIn.js"
-import { checkData, keptData, toJson, withoutUndefined, type Config } from "./config.js"
-import { engineOf, findIn, membersAmong, requireActor, unique, type Context, type Engine } from "./engine.js"
-import { forbid, refuseInput } from "./errors.js"
-import { setResources, setSeriesResources } from "./eventResources.js"
-import { withSettings } from "./eventTypes.js"
-import type { Parsed } from "./inputs.js"
-import { hostsIn, isMovedAlone, partOfIt, readDirectory, type HostedEvent, type LoadedEvent } from "./load.js"
-import { addDays, asPicked, dateAt, daysAfter, localTimeAt, minute, momentOfLocal } from "./localTime.js"
-import { isWaitingForTime, refuse, refuseSeriesSettings } from "./notice.js"
-import { readNumbers } from "./numbers.js"
-import { addHost, clearRequest, giveTurnsFor, hostIds, occupyHosts, takeOffHosts, takeTurnsBack } from "./places.js"
-import type { Overlap } from "./records.js"
-import type { Planned } from "./recurrence.js"
-import { readPicked, type PickedFor } from "./resourcesByDate.js"
-import { canManage, requireMembers } from "./rules.js"
+} from "./change"
+import { changesIn, isSame } from "./changesIn"
+import { checkData, keptData, toJson, withoutUndefined, type Config } from "./config"
+import { engineOf, findIn, membersAmong, requireActor, unique, type Context, type Engine } from "./engine"
+import { forbid, refuseInput } from "./errors"
+import { setResources, setSeriesResources } from "./eventResources"
+import { withSettings } from "./eventTypes"
+import type { Parsed } from "./inputs"
+import { hostsIn, isMovedAlone, partOfIt, readDirectory, type HostedEvent, type LoadedEvent } from "./load"
+import { addDays, asPicked, dateAt, daysAfter, localTimeAt, minute, momentOfLocal } from "./localTime"
+import { isWaitingForTime, refuse, refuseSeriesSettings } from "./notice"
+import { readNumbers } from "./numbers"
+import { addHost, clearRequest, giveTurnsFor, hostIds, occupyHosts, takeOffHosts, takeTurnsBack } from "./places"
+import type { Overlap } from "./records"
+import type { Planned } from "./recurrence"
+import { readPicked, type PickedFor } from "./resourcesByDate"
+import { canManage, requireMembers } from "./rules"
 import {
   attendeeModel,
   seriesHostModel,
@@ -32,9 +32,9 @@ import {
   type EventRow,
   type EventSettings,
   type SeriesRow
-} from "./schema.js"
-import { addDates, addSeriesHosts, horizonOf, overlapsAmong, readLastPosition } from "./series.js"
-import type { OpenSeries, ShownSeries } from "./seriesAccess.js"
+} from "./schema"
+import { addDates, addSeriesHosts, horizonOf, overlapsAmong, readLastPosition } from "./series"
+import type { OpenSeries, ShownSeries } from "./seriesAccess"
 import {
   changeOpened,
   endDates,
@@ -44,14 +44,14 @@ import {
   tellCancelled,
   tellExtended,
   type Reached
-} from "./seriesDates.js"
-import { reachPeople, type Reach } from "./seriesPeople.js"
-import { readStart } from "./seriesStart.js"
-import { endPlan, movePlan, plannedFrom, type Plan } from "./seriesTimes.js"
-import { overlapsOfResources } from "./settleResources.js"
-import { setSeriesTimer, settleSeries } from "./settleSeries.js"
-import { setTimer } from "./timers.js"
-import { toEndedBy, toHost, toSeries } from "./views.js"
+} from "./seriesDates"
+import { reachPeople, type Reach } from "./seriesPeople"
+import { readStart } from "./seriesStart"
+import { endPlan, movePlan, plannedFrom, type Plan } from "./seriesTimes"
+import { overlapsOfResources } from "./settleResources"
+import { setSeriesTimer, settleSeries } from "./settleSeries"
+import { setTimer } from "./timers"
+import { toEndedBy, toHost, toSeries } from "./views"
 
 /** What a series and its dates both have, by name. */
 type Fields = Pick<EventRow, "title" | "description" | "timeZone" | "metadata"> & EventSettings

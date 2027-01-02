@@ -16,7 +16,7 @@ import { OrgEventDefinition } from 'better-apps';
 import { ReceivedEventData } from 'better-apps';
 import { StandardSchemaIssue } from 'better-apps';
 import { StandardSchemaV1 } from 'better-apps';
-import type { SubjectArgs } from 'better-apps';
+import { SubjectArgs } from 'better-apps';
 import { UserProfile } from 'better-apps';
 
 // @public
@@ -605,11 +605,9 @@ export interface TypesOf<Options extends ReactionsOptions> {
     // Warning: (ae-forgotten-export) The symbol "Listed" needs to be exported by the entry point index.d.ts
     //
     // (undocumented)
-    emoji: {
-        [Type in keyof Options["subjects"]]: Options["subjects"][Type] extends {
+    emoji: { [Type in keyof Options["subjects"]]: Options["subjects"][Type] extends {
             emojis: EmojiList;
-        } ? Listed<Options["subjects"][Type]["emojis"]> : Listed<Options["emojis"]>;
-    }[keyof Options["subjects"]];
+        } ? Listed<Options["subjects"][Type]["emojis"]> : Listed<Options["emojis"]>; }[keyof Options["subjects"]];
     // (undocumented)
     subjectType: keyof Options["subjects"] & string;
 }
@@ -632,7 +630,7 @@ export interface UserReactionTarget<Types extends ReactionsTypes = ReactionsType
 
 // Warnings were encountered during analysis:
 //
-// dist/feature.d.ts:146:9 - (ae-forgotten-export) The symbol "CommentsData" needs to be exported by the entry point index.d.ts
+// dist/emoji-bb7425c6.d.ts:402:5 - (ae-forgotten-export) The symbol "CommentsData" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
 

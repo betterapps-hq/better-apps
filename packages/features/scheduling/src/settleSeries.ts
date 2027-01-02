@@ -1,11 +1,11 @@
 // What a series says about its dates as a whole: when the first and the last one are, and when its timer runs next.
-import { changeSeries, logSeries, send, type Draft } from "./change.js"
-import { findIn, isPresent, unique, type Engine } from "./engine.js"
-import { addDays, dateAt, startOfDay } from "./localTime.js"
-import { hasNoEnd, plannedDates, type Planned } from "./recurrence.js"
-import { eventModel, seriesModel, type EventRow, type SeriesRow } from "./schema.js"
-import { isDue } from "./timers.js"
-import { seriesWaitlistCloses } from "./waitlistTime.js"
+import { changeSeries, logSeries, send, type Draft } from "./change"
+import { findIn, isPresent, unique, type Engine } from "./engine"
+import { addDays, dateAt, startOfDay } from "./localTime"
+import { hasNoEnd, plannedDates, type Planned } from "./recurrence"
+import { eventModel, seriesModel, type EventRow, type SeriesRow } from "./schema"
+import { isDue } from "./timers"
+import { seriesWaitlistCloses } from "./waitlistTime"
 
 /** The next day a rule gives, for a series that goes on. */
 const nextOf = (series: SeriesRow): Planned | undefined =>

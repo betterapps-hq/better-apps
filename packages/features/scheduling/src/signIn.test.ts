@@ -1,8 +1,8 @@
 // What someone gets who asks for something they can't see. Nobody learns whether it's there, and whoever isn't signed in
 // hears that signing in could help. Every address that names something is in here.
 import { describe, expect, it } from "vite-plus/test"
-import { at, guest, openForBooking, refusal, setup, stopTheClock, visit, weekdays } from "../test/app.js"
-import { schedulingHttp } from "./http.js"
+import { at, guest, openForBooking, refusal, setup, stopTheClock, visit, weekdays } from "../test/app"
+import { schedulingHttp } from "./http"
 
 stopTheClock()
 

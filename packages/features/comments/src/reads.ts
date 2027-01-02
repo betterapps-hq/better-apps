@@ -9,11 +9,11 @@ import {
   type UserProfile,
   type Where
 } from "better-apps"
-import { accessTo, canViewThread as canView, orgOf, requireView, subjectOf, viewThreads, visibleTo } from "./access.js"
-import { viewerOf, type Viewer } from "./authors.js"
-import { fieldValue, limits } from "./content.js"
-import { CommentsError } from "./errors.js"
-import type { CommentEventData, ThreadEventData } from "./events.js"
+import { accessTo, canViewThread as canView, orgOf, requireView, subjectOf, viewThreads, visibleTo } from "./access"
+import { viewerOf, type Viewer } from "./authors"
+import { fieldValue, limits } from "./content"
+import { CommentsError } from "./errors"
+import type { CommentEventData, ThreadEventData } from "./events"
 import type {
   CommentTarget,
   CountThreadsInput,
@@ -22,10 +22,10 @@ import type {
   SuggestMentionsForNewThreadInput,
   SuggestMentionsInput,
   ThreadTarget
-} from "./options.js"
-import { forbid, loadComment, loadThread, mentionScope, threadAccess, type Config, type Context } from "./runtime.js"
-import { commentModel, threadModel, type Comment, type CommentThread } from "./schema.js"
-import { commentUsers, showComment, showThread, threadUsers, type ShownComment, type ShownThread } from "./shown.js"
+} from "./options"
+import { forbid, loadComment, loadThread, mentionScope, threadAccess, type Config, type Context } from "./runtime"
+import { commentModel, threadModel, type Comment, type CommentThread } from "./schema"
+import { commentUsers, showComment, showThread, threadUsers, type ShownComment, type ShownThread } from "./shown"
 
 /** A page of threads, with the users they name. */
 export interface ThreadPage<Thread = ShownThread> {

@@ -24,7 +24,7 @@
     "CHANGELOG.md"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
+    "build": "vp pack",
     "prepack": "pnpm build",
     "test": "vp test run",
     "test:coverage": "vp test run --coverage"
