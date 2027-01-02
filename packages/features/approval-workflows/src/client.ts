@@ -321,7 +321,8 @@ function createClientFor(client: object, api: Api): WorkflowsClient {
           }
         }
         if (read.stale) {
-          void cache.invalidateQueries({ queryKey, exact: true, refetchType: "none" })
+          // TanStack refreshes mounted endpoint hooks. Composed views load stale reads through ensure().
+          void cache.invalidateQueries({ queryKey, exact: true })
         }
       }
     }

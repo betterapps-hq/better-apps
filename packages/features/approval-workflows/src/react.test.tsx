@@ -50,6 +50,22 @@ function page(user: UserId | Session, extra: Partial<Omit<WorkflowsOptions, "flo
   return { ...server, hooks, wrapper, show }
 }
 
+it("refreshes the mounted inbox count and runs list after starting a run without a composed view", async () => {
+  const { app, wrapper } = page("dana")
+  const repository = createWorkflowsRepository<typeof app>()
+  const { result } = renderHook(
+    () => ({
+      count: repository.useInboxCount().data,
+      runs: repository.useListRuns(design).data?.pages[0]?.items,
+      start: repository.useStartRun().mutateAsync
+    }),
+    { wrapper }
+  )
+  await waitFor(() => expect(result.current).toMatchObject({ count: 0, runs: [] }))
+  await act(() => result.current.start({ ...design, flow: "quick-check", data: { pages: 1 } }))
+  await waitFor(() => expect(result.current).toMatchObject({ count: 1, runs: [{ run: { flow: "quick-check" } }] }))
+})
+
 describe("a flow's own hook", () => {
   it("takes a run from its start to its next step", async () => {
     const { hooks, show } = page("dana")
