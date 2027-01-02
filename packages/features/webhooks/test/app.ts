@@ -71,7 +71,8 @@ export const start = new Date("2027-01-04T08:00:00.000Z")
 /** Stops the clock for each test in a file, so only `travel` moves it, and takes the chance out of retries. */
 export function stopTheClock(): void {
   beforeEach(() => {
-    vi.useFakeTimers({ now: start, toFake: ["Date"] })
+    // Mock Date alone so vi.waitFor cannot advance the clock while polling.
+    vi.setSystemTime(start)
     vi.spyOn(Math, "random").mockReturnValue(0)
   })
   afterEach(() => {

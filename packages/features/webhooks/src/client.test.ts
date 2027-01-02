@@ -1,6 +1,6 @@
 // The store by itself, and what it shows while answers are on their way.
-import { describe, expect, it, vi } from "vite-plus/test"
-import { add, minutes, receiver, setup, stopTheClock } from "../test/app"
+import { describe, expect, it } from "vite-plus/test"
+import { add, minutes, receiver, setup, stopTheClock, travel } from "../test/app"
 import { browser } from "../test/browser"
 import { fromStripe, stripeEvent, stripeSecret } from "../test/senders"
 import { createWebhooksClient } from "./client"
@@ -14,7 +14,7 @@ describe("a change", () => {
   it("shows right away, before what's on screen has loaded again", async () => {
     const t = setup()
     const { destination } = await add(t)
-    vi.advanceTimersByTime(minutes(1))
+    travel(minutes(1))
     const other = await add(t)
     const { webhooks, hold } = browser(t)
     const one = { destinationId: destination.id }
@@ -269,7 +269,7 @@ describe("a read", () => {
   it("loads the next page once from the refreshed cursor when a poll is still running", async () => {
     const t = setup()
     await add(t)
-    vi.advanceTimersByTime(minutes(1))
+    travel(minutes(1))
     const previous = await add(t)
     const { webhooks, hold, asked } = browser(t)
     const input = { limit: 1, direction: "desc" } as const
@@ -278,7 +278,7 @@ describe("a read", () => {
     expect(webhooks.find("list", input)?.data?.destinations[0]?.id).toBe(previous.destination.id)
     expect(asked()).toEqual([list])
 
-    vi.advanceTimersByTime(minutes(1))
+    travel(minutes(1))
     const newest = await add(t)
     const release = hold(list)
     webhooks.refresh()

@@ -98,14 +98,14 @@ describe("packed libraries", () => {
     ).toEqual([])
   })
 
-  it("tree-shakes query and React setup when importing small helpers", async () => {
+  async function bundleHelpers(entry: string) {
     const output = await build({
       configFile: false,
       logLevel: "silent",
       build: {
         write: false,
         minify: false,
-        lib: { entry: resolve(import.meta.dirname, "../test/tree-shaking.ts"), formats: ["es"] }
+        lib: { entry: resolve(import.meta.dirname, "../test", entry), formats: ["es"] }
       }
     })
     const chunks = [output]
@@ -114,11 +114,30 @@ describe("packed libraries", () => {
       .filter((item) => item.type === "chunk")
     expect(chunks).toHaveLength(1)
     const [chunk] = chunks
-    expect(chunk.exports.sort()).toEqual(["linkList", "listKey", "reactionKey", "subjectKey"])
     expect(chunk.imports).toEqual([])
     const included = Object.entries(chunk.modules)
       .filter(([, info]) => info.renderedLength > 0)
-      .map(([file]) => file)
+      .map(([file]) => file.replaceAll("\\", "/"))
+    return { names: chunk.exports.sort(), included }
+  }
+
+  it("keeps small helpers free of query, React and date libraries", async () => {
+    const { names, included } = await bundleHelpers("tree-shaking.ts")
+    expect(names).toEqual([
+      "defaultLimits",
+      "hoursOn",
+      "linkList",
+      "listKey",
+      "reactionKey",
+      "schedulingSubjectTypes",
+      "subjectKey"
+    ])
     expect(included.filter((file) => /node_modules|\/query\/|\/integrations\/react\//.test(file))).toEqual([])
+  })
+
+  it("groups slots by day without bundling recurrence or time zone date classes", async () => {
+    const { names, included } = await bundleHelpers("group-by-day.ts")
+    expect(names).toEqual(["groupByDay"])
+    expect(included.filter((file) => /\/rrule-temporal\/|\/@date-fns\/tz\/date\//.test(file))).toEqual([])
   })
 })

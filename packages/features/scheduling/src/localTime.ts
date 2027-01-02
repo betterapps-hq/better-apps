@@ -1,4 +1,4 @@
-import { tzOffset } from "@date-fns/tz"
+import { tzOffset } from "@date-fns/tz/tzOffset"
 
 // Calendar dates and local times, and the moments they stand for. A date is text such as `2027-01-05`, and a time of day
 // is in minutes after midnight.
@@ -34,8 +34,8 @@ function remembered<Key, Value>(work: (key: Key) => Value): (key: Key) => Value 
   }
 }
 
-const midnightUtc = remembered((date: string) => Date.parse(`${date}T00:00:00.000Z`))
-const dateOfDay = remembered((day: number) => new Date(day * dayLength).toISOString().slice(0, 10))
+const midnightUtc = /* @__PURE__ */ remembered((date: string) => Date.parse(`${date}T00:00:00.000Z`))
+const dateOfDay = /* @__PURE__ */ remembered((day: number) => new Date(day * dayLength).toISOString().slice(0, 10))
 const dateOf = (time: number) => dateOfDay(Math.floor(time / dayLength))
 
 /** Whether a moment is in the years that dates here are worked out for, which are all written with four digits. */
@@ -58,7 +58,7 @@ export function weekdayOf(date: string): Weekday {
  * The offsets a day before and a day after a date's midnight, by the date with the zone right behind it. They're the same
  * except around the night the clocks change.
  */
-const offsetsAround = remembered((dateAndZone: string): readonly [before: number, after: number] => {
+const offsetsAround = /* @__PURE__ */ remembered((dateAndZone: string): readonly [before: number, after: number] => {
   const [midnight, timeZone] = [midnightUtc(dateAndZone.slice(0, 10)), dateAndZone.slice(10)]
   return [
     tzOffset(timeZone, new Date(midnight - dayLength)) * minute,

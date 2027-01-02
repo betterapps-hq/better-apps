@@ -157,7 +157,7 @@ export type WriteName = Exclude<CallName, ReadName>;
 
 // Warnings were encountered during analysis:
 //
-// dist/subjectTypes-a560d12b.d.ts:5876:3 - (ae-forgotten-export) The symbol "Moment" needs to be exported by the entry point client.d.ts
+// dist/groupByDay-1fd9a0bc.d.ts:12:3 - (ae-forgotten-export) The symbol "Moment" needs to be exported by the entry point client.d.ts
 
 // (No @packageDocumentation comment for this package)
 

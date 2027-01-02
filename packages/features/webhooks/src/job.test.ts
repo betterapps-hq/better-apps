@@ -13,8 +13,13 @@ const address = (name: string) => `https://${name}.example.com/`
 
 /** Has events wait for the job, without a first try. */
 async function payLater(t: TestApp, count: number, orgId = "acme") {
+  const previousErrors = t.errors.length
   for (let index = 0; index < count; index += 1) {
     await t.app.emit("invoice.paid", { invoice: { id: `later_${index}`, orgId, paidAt: new Date() } })
+    // emit reports subscriber failures to onError and defers the retry to a later run.
+    if (t.errors.length > previousErrors) {
+      throw t.errors[previousErrors]
+    }
   }
 }
 
@@ -26,6 +31,22 @@ const countOf = (items: readonly string[]) => {
 const idsOf = (requests: readonly SentRequest[]) => requests.map(({ event }) => event.id)
 
 describe("the scheduled job", () => {
+  it("reports a failed delivery write while queueing the event, before waiting for a send", async () => {
+    const failure = new Error("Could not save the delivery.")
+    const t = setup(
+      {},
+      {
+        onQuery(method, args) {
+          if (method === "batch" && JSON.stringify(args).includes('"webhooks.delivery"')) {
+            throw failure
+          }
+        }
+      }
+    )
+    await add(t)
+    await expect(payLater(t, 1)).rejects.toBe(failure)
+  })
+
   it("sends each event once, also when several run at the same time", async () => {
     const t = setup()
     await add(t)
@@ -297,10 +318,16 @@ describe("how many requests are open at the same time", () => {
     }
     await payLater(t, 1)
     const latch = hold(t, urls)
+    const started = Date.now()
     const running = t.run()
-    await eventually(() => expect(t.receivers.requests).toHaveLength(6))
-    latch.open()
-    await running
+    try {
+      await eventually(() => expect(t.receivers.requests).toHaveLength(6))
+      // Polling for the receivers must leave the job's time budget intact.
+      expect(Date.now()).toBe(started)
+    } finally {
+      latch.open()
+      await running
+    }
   })
 
   it("is at most half for destinations that are failing, so the others always have room", async () => {

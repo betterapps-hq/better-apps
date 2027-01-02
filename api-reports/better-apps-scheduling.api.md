@@ -1268,17 +1268,17 @@ export type When = Date | string;
 
 // Warnings were encountered during analysis:
 //
-// dist/subjectTypes-a560d12b.d.ts:1873:3 - (ae-forgotten-export) The symbol "TimeInput" needs to be exported by the entry point index.d.ts
-// dist/subjectTypes-a560d12b.d.ts:1994:3 - (ae-forgotten-export) The symbol "DateResources" needs to be exported by the entry point index.d.ts
-// dist/subjectTypes-a560d12b.d.ts:2236:3 - (ae-forgotten-export) The symbol "OrNew" needs to be exported by the entry point index.d.ts
-// dist/subjectTypes-a560d12b.d.ts:2315:3 - (ae-forgotten-export) The symbol "Hook" needs to be exported by the entry point index.d.ts
-// dist/subjectTypes-a560d12b.d.ts:2332:3 - (ae-forgotten-export) The symbol "AboutEvent" needs to be exported by the entry point index.d.ts
-// dist/subjectTypes-a560d12b.d.ts:2338:3 - (ae-forgotten-export) The symbol "AboutSeries" needs to be exported by the entry point index.d.ts
-// dist/subjectTypes-a560d12b.d.ts:2344:3 - (ae-forgotten-export) The symbol "AboutBooking" needs to be exported by the entry point index.d.ts
-// dist/subjectTypes-a560d12b.d.ts:2374:3 - (ae-forgotten-export) The symbol "Check" needs to be exported by the entry point index.d.ts
-// dist/subjectTypes-a560d12b.d.ts:2383:3 - (ae-forgotten-export) The symbol "Sees" needs to be exported by the entry point index.d.ts
-// dist/subjectTypes-a560d12b.d.ts:3264:3 - (ae-forgotten-export) The symbol "Call" needs to be exported by the entry point index.d.ts
-// dist/subjectTypes-a560d12b.d.ts:5876:3 - (ae-forgotten-export) The symbol "Moment" needs to be exported by the entry point index.d.ts
+// dist/groupByDay-1fd9a0bc.d.ts:12:3 - (ae-forgotten-export) The symbol "Moment" needs to be exported by the entry point index.d.ts
+// dist/previewDates-8942604c.d.ts:1291:3 - (ae-forgotten-export) The symbol "TimeInput" needs to be exported by the entry point index.d.ts
+// dist/previewDates-8942604c.d.ts:1412:3 - (ae-forgotten-export) The symbol "DateResources" needs to be exported by the entry point index.d.ts
+// dist/previewDates-8942604c.d.ts:1654:3 - (ae-forgotten-export) The symbol "OrNew" needs to be exported by the entry point index.d.ts
+// dist/previewDates-8942604c.d.ts:1733:3 - (ae-forgotten-export) The symbol "Hook" needs to be exported by the entry point index.d.ts
+// dist/previewDates-8942604c.d.ts:1750:3 - (ae-forgotten-export) The symbol "AboutEvent" needs to be exported by the entry point index.d.ts
+// dist/previewDates-8942604c.d.ts:1756:3 - (ae-forgotten-export) The symbol "AboutSeries" needs to be exported by the entry point index.d.ts
+// dist/previewDates-8942604c.d.ts:1762:3 - (ae-forgotten-export) The symbol "AboutBooking" needs to be exported by the entry point index.d.ts
+// dist/previewDates-8942604c.d.ts:1792:3 - (ae-forgotten-export) The symbol "Check" needs to be exported by the entry point index.d.ts
+// dist/previewDates-8942604c.d.ts:1801:3 - (ae-forgotten-export) The symbol "Sees" needs to be exported by the entry point index.d.ts
+// dist/previewDates-8942604c.d.ts:2682:3 - (ae-forgotten-export) The symbol "Call" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
 
