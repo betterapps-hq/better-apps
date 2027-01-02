@@ -7,7 +7,7 @@
       "entry": ["beachball.config.js", "dev-domains.config.ts"]
     },
     "internal/api-tools": {
-      "entry": ["test/tree-shaking.ts"]
+      "entry": ["test/tree-shaking.ts", "test/group-by-day.ts"]
     },
     "packages/core/core": {
       "entry": ["src/index.ts", "src/adapter.ts", "src/sql.ts"]

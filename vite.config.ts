@@ -26,6 +26,10 @@ export default defineConfig({
     if (manifest.name === "@better-apps/testing") {
       entry.push("src/startServer", "src/server")
     }
+    // Keep standalone helpers out of the shared chunk that initializes the recurrence engine.
+    if (manifest.name === "@better-apps/scheduling") {
+      entry.push("src/limits", "src/subjectTypes", "src/hoursOn", "src/groupByDay")
+    }
     return {
       entry,
       target: "es2022",

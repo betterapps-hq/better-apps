@@ -1,0 +1,7 @@
+{
+  "type": "patch",
+  "comment": "Keeps the recurrence engine out of browser bundles that only use Scheduling limits, subject types, hours or day grouping.",
+  "packageName": "@better-apps/scheduling",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}
