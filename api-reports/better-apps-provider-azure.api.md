@@ -6,7 +6,7 @@
 
 import { DeploymentPlan } from 'better-apps';
 import { DeploymentProvider } from 'better-apps';
-import { Workload } from '@better-apps/provider-node';
+import { runNode as runAzure } from '@better-apps/provider-node';
 
 // @public
 export function azure(options: AzureOptions): DeploymentProvider;
@@ -50,8 +50,7 @@ export type AzureStorage = {
     containerName?: never;
 };
 
-// @public
-export function runAzure(app: Workload, command?: string): Promise<void>;
+export { runAzure }
 
 // (No @packageDocumentation comment for this package)
 

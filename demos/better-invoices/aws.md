@@ -11,14 +11,14 @@ node packages/tooling/cli/bin.js deploy --config demos/better-invoices/aws.confi
 
 ## Prepare an empty database
 
-Generate the feature migration and copy the shared PostgreSQL schema. The sample data generator writes a random password
-to a new private file outside the checkout. Keep this password and all three migrations. Each deployment checks the
-names and checksums of applied migrations.
+The CLI migrates enabled features and the Collaboration room store. Copy the app schema and generate sample data. The
+generator writes a random password to a new private file outside the checkout. Keep this password and every migration,
+including any feature SQL from an earlier deployment. Each deployment checks the names and checksums of applied
+migrations.
 
 ```powershell
 $folder = ".generated/aws/migrations"
 New-Item -ItemType Directory -Path $folder
-node packages/tooling/cli/bin.js generate --config demos/better-invoices/aws.config.ts -o "$folder/001_features.sql"
 Copy-Item demos/better-invoices/azure.sql "$folder/002_invoices.sql"
 node demos/better-invoices/seed-azure.ts "$folder/003_sample.sql" "$HOME/better-invoices-aws.txt"
 ```

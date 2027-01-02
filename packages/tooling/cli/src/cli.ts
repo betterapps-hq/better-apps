@@ -4,7 +4,9 @@ import { dirname, relative, resolve } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 import { parseArgs } from "node:util"
 import { getFeatureTables, type BetterAppsOptions } from "better-apps"
+import { migrationPreview } from "better-apps/deployment"
 import { deploymentOf, displayPlan } from "./deploy"
+import { featureMigrations } from "./featureMigrations"
 import { generateSchema } from "./generate"
 import { prismaHeader } from "./prisma"
 
@@ -23,7 +25,7 @@ Options:
       --live           Also check resource ownership with the provider. Read only.
       --env <name>     Target environment. Defaults to development.
       --json           Print the plan as JSON.
-      --migrations     Directory of reviewed SQL files. Defaults to migrations beside the config.
+      --migrations     Optional app SQL directory. Feature migrations run automatically.
       --yes            Apply the live plan without an interactive prompt.
   -h, --help           Show this help.
 `
@@ -152,7 +154,11 @@ export async function run(args: readonly string[], context: CliContext): Promise
         throw new Error("This provider only supports --plan.")
       }
       const plan = values.live || !values.plan ? await deployment.inspect(environment) : deployment.plan(environment)
-      context.stdout(values.json ? JSON.stringify(plan, null, 2) + "\n" : displayPlan(plan, !!values.plan))
+      const migrations = featureMigrations(plan, config.features)
+      const preview = migrationPreview(plan, migrations)
+      context.stdout(
+        values.json ? JSON.stringify(preview, null, 2) + "\n" : displayPlan(plan, !!values.plan, migrations)
+      )
       if (plan.resources.some((resource) => resource.action === "blocked")) {
         return 1
       }
@@ -174,15 +180,17 @@ export async function run(args: readonly string[], context: CliContext): Promise
         context.stdout("Deployment cancelled.\n")
         return 1
       }
+      const directory =
+        values.migrations === undefined
+          ? resolve(dirname(configPath), "migrations")
+          : resolve(context.cwd, values.migrations)
       await deployment.apply!({
         plan,
         configPath,
         ...(plan.database.mode === "managed"
           ? {
-              migrations:
-                values.migrations === undefined
-                  ? resolve(dirname(configPath), "migrations")
-                  : resolve(context.cwd, values.migrations)
+              featureMigrations: migrations,
+              ...(values.migrations !== undefined || existsSync(directory) ? { migrations: directory } : {})
             }
           : {}),
         cliPath: fileURLToPath(new URL("../bin.js", import.meta.url))

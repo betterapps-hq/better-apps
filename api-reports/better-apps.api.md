@@ -210,6 +210,10 @@ export interface BetterAppsFeature<Events = NoEvents> {
     grants?: SubjectGrants | undefined;
     http?: FeatureHttp | undefined;
     id: string;
+    migrations?: {
+        postgres?: readonly string[];
+        sqlite?: readonly string[];
+    } | undefined;
     on?: Readonly<Record<string, Readonly<Record<string, EventHandler<unknown, Events> | undefined>> | undefined>> | undefined;
     onAny?: OnAny<Events> | undefined;
     options?: unknown;
@@ -358,6 +362,7 @@ export type DeploymentRequest = {
     plan: DeploymentPlan;
     configPath: string;
     migrations?: string;
+    featureMigrations?: readonly FeatureMigration[];
     cliPath: string;
 };
 
@@ -452,6 +457,14 @@ export type FeatureEvent<Feature> = Feature extends {
 
 // @public
 export type FeatureHttp = Readonly<Record<string, ActionHttp>>;
+
+// @public
+export type FeatureMigration = {
+    feature: string;
+    version: number;
+    checksum: string;
+    sql: string;
+};
 
 export { FeatureSchema }
 

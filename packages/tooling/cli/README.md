@@ -21,10 +21,29 @@ adapters it supports in `provider.databases.engines`. Omit `database` to use the
 managed combination stops planning before the provider contacts the cloud.
 
 Run `better-apps deploy --env staging` to review and apply the live plan. The command can create billable resources. Use
-`--yes` to approve the deployment without a terminal. For a managed database, put numbered SQL migrations in
-`migrations` beside the config or pass `--migrations <directory>` relative to the working directory. With an external
-adapter, handle migrations through the app and omit this flag. See the
+`--yes` to approve the deployment without a terminal. See the
 [Azure walkthrough](../../adapters/provider-azure/test/README.md) for prerequisites and release checks.
+
+### Automatic migrations
+
+For managed PostgreSQL and D1, `deploy` prepares the core tables and the tables for each enabled feature. On AWS and
+Azure this includes the PostgreSQL room store when Collaboration needs it. Cloudflare stores rooms in Durable Objects.
+With an external database, manage the schema yourself and omit `--migrations`.
+
+Review the versions and checksums in `deploy --plan` or the `featureMigrations` array in `--json`. The plan lists all
+required versions. The migration job reads the database history during deployment and skips applied versions. Disabling
+a feature keeps its tables and history. Re-enabling it resumes from the last applied version.
+
+For your app's own tables, put numbered SQL files in `migrations` beside the config or pass `--migrations <directory>`
+relative to the working directory. Keep every previously applied file unchanged, including any generated feature or room
+SQL. App migrations run first so existing installations can adopt the automatic migrations. On a fresh database, app SQL
+must be able to run before the feature tables exist. PostgreSQL runs both sets in one transaction. D1 tracks each file
+separately and resumes after the last success.
+
+For a custom feature, the CLI generates version 1 from its schema. To change the schema later, supply the full history
+in `feature.migrations.postgres` or `feature.migrations.sqlite`. Each entry is one SQL string. Preserve the original
+version 1 SQL and append an upgrade for each change. Deployment rejects changed or missing versions and never infers a
+destructive change from a schema difference.
 
 ## Generate a schema
 

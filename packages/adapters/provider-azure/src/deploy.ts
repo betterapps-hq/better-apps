@@ -1,8 +1,9 @@
 import { spawn } from "node:child_process"
-import { mkdtemp, rm, writeFile } from "node:fs/promises"
+import { mkdtemp, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
+import { writeDeploymentReview } from "@better-apps/provider-node"
 import type { DeploymentPlan, DeploymentRequest } from "better-apps"
 import { managedEngine } from "./databases"
 
@@ -82,20 +83,14 @@ function run(command: string, args: string[], subscription: string) {
   })
 }
 
-export async function deployAzure({ plan, configPath, migrations, cliPath }: DeploymentRequest) {
+export async function deployAzure(request: DeploymentRequest) {
+  const { plan, configPath, migrations, cliPath } = request
   const steps = releaseSteps(plan)
-  if (plan.database.mode === "managed" && !migrations) {
-    throw new Error("Provide the directory of reviewed migrations for the managed database.")
-  }
-  if (plan.database.mode === "external" && migrations !== undefined) {
-    throw new Error("Omit --migrations and manage the external database schema separately.")
-  }
   const root = join(import.meta.dirname, "../infra")
   const work = await mkdtemp(join(tmpdir(), "better-apps-deploy-"))
   const context = join(work, "image")
-  const review = join(work, "review.json")
   try {
-    await writeFile(review, JSON.stringify(plan))
+    const review = await writeDeploymentReview(work, request)
     await run(
       process.execPath,
       [

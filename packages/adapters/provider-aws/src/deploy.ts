@@ -6,6 +6,7 @@ import { join } from "node:path"
 import { setTimeout as delay } from "node:timers/promises"
 import { fileURLToPath } from "node:url"
 import { isDeepStrictEqual, promisify } from "node:util"
+import { writeDeploymentReview } from "@better-apps/provider-node"
 import type { DeploymentPlan, DeploymentRequest } from "better-apps"
 import { awsCli, cloudFrontPrefix, docker, type AwsCommand } from "./command.js"
 import { inspectAws, names, output } from "./inspect.js"
@@ -14,9 +15,9 @@ import { network, release, taskSpec } from "./release.js"
 import { migrate, update } from "./stack.js"
 import { foundation } from "./template.js"
 
-async function packageApp({ plan, configPath, migrations }: DeploymentRequest, work: string, context: string) {
-  const review = join(work, "plan.json")
-  await writeFile(review, JSON.stringify(plan))
+async function packageApp(request: DeploymentRequest, work: string, context: string) {
+  const { configPath, migrations } = request
+  const review = await writeDeploymentReview(work, request)
   const builder = fileURLToPath(import.meta.resolve("@better-apps/provider-node/package"))
   await promisify(execFile)(
     process.execPath,
@@ -61,7 +62,7 @@ export function deployment(
       return plan
     },
     async apply(request: DeploymentRequest) {
-      const { plan, migrations } = request
+      const { plan } = request
       const review = reviews.get(plan)
       reviews.delete(plan)
       if (
@@ -71,9 +72,6 @@ export function deployment(
         plan.region !== region
       ) {
         throw new Error("Review a fresh, unblocked AWS plan before deploying.")
-      }
-      if (plan.database.mode === "managed" ? !migrations : migrations !== undefined) {
-        throw new Error("Supply reviewed migrations only for a managed database.")
       }
       const originPrefix = await cloudFrontPrefix(command)
       const work = await mkdtemp(join(tmpdir(), "better-apps-aws-"))

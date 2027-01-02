@@ -11,14 +11,13 @@ node packages/tooling/cli/bin.js deploy --config demos/better-invoices/azure.con
 
 ## Prepare a new database
 
-For a **new** deployment, create the migration directory and generate the feature tables. The second migration adds the
-invoice and Better Auth tables. The third creates the sample organizations, users and invoices. It writes a random
-password to a private file outside the checkout. Only password hashes go in the SQL. Store the password securely.
+The CLI migrates enabled features and the Collaboration room store. For a new deployment, copy the invoice and Better
+Auth schema and generate the sample organizations, users and invoices. The generator writes a random password to a
+private file outside the checkout. Only password hashes go in the SQL. Store the password securely.
 
 ```powershell
 $folder = ".generated/azure/migrations"
 New-Item -ItemType Directory -Path $folder
-node packages/tooling/cli/bin.js generate --config demos/better-invoices/azure.config.ts -o "$folder/001_features.sql"
 Copy-Item demos/better-invoices/azure.sql "$folder/002_invoices.sql"
 node demos/better-invoices/seed-azure.ts "$folder/003_sample.sql" "$HOME/better-invoices-sandbox.txt"
 ```

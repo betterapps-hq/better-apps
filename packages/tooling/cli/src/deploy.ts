@@ -1,4 +1,4 @@
-import type { Deployment, DeploymentPlan } from "better-apps"
+import type { Deployment, DeploymentPlan, FeatureMigration } from "better-apps"
 
 export function deploymentOf(app: unknown): Deployment | undefined {
   if (!app || typeof app !== "object" || !("deployment" in app)) {
@@ -16,7 +16,11 @@ export function deploymentOf(app: unknown): Deployment | undefined {
   }
 }
 
-export function displayPlan(plan: DeploymentPlan, preview = true): string {
+export function displayPlan(
+  plan: DeploymentPlan,
+  preview = true,
+  migrations: readonly FeatureMigration[] = []
+): string {
   const { provider, region, project, environment, features, resources } = plan
   const lines = [
     `${plan.account ? "Live resource check" : "Offline plan"} for ${project} (${environment})`,
@@ -28,6 +32,18 @@ export function displayPlan(plan: DeploymentPlan, preview = true): string {
     `Features: ${features.join(", ") || "none"}`,
     ""
   ]
+  if (migrations.length) {
+    lines.push("Automatic migrations", "  Deployment checks the database history and applies only missing versions.")
+    const labels = new Map([
+      ["$core", "Core events"],
+      ["$rooms", "Collaboration rooms"]
+    ])
+    for (const { feature, version, checksum } of migrations) {
+      const label = labels.get(feature) ?? feature
+      lines.push(`  ${label} v${version}  ${checksum.slice(0, 12)}`)
+    }
+    lines.push("")
+  }
   for (const mode of ["managed", "external"] as const) {
     const group = resources.filter((resource) => resource.mode === mode)
     if (!group.length) {

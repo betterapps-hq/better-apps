@@ -27,8 +27,6 @@ const postgres: AzureEngine = {
 type AzureEngine = DatabaseCapabilities["engines"][string] & {
   resources(target: Resources): void
   secrets(target: Resources): void
-  migrationFiles(directory: string): Promise<string[]>
-  migrate(): Promise<void>
 }
 const engines: Record<string, AzureEngine> = { postgres }
 export const databases: DatabaseCapabilities = { defaultEngine: "postgres", engines }

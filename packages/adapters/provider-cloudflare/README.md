@@ -35,10 +35,10 @@ stable across releases. Offline planning needs no credentials.
 Use `cf auth login` or configure a Cloudflare API token. Set `accountId` when several accounts are available. Enable
 workers.dev for your account. Run `better-apps deploy --plan --live` to check resources and ownership.
 
-For managed D1, generate SQLite SQL and review it before deployment. With Drizzle, generate the ORM tables, pass them as
-`database.schema` and use your migration tool to create the SQL. Keep numbered migrations such as `001_initial.sql` in
-`migrations` beside your config, or pass `--migrations <directory>`. The CLI records the content hash in each migration
-name and rejects changes to applied history.
+For managed D1, the CLI [migrates enabled features](../../tooling/cli/README.md#automatic-migrations) automatically.
+With Drizzle, generate the ORM tables and pass them as `database.schema`. Keep app migrations such as `001_initial.sql`
+in `migrations` beside your config, or pass `--migrations <directory>`. The CLI records the content hash in each
+migration name and rejects changes to applied history.
 
 Run `better-apps deploy --env staging` to review and confirm. This can create billable services. The CLI builds the
 Worker in an isolated directory, runs a Cloudflare dry run, applies pending D1 migrations, creates any requested R2

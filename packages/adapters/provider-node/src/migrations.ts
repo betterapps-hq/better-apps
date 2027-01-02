@@ -1,12 +1,14 @@
 import { createHash } from "node:crypto"
 import { readdir, readFile } from "node:fs/promises"
 import { join } from "node:path"
+import type { FeatureMigration } from "better-apps"
+import { migrationNames, pendingMigrations } from "better-apps/deployment"
 import type { Client } from "pg"
 
 /** PostgreSQL records the applied prefix in byte order. Reject filenames that disagree with that order. */
-export async function migrationFiles(directory: string) {
+export async function migrationFiles(directory: string, allowEmpty = false) {
   const files = (await readdir(directory, { withFileTypes: true })).filter((file) => file.name.endsWith(".sql"))
-  if (!files.length) {
+  if (!files.length && !allowEmpty) {
     throw new Error("Add the initial PostgreSQL migration before deploying.")
   }
   const names = files
@@ -28,8 +30,8 @@ export async function migrationFiles(directory: string) {
   return names
 }
 
-async function readMigrations(directory: string) {
-  const names = await migrationFiles(directory)
+async function readMigrations(directory: string, allowEmpty: boolean) {
+  const names = await migrationFiles(directory, allowEmpty)
   return Promise.all(
     names.map(async (name) => {
       const sql = (await readFile(join(directory, name), "utf8")).replaceAll("\r\n", "\n")
@@ -38,9 +40,16 @@ async function readMigrations(directory: string) {
   )
 }
 
+export async function readFeatureMigrations(directory: string): Promise<FeatureMigration[]> {
+  const manifest = await readFile(join(directory, "features.json"), "utf8")
+  return JSON.parse(manifest)
+}
+
 /** Only deploy reviewed, transactional migrations. A changed or reordered migration is a different history. */
 export async function migrate(client: Client, directory: string, runtimePassword?: string) {
-  const files = await readMigrations(directory)
+  const features = await readFeatureMigrations(directory)
+  const names = migrationNames(features)
+  const files = await readMigrations(directory, features.length > 0)
   await client.query("BEGIN")
   try {
     await client.query("SET LOCAL lock_timeout = '30s'")
@@ -57,7 +66,16 @@ export async function migrate(client: Client, directory: string, runtimePassword
       }
     }
     const pending = files.slice(rows.length)
-    if (runtimePassword && !rows.length) {
+    const history: string[] = []
+    if (features.length) {
+      await client.query(
+        "CREATE TABLE IF NOT EXISTS better_apps_feature_migrations (name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())"
+      )
+      const applied = await client.query<{ name: string }>("SELECT name FROM better_apps_feature_migrations")
+      history.push(...applied.rows.map((row) => row.name))
+    }
+    const missing = new Set(pendingMigrations(names, history))
+    if (runtimePassword && !rows.length && !history.length) {
       // A pre-existing login on first bootstrap must not silently inherit access.
       const role = await client.query<{ statement: string }>(
         "SELECT format('CREATE ROLE btap_runtime LOGIN PASSWORD %L', $1::text) AS statement",
@@ -72,12 +90,22 @@ export async function migrate(client: Client, directory: string, runtimePassword
       )
       await client.query("ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE,SELECT ON SEQUENCES TO btap_runtime")
     }
+    if (features.length && runtimePassword) {
+      // Upgrades may inherit runtime grants from the previous deployment's default privileges.
+      await client.query("REVOKE ALL ON better_apps_feature_migrations FROM btap_runtime")
+    }
     for (const { name, sql, checksum } of pending) {
       await client.query(sql)
       await client.query("INSERT INTO better_apps_migrations(name, checksum) VALUES ($1, $2)", [name, checksum])
     }
+    for (const [index, name] of names.entries()) {
+      if (missing.has(name)) {
+        await client.query(features[index]!.sql)
+        await client.query("INSERT INTO better_apps_feature_migrations(name) VALUES ($1)", [name])
+      }
+    }
     await client.query("COMMIT")
-    return pending.map((file) => file.name)
+    return [...pending.map((file) => file.name), ...missing]
   } catch (error) {
     await client.query("ROLLBACK")
     throw error

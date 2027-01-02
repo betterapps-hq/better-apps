@@ -1,12 +1,14 @@
+import { createHash } from "node:crypto"
 import { mkdtemp, mkdir, writeFile, readdir, readFile, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
+import { DatabaseSync } from "node:sqlite"
 import { createBetterApps, localIdentity, type DeploymentPlan } from "better-apps"
 import { afterEach, expect, it, vi } from "vite-plus/test"
 import { app as comments } from "../test/comments.config.js"
 import { app } from "../test/invoices.config.js"
 import { accountFor, cli, type Command } from "./cli.js"
-import { controls } from "./controls.js"
+import { controls, deploy } from "./controls.js"
 import { cloudflare } from "./index.js"
 import { inspect, metadata, ownership, resource } from "./inspect.js"
 import { applyMigrations, stageMigrations } from "./migrations.js"
@@ -121,6 +123,72 @@ it("checks the actual bindings and preserves durable state and secrets", async (
   }).deployment.plan("test")
   expect(resource((await inspect(external, account, inventory(minimal))).plan, "database").action).toBe("blocked")
 })
+it("rejects feature migrations on external databases before contacting Cloudflare", async () => {
+  const command = vi.fn<Command>()
+  await expect(
+    deploy(
+      {
+        configPath: "app.ts",
+        cliPath: "cli.js",
+        plan: { ...minimal, database: { mode: "external" } },
+        featureMigrations: [{ feature: "notes", version: 1, sql: "SELECT 1", checksum: "" }]
+      },
+      command
+    )
+  ).rejects.toThrow("external database")
+  expect(command).not.toHaveBeenCalled()
+})
+
+it("stages feature SQL without app files and preserves D1 data when a feature returns", async () => {
+  const database = new DatabaseSync(":memory:")
+  const command: Command = async (args, cwd) => {
+    if (args[1] === "query") {
+      return [{ success: true, results: database.prepare(args[4]!).all() }]
+    }
+    expect(args).toEqual([
+      "d1",
+      "migrations",
+      "apply",
+      "db",
+      "--dir",
+      "features",
+      "--table",
+      "better_apps_feature_migrations"
+    ])
+    database.exec("CREATE TABLE IF NOT EXISTS better_apps_feature_migrations(id INTEGER PRIMARY KEY, name TEXT UNIQUE)")
+    const folder = join(cwd!, "features")
+    for (const name of (await readdir(folder)).sort()) {
+      if (database.prepare("SELECT id FROM better_apps_feature_migrations WHERE name=?").get(name)) {
+        continue
+      }
+      database.exec(await readFile(join(folder, name), "utf8"))
+      database.prepare("INSERT INTO better_apps_feature_migrations(name) VALUES (?)").run(name)
+    }
+  }
+  async function deploy(...versions: string[]) {
+    const directory = await scratch()
+    const features = ["CREATE TABLE events (id TEXT)", ...versions].map((sql, i) => ({
+      feature: i === 0 ? "$core" : "notes",
+      version: i || 1,
+      sql,
+      checksum: createHash("sha256").update(sql).digest("hex")
+    }))
+    const files = await stageMigrations(undefined, directory, features)
+    await applyMigrations(command, "db", directory, files, features)
+  }
+  try {
+    const initial = "CREATE TABLE notes (id INTEGER PRIMARY KEY)"
+    await deploy(initial)
+    database.exec("INSERT INTO notes VALUES (1)")
+    await deploy()
+    await deploy(initial, "ALTER TABLE notes ADD COLUMN name TEXT DEFAULT 'saved'")
+    expect(database.prepare("SELECT * FROM notes").get()).toEqual({ id: 1, name: "saved" })
+    await expect(deploy("DROP TABLE notes")).rejects.toThrow("original migrations")
+  } finally {
+    database.close()
+  }
+})
+
 it("rejects edited, unordered, missing or partially applied migrations", async () => {
   const root = await scratch()
   const sql = join(root, "sql")

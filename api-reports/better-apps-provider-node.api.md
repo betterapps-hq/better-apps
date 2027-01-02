@@ -7,6 +7,7 @@
 import { BetterApp } from 'better-apps';
 import type { DatabaseCapabilities } from 'better-apps';
 import { Deployment } from 'better-apps';
+import type { DeploymentRequest } from 'better-apps';
 import type { DnsResolver } from '@better-apps/domains';
 import { PlannedDatabase } from 'better-apps';
 import type { RoomBinding } from '@better-apps/collaboration';
@@ -19,7 +20,6 @@ export const nodeDns: DnsResolver;
 
 // @public (undocumented)
 export const postgres: DatabaseCapabilities["engines"][string] & {
-    migrationFiles: typeof migrationFiles;
     migrate(): Promise<void>;
 };
 
@@ -38,9 +38,8 @@ export type Workload = Pick<BetterApp, "deliverEvents" | "handler"> & {
     deployment: Deployment;
 };
 
-// Warnings were encountered during analysis:
-//
-// dist/databases.d.ts:4:5 - (ae-forgotten-export) The symbol "migrationFiles" needs to be exported by the entry point index.d.ts
+// @public
+export function writeDeploymentReview(directory: string, input: DeploymentRequest): Promise<string>;
 
 // (No @packageDocumentation comment for this package)
 

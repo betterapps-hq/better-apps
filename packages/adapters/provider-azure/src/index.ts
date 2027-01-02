@@ -11,7 +11,7 @@ import { blobStorage } from "./storage.js"
 
 export type { AzureOptions, AzureStorage } from "./plan.js"
 
-export { runAzure } from "./runtime.js"
+export { runNode as runAzure } from "@better-apps/provider-node"
 export { azureParameters } from "./inspect.js"
 
 /** Choose Azure managed services for the enabled features. */

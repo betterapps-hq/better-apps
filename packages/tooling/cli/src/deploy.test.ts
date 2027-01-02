@@ -30,9 +30,13 @@ it("previews a named app with no database access, config edits or live deploy fa
     expect(out).toContain("invoices (development)")
     expect(out).toContain("invoices-store")
     expect(out).toContain("Managed database: postgres (drizzle)")
+    expect(out).toContain("Core events v1")
     out = ""
     expect(await run(["deploy", "--env", "production", "--plan", "--json"], context)).toBe(0)
     expect(JSON.parse(out)).toMatchObject({ provider: "Azure", environment: "production" })
+    expect(JSON.parse(out).featureMigrations).toEqual([
+      { feature: "$core", version: 1, checksum: expect.stringMatching(/^[a-f0-9]{64}$/) }
+    ])
     out = ""
     expect(await run(["deploy", "--plan", "--live"], context)).toBe(1)
     expect(out).toContain("Name conflict")
@@ -81,9 +85,10 @@ it("requires a live plan and approval before handing the config and reviewed mig
     ).toBe(0)
     expect(JSON.parse(readFileSync(receipt, "utf8"))).toMatchObject({
       configPath,
-      migrations: join(cwd, "migrations"),
+      featureMigrations: [expect.objectContaining({ feature: "$core", version: 1 })],
       plan: { account: "selected", environment: "sandbox" }
     })
+    expect(JSON.parse(readFileSync(receipt, "utf8"))).not.toHaveProperty("migrations")
     expect(await run(["deploy", "--yes", "--migrations", "sql"], context)).toBe(0)
     expect(JSON.parse(readFileSync(receipt, "utf8"))).toMatchObject({
       migrations: join(cwd, "sql"),
