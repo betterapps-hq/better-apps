@@ -1,4 +1,4 @@
-import { onFeatureReset, queryClientFor, bindReads, type ReadSource, type ReadView as Read } from "@better-apps/query"
+import { onFeatureReset, perSession, bindReads, type ReadSource, type ReadView as Read } from "@better-apps/query"
 import type { BetterApp } from "better-apps"
 import {
   BetterAppsClientError,
@@ -184,18 +184,12 @@ function createClientFor(client: object) {
 
 const idOfRow = (row: Row) => row.id ?? (row as { booking?: Row }).booking?.id
 
-const clients = new WeakMap<object, SchedulingClient<never>>()
+const sessionClient = /* @__PURE__ */ perSession(createClientFor)
 
 /**
  * The scheduling store of a Better Apps client. Each client has one, so asking again, as the hooks do, returns the same.
  * Pass `typeof app` as the client's type for the app's own schemas.
  */
 export function createSchedulingClient<App = BetterApp>(client: BetterAppsClient<App>): SchedulingClient<App> {
-  let scheduling = clients.get(queryClientFor(client))
-  if (!scheduling) {
-    // The store doesn't know the app's schemas. Its types do.
-    scheduling = createClientFor(client) as never
-    clients.set(queryClientFor(client), scheduling)
-  }
-  return scheduling as unknown as SchedulingClient<App>
+  return sessionClient(client) as unknown as SchedulingClient<App>
 }

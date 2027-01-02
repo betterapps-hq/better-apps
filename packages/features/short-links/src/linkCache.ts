@@ -1,4 +1,4 @@
-import { queryClientFor, type Denial, type InfiniteData } from "@better-apps/query"
+import { perSession, queryClientFor, type Denial, type InfiniteData } from "@better-apps/query"
 import { queryKey, refusalStatus, type BetterAppsClient, type Serialized } from "better-apps/client"
 import type { LinkPage } from "./feature"
 import type { ShortLink, NewShortLink } from "./link"
@@ -24,7 +24,7 @@ function belongs(filter: LinkFilter, link: Serialized<ShortLink>): boolean {
 
 type Link = Serialized<ShortLink>
 type Loaded = InfiniteData<Serialized<LinkPage>, string | null>
-const pending = new WeakMap<object, Set<LinkFilter[]>>()
+const pending = /* @__PURE__ */ perSession(() => new Set<LinkFilter[]>())
 function change(client: object, apply: (links: Link[]) => Link[], created?: Link) {
   const cache = queryClientFor(client)
   const reloads: Promise<unknown>[] = []
@@ -67,7 +67,7 @@ export function refuse(client: object, input: LinkFilter | undefined, error: unk
     return
   }
   const filter: LinkFilter = status === 401 ? {} : (input ?? {})
-  for (const refused of pending.get(client) ?? []) {
+  for (const refused of pending(client)) {
     refused.push(filter)
   }
   // Other lists can contain the same links. Remove those rows even if the refused list was empty.
@@ -122,8 +122,7 @@ function dropLink(client: object, { linkId }: LinkInput) {
   change(client, (links) => links.filter((link) => link.id !== linkId))
 }
 async function createLink<S extends string>(client: object, input: BrowserLinkInput<S>, signal: AbortSignal) {
-  const checks = pending.get(client) ?? new Set<LinkFilter[]>()
-  pending.set(client, checks)
+  const checks = pending(client)
   const refused: LinkFilter[] = []
   checks.add(refused)
   try {

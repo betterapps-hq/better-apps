@@ -11,6 +11,25 @@ const tick = (ms = 0) => new Promise((resolve) => setTimeout(resolve, ms))
 const until = (check: () => void | Promise<void>) => vi.waitFor(check, { interval: 5, timeout: 20_000 })
 
 describe("attachments client", () => {
+  it.each(["detach", "reorder", "upload"] as const)(
+    "stops %s if showing its preview resets the viewer",
+    async (action) => {
+      const { attachments, requests } = browser()
+      const stop = attachments.store.subscribe(() => {
+        stop()
+        attachments.reset()
+      })
+      const writes = {
+        detach: () => attachments.detach({ ...inv1, fileId: "first" }),
+        reorder: () => attachments.reorder({ ...inv1, fileIds: ["second", "first"] }),
+        upload: () => attachments.upload(pick("private"), inv1)
+      }
+      await expect(writes[action]()).rejects.toMatchObject({ code: "ABORTED" })
+      expect(requests).toEqual([])
+      expect(attachments.store.getSnapshot().uploads).toEqual({})
+    }
+  )
+
   it.each([401, 403, 503])("keeps previously loaded records only for temporary failures (%i)", async (status) => {
     const { client, upload } = browser()
     await upload("bob", inv1)

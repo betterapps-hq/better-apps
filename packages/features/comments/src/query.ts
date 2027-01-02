@@ -1,4 +1,4 @@
-import { createRepository, featureSignal } from "@better-apps/query"
+import { createRepository, featureSignal, perSession } from "@better-apps/query"
 import type { BetterApp } from "better-apps"
 import type { BetterAppsClient } from "better-apps/client"
 import { createCommentsClient } from "./client"
@@ -30,10 +30,12 @@ function commentWrites<App>(client: BetterAppsClient<App>) {
   }
 }
 
+const sessionWrites = /* @__PURE__ */ perSession(commentWrites)
+
 export function createCommentsRepository<App = BetterApp>() {
   return createRepository({
     reads: commentReads<App>(),
-    workflow: commentWrites<App>
+    workflow: sessionWrites<App>
   }).endpoints((build) => ({
     createThread: build.mutation("createThread"),
     updateThread: build.mutation("updateThread"),

@@ -1,7 +1,10 @@
 import {
   project,
+  updatePages,
+  featureSignal,
   onFeatureReset,
   forget,
+  perSession,
   queryClientFor,
   refresh,
   type InputOfAction,
@@ -143,7 +146,7 @@ export type WorkflowsClient<App = BetterApp> = {
   hydrate(snapshot: DehydratedWorkflows): void
 }
 
-const clients = new WeakMap<object, WorkflowsClient>()
+const sessionClient = /* @__PURE__ */ perSession(createClientFor)
 
 /**
  * Creates the workflows store for a Better Apps client. Pass `typeof app` as the client's type to get the app's own
@@ -154,12 +157,7 @@ const clients = new WeakMap<object, WorkflowsClient>()
  * create a new Better Apps client.
  */
 export function createWorkflowsClient<App = BetterApp>(client: BetterAppsClient<App>): WorkflowsClient<App> {
-  let workflows = clients.get(queryClientFor(client))
-  if (!workflows) {
-    workflows = createClientFor(client, (client as unknown as { workflows: Api }).workflows)
-    clients.set(queryClientFor(client), workflows)
-  }
-  return workflows as WorkflowsClient<App>
+  return sessionClient(client, (client as unknown as { workflows: Api }).workflows) as WorkflowsClient<App>
 }
 
 type Writers = { [Name in WriteName]: (input: never, options: CallOptions) => Promise<Writes[Name]> }
@@ -221,24 +219,6 @@ function hasRefusal(output: Exclude<Writes[WriteName], OrganizationFlow | undefi
 
 const missing: Read = { state: "loading", data: null, error: null, stale: true }
 
-// Reads expose one list. TanStack needs each original cursor and page to refetch the same window.
-function updatePages(previous: InfiniteData<Loaded<unknown>> | undefined, list: Loaded<unknown>) {
-  if (
-    !previous ||
-    previous.pages.at(-1)?.cursor !== list.cursor ||
-    previous.pages.reduce((count, page) => count + page.items.length, 0) !== list.items.length
-  ) {
-    return { pages: [list], pageParams: [null] }
-  }
-  let offset = 0
-  const pages = previous.pages.map((page) => {
-    const start = offset
-    offset += page.items.length
-    return { ...page, items: list.items.slice(start, offset) }
-  })
-  return { ...previous, pages }
-}
-
 function createClientFor(client: object, api: Api): WorkflowsClient {
   const cache = queryClientFor(client)
   const repository = workflowReads()
@@ -282,24 +262,13 @@ function createClientFor(client: object, api: Api): WorkflowsClient {
     return { reads }
   })
   const writers = writersFor(api)
-  const resetListeners = new Set<() => void>()
-  // reset() cancels calls still under way, so one waiting on its headers never goes out as the next person.
-  let calls = new AbortController()
-  onFeatureReset(client, "workflows", () => {
-    calls.abort()
-    calls = new AbortController()
-    changedAt.clear()
-
-    for (const listener of Array.from(resetListeners)) {
-      listener()
-    }
-  })
   const fetching = (key: string) => cache.getQueryState(cacheKey(key))?.fetchStatus === "fetching"
   /** How many hooks show each read. */
   const shown = new Map<string, number>()
   /** Counts changes to the store, and when each read last changed, to tell which came after a write began. */
   let changeCount = 0
   const changedAt = new Map<string, number>()
+  onFeatureReset(client, "workflows", () => changedAt.clear())
 
   const readAt = (key: string): Read | undefined => store.getSnapshot().reads[key]
   const put = (changes: ReadonlyMap<string, Read>) => {
@@ -313,8 +282,8 @@ function createClientFor(client: object, api: Api): WorkflowsClient {
         void cache.cancelQueries({ queryKey, exact: true })
         if (read.state === "ready" && !read.error) {
           if (paged.has(refOf(key).name)) {
-            cache.setQueryData<InfiniteData<Loaded<unknown>>>(queryKey, (previous) =>
-              updatePages(previous, read.data as Loaded<unknown>)
+            cache.setQueryData<InfiniteData<Loaded<unknown>, string | null>>(queryKey, (previous) =>
+              updatePages(previous, read.data as Loaded<unknown>, "items")
             )
           } else {
             cache.setQueryData(queryKey, read.data)
@@ -374,7 +343,7 @@ function createClientFor(client: object, api: Api): WorkflowsClient {
 
   async function loadOne(key: string, ref = refOf(key), more = false, status?: () => Promise<Value>) {
     const op = operations.get(ref.name)!
-    const { signal } = calls
+    const signal = featureSignal(client, "workflows")
     const beganAt = ++changeCount
     changedAt.set(key, beganAt)
     const input = ref.input as never
@@ -414,7 +383,7 @@ function createClientFor(client: object, api: Api): WorkflowsClient {
     for (let i = 0; i < statuses.length; i += limits.bulk) {
       const batch = statuses.slice(i, i + limits.bulk)
       const records = batch.map((key) => refOf(key).input as Reads["status"]["input"])
-      const answer = api.statusMany({ records }, { signal: calls.signal })
+      const answer = api.statusMany({ records }, { signal: featureSignal(client, "workflows") })
       for (const [index, key] of batch.entries()) {
         loads.push(loadOne(key, refOf(key), false, async () => (await answer).statuses[index] ?? null))
       }
@@ -490,7 +459,7 @@ function createClientFor(client: object, api: Api): WorkflowsClient {
       if (!held?.cursor) {
         return
       }
-      const { signal } = calls
+      const signal = featureSignal(client, "workflows")
       try {
         await loadOne(key, refOf(key), true)
       } finally {
@@ -500,7 +469,7 @@ function createClientFor(client: object, api: Api): WorkflowsClient {
       }
     },
     async write(name, input) {
-      const { signal } = calls
+      const signal = featureSignal(client, "workflows")
       const beganAt = changeCount
       try {
         const output = await writers[name](input as never, { signal })
@@ -573,8 +542,7 @@ function createClientFor(client: object, api: Api): WorkflowsClient {
       forget(client, "workflows")
     },
     onReset(listener) {
-      resetListeners.add(listener)
-      return () => void resetListeners.delete(listener)
+      return onFeatureReset(client, "workflows", listener)
     },
     dehydrate() {
       const ready = Object.entries(store.getSnapshot().reads).filter(([, { state }]) => state === "ready")

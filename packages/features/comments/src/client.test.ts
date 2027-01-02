@@ -16,6 +16,34 @@ const at = (minutes: number) => new Date(Date.UTC(2026, 0, 1, 0, minutes))
 const ids = (state: CommentsState, key = listKey(onInvoice)) => state.lists[key]?.ids ?? []
 
 describe("loading", () => {
+  it("keeps both loaded pages across edits, insertions, deletions and a repository refresh", async () => {
+    const { api, as, client, comments } = browser("ada")
+    for (let i = 0; i < 21; i++) {
+      await api.createThread({ ...onInvoice, comment: { text: String(i) } }, { ...as("bob"), createdAt: at(i) })
+    }
+    const repository = createCommentsRepository()
+    const { listThreads, resolveThread } = repository.endpoints
+    await comments.loadThreads(onInvoice)
+    await comments.loadMoreThreads(onInvoice)
+    const loaded = await listThreads.run(client, onInvoice)
+    expect(loaded.pages).toHaveLength(2)
+    const last = loaded.pages[1]?.threads[0]
+    expect.assert(last)
+    await resolveThread.run(client, { threadId: last.id })
+    const edited = await listThreads.run(client, onInvoice)
+    expect(edited.pageParams).toEqual(loaded.pageParams)
+    expect(edited.pages[1]?.threads).toMatchObject([{ id: last.id, status: "resolved" }])
+    const added = await comments.createThread({ ...onInvoice, comment: { text: "New" } })
+    const inserted = await listThreads.run(client, onInvoice)
+    expect(inserted.pageParams).toEqual(loaded.pageParams)
+    expect(inserted.pages[0]?.threads[0]?.id).toBe(added.thread.id)
+    await comments.deleteThread({ threadId: added.thread.id })
+    expect((await listThreads.run(client, onInvoice)).pageParams).toEqual(loaded.pageParams)
+    await repository.refresh(client)
+    const refreshed = await listThreads.run(client, onInvoice)
+    expect(refreshed.pages.flatMap((page) => page.threads)).toHaveLength(21)
+  })
+
   it("does not send a reply as a different viewer discovered while loading its thread", async () => {
     const { api, as, client, comments, become, requests } = browser()
     const { thread } = await api.createThread({ ...onInvoice, comment: { text: "First" } }, as("bob"))
@@ -335,6 +363,21 @@ describe("loading", () => {
 })
 
 describe("optimistic writes", () => {
+  it("does not send a draft if the viewer resets as soon as its preview appears", async () => {
+    const { comments, requests } = browser()
+    const stop = comments.store.subscribe(() => {
+      if (Object.keys(comments.store.getSnapshot().pending).length) {
+        stop()
+        comments.reset()
+      }
+    })
+    await expect(comments.createThread({ ...onInvoice, comment: { text: "Private draft" } })).rejects.toMatchObject({
+      code: "ABORTED"
+    })
+    expect(requests).toEqual([])
+    expect(comments.store.getSnapshot().pending).toEqual({})
+  })
+
   it("shows a new thread at once under its final id, then the server's version", async () => {
     const { comments } = browser()
     await comments.loadThreads(onInvoice)

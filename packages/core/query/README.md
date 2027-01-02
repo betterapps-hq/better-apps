@@ -159,6 +159,19 @@ For a client with a single `write(name, input)` method, use `dispatch<Writes<App
 workflow. The write map supplies each operation's input and result types. A workflow endpoint must have a distinct name
 from every shared read.
 
+## Share workflow state
+
+Keep server responses in the query cache. A feature with pending work, such as an upload or an optimistic edit, can wrap
+its client factory in `perSession(createClient)` at module scope. The first call for a query cache creates the workflow
+and supplies its options. Later calls reuse it. After `resetSession(client)`, the next call starts fresh.
+
+Use `onFeatureReset` to clear pending work and `featureSignal` to cancel requests when a feature resets. A workflow that
+calls `project` can publish an optimistic change with `publishPreview()`. It returns the signal to use for the write and
+throws `ABORTED` if a subscriber resets the viewer while handling the preview.
+
+When a view edits a continuous list, `updatePages(previous, list, "items")` splits it back into the loaded pages.
+Replace `"items"` with the field that holds the rows. If the final cursor changes, the list starts a new window.
+
 ## Use a composed view
 
 Features with composed views expose them on `repository.views`. Use a view when a screen needs several operations

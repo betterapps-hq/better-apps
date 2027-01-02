@@ -2,14 +2,72 @@ import { expect, it, vi } from "vite-plus/test"
 import { deferred } from "../test/deferred"
 import {
   createRepository,
+  featureSignal,
+  forget,
   onFeatureReset,
+  perSession,
   project,
   query,
   queryClientFor,
   reload,
   replaceData,
-  resetSession
+  resetSession,
+  updatePages
 } from "./index"
+
+it("keeps the next viewer's reset listener out of a reset already in progress", () => {
+  const client = {}
+  const previous = featureSignal(client, "files")
+  const next = vi.fn<() => void>()
+  const stop = onFeatureReset(client, "files", () => {
+    expect(previous.aborted).toBe(true)
+    stop()
+    onFeatureReset(client, "files", next)
+  })
+  forget(client, "files")
+  expect(next).not.toHaveBeenCalled()
+  expect(featureSignal(client, "files").aborted).toBe(false)
+  resetSession(client)
+  expect(next).toHaveBeenCalledTimes(1)
+})
+
+it("preserves uneven page sizes and discards cursors for a different window", () => {
+  const previous = {
+    pages: [
+      { items: [1, 2], cursor: "a" },
+      { items: [3], cursor: "b" }
+    ],
+    pageParams: [null, "a"]
+  }
+  const list = { items: [4, 5, 6], cursor: "b" }
+  expect(updatePages(previous, list, "items")).toEqual({
+    pages: [
+      { items: [4, 5], cursor: "a" },
+      { items: [6], cursor: "b" }
+    ],
+    pageParams: [null, "a"]
+  })
+  for (const changed of [
+    { ...list, cursor: "c" },
+    { ...list, items: [1] },
+    { ...list, items: [] }
+  ]) {
+    expect(updatePages(previous, changed, "items")).toEqual({ pages: [changed], pageParams: [null] })
+  }
+})
+
+it("shares workflow state for one session and retires it when the viewer changes", () => {
+  const client = {}
+  const first = perSession((_client, label: string) => ({ label }))
+  const second = perSession(() => ({}))
+  const original = first(client, "original")
+  expect(first(client, "later")).toBe(original)
+  expect(original.label).toBe("original")
+  expect(first({}, "original")).not.toBe(original)
+  expect(second(client)).not.toBe(original)
+  resetSession(client)
+  expect(first(client, "next")).toEqual({ label: "next" })
+})
 
 it("updates a view only for its own feature and preserves unchanged records across edits", () => {
   const client = {}

@@ -1,5 +1,6 @@
 export {
   queryClientFor,
+  perSession,
   featureSignal,
   onFeatureReset,
   resetSession,
@@ -10,7 +11,7 @@ export {
 } from "./session"
 export { query, type CommandOperation, type Args, type QueryOperation, type MutationOperation } from "./operations"
 export type { QueryKey, QueryClient } from "@tanstack/query-core"
-export type { PageOperation } from "./pages"
+export { updatePages, type PageOperation } from "./pages"
 export { type InputOfAction, type OutputOfAction, type QuerySubject, type SubjectRow, type PageInput } from "./actions"
 export type { InfiniteData } from "@tanstack/query-core"
 export {
