@@ -1,8 +1,19 @@
 # Change Log - @better-apps/mentions
 
-<!-- This log was last generated on Sat, 02 Jan 2027 02:23:04 GMT and should not be manually modified. -->
+<!-- This log was last generated on Sat, 02 Jan 2027 05:59:18 GMT and should not be manually modified. -->
 
 <!-- Start content -->
+
+## 0.8.1
+
+Sat, 02 Jan 2027 05:59:18 GMT
+
+### Patches
+
+- Defines mention pagination with the shared repository builder. (ajcraswell@gmail.com)
+- Bump @better-apps/query to v0.28.0
+- Bump better-apps to v0.28.0
+- Bump @better-apps/react to v0.28.0
 
 ## 0.8.0
 

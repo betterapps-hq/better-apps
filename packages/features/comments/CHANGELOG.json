@@ -2,6 +2,51 @@
   "name": "@better-apps/comments",
   "entries": [
     {
+      "date": "Sat, 02 Jan 2027 05:59:18 GMT",
+      "version": "0.12.0",
+      "tag": "@better-apps/comments_v0.12.0",
+      "comments": {
+        "minor": [
+          {
+            "author": "ajcraswell@gmail.com",
+            "package": "@better-apps/comments",
+            "commit": "15e1cc9fcd9ca328af865e5291f2c1ec03c2d755",
+            "comment": "Moves thread, count and mention views to commentsRepository.views. Generated mutation hooks and headless writes share optimistic changes and rollback."
+          },
+          {
+            "author": "beachball",
+            "package": "@better-apps/comments",
+            "comment": "Bump @better-apps/anchors to v0.5.5",
+            "commit": "not available"
+          },
+          {
+            "author": "beachball",
+            "package": "@better-apps/comments",
+            "comment": "Bump @better-apps/mentions to v0.8.1",
+            "commit": "not available"
+          },
+          {
+            "author": "beachball",
+            "package": "@better-apps/comments",
+            "comment": "Bump @better-apps/query to v0.28.0",
+            "commit": "not available"
+          },
+          {
+            "author": "beachball",
+            "package": "@better-apps/comments",
+            "comment": "Bump @better-apps/react to v0.28.0",
+            "commit": "not available"
+          },
+          {
+            "author": "beachball",
+            "package": "@better-apps/comments",
+            "comment": "Bump better-apps to v0.28.0",
+            "commit": "not available"
+          }
+        ]
+      }
+    },
+    {
       "date": "Sat, 02 Jan 2027 02:23:04 GMT",
       "version": "0.11.0",
       "tag": "@better-apps/comments_v0.11.0",

@@ -1,6 +1,6 @@
 {
   "name": "@better-apps/reactions",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "description": "Emoji reactions on any record an app owns, one per person per emoji, with counts, who reacted and live updates.",
   "license": "MIT",
   "type": "module",

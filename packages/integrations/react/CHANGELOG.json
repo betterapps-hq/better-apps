@@ -2,6 +2,33 @@
   "name": "@better-apps/react",
   "entries": [
     {
+      "date": "Sat, 02 Jan 2027 05:59:18 GMT",
+      "version": "0.28.0",
+      "tag": "@better-apps/react_v0.28.0",
+      "comments": {
+        "minor": [
+          {
+            "author": "ajcraswell@gmail.com",
+            "package": "@better-apps/react",
+            "commit": "15e1cc9fcd9ca328af865e5291f2c1ec03c2d755",
+            "comment": "Supports typed composed views as the second argument to createHooks. A repository exposes those views alongside its generated hooks."
+          },
+          {
+            "author": "beachball",
+            "package": "@better-apps/react",
+            "comment": "Bump better-apps to v0.28.0",
+            "commit": "not available"
+          },
+          {
+            "author": "beachball",
+            "package": "@better-apps/react",
+            "comment": "Bump @better-apps/query to v0.28.0",
+            "commit": "not available"
+          }
+        ]
+      }
+    },
+    {
       "date": "Sat, 02 Jan 2027 02:23:04 GMT",
       "version": "0.27.0",
       "tag": "@better-apps/react_v0.27.0",

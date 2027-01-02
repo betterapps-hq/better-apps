@@ -2,6 +2,21 @@
   "name": "@better-apps/identity-workos",
   "entries": [
     {
+      "date": "Sat, 02 Jan 2027 05:59:18 GMT",
+      "version": "0.28.0",
+      "tag": "@better-apps/identity-workos_v0.28.0",
+      "comments": {
+        "minor": [
+          {
+            "author": "beachball",
+            "package": "@better-apps/identity-workos",
+            "comment": "Bump better-apps to v0.28.0",
+            "commit": "not available"
+          }
+        ]
+      }
+    },
+    {
       "date": "Sat, 02 Jan 2027 02:23:04 GMT",
       "version": "0.27.0",
       "tag": "@better-apps/identity-workos_v0.27.0",

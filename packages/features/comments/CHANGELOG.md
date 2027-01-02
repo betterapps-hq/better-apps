@@ -1,8 +1,22 @@
 # Change Log - @better-apps/comments
 
-<!-- This log was last generated on Sat, 02 Jan 2027 02:23:04 GMT and should not be manually modified. -->
+<!-- This log was last generated on Sat, 02 Jan 2027 05:59:18 GMT and should not be manually modified. -->
 
 <!-- Start content -->
+
+## 0.12.0
+
+Sat, 02 Jan 2027 05:59:18 GMT
+
+### Minor changes
+
+- Moves thread, count and mention views to commentsRepository.views. Generated mutation hooks and headless writes share
+  optimistic changes and rollback. (ajcraswell@gmail.com)
+- Bump @better-apps/anchors to v0.5.5
+- Bump @better-apps/mentions to v0.8.1
+- Bump @better-apps/query to v0.28.0
+- Bump @better-apps/react to v0.28.0
+- Bump better-apps to v0.28.0
 
 ## 0.11.0
 

@@ -1,8 +1,16 @@
 # Change Log - @better-apps/identity-workos
 
-<!-- This log was last generated on Sat, 02 Jan 2027 02:23:04 GMT and should not be manually modified. -->
+<!-- This log was last generated on Sat, 02 Jan 2027 05:59:18 GMT and should not be manually modified. -->
 
 <!-- Start content -->
+
+## 0.28.0
+
+Sat, 02 Jan 2027 05:59:18 GMT
+
+### Minor changes
+
+- Bump better-apps to v0.28.0
 
 ## 0.27.0
 

@@ -2,6 +2,39 @@
   "name": "@better-apps/reactions",
   "entries": [
     {
+      "date": "Sat, 02 Jan 2027 05:59:18 GMT",
+      "version": "0.9.0",
+      "tag": "@better-apps/reactions_v0.9.0",
+      "comments": {
+        "minor": [
+          {
+            "author": "ajcraswell@gmail.com",
+            "package": "@better-apps/reactions",
+            "commit": "15e1cc9fcd9ca328af865e5291f2c1ec03c2d755",
+            "comment": "Moves reaction views to reactionsRepository.views and settings to a generated query. Hooks and headless callers share batched reads and writes."
+          },
+          {
+            "author": "beachball",
+            "package": "@better-apps/reactions",
+            "comment": "Bump @better-apps/query to v0.28.0",
+            "commit": "not available"
+          },
+          {
+            "author": "beachball",
+            "package": "@better-apps/reactions",
+            "comment": "Bump @better-apps/react to v0.28.0",
+            "commit": "not available"
+          },
+          {
+            "author": "beachball",
+            "package": "@better-apps/reactions",
+            "comment": "Bump better-apps to v0.28.0",
+            "commit": "not available"
+          }
+        ]
+      }
+    },
+    {
       "date": "Sat, 02 Jan 2027 02:23:04 GMT",
       "version": "0.8.0",
       "tag": "@better-apps/reactions_v0.8.0",

@@ -1,7 +1,0 @@
-{
-  "type": "minor",
-  "comment": "Share stable resource naming and external database plans across deployment providers.",
-  "packageName": "better-apps",
-  "email": "ajcraswell@gmail.com",
-  "dependentChangeType": "patch"
-}

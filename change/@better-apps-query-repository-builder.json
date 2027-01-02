@@ -1,7 +1,0 @@
-{
-  "type": "minor",
-  "comment": "Use createRepository().endpoints() for queries, batched reads, pagination, mutations and commands. The standalone pages, mutation and command helpers are now internal. Reload supports infinite queries.",
-  "packageName": "@better-apps/query",
-  "email": "ajcraswell@gmail.com",
-  "dependentChangeType": "patch"
-}

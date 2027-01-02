@@ -1,8 +1,20 @@
 # Change Log - @better-apps/reactions
 
-<!-- This log was last generated on Sat, 02 Jan 2027 02:23:04 GMT and should not be manually modified. -->
+<!-- This log was last generated on Sat, 02 Jan 2027 05:59:18 GMT and should not be manually modified. -->
 
 <!-- Start content -->
+
+## 0.9.0
+
+Sat, 02 Jan 2027 05:59:18 GMT
+
+### Minor changes
+
+- Moves reaction views to reactionsRepository.views and settings to a generated query. Hooks and headless callers share
+  batched reads and writes. (ajcraswell@gmail.com)
+- Bump @better-apps/query to v0.28.0
+- Bump @better-apps/react to v0.28.0
+- Bump better-apps to v0.28.0
 
 ## 0.8.0
 

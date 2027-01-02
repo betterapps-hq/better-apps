@@ -2,6 +2,27 @@
   "name": "@better-apps/query",
   "entries": [
     {
+      "date": "Sat, 02 Jan 2027 05:59:18 GMT",
+      "version": "0.28.0",
+      "tag": "@better-apps/query_v0.28.0",
+      "comments": {
+        "minor": [
+          {
+            "author": "ajcraswell@gmail.com",
+            "package": "@better-apps/query",
+            "commit": "15e1cc9fcd9ca328af865e5291f2c1ec03c2d755",
+            "comment": "Use createRepository().endpoints() for queries, batched reads, pagination, mutations and commands. The standalone pages, mutation and command helpers are now internal. Reload supports infinite queries."
+          },
+          {
+            "author": "beachball",
+            "package": "@better-apps/query",
+            "comment": "Bump better-apps to v0.28.0",
+            "commit": "not available"
+          }
+        ]
+      }
+    },
+    {
       "date": "Sat, 02 Jan 2027 02:23:04 GMT",
       "version": "0.27.0",
       "tag": "@better-apps/query_v0.27.0",

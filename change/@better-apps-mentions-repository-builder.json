@@ -1,7 +1,0 @@
-{
-  "type": "patch",
-  "comment": "Defines mention pagination with the shared repository builder.",
-  "packageName": "@better-apps/mentions",
-  "email": "ajcraswell@gmail.com",
-  "dependentChangeType": "patch"
-}
