@@ -135,7 +135,12 @@ function createShortLinksClientFor<SubjectType extends string>(client: object) {
       try {
         await cache.infiniteQuery({ ...options, staleTime: 0 })
       } catch (error) {
-        const state = cache.getQueryState(options.queryKey)
+        const entry = cache.getQueryCache().find({ queryKey: options.queryKey })
+        const state = entry?.state
+        if (entry?.state.fetchStatus === "fetching" && entry.promise) {
+          await entry.promise
+          return
+        }
         if (state?.status === "error") {
           throw error
         }

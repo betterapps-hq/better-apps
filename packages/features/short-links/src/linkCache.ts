@@ -31,6 +31,11 @@ function change(client: object, apply: (links: Link[], filter: LinkFilter, first
     const filter = (entry.queryKey[2] ?? {}) as LinkFilter
     if (entry.state.fetchStatus === "fetching") {
       void entry.cancel({ silent: true, revert: true })
+      if (!entry.state.data) {
+        // No page to patch yet. Restart the read so it includes existing rows and the real cursor.
+        void entry.fetch().catch(() => undefined)
+        continue
+      }
     }
     cache.setQueryData<Loaded>(entry.queryKey, (current) => {
       if (!current && !insert) {

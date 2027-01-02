@@ -142,15 +142,24 @@ describe("short links client", () => {
   })
 
   it("keeps a link made while the first page was on its way, though the page was read before it", async () => {
-    const { links, hold } = browser()
+    const { api, as, links, hold } = browser()
+    const { link: existing } = await api.create({ target: inv1 }, as("ada"))
+    const { link: elsewhere } = await api.create({ target: docs }, as("ada"))
     const release = hold("GET", { answer: true })
     const loading = links.load(inv1)
+    const all = links.load()
     const link = await links.create({ target: inv1, grantsView: true })
     release()
-    await loading
+    await Promise.all([loading, all])
     const list = links.list(inv1)
     expect(list?.state).toBe("ready")
-    expect(list?.links.map((shown) => shown.code)).toEqual([link.code])
+    expect(list?.links.map((shown) => shown.code).sort()).toEqual([link.code, existing.code].sort())
+    expect(
+      links
+        .list()
+        ?.links.map((row) => row.id)
+        .sort()
+    ).toEqual([existing.id, elsewhere.id, link.id].sort())
   })
 
   it("keeps a removed link out, and a change in, when a reload read before them answers after", async () => {

@@ -420,9 +420,9 @@ function createAttachmentsClientFor<Types extends AttachmentsTypes>(
     if (current() && completed.attachment && key !== null && subjectId !== undefined) {
       const changed = (versions.get(key) ?? 0) !== started
       bump(key)
-      if (changed) {
-        // The record changed while the upload finished, such as the file being taken off after a load showed it, so
-        // this answer may be stale, and the record loads again instead.
+      const list = cache.getQueryState(keyOf(key))
+      if (changed || (list?.fetchStatus === "fetching" && list.data === undefined)) {
+        // A single upload can't replace an outstanding first page or a list changed by another write.
         await reloadAfterWrite(subjectType as Types["subjectType"], subjectId)
       } else {
         // At the place the server saved it, so the server's order shows whichever answer lands first.

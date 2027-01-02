@@ -75,6 +75,20 @@ describe("attachments client", () => {
     expect(attachments.store.getSnapshot().subjects[subjectKey("ticket", "t-1")]?.state).toBe("error")
   })
 
+  it("keeps existing files when an upload finishes during the first read", async () => {
+    const { attachments, answered, holdAnswer, upload } = browser()
+    const { file } = await upload("bob", inv1)
+    const release = holdAnswer("listFiles")
+    const loading = attachments.load("invoice", ["inv-1"])
+    await until(() => expect(answered).toContain("listFiles"))
+    const uploading = attachments.upload(pick("next"), inv1)
+    await until(() => expect(answered).toContain("completeUpload"))
+    await tick()
+    release()
+    const [added] = await Promise.all([uploading, loading])
+    expect(attachments.store.getSnapshot().subjects[key1]?.files.map((row) => row.id)).toEqual([file.id, added.id])
+  })
+
   it("uploads onto a record with progress, and adds the file to the record", async () => {
     const { attachments, progress } = browser()
     await attachments.load("invoice", ["inv-1"])
