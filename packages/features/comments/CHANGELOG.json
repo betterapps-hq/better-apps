@@ -2,6 +2,45 @@
   "name": "@better-apps/comments",
   "entries": [
     {
+      "date": "Sat, 02 Jan 2027 10:12:19 GMT",
+      "version": "0.12.2",
+      "tag": "@better-apps/comments_v0.12.2",
+      "comments": {
+        "patch": [
+          {
+            "author": "beachball",
+            "package": "@better-apps/comments",
+            "comment": "Bump @better-apps/anchors to v0.5.7",
+            "commit": "not available"
+          },
+          {
+            "author": "beachball",
+            "package": "@better-apps/comments",
+            "comment": "Bump @better-apps/mentions to v0.8.3",
+            "commit": "not available"
+          },
+          {
+            "author": "beachball",
+            "package": "@better-apps/comments",
+            "comment": "Bump @better-apps/query to v0.29.1",
+            "commit": "not available"
+          },
+          {
+            "author": "beachball",
+            "package": "@better-apps/comments",
+            "comment": "Bump @better-apps/react to v0.29.1",
+            "commit": "not available"
+          },
+          {
+            "author": "beachball",
+            "package": "@better-apps/comments",
+            "comment": "Bump better-apps to v0.29.1",
+            "commit": "not available"
+          }
+        ]
+      }
+    },
+    {
       "date": "Sat, 02 Jan 2027 08:34:38 GMT",
       "version": "0.12.1",
       "tag": "@better-apps/comments_v0.12.1",

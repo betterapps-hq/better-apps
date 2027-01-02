@@ -1,8 +1,18 @@
 # Change Log - better-apps
 
-<!-- This log was last generated on Sat, 02 Jan 2027 08:34:38 GMT and should not be manually modified. -->
+<!-- This log was last generated on Sat, 02 Jan 2027 10:12:19 GMT and should not be manually modified. -->
 
 <!-- Start content -->
+
+## 0.29.1
+
+Sat, 02 Jan 2027 10:12:19 GMT
+
+### Patches
+
+- Prevents a worker that lost its event lease from deleting the event, publishing deferred events or overwriting the
+  next worker's retry. (ajcraswell@gmail.com)
+- Bump @better-apps/core to v0.29.1
 
 ## 0.29.0
 

@@ -2,6 +2,27 @@
   "name": "better-apps",
   "entries": [
     {
+      "date": "Sat, 02 Jan 2027 10:12:19 GMT",
+      "version": "0.29.1",
+      "tag": "better-apps_v0.29.1",
+      "comments": {
+        "patch": [
+          {
+            "author": "ajcraswell@gmail.com",
+            "package": "better-apps",
+            "commit": "1bd45db1f03c57d16b84e7642488bece9324fefe",
+            "comment": "Prevents a worker that lost its event lease from deleting the event, publishing deferred events or overwriting the next worker's retry."
+          },
+          {
+            "author": "beachball",
+            "package": "better-apps",
+            "comment": "Bump @better-apps/core to v0.29.1",
+            "commit": "not available"
+          }
+        ]
+      }
+    },
+    {
       "date": "Sat, 02 Jan 2027 08:34:38 GMT",
       "version": "0.29.0",
       "tag": "better-apps_v0.29.0",

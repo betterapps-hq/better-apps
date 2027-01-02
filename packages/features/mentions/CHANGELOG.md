@@ -1,8 +1,18 @@
 # Change Log - @better-apps/mentions
 
-<!-- This log was last generated on Sat, 02 Jan 2027 08:34:38 GMT and should not be manually modified. -->
+<!-- This log was last generated on Sat, 02 Jan 2027 10:12:19 GMT and should not be manually modified. -->
 
 <!-- Start content -->
+
+## 0.8.3
+
+Sat, 02 Jan 2027 10:12:19 GMT
+
+### Patches
+
+- Bump @better-apps/query to v0.29.1
+- Bump better-apps to v0.29.1
+- Bump @better-apps/react to v0.29.1
 
 ## 0.8.2
 

@@ -1,6 +1,6 @@
 {
   "name": "@better-apps/query",
-  "version": "0.29.0",
+  "version": "0.29.1",
   "description": "Typed queries and mutations shared by Better Apps features and React.",
   "license": "MIT",
   "type": "module",

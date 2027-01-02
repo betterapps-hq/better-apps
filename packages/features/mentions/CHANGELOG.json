@@ -2,6 +2,33 @@
   "name": "@better-apps/mentions",
   "entries": [
     {
+      "date": "Sat, 02 Jan 2027 10:12:19 GMT",
+      "version": "0.8.3",
+      "tag": "@better-apps/mentions_v0.8.3",
+      "comments": {
+        "patch": [
+          {
+            "author": "beachball",
+            "package": "@better-apps/mentions",
+            "comment": "Bump @better-apps/query to v0.29.1",
+            "commit": "not available"
+          },
+          {
+            "author": "beachball",
+            "package": "@better-apps/mentions",
+            "comment": "Bump better-apps to v0.29.1",
+            "commit": "not available"
+          },
+          {
+            "author": "beachball",
+            "package": "@better-apps/mentions",
+            "comment": "Bump @better-apps/react to v0.29.1",
+            "commit": "not available"
+          }
+        ]
+      }
+    },
+    {
       "date": "Sat, 02 Jan 2027 08:34:38 GMT",
       "version": "0.8.2",
       "tag": "@better-apps/mentions_v0.8.2",

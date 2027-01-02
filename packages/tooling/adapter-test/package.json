@@ -1,6 +1,6 @@
 {
   "name": "@better-apps/adapter-test",
-  "version": "0.29.0",
+  "version": "0.29.1",
   "description": "Shared database adapter contract tests for Better Apps.",
   "license": "MIT",
   "type": "module",

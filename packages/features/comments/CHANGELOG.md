@@ -1,8 +1,20 @@
 # Change Log - @better-apps/comments
 
-<!-- This log was last generated on Sat, 02 Jan 2027 08:34:38 GMT and should not be manually modified. -->
+<!-- This log was last generated on Sat, 02 Jan 2027 10:12:19 GMT and should not be manually modified. -->
 
 <!-- Start content -->
+
+## 0.12.2
+
+Sat, 02 Jan 2027 10:12:19 GMT
+
+### Patches
+
+- Bump @better-apps/anchors to v0.5.7
+- Bump @better-apps/mentions to v0.8.3
+- Bump @better-apps/query to v0.29.1
+- Bump @better-apps/react to v0.29.1
+- Bump better-apps to v0.29.1
 
 ## 0.12.1
 
