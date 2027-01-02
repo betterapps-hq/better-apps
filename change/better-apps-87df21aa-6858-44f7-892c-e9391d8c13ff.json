@@ -1,7 +1,0 @@
-{
-  "type": "minor",
-  "dependentChangeType": "patch",
-  "packageName": "better-apps",
-  "comment": "Plan managed services from enabled features and bind them through a deployment provider.",
-  "email": "ajcraswell@gmail.com"
-}

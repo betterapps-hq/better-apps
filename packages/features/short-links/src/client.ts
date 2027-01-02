@@ -3,6 +3,7 @@
 import type { BetterApp } from "better-apps"
 import {
   createStore,
+  refusalStatus,
   untilRemoved,
   type BetterAppsClient,
   type CallOptions,
@@ -171,6 +172,8 @@ function createShortLinksClientFor<SubjectType extends string>(
   const filters = new Map<string, LinkFilter>()
   const loading = new Map<string, Promise<void>>()
   const checking = new Map<string, Promise<void>>()
+  // A create's owner and target are known for certain only when its response arrives.
+  const pendingCreates = new Set<LinkFilter[]>()
 
   // A load's answer may have been read before a change made here since it was asked, so each change is numbered and
   // kept while a load is under way, then made again on top of its answer. Each is safe to make twice: a link listed
@@ -214,6 +217,18 @@ function createShortLinksClientFor<SubjectType extends string>(
       )
     }))
 
+  function clear(next: ShortLinksState = empty) {
+    calls.abort()
+    calls = new AbortController()
+    generation += 1
+    loading.clear()
+    checking.clear()
+    pendingCreates.clear()
+    asked.clear()
+    changes = []
+    store.setState(next)
+  }
+
   const fetchPage = (filter: LinkFilter, more: boolean): Promise<void> => {
     const key = listKey(filter)
     const going = loading.get(key)
@@ -249,7 +264,27 @@ function createShortLinksClientFor<SubjectType extends string>(
         }))
       } catch (error) {
         if (started === generation) {
-          setList(key, () => ({ state: "error", error: error as Error }))
+          const status = refusalStatus(error)
+          const failed: LinkList = { ...idle, state: "error", error: error as Error }
+          if (status === 401) {
+            const keys = Object.keys(store.getSnapshot().lists)
+            clear({ ...empty, lists: Object.fromEntries(keys.map((id) => [id, failed])) })
+          } else if (status) {
+            // The same link can also appear in an owner's list or the unfiltered list.
+            for (const refused of pendingCreates) {
+              refused.push(filter)
+            }
+            change((links) => links.filter((link) => !belongs(filter, link)))
+            eachList((list, other) =>
+              other.subjectType === filter.subjectType &&
+              other.subjectId === filter.subjectId &&
+              (!filter.owner || filter.owner === other.owner)
+                ? failed
+                : list
+            )
+          } else {
+            setList(key, () => ({ state: "error", error: error as Error }))
+          }
         }
         throw error
       } finally {
@@ -285,7 +320,7 @@ function createShortLinksClientFor<SubjectType extends string>(
         }
       } catch (error) {
         if (started === generation) {
-          set({ needsSignIn: before, state: "error", error: error as Error })
+          set({ needsSignIn: refusalStatus(error) ? false : before, state: "error", error: error as Error })
         }
         throw error
       } finally {
@@ -307,8 +342,15 @@ function createShortLinksClientFor<SubjectType extends string>(
     /** Makes a link and puts it first in the loaded lists it belongs in. */
     async create(input: BrowserLinkInput<SubjectType>): Promise<NewShortLink> {
       const started = generation
-      const link = fromJson(((await run("create", input)) as Answer).link) as NewShortLink
-      if (started === generation) {
+      const refused: LinkFilter[] = []
+      pendingCreates.add(refused)
+      let link: NewShortLink
+      try {
+        link = fromJson(((await run("create", input)) as Answer).link) as NewShortLink
+      } finally {
+        pendingCreates.delete(refused)
+      }
+      if (started === generation && !refused.some((filter) => belongs(filter, link))) {
         change((links, filter) =>
           belongs(filter, link) && !links.some((had) => had.id === link.id) ? [link, ...links] : [...links]
         )
@@ -341,15 +383,8 @@ function createShortLinksClientFor<SubjectType extends string>(
     checkSignIn: (subject: LinkSubject<SubjectType>) => fetchSignInCheck(subject),
     /** Empties the store and cancels calls under way, such as when someone else signs in. */
     reset() {
-      calls.abort()
-      calls = new AbortController()
-      generation += 1
-      loading.clear()
-      checking.clear()
       filters.clear()
-      asked.clear()
-      changes = []
-      store.setState(empty)
+      clear()
     }
   }
 }

@@ -428,6 +428,8 @@ await client.events.cancel({ eventId: "e1" })
   dates they know back into `Date`s.
 - A failed call throws a `BetterAppsClientError` with the server's `code`, `status` and `issues`, or `NETWORK_ERROR`
   when the server can't be reached.
+- `refusalStatus(error)` returns 401, 403 or 404 for an access refusal, using the HTTP status or the app's error code.
+  It returns `undefined` for other failures.
 - Each call takes a `signal` as its last argument, such as `client.events.list(input, { signal })`. A cancelled call
   throws `ABORTED`. One cancelled while `headers` resolve is never sent, so a sign-out can stop calls that would
   otherwise go out with the next person's token.
@@ -438,18 +440,40 @@ await client.events.cancel({ eventId: "e1" })
 - `createStore(initial)` makes the store feature clients keep their state in: `getSnapshot`, `subscribe` and `setState`,
   which framework layers such as [`@better-apps/react`](../../integrations/react/README.md) bind to.
 
+### Batching record loads
+
+Use `createSubjectLoader(max, read)` from `better-apps/client` to group calls to `load(subjectType, subjectIds)` in the
+same tick. The loader combines duplicate IDs for each subject type and calls `read(subjectType, ids)` once per page. It
+limits each page to `max` records and splits long addresses with `splitForAddress`.
+
+Each call waits for its own pages. If one page fails, only callers that requested an ID on that page receive the error.
+For example, with a limit of 50 records, a caller that requests records 1–50 can succeed even if another caller's
+request for record 51 fails.
+
+Call `reset()` when the viewer changes. It rejects queued loads with `ABORTED`. The feature client handles requests
+already in flight and updates its own store.
+
 ### Shared queries
 
 Scheduling and webhooks each use one `createQueryStore` per client. A feature supplies its read function and describes
 which responses contain pages. It can also identify a record it already knows is gone. The store indexes reads by
-`queryKey(name, input)`, ignoring the order of top-level filters.
+`queryKey(name, input)`, ignoring the order of top-level filters. Use `parseQueryKey(key)` on a key from `queryKey` to
+recover the name and serialized input. Dates become strings and filters with undefined values drop out.
 
 - `show` keeps a read current while a view is open. Call the returned function when the view closes. `refresh` polls
   visible reads and leaves requests in progress alone.
 - `loadMore` waits for a refresh and uses its new cursor. Concurrent requests share one next page. If the refresh fails,
-  the store records the error and skips the page. Access refusals clear the previous answer.
+  the store records the error and skips the page. A refresh tries to refill the visible list, fetching up to 100 rows
+  per request. The store drops duplicate rows by `id` or the feature's `idOf` function.
+- `UNAUTHENTICATED`, `FORBIDDEN` and `NOT_FOUND` clear the previous answer. HTTP 401, 403 and 404 do the same even
+  without a JSON error body. Supply `accessKey(name, input, refusal)` to clear related answers together. For each read,
+  `refusal.name` identifies the request that failed and `refusal.status` gives its HTTP status or the equivalent of its
+  error code. The store discards cached results and ignores outstanding responses with the same access key. Other
+  failures keep the previous data visible. When a related read is on screen, `errorFor(input, relatedStatus)` can supply
+  that read’s own error. For example, a list can report a permission denial while its records stay hidden as missing.
 - `write` shares a pending request by key and tracks the affected ids. After a successful change, the feature calls
-  `invalidate` to update cached records, discard obsolete responses and reload visible reads.
+  `invalidate` to update cached records, discard obsolete responses and reload visible reads. Subscribers receive one
+  snapshot with the local changes and all visible refreshes, then one update as each response arrives.
 - `reset` cancels requests, forgets cached data and reloads visible reads for the new session.
 
 ## Events

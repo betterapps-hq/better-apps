@@ -1,7 +1,0 @@
-{
-  "type": "minor",
-  "comment": "Test custom database adapters against the shared contract.",
-  "packageName": "@better-apps/adapter-test",
-  "email": "ajcraswell@gmail.com",
-  "dependentChangeType": "patch"
-}

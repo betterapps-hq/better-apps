@@ -12,6 +12,7 @@ import {
   type CallOptions,
   type Store
 } from "better-apps/client"
+import { accessKey } from "./accessKey.js"
 import type { SchedulingFeature } from "./feature.js"
 import type { Viewer } from "./records.js"
 
@@ -220,6 +221,7 @@ function createClientFor(api: Record<CallName, (input: unknown, options: CallOpt
   }
 
   const { write, reset, invalidate, ...queries } = createQueryStore<ReadName, Answer>({
+    accessKey,
     read(name, input, signal) {
       return name === "listBusyTimes" ? readBusyTimes(input, signal) : send(name, input, signal)
     },

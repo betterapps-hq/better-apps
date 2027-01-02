@@ -1,0 +1,26 @@
+{
+  "name": "@better-apps/core",
+  "entries": [
+    {
+      "date": "Fri, 01 Jan 2027 13:52:11 GMT",
+      "version": "0.26.0",
+      "tag": "@better-apps/core_v0.26.0",
+      "comments": {
+        "minor": [
+          {
+            "author": "ajcraswell@gmail.com",
+            "package": "@better-apps/core",
+            "commit": "781bcc29a82a95aeeaf6be63887830b7aaecd949",
+            "comment": "Provide database contracts, schema types and a shared adapter factory."
+          },
+          {
+            "author": "ajcraswell@gmail.com",
+            "package": "@better-apps/core",
+            "commit": "36b0c89e47f601eced0549d93692e2fec5fc8fdc",
+            "comment": "Support custom SQL ID generators, preserve mapped fields and JSON types, and reject conflicting or invalid writes."
+          }
+        ]
+      }
+    }
+  ]
+}

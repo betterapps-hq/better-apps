@@ -1,17 +1,15 @@
 // React hooks over the webhooks store, with no UI: apps bring their own forms, lists and buttons.
-import { useBetterApps, useStore, useWriteError } from "@better-apps/react"
+import { useBetterApps, usePending, useQueryPage, useQueryRead, useWriteError } from "@better-apps/react"
 import type { BetterApp } from "better-apps"
 import { BetterAppsClientError, type Serialized } from "better-apps/client"
-import { useCallback, useEffect, useMemo } from "react"
+import { useCallback, useMemo } from "react"
 import {
   createWebhooksClient,
-  readKey,
   type ConnectableName,
   type EventName,
   type InputOf,
   type OutputOf,
   type PagedName,
-  type Read,
   type ReadName,
   type Sent,
   type ShownConnection,
@@ -193,23 +191,10 @@ const useWebhooksClient = (): WebhooksClient => createWebhooksClient(useBetterAp
 
 const none: never[] = []
 
-const inputIn = <Name extends ReadName>(key: string) => (JSON.parse(key) as [Name, InputOf<BetterApp, Name>])[1]
-
-/** Keeps a read current while it's on screen. */
 function useRead<Name extends ReadName>(name: Name, input: InputOf<BetterApp, Name> | null) {
   const webhooks = useWebhooksClient()
-  const key = input === null ? null : readKey(name, input)
-  const read = useStore(webhooks.store, ({ reads }) => (key === null ? undefined : reads[key])) as
-    | Read<OutputOf<BetterApp, Name>>
-    | undefined
-  const person = useStore(webhooks.store, (state) => state.person)
-  useEffect(() => (key === null ? undefined : webhooks.show(name, inputIn<Name>(key))), [webhooks, name, key])
-  const refresh = useCallback(async () => {
-    if (key !== null) {
-      await webhooks.load(name, inputIn<Name>(key))
-    }
-  }, [webhooks, name, key])
-  const data = read?.data ?? null
+  const { key, person, read, refresh } = useQueryRead(webhooks, name, input)
+  const data = (read?.data ?? null) as OutputOf<BetterApp, Name> | null
   const result: ReadResult = {
     state: key === null ? "idle" : (read?.state ?? "loading"),
     error: read?.error ?? null,
@@ -222,12 +207,8 @@ function useRead<Name extends ReadName>(name: Name, input: InputOf<BetterApp, Na
 
 function usePages<Name extends PagedName>(name: Name, input: InputOf<BetterApp, Name> | null) {
   const { webhooks, key, data, result, about } = useRead(name, input)
-  const loadMore = useCallback(async () => {
-    if (key !== null) {
-      await webhooks.loadMore(name, inputIn<Name>(key))
-    }
-  }, [webhooks, name, key])
-  return { webhooks, about, data, result: { ...result, hasMore: Boolean(data?.cursor), loadMore } }
+  const page = useQueryPage(webhooks, key, data?.cursor)
+  return { webhooks, about, data, result: { ...result, ...page } }
 }
 
 /** Where two reads stand that a page shows as one. */
@@ -252,17 +233,11 @@ const hasCode = (error: unknown, code: string) => error instanceof BetterAppsCli
 /** Makes changes, and remembers why the latest was refused for as long as the hook is about the same thing. */
 function useWrites(webhooks: WebhooksClient, about: string, ids: readonly string[]) {
   const { run, writeError } = useWriteError(about)
-  const pending = useStore(webhooks.store, (state) => state.pending)
+  const isPending = usePending(webhooks.store, ids)
   const write = useCallback(
     <Name extends WriteName>(name: Name, input: unknown): Promise<OutputOf<BetterApp, Name> | null> =>
       run(() => webhooks.write(name, input as InputOf<BetterApp, Name>)),
     [webhooks, run]
-  )
-  const joined = ids.join("\n")
-  const isPending = useCallback(
-    (id?: string) =>
-      id === undefined ? joined.split("\n").some((own) => pending.includes(own)) : pending.includes(id),
-    [pending, joined]
   )
   return { write, writes: { writeError, isPending } }
 }

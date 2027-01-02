@@ -1,7 +1,0 @@
-{
-  "type": "none",
-  "comment": "Use shared database test helpers and remove the direct Drizzle test dependency.",
-  "packageName": "@better-apps/mentions",
-  "email": "ajcraswell@gmail.com",
-  "dependentChangeType": "patch"
-}

@@ -1,6 +1,6 @@
 {
   "type": "patch",
-  "comment": "Preserve live changes and other pending edits when the server rejects an optimistic update.",
+  "comment": "Clear refused threads, filters and counts, and ignore older responses that could restore them.",
   "packageName": "@better-apps/comments",
   "email": "ajcraswell@gmail.com",
   "dependentChangeType": "patch"

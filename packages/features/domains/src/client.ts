@@ -1,7 +1,14 @@
 // The framework-free browser half of domains: a store of the organization's domains that any framework binds to, for
 // a settings screen. It imports no server code.
 import type { BetterApp } from "better-apps"
-import { createStore, untilRemoved, type BetterAppsClient, type Serialized, type Store } from "better-apps/client"
+import {
+  createStore,
+  refusalStatus,
+  untilRemoved,
+  type BetterAppsClient,
+  type Serialized,
+  type Store
+} from "better-apps/client"
 import type { Domain, DomainList } from "./feature.js"
 
 export type { Domain, DomainList } from "./feature.js"
@@ -70,8 +77,20 @@ function createDomainsClientFor(call: Call): DomainsClient {
   let generation = 0
   let loading: Promise<void> | null = null
 
+  // Replay successful edits over the server snapshot, including edits made during the first load.
+  type Edit = (domains: Domain[]) => Domain[]
+  let edits: Edit[] | undefined
+  function change(edit: Edit) {
+    edits?.push(edit)
+    store.setState((state) =>
+      state.list ? { ...state, list: { ...state.list, domains: edit(state.list.domains) } } : state
+    )
+  }
+
   async function loadList(): Promise<void> {
     const started = generation
+    const pending: Edit[] = []
+    edits = pending
     store.setState((state) => ({ ...state, state: "loading", error: null }))
     try {
       const list = (await call("domains", "list")) as Serialized<DomainList>
@@ -79,12 +98,17 @@ function createDomainsClientFor(call: Call): DomainsClient {
         store.setState((state) => ({
           ...state,
           state: "ready",
-          list: { ...list, domains: list.domains.map(fromJson) }
+          list: { ...list, domains: pending.reduce((rows, edit) => edit(rows), list.domains.map(fromJson)) }
         }))
       }
     } catch (caught) {
       if (started === generation) {
-        store.setState((state) => ({ ...state, state: "error", error: caught as Error }))
+        store.setState((state) => ({
+          ...state,
+          state: "error",
+          error: caught as Error,
+          list: refusalStatus(caught) ? null : state.list
+        }))
       }
       throw caught
     }
@@ -103,16 +127,12 @@ function createDomainsClientFor(call: Call): DomainsClient {
 
   /** Puts a domain the server returned in the list, in its place or last, and keeps one primary domain. */
   const put = (domain: Domain) =>
-    store.setState((state) => {
-      if (!state.list) {
-        return state
-      }
-      const others = state.list.domains.map((existing) =>
+    change((domains) => {
+      const others = domains.map((existing) =>
         domain.primary && existing.id !== domain.id ? { ...existing, primary: false } : existing
       )
       const index = others.findIndex((existing) => existing.id === domain.id)
-      const next = index === -1 ? [...others, domain] : others.map((existing, at) => (at === index ? domain : existing))
-      return { ...state, list: { ...state.list, domains: next } }
+      return index === -1 ? [...others, domain] : others.map((existing, at) => (at === index ? domain : existing))
     })
 
   /** Runs a call for one domain, marking it busy meanwhile. Answers for a previous person are dropped. */
@@ -140,8 +160,12 @@ function createDomainsClientFor(call: Call): DomainsClient {
   return {
     store,
     load(): Promise<void> {
+      const started = generation
       loading ??= loadList().finally(() => {
-        loading = null
+        if (started === generation) {
+          loading = null
+          edits = undefined
+        }
       })
       return loading
     },
@@ -171,15 +195,7 @@ function createDomainsClientFor(call: Call): DomainsClient {
         domainId,
         "remove",
         () => untilRemoved(call("domains", "remove", { domainId })),
-        () =>
-          store.setState((state) =>
-            state.list
-              ? {
-                  ...state,
-                  list: { ...state.list, domains: state.list.domains.filter((domain) => domain.id !== domainId) }
-                }
-              : state
-          )
+        () => change((domains) => domains.filter((domain) => domain.id !== domainId))
       )
     },
     setPrimary(domainId: string, primary = true): Promise<Domain> {
@@ -192,6 +208,7 @@ function createDomainsClientFor(call: Call): DomainsClient {
     },
     reset(): void {
       generation++
+      edits = undefined
       loading = null
       store.setState(empty)
     }

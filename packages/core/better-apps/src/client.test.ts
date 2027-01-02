@@ -4,6 +4,7 @@ import {
   BetterAppsClientError,
   createBetterAppsClient,
   createStore,
+  createSubjectLoader,
   splitForAddress,
   untilRemoved,
   type CallOptions,
@@ -322,6 +323,59 @@ describe("untilRemoved", () => {
     await expect(untilRemoved(refuse("NOT_FOUND"))).resolves.toBeUndefined()
     await expect(untilRemoved(refuse("FORBIDDEN"))).rejects.toMatchObject({ code: "FORBIDDEN" })
     await expect(untilRemoved(Promise.reject(new Error("NOT_FOUND")))).rejects.toThrow("NOT_FOUND")
+  })
+})
+
+describe("createSubjectLoader", () => {
+  type Read = Parameters<typeof createSubjectLoader>[1]
+
+  it("shares duplicate IDs within a type and only waits for the pages a caller needs", async () => {
+    let release!: () => void
+    const slow = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const read = vi.fn<Read>(async (_type, ids) => {
+      if (ids.includes("c")) {
+        await slow
+      }
+    })
+    const loader = createSubjectLoader(2, read)
+    const first = loader.load("invoice", ["a", "a", "b"])
+    const both = loader.load("invoice", ["b", "c"])
+    const other = loader.load("page", ["a"])
+    await Promise.all([first, other, loader.load("page", [])])
+    expect(read.mock.calls).toEqual([
+      ["invoice", ["a", "b"]],
+      ["invoice", ["c"]],
+      ["page", ["a"]]
+    ])
+    release()
+    await both
+  })
+
+  it("isolates a synchronous read error to its own page", async () => {
+    const error = new Error("Invalid record")
+    const read = vi
+      .fn<Read>()
+      .mockResolvedValue(undefined)
+      .mockImplementationOnce(() => {
+        throw error
+      })
+    const loader = createSubjectLoader(1, read)
+    const first = loader.load("invoice", ["invalid"])
+    const second = loader.load("invoice", ["valid"])
+    await Promise.all([expect(first).rejects.toBe(error), expect(second).resolves.toBeUndefined()])
+  })
+
+  it("cancels queued loads without cancelling the next person's load of the same record", async () => {
+    const read = vi.fn<Read>().mockResolvedValue(undefined)
+    const loader = createSubjectLoader(2, read)
+    const cancelled = loader.load("invoice", ["old", "a"])
+    loader.reset()
+    const current = loader.load("invoice", ["a"])
+    await expect(cancelled).rejects.toMatchObject({ code: "ABORTED" })
+    await current
+    expect(read.mock.calls).toEqual([["invoice", ["a"]]])
   })
 })
 

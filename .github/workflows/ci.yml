@@ -16,6 +16,7 @@ jobs:
       command: |
         if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
           pnpm check:change
+          pnpm list -r --depth -1 --json | node internal/api-tools/src/check-published.ts
         fi
         pnpm check && pnpm check:unused && pnpm check:api && pnpm build
   # Every package's tests on SQLite, with their coverage. Those that take minutes each have a runner to themselves. The

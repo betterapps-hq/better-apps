@@ -1,8 +1,75 @@
 import { act, render, renderHook, screen } from "@testing-library/react"
-import { BetterAppsClientError, createBetterAppsClient, createStore } from "better-apps/client"
+import { BetterAppsClientError, createBetterAppsClient, createQueryStore, createStore } from "better-apps/client"
 import type { ReactNode } from "react"
 import { describe, expect, it, vi } from "vite-plus/test"
-import { BetterAppsProvider, useBetterApps, useStore, useWriteError } from "./index.js"
+import {
+  BetterAppsProvider,
+  useBetterApps,
+  usePending,
+  useQueryPage,
+  useQueryRead,
+  useStore,
+  useWriteError
+} from "./index.js"
+
+describe("shared queries", () => {
+  it("keeps one subscription across equivalent inputs and stops on null", async () => {
+    const read = vi.fn<() => Promise<{ rows: number[] }>>(async () => ({ rows: [1] }))
+    const client = createQueryStore({ read })
+    const show = vi.spyOn(client, "show")
+    const view = renderHook((input: object | null) => useQueryRead(client, "list", input), {
+      initialProps: { a: 1, b: 2 } as object | null
+    })
+    await act(async () => view.result.current.refresh())
+    expect(view.result.current.read?.data).toEqual({ rows: [1] })
+    view.rerender({ b: 2, a: 1 })
+    expect(show).toHaveBeenCalledTimes(1)
+    view.rerender(null)
+    const before = read.mock.calls.length
+    await act(async () => {
+      client.refresh()
+      await view.result.current.refresh()
+    })
+    expect(view.result.current.read).toBeUndefined()
+    expect(read).toHaveBeenCalledTimes(before)
+  })
+
+  it("loads the next page for the active key only", async () => {
+    const client = createQueryStore({
+      read: async (_, input) =>
+        input.cursor ? { rows: [{ id: "2" }], cursor: null } : { rows: [{ id: "1" }], cursor: "next" },
+      page: () => ({ rows: "rows" })
+    })
+    const view = renderHook(
+      (enabled) => {
+        const { key, read } = useQueryRead(client, "list", enabled ? { limit: 1 } : null)
+        const data = read?.data as { rows: object[]; cursor: string | null } | undefined
+        return { data, ...useQueryPage(client, key, data?.cursor) }
+      },
+      { initialProps: true }
+    )
+    await act(async () => client.load("list", { limit: 1 }))
+    expect(view.result.current.hasMore).toBe(true)
+    await act(async () => view.result.current.loadMore())
+    expect(view.result.current.data?.rows).toEqual([{ id: "1" }, { id: "2" }])
+    expect(view.result.current.hasMore).toBe(false)
+    view.rerender(false)
+    const more = vi.spyOn(client, "loadMore")
+    await view.result.current.loadMore()
+    expect(more).not.toHaveBeenCalled()
+  })
+
+  it("treats an id containing a newline as one pending record", () => {
+    const { store } = createQueryStore({ read: async () => ({}) })
+    store.setState((state) => ({ ...state, pending: ["one\ntwo", "other"] }))
+    const { result } = renderHook(() => usePending(store, ["one\ntwo"]))
+    expect(result.current()).toBe(true)
+    expect(result.current("one")).toBe(false)
+    expect(result.current("other")).toBe(true)
+    act(() => store.setState((state) => ({ ...state, pending: ["other"] })))
+    expect(result.current()).toBe(false)
+  })
+})
 
 describe("useWriteError", () => {
   function pendingWrite() {

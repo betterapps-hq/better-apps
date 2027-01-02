@@ -480,6 +480,16 @@ describe("useRunStatus and useRunStatuses", () => {
     expect(asked()).toEqual(["statusMany", "statusMany", "statusMany"])
   })
 
+  it("requests each status once and keeps repeated rows in order on refresh", async () => {
+    const { hooks, show, sent } = page("lea")
+    const target = { ...design, flow: "client-sign-off" } as const
+    const hidden = { ...target, subjectId: "globex-site" }
+    const { result } = await show(() => hooks.useRunStatuses([target, hidden, target]))
+    await act(() => result.current.refresh())
+    expect(sent.map(({ body }) => body)).toEqual([{ records: [target, hidden] }, { records: [target, hidden] }])
+    expect(result.current.statuses).toMatchObject([{ approved: false }, null, { approved: false }])
+  })
+
   it("say the same of a record the viewer can't see, alone or in a list", async () => {
     const { hooks, show } = page("lea")
     const hidden = { subjectType: "design", subjectId: "globex-site", flow: "client-sign-off" } as const

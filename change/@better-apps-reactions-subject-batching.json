@@ -1,6 +1,6 @@
 {
-  "type": "none",
-  "comment": "Use shared database test helpers and remove the direct Drizzle test dependency.",
+  "type": "patch",
+  "comment": "Reject a reaction load only when a request for one of its records fails.",
   "packageName": "@better-apps/reactions",
   "email": "ajcraswell@gmail.com",
   "dependentChangeType": "patch"

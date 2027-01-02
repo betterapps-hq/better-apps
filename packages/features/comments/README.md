@@ -297,6 +297,9 @@ mentions along.
 
 ## In the browser
 
+A refused thread list clears the record’s other filters, comments and counts. A 401 on a list clears the session’s
+cached records. A temporary outage keeps the last successful result.
+
 The app's client needs `commentsHttp`, the addresses of the calls:
 
 ```ts

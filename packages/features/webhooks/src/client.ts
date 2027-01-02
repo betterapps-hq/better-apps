@@ -2,7 +2,6 @@
 // imports nothing that only a server needs.
 import type { BetterApp } from "better-apps"
 import {
-  BetterAppsClientError,
   createQueryStore,
   queryKey,
   type QueryData as Answer,
@@ -14,6 +13,7 @@ import {
   type Serialized,
   type Store
 } from "better-apps/client"
+import { accessKey, errorFor, type ReadName } from "./accessKey.js"
 import type { WebhookEventOf, WebhookEventType } from "./appTypes.js"
 import type { WebhooksFeature } from "./feature.js"
 import type {
@@ -212,33 +212,7 @@ export type InputOf<App, Name extends CallName> = Name extends keyof NarrowedInp
 /** What a call answers in a browser. */
 export type OutputOf<App, Name extends CallName> = Outputs<App>[Name]
 
-const reads = [
-  "list",
-  "get",
-  "listSecrets",
-  "getSecret",
-  "listDeliveries",
-  "listSubjectDeliveries",
-  "getDelivery",
-  "listAttempts",
-  "getAttempt",
-  "listEventTypes",
-  "getEventType",
-  "listQueueTypes",
-  "getQueueType",
-  "listSources",
-  "getSource",
-  "listSourceEvents",
-  "listConnections",
-  "getConnection",
-  "listConnectionSecrets",
-  "getConnectionSecret",
-  "listConnectionEvents",
-  "getReceivedEvent"
-] as const satisfies readonly CallName[]
-
-/** The calls that only read. The store has their answers. */
-export type ReadName = (typeof reads)[number]
+export type { ReadName }
 
 /** The lists that come a page at a time. */
 export type PagedName =
@@ -339,8 +313,6 @@ function deliveriesTo(destinationId: string, data: Answer | null): string[] {
     .map(({ id }) => id)
 }
 
-const gone = new BetterAppsClientError("NOT_FOUND", "It was removed.", { status: 404 })
-
 /** What a change is about, for `pending`. Something new has no id yet, so it goes by the name of its call. */
 function idsOf(name: WriteName, input: Answer): string[] {
   const { destinationId, connectionId, secretId, deliveryId, receivedEventId } = input
@@ -364,12 +336,11 @@ function createClientFor(api: Record<CallName, (input: unknown, options: CallOpt
     (await api[name](input, { signal })) as Answer
   const { write, reset, invalidate, ...queries } = createQueryStore<ReadName, Answer | undefined>({
     read: send,
+    accessKey,
+    errorFor: errorFor(removedIds),
     page(name) {
       const rows = pagedRows[name]
       return rows ? { rows } : undefined
-    },
-    errorFor(input) {
-      return Object.values(input).some((value) => removedIds.has(value)) ? gone : undefined
     }
   })
 

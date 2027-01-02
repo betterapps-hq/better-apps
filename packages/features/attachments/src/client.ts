@@ -4,7 +4,8 @@ import type { BetterApp } from "better-apps"
 import {
   BetterAppsClientError,
   createStore,
-  splitForAddress,
+  createSubjectLoader,
+  refusalStatus,
   untilRemoved,
   type BetterAppsClient,
   type CallOptions,
@@ -266,8 +267,7 @@ function createAttachmentsClientFor<Types extends AttachmentsTypes>(
   const reordering = new Map<string, { order: readonly string[]; count: number }>()
   // A record's reorders go to the server one after another, so the order it keeps is the last one asked for.
   const reorderChains = new Map<string, Promise<unknown>>()
-  const queued = new Map<string, Map<string, { resolve: () => void; reject: (error: unknown) => void }[]>>()
-  let flushing: Promise<void> | null = null
+  const lists = createSubjectLoader(pageSize, loadList)
   // Loads of limits under way, by subject type, so every part of a page that needs them shares one call.
   const settingsLoads = new Map<string, Promise<AttachmentSettings>>()
   // Answers to calls made before a reset() belong to the previous person, so they change the store only in their
@@ -301,7 +301,7 @@ function createAttachmentsClientFor<Types extends AttachmentsTypes>(
       return current ? { ...state, uploads: { ...state.uploads, [id]: { ...current, ...change } } } : state
     })
 
-  async function loadList(subjectType: string, subjectIds: string[]) {
+  async function loadList(subjectType: string, subjectIds: readonly string[]) {
     const current = scoped()
     const started = new Map(subjectIds.map((id) => [id, versions.get(subjectKey(subjectType, id)) ?? 0]))
     for (const id of subjectIds) {
@@ -330,57 +330,29 @@ function createAttachmentsClientFor<Types extends AttachmentsTypes>(
       }
     } catch (error) {
       if (current()) {
-        for (const id of subjectIds) {
-          setSubject(subjectKey(subjectType, id), (subject) => ({ ...subject, state: "error", error: error as Error }))
+        const status = refusalStatus(error)
+        const keys =
+          status === 401
+            ? Object.keys(store.getSnapshot().subjects)
+            : subjectIds.map((id) => subjectKey(subjectType, id))
+        if (status === 401) {
+          reset()
+        }
+        for (const key of keys) {
+          if (status) {
+            bases.delete(key)
+            bump(key)
+          }
+          refresh(key, () => ({ state: "error", error: error as Error }))
         }
       }
       throw error
     }
   }
 
-  /** Sends the loads asked for in this tick, up to 20 records a call per subject type. */
-  async function flush() {
-    await Promise.resolve()
-    flushing = null
-    const batches = [...queued]
-    queued.clear()
-    await Promise.all(
-      batches.flatMap(([subjectType, waiting]) =>
-        splitForAddress([...waiting.keys()], "subjectIds", pageSize).map(async (page) => {
-          const settle = (outcome: "resolve" | "reject", error?: unknown) => {
-            for (const id of page) {
-              for (const waiter of waiting.get(id) ?? []) {
-                if (outcome === "resolve") {
-                  waiter.resolve()
-                } else {
-                  waiter.reject(error)
-                }
-              }
-            }
-          }
-          await loadList(subjectType, page).then(
-            () => settle("resolve"),
-            (error: unknown) => settle("reject", error)
-          )
-        })
-      )
-    )
-  }
-
   /** Loads records' files. Loads asked for in the same tick go out together. */
   function load(subjectType: Types["subjectType"], subjectIds: readonly string[]): Promise<void> {
-    const waiting = queued.get(subjectType) ?? new Map()
-    queued.set(subjectType, waiting)
-    const done = Promise.all(
-      [...new Set(subjectIds)].map(
-        (id) =>
-          new Promise<void>((resolve, reject) => {
-            waiting.set(id, [...(waiting.get(id) ?? []), { resolve, reject }])
-          })
-      )
-    ).then(() => undefined)
-    flushing ??= flush()
-    return done
+    return lists.load(subjectType, subjectIds)
   }
 
   /** Loads the limits for a subject type, or for files on their own without one. Calls made meanwhile share its answer. */
@@ -745,14 +717,7 @@ function createAttachmentsClientFor<Types extends AttachmentsTypes>(
     generation += 1
     controller.abort()
     controller = new AbortController()
-    // Loads asked for this tick haven't gone out yet, so they never do.
-    const cancelled = new BetterAppsClientError("ABORTED", "The call was cancelled.", { status: 0 })
-    for (const waiting of queued.values()) {
-      for (const waiter of [...waiting.values()].flat()) {
-        waiter.reject(cancelled)
-      }
-    }
-    queued.clear()
+    lists.reset()
     bases.clear()
     versions.clear()
     reordering.clear()

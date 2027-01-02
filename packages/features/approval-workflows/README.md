@@ -393,6 +393,9 @@ They need a `BetterAppsProvider` above them, from `@better-apps/react`.
 
 ### Every hook
 
+`useRunStatuses` requests each distinct target once per refresh, in batches of up to 50. The result follows the input
+order, including repeated targets.
+
 | Hook                                                 | Has                                                                                                                                                  |
 | ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `useDesignApproval(record)`                          | The `design-approval` flow's latest `run`, the `viewer`, and `start`, `approve`, `reject`, `requestChanges`, `abstain`, `retract`, `renew`, `cancel` |
@@ -454,7 +457,8 @@ const { entries: thisYear } = useOrganizationHistory({ from: startOfYear })
 
 - **Each has a `state`**: `loading`, `ready` or `error`, or `idle` when it's given `null` or an empty list. It stays
   `ready` while it's read again, so nothing flickers or loses focus. `error` says why the latest read failed. What was
-  read before stays, unless the server says the viewer can't see it.
+  read before stays during temporary failures. An access refusal clears that read and excludes it from `dehydrate()`.
+  This includes HTTP 401, 403 and 404 responses even when a proxy sends an empty body.
 - **A write returns `null` when it's refused.** Only the most recently started write can set `writeError`. In
   `useOrganizationFlows`, this also applies to `get`.
 - **`approve`, `reject`, `requestChanges` and `abstain` each send `respond` with their decision**, for the step the page

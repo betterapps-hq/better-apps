@@ -169,6 +169,9 @@ them to a file's `url`.
 
 ## In the browser
 
+A refused file list clears the affected records and their cached file order. A 401 on a list clears the session’s cached
+records. A temporary outage keeps the last successful result.
+
 `@better-apps/attachments/client` keeps records' files and uploads in a store:
 
 ```ts
@@ -179,6 +182,9 @@ import { createBetterAppsClient } from "better-apps/client"
 const client = createBetterAppsClient<App>({ http: { attachments: attachmentsHttp } })
 const attachments = createAttachmentsClient(client)
 ```
+
+`attachments.load(subjectType, subjectIds)` [batches requests](../../core/better-apps/README.md#batching-record-loads)
+for up to 20 records at a time. Each call waits only for the pages containing its records.
 
 `@better-apps/attachments/react` has hooks over it, with no UI:
 

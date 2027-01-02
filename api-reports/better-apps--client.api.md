@@ -81,6 +81,12 @@ export function createQueryStore<Name extends string, Result>(options: QueryOpti
 // @public
 export function createStore<State>(initial: State): Store<State>;
 
+// @public
+export function createSubjectLoader(max: number, read: (subjectType: string, subjectIds: readonly string[]) => Promise<void>): {
+    load(subjectType: string, subjectIds: readonly string[]): Promise<void>;
+    reset(): void;
+};
+
 // Warning: (ae-forgotten-export) The symbol "IsServerOnly" needs to be exported by the entry point client.d.ts
 // Warning: (ae-forgotten-export) The symbol "CallInput" needs to be exported by the entry point client.d.ts
 // Warning: (ae-forgotten-export) The symbol "CallOutput" needs to be exported by the entry point client.d.ts
@@ -104,6 +110,12 @@ export const largestPage = 100;
 export const pageSize = 20;
 
 // @public
+export function parseQueryKey<Name extends string = string, Input extends object = QueryData>(key: string): {
+    name: Name;
+    input: Input;
+};
+
+// @public
 export type QueryData = Record<string, unknown>;
 
 // @public
@@ -112,12 +124,16 @@ export function queryKey(name: string, input: object): string;
 // @public
 export type QueryOptions<Name extends string> = {
     read(name: Name, input: QueryData, signal: AbortSignal): Promise<QueryData>;
+    accessKey?(name: Name, input: QueryData, refusal: {
+        name: Name;
+        status: 401 | 403 | 404;
+    }): string;
     page?(name: Name, input: QueryData): {
         rows: string;
         all?: boolean;
         idOf?: (row: QueryData) => unknown;
     } | undefined;
-    errorFor?(input: QueryData): Error | undefined;
+    errorFor?(input: QueryData, relatedStatus?: 401 | 403 | 404): Error | undefined;
 };
 
 // @public
@@ -150,6 +166,9 @@ export type QueryStore<Name extends string, Result> = {
 };
 
 // @public
+export function refusalStatus(error: unknown): 401 | 403 | 404 | undefined;
+
+// @public
 export type Serialized<Value> = unknown extends Value ? JsonValue : Value extends JsonValue ? Value : Value extends Date ? string : Value extends (...args: never[]) => unknown ? never : Value extends readonly unknown[] ? {
     -readonly [Index in keyof Value]: Serialized<Value[Index]>;
 } : Value extends object ? {
@@ -172,7 +191,7 @@ export function untilRemoved(call: Promise<unknown>): Promise<void>;
 
 // Warnings were encountered during analysis:
 //
-// dist/client.d.ts:53:5 - (ae-forgotten-export) The symbol "FeatureHttp" needs to be exported by the entry point client.d.ts
+// dist/client.d.ts:54:5 - (ae-forgotten-export) The symbol "FeatureHttp" needs to be exported by the entry point client.d.ts
 
 // (No @packageDocumentation comment for this package)
 

@@ -6,6 +6,9 @@
 
 import type { BetterAppsClient } from 'better-apps/client';
 import { JSX } from 'react';
+import { QueryRead } from 'better-apps/client';
+import type { QueryState } from 'better-apps/client';
+import { QueryStore } from 'better-apps/client';
 import { ReactNode } from 'react';
 import type { Store } from 'better-apps/client';
 
@@ -17,6 +20,23 @@ export function BetterAppsProvider(input: {
 
 // @public
 export function useBetterApps<Client extends object = BetterAppsClient>(): Client;
+
+// @public
+export function usePending(store: Store<QueryState>, ids: readonly string[]): (id?: string) => boolean;
+
+// @public
+export function useQueryPage<Name extends string>(client: Pick<QueryStore<Name, unknown>, "loadMore">, key: string | null, cursor: string | null | undefined): {
+    hasMore: boolean;
+    loadMore: () => Promise<void>;
+};
+
+// @public
+export function useQueryRead<Name extends string>(client: Pick<QueryStore<Name, unknown>, "store" | "show" | "load">, name: Name, input: object | null): {
+    key: string | null;
+    person: number;
+    read: QueryRead<unknown> | undefined;
+    refresh: () => Promise<void>;
+};
 
 // @public
 export function useStore<State>(store: Store<State>): State;

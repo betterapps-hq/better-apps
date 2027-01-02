@@ -1,12 +1,82 @@
-import { describe, expect, it } from "vite-plus/test"
+import { BetterAppsClientError } from "better-apps/client"
+import { describe, expect, it, vi } from "vite-plus/test"
 import { cookieOf } from "../test/app.js"
 import { browser } from "../test/browser.js"
-import { listKey, subjectKey } from "./client.js"
+import { createShortLinksClient, listKey, subjectKey } from "./client.js"
 
 const inv1 = { subjectType: "invoice", subjectId: "inv-1" } as const
 const docs = { url: "https://docs.test/start" }
 
 describe("short links client", () => {
+  it.each([401, 403, 503])("keeps previously loaded records only for temporary failures (%i)", async (status) => {
+    const { client, api, as, app } = browser()
+    await api.create({ target: inv1 }, as("ada"))
+    const call = vi.fn<typeof client.$call>(client.$call)
+    const links = createShortLinksClient<typeof app>({ ...client, $call: call })
+    await links.load(inv1)
+    const records = () => links.store.getSnapshot().lists[listKey(inv1)]?.links
+    expect(records()).toHaveLength(1)
+    const error = new BetterAppsClientError("HTTP_ERROR", "", { status })
+    call.mockRejectedValueOnce(error)
+    await expect(links.load(inv1)).rejects.toBe(error)
+    expect(records()).toHaveLength(status === 503 ? 1 : 0)
+  })
+
+  it("keeps list filters when creating a link after a 401", async () => {
+    const { client, app } = browser()
+    const call = vi.fn<typeof client.$call>(client.$call)
+    const links = createShortLinksClient<typeof app>({ ...client, $call: call })
+    await links.load(inv1)
+    await links.load()
+    const error = new BetterAppsClientError("UNAUTHORIZED", "", { status: 401 })
+    call.mockRejectedValueOnce(error)
+    await expect(links.load()).rejects.toBe(error)
+    const link = await links.create({ target: docs })
+    const { lists } = links.store.getSnapshot()
+    expect(lists[listKey()]?.links).toEqual([link])
+    expect(lists[listKey(inv1)]?.links).toEqual([])
+  })
+
+  it.each([403, 404])("ignores only pending creations covered by a refused list (%i)", async (status) => {
+    const { client, app } = browser()
+    const call = vi.fn<typeof client.$call>(client.$call)
+    const links = createShortLinksClient<typeof app>({ ...client, $call: call })
+    await links.load(inv1)
+    await links.load()
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const delayed: typeof client.$call = async (...args) => {
+      await gate
+      return client.$call(...args)
+    }
+    call.mockImplementationOnce(delayed).mockImplementationOnce(delayed)
+    const hidden = links.create({ target: inv1 })
+    const visible = links.create({ target: docs })
+    const error = new BetterAppsClientError("HTTP_ERROR", "", { status })
+    call.mockRejectedValueOnce(error)
+    await expect(links.load(inv1)).rejects.toBe(error)
+    release()
+    const [, link] = await Promise.all([hidden, visible])
+    const { lists } = links.store.getSnapshot()
+    expect(lists[listKey(inv1)]?.links).toEqual([])
+    expect(lists[listKey()]?.links).toEqual([link])
+  })
+
+  it("removes refused links from overlapping lists and retains unrelated links", async () => {
+    const { client, api, as, app } = browser()
+    await api.create({ target: inv1 }, as("ada"))
+    const { link } = await api.create({ target: docs }, as("ada"))
+    const call = vi.fn<typeof client.$call>(client.$call)
+    const links = createShortLinksClient<typeof app>({ ...client, $call: call })
+    await links.load()
+    const error = new BetterAppsClientError("FORBIDDEN", "", { status: 403 })
+    call.mockRejectedValueOnce(error)
+    await expect(links.load(inv1)).rejects.toBe(error)
+    expect(links.store.getSnapshot().lists[listKey()]?.links.map((row) => row.id)).toEqual([link.id])
+  })
+
   it("loads a record's links with their dates as Dates, sharing a load under way", async () => {
     const { api, as, links, requests } = browser()
     await api.create({ target: inv1, expiresAt: new Date(Date.now() + 60_000) }, as("ada"))

@@ -1,10 +1,12 @@
 # Docs
 
 - [Packages and what each is for](../README.md#packages)
-- [Shared client queries, pagination and pending writes](../packages/core/better-apps/README.md#shared-queries)
+- [Batching record loads across feature clients](../packages/core/better-apps/README.md#batching-record-loads)
+- [Shared client queries, pagination, cache invalidation and pending writes](../packages/core/better-apps/README.md#shared-queries)
+- [React hooks for shared queries, pagination and pending writes](../packages/integrations/react/README.md#shared-queries)
 - [Write errors in React hooks](../packages/integrations/react/README.md#write-errors)
 - [Database schemas, field selection, joins, guarded counter updates and adapter factory](../packages/core/core/README.md)
-- [Database adapter support, JSON filters and bulk inserts](database-adapters.md)
+- [Database adapter support, atomic increments, JSON filters and bulk inserts](database-adapters.md)
 - [Database adapter contract tests, server suites, seed data and benchmarks](../packages/tooling/adapter-test/README.md)
 - [Testing features with Vitest, test apps and databases](../packages/tooling/testing/README.md)
 - [Generate and check live database schemas for Drizzle, Kysely and Prisma](../packages/tooling/cli/README.md)
@@ -25,25 +27,28 @@
 - [Short links spec, with links and their own codes on organizations' domains](../packages/features/short-links/docs/spec.md)
 - [Public API reports, and an OpenAPI spec of each feature's calls](../api-reports/README.md)
 - [Architecture spec: what's being built for timers, retries, removals, table names, paging and tests before launch](architecture-spec.md)
-- [Releases](releases.md)
+- [Releases and the npm registry check](releases.md)
 - [Deploying on Void](deploy-plan.md)
 - [Approval flows: steps, who they ask, votes and where they lead](../packages/features/approval-workflows/docs/flows.md)
 - [Approval flows an organization makes](../packages/features/approval-workflows/docs/organization-flows.md)
+- [Approval hooks, cached reads and access refusals](../packages/features/approval-workflows/README.md#every-hook)
 - [Approval checks: responding for a program, in the app or outside it](../packages/features/approval-workflows/docs/checks.md)
 - [Scheduling spec: hours, bookings, group events and rooms](../packages/features/scheduling/docs/spec.md), with its
   [calls](../packages/features/scheduling/docs/api.md),
-  [hooks and pagination](../packages/features/scheduling/docs/hooks.md),
+  [hooks, pagination and cache invalidation](../packages/features/scheduling/docs/hooks.md),
   [options](../packages/features/scheduling/docs/options.md), [tables](../packages/features/scheduling/docs/tables.md)
   and [tests](../packages/features/scheduling/docs/testing.md)
 - [Attachments spec: files on records, uploads, downloads and cleanup](../packages/features/attachments/docs/spec.md)
 - [Uploading through attachments with UploadCN](../packages/integrations/uploadcn/README.md)
 - [Webhooks spec: sending an app's events to other systems and taking in theirs, signed, retried and logged](../packages/features/webhooks/docs/spec.md),
-  with its [calls](../packages/features/webhooks/docs/api.md), [hooks](../packages/features/webhooks/docs/hooks.md),
+  with its [calls](../packages/features/webhooks/docs/api.md),
+  [hooks and cache invalidation](../packages/features/webhooks/docs/hooks.md),
   [options](../packages/features/webhooks/docs/options.md), [tables](../packages/features/webhooks/docs/tables.md),
   [customers' queues](../packages/features/webhooks/docs/queues.md),
   [receiving](../packages/features/webhooks/docs/receiving.md),
   [what a customer's receiver does](../packages/features/webhooks/docs/receivers.md) and
   [the features' events](../packages/features/webhooks/docs/events.md)
+- [Domains client and refresh behavior](../packages/features/domains/README.md#in-the-browser)
 - [Domains spec, with the one-time Cloudflare for SaaS setup](../packages/features/domains/docs/spec.md)
 - [Collaboration package](../packages/features/collaboration/README.md),
   [running the room server](../servers/collaboration/README.md),

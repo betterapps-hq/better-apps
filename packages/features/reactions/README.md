@@ -185,6 +185,10 @@ that [hears every event](../../core/better-apps/README.md#hearing-every-event) g
 
 ## In the browser
 
+If the server denies access to a record, the client clears its reactions and the lists of people who reacted. On a 401,
+the client clears cached data for the session. If only the names require sign-in, `useSubjectReactions` reloads the
+counts so visitors can still see public reactions. A temporary outage keeps the last successful result.
+
 `@better-apps/reactions/client` keeps reactions in a store any framework can bind to, with no server code in the bundle:
 
 ```ts
@@ -199,8 +203,9 @@ await reactions.toggle({ subjectType: "invoice", subjectId: "inv-1", emoji: "ðŸ‘
 ```
 
 - The Better Apps client needs `reactionsHttp`, the addresses of the calls.
-- `load` batches: loads asked for in the same tick go out together, up to 50 records per call. The first load of a
-  subject type also loads its settings, so a swap shows at once when each person has one reaction.
+- `load` [batches requests](../../core/better-apps/README.md#batching-record-loads) for up to 50 records at a time. Only
+  callers that requested records on a failed page receive that error. The first load of a subject type also loads its
+  settings, so a swap shows at once when each person has one reaction.
 - `react`, `unreact` and `toggle` show the change at once. The store keeps what the server confirmed apart from this
   tab's writes still going, which show on top of it, so a load or live event that lands meanwhile keeps them, and a
   refused write simply stops showing. Writes to one record go to the server in order, so quick toggles end where the

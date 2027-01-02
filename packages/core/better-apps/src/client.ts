@@ -9,9 +9,10 @@ import type { BetterAppsFeature } from "./feature.js"
 import type { ActionHttp, FeatureHttp, QueryKind } from "./http.js"
 
 export { BetterAppsClientError, createStore, type Store } from "./client-state.js"
+export { parseQueryKey, queryKey } from "./query-key.js"
 export {
   createQueryStore,
-  queryKey,
+  refusalStatus,
   type QueryData,
   type QueryOptions,
   type QueryRead,
@@ -388,4 +389,55 @@ export function splitForAddress(items: readonly string[], field: string, max: nu
     }
   }
   return pages
+}
+
+/** Groups same-tick loads by subject type. Each caller waits only for pages containing its own IDs. */
+export function createSubjectLoader(
+  max: number,
+  read: (subjectType: string, subjectIds: readonly string[]) => Promise<void>
+) {
+  const queued = new Map<string, { ids: Set<string>; pages: Promise<Map<string, Promise<void>>> }>()
+
+  async function dispatch(subjectType: string, ids: Set<string>) {
+    await Promise.resolve()
+    // A reset can be followed by a new batch of the same type before this microtask runs.
+    if (queued.get(subjectType)?.ids !== ids) {
+      throw new BetterAppsClientError("ABORTED", "The call was cancelled.", { status: 0 })
+    }
+    queued.delete(subjectType)
+    // A reader can throw before returning a promise. Keep that failure on its own page too.
+    const start = async (page: string[]) => read(subjectType, page)
+    const pages = new Map<string, Promise<void>>()
+    for (const page of splitForAddress([...ids], "subjectIds", max)) {
+      const request = start(page)
+      for (const id of page) {
+        pages.set(id, request)
+      }
+    }
+    return pages
+  }
+
+  return {
+    async load(subjectType: string, subjectIds: readonly string[]): Promise<void> {
+      if (!subjectIds.length) {
+        return
+      }
+      let batch = queued.get(subjectType)
+      if (!batch) {
+        const ids = new Set<string>()
+        batch = { ids, pages: dispatch(subjectType, ids) }
+        queued.set(subjectType, batch)
+      }
+      const requested = [...subjectIds]
+      for (const id of requested) {
+        batch.ids.add(id)
+      }
+      const pages = await batch.pages
+      await Promise.all(new Set(requested.map((id) => pages.get(id))))
+    },
+    /** Cancels unsent loads. The feature's client cancels requests already in flight. */
+    reset() {
+      queued.clear()
+    }
+  }
 }
