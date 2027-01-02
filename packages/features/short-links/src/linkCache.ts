@@ -3,7 +3,7 @@ import { queryKey, refusalStatus, type BetterAppsClient, type Serialized } from 
 import type { LinkFilter, BrowserLinkInput } from "./client"
 import type { LinkPage } from "./feature"
 import type { ShortLink, NewShortLink } from "./link"
-import type { UpdateLinkInput, LinkInput } from "./options"
+import type { UpdateLinkInput, LinkInput, ListLinksInput } from "./options"
 
 type LinkResult = { link: Link }
 type CreatedLink = { link: Serialized<NewShortLink> }
@@ -25,10 +25,14 @@ function belongs(filter: LinkFilter, link: Serialized<ShortLink>): boolean {
 type Link = Serialized<ShortLink>
 type Loaded = InfiniteData<Serialized<LinkPage>, string | null>
 const pending = new WeakMap<object, Set<LinkFilter[]>>()
-function change(client: object, apply: (links: Link[], filter: LinkFilter, first: boolean) => Link[], insert = false) {
+function change(client: object, apply: (links: Link[]) => Link[], created?: Link) {
   const cache = queryClientFor(client)
+  const reloads: Promise<unknown>[] = []
   for (const entry of cache.getQueryCache().findAll({ queryKey: ["shortLinks", "list"] })) {
-    const filter = (entry.queryKey[2] ?? {}) as LinkFilter
+    const filter = (entry.queryKey[2] ?? {}) as ListLinksInput
+    if (created && !belongs(filter, created)) {
+      continue
+    }
     if (entry.state.fetchStatus === "fetching") {
       void entry.cancel({ silent: true, revert: true })
       if (!entry.state.data) {
@@ -37,14 +41,23 @@ function change(client: object, apply: (links: Link[], filter: LinkFilter, first
         continue
       }
     }
+    if (created && filter.sort === "clicks" && entry.state.data) {
+      // The new link may belong on a later page. Let the server rebuild the loaded pages and their cursors.
+      reloads.push(entry.fetch())
+      continue
+    }
     cache.setQueryData<Loaded>(entry.queryKey, (current) => {
-      if (!current && !insert) {
+      if (!current && !created) {
         return undefined
       }
       const data = current ?? { pages: [{ links: [], cursor: null }], pageParams: [null] }
-      return { ...data, pages: data.pages.map((page, i) => ({ ...page, links: apply(page.links, filter, i === 0) })) }
+      return {
+        ...data,
+        pages: data.pages.map((page, i) => (created && i > 0 ? page : { ...page, links: apply(page.links) }))
+      }
     })
   }
+  return reloads
 }
 export function refuse(client: object, input: LinkFilter | undefined, error: unknown) {
   const status = refusalStatus(error)
@@ -116,12 +129,13 @@ export async function createLink<S extends string>(client: object, input: Browse
     signal.throwIfAborted()
     const { link } = result
     if (!refused.some((filter) => belongs(filter, link))) {
-      change(
+      const reloads = change(
         client,
-        (links, filter, first) =>
-          first && belongs(filter, link) && !links.some((row) => row.id === link.id) ? [link, ...links] : links,
-        true
+        (links) => (links.some((row) => row.id === link.id) ? links : [link, ...links]),
+        link
       )
+      // A failed refresh belongs to its list. The creation already succeeded.
+      await Promise.allSettled(reloads)
     }
     return result
   } finally {

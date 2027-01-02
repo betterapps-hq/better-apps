@@ -357,6 +357,20 @@ function createAttachmentsClientFor<Types extends AttachmentsTypes>(
     return load(subjectType, [subjectId]).catch(() => undefined)
   }
 
+  function patchAfterWrite(
+    subjectType: Types["subjectType"],
+    subjectId: string,
+    patch: (files: AttachedFile[]) => AttachedFile[]
+  ) {
+    const key = subjectKey(subjectType, subjectId)
+    const list = cache.getQueryData(keyOf(key))
+    // A write returns only the changed files. Patch a complete list or read it from the server.
+    if (list === undefined) {
+      return reloadAfterWrite(subjectType, subjectId)
+    }
+    setBase(key, patch(filesIn(list)))
+  }
+
   function loadSettings(subjectType?: Types["subjectType"]): Promise<AttachmentSettings> {
     return reload(client, attachmentSettings, subjectType === undefined ? {} : { subjectType })
   }
@@ -417,17 +431,18 @@ function createAttachmentsClientFor<Types extends AttachmentsTypes>(
     const completed = await (call("attachments", "completeUpload", { fileId: prepared.file.id }, { signal }) as Promise<
       Serialized<CompleteUploadResult>
     >)
-    if (current() && completed.attachment && key !== null && subjectId !== undefined) {
+    if (current() && completed.attachment && key !== null && subjectType !== undefined && subjectId !== undefined) {
       const changed = (versions.get(key) ?? 0) !== started
       bump(key)
-      const list = cache.getQueryState(keyOf(key))
-      if (changed || (list?.fetchStatus === "fetching" && list.data === undefined)) {
-        // A single upload can't replace an outstanding first page or a list changed by another write.
-        await reloadAfterWrite(subjectType as Types["subjectType"], subjectId)
+      if (changed) {
+        await reloadAfterWrite(subjectType, subjectId)
       } else {
         // At the place the server saved it, so the server's order shows whichever answer lands first.
         const attached = reviveFile<AttachedFile>(completed.attachment)
-        setBase(key, [...base(key).filter((item) => item.id !== attached.id), attached])
+        await patchAfterWrite(subjectType, subjectId, (files) => [
+          ...files.filter((item) => item.id !== attached.id),
+          attached
+        ])
         notify()
       }
     }
@@ -583,10 +598,9 @@ function createAttachmentsClientFor<Types extends AttachmentsTypes>(
     try {
       await untilRemoved(run("detach", { subjectType, subjectId, fileId }))
       if (current()) {
-        setBase(
-          key,
-          base(key).filter((file) => file.id !== fileId)
-        )
+        await patchAfterWrite(subjectType, subjectId, (files) => files.filter((file) => file.id !== fileId))
+      }
+      if (current()) {
         await refreshQueries(client, [
           ["attachments", "getFile"],
           ["attachments", "listOwnFiles"]
@@ -628,10 +642,11 @@ function createAttachmentsClientFor<Types extends AttachmentsTypes>(
       await write
       if (current()) {
         // The server wrote every position, so its list is now in this order.
-        setBase(key, inOrder(base(key), fileIds))
+        await patchAfterWrite(subjectType, subjectId, (files) => inOrder(files, fileIds))
+        if (!current()) {
+          return
+        }
         settle()
-        // A load still under way may have read the order from before the write, so its answer is dropped and it loads
-        // again.
         bump(key)
         notify()
       }

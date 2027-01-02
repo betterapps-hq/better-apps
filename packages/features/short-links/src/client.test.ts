@@ -132,6 +132,35 @@ describe("short links client", () => {
     expect(links.list()?.links.map((shown) => shown.code)).toEqual([url.code])
   })
 
+  it("keeps the most opened links first when creating a link across cached pages", async () => {
+    const { api, as, client, links } = browser()
+    const { link: popular } = await api.create({ target: inv1 }, as("ada"))
+    await api.recordClicks({ linkId: popular.id, clicks: [{ at: new Date() }] })
+    const { link: older } = await api.create({ target: inv1 }, as("ada"))
+    const { listLinks } = createShortLinksRepository().endpoints
+    const filter = { ...inv1, sort: "clicks", limit: 1 } as const
+    await listLinks.run(client, filter)
+    await listLinks.more(client, filter)
+    const added = await links.create({ target: inv1 })
+    expect(links.list(filter)?.links.map((row) => row.id)).toEqual([popular.id, added.id])
+    await listLinks.more(client, filter)
+    expect(links.list(filter)?.links.map((row) => row.id)).toEqual([popular.id, added.id, older.id])
+  })
+
+  it("reports a failed refresh on the sorted list without failing a successful creation", async () => {
+    const { client, app } = browser()
+    const error = new BetterAppsClientError("HTTP_ERROR", "", { status: 503 })
+    const call = vi.fn<typeof client.$call>(client.$call)
+    const links = createShortLinksClient<typeof app>({ ...client, $call: call })
+    const filter = { ...inv1, sort: "clicks" } as const
+    await links.load(filter)
+    call.mockImplementationOnce(client.$call).mockRejectedValueOnce(error)
+    const link = await links.create({ target: inv1 })
+    expect(links.list(filter)?.error).toBe(error)
+    await links.load(filter)
+    expect(links.list(filter)?.links.map((row) => row.id)).toEqual([link.id])
+  })
+
   it("takes a link out of the lists when someone else removed it first", async () => {
     const { api, links } = browser()
     const link = await links.create({ target: docs })

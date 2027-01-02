@@ -75,6 +75,13 @@ describe("attachments client", () => {
     expect(attachments.store.getSnapshot().subjects[subjectKey("ticket", "t-1")]?.state).toBe("error")
   })
 
+  it("keeps the files already on the record when uploading before the first read", async () => {
+    const { attachments, upload } = browser()
+    const { file } = await upload("bob", inv1)
+    const added = await attachments.upload(pick("next"), inv1)
+    expect(attachments.store.getSnapshot().subjects[key1]?.files.map((row) => row.id)).toEqual([file.id, added.id])
+  })
+
   it("keeps existing files when an upload finishes during the first read", async () => {
     const { attachments, answered, holdAnswer, upload } = browser()
     const { file } = await upload("bob", inv1)
@@ -88,6 +95,36 @@ describe("attachments client", () => {
     const [added] = await Promise.all([uploading, loading])
     expect(attachments.store.getSnapshot().subjects[key1]?.files.map((row) => row.id)).toEqual([file.id, added.id])
   })
+
+  it.each(["detach", "reorder"] as const)(
+    "keeps the full list when %s finishes during the first read",
+    async (action) => {
+      const { client, upload, answered } = browser()
+      const first = (await upload("bob", inv1)).file.id
+      const second = (await upload("bob", inv1)).file.id
+      let release!: () => void
+      const gate = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      const call = vi.fn<typeof client.$call>(client.$call).mockImplementationOnce(async (...args) => {
+        const result = await client.$call(...args)
+        await gate
+        return result
+      })
+      const attachments = createAttachmentsClient({ ...client, $call: call })
+      const loading = attachments.load("invoice", ["inv-1"])
+      await until(() => expect(answered).toContain("listFiles"))
+      if (action === "detach") {
+        await attachments.detach(inv1, first)
+      } else {
+        await attachments.reorder(inv1, [second, first])
+      }
+      release()
+      await loading
+      const files = attachments.store.getSnapshot().subjects[key1]?.files
+      expect(files?.map((file) => file.id)).toEqual(action === "detach" ? [second] : [second, first])
+    }
+  )
 
   it("uploads onto a record with progress, and adds the file to the record", async () => {
     const { attachments, progress } = browser()
