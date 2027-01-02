@@ -83,6 +83,13 @@ A missing precondition returns 428. A stale or incorrect ETag returns 412. Both 
 messages carry binary document operations, cursors and room events. Tickets never appear in URLs. Use the app's
 access-change workflow to reconcile an unfinished fence before reopening the record.
 
+The server sends a cursor move immediately when the recipient's socket is caught up. When frames are already queued, the
+[socket writer](src/room/writer.rs) drains up to 32 at a time. Within that batch it sends the latest compact position
+for each moving participant. Full positions, cursor clears and membership events preserve the context for subsequent
+moves. Every subscriber remains eligible for cursor updates, including those connected through a gateway. Document
+changes and save receipts keep their original order. Applications should use cursor positions for display and store any
+path that needs every point as document data.
+
 ## Checks
 
 ```powershell

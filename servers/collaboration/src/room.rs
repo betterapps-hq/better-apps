@@ -3,6 +3,7 @@ pub(crate) mod link;
 mod resources;
 mod rollout;
 pub(crate) mod scaling;
+mod writer;
 use crate::storage::Lease;
 use crate::{
     document::{self, Document},
@@ -20,7 +21,7 @@ use axum::{
     response::{IntoResponse, Response},
     routing::get,
 };
-use futures_util::{SinkExt, StreamExt};
+use futures_util::StreamExt;
 use scaling::{Controller, Metrics};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -479,18 +480,9 @@ async fn session(endpoint: Endpoint, room: Arc<Room>, id: u32, g: Arc<Grant>, po
         let Some(sink) = sink.as_mut() else {
             return std::future::pending::<()>().await;
         };
-        while let Some(Out(msg, _bytes)) = rx.recv().await {
-            // Flush immediately when caught up. Drain already queued frames in one write.
-            let write = async {
-                sink.feed(msg).await?;
-                for _ in 1..32 {
-                    let Ok(Out(next, _)) = rx.try_recv() else {
-                        break;
-                    };
-                    sink.feed(next).await?;
-                }
-                sink.flush().await
-            };
+        let mut writer = writer::Writer::default();
+        while let Some(first) = rx.recv().await {
+            let write = writer.send(first, &mut rx, sink);
             if !matches!(timeout(Duration::from_secs(30), write).await, Ok(Ok(()))) {
                 break;
             }

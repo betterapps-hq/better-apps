@@ -159,6 +159,7 @@ impl Pipe {
             return;
         };
         let mut rx = self.bind(id);
+        let mut writer = super::writer::Writer::default();
         self.push(Frame {
             kind: JOIN,
             ids: vec![id],
@@ -172,8 +173,9 @@ impl Pipe {
                     self.push(Frame::message(vec![id],msg));
                 }
                 output=rx.recv()=>{
-                    let Some(Out(msg,_permit))=output else{break};
-                    if !matches!(timeout(Duration::from_secs(30),ws.send(msg)).await,Ok(Ok(()))){break}
+                    let Some(first) = output else {break};
+                    let write = writer.send(first, &mut rx, &mut ws);
+                    if !matches!(timeout(Duration::from_secs(30),write).await,Ok(Ok(()))){break}
                 }
             }
         }
