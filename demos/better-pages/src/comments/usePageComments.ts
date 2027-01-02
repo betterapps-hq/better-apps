@@ -1,7 +1,8 @@
-import { useThread, useThreadCounts, useThreads, type ThreadOf } from "@better-apps/comments/react"
+import { type ThreadOf } from "@better-apps/comments/react"
 import { useEffect, useEffectEvent, useRef, useState } from "react"
 import type { CommentTypes, PageRoomTypes } from "../appTypes"
 import type { Someone } from "../people/person"
+import { commentsRepository } from "../repositories"
 import { useSpace } from "../spaces/useSpace"
 import { useSpaceRoom } from "../spaces/useSpaceRoom"
 import { pageSubject } from "../subjects"
@@ -32,13 +33,13 @@ const draftId = "draft"
 /** The comments on a page: its threads, which one is open, and the words someone is about to comment on. */
 export function usePageComments({ pageId, threadId, others, share }: PageCommentsOptions) {
   const subject = pageSubject(pageId)
-  const open = useThreads<CommentTypes>(subject, { status: "open", sort: "createdAt" })
-  const resolved = useThreads<CommentTypes>(subject, { status: "resolved", sort: "createdAt" })
-  const counts = useThreadCounts<CommentTypes>("page", [pageId])[pageId]
+  const open = commentsRepository.views.useThreads(subject, { status: "open", sort: "createdAt" })
+  const resolved = commentsRepository.views.useThreads(subject, { status: "resolved", sort: "createdAt" })
+  const counts = commentsRepository.views.useThreadCounts("page", [pageId])[pageId]
   const [isOpen, setOpen] = useState(threadId !== undefined)
   const [activeId, setActiveId] = useState<string | null>(threadId ?? null)
   // Read on its own too, since a mention can link to a thread that's further down than its list has loaded.
-  const { thread: active } = useThread<CommentTypes>(activeId)
+  const { thread: active } = commentsRepository.views.useThread(activeId)
   const opened = active?.subjectId === pageId ? active : null
   const openThreads = withOpened(open.threads, "open", opened)
   const resolvedThreads = withOpened(resolved.threads, "resolved", opened)

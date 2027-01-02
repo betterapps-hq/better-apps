@@ -5,7 +5,7 @@ import type { ReactNode } from "react"
 import { afterEach, describe, expect, it, vi } from "vite-plus/test"
 import { inv1, secret } from "../test/app"
 import { browser, pick } from "../test/browser"
-import { attachmentsRepository, useAttachmentSettings, useAttachments, useDraftAttachments, useUpload } from "./react"
+import { attachmentsRepository, useDraftAttachments, useUpload } from "./react"
 
 // `waitFor` gives up after a second by default, and a busy computer can take longer. The limit only ends a wait that
 // would never finish, short of the test's own timeout so the failure says what it waited for.
@@ -26,7 +26,7 @@ describe("attachments hooks", () => {
   it("load a record's files, and take one off", async () => {
     const { upload, wrapper } = rendered()
     const { file } = await upload("bob", inv1)
-    const { result } = renderHook(() => useAttachments(inv1), { wrapper })
+    const { result } = renderHook(() => attachmentsRepository.views.useAttachments(inv1), { wrapper })
     expect(result.current.state).toBe("loading")
     await waitFor(() => expect(result.current.state).toBe("ready"))
     expect(result.current.files.map((entry) => entry.id)).toEqual([file.id])
@@ -41,7 +41,7 @@ describe("attachments hooks", () => {
   it("report a refused change until the next one", async () => {
     const { upload, wrapper } = rendered("cy")
     const { file } = await upload("bob", inv1)
-    const { result } = renderHook(() => useAttachments(inv1), { wrapper })
+    const { result } = renderHook(() => attachmentsRepository.views.useAttachments(inv1), { wrapper })
     await waitFor(() => expect(result.current.state).toBe("ready"))
     await act(async () => {
       await result.current.detach(file.id)
@@ -56,10 +56,13 @@ describe("attachments hooks", () => {
   async function pendingDetach() {
     const { upload, wrapper, holdAnswer, answered } = rendered("cy")
     const { file } = await upload("bob", inv1)
-    const { result, rerender } = renderHook((subjectId) => useAttachments({ subjectType: "invoice", subjectId }), {
-      wrapper,
-      initialProps: "inv-1"
-    })
+    const { result, rerender } = renderHook(
+      (subjectId) => attachmentsRepository.views.useAttachments({ subjectType: "invoice", subjectId }),
+      {
+        wrapper,
+        initialProps: "inv-1"
+      }
+    )
     await waitFor(() => expect(result.current.state).toBe("ready"))
     const release = holdAnswer("detach")
     let detaching!: Promise<void>
@@ -96,7 +99,10 @@ describe("attachments hooks", () => {
 
   it("upload onto a record and show each upload", async () => {
     const { wrapper } = rendered()
-    const { result } = renderHook(() => ({ upload: useUpload(inv1), files: useAttachments(inv1) }), { wrapper })
+    const { result } = renderHook(
+      () => ({ upload: useUpload(inv1), files: attachmentsRepository.views.useAttachments(inv1) }),
+      { wrapper }
+    )
     await act(async () => {
       await result.current.upload.upload([pick("a"), pick("b", "b.txt")])
     })
@@ -114,7 +120,7 @@ describe("attachments hooks", () => {
     const { result } = renderHook(
       () => ({
         drafts: useDraftAttachments("invoice"),
-        files: useAttachments({ subjectType: "invoice", subjectId: "inv-2" })
+        files: attachmentsRepository.views.useAttachments({ subjectType: "invoice", subjectId: "inv-2" })
       }),
       { wrapper }
     )
@@ -146,20 +152,28 @@ describe("attachments hooks", () => {
 
   it("load the limits for a picker", async () => {
     const { wrapper } = rendered()
-    const { result } = renderHook(() => useAttachmentSettings("invoice"), { wrapper })
-    await waitFor(() => expect(result.current.settings?.maxFiles).toBe(3))
-    const failed = renderHook(() => useAttachmentSettings("ticket" as "invoice"), { wrapper })
+    const { result } = renderHook(() => attachmentsRepository.useAttachmentSettings({ subjectType: "invoice" }), {
+      wrapper
+    })
+    await waitFor(() => expect(result.current.data?.maxFiles).toBe(3))
+    const failed = renderHook(
+      () => attachmentsRepository.useAttachmentSettings({ subjectType: "ticket" as "invoice" }),
+      { wrapper }
+    )
     await waitFor(() => expect(failed.result.current.error).toMatchObject({ code: "INVALID_INPUT" }))
   })
 })
 
 it("clears a previous settings refusal when the record changes", async () => {
   const { wrapper } = rendered()
-  const view = renderHook((id: string) => useAttachmentSettings(id), { wrapper, initialProps: "ticket" })
+  const view = renderHook((id: string) => attachmentsRepository.useAttachmentSettings({ subjectType: id }), {
+    wrapper,
+    initialProps: "ticket"
+  })
   await waitFor(() => expect(view.result.current.error).toBeTruthy())
   view.rerender("invoice")
   expect(view.result.current.error).toBeNull()
-  await waitFor(() => expect(view.result.current.settings).toBeTruthy())
+  await waitFor(() => expect(view.result.current.data).toBeTruthy())
 })
 
 it("renews signed links while a repository file list is visible", async () => {

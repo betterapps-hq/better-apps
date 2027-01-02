@@ -314,13 +314,14 @@ const client = createBetterAppsClient<App>({ http: { comments: commentsHttp } })
 styles.
 
 ```tsx
-import { useCreateThread, useThreads } from "@better-apps/comments/react"
+import { commentsRepository } from "@better-apps/comments/react"
 
 function InvoiceComments({ invoiceId }: { invoiceId: string }) {
   const invoice = { subjectType: "invoice", subjectId: invoiceId }
-  const { threads, viewer } = useThreads(invoice)
-  const createThread = useCreateThread()
-  const post = (text: string, guestName?: string) => createThread.mutate({ ...invoice, comment: { text }, guestName })
+  const { threads, viewer } = commentsRepository.views.useThreads(invoice)
+  const createThread = commentsRepository.useCreateThread()
+  const post = (text: string, guestName?: string) =>
+    createThread.mutateAsync({ ...invoice, comment: { text }, guestName })
   return (
     <>
       {viewer?.canComment && <Composer askName={viewer.author?.type === "guest"} onPost={post} />}
@@ -337,8 +338,8 @@ Hooks need a `BetterAppsProvider` from [`@better-apps/react`](../../integrations
 - Writes are optimistic: the client makes each new thread's and comment's ULID, so a change shows at once under its
   final id, and a retry can't duplicate it. If the server refuses a write, the client removes that change and returns
   the server's error. Live updates, completed reads and other pending writes remain visible. `isPending(id)` from
-  `useThread` says which items are still waiting. Deleting a thread that's already gone, such as in another tab, counts
-  as done.
+  `commentsRepository.views.useThread` says which items are still waiting. Deleting a thread that's already gone, such
+  as in another tab, counts as done.
 - `applyEvent` takes events from `toClientEvent`, such as from a live updates feature, and ignores ones it has applied
   and comments it already has. A thread that gets a new comment moves to the top of lists by activity.
 - `dehydrate()` and `hydrate(snapshot)` carry a server render's loads to the browser, so the first paint has threads.
@@ -367,55 +368,58 @@ Hooks need a `BetterAppsProvider` from [`@better-apps/react`](../../integrations
 
 ### Hooks
 
-Each write hook returns `mutate`, `status`, `error` and `reset`. They work for whoever can comment, with or without an
-account.
+Each write hook returns a TanStack mutation. Use `mutateAsync` when the caller needs the answer or handles a refusal.
+Use `mutate` to start a write without awaiting it. Both paths show optimistic changes and roll them back on failure.
 
 ```tsx
 // A record's threads, the first 20 to start with.
-const { threads, viewer, users, state, error, hasMore, loadMore, refresh } = useThreads(invoice, { status: "open" })
+const { threads, viewer, users, state, error, hasMore, loadMore, refresh } = commentsRepository.views.useThreads(
+  invoice,
+  { status: "open" }
+)
 
 // A thread and its comments, oldest first. `isPending(id)` is true for one the server hasn't answered about yet.
-const { thread, comments, viewer, isPending } = useThread(threadId)
+const { thread, comments, viewer, isPending } = commentsRepository.views.useThread(threadId)
 comments.map((comment) => (comment.mine ? <OwnComment comment={comment} /> : <Comment comment={comment} />))
 
 // Open and total threads for a list of records, such as badges in a table. Lists over 50 take several calls, and a
 // record the viewer can't see counts as zero.
-const counts = useThreadCounts("invoice", invoiceIds)
+const counts = commentsRepository.views.useThreadCounts("invoice", invoiceIds)
 counts["inv_42"]?.open
 
 // People to mention, for a thread or for a record without one yet. There are none for people a share let in.
-const { suggestions, search } = useSuggestMentions({ threadId })
+const { suggestions, search } = commentsRepository.views.useSuggestMentions({ threadId })
 await search("priya")
 
-const createThread = useCreateThread()
-await createThread.mutate({ ...invoice, comment: { text: "Is this total right?" }, guestName: "Kim" })
+const createThread = commentsRepository.useCreateThread()
+await createThread.mutateAsync({ ...invoice, comment: { text: "Is this total right?" }, guestName: "Kim" })
 
-const reply = useReply()
-await reply.mutate({ threadId, text: "Yes, it includes tax." })
+const reply = commentsRepository.useReply()
+await reply.mutateAsync({ threadId, text: "Yes, it includes tax." })
 
-const editComment = useEditComment()
-await editComment.mutate({ commentId, text: "Yes, tax is in it." })
+const editComment = commentsRepository.useEditComment()
+await editComment.mutateAsync({ commentId, text: "Yes, tax is in it." })
 
-const deleteComment = useDeleteComment()
-await deleteComment.mutate({ commentId })
+const deleteComment = commentsRepository.useDeleteComment()
+await deleteComment.mutateAsync({ commentId })
 
-const resolveThread = useResolveThread()
-await resolveThread.mutate({ threadId })
+const resolveThread = commentsRepository.useResolveThread()
+await resolveThread.mutateAsync({ threadId })
 
-const reopenThread = useReopenThread()
-await reopenThread.mutate({ threadId })
+const reopenThread = commentsRepository.useReopenThread()
+await reopenThread.mutateAsync({ threadId })
 
-const updateThread = useUpdateThread()
-await updateThread.mutate({ threadId, visibility: "staff" })
+const updateThread = commentsRepository.useUpdateThread()
+await updateThread.mutateAsync({ threadId, visibility: "staff" })
 
-const updateAnchor = useUpdateAnchor()
-await updateAnchor.mutate({ threadId, anchor: { kind: "element", value: { selector: "#total" } } })
+const updateAnchor = commentsRepository.useUpdateAnchor()
+await updateAnchor.mutateAsync({ threadId, anchor: { kind: "element", value: { selector: "#total" } } })
 
-const removeAnchor = useRemoveAnchor()
-await removeAnchor.mutate({ threadId })
+const removeAnchor = commentsRepository.useRemoveAnchor()
+await removeAnchor.mutateAsync({ threadId })
 
-const deleteThread = useDeleteThread()
-await deleteThread.mutate({ threadId })
+const deleteThread = commentsRepository.useDeleteThread()
+await deleteThread.mutateAsync({ threadId })
 
 // The store itself, for everything else.
 const comments = useComments<typeof app>()

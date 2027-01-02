@@ -1,4 +1,4 @@
-import { useDomains, type Domain } from "@better-apps/domains/react"
+import { domainsRepository, type Domain } from "@better-apps/domains/react"
 import { Button } from "@buildkitgg/shadcn"
 import { PlusIcon } from "lucide-react"
 import { useState } from "react"
@@ -18,7 +18,9 @@ import { ownFirst, usedDomain } from "./organizationDomains"
 export function DomainsPage() {
   const { organization } = useViewer()
   const { forms } = useExample()
-  const { domains, state, reload, add, remove, setPrimary } = useDomains()
+  const { domains, state, reload } = domainsRepository.views.useDomains()
+  const { mutateAsync: remove } = domainsRepository.useRemoveDomain()
+  const { mutateAsync: setPrimary } = domainsRepository.useSetPrimaryDomain()
   const [isAdding, setAdding] = useState(false)
   const { writeError, run } = useAction()
   useRefusal(writeError)
@@ -40,9 +42,9 @@ export function DomainsPage() {
     if (isMeant) {
       await run(async () => {
         if (isInUse && next) {
-          await setPrimary(next.id)
+          await setPrimary({ domainId: next.id, primary: true })
         }
-        await remove(id)
+        await remove({ domainId: id })
       }, `${name} is removed`)
     }
   }
@@ -88,7 +90,7 @@ export function DomainsPage() {
       ) : (
         <div className="side-stage is-only-wide" />
       )}
-      {isAdding && <AddDomainDialog add={add} onClose={() => setAdding(false)} />}
+      {isAdding && <AddDomainDialog onClose={() => setAdding(false)} />}
     </div>
   )
 }

@@ -4,6 +4,7 @@ import type { BetterApp, UserProfile } from "better-apps"
 import type { BetterAppsClient } from "better-apps/client"
 import { useCallback, useEffect } from "react"
 import {
+  type AppReactionsTypes,
   createReactionsClient,
   normalizeEmoji,
   reactionKey,
@@ -17,11 +18,18 @@ import type { ReactionSummary } from "./feature"
 import type { ReactionsTypes } from "./options"
 import { createReactionsRepository as defineRepository } from "./query"
 
-export type ReactionsRepository<App = BetterApp> = Repository<ReturnType<typeof defineRepository<App>>["endpoints"]>
+function views<App>() {
+  type Types = AppReactionsTypes<App>
+  return { useReactors: useReactors<Types>, useSubjectReactions: useSubjectReactions<Types> }
+}
+
+export type ReactionsRepository<App = BetterApp> = Repository<ReturnType<typeof defineRepository<App>>["endpoints"]> & {
+  views: ReturnType<typeof views<App>>
+}
 
 /** Bind once at module scope with the server app's type to narrow the available inputs. */
 export function createReactionsRepository<App = BetterApp>(): ReactionsRepository<App> {
-  return createHooks(defineRepository<App>())
+  return createHooks(defineRepository<App>(), views<App>())
 }
 
 export const reactionsRepository: ReactionsRepository = /* @__PURE__ */ createReactionsRepository()
@@ -61,7 +69,7 @@ export interface SubjectReactionsResult<Emoji extends string> {
  * A record's reactions, loaded on first use. Records that mount together, such as every comment in a thread, load in
  * one call.
  */
-export function useSubjectReactions<Types extends ReactionsTypes = ReactionsTypes>(
+function useSubjectReactions<Types extends ReactionsTypes = ReactionsTypes>(
   subject: Subject<Types["subjectType"]>
 ): SubjectReactionsResult<Types["emoji"]> {
   const reactions = useReactions()
@@ -96,19 +104,8 @@ export function useSubjectReactions<Types extends ReactionsTypes = ReactionsType
   }
 }
 
-/**
- * How reactions work on a record, such as the emoji a picker offers, loaded when it first renders. `null` until it
- * loads.
- */
-export function useReactionSettings<Types extends ReactionsTypes = ReactionsTypes>(
-  subject: Subject<Types["subjectType"]>
-) {
-  const { data, error } = reactionsRepository.useReactionSettings(subject)
-  return { settings: data ?? null, error }
-}
-
 /** The people who reacted with one emoji, such as for a tooltip, loaded when it first renders. */
-export function useReactors<Types extends ReactionsTypes = ReactionsTypes>(
+function useReactors<Types extends ReactionsTypes = ReactionsTypes>(
   subject: Subject<Types["subjectType"]>,
   emoji: Types["emoji"]
 ) {

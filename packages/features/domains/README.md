@@ -144,23 +144,33 @@ inside.
 
 ## In the browser
 
-Use `@better-apps/domains/client` to work with the organization’s domains outside React.
+The repository shares the organization's domains with React and other headless callers.
 
 ```ts
-import { createDomainsClient } from "@better-apps/domains/client"
 import { domainsHttp } from "@better-apps/domains/http"
+import { createDomainsRepository, domainList } from "@better-apps/domains/query"
 import { createBetterAppsClient } from "better-apps/client"
 
 const client = createBetterAppsClient<App>({ http: { domains: domainsHttp } })
-const domains = createDomainsClient(client)
-await domains.load()
-await domains.add({ kind: "custom", hostname: "links.acme.com" })
+const { listDomains, addDomain } = createDomainsRepository<App>().endpoints
+const list = domainList(await listDomains.run(client))
+await addDomain.run(client, { kind: "custom", hostname: "links.acme.com" })
 ```
 
-`domains.current()` reads the cached list and its status. Its `calls` field shows pending changes by domain.
-`@better-apps/domains/react` has `useDomains()`, which loads on first use and returns the domains, the list's settings,
-its state and the same calls. A refresh preserves changes made while it was in flight. If the server denies access to
-the list, the client clears it. Temporary failures leave the last list available.
+Repository responses carry ISO dates. Use `domainList` or `domainFromJson` for JavaScript dates.
+`domainsRepository.views.useDomains()` loads the list, converts dates and shows pending calls by domain. A refresh
+preserves changes made while it was in flight. Permission loss clears the list. Temporary failures leave it available.
+
+Use the generated mutation hooks for changes. Each hook receives pending and error state for its own call.
+`domainsRepository.views.useDomains().calls` shows the pending calls across mounted views.
+
+```ts
+import { domainsRepository } from "@better-apps/domains/react"
+
+const { domains, calls } = domainsRepository.views.useDomains()
+const { mutateAsync: check } = domainsRepository.useCheckDomain()
+const { domain } = await check({ domainId })
+```
 
 ## Tables
 

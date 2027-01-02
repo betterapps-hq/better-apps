@@ -1,0 +1,7 @@
+{
+  "type": "minor",
+  "comment": "Moves composed hooks to createSchedulingRepository().views. Derives pagination from the read definitions and removes readKey.",
+  "packageName": "@better-apps/scheduling",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}

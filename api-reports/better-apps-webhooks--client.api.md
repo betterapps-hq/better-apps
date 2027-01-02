@@ -57,12 +57,11 @@ export type InputOf<App, Name extends CallName> = Name extends keyof NarrowedInp
 export type OutputOf<App, Name extends CallName> = Outputs<App>[Name];
 
 // @public
-export type PagedName = "list" | "listDeliveries" | "listSubjectDeliveries" | "listAttempts" | "listSourceEvents" | "listConnections" | "listConnectionEvents";
+export type PagedName = { [K in ReadName]: OutputOf<BetterApp, K> extends {
+        cursor: string | null;
+    } ? K : never; }[ReadName];
 
 export { Read }
-
-// @public
-export function readKey(name: ReadName, input: object): string;
 
 // Warning: (ae-forgotten-export) The symbol "access" needs to be exported by the entry point client.d.ts
 //

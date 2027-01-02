@@ -1,6 +1,6 @@
 // The scheduling feature's hooks, with this app's own data on event types, classes and bookings.
 import type { OutputOf } from "@better-apps/scheduling/client"
-import { createSchedulingHooks } from "@better-apps/scheduling/react"
+import { createSchedulingRepository } from "@better-apps/scheduling/react"
 import type { App } from "../appTypes"
 
 export const {
@@ -17,7 +17,7 @@ export const {
   useEventTypes,
   useSchedule,
   useSchedules
-} = createSchedulingHooks<App>()
+} = createSchedulingRepository<App>().views
 
 /** A booking in a list, with its dates and what the person looking can do. */
 export type BookingEntry = OutputOf<App, "listBookings">["bookings"][number]

@@ -1,15 +1,9 @@
-import {
-  useDeleteComment,
-  useEditComment,
-  type CommentOf,
-  type useThread,
-  type Viewer
-} from "@better-apps/comments/react"
-import { useSubjectReactions } from "@better-apps/reactions/react"
+import { type CommentOf, type Viewer } from "@better-apps/comments/react"
 import { Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@buildkitgg/shadcn"
 import { EllipsisIcon, PencilIcon, Trash2Icon } from "lucide-react"
 import { useState } from "react"
-import type { CommentTypes, ReactionTypes } from "../appTypes"
+import type { CommentTypes } from "../appTypes"
+import { commentsRepository, reactionsRepository } from "../repositories"
 import { modals } from "../ui"
 import { AuthorLine } from "./AuthorLine"
 import { CommentFiles } from "./CommentFiles"
@@ -23,7 +17,7 @@ import { useAuthorOf } from "./useAuthorOf"
 
 interface MessageProps {
   comment: CommentOf<CommentTypes>
-  users: ReturnType<typeof useThread>["users"]
+  users: ReturnType<typeof commentsRepository.views.useThread>["users"]
   viewer: Viewer | null
   threadId: string
   /** The viewer changed something about it. */
@@ -33,11 +27,11 @@ interface MessageProps {
 /** A comment in a thread, with its files and reactions. People can change their own. */
 export function Message({ comment, users, viewer, threadId, onChange }: MessageProps) {
   const authorOf = useAuthorOf(users)
-  const { mutate: edit } = useEditComment()
-  const { mutate: remove } = useDeleteComment()
+  const { mutateAsync: edit } = commentsRepository.useEditComment()
+  const { mutateAsync: remove } = commentsRepository.useDeleteComment()
   const [isEditing, setEditing] = useState(false)
   const { id: commentId, mine, text, createdAt, editedAt } = comment
-  const reactions = useSubjectReactions<ReactionTypes>(commentSubject(commentId))
+  const reactions = reactionsRepository.views.useSubjectReactions(commentSubject(commentId))
   const mayEdit = mine && viewer?.canComment === true
   const mayDelete = mayEdit || viewer?.canModerate === true
 

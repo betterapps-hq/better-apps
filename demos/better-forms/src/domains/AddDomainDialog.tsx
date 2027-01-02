@@ -1,4 +1,4 @@
-import type { Domain, NewDomain } from "@better-apps/domains/react"
+import { domainsRepository } from "@better-apps/domains/react"
 import { Button, DialogFooter, FieldGroup } from "@buildkitgg/shadcn"
 import { InputField } from "@buildkitgg/shadcn-tanstack-form"
 import { useNavigate } from "@tanstack/react-router"
@@ -8,19 +8,21 @@ import { useAppForm } from "../fields/useAppForm"
 import { useAction } from "../lib/useAction"
 
 interface AddDomainDialogProps {
-  add: (domain: NewDomain) => Promise<Domain>
   onClose: () => void
 }
 
 /** Adds a domain the organization owns, and goes on to the records it needs. */
-export function AddDomainDialog({ add, onClose }: AddDomainDialogProps) {
+export function AddDomainDialog({ onClose }: AddDomainDialogProps) {
+  const { mutateAsync: add } = domainsRepository.useAddDomain()
   const navigate = useNavigate()
   const { writeError, run } = useAction()
   const form = useAppForm({
     defaultValues: { hostname: "" },
     onSubmit: async ({ value }) => {
       await run(async () => {
-        const { id } = await add({ kind: "custom", hostname: value.hostname.trim() })
+        const {
+          domain: { id }
+        } = await add({ kind: "custom", hostname: value.hostname.trim() })
         await navigate({ to: "/domains/$domainId", params: { domainId: id } })
         onClose()
       })

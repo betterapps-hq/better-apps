@@ -1,0 +1,7 @@
+{
+  "type": "minor",
+  "comment": "Moves thread, count and mention views to commentsRepository.views. Generated mutation hooks and headless writes share optimistic changes and rollback.",
+  "packageName": "@better-apps/comments",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}

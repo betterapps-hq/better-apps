@@ -6,7 +6,7 @@ import type { ReactNode } from "react"
 import { describe, expect, it } from "vite-plus/test"
 import { browser } from "../test/browser"
 import { shortLinksHttp } from "./http"
-import { useLinks, useNeedsSignIn } from "./react"
+import { shortLinksRepository } from "./react"
 
 // `waitFor` gives up after a second by default, and a busy computer can take longer. The limit only ends a wait that
 // would never finish, short of the test's own timeout so the failure says what it waited for.
@@ -26,12 +26,19 @@ describe("short links hooks", () => {
   it("load a record's links on first use, once, and show links made through the client", async () => {
     const { api, as, requests, wrapper } = rendered()
     await api.create({ target: inv1 }, as("ada"))
-    const { result } = renderHook(() => ({ first: useLinks(inv1), second: useLinks(inv1) }), { wrapper })
+    const { result } = renderHook(
+      () => ({
+        first: shortLinksRepository.views.useLinks(inv1),
+        second: shortLinksRepository.views.useLinks(inv1),
+        create: shortLinksRepository.useCreateLink()
+      }),
+      { wrapper }
+    )
     await waitFor(() => expect(result.current.first.state).toBe("ready"))
     expect(requests).toEqual(["GET /api/apps/short-links"])
     expect(result.current.second.links).toHaveLength(1)
     await act(async () => {
-      await result.current.first.client.create({ target: inv1 })
+      await result.current.create.mutateAsync({ target: inv1 })
     })
     await waitFor(() => expect(result.current.second.links).toHaveLength(2))
     await act(async () => {
@@ -54,9 +61,14 @@ describe("short links hooks", () => {
     const wrapper = ({ children }: { children: ReactNode }) => (
       <BetterAppsProvider client={client}>{children}</BetterAppsProvider>
     )
-    const { result } = renderHook(() => [useNeedsSignIn(inv1), useNeedsSignIn({ ...inv1 })], { wrapper })
-    expect(result.current[0]?.needsSignIn).toBe(false)
-    await waitFor(() => expect(result.current[1]).toEqual({ needsSignIn: true, state: "ready", error: null }))
+    const { result } = renderHook(
+      () => [shortLinksRepository.useNeedsSignIn(inv1), shortLinksRepository.useNeedsSignIn({ ...inv1 })],
+      { wrapper }
+    )
+    expect(result.current[0]?.isPending).toBe(true)
+    await waitFor(() =>
+      expect(result.current[1]).toMatchObject({ data: { needsSignIn: true }, status: "success", error: null })
+    )
     expect(requests).toEqual(["https://app.test/api/apps/short-links/subjects/invoice/inv-1/access"])
   })
 })

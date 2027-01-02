@@ -1,5 +1,5 @@
 import { useBetterApps } from "@better-apps/react"
-import type { ClickDimension, ClicksBy, ShortLink } from "@better-apps/short-links/client"
+import type { ClickDimension, ClicksBy, ShortLink } from "@better-apps/short-links/query"
 import type { BetterAppsClient } from "better-apps/client"
 import { useEffect, useState } from "react"
 import type { App } from "./app-types"

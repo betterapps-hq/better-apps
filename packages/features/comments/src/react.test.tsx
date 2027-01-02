@@ -9,20 +9,10 @@ import { browser } from "../test/browser"
 import { commentsHttp } from "./http"
 import type { CommentsOptions } from "./index"
 import { createCommentsRepository } from "./query"
-import {
-  createCommentsClient,
-  useComments,
-  useCreateThread,
-  useDeleteThread,
-  useRemoveAnchor,
-  useReply,
-  useResolveThread,
-  useSuggestMentions,
-  useThread,
-  useThreadCounts,
-  useThreads,
-  useUpdateAnchor
-} from "./react"
+import { commentsRepository, createCommentsClient, useComments } from "./react"
+
+const { useCreateThread, useReply, useResolveThread, useUpdateAnchor, useRemoveAnchor, useDeleteThread } =
+  commentsRepository
 
 // `waitFor` gives up after a second by default, and a busy computer can take longer. The limit only ends a wait that
 // would never finish, short of the test's own timeout so the failure says what it waited for.
@@ -38,11 +28,60 @@ function rendered(userId: "ada" | "bob" | "gus" = "bob", extra: Partial<Comments
   return { ...view, wrapper }
 }
 
+function pendingWrite() {
+  const server = setup()
+  const { app, identity } = server
+  let release!: () => void
+  const gate = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const sent = vi.fn<() => void>()
+  const client = createBetterAppsClient<typeof app>({
+    baseURL: "https://app.test",
+    http: { comments: commentsHttp },
+    headers: identity.headers("bob"),
+    fetch: async (url, init) => {
+      if (init.method !== "GET") {
+        sent()
+        await gate
+      }
+      return app.handler(new Request(url, init))
+    }
+  })
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <BetterAppsProvider client={client}>{children}</BetterAppsProvider>
+  )
+
+  return { ...server, client, wrapper, sent, release }
+}
+
 describe("comments hooks", () => {
+  it("shows an imperative repository write in the mounted thread list before confirmation", async () => {
+    const { wrapper, client, sent, release } = pendingWrite()
+    const { result } = renderHook(() => commentsRepository.views.useThreads(onInvoice), { wrapper })
+    await waitFor(() => expect(result.current.state).toBe("ready"))
+    const { createThread } = createCommentsRepository().endpoints
+    let writing!: Promise<unknown>
+    act(() => {
+      writing = createThread.run(client, { ...onInvoice, comment: { text: "New" } })
+    })
+    await waitFor(() => expect(sent).toHaveBeenCalled())
+    const optimistic = result.current.threads.length
+    await act(async () => {
+      release()
+      await writing
+    })
+    expect(optimistic).toBe(1)
+    expect(result.current.threads).toHaveLength(1)
+  })
+
   it("load a subject's threads, and show a new one at once", async () => {
-    const { api, as, wrapper } = rendered()
+    const { api, as, wrapper, release } = pendingWrite()
     await api.createThread({ ...onInvoice, comment: { text: "Existing" } }, as("ada"))
-    const { result } = renderHook(() => ({ list: useThreads(onInvoice), create: useCreateThread() }), { wrapper })
+    const { result } = renderHook(
+      () => ({ list: commentsRepository.views.useThreads(onInvoice), create: useCreateThread() }),
+      { wrapper }
+    )
     expect(result.current.list.state).toBe("loading")
     await waitFor(() => expect(result.current.list.state).toBe("ready"))
     expect(result.current.list.threads).toHaveLength(1)
@@ -50,14 +89,15 @@ describe("comments hooks", () => {
     expect(result.current.list.hasMore).toBe(false)
     let writing: Promise<unknown> = Promise.resolve()
     act(() => {
-      writing = result.current.create.mutate({ ...onInvoice, comment: { text: "New" } })
+      writing = result.current.create.mutateAsync({ ...onInvoice, comment: { text: "New" } })
     })
+    await waitFor(() => expect(result.current.create.status).toBe("pending"))
     expect(result.current.list.threads).toHaveLength(2)
-    expect(result.current.create.status).toBe("pending")
+    release()
     await act(async () => {
       await writing
     })
-    expect(result.current.create.status).toBe("success")
+    await waitFor(() => expect(result.current.create.status).toBe("success"))
     await act(async () => {
       await result.current.list.refresh()
       await result.current.list.loadMore()
@@ -70,28 +110,31 @@ describe("comments hooks", () => {
     const { result } = renderHook(() => useCreateThread(), { wrapper })
     await act(async () => {
       await result.current
-        .mutate({ subjectType: "invoice", subjectId: "inv-locked", comment: { text: "Hi" } })
+        .mutateAsync({ subjectType: "invoice", subjectId: "inv-locked", comment: { text: "Hi" } })
         .catch(() => undefined)
     })
-    expect(result.current.status).toBe("error")
+    await waitFor(() => expect(result.current.status).toBe("error"))
     expect(result.current.error).toMatchObject({ code: "FORBIDDEN" })
     act(() => result.current.reset())
-    expect(result.current).toMatchObject({ status: "idle", error: null })
+    await waitFor(() => expect(result.current).toMatchObject({ status: "idle", error: null }))
   })
 
   it("show a write a reset cancelled as never having run", async () => {
-    const { wrapper } = rendered()
+    const { wrapper, release } = pendingWrite()
     const { result } = renderHook(() => ({ create: useCreateThread(), comments: useComments() }), { wrapper })
     let writing: Promise<unknown> = Promise.resolve()
     act(() => {
-      writing = result.current.create.mutate({ ...onInvoice, comment: { text: "Hi" } }).catch((error: unknown) => error)
+      writing = result.current.create
+        .mutateAsync({ ...onInvoice, comment: { text: "Hi" } })
+        .catch((error: unknown) => error)
     })
-    expect(result.current.create.status).toBe("pending")
+    await waitFor(() => expect(result.current.create.status).toBe("pending"))
     await act(async () => {
       result.current.comments.reset()
+      release()
       expect(await writing).toMatchObject({ code: "ABORTED" })
     })
-    expect(result.current.create).toMatchObject({ status: "idle", error: null })
+    await waitFor(() => expect(result.current.create).toMatchObject({ status: "idle", error: null }))
   })
 
   it("describe only the latest run, ignoring one that settles after a reset", async () => {
@@ -99,13 +142,13 @@ describe("comments hooks", () => {
     const { result } = renderHook(() => useCreateThread(), { wrapper })
     let writing: Promise<unknown> = Promise.resolve()
     act(() => {
-      writing = result.current.mutate({ ...onInvoice, comment: { text: "Hi" } })
+      writing = result.current.mutateAsync({ ...onInvoice, comment: { text: "Hi" } })
     })
     act(() => result.current.reset())
     await act(async () => {
       await writing
     })
-    expect(result.current).toMatchObject({ status: "idle", error: null })
+    await waitFor(() => expect(result.current).toMatchObject({ status: "idle", error: null }))
   })
 
   it("keep the newer run's state when an older one settles after it", async () => {
@@ -128,23 +171,23 @@ describe("comments hooks", () => {
     let newer: Promise<unknown> = Promise.resolve()
     act(() => {
       older = result.current
-        .mutate({ subjectType: "invoice", subjectId: "inv-locked", comment: { text: "Refused" } })
+        .mutateAsync({ subjectType: "invoice", subjectId: "inv-locked", comment: { text: "Refused" } })
         .catch((error: unknown) => error)
     })
     act(() => {
-      newer = result.current.mutate({ ...onInvoice, comment: { text: "Saved" } })
+      newer = result.current.mutateAsync({ ...onInvoice, comment: { text: "Saved" } })
     })
     await waitFor(() => expect(held).toHaveLength(2))
     await act(async () => {
       held[1]?.()
       await newer
     })
-    expect(result.current).toMatchObject({ status: "success", error: null })
+    await waitFor(() => expect(result.current).toMatchObject({ status: "success", error: null }))
     await act(async () => {
       held[0]?.()
       expect(await older).toMatchObject({ code: "FORBIDDEN" })
     })
-    expect(result.current).toMatchObject({ status: "success", error: null })
+    await waitFor(() => expect(result.current).toMatchObject({ status: "success", error: null }))
   })
 
   it("keeps an open thread during a network failure and catches up on the next refresh", async () => {
@@ -153,7 +196,7 @@ describe("comments hooks", () => {
     const call = vi.fn<typeof client.$call>(client.$call)
     const viewer = { ...client, $call: call }
     const comments = createCommentsClient(viewer)
-    const { result } = renderHook(() => useThread(thread.id), {
+    const { result } = renderHook(() => commentsRepository.views.useThread(thread.id), {
       wrapper: ({ children }) => <BetterAppsProvider client={viewer}>{children}</BetterAppsProvider>
     })
     const messages = () => result.current.comments.map((comment) => comment.text)
@@ -170,10 +213,15 @@ describe("comments hooks", () => {
   })
 
   it("load a thread with its comments, and reply", async () => {
-    const { api, as, wrapper } = rendered()
+    const { api, as, wrapper, release } = pendingWrite()
     const { thread } = await api.createThread({ ...onInvoice, comment: { text: "First" } }, as("ada"))
     const { result } = renderHook(
-      () => ({ view: useThread(thread.id), reply: useReply(), resolve: useResolveThread(), none: useThread(null) }),
+      () => ({
+        view: commentsRepository.views.useThread(thread.id),
+        reply: useReply(),
+        resolve: useResolveThread(),
+        none: commentsRepository.views.useThread(null)
+      }),
       { wrapper }
     )
     expect(result.current.none.state).toBe("idle")
@@ -182,13 +230,15 @@ describe("comments hooks", () => {
     expect(result.current.view.comments.map((comment) => comment.text)).toEqual(["First"])
     let writing: Promise<{ comment: { id: string } }> | undefined
     act(() => {
-      writing = result.current.reply.mutate({ threadId: thread.id, text: "Second" })
+      writing = result.current.reply.mutateAsync({ threadId: thread.id, text: "Second" })
     })
+    await waitFor(() => expect(result.current.reply.isPending).toBe(true))
     const pendingId = result.current.view.comments.at(-1)?.id ?? ""
     expect(result.current.view.isPending(pendingId)).toBe(true)
+    release()
     await act(async () => {
       await writing
-      await result.current.resolve.mutate({ threadId: thread.id })
+      await result.current.resolve.mutateAsync({ threadId: thread.id })
       await result.current.view.loadMore()
       await result.current.none.loadMore()
     })
@@ -201,12 +251,16 @@ describe("comments hooks", () => {
     const { api, as, wrapper } = rendered()
     const { thread } = await api.createThread({ ...onInvoice, comment: { text: "Here" } }, as("bob"))
     const { result } = renderHook(
-      () => ({ view: useThread(thread.id), move: useUpdateAnchor(), unpin: useRemoveAnchor() }),
+      () => ({
+        view: commentsRepository.views.useThread(thread.id),
+        move: useUpdateAnchor(),
+        unpin: useRemoveAnchor()
+      }),
       { wrapper }
     )
     await waitFor(() => expect(result.current.view.state).toBe("ready"))
     await act(async () => {
-      await result.current.move.mutate({
+      await result.current.move.mutateAsync({
         threadId: thread.id,
         anchor: { kind: "element", value: { selector: "#total" } }
       })
@@ -215,10 +269,10 @@ describe("comments hooks", () => {
       anchor: { kind: "element", value: { selector: "#total" }, version: null }
     })
     await act(async () => {
-      await result.current.unpin.mutate({ threadId: thread.id })
+      await result.current.unpin.mutateAsync({ threadId: thread.id })
     })
     expect(result.current.view.thread).toMatchObject({ anchor: null })
-    expect(result.current.unpin.status).toBe("success")
+    await waitFor(() => expect(result.current.unpin.status).toBe("success"))
   })
 
   it("count threads for many subjects and keep the counts current", async () => {
@@ -226,7 +280,7 @@ describe("comments hooks", () => {
     await api.createThread({ ...onInvoice, comment: { text: "Hi" } }, as("bob"))
     const { result } = renderHook(
       () => ({
-        counts: useThreadCounts("invoice", ["inv-1", "inv-2"]),
+        counts: commentsRepository.views.useThreadCounts("invoice", ["inv-1", "inv-2"]),
         create: useCreateThread(),
         remove: useDeleteThread()
       }),
@@ -236,7 +290,7 @@ describe("comments hooks", () => {
       expect(result.current.counts).toEqual({ "inv-1": { open: 1, total: 1 }, "inv-2": { open: 0, total: 0 } })
     )
     await act(async () => {
-      await result.current.create.mutate({ subjectType: "invoice", subjectId: "inv-2", comment: { text: "More" } })
+      await result.current.create.mutateAsync({ subjectType: "invoice", subjectId: "inv-2", comment: { text: "More" } })
     })
     expect(result.current.counts["inv-2"]).toEqual({ open: 1, total: 1 })
   })
@@ -248,10 +302,10 @@ describe("comments hooks", () => {
     const viewers: (string | null)[] = []
     const { result } = renderHook(
       () => {
-        const list = useThreads(onInvoice)
+        const list = commentsRepository.views.useThreads(onInvoice)
         const author = list.viewer?.author ?? null
         viewers.push(author && (author.type === "user" ? author.userId : author.name))
-        return { list, view: useThread(thread.id), reply: useReply() }
+        return { list, view: commentsRepository.views.useThread(thread.id), reply: useReply() }
       },
       { wrapper }
     )
@@ -274,7 +328,7 @@ describe("comments hooks", () => {
     expect(viewers.filter((viewer, index) => viewer !== viewers[index - 1])).toEqual(["bob", null, "Sam"])
     expect(result.current.view.comments.map((comment) => comment.mine)).toEqual([false, false])
     await act(async () => {
-      await result.current.reply.mutate({ threadId: thread.id, text: "Third" })
+      await result.current.reply.mutateAsync({ threadId: thread.id, text: "Third" })
     })
     expect(result.current.view.comments[2]).toMatchObject({ mine: true, authorName: "Sam" })
   })
@@ -282,9 +336,12 @@ describe("comments hooks", () => {
   it("load counts again when a reset overtakes them", async () => {
     const { api, as, wrapper, requests } = rendered()
     await api.createThread({ ...onInvoice, comment: { text: "Hi" } }, as("bob"))
-    const { result } = renderHook(() => ({ counts: useThreadCounts("invoice", ["inv-1"]), comments: useComments() }), {
-      wrapper
-    })
+    const { result } = renderHook(
+      () => ({ counts: commentsRepository.views.useThreadCounts("invoice", ["inv-1"]), comments: useComments() }),
+      {
+        wrapper
+      }
+    )
     // The first request is still out when the reset comes, so its answer is ignored and a second one is made.
     await waitFor(() => expect(requests).toEqual(["GET /thread-counts"]))
     act(() => result.current.comments.reset())
@@ -303,15 +360,18 @@ describe("comments hooks", () => {
       <BetterAppsProvider client={viewer}>{children}</BetterAppsProvider>
     )
     await expect(comments.loadCounts("invoice", ["inv-1"])).rejects.toThrow("offline")
-    const { result } = renderHook(() => useThreadCounts("invoice", ["inv-1"]), { wrapper })
+    const { result } = renderHook(() => commentsRepository.views.useThreadCounts("invoice", ["inv-1"]), { wrapper })
     await waitFor(() => expect(result.current).toEqual({ "inv-1": { open: 0, total: 0 } }))
   })
 
   it("clear mention suggestions when the store is reset", async () => {
     const { wrapper } = rendered()
-    const { result } = renderHook(() => ({ mentions: useSuggestMentions(onInvoice), comments: useComments() }), {
-      wrapper
-    })
+    const { result } = renderHook(
+      () => ({ mentions: commentsRepository.views.useSuggestMentions(onInvoice), comments: useComments() }),
+      {
+        wrapper
+      }
+    )
     await act(async () => {
       await result.current.mentions.search("ada")
     })
@@ -322,14 +382,17 @@ describe("comments hooks", () => {
 
   it("suggest mentions as the viewer types", async () => {
     const { wrapper } = rendered()
-    const { result } = renderHook(() => useSuggestMentions(onInvoice), { wrapper })
+    const { result } = renderHook(() => commentsRepository.views.useSuggestMentions(onInvoice), { wrapper })
     await act(async () => {
       await result.current.search("ada")
     })
     expect(result.current.suggestions.map((user) => user.id)).toEqual(["ada"])
-    const refused = renderHook(() => useSuggestMentions({ subjectType: "invoice", subjectId: "inv-locked" }), {
-      wrapper
-    })
+    const refused = renderHook(
+      () => commentsRepository.views.useSuggestMentions({ subjectType: "invoice", subjectId: "inv-locked" }),
+      {
+        wrapper
+      }
+    )
     await act(async () => {
       expect(await refused.result.current.search("a")).toEqual([])
     })
@@ -342,9 +405,9 @@ it("keeps mounted lists, replies and counts current after writes through the hea
   const { thread } = await api.createThread({ ...onInvoice, comment: { text: "First" } }, as("bob"))
   const { result } = renderHook(
     () => ({
-      list: useThreads(onInvoice),
-      detail: useThread(thread.id),
-      counts: useThreadCounts("invoice", ["inv-1"])
+      list: commentsRepository.views.useThreads(onInvoice),
+      detail: commentsRepository.views.useThread(thread.id),
+      counts: commentsRepository.views.useThreadCounts("invoice", ["inv-1"])
     }),
     { wrapper }
   )

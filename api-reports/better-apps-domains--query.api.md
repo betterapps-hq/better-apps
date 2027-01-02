@@ -17,7 +17,22 @@ import { MutationOperation } from '@better-apps/query';
 import { OrgEventDefinition } from 'better-apps';
 import { OutputOfAction } from '@better-apps/query';
 import { QueryOperation } from '@better-apps/query';
+import { Serialized } from 'better-apps/client';
 import { z } from 'zod';
+
+// Warning: (ae-forgotten-export) The symbol "AddSubdomainInput" needs to be exported by the entry point query.d.ts
+// Warning: (ae-forgotten-export) The symbol "AddCustomDomainInput" needs to be exported by the entry point query.d.ts
+//
+// @public
+export type AddDomainInput = AddSubdomainInput | AddCustomDomainInput;
+
+// @public
+export type CertificateStatus = "pending" | "active" | "stalled" | "failed";
+
+// @public
+export interface CheckedRecord extends DnsRecord {
+    found: boolean | null;
+}
 
 // @public (undocumented)
 export function createDomainsRepository<App = BetterApp>(): FeatureRepository<    {
@@ -29,9 +44,79 @@ setPrimaryDomain: MutationOperation<InputOfAction<DomainsFeature, App, "setPrima
 removeDomain: MutationOperation<InputOfAction<DomainsFeature, App, "remove">, void>;
 }>;
 
+// @public
+export interface DnsRecord {
+    name: string;
+    // (undocumented)
+    purpose: RecordPurpose;
+    // (undocumented)
+    type: "CNAME" | "TXT" | "A" | "AAAA";
+    value: string;
+}
+
+// @public
+export interface Domain {
+    // (undocumented)
+    certificate: CertificateStatus;
+    // (undocumented)
+    createdAt: Date;
+    error: string | null;
+    hostname: string;
+    // (undocumented)
+    id: string;
+    // (undocumented)
+    kind: DomainKind;
+    lastCheckedAt: Date | null;
+    nextCheckAt: Date | null;
+    primary: boolean;
+    records: CheckedRecord[];
+    // (undocumented)
+    status: DomainStatus;
+    verifiedAt: Date | null;
+}
+
+// @public (undocumented)
+export function domainFromJson(domain: Serialized<Domain>): Domain;
+
+// @public
+export type DomainKind = "subdomain" | "custom";
+
+// @public
+export interface DomainList {
+    canManage: boolean;
+    customDomains: boolean;
+    domains: Domain[];
+    maxPerOrg: number;
+    subdomainZone: string | null;
+}
+
+// @public (undocumented)
+export function domainList(data: Serialized<DomainList> | undefined): {
+    canManage: boolean;
+    subdomainZone: string | null;
+    customDomains: boolean;
+    maxPerOrg: number;
+    domains: Domain[];
+} | null;
+
+// @public
+export type DomainStatus = "pending" | "active" | "failed";
+
+// @public
+export type NewDomain = {
+    kind: "subdomain";
+    label: string;
+} | {
+    kind: "custom";
+    hostname: string;
+};
+
+// @public
+export type RecordPurpose = "routing" | "ownership" | "prevalidation" | "certificate";
+
 // Warnings were encountered during analysis:
 //
-// dist/query.d.ts:4:3 - (ae-forgotten-export) The symbol "DomainsFeature" needs to be exported by the entry point query.d.ts
+// dist/query.d.ts:21:3 - (ae-forgotten-export) The symbol "DomainsFeature" needs to be exported by the entry point query.d.ts
 
 // (No @packageDocumentation comment for this package)
 

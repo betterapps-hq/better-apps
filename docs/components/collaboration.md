@@ -7,19 +7,19 @@ has what they share.
 
 From `@better-apps/comments/components`.
 
-| Component         | Shows                                                                      | Hook                                            |
-| ----------------- | -------------------------------------------------------------------------- | ----------------------------------------------- |
-| `ThreadList`      | A record's threads, with open and resolved, and a field to start one       | `useThreads`                                    |
-| `Thread`          | One thread: its comments, a reply field, resolve and reopen                | `useThread`                                     |
-| `Comment`         | One comment, with edit and delete for whoever can                          | The thread's                                    |
-| `Composer`        | Where a comment is written                                                 | `useCreateThread`, `useReply`, `useEditComment` |
-| `CommentText`     | What a comment says, with mentions                                         | None                                            |
-| `ThreadPins`      | A pin for each thread on a spot of the page                                | `useThreads`, `useAnchorPosition`               |
-| `PlaceThread`     | A button that lets someone click a spot, or select words, to comment there | `useCreateThread`                               |
-| `FloatingThread`  | A thread in a pop-up beside its pin                                        | `useThread`                                     |
-| `AnchoredThreads` | Threads in a column, each beside the words it's about                      | `useThreads`, `useAnchorPosition`               |
-| `ThreadCount`     | "3 open", such as in a table                                               | `useThreadCounts`                               |
-| `GuestName`       | Asks someone without an account what to call them                          | The viewer's `author`                           |
+| Component         | Shows                                                                      | Hook                                                       |
+| ----------------- | -------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| `ThreadList`      | A record's threads, with open and resolved, and a field to start one       | `commentsRepository.views.useThreads`                      |
+| `Thread`          | One thread: its comments, a reply field, resolve and reopen                | `commentsRepository.views.useThread`                       |
+| `Comment`         | One comment, with edit and delete for whoever can                          | The thread's                                               |
+| `Composer`        | Where a comment is written                                                 | `useCreateThread`, `useReply`, `useEditComment`            |
+| `CommentText`     | What a comment says, with mentions                                         | None                                                       |
+| `ThreadPins`      | A pin for each thread on a spot of the page                                | `commentsRepository.views.useThreads`, `useAnchorPosition` |
+| `PlaceThread`     | A button that lets someone click a spot, or select words, to comment there | `useCreateThread`                                          |
+| `FloatingThread`  | A thread in a pop-up beside its pin                                        | `commentsRepository.views.useThread`                       |
+| `AnchoredThreads` | Threads in a column, each beside the words it's about                      | `commentsRepository.views.useThreads`, `useAnchorPosition` |
+| `ThreadCount`     | "3 open", such as in a table                                               | `commentsRepository.views.useThreadCounts`                 |
+| `GuestName`       | Asks someone without an account what to call them                          | The viewer's `author`                                      |
 
 ```tsx
 <ThreadList record={invoice} status="open" />
@@ -127,15 +127,15 @@ each thread. For a single comment, such as a proposal in a longer thread, it's `
 
 From `@better-apps/attachments/components`.
 
-| Component         | Does                                                           | Hook                  |
-| ----------------- | -------------------------------------------------------------- | --------------------- |
-| `Dropzone`        | Takes files that are dropped, pasted or picked, onto a record  | `useUpload`           |
-| `UploadButton`    | The same, as a button alone                                    | `useUpload`           |
-| `UploadList`      | How far each one is, with cancel, try again and why it failed  | `useUpload`           |
-| `AttachmentField` | Files in a form that isn't saved yet                           | `useDraftAttachments` |
-| `AttachmentList`  | A record's files, with download, remove and an order to change | `useAttachments`      |
-| `AttachmentGrid`  | The same, with pictures                                        | `useAttachments`      |
-| `FileViewer`      | One file over the whole page, with next and previous           | `useAttachments`      |
+| Component         | Does                                                           | Hook                                         |
+| ----------------- | -------------------------------------------------------------- | -------------------------------------------- |
+| `Dropzone`        | Takes files that are dropped, pasted or picked, onto a record  | `useUpload`                                  |
+| `UploadButton`    | The same, as a button alone                                    | `useUpload`                                  |
+| `UploadList`      | How far each one is, with cancel, try again and why it failed  | `useUpload`                                  |
+| `AttachmentField` | Files in a form that isn't saved yet                           | `useDraftAttachments`                        |
+| `AttachmentList`  | A record's files, with download, remove and an order to change | `attachmentsRepository.views.useAttachments` |
+| `AttachmentGrid`  | The same, with pictures                                        | `attachmentsRepository.views.useAttachments` |
+| `FileViewer`      | One file over the whole page, with next and previous           | `attachmentsRepository.views.useAttachments` |
 
 ```tsx
 <Dropzone record={invoice}>
@@ -167,12 +167,12 @@ under each comment.
 
 From `@better-apps/reactions/components`.
 
-| Component        | Shows                                                                      | Hook                  |
-| ---------------- | -------------------------------------------------------------------------- | --------------------- |
-| `ReactionBar`    | Each emoji with its count. One press adds or removes yours                 | `useSubjectReactions` |
-| `ReactionPicker` | A button that opens the emoji to pick from                                 | `useReactionSettings` |
-| `ReactorList`    | Who reacted with one, on hover, focus or a long press                      | `useReactors`         |
-| `EmojiPicker`    | Every emoji, with search and the ones used lately. The composer has it too | None                  |
+| Component        | Shows                                                                      | Hook                                            |
+| ---------------- | -------------------------------------------------------------------------- | ----------------------------------------------- |
+| `ReactionBar`    | Each emoji with its count. One press adds or removes yours                 | `reactionsRepository.views.useSubjectReactions` |
+| `ReactionPicker` | A button that opens the emoji to pick from                                 | `reactionsRepository.useReactionSettings`       |
+| `ReactorList`    | Who reacted with one, on hover, focus or a long press                      | `reactionsRepository.views.useReactors`         |
+| `EmojiPicker`    | Every emoji, with search and the ones used lately. The composer has it too | None                                            |
 
 - **When the app lists its emoji, only those are offered**, and `EmojiPicker` isn't loaded.
 - Each emoji button says its name, its count and whether it's yours: "Thumbs up, 3 people, including you".

@@ -69,7 +69,9 @@ export type InputOf<App, Name extends CallName> = ApiOf<App> extends { [Each in 
 export type OutputOf<App, Name extends CallName> = ApiOf<App> extends { [Each in Name]: (...args: never[]) => Promise<infer Output>; } ? WithIsHost<{ [Key in keyof Output]: Output[Key] extends (infer Row)[] ? WithIsHost<Row>[] : Output[Key]; }> : never;
 
 // @public
-export type PagedName = "listBookings" | "listEvents" | "listAttendees" | "listSeriesAttendees" | "listSeries" | "listEventTypes";
+export type PagedName = Exclude<{ [K in ReadName]: OutputOf<BetterApp, K> extends {
+        cursor: string | null;
+    } ? K : never; }[ReadName], "listBusyTimes">;
 
 // @public
 export function previewDates(input: PreviewDatesInput): Date[];
@@ -88,13 +90,10 @@ export { Read }
 // @public
 export type ReadInput<App, Name extends ReadName> = Name extends PagedName | "listBusyTimes" ? Omit<NonNullable<InputOf<App, Name>>, "cursor"> : NonNullable<InputOf<App, Name>>;
 
-// @public
-export function readKey(name: ReadName, input: object): string;
-
-// Warning: (ae-forgotten-export) The symbol "reads" needs to be exported by the entry point client.d.ts
+// Warning: (ae-forgotten-export) The symbol "Routes" needs to be exported by the entry point client.d.ts
 //
-// @public
-export type ReadName = (typeof reads)[number];
+// @public (undocumented)
+export type ReadName = { [K in keyof Routes]: Routes[K]["method"] extends "GET" ? K : never; }[keyof Routes];
 
 // @public (undocumented)
 export type SchedulingClient<App = BetterApp> = ReadSource & {

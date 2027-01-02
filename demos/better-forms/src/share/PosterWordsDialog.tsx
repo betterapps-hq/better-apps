@@ -4,25 +4,26 @@ import { Sheet } from "../dialogs/Sheet"
 import { checkGiven } from "../fields/checks"
 import { useAppForm } from "../fields/useAppForm"
 import { useAction } from "../lib/useAction"
+import { shortLinksRepository } from "../repositories"
 import type { PosterWords } from "./posterWords"
-import type { FormLink, LinksClient } from "./useFormLinks"
+import type { FormLink } from "./useFormLinks"
 
 interface PosterWordsDialogProps {
   link: FormLink
   /** What the poster says now. */
   words: PosterWords
-  client: LinksClient
   onClose: () => void
 }
 
 /** Gives one link's poster its own words. */
-export function PosterWordsDialog({ link: { id, notes }, words, client, onClose }: PosterWordsDialogProps) {
+export function PosterWordsDialog({ link: { id, notes }, words, onClose }: PosterWordsDialogProps) {
+  const { mutateAsync: update } = shortLinksRepository.useUpdateLink(id)
   const { isPending, writeError, run } = useAction()
   const { name, poster } = notes
 
   async function save(next: PosterWords | undefined, done: string) {
     const metadata = next ? { name, poster: next } : { name }
-    if (await run(() => client.update({ linkId: id, metadata }), done)) {
+    if (await run(() => update({ linkId: id, metadata }), done)) {
       onClose()
     }
   }

@@ -1,6 +1,8 @@
 import { BetterAppsClientError } from "better-apps/client"
 import { describe, expect, it, vi } from "vite-plus/test"
-import { forget, pages, queryClientFor, resetSession, query, mutation, refresh } from "./index"
+import { forget, queryClientFor, resetSession, query, refresh } from "./index"
+import { mutation } from "./operations"
+import { pages } from "./pages"
 
 describe("repository sessions", () => {
   it("shares a pending read, keeps viewers separate, and refreshes only the changed record", async () => {

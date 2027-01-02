@@ -366,10 +366,10 @@ const client = createBetterAppsClient<typeof app>({ http: { workflows: workflows
 from its configuration reaches the page:
 
 ```ts
-import { createWorkflowHooks } from "@better-apps/approval-workflows/react"
+import { createWorkflowsRepository } from "@better-apps/approval-workflows/react"
 import type { app } from "./better-apps.server"
 
-export const { useDesignApproval, useRuns, useWorkflowInbox } = createWorkflowHooks<typeof app>()
+export const { useDesignApproval, useRuns, useWorkflowInbox } = createWorkflowsRepository<typeof app>().views
 ```
 
 ```tsx

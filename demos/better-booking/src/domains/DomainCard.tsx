@@ -1,4 +1,4 @@
-import type { Domain, DomainCall, useDomains } from "@better-apps/domains/react"
+import type { Domain, DomainCall } from "@better-apps/domains/react"
 import {
   Badge,
   Button,
@@ -22,7 +22,11 @@ interface DomainCardProps {
   domain: Domain
   /** Where it opens. */
   address: string
-  domains: Pick<ReturnType<typeof useDomains>, "check" | "remove" | "setPrimary">
+  domains: {
+    check(input: { domainId: string }): Promise<unknown>
+    remove(input: { domainId: string }): Promise<void>
+    setPrimary(input: { domainId: string; primary: boolean }): Promise<unknown>
+  }
   /** What it's waiting for. */
   call: DomainCall | undefined
   canManage: boolean
@@ -47,9 +51,9 @@ export function DomainCard({ domain, address, domains, call, canManage, now }: D
   const { id, hostname, kind, status, primary, records } = domain
   const isReady = status === "active"
 
-  const checkNow = () => run(() => domains.check(id), `Checked ${hostname}`)
+  const checkNow = () => run(() => domains.check({ domainId: id }), `Checked ${hostname}`)
 
-  const makePrimary = () => run(() => domains.setPrimary(id), `New links use ${hostname}`)
+  const makePrimary = () => run(() => domains.setPrimary({ domainId: id, primary: true }), `New links use ${hostname}`)
 
   async function remove() {
     const confirmed = await modals.confirm({
@@ -59,7 +63,7 @@ export function DomainCard({ domain, address, domains, call, canManage, now }: D
       cancelLabel: "Keep it"
     })
     if (confirmed) {
-      await run(() => domains.remove(id), `${hostname} is removed`)
+      await run(() => domains.remove({ domainId: id }), `${hostname} is removed`)
     }
   }
 

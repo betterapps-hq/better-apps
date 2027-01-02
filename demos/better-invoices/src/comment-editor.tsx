@@ -1,4 +1,3 @@
-import { useSuggestMentions, type Subject } from "@better-apps/comments/react"
 import {
   Avatar,
   AvatarFallback,
@@ -40,6 +39,7 @@ import {
   type ReactElement
 } from "react"
 import { initials } from "./app-shell"
+import { commentsRepository } from "./repositories"
 import { trimmed, type RichText } from "./rich-text"
 
 // Names of the people picked from suggestions on this page. A new comment's mentions show before the server names them.
@@ -184,12 +184,14 @@ function queryIn(editor: Editor) {
 
 type Person = { id: string; name: string }
 
+export type MentionTarget = Parameters<typeof commentsRepository.views.useSuggestMentions>[0]
+
 interface EditorFieldProps {
   editor: Editor | null
   /** Whether what's typed can mention people, which someone without an account can't. */
   mentions: boolean
   /** The thread being replied to, or the subject a new thread starts on, which decides who can be mentioned. */
-  target: { threadId: string } | Subject
+  target: MentionTarget
   /** Called on Ctrl+Enter or ⌘+Enter. */
   onSubmitShortcut(): void
   /** Called on Escape while no suggestions are open, such as to stop editing. */
@@ -204,7 +206,7 @@ interface EditorFieldProps {
  */
 export function EditorField(props: EditorFieldProps) {
   const { editor, mentions, target, onSubmitShortcut, onCancel, onPasteFiles } = props
-  const { search } = useSuggestMentions(target)
+  const { search } = commentsRepository.views.useSuggestMentions(target)
   const typed = useEditorState({ editor, selector: ({ editor: now }) => (now && mentions ? queryIn(now) : null) })
   const [found, setFound] = useState<readonly Person[]>([])
   const [active, setActive] = useState(0)

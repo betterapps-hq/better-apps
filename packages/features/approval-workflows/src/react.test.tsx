@@ -8,7 +8,7 @@ import { z } from "zod"
 import { day, flows, linkFor, named, sam, stepOf, stopTheClock, type UserId } from "../test/app"
 import { browser, type Session } from "../test/browser"
 import type { Flow, WorkflowsOptions } from "./index"
-import { createWorkflowHooks } from "./react"
+import { createWorkflowsRepository } from "./react"
 
 // The default second can run out on a busy computer.
 configure({ asyncUtilTimeout: 20_000 })
@@ -40,7 +40,7 @@ function page(user: UserId | Session, extra: Partial<Omit<WorkflowsOptions, "flo
   const wrapper = ({ children }: { children: ReactNode }) => (
     <BetterAppsProvider client={server.client}>{children}</BetterAppsProvider>
   )
-  const hooks = createWorkflowHooks<typeof server.app>()
+  const hooks = createWorkflowsRepository<typeof server.app>().views
   /** Shows a hook until it has loaded. */
   const show = async <Result extends { state: string }>(hook: () => Result) => {
     const view = renderHook(hook, { wrapper })
@@ -664,7 +664,7 @@ describe("an organization's flows", () => {
     const wrapper = ({ children }: { children: ReactNode }) => (
       <BetterAppsProvider client={server.client}>{children}</BetterAppsProvider>
     )
-    return { ...server, wrapper, hooks: createWorkflowHooks<typeof server.app>() }
+    return { ...server, wrapper, hooks: createWorkflowsRepository<typeof server.app>().views }
   }
 
   it("are made, changed and removed, and say what's wrong with one", async () => {
@@ -743,14 +743,14 @@ describe("an organization's flows", () => {
     expectTypeOf<{ subjectType: "invoice"; subjectId: string; flow: string }>().not.toExtend<Target>()
     const own = () => hooks.useWorkflow({ ...design, flow: "client-sign-off" })
     expectTypeOf<NonNullable<ReturnType<typeof own>["run"]>["flow"]>().toEqualTypeOf<"client-sign-off">()
-    const closed = createWorkflowHooks<ReturnType<typeof browser<typeof appFlows>>["app"]>()
+    const closed = createWorkflowsRepository<ReturnType<typeof browser<typeof appFlows>>["app"]>().views
     // @ts-expect-error This app has no flow by that name, and its organizations can't make one.
     const unknown = () => closed.useWorkflow({ ...design, flow: "own" })
     expectTypeOf(unknown).toBeFunction()
   })
 })
 
-describe("createWorkflowHooks", () => {
+describe("createWorkflowsRepository", () => {
   it("has the same hooks each time they're asked for, and nothing else", () => {
     const { hooks } = page("lea")
     expect(hooks.useClientSignOff).toBe(hooks.useClientSignOff)
@@ -789,9 +789,9 @@ describe("createWorkflowHooks", () => {
   })
 
   it("takes any flow when the app's type doesn't say which it has", () => {
-    type Untyped = ReturnType<typeof createWorkflowHooks<BetterApp>>
+    type Untyped = ReturnType<typeof createWorkflowsRepository<BetterApp>>["views"]
     const { app } = browser(flows as Record<string, Flow>, { userId: "lea" })
-    type Loose = ReturnType<typeof createWorkflowHooks<typeof app>>
+    type Loose = ReturnType<typeof createWorkflowsRepository<typeof app>>["views"]
     const any = { ...design, flow: "any" } as const
     expectTypeOf<Untyped["useWorkflow"]>().toBeCallableWith(any)
     expectTypeOf<Untyped["useManagedRuns"]>().toBeCallableWith({ check: "brand" })
@@ -805,7 +805,7 @@ describe("createWorkflowHooks", () => {
 
   it("needs nothing to start a flow that takes nothing", () => {
     const { app } = browser(flows, { userId: "lea" })
-    type Hooks = ReturnType<typeof createWorkflowHooks<typeof app>>
+    type Hooks = ReturnType<typeof createWorkflowsRepository<typeof app>>["views"]
     type Host = ReturnType<Hooks["useHostApproval"]>
     expectTypeOf<Host["start"]>().toBeCallableWith()
   })

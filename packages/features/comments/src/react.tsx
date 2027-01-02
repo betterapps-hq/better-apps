@@ -1,11 +1,12 @@
 // React hooks over the comments store, with no UI: apps bring their own composer, thread list and pin styles.
 import { createHooks, type Repository, useBetterApps, useStore } from "@better-apps/react"
 import type { BetterApp, UserProfile } from "better-apps"
-import { BetterAppsClientError, type BetterAppsClient } from "better-apps/client"
-import { useCallback, useEffect, useRef, useState } from "react"
+import type { BetterAppsClient } from "better-apps/client"
+import { useCallback, useEffect, useState } from "react"
 import type { Viewer } from "./authors"
 import {
   countKey,
+  type AppCommentsTypes,
   createCommentsClient,
   listKey,
   type CommentOf,
@@ -19,11 +20,23 @@ import {
 import type { CommentsTypes } from "./options"
 import { createCommentsRepository as defineRepository } from "./query"
 
-export type CommentsRepository<App = BetterApp> = Repository<ReturnType<typeof defineRepository<App>>["endpoints"]>
+function views<App>() {
+  type Types = AppCommentsTypes<App>
+  return {
+    useThread: useThread<Types>,
+    useThreads: useThreads<Types>,
+    useThreadCounts: useThreadCounts<Types>,
+    useSuggestMentions: useSuggestMentions<Types>
+  }
+}
+
+export type CommentsRepository<App = BetterApp> = Repository<ReturnType<typeof defineRepository<App>>["endpoints"]> & {
+  views: ReturnType<typeof views<App>>
+}
 
 /** Bind once at module scope with the server app's type to narrow the available inputs. */
 export function createCommentsRepository<App = BetterApp>(): CommentsRepository<App> {
-  return createHooks(defineRepository<App>())
+  return createHooks(defineRepository<App>(), views<App>())
 }
 
 export const commentsRepository: CommentsRepository = /* @__PURE__ */ createCommentsRepository()
@@ -67,7 +80,7 @@ export interface ThreadsResult<Thread> {
 }
 
 /** A subject's threads, loaded on first use. A list a server render already loaded isn't fetched again. */
-export function useThreads<Types extends CommentsTypes = CommentsTypes>(
+function useThreads<Types extends CommentsTypes = CommentsTypes>(
   subject: Subject<Types["subjectType"]>,
   options: ListOptions = {}
 ): ThreadsResult<ThreadOf<Types>> {
@@ -108,7 +121,7 @@ export function useThreads<Types extends CommentsTypes = CommentsTypes>(
 }
 
 /** A thread with its comments, oldest first, loaded on first use. */
-export function useThread<Types extends CommentsTypes = CommentsTypes>(threadId: string | null) {
+function useThread<Types extends CommentsTypes = CommentsTypes>(threadId: string | null) {
   const comments = useComments()
   const thread = useCommentsState((state) => (threadId ? state.threads[threadId] : undefined)) as
     | ThreadOf<Types>
@@ -150,7 +163,7 @@ export function useThread<Types extends CommentsTypes = CommentsTypes>(threadId:
 }
 
 /** Open and total thread counts for many records, such as badges in a table. Long lists are split into calls. */
-export function useThreadCounts<Types extends CommentsTypes = CommentsTypes>(
+function useThreadCounts<Types extends CommentsTypes = CommentsTypes>(
   subjectType: Types["subjectType"],
   subjectIds: readonly string[]
 ): Readonly<Record<string, { open: number; total: number }>> {
@@ -194,83 +207,11 @@ export function useThreadCounts<Types extends CommentsTypes = CommentsTypes>(
   return counts
 }
 
-/** A write as hooks return it: `mutate` runs it, and the rest describes the latest run. */
-export interface Mutation<Input, Output> {
-  mutate(input: Input): Promise<Output>
-  status: "idle" | "pending" | "success" | "error"
-  error: Error | null
-  reset(): void
-}
-
-function useMutation<Input, Output>(run: (input: Input) => Promise<Output>): Mutation<Input, Output> {
-  const [status, setStatus] = useState<Mutation<Input, Output>["status"]>("idle")
-  const [error, setError] = useState<Error | null>(null)
-  // Only the latest run describes the mutation, so one that settles after a newer run or a reset changes nothing.
-  const latest = useRef(0)
-  const mutate = useCallback(
-    async (input: Input) => {
-      const current = ++latest.current
-      setStatus("pending")
-      setError(null)
-      try {
-        const output = await run(input)
-        if (current === latest.current) {
-          setStatus("success")
-        }
-        return output
-      } catch (caught) {
-        if (current === latest.current) {
-          // A write the store's reset() cancelled belonged to the previous person, so it shows as never having run.
-          const cancelled = caught instanceof BetterAppsClientError && caught.code === "ABORTED"
-          setStatus(cancelled ? "idle" : "error")
-          setError(cancelled ? null : (caught as Error))
-        }
-        throw caught
-      }
-    },
-    [run]
-  )
-  const reset = useCallback(() => {
-    latest.current += 1
-    setStatus("idle")
-    setError(null)
-  }, [])
-  return { mutate, status, error, reset }
-}
-
-type Client = ReturnType<typeof useComments>
-type Action<Name extends keyof Client> = Client[Name] extends (input: infer Input) => Promise<infer Output>
-  ? Mutation<Input, Output>
-  : never
-
-function useAction<Name extends keyof Client>(name: Name): Action<Name> {
-  const comments = useComments()
-  const run = useCallback(
-    (input: unknown) => (comments[name] as (input: unknown) => Promise<unknown>)(input),
-    [comments, name]
-  )
-  return useMutation(run) as Action<Name>
-}
-
-/** Starts a thread, shown at once and rolled back if the server refuses it. A guest can give a `guestName` with it. */
-export const useCreateThread = () => useAction("createThread")
-/** Replies to a thread, reopening it if it was resolved. A guest can give a `guestName` with it. */
-export const useReply = () => useAction("reply")
-export const useEditComment = () => useAction("editComment")
-export const useDeleteComment = () => useAction("deleteComment")
-export const useResolveThread = () => useAction("resolveThread")
-export const useReopenThread = () => useAction("reopenThread")
-export const useUpdateThread = () => useAction("updateThread")
-export const useUpdateAnchor = () => useAction("updateAnchor")
-/** Takes a thread off its spot, so it's on the whole subject. */
-export const useRemoveAnchor = () => useAction("removeAnchor")
-export const useDeleteThread = () => useAction("deleteThread")
-
 /**
  * Mention suggestions for a thread, or for a subject before its thread exists. `search` asks for a query's matches. There
  * are none for guests and others only a share lets in, whose mentions stay plain text.
  */
-export function useSuggestMentions(target: { threadId: string } | Subject) {
+function useSuggestMentions<Types extends CommentsTypes>(target: { threadId: string } | Subject<Types["subjectType"]>) {
   const comments = useComments()
   const [suggestions, setSuggestions] = useState<UserProfile[]>([])
   const [error, setError] = useState<Error | null>(null)

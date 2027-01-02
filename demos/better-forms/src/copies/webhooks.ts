@@ -1,12 +1,12 @@
 import { useBetterApps } from "@better-apps/react"
 import { createWebhooksClient, type ShownDelivery, type ShownDestination } from "@better-apps/webhooks/client"
-import { createWebhookHooks } from "@better-apps/webhooks/react"
+import { createWebhooksRepository } from "@better-apps/webhooks/react"
 import type { BetterAppsClient } from "better-apps/client"
 import type { App } from "../appTypes"
 import { everyForm } from "./webhookSettings"
 
 export const { useWebhookDestinations, useWebhookDestination, useWebhookDeliveries, useWebhookDelivery } =
-  createWebhookHooks<App>()
+  createWebhooksRepository<App>().views
 
 /** Another app that gets copies of answers. */
 export type CopyApp = ShownDestination<App>

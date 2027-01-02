@@ -12,13 +12,13 @@ import { Author } from 'better-apps';
 import { BetterApp } from 'better-apps';
 import { BetterAppsClient } from 'better-apps/client';
 import { BetterAppsEvent } from 'better-apps';
-import { CallOptions } from 'better-apps/client';
 import { EventContext } from 'better-apps';
 import { EventDefinition } from 'better-apps';
 import { EventHandlers } from 'better-apps';
 import { FeatureSchema } from 'better-apps';
 import { InferSchemaInput } from 'better-apps';
 import { InputIssue } from 'better-apps';
+import { InputOfAction } from '@better-apps/query';
 import { JsonValue } from 'better-apps/client';
 import { OrgEventDefinition } from 'better-apps';
 import { RouteDefinition } from 'better-apps';
@@ -152,6 +152,7 @@ export type Writes = {
         batch: string;
         results: OneOfMany<RunAndViewer>[];
     };
+    respond: RunAndViewer;
     approve: RunAndViewer;
     reject: RunAndViewer;
     requestChanges: RunAndViewer;
@@ -175,23 +176,23 @@ export type Writes = {
 
 // Warnings were encountered during analysis:
 //
-// dist/client.d.ts:30:5 - (ae-forgotten-export) The symbol "OneOfMany" needs to be exported by the entry point client.d.ts
-// dist/reads-a8e3b1a4.d.ts:15:5 - (ae-forgotten-export) The symbol "RunInput" needs to be exported by the entry point client.d.ts
-// dist/reads-a8e3b1a4.d.ts:16:5 - (ae-forgotten-export) The symbol "RunAndViewer" needs to be exported by the entry point client.d.ts
-// dist/reads-a8e3b1a4.d.ts:19:5 - (ae-forgotten-export) The symbol "LatestInput" needs to be exported by the entry point client.d.ts
-// dist/reads-a8e3b1a4.d.ts:20:5 - (ae-forgotten-export) The symbol "WorkflowRun" needs to be exported by the entry point client.d.ts
-// dist/reads-a8e3b1a4.d.ts:23:5 - (ae-forgotten-export) The symbol "ListInput" needs to be exported by the entry point client.d.ts
-// dist/reads-a8e3b1a4.d.ts:27:5 - (ae-forgotten-export) The symbol "ListCheckRunsInput" needs to be exported by the entry point client.d.ts
-// dist/reads-a8e3b1a4.d.ts:40:5 - (ae-forgotten-export) The symbol "HistoryEntry" needs to be exported by the entry point client.d.ts
-// dist/reads-a8e3b1a4.d.ts:44:5 - (ae-forgotten-export) The symbol "StatusInput" needs to be exported by the entry point client.d.ts
-// dist/reads-a8e3b1a4.d.ts:45:5 - (ae-forgotten-export) The symbol "RunStatus" needs to be exported by the entry point client.d.ts
-// dist/reads-a8e3b1a4.d.ts:48:5 - (ae-forgotten-export) The symbol "PreviewInput" needs to be exported by the entry point client.d.ts
-// dist/reads-a8e3b1a4.d.ts:49:5 - (ae-forgotten-export) The symbol "FlowPreview" needs to be exported by the entry point client.d.ts
-// dist/reads-a8e3b1a4.d.ts:53:5 - (ae-forgotten-export) The symbol "OrganizationFlowSummary" needs to be exported by the entry point client.d.ts
-// dist/reads-a8e3b1a4.d.ts:56:5 - (ae-forgotten-export) The symbol "FlowRef" needs to be exported by the entry point client.d.ts
-// dist/reads-a8e3b1a4.d.ts:57:5 - (ae-forgotten-export) The symbol "OrganizationFlow" needs to be exported by the entry point client.d.ts
-// dist/reads-a8e3b1a4.d.ts:60:5 - (ae-forgotten-export) The symbol "OrganizationHistoryInput" needs to be exported by the entry point client.d.ts
-// dist/reads-a8e3b1a4.d.ts:61:5 - (ae-forgotten-export) The symbol "OrganizationEntry" needs to be exported by the entry point client.d.ts
+// dist/client-5233a8f9.d.ts:17:5 - (ae-forgotten-export) The symbol "RunInput" needs to be exported by the entry point client.d.ts
+// dist/client-5233a8f9.d.ts:18:5 - (ae-forgotten-export) The symbol "RunAndViewer" needs to be exported by the entry point client.d.ts
+// dist/client-5233a8f9.d.ts:21:5 - (ae-forgotten-export) The symbol "LatestInput" needs to be exported by the entry point client.d.ts
+// dist/client-5233a8f9.d.ts:22:5 - (ae-forgotten-export) The symbol "WorkflowRun" needs to be exported by the entry point client.d.ts
+// dist/client-5233a8f9.d.ts:25:5 - (ae-forgotten-export) The symbol "ListInput" needs to be exported by the entry point client.d.ts
+// dist/client-5233a8f9.d.ts:29:5 - (ae-forgotten-export) The symbol "ListCheckRunsInput" needs to be exported by the entry point client.d.ts
+// dist/client-5233a8f9.d.ts:42:5 - (ae-forgotten-export) The symbol "HistoryEntry" needs to be exported by the entry point client.d.ts
+// dist/client-5233a8f9.d.ts:46:5 - (ae-forgotten-export) The symbol "StatusInput" needs to be exported by the entry point client.d.ts
+// dist/client-5233a8f9.d.ts:47:5 - (ae-forgotten-export) The symbol "RunStatus" needs to be exported by the entry point client.d.ts
+// dist/client-5233a8f9.d.ts:50:5 - (ae-forgotten-export) The symbol "PreviewInput" needs to be exported by the entry point client.d.ts
+// dist/client-5233a8f9.d.ts:51:5 - (ae-forgotten-export) The symbol "FlowPreview" needs to be exported by the entry point client.d.ts
+// dist/client-5233a8f9.d.ts:55:5 - (ae-forgotten-export) The symbol "OrganizationFlowSummary" needs to be exported by the entry point client.d.ts
+// dist/client-5233a8f9.d.ts:58:5 - (ae-forgotten-export) The symbol "FlowRef" needs to be exported by the entry point client.d.ts
+// dist/client-5233a8f9.d.ts:59:5 - (ae-forgotten-export) The symbol "OrganizationFlow" needs to be exported by the entry point client.d.ts
+// dist/client-5233a8f9.d.ts:62:5 - (ae-forgotten-export) The symbol "OrganizationHistoryInput" needs to be exported by the entry point client.d.ts
+// dist/client-5233a8f9.d.ts:63:5 - (ae-forgotten-export) The symbol "OrganizationEntry" needs to be exported by the entry point client.d.ts
+// dist/client-5233a8f9.d.ts:93:5 - (ae-forgotten-export) The symbol "OneOfMany" needs to be exported by the entry point client.d.ts
 
 // (No @packageDocumentation comment for this package)
 

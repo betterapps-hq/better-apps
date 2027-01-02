@@ -1,5 +1,5 @@
 import type { UploadTarget } from "@better-apps/attachments/client"
-import { useAttachments, useAttachmentsClient } from "@better-apps/attachments/react"
+import { attachmentsRepository, useAttachmentsClient } from "@better-apps/attachments/react"
 import { BetterAppsProvider } from "@better-apps/react"
 import { act, configure, renderHook, waitFor } from "@testing-library/react"
 import type { ReactNode } from "react"
@@ -27,7 +27,10 @@ describe("useAttachmentsUploader", () => {
   it("checks files against the record's limits, and hands finished files to its list", async () => {
     const { wrapper, options } = rendered()
     const { result } = renderHook(
-      () => ({ uploader: useAttachmentsUploader(inv1, options), list: useAttachments(inv1) }),
+      () => ({
+        uploader: useAttachmentsUploader(inv1, options),
+        list: attachmentsRepository.views.useAttachments(inv1)
+      }),
       { wrapper }
     )
     await waitFor(() =>

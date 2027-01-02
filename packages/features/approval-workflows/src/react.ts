@@ -50,14 +50,15 @@ import type { RunAndViewer, RunViewer } from "./viewRuns"
 
 export type { AnyRun, AppWorkflowsOptions, FlowRun, FlowRunAndViewer, FlowStep, OrganizationFlowRun } from "./appTypes"
 
-export type WorkflowsRepository<App = BetterApp> = Repository<ReturnType<typeof defineRepository<App>>["endpoints"]>
+export type WorkflowsRepository<App = BetterApp> = Repository<ReturnType<typeof defineRepository<App>>["endpoints"]> & {
+  views: WorkflowHooks<App>
+}
 
 /** Bind once at module scope with the server app's type to narrow the available inputs. */
 export function createWorkflowsRepository<App = BetterApp>(): WorkflowsRepository<App> {
-  return createHooks(defineRepository<App>())
+  return createHooks(defineRepository<App>(), workflowViews<App>())
 }
 
-export const workflowsRepository: WorkflowsRepository = /* @__PURE__ */ createWorkflowsRepository()
 export * from "./client"
 
 /** Where a read stands. */
@@ -538,15 +539,7 @@ function flowHook(flow: string) {
   }
 }
 
-/**
- * Makes the hooks for an app's workflows. Call it once, outside any component, with `typeof app` for the app's own
- * flows, and export what it returns:
- *
- * `export const { useDesignApproval, useWorkflowInbox } = createWorkflowHooks<typeof app>()`
- *
- * Only the type comes from the app, so nothing from its configuration reaches the page.
- */
-export function createWorkflowHooks<App = BetterApp>(): WorkflowHooks<App> {
+function workflowViews<App = BetterApp>(): WorkflowHooks<App> {
   const hooks = new Map<string, unknown>(Object.entries(shared))
   // A flow's hook is made from its name when it's first asked for, since the page doesn't know which flows there are.
   return new Proxy(
@@ -563,3 +556,5 @@ export function createWorkflowHooks<App = BetterApp>(): WorkflowHooks<App> {
     }
   ) as WorkflowHooks<App>
 }
+
+export const workflowsRepository: WorkflowsRepository = /* @__PURE__ */ createWorkflowsRepository()

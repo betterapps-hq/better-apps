@@ -1,5 +1,5 @@
 import { useStore } from "@better-apps/react"
-import { useReactions, useReactors, useSubjectReactions, type ReactionSummary } from "@better-apps/reactions/react"
+import { useReactions, type ReactionSummary } from "@better-apps/reactions/react"
 import {
   Button,
   DropdownMenuItem,
@@ -18,6 +18,7 @@ import { SmileIcon, SmilePlusIcon } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import type { App, ReactionTypes } from "./app-types"
 import { plural } from "./format"
+import { reactionsRepository } from "./repositories"
 import { modals } from "./ui"
 
 type Emoji = ReactionTypes["emoji"]
@@ -48,7 +49,7 @@ const usedEmojis = (reactions: readonly ReactionSummary[]) =>
  * Read-only, such as for a visitor with a share link, it shows the chips alone.
  */
 export function CommentReactions({ commentId, readOnly = false }: { commentId: string; readOnly?: boolean }) {
-  const { reactions, state, toggle, writeError, isPending } = useSubjectReactions<ReactionTypes>(
+  const { reactions, state, toggle, writeError, isPending } = reactionsRepository.views.useSubjectReactions(
     commentSubject(commentId)
   )
   const [picking, setPicking] = useState(false)
@@ -183,7 +184,7 @@ interface RemoveReactionsProps {
 export function RemoveReactionsMenu({ commentId, onRemoved, onError }: RemoveReactionsProps) {
   const subject = commentSubject(commentId)
   const client = useReactions<App>()
-  const { reactions, state } = useSubjectReactions<ReactionTypes>(subject)
+  const { reactions, state } = reactionsRepository.views.useSubjectReactions(subject)
   const busy = useStore(removing, (ids) => ids.has(commentId))
   const used = usedEmojis(reactions)
   if (state !== "ready" || used.length === 0) {
@@ -235,7 +236,7 @@ export function RemoveReactionsMenu({ commentId, onRemoved, onError }: RemoveRea
 
 /** Who reacted with one emoji, loaded when its tooltip opens. */
 function Reactors({ commentId, emoji }: { commentId: string; emoji: Emoji }) {
-  const { userIds, users, state, hasMore } = useReactors<ReactionTypes>(commentSubject(commentId), emoji)
+  const { userIds, users, state, hasMore } = reactionsRepository.views.useReactors(commentSubject(commentId), emoji)
   if (state === "error") {
     return <span>Couldn’t load who reacted</span>
   }

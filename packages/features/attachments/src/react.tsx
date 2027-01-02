@@ -4,6 +4,7 @@ import type { BetterApp } from "better-apps"
 import type { BetterAppsClient } from "better-apps/client"
 import { useCallback, useEffect, useMemo, useState } from "react"
 import {
+  type AppAttachmentsTypes,
   createAttachmentsClient,
   subjectKey,
   type AttachedFile,
@@ -17,11 +18,18 @@ import {
 } from "./client"
 import { createAttachmentsRepository as defineRepository } from "./query"
 
-export type AttachmentsRepository<App = BetterApp> = Repository<ReturnType<typeof defineRepository<App>>["endpoints"]>
+function views<App>() {
+  type Types = AppAttachmentsTypes<App>
+  return { useAttachments: useAttachments<Types> }
+}
+
+export type AttachmentsRepository<App = BetterApp> = Repository<
+  ReturnType<typeof defineRepository<App>>["endpoints"]
+> & { views: ReturnType<typeof views<App>> }
 
 /** Bind once at module scope with the server app's type to narrow the available inputs. */
 export function createAttachmentsRepository<App = BetterApp>(): AttachmentsRepository<App> {
-  return createHooks(defineRepository<App>())
+  return createHooks(defineRepository<App>(), views<App>())
 }
 
 export const attachmentsRepository: AttachmentsRepository = /* @__PURE__ */ createAttachmentsRepository()
@@ -60,7 +68,7 @@ export interface AttachmentsResult {
 }
 
 /** A record's files, loaded on first use. Records that mount together, such as a thread's comments, load in one call. */
-export function useAttachments<Types extends AttachmentsTypes = AttachmentsTypes>(
+function useAttachments<Types extends AttachmentsTypes = AttachmentsTypes>(
   subject: Subject<Types["subjectType"]>
 ): AttachmentsResult {
   const attachments = useAttachmentsClient()
@@ -73,13 +81,13 @@ export function useAttachments<Types extends AttachmentsTypes = AttachmentsTypes
   useEffect(() => attachments.onReset(clear), [attachments, clear])
   const detach = useCallback(
     async (fileId: string) => {
-      await run(() => attachments.detach({ subjectType, subjectId }, fileId))
+      await run(() => attachments.detach({ subjectType, subjectId, fileId: fileId }))
     },
     [attachments, run, subjectType, subjectId]
   )
   const reorder = useCallback(
     async (fileIds: readonly string[]) => {
-      await run(() => attachments.reorder({ subjectType, subjectId }, fileIds))
+      await run(() => attachments.reorder({ subjectType, subjectId, fileIds: fileIds }))
     },
     [attachments, run, subjectType, subjectId]
   )
@@ -164,7 +172,7 @@ export function useDraftAttachments<Types extends AttachmentsTypes = Attachments
       if (upload?.state === "uploading" || upload?.state === "finishing") {
         attachments.cancel(uploadId)
       } else if (upload?.state === "done" && upload.file) {
-        attachments.deleteFile(upload.file.id).catch(() => undefined)
+        attachments.deleteFile({ fileId: upload.file.id }).catch(() => undefined)
       }
       forget([uploadId])
     },
@@ -175,10 +183,7 @@ export function useDraftAttachments<Types extends AttachmentsTypes = Attachments
     async (subjectId: string) => {
       const done = uploads.filter((upload) => upload.state === "done" && upload.file)
       if (done.length > 0) {
-        await attachments.attach(
-          { subjectType, subjectId },
-          done.map((upload) => upload.file?.id as string)
-        )
+        await attachments.attach({ subjectType, subjectId, fileIds: done.map((upload) => upload.file?.id as string) })
       }
       forget(ids)
     },
@@ -191,12 +196,4 @@ export function useDraftAttachments<Types extends AttachmentsTypes = Attachments
     }
   }, [ids, remove])
   return { add: start, uploads, busy, remove, attachTo, clear }
-}
-
-/** The limits for a subject type, or files on their own, such as for a picker's `accept`. `null` until loaded. */
-export function useAttachmentSettings<Types extends AttachmentsTypes = AttachmentsTypes>(
-  subjectType?: Types["subjectType"]
-) {
-  const { data, error } = attachmentsRepository.useAttachmentSettings(subjectType === undefined ? {} : { subjectType })
-  return { settings: data ?? null, error }
 }

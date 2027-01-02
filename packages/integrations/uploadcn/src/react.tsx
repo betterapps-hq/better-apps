@@ -1,7 +1,7 @@
 // React hooks over UploadCN's `useUploader` that upload through attachments, for UploadCN's `Upload` primitives and the
 // blocks built on them: onto a record, as drafts before their record exists, or as files on their own.
 import { subjectKey, type AttachmentsTypes, type FileInfo, type UploadTarget } from "@better-apps/attachments/client"
-import { useAttachmentsClient, useAttachmentSettings } from "@better-apps/attachments/react"
+import { useAttachmentsClient, attachmentsRepository } from "@better-apps/attachments/react"
 import { useStore } from "@better-apps/react"
 import type { Transport, UploadAdapter, Uploader } from "@uploadcn/core"
 import { useUploader, useUploadSelector, type UseUploaderOptions } from "@uploadcn/react"
@@ -32,7 +32,9 @@ export function useAttachmentsUploader<Types extends AttachmentsTypes = Attachme
   { transport, ...options }: AttachmentsUploaderOptions = {}
 ): Uploader<FileInfo> {
   const client = useAttachmentsClient()
-  const { settings } = useAttachmentSettings(target.subjectType)
+  const { data: settings = null } = attachmentsRepository.useAttachmentSettings(
+    target.subjectType === undefined ? {} : { subjectType: target.subjectType }
+  )
   const { subjectType, subjectId } = target
   const owner = "owner" in target ? target.owner : undefined
   const key = subjectType !== undefined && subjectId !== undefined ? subjectKey(subjectType, subjectId) : null
@@ -141,7 +143,7 @@ export function useDraftUploader<Types extends AttachmentsTypes = AttachmentsTyp
     () =>
       uploader.on("remove", ({ item }) => {
         if (item.status === "success" && item.result && !attaching.has(item.id) && !resetting.has(uploader)) {
-          void client.deleteFile(item.result.id).catch(() => undefined)
+          void client.deleteFile({ fileId: item.result.id }).catch(() => undefined)
         }
       }),
     [client, uploader, attaching]
@@ -159,10 +161,7 @@ export function useDraftUploader<Types extends AttachmentsTypes = AttachmentsTyp
         }
         try {
           if (done.length > 0) {
-            await client.attach(
-              { subjectType, subjectId },
-              done.map((item) => (item.result as FileInfo).id)
-            )
+            await client.attach({ subjectType, subjectId, fileIds: done.map((item) => (item.result as FileInfo).id) })
           }
         } catch (error) {
           for (const item of done) {
@@ -174,7 +173,7 @@ export function useDraftUploader<Types extends AttachmentsTypes = AttachmentsTyp
           const left = new Set(uploader.getState().items.map((item) => item.id))
           for (const item of done) {
             if (!cancelled && !left.has(item.id)) {
-              void client.deleteFile((item.result as FileInfo).id).catch(() => undefined)
+              void client.deleteFile({ fileId: (item.result as FileInfo).id }).catch(() => undefined)
             }
           }
           throw error

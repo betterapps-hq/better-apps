@@ -1,6 +1,7 @@
-import { createRepository, command, pages, mutation, query } from "@better-apps/query"
+import { createRepository, query, queryClientFor } from "@better-apps/query"
 import { act, render, renderHook, waitFor } from "@testing-library/react"
-import { it, expect, vi } from "vite-plus/test"
+import type { StandardSchemaV1 } from "better-apps"
+import { it, expect, expectTypeOf, vi } from "vite-plus/test"
 import { BetterAppsProvider, createHooks } from "./index"
 
 it("uses the same query for a loader, a mounted hook and an imperative write during the first fetch", async () => {
@@ -13,11 +14,22 @@ it("uses the same query for a loader, a mounted hook and an imperative write dur
     .fn<(client: object, id: string) => Promise<string>>(async (_c: object, id: string) => id)
     .mockReturnValueOnce(first)
   const list = query("example", "list", { read })
-  const detach = mutation("example", "detach", {
-    write: async (_c, id: string) => id,
-    invalidates: (id) => [list.key(id)]
-  })
-  const { useList, useDetach } = createHooks(createRepository({ feature: "example", endpoints: { list, detach } }))
+  type Files = {
+    id: "example"
+    actions: { detach: { input: StandardSchemaV1<string>; handler: () => Promise<string> } }
+  }
+  const repository = createRepository<Files>({ feature: "example" }).endpoints((build) => ({
+    list,
+    detach: build.mutation("detach", {
+      write: async (_c: object, id: string) => id,
+      invalidates: (id: string) => [list.key(id)]
+    })
+  }))
+  const {
+    endpoints: { detach },
+    useList,
+    useDetach
+  } = createHooks(repository)
   const view = renderHook(() => ({ files: useList("fresh"), remove: useDetach() }), {
     wrapper: ({ children }) => <BetterAppsProvider client={client}>{children}</BetterAppsProvider>
   })
@@ -37,8 +49,12 @@ it("discards mounted data and mutation state when the provider switches viewer",
   const first = {},
     second = {}
   const list = query("record", "list", { read: async (client) => (client === first ? "Alice" : "Bob") })
-  const save = mutation("record", "save", { write: async () => "saved", invalidates: () => [] })
-  const { useList, useSave } = createHooks(createRepository({ feature: "record", endpoints: { list, save } }))
+  const reads = createRepository({ feature: "record" }).endpoints(() => ({ list }))
+  const { useList, useSave } = createHooks(
+    createRepository({ reads, workflow: () => ({ save: async () => "saved" }) }).endpoints((build) => ({
+      save: build.mutation("save")
+    }))
+  )
   function View() {
     const { data } = useList()
     const change = useSave()
@@ -64,12 +80,17 @@ it("discards mounted data and mutation state when the provider switches viewer",
   view.unmount()
 })
 it("uses a server cursor and delivers a private result directly", async () => {
-  const list = pages("examples", "list", {
-    read: async (_c, _i: void, _s, cursor) => cursor ?? "first",
-    cursor: (row) => (row === "first" ? "second" : null)
-  })
-  const rotate = command("examples", "rotate", { write: async (_client, key: string) => key, invalidates: () => [] })
-  const { useList, useRotate } = createHooks(createRepository({ feature: "examples", endpoints: { list, rotate } }))
+  type Reads = { list: { input: undefined; output: { rows: string[]; cursor: string | null } } }
+  const reads = createRepository<Reads, "list">({
+    feature: "examples",
+    read: async (_client, _name, input) =>
+      input?.cursor ? { rows: [input.cursor], cursor: null } : { rows: ["first"], cursor: "second" }
+  }).endpoints((build) => ({ list: build.infiniteQuery("list", { rows: "rows" }) }))
+  const { useList, useRotate } = createHooks(
+    createRepository({ reads, workflow: () => ({ rotate: async (key: string) => key }) }).endpoints((build) => ({
+      rotate: build.command("rotate")
+    }))
+  )
   const client = {}
   const view = renderHook(() => ({ list: useList(), rotate: useRotate() }), {
     wrapper: ({ children }) => <BetterAppsProvider client={client}>{children}</BetterAppsProvider>
@@ -78,8 +99,11 @@ it("uses a server cursor and delivers a private result directly", async () => {
   await act(async () => {
     await view.result.current.list.fetchNextPage()
   })
-  await waitFor(() => expect(view.result.current.list.data?.pages).toEqual(["first", "second"]))
+  await waitFor(() =>
+    expect(view.result.current.list.data?.pages.flatMap((page) => page.rows)).toEqual(["first", "second"])
+  )
   expect(await view.result.current.rotate("private")).toBe("private")
+  expect(queryClientFor(client).getMutationCache().getAll()).toHaveLength(0)
   view.unmount()
 })
 
@@ -91,11 +115,13 @@ it("allows a disabled observer and keeps a late write error on the original reco
   const failure = new Promise<string>((_, reject) => {
     fail = reject
   })
-  const save = mutation("records", "save", {
-    write: (_client, id: string) => (id === "a" ? failure : Promise.resolve(id)),
-    invalidates: []
-  })
-  const { useList, useSave } = createHooks(createRepository({ feature: "records", endpoints: { list, save } }))
+  const reads = createRepository({ feature: "records" }).endpoints(() => ({ list }))
+  const { useList, useSave } = createHooks(
+    createRepository({
+      reads,
+      workflow: () => ({ save: (id: string) => (id === "a" ? failure : Promise.resolve(id)) })
+    }).endpoints((build) => ({ save: build.mutation("save") }))
+  )
   const view = renderHook((id: string) => ({ list: useList(undefined, { enabled: id !== "a" }), save: useSave(id) }), {
     wrapper: ({ children }) => <BetterAppsProvider client={client}>{children}</BetterAppsProvider>,
     initialProps: "a"
@@ -117,7 +143,7 @@ it("preserves feature resets and refreshes when binding a repository to React", 
   const client = {}
   const read = vi.fn<() => Promise<number>>().mockResolvedValueOnce(1).mockResolvedValue(2)
   const items = query("records", "items", { read })
-  const repository = createHooks(createRepository({ feature: "records", endpoints: { items } }))
+  const repository = createHooks(createRepository({ feature: "records" }).endpoints(() => ({ items })))
   expect(await repository.endpoints.items.run(client)).toBe(1)
   await repository.refresh(client)
   expect(await items.run(client)).toBe(2)
@@ -128,11 +154,12 @@ it("preserves feature resets and refreshes when binding a repository to React", 
 
 it("keeps a mounted mutation usable after reset and discards the previous result", async () => {
   const client = {}
-  const save = mutation("files", "save", {
-    write: async (_client, id: string) => id,
-    invalidates: []
-  })
-  const repo = createHooks(createRepository({ feature: "files", endpoints: { save } }))
+  const reads = createRepository({ feature: "files" }).endpoints(() => ({}))
+  const repo = createHooks(
+    createRepository({ reads, workflow: () => ({ save: async (id: string) => id }) }).endpoints((build) => ({
+      save: build.mutation("save")
+    }))
+  )
   const view = renderHook(() => repo.useSave(), {
     wrapper: ({ children }) => <BetterAppsProvider client={client}>{children}</BetterAppsProvider>
   })
@@ -148,4 +175,23 @@ it("keeps a mounted mutation usable after reset and discards the previous result
   })
   await waitFor(() => expect(view.result.current.data).toBe("new"))
   view.unmount()
+})
+
+it("preserves the caller's input and result types through a reusable hook factory", async () => {
+  function define<Id extends string>() {
+    const reads = createRepository<{ item: { input: { id: Id }; output: { id: Id } } }, never>({
+      feature: "files",
+      read: async (_client, _name, input) => input
+    }).endpoints((build) => ({ item: build.query("item") }))
+    return createRepository({ reads, workflow: () => ({ save: async ({ id }: { id: Id }) => id }) }).endpoints(
+      (build) => ({ save: build.mutation("save") })
+    )
+  }
+  function createFiles<Id extends string>() {
+    return createHooks(define<Id>())
+  }
+  const files = createFiles<"file-1">()
+  expectTypeOf<Parameters<typeof files.useItem>[0]>().toEqualTypeOf<{ id: "file-1" }>()
+  expectTypeOf<ReturnType<typeof files.useSave>["mutateAsync"]>().returns.resolves.toEqualTypeOf<"file-1">()
+  expect(await files.endpoints.save.run({}, { id: "file-1" })).toBe("file-1")
 })

@@ -11,7 +11,10 @@ import { BetterApp } from 'better-apps';
 import { BetterAppsClient } from 'better-apps/client';
 import { BetterAppsEvent } from 'better-apps';
 import { CallOptions } from 'better-apps/client';
-import { CommandOperation } from '@better-apps/query';
+import { ClientCommand } from '@better-apps/query';
+import { ClientMutation } from '@better-apps/query';
+import { ClientPage } from '@better-apps/query';
+import { ClientQuery } from '@better-apps/query';
 import { DatabaseAdapter } from 'better-apps';
 import { EventContext } from 'better-apps';
 import { EventDefinition } from 'better-apps';
@@ -21,10 +24,7 @@ import { IdentityUser } from 'better-apps';
 import { InferSchemaInput } from 'better-apps';
 import { InferSchemaOutput } from 'better-apps';
 import { JsonValue } from 'better-apps/client';
-import { MutationOperation } from '@better-apps/query';
 import { OrgEventDefinition } from 'better-apps';
-import { PageOperation } from '@better-apps/query';
-import { QueryOperation } from '@better-apps/query';
 import { Serialized } from 'better-apps/client';
 import { Share } from 'better-apps';
 import { StandardSchemaV1 } from 'better-apps';
@@ -36,51 +36,69 @@ import { z } from 'zod';
 
 // @public (undocumented)
 export function createSchedulingRepository<App = BetterApp>(): FeatureRepository<    {
-listEventTypes: PageOperation<Omit<NonNullable<InputOf<App, "listEventTypes">>, "cursor">, OutputOf<App, "listEventTypes">>;
-eventType: QueryOperation<NonNullable<InputOf<App, "getEventType">>, OutputOf<App, "getEventType">>;
-createEventType: MutationOperation<InputOf<App, "createEventType">, OutputOf<App, "createEventType">>;
-updateEventType: MutationOperation<InputOf<App, "updateEventType">, OutputOf<App, "updateEventType">>;
-availability: QueryOperation<NonNullable<InputOf<App, "getAvailability">>, OutputOf<App, "getAvailability">>;
-busyTimes: QueryOperation<Omit<NonNullable<InputOf<App, "listBusyTimes">>, "cursor">, OutputOf<App, "listBusyTimes">>;
-listEvents: PageOperation<Omit<NonNullable<InputOf<App, "listEvents">>, "cursor">, OutputOf<App, "listEvents">>;
-event: QueryOperation<NonNullable<InputOf<App, "getEvent">>, OutputOf<App, "getEvent">>;
-createEvent: MutationOperation<InputOf<App, "createEvent">, OutputOf<App, "createEvent">>;
-updateEvent: MutationOperation<InputOf<App, "updateEvent">, OutputOf<App, "updateEvent">>;
-cancelEvent: MutationOperation<InputOf<App, "cancelEvent">, OutputOf<App, "cancelEvent">>;
-listAttendees: PageOperation<Omit<NonNullable<InputOf<App, "listAttendees">>, "cursor">, OutputOf<App, "listAttendees">>;
-invite: MutationOperation<InputOf<App, "invite">, OutputOf<App, "invite">>;
-markAttendance: MutationOperation<InputOf<App, "markAttendance">, OutputOf<App, "markAttendance">>;
-listSeries: PageOperation<Omit<NonNullable<InputOf<App, "listSeries">>, "cursor">, OutputOf<App, "listSeries">>;
-series: QueryOperation<NonNullable<InputOf<App, "getSeries">>, OutputOf<App, "getSeries">>;
-listSeriesAttendees: PageOperation<Omit<NonNullable<InputOf<App, "listSeriesAttendees">>, "cursor">, OutputOf<App, "listSeriesAttendees">>;
-updateSeries: MutationOperation<InputOf<App, "updateSeries">, OutputOf<App, "updateSeries">>;
-cancelSeries: MutationOperation<InputOf<App, "cancelSeries">, OutputOf<App, "cancelSeries">>;
-inviteToSeries: MutationOperation<InputOf<App, "inviteToSeries">, OutputOf<App, "inviteToSeries">>;
-addSeriesAttendees: MutationOperation<InputOf<App, "addSeriesAttendees">, OutputOf<App, "addSeriesAttendees">>;
-listBookings: PageOperation<Omit<NonNullable<InputOf<App, "listBookings">>, "cursor">, OutputOf<App, "listBookings">>;
-booking: QueryOperation<NonNullable<InputOf<App, "getBooking">>, OutputOf<App, "getBooking">>;
-book: CommandOperation<InputOf<App, "book">, OutputOf<App, "book">>;
-updateBooking: CommandOperation<InputOf<App, "updateBooking">, OutputOf<App, "updateBooking">>;
-cancelBooking: CommandOperation<InputOf<App, "cancelBooking">, OutputOf<App, "cancelBooking">>;
-rescheduleBooking: CommandOperation<InputOf<App, "rescheduleBooking">, OutputOf<App, "rescheduleBooking">>;
-requestReschedule: CommandOperation<InputOf<App, "requestReschedule">, OutputOf<App, "requestReschedule">>;
-cancelBookingEvent: CommandOperation<InputOf<App, "cancelBookingEvent">, OutputOf<App, "cancelBookingEvent">>;
-answerBookingEvent: CommandOperation<InputOf<App, "answerBookingEvent">, OutputOf<App, "answerBookingEvent">>;
-answerInvitation: CommandOperation<InputOf<App, "answerInvitation">, OutputOf<App, "answerInvitation">>;
-answerRequest: CommandOperation<InputOf<App, "answerRequest">, OutputOf<App, "answerRequest">>;
-promoteBooking: CommandOperation<InputOf<App, "promoteBooking">, OutputOf<App, "promoteBooking">>;
-promoteBookingEvent: CommandOperation<InputOf<App, "promoteBookingEvent">, OutputOf<App, "promoteBookingEvent">>;
-listSchedules: QueryOperation<NonNullable<InputOf<App, "listSchedules">>, OutputOf<App, "listSchedules">>;
-schedule: QueryOperation<NonNullable<InputOf<App, "getSchedule">>, OutputOf<App, "getSchedule">>;
-createSchedule: MutationOperation<InputOf<App, "createSchedule">, OutputOf<App, "createSchedule">>;
-updateSchedule: MutationOperation<InputOf<App, "updateSchedule">, OutputOf<App, "updateSchedule">>;
-deleteSchedule: MutationOperation<InputOf<App, "deleteSchedule">, OutputOf<App, "deleteSchedule">>;
+listEventTypes: ClientPage<Reads<App>, "listEventTypes">;
+eventType: ClientQuery<Reads<App>, "getEventType">;
+availability: ClientQuery<Reads<App>, "getAvailability">;
+busyTimes: ClientQuery<Reads<App>, "listBusyTimes">;
+listEvents: ClientPage<Reads<App>, "listEvents">;
+event: ClientQuery<Reads<App>, "getEvent">;
+listAttendees: ClientPage<Reads<App>, "listAttendees">;
+listSeries: ClientPage<Reads<App>, "listSeries">;
+series: ClientQuery<Reads<App>, "getSeries">;
+listSeriesAttendees: ClientPage<Reads<App>, "listSeriesAttendees">;
+listBookings: ClientPage<Reads<App>, "listBookings">;
+booking: ClientQuery<Reads<App>, "getBooking">;
+listSchedules: ClientQuery<Reads<App>, "listSchedules">;
+schedule: ClientQuery<Reads<App>, "getSchedule">;
+} & {
+createEventType: ClientMutation<Writes<App>, "createEventType">;
+updateEventType: ClientMutation<Writes<App>, "updateEventType">;
+createEvent: ClientMutation<Writes<App>, "createEvent">;
+updateEvent: ClientMutation<Writes<App>, "updateEvent">;
+cancelEvent: ClientMutation<Writes<App>, "cancelEvent">;
+invite: ClientMutation<Writes<App>, "invite">;
+markAttendance: ClientMutation<Writes<App>, "markAttendance">;
+updateSeries: ClientMutation<Writes<App>, "updateSeries">;
+cancelSeries: ClientMutation<Writes<App>, "cancelSeries">;
+inviteToSeries: ClientMutation<Writes<App>, "inviteToSeries">;
+addSeriesAttendees: ClientMutation<Writes<App>, "addSeriesAttendees">;
+book: ClientCommand<Writes<App>, "book">;
+updateBooking: ClientCommand<Writes<App>, "updateBooking">;
+cancelBooking: ClientCommand<Writes<App>, "cancelBooking">;
+rescheduleBooking: ClientCommand<Writes<App>, "rescheduleBooking">;
+requestReschedule: ClientCommand<Writes<App>, "requestReschedule">;
+cancelBookingEvent: ClientCommand<Writes<App>, "cancelBookingEvent">;
+answerBookingEvent: ClientCommand<Writes<App>, "answerBookingEvent">;
+answerInvitation: ClientCommand<Writes<App>, "answerInvitation">;
+answerRequest: ClientCommand<Writes<App>, "answerRequest">;
+promoteBooking: ClientCommand<Writes<App>, "promoteBooking">;
+promoteBookingEvent: ClientCommand<Writes<App>, "promoteBookingEvent">;
+createSchedule: ClientMutation<Writes<App>, "createSchedule">;
+updateSchedule: ClientMutation<Writes<App>, "updateSchedule">;
+deleteSchedule: ClientMutation<Writes<App>, "deleteSchedule">;
 }>;
+
+// Warning: (ae-forgotten-export) The symbol "ReadName" needs to be exported by the entry point query.d.ts
+//
+// @public (undocumented)
+export type Reads<App> = { [K in ReadName]: {
+        input: ReadInput<App, K>;
+        output: OutputOf<App, K>;
+    }; };
+
+// Warning: (ae-forgotten-export) The symbol "WriteName" needs to be exported by the entry point query.d.ts
+//
+// @public (undocumented)
+export type Writes<App> = { [K in WriteName]: {
+        input: InputOf<App, K>;
+        output: OutputOf<App, K>;
+    }; };
 
 // Warnings were encountered during analysis:
 //
-// dist/query.d.ts:4:3 - (ae-forgotten-export) The symbol "InputOf" needs to be exported by the entry point query.d.ts
-// dist/query.d.ts:4:3 - (ae-forgotten-export) The symbol "OutputOf" needs to be exported by the entry point query.d.ts
+// dist/query-32c1f356.d.ts:4:3 - (ae-forgotten-export) The symbol "ReadInput" needs to be exported by the entry point query.d.ts
+// dist/query-32c1f356.d.ts:5:3 - (ae-forgotten-export) The symbol "OutputOf" needs to be exported by the entry point query.d.ts
+// dist/query-32c1f356.d.ts:8:3 - (ae-forgotten-export) The symbol "InputOf" needs to be exported by the entry point query.d.ts
 
 // (No @packageDocumentation comment for this package)
 

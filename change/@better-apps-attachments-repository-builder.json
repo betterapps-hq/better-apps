@@ -1,0 +1,7 @@
+{
+  "type": "minor",
+  "comment": "Moves the file list to attachmentsRepository.views and settings to a generated query. Attachment writes now take a single input object.",
+  "packageName": "@better-apps/attachments",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}

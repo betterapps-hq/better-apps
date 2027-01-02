@@ -1,4 +1,4 @@
-import type { ShortLink, ShortLinksClient } from "@better-apps/short-links/client"
+import { type ShortLink, type UpdateLinkInput } from "@better-apps/short-links/react"
 import {
   Button,
   DropdownMenu,
@@ -14,10 +14,10 @@ import {
 } from "@buildkitgg/shadcn"
 import { ChevronDownIcon, CopyIcon, LinkIcon } from "lucide-react"
 import { useId } from "react"
-import type { LinkSubjectType } from "../appTypes"
 import { hosted } from "../hosting"
 import { copyText } from "../lib/copyText"
 import { useAction } from "../lib/useAction"
+import { shortLinksRepository } from "../repositories"
 import type { Invitation } from "../server/features"
 import { invitedRoles, roleNames, type InvitedRole } from "../spaces/roles"
 import { renewLink } from "../spaces/spaces.functions"
@@ -29,17 +29,17 @@ import { useReloadLinks } from "./useReloadLinks"
 
 interface LinkSettingsProps {
   link: ShortLink
-  client: ShortLinksClient<LinkSubjectType>
   /** Shows the link for another role. */
   onPick(role: InvitedRole): void
 }
 
-type LinkChanges = Omit<Parameters<LinkSettingsProps["client"]["update"]>[0], "linkId">
+type LinkChanges = Omit<UpdateLinkInput, "linkId">
 
 const roleItems = invitedRoles.map((value) => ({ value, label: roleNames[value] }))
 
 /** The link for one role: ways to send it, whether it takes guests, until when it works, and a new one in its place. */
-export function LinkSettings({ link, client, onPick }: LinkSettingsProps) {
+export function LinkSettings({ link, onPick }: LinkSettingsProps) {
+  const { mutateAsync: update } = shortLinksRepository.useUpdateLink(link.id)
   const switchId = useId()
   const { run, isBusy } = useAction()
   const reloadLinks = useReloadLinks()
@@ -49,7 +49,7 @@ export function LinkSettings({ link, client, onPick }: LinkSettingsProps) {
   async function change(changes: LinkChanges) {
     alerts.dismiss("change")
     try {
-      await client.update({ linkId: link.id, ...changes })
+      await update({ linkId: link.id, ...changes })
     } catch (error) {
       console.error(error)
       alerts.error({ id: "change", title: "The link didn’t change. Check your connection and try again." })

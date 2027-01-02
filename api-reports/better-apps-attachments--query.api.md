@@ -4,92 +4,51 @@
 
 ```ts
 
+import { ActionDefinition } from 'better-apps';
 import { Actor } from 'better-apps';
 import { BetterApp } from 'better-apps';
+import { BetterAppsEvent } from 'better-apps';
+import { EventContext } from 'better-apps';
+import { EventDefinition } from 'better-apps';
+import { EventHandlers } from 'better-apps';
 import { FeatureRepository } from '@better-apps/query';
+import { FeatureSchema } from 'better-apps';
+import { InputOfAction } from '@better-apps/query';
 import { MutationOperation } from '@better-apps/query';
+import { OrgEventDefinition } from 'better-apps';
+import { OutputOfAction } from '@better-apps/query';
+import { PageInput } from '@better-apps/query';
 import { PageOperation } from '@better-apps/query';
 import { QueryOperation } from '@better-apps/query';
+import { QuerySubject } from '@better-apps/query';
+import { RouteDefinition } from 'better-apps';
+import { StandardSchemaV1 } from 'better-apps';
 import { SubjectArgs } from 'better-apps';
+import { SubjectDefinition } from 'better-apps';
+import { SubjectRow } from '@better-apps/query';
 
 // @public (undocumented)
 export function createAttachmentsRepository<App = BetterApp>(): FeatureRepository<    {
-attachmentFiles: QueryOperation<Subject<AppAttachmentsTypes<App>["subjectType"]>, {
-id: string;
-name: string;
-contentType: string;
-size: number;
-orgId: string | null;
-owner: FileOwner | null;
-createdBy: string | null;
-status: "pending" | "ready";
-createdAt: string;
-uploadedAt: string | null;
-expiresAt: string | null;
-url: string | null;
-urlExpiresAt: string | null;
-attachmentId: string;
-position: number;
-attachedBy: string | null;
-attachedAt: string;
-}[] | null>;
-attachmentSettings: QueryOperation<SettingsInput<AppAttachmentsTypes<App>["subjectType"]>, AttachmentSettings>;
-file: QueryOperation<FileInput, {
-file: {
-id: string;
-name: string;
-contentType: string;
-size: number;
-orgId: string | null;
-owner: FileOwner | null;
-createdBy: string | null;
-status: "pending" | "ready";
-createdAt: string;
-uploadedAt: string | null;
-expiresAt: string | null;
-url: string | null;
-urlExpiresAt: string | null;
-};
-}>;
-ownFiles: PageOperation<Omit<ListOwnFilesInput, "cursor">, {
-files: {
-id: string;
-name: string;
-contentType: string;
-size: number;
-orgId: string | null;
-owner: FileOwner | null;
-createdBy: string | null;
-status: "pending" | "ready";
-createdAt: string;
-uploadedAt: string | null;
-expiresAt: string | null;
-url: string | null;
-urlExpiresAt: string | null;
-}[];
-cursor: string | null;
-}>;
+attachmentFiles: QueryOperation<QuerySubject<InputOfAction<AttachmentsFeature, App, "listFiles">>, SubjectRow<OutputOfAction<AttachmentsFeature, App, "listFiles">, "files">>;
+attachmentSettings: QueryOperation<InputOfAction<AttachmentsFeature, App, "getSettings">, OutputOfAction<AttachmentsFeature, App, "getSettings">>;
+file: QueryOperation<InputOfAction<AttachmentsFeature, App, "getFile">, OutputOfAction<AttachmentsFeature, App, "getFile">>;
+ownFiles: PageOperation<PageInput<InputOfAction<AttachmentsFeature, App, "listOwnFiles">>, OutputOfAction<AttachmentsFeature, App, "listOwnFiles">>;
+} & {
 attachFiles: MutationOperation<AttachInput<AppAttachmentsTypes<App>["subjectType"]>, AttachedFile[]>;
 removeAttachment: MutationOperation<DetachInput<AppAttachmentsTypes<App>["subjectType"]>, void>;
 reorderAttachments: MutationOperation<ReorderInput<AppAttachmentsTypes<App>["subjectType"]>, void>;
-deleteFile: MutationOperation<    {
-fileId: string;
-}, void>;
+deleteFile: MutationOperation<FileInput, void>;
 }>;
 
 // Warnings were encountered during analysis:
 //
-// dist/query.d.ts:6:3 - (ae-forgotten-export) The symbol "Subject" needs to be exported by the entry point query.d.ts
-// dist/query.d.ts:6:3 - (ae-forgotten-export) The symbol "AppAttachmentsTypes" needs to be exported by the entry point query.d.ts
-// dist/query.d.ts:12:5 - (ae-forgotten-export) The symbol "FileOwner" needs to be exported by the entry point query.d.ts
-// dist/query.d.ts:25:3 - (ae-forgotten-export) The symbol "SettingsInput" needs to be exported by the entry point query.d.ts
-// dist/query.d.ts:25:3 - (ae-forgotten-export) The symbol "AttachmentSettings" needs to be exported by the entry point query.d.ts
-// dist/query.d.ts:26:3 - (ae-forgotten-export) The symbol "FileInput" needs to be exported by the entry point query.d.ts
-// dist/query.d.ts:43:3 - (ae-forgotten-export) The symbol "ListOwnFilesInput" needs to be exported by the entry point query.d.ts
-// dist/query.d.ts:61:3 - (ae-forgotten-export) The symbol "AttachInput" needs to be exported by the entry point query.d.ts
-// dist/query.d.ts:61:3 - (ae-forgotten-export) The symbol "AttachedFile" needs to be exported by the entry point query.d.ts
-// dist/query.d.ts:62:3 - (ae-forgotten-export) The symbol "DetachInput" needs to be exported by the entry point query.d.ts
-// dist/query.d.ts:63:3 - (ae-forgotten-export) The symbol "ReorderInput" needs to be exported by the entry point query.d.ts
+// dist/query.d.ts:5:3 - (ae-forgotten-export) The symbol "AttachmentsFeature" needs to be exported by the entry point query.d.ts
+// dist/query.d.ts:10:3 - (ae-forgotten-export) The symbol "AttachInput" needs to be exported by the entry point query.d.ts
+// dist/query.d.ts:10:3 - (ae-forgotten-export) The symbol "AppAttachmentsTypes" needs to be exported by the entry point query.d.ts
+// dist/query.d.ts:10:3 - (ae-forgotten-export) The symbol "AttachedFile" needs to be exported by the entry point query.d.ts
+// dist/query.d.ts:11:3 - (ae-forgotten-export) The symbol "DetachInput" needs to be exported by the entry point query.d.ts
+// dist/query.d.ts:12:3 - (ae-forgotten-export) The symbol "ReorderInput" needs to be exported by the entry point query.d.ts
+// dist/query.d.ts:13:3 - (ae-forgotten-export) The symbol "FileInput" needs to be exported by the entry point query.d.ts
 
 // (No @packageDocumentation comment for this package)
 

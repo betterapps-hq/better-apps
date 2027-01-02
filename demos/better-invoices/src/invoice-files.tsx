@@ -1,8 +1,6 @@
 import {
   fileUrl,
-  useAttachments,
   useAttachmentsClient,
-  useAttachmentSettings,
   type AttachedFile,
   type AttachmentSettings
 } from "@better-apps/attachments/react"
@@ -46,6 +44,7 @@ import {
 import { useCallback, useEffect, useRef, useState, type ComponentProps, type DragEvent, type RefObject } from "react"
 import type { AttachmentTypes } from "./app-types"
 import { formatSize } from "./format"
+import { attachmentsRepository } from "./repositories"
 import { modals } from "./ui"
 import { useTeamMember } from "./viewer"
 
@@ -496,9 +495,9 @@ export function FilesPanel({ invoiceId }: { invoiceId: string }) {
   const member = useTeamMember()
   const subject = { subjectType: "invoice", subjectId: invoiceId } as const
   const attachments = useAttachmentsClient()
-  const { files, state, error, reorder, detach, writeError } = useAttachments<AttachmentTypes>(subject)
+  const { files, state, error, reorder, detach, writeError } = attachmentsRepository.views.useAttachments(subject)
   const uploader = useAttachmentsUploader<AttachmentTypes>(subject)
-  const { settings } = useAttachmentSettings<AttachmentTypes>("invoice")
+  const { data: settings = null } = attachmentsRepository.useAttachmentSettings({ subjectType: "invoice" })
   const [message, announce] = useAnnouncer()
   useUploadAnnouncements(uploader, announce)
   const addRef = useRef<HTMLButtonElement>(null)
@@ -654,7 +653,7 @@ export function FilesPanel({ invoiceId }: { invoiceId: string }) {
  */
 export function useCommentFiles() {
   const drafts = useDraftUploader<AttachmentTypes>(commentType)
-  const { settings } = useAttachmentSettings<AttachmentTypes>(commentType)
+  const { data: settings = null } = attachmentsRepository.useAttachmentSettings({ subjectType: commentType })
   const [message, announce] = useAnnouncer()
   useUploadAnnouncements(drafts.uploader, announce)
   const count = useUploadSelector(drafts.uploader, (state) => state.items.length)
@@ -755,7 +754,10 @@ export function DraftFiles({ files, returnFocus, fallbackFocusId }: DraftFilesPr
 
 /** A posted comment's files, linking to each. */
 export function CommentFileList({ commentId }: { commentId: string }) {
-  const { files } = useAttachments<AttachmentTypes>({ subjectType: commentType, subjectId: commentId })
+  const { files } = attachmentsRepository.views.useAttachments({
+    subjectType: commentType,
+    subjectId: commentId
+  })
   if (files.length === 0) {
     return null
   }

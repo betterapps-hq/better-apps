@@ -1,0 +1,7 @@
+{
+  "type": "minor",
+  "comment": "Moves composed hooks to createWebhooksRepository().views. Derives pagination from the read definitions and removes readKey.",
+  "packageName": "@better-apps/webhooks",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}

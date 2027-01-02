@@ -1,8 +1,8 @@
-import { useAttachmentSettings } from "@better-apps/attachments/react"
 import { Button } from "@buildkitgg/shadcn"
 import { useFileDialog } from "@mantine/hooks"
 import { UploadIcon } from "lucide-react"
 import type { AttachmentTypes } from "../appTypes"
+import { attachmentsRepository } from "../repositories"
 
 interface AddFileButtonProps {
   /** What the files go on, which says what kinds it takes. */
@@ -13,7 +13,7 @@ interface AddFileButtonProps {
 
 export function AddFileButton({ subjectType, label, onAdd }: AddFileButtonProps) {
   // It starts empty each time, so picking the same file again counts as a change.
-  const { settings } = useAttachmentSettings<AttachmentTypes>(subjectType)
+  const { data: settings = null } = attachmentsRepository.useAttachmentSettings({ subjectType: subjectType })
   const { open } = useFileDialog({
     resetOnOpen: true,
     ...(settings?.contentTypes ? { accept: settings.contentTypes.join(",") } : {}),

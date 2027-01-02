@@ -1,5 +1,7 @@
+import { spawnSync } from "node:child_process"
 import { globSync } from "node:fs"
-import { isAbsolute, resolve } from "node:path"
+import { dirname, isAbsolute, resolve } from "node:path"
+import { fileURLToPath } from "node:url"
 import { build } from "vite-plus"
 import { describe, expect, it } from "vite-plus/test"
 
@@ -34,6 +36,41 @@ async function dependencies(...patterns: string[]) {
 }
 
 describe("packed libraries", () => {
+  it("type-checks the published query and hook declarations with library checking enabled", () => {
+    const compiler = fileURLToPath(new URL("./bin/tsc", import.meta.resolve("typescript/package.json")))
+    const sources = globSync("packages/features/*/src/query.ts", { cwd: root })
+    expect(sources.length).toBeGreaterThan(0)
+    const entries = sources.flatMap((file) => [
+      resolve(root, dirname(file), "../dist/query.d.ts"),
+      resolve(root, dirname(file), "../dist/react.d.ts")
+    ])
+    entries.push(resolve(root, "packages/core/query/dist/index.d.ts"))
+    const result = spawnSync(
+      process.execPath,
+      [
+        compiler,
+        "--ignoreConfig",
+        "--noEmit",
+        "--strict",
+        "--skipLibCheck",
+        "false",
+        "--module",
+        "esnext",
+        "--target",
+        "esnext",
+        "--moduleResolution",
+        "bundler",
+        "--types",
+        "node,react",
+        ...entries
+      ],
+      { cwd: root, encoding: "utf8" }
+    )
+    expect(result.error).toBeUndefined()
+    expect(result.stdout + result.stderr).toBe("")
+    expect(result.status).toBe(0)
+  })
+
   it("keeps server dependencies out of browser entry points", async () => {
     const imports = await dependencies(
       "packages/features/*/dist/{client,dom,http,query,react}.js",

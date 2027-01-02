@@ -1,4 +1,4 @@
-import { useDomains } from "@better-apps/domains/react"
+import { domainsRepository } from "@better-apps/domains/react"
 import { Button, Skeleton } from "@buildkitgg/shadcn"
 import { createFileRoute } from "@tanstack/react-router"
 import { PlusIcon } from "lucide-react"
@@ -16,7 +16,11 @@ export const Route = createFileRoute("/_host/domains")({
 })
 
 function DomainsPage() {
-  const { domains, list, state, error, calls, reload, add, check, remove, setPrimary } = useDomains()
+  const { domains, list, state, error, calls, reload } = domainsRepository.views.useDomains()
+  const { mutateAsync: add } = domainsRepository.useAddDomain()
+  const { mutateAsync: check } = domainsRepository.useCheckDomain()
+  const { mutateAsync: remove } = domainsRepository.useRemoveDomain()
+  const { mutateAsync: setPrimary } = domainsRepository.useSetPrimaryDomain()
   const [isAdding, setAdding] = useState(false)
   const now = useNow()
 

@@ -166,7 +166,7 @@ export interface Viewer {
 
 // Warnings were encountered during analysis:
 //
-// dist/client.d.ts:10:3 - (ae-forgotten-export) The symbol "CommentsOptions" needs to be exported by the entry point client.d.ts
+// dist/client.d.ts:9:3 - (ae-forgotten-export) The symbol "CommentsOptions" needs to be exported by the entry point client.d.ts
 
 // (No @packageDocumentation comment for this package)
 

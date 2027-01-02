@@ -23,3 +23,28 @@ it("purges filtered organization lists after a permission refusal", async () => 
   await expect(listDestinations.run(client, { limit: 2 })).rejects.toMatchObject({ status: 403 })
   expect(queryClientFor(client).getQueryData(listDestinations.key({ limit: 1 }))).toBeUndefined()
 })
+
+it("preserves filters when loading the next page from another repository instance", async () => {
+  const list = vi
+    .fn<(input: unknown) => Promise<unknown>>()
+    .mockResolvedValueOnce({ destinations: [], cursor: "next" })
+    .mockResolvedValueOnce({ destinations: [], cursor: null })
+  const client = { webhooks: { list } }
+  const { listDestinations } = createWebhooksRepository().endpoints
+  await listDestinations.run(client, { limit: 3 })
+  await createWebhooksRepository().endpoints.listDestinations.more(client, { limit: 3 })
+  expect(list.mock.calls.map(([input]) => input)).toEqual([{ limit: 3 }, { limit: 3, cursor: "next" }])
+  expect((await listDestinations.run(client, { limit: 3 })).pageParams).toEqual([null, "next"])
+})
+
+it("shares reordered filters and isolates different destination statuses", async () => {
+  const list = vi.fn<() => Promise<unknown>>().mockResolvedValue({ destinations: [], cursor: null })
+  const client = { webhooks: { list } }
+  const { listDestinations } = createWebhooksRepository().endpoints
+  await Promise.all([
+    listDestinations.run(client, { status: ["paused"], direction: "asc" }),
+    listDestinations.run(client, { direction: "asc", metadata: undefined, status: ["paused"] }),
+    listDestinations.run(client, { status: ["enabled"], direction: "asc" })
+  ])
+  expect(list).toHaveBeenCalledTimes(2)
+})

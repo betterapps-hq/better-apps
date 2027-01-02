@@ -17,9 +17,18 @@ import {
 } from "better-apps/client"
 import type { ClientAttachmentEvent } from "./feature"
 import { allowsType, cleanContentType, tooLargeMessage } from "./files"
-import type { AttachmentsOptions, AttachmentsTypes, TypesOf, UploadTarget } from "./options"
+import type {
+  AttachInput,
+  DetachInput,
+  ReorderInput,
+  FileInput,
+  AttachmentsOptions,
+  AttachmentsTypes,
+  TypesOf,
+  UploadTarget
+} from "./options"
 import type { AttachedFile, FileInfo } from "./present"
-import { createAttachmentsRepository } from "./query"
+import { attachmentReads } from "./queries"
 import type { AttachmentSettings, AttachResult } from "./records"
 import type { CompleteUploadResult, CreateUploadResult, UploadRequest } from "./uploads"
 
@@ -256,7 +265,7 @@ function createAttachmentsClientFor<Types extends AttachmentsTypes>(
   options: AttachmentsClientOptions
 ) {
   const cache = queryClientFor(client)
-  const { attachmentFiles, attachmentSettings } = createAttachmentsRepository().endpoints
+  const { attachmentFiles, attachmentSettings } = attachmentReads().endpoints
   const removing = new Map<string, string[]>()
   let uploads: Record<string, Upload> = {}
   const keyOf = (key: string) => {
@@ -564,7 +573,7 @@ function createAttachmentsClientFor<Types extends AttachmentsTypes>(
     notify()
   }
 
-  async function attach({ subjectType, subjectId }: Subject<Types["subjectType"]>, fileIds: readonly string[]) {
+  async function attach({ subjectType, subjectId, fileIds }: AttachInput<Types["subjectType"]>) {
     const key = subjectKey(subjectType, subjectId)
     const current = scoped()
     bump(key)
@@ -589,7 +598,7 @@ function createAttachmentsClientFor<Types extends AttachmentsTypes>(
    * Takes a file off a record. It goes at once, and comes back when the server refuses. One that was taken off already,
    * such as in another tab, stays off.
    */
-  async function detach({ subjectType, subjectId }: Subject<Types["subjectType"]>, fileId: string) {
+  async function detach({ subjectType, subjectId, fileId }: DetachInput<Types["subjectType"]>) {
     const key = subjectKey(subjectType, subjectId)
     const current = scoped()
     bump(key)
@@ -618,7 +627,7 @@ function createAttachmentsClientFor<Types extends AttachmentsTypes>(
       }
     }
   }
-  async function reorder({ subjectType, subjectId }: Subject<Types["subjectType"]>, fileIds: readonly string[]) {
+  async function reorder({ subjectType, subjectId, fileIds }: ReorderInput<Types["subjectType"]>) {
     const key = subjectKey(subjectType, subjectId)
     const current = scoped()
     reordering.set(key, { order: [...fileIds], count: (reordering.get(key)?.count ?? 0) + 1 })
@@ -670,7 +679,7 @@ function createAttachmentsClientFor<Types extends AttachmentsTypes>(
    * Deletes a file: a draft or upload of the caller's, or a file on its own, which comes off every record too. One
    * that's gone already is done.
    */
-  async function deleteFile(fileId: string) {
+  async function deleteFile({ fileId }: FileInput) {
     const current = scoped()
     await untilRemoved(run("deleteFile", { fileId }))
     if (!current()) {

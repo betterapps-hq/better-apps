@@ -1,0 +1,7 @@
+{
+  "type": "minor",
+  "comment": "Use the query repository for domain reads and writes and domainsRepository.views.useDomains for list settings, dates and pending calls. Removes the separate client entry point.",
+  "packageName": "@better-apps/domains",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}

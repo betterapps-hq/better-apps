@@ -2,14 +2,14 @@ import { onFeatureReset, queryClientFor, bindReads, type ReadSource, type ReadVi
 import type { BetterApp } from "better-apps"
 import {
   BetterAppsClientError,
-  queryKey,
   type QueryData as Answer,
   type BetterAppsClient,
   type CallOptions
 } from "better-apps/client"
 import { schedulingCalls } from "./clientCalls"
 import type { SchedulingFeature } from "./feature"
-import { createSchedulingRepository } from "./query"
+import type { schedulingHttp } from "./http"
+import { schedulingReads } from "./queries"
 import type { Viewer } from "./records"
 
 export type { When } from "./callInputs"
@@ -43,34 +43,16 @@ export type OutputOf<App, Name extends CallName> =
       }>
     : never
 
-const reads = [
-  "getAvailability",
-  "listBusyTimes",
-  "getBooking",
-  "listBookings",
-  "getEvent",
-  "listEvents",
-  "listAttendees",
-  "listSeriesAttendees",
-  "getSeries",
-  "listSeries",
-  "getEventType",
-  "listEventTypes",
-  "listSchedules",
-  "getSchedule"
-] as const satisfies readonly CallName[]
-
-/** The calls that only read. The store has their answers. */
-export type ReadName = (typeof reads)[number]
+type Routes = typeof schedulingHttp
+export type ReadName = { [K in keyof Routes]: Routes[K]["method"] extends "GET" ? K : never }[keyof Routes]
 
 /** The lists that come a page at a time. */
-export type PagedName =
-  | "listBookings"
-  | "listEvents"
-  | "listAttendees"
-  | "listSeriesAttendees"
-  | "listSeries"
-  | "listEventTypes"
+export type PagedName = Exclude<
+  {
+    [K in ReadName]: OutputOf<BetterApp, K> extends { cursor: string | null } ? K : never
+  }[ReadName],
+  "listBusyTimes"
+>
 
 /** The calls that change something. */
 export type WriteName = Exclude<CallName, ReadName>
@@ -103,23 +85,7 @@ export type SchedulingClient<App = BetterApp> = ReadSource & {
   reset(): void
 }
 
-/** Where the store has a read. The order of the input's fields doesn't matter. */
-export function readKey(name: ReadName, input: object): string {
-  return queryKey(name, input)
-}
-
 type Row = { id?: string; viewer?: Viewer }
-type Rows = "bookings" | "events" | "attendees" | "series" | "eventTypes" | "schedules"
-
-const pagedRows: Partial<Record<ReadName, Rows>> = {
-  listBookings: "bookings",
-  listEvents: "events",
-  listAttendees: "attendees",
-  listSeriesAttendees: "attendees",
-  listSeries: "series",
-  listEventTypes: "eventTypes"
-}
-
 /** What a read would say now that a change has answered, until it's loaded again. */
 function follow(data: Answer, changed: Answer): Answer {
   const next = { ...data }
@@ -181,7 +147,7 @@ function createClientFor(client: object) {
     idempotencyKeys.clear()
     newKeys.clear()
   })
-  const { write, invalidate, ...queries } = bindReads(client, createSchedulingRepository(), pagedRows, idOfRow)
+  const { write, invalidate, ...queries } = bindReads(client, schedulingReads(), { idOf: idOfRow })
   async function sendWrite(name: WriteName, input: Answer, key: string, signal: AbortSignal): Promise<Answer> {
     if (name === "book" && !idempotencyKeys.has(key)) {
       idempotencyKeys.set(key, crypto.randomUUID())

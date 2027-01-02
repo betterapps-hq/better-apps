@@ -1,23 +1,25 @@
-import { useThread, useThreads } from "@better-apps/comments/react"
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import { expect, screen, waitFor } from "storybook/test"
 import { api } from "../.storybook/network"
 import { section, seenBy } from "../.storybook/section"
-import type { CommentTypes } from "./app-types"
 import { CommentReactions } from "./comment-reactions"
+import { commentsRepository } from "./repositories"
 
 interface ReactionsProps {
   readOnly?: boolean
 }
 
 function ReactionsInThread({ threadId, ...props }: ReactionsProps & { threadId: string }) {
-  const [first] = useThread<CommentTypes>(threadId).comments
+  const [first] = commentsRepository.views.useThread(threadId).comments
   return first ? <CommentReactions commentId={first.id} {...props} /> : null
 }
 
 /** The reactions to the first comment on INV-1012. */
 function Reactions(props: ReactionsProps) {
-  const [thread] = useThreads<CommentTypes>({ subjectType: "invoice", subjectId: "inv-1012" }).threads
+  const [thread] = commentsRepository.views.useThreads({
+    subjectType: "invoice",
+    subjectId: "inv-1012"
+  }).threads
   return thread ? <ReactionsInThread threadId={thread.id} {...props} /> : null
 }
 

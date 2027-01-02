@@ -20,7 +20,7 @@ import {
   type WebhooksEvents,
   type WebhooksFeature
 } from "./index"
-import { createWebhookHooks, type DeliveriesFilter } from "./react"
+import { createWebhooksRepository, type DeliveriesFilter } from "./react"
 import { github, shopify, stripe } from "./sources"
 import { verifyWebhook } from "./verify"
 
@@ -246,7 +246,7 @@ describe("the types of an app", () => {
     expectTypeOf<Plain["destination"]["queue"]>().toEqualTypeOf<null>()
     expectTypeOf<Plain["secret"]>().toEqualTypeOf<NewWebhookSecret>()
 
-    const hooks = createWebhookHooks<typeof queued>()
+    const hooks = createWebhooksRepository<typeof queued>().views
     const usePage = () => {
       const { create, update, destinations } = hooks.useWebhookDestinations()
       expectTypeOf(destinations[0]!.queue).toEqualTypeOf<Queue | null>()
@@ -261,7 +261,7 @@ describe("the types of an app", () => {
         async () => create({ queue: { type: "testQueue", name: "" }, events: ["*"] })
       ]
     }
-    const plainHooks = createWebhookHooks<typeof plain>()
+    const plainHooks = createWebhooksRepository<typeof plain>().views
     const usePlain = () => {
       const { create, destinations } = plainHooks.useWebhookDestinations()
       expectTypeOf(destinations[0]!.url).toEqualTypeOf<string>()
@@ -275,7 +275,7 @@ describe("the types of an app", () => {
   })
 
   it("are in the hooks too", () => {
-    const hooks = createWebhookHooks<typeof plain>()
+    const hooks = createWebhooksRepository<typeof plain>().views
     // These are only compiled.
     const usePage = () => {
       const { create, update, destinations } = hooks.useWebhookDestinations({ status: ["paused"] })
@@ -327,7 +327,7 @@ describe("the types of an app", () => {
         () => hooks.useWebhookEventType("comment.create")
       ]
     }
-    const formHooks = createWebhookHooks<typeof typed>()
+    const formHooks = createWebhooksRepository<typeof typed>().views
     const useForms = () => {
       const { create, destinations } = formHooks.useWebhookDestinations({ metadata: { formId: "" } })
       const { delivery } = formHooks.useWebhookDelivery("")
@@ -343,7 +343,7 @@ describe("the types of an app", () => {
     }
     // Code that doesn't know the app takes any name.
     const useAny = () => {
-      const { create } = createWebhookHooks().useWebhookDestinations()
+      const { create } = createWebhooksRepository().views.useWebhookDestinations()
       return async () => create({ url: "", events: ["anything"], metadata: { any: 1 } })
     }
     expect([usePage, useForms, useAny]).toHaveLength(3)
@@ -359,7 +359,7 @@ describe("the types of an app", () => {
     expectTypeOf<ConnectableSourceName<typeof sourced>>().toEqualTypeOf<"stores" | "accounts">()
     expectTypeOf<ConnectableSourceName<typeof plain>>().toBeNever()
     expectTypeOf<Awaited<ReturnType<Api["listSources"]>>["sources"][number]["name"]>().toEqualTypeOf<Name>()
-    const hooks = createWebhookHooks<typeof sourced>()
+    const hooks = createWebhooksRepository<typeof sourced>().views
     const usePage = () => {
       const { sources } = hooks.useWebhookSources()
       const { receivedEvents, handleAgain } = hooks.useReceivedEvents({ source: "code", status: ["failed"] })
@@ -411,7 +411,7 @@ describe("the types of an app", () => {
       ]
     }
     // Code that doesn't know the app takes any name.
-    const useAny = () => createWebhookHooks().useReceivedEvents({ source: "anything" })
+    const useAny = () => createWebhooksRepository().views.useReceivedEvents({ source: "anything" })
     expect([usePage, useAny]).toHaveLength(2)
   })
 

@@ -4,7 +4,8 @@ Uploads files through [`@better-apps/attachments`](../../features/attachments/RE
 [UploadCN](https://uploadcn.dev)'s upload engine and React primitives. Attachments keeps its rules: who may upload
 where, the subject type's limits, drafts, signed or routed uploads and the server's check of the bytes. UploadCN queues
 the files, sends them with progress, retries them and shows them. A file uploaded onto a record joins the record's list
-in `useAttachments`, and drafts are handed to their record once it's saved, as files uploaded any other way are.
+in `attachmentsRepository.views.useAttachments`, and drafts are handed to their record once it's saved, as files
+uploaded any other way are.
 
 Install `@uploadcn/core`, and `@uploadcn/react` for the hooks, alongside it. The hooks need
 [`@better-apps/react`](../react/README.md)'s `BetterAppsProvider` above them, as attachments' own hooks do.
@@ -12,14 +13,14 @@ Install `@uploadcn/core`, and `@uploadcn/react` for the hooks, alongside it. The
 ## Usage
 
 ```tsx
-import { useAttachments } from "@better-apps/attachments/react"
+import { attachmentsRepository } from "@better-apps/attachments/react"
 import { useAttachmentsUploader } from "@better-apps/uploadcn/react"
 import { Upload } from "@uploadcn/react"
 
 function InvoiceFiles({ invoiceId }: { invoiceId: string }) {
   const invoice = { subjectType: "invoice", subjectId: invoiceId } as const
   // Loads the invoice's files, which finished uploads join and the places left are counted from.
-  const { files } = useAttachments(invoice)
+  const { files } = attachmentsRepository.views.useAttachments(invoice)
   const uploader = useAttachmentsUploader(invoice)
   return (
     <Upload.Root uploader={uploader} multiple>
@@ -103,9 +104,9 @@ It only takes the subject types of the client's app.
   deleted too.
 - `useAttachmentsUploader(target, options)` returns an UploadCN uploader. Options go to UploadCN's `useUploader` and win
   over the limits. Each upload goes to the target it was added for, even after the target changes. On a record, a
-  finished upload leaves the queue once it's on the record's list, which `useAttachments` shows. Drafts and files on
-  their own stay in the queue. The client's `reset`, such as when someone else signs in, empties the queue and stops
-  uploads under way, without deleting anything as the new person.
+  finished upload leaves the queue once it's on the record's list, which `attachmentsRepository.views.useAttachments`
+  shows. Drafts and files on their own stay in the queue. The client's `reset`, such as when someone else signs in,
+  empties the queue and stops uploads under way, without deleting anything as the new person.
 - `useDraftUploader(subjectType, options)` returns `{ uploader, busy, take, clear }`. `take()`, called before the record
   is saved, takes the drafts picked so far, and its `attachTo(subjectId)` puts those that finished on the saved record,
   then takes them all off the queue. Drafts picked after `take` stay, for the next record. A draft is attached once,

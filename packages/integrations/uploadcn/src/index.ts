@@ -173,7 +173,7 @@ export function attachmentsAdapter<SubjectType extends string = string>(
       // A prepared upload that's no use is prepared again, so its pending file goes now rather than at the sweep.
       const drop = ({ fileId }: AttachmentsResumeState) => {
         saveResumeState(null)
-        void quietly(client.deleteFile(fileId))
+        void quietly(client.deleteFile({ fileId: fileId }))
       }
       // UploadCN takes a file with no type by its extension, as some systems give a CSV, so attachments gets that type.
       const typed = file.type ? file : file.slice(0, file.size, getFileType(file))
@@ -190,7 +190,7 @@ export function attachmentsAdapter<SubjectType extends string = string>(
           onProgress(0, file.size)
           const prepared = await client.prepareUpload(typed, targetOf(item), { name: item.name })
           if (signal.aborted) {
-            void quietly(client.deleteFile(prepared.file.id))
+            void quietly(client.deleteFile({ fileId: prepared.file.id }))
             throw abortError(signal.reason)
           }
           state = {
@@ -261,12 +261,12 @@ export function attachmentsAdapter<SubjectType extends string = string>(
       // Deleted first, so a finish still under way can't put the file on its record. A finish that got there first
       // leaves a file that only comes off its record.
       try {
-        await client.deleteFile(fileId)
+        await client.deleteFile({ fileId: fileId })
       } catch (error) {
         const onRecord = error instanceof BetterAppsClientError && error.code === "CONFLICT"
         if (onRecord && target.subjectType !== undefined && target.subjectId !== undefined) {
           const subject = { subjectType: target.subjectType as SubjectType, subjectId: target.subjectId }
-          await quietly(client.detach(subject, fileId))
+          await quietly(client.detach({ ...subject, fileId: fileId }))
         }
       }
     }

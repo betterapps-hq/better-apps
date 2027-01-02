@@ -4,10 +4,11 @@ React hooks with no UI. An app makes them once, from its own app's type, the way
 
 ```ts
 // src/scheduling-hooks.ts
-import { createSchedulingHooks } from "@better-apps/scheduling/react"
+import { createSchedulingRepository } from "@better-apps/scheduling/react"
 import type { app } from "./server/app"
 
-export const { useAvailability, useBooking, useBookings, useEvent, useEvents } = createSchedulingHooks<typeof app>()
+export const { useAvailability, useBooking, useBookings, useEvent, useEvents } =
+  createSchedulingRepository<typeof app>().views
 ```
 
 `import type` means nothing from the server reaches the page. The app's client also gets scheduling's

@@ -1,11 +1,10 @@
 import type { Domain } from "@better-apps/domains/react"
-import { useDomainsClient } from "@better-apps/domains/react"
+import { domainsRepository } from "@better-apps/domains/react"
 import { Button, FieldGroup, RadioGroup, RadioGroupItem } from "@buildkitgg/shadcn"
 import { useStore } from "@tanstack/react-form"
 import { Link, useRouter } from "@tanstack/react-router"
 import { PlusIcon } from "lucide-react"
 import { useId } from "react"
-import type { App } from "../appTypes"
 import { AddressField } from "../components/AddressField"
 import { useAppForm } from "../fields/useAppForm"
 import { moveForm } from "../forms/forms.functions"
@@ -26,7 +25,7 @@ interface AddressFormProps {
 export function AddressForm({ formId, slug, domains, onClose }: AddressFormProps) {
   const router = useRouter()
   const { isManager } = useViewer()
-  const { setPrimary } = useDomainsClient<App>()
+  const { mutateAsync: setPrimary } = domainsRepository.useSetPrimaryDomain()
   const { writeError, run } = useAction()
   const now = domains.find(({ primary }) => primary)?.id ?? domains[0]?.id ?? ""
 
@@ -39,7 +38,7 @@ export function AddressForm({ formId, slug, domains, onClose }: AddressFormProps
           await moveForm({ data: { formId, slug: next } })
         }
         if (value.domainId !== now) {
-          await setPrimary(value.domainId)
+          await setPrimary({ domainId: value.domainId, primary: true })
         }
       }, "The address is changed")
       if (isDone) {

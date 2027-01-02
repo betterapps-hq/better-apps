@@ -115,9 +115,9 @@ describe("attachments client", () => {
       const loading = attachments.load("invoice", ["inv-1"])
       await until(() => expect(answered).toContain("listFiles"))
       if (action === "detach") {
-        await attachments.detach(inv1, first)
+        await attachments.detach({ ...inv1, fileId: first })
       } else {
-        await attachments.reorder(inv1, [second, first])
+        await attachments.reorder({ ...inv1, fileIds: [second, first] })
       }
       release()
       await loading
@@ -225,7 +225,7 @@ describe("attachments client", () => {
     const release = holdAnswer("listFiles")
     const loading = attachments.load("invoice", ["inv-1"])
     await until(() => expect(answered).toContain("listFiles"))
-    const attaching = attachments.attach(inv1, [draft.id])
+    const attaching = attachments.attach({ ...inv1, fileIds: [draft.id] })
     await until(() => expect(answered).toContain("attach"))
     await tick()
     release()
@@ -236,7 +236,7 @@ describe("attachments client", () => {
   it("attaches drafts and loads the record again", async () => {
     const { attachments } = browser()
     const draft = await attachments.upload(pick("draft"), { subjectType: "invoice" })
-    const attached = await attachments.attach({ subjectType: "invoice", subjectId: "inv-2" }, [draft.id])
+    const attached = await attachments.attach({ subjectType: "invoice", subjectId: "inv-2", fileIds: [draft.id] })
     expect(attached.map((file) => file.id)).toEqual([draft.id])
     expect(
       attachments.store.getSnapshot().subjects[subjectKey("invoice", "inv-2")]?.files.map((file) => file.id)
@@ -249,13 +249,13 @@ describe("attachments client", () => {
     const mine = await attachments.upload(pick("mine"), inv1)
     await attachments.load("invoice", ["inv-1"])
     const release = hold("detach")
-    const detaching = attachments.detach(inv1, mine.id)
+    const detaching = attachments.detach({ ...inv1, fileId: mine.id })
     expect(attachments.store.getSnapshot().subjects[key1]?.files.map((entry) => entry.id)).toEqual([file.id])
     expect(attachments.store.getSnapshot().subjects[key1]?.pending).toEqual([mine.id])
     release()
     await detaching
     expect(attachments.store.getSnapshot().subjects[key1]?.pending).toEqual([])
-    await expect(attachments.detach(inv1, file.id)).rejects.toMatchObject({ code: "FORBIDDEN" })
+    await expect(attachments.detach({ ...inv1, fileId: file.id })).rejects.toMatchObject({ code: "FORBIDDEN" })
     expect(attachments.store.getSnapshot().subjects[key1]?.files.map((entry) => entry.id)).toEqual([file.id])
   })
 
@@ -264,7 +264,7 @@ describe("attachments client", () => {
     const { file } = await upload("bob", inv1)
     await attachments.load("invoice", ["inv-1"])
     const detachHeld = hold("detach")
-    const detaching = attachments.detach(inv1, file.id)
+    const detaching = attachments.detach({ ...inv1, fileId: file.id })
     await tick()
     // The load starts while the detach is under way and reads the file before it comes off; its answer arrives after.
     const answerHeld = holdAnswer("listFiles")
@@ -284,13 +284,13 @@ describe("attachments client", () => {
     const own = await upload("bob", { owner: "user" })
     await attachments.load("invoice", ["inv-1"])
     await api.detach({ ...inv1, fileId: file.id }, as("bob"))
-    await attachments.detach(inv1, file.id)
+    await attachments.detach({ ...inv1, fileId: file.id })
     expect(attachments.store.getSnapshot().subjects[key1]?.files).toEqual([])
     await api.deleteFile({ fileId: own.file.id }, as("bob"))
-    await attachments.deleteFile(own.file.id)
+    await attachments.deleteFile({ fileId: own.file.id })
     // One a record keeps isn't deleted, so that's still an error.
     const kept = await upload("bob", inv1)
-    await expect(attachments.deleteFile(kept.file.id)).rejects.toMatchObject({ code: "CONFLICT" })
+    await expect(attachments.deleteFile({ fileId: kept.file.id })).rejects.toMatchObject({ code: "CONFLICT" })
   })
 
   it("makes links that download a file or preview an image, with or without a signature", async () => {
@@ -310,9 +310,9 @@ describe("attachments client", () => {
     const first = (await upload("bob", inv1)).file.id
     const second = (await upload("bob", inv1)).file.id
     await attachments.load("invoice", ["inv-1"])
-    await attachments.reorder(inv1, [second, first])
+    await attachments.reorder({ ...inv1, fileIds: [second, first] })
     expect(attachments.store.getSnapshot().subjects[key1]?.files.map((entry) => entry.id)).toEqual([second, first])
-    await expect(attachments.reorder(inv1, [first])).rejects.toMatchObject({ code: "CONFLICT" })
+    await expect(attachments.reorder({ ...inv1, fileIds: [first] })).rejects.toMatchObject({ code: "CONFLICT" })
     expect(attachments.store.getSnapshot().subjects[key1]?.files.map((entry) => entry.id)).toEqual([second, first])
   })
 
@@ -328,7 +328,7 @@ describe("attachments client", () => {
     const loading = attachments.load("invoice", ["inv-1"])
     await tick()
     const reorderHeld = hold("reorder")
-    const reordering = attachments.reorder(inv1, [second, first])
+    const reordering = attachments.reorder({ ...inv1, fileIds: [second, first] })
     listHeld()
     await loading
     expect(order()).toEqual([
@@ -352,8 +352,8 @@ describe("attachments client", () => {
     await attachments.load("invoice", ["inv-1"])
     const order = () => attachments.store.getSnapshot().subjects[key1]?.files.map((entry) => entry.id)
     const held = hold("reorder")
-    const first = attachments.reorder(inv1, [b, a, c])
-    const second = attachments.reorder(inv1, [b, c, a])
+    const first = attachments.reorder({ ...inv1, fileIds: [b, a, c] })
+    const second = attachments.reorder({ ...inv1, fileIds: [b, c, a] })
     await tick()
     expect(requests.filter((name) => name === "reorder")).toHaveLength(1)
     expect(order()).toEqual([b, c, a])
@@ -452,9 +452,9 @@ describe("attachments client", () => {
     await attachments.load("invoice", ["inv-1"])
 
     const detachHeld = hold("detach")
-    const detaching = attachments.detach(inv1, file.id)
+    const detaching = attachments.detach({ ...inv1, fileId: file.id })
     const reorderHeld = hold("reorder")
-    const reordering = attachments.reorder(inv1, [file.id])
+    const reordering = attachments.reorder({ ...inv1, fileIds: [file.id] })
     const prepared = await attachments.prepareUpload(pick("late"), inv1)
     await send(prepared.upload, "late")
     const completeHeld = hold("completeUpload")
@@ -486,9 +486,9 @@ describe("attachments client", () => {
   it("deletes files, and takes a file on its own off the records it's on", async () => {
     const { attachments, count } = browser()
     const file = await attachments.upload(pick("mine"), { owner: "user" })
-    await attachments.attach(inv1, [file.id])
+    await attachments.attach({ ...inv1, fileIds: [file.id] })
     expect(attachments.store.getSnapshot().subjects[key1]?.files.map((entry) => entry.id)).toEqual([file.id])
-    await attachments.deleteFile(file.id)
+    await attachments.deleteFile({ fileId: file.id })
     expect(await count("attachments.file")).toBe(0)
     expect(attachments.store.getSnapshot().subjects[key1]?.files).toEqual([])
   })
@@ -531,7 +531,7 @@ describe("attachments client", () => {
     await until(() => expect(answered).toContain("completeUpload"))
     await attachments.load("invoice", ["inv-1"])
     expect(ids()).toEqual([kept, prepared.file.id])
-    await attachments.detach(inv1, prepared.file.id)
+    await attachments.detach({ ...inv1, fileId: prepared.file.id })
     answerHeld()
     await finishing
     expect(ids()).toEqual([kept])
@@ -544,7 +544,7 @@ describe("attachments client", () => {
     await attachments.load("invoice", ["inv-1"])
     const ids = () => attachments.store.getSnapshot().subjects[key1]?.files.map((entry) => entry.id)
     const reorderHeld = hold("reorder")
-    const reordering = attachments.reorder(inv1, [b, a])
+    const reordering = attachments.reorder({ ...inv1, fileIds: [b, a] })
     const c = await attachments.upload(pick("c", "c.txt"), inv1)
     expect(ids()).toEqual([b, a, c.id])
     reorderHeld()

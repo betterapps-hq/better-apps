@@ -1,4 +1,4 @@
-import { useDomains } from "@better-apps/domains/react"
+import { domainsRepository } from "@better-apps/domains/react"
 import { createFileRoute, Navigate } from "@tanstack/react-router"
 import { ConnectPage } from "../../../../domains/ConnectPage"
 
@@ -9,7 +9,7 @@ export const Route = createFileRoute("/_app/_home/_manage/domains/$domainId")({
 
 function Connect() {
   const { domainId } = Route.useParams()
-  const { domains, state } = useDomains()
+  const { domains, state } = domainsRepository.views.useDomains()
   const domain = domains.find(({ id }) => id === domainId)
   if (domain) {
     return <ConnectPage domain={domain} />

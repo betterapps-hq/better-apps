@@ -1,6 +1,7 @@
-import { replaceEqualDeep, type Query, type QueryKey } from "@tanstack/query-core"
+import { replaceEqualDeep, type Query, type InfiniteData, type QueryKey } from "@tanstack/query-core"
 import { BetterAppsClientError } from "better-apps/client"
 import type { QueryOperation } from "./operations"
+import type { PageOperation } from "./pages"
 import { featureSignal, queryClientFor } from "./session"
 
 export type Snapshot<T> = { subscribe: (notify: () => void) => () => void; getSnapshot: () => T }
@@ -41,11 +42,20 @@ export function project<T>(client: object, feature: string, select: (entries: Qu
   return { snapshot, notify }
 }
 
-export async function reload<I, D>(client: object, operation: QueryOperation<I, D>, input: I) {
+export function reload<I, D>(client: object, operation: QueryOperation<I, D>, input: I): Promise<D>
+export function reload<I, D>(
+  client: object,
+  operation: PageOperation<I, D>,
+  input: I
+): Promise<InfiniteData<D, string | null>>
+export async function reload<I, D>(client: object, operation: QueryOperation<I, D> | PageOperation<I, D>, input: I) {
   const cache = queryClientFor(client)
   const options = operation.options(client, input)
   const signal = featureSignal(client, String(options.queryKey[0]))
   try {
+    if ("initialPageParam" in options) {
+      return await cache.infiniteQuery({ ...options, staleTime: 0 })
+    }
     return await cache.query({ ...options, staleTime: 0 })
   } catch (error) {
     if (signal.aborted) {

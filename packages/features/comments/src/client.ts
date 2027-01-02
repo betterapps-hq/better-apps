@@ -39,7 +39,7 @@ import type {
   UpdateAnchorInput,
   UpdateThreadInput
 } from "./options"
-import { createCommentsRepository } from "./query"
+import { commentReads } from "./queries"
 import type { ClientEvent, CommentPage, ThreadCounts, ThreadPage } from "./reads"
 import type { ShownComment, ShownThread } from "./shown"
 import { ulid } from "./ulid"
@@ -224,7 +224,7 @@ function createCommentsClientFor<Types extends CommentsTypes>(
   type Message = CommentOf<Types>
   type State = CommentsState<Thread, Message>
   const cache = queryClientFor(client)
-  const endpoints = createCommentsRepository().endpoints
+  const endpoints = commentReads().endpoints
   const { listThreads, thread: detail, threadCounts } = endpoints
   // reset() cancels calls still under way, so one waiting on its headers never goes out as the next person.
   let calls = new AbortController()

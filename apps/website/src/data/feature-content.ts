@@ -71,8 +71,8 @@ export const featureContent: Record<FeatureSlug, FeatureContent> = {
         name: "Show it your way",
         detail: "Hooks for lists, threads, replies and counts. The markup is yours.",
         file: "comments.tsx",
-        code: `const { threads, viewer } = useThreads(invoice)
-const createThread = useCreateThread()`
+        code: `const { threads, viewer } = commentsRepository.views.useThreads(invoice)
+const createThread = commentsRepository.useCreateThread()`
       }
     ],
     pairs: [
@@ -113,7 +113,7 @@ const createThread = useCreateThread()`
         name: "Suggest people as they type",
         detail: "Results are already limited to people with access.",
         file: "composer.tsx",
-        code: "const { suggestions, search } = useSuggestMentions(invoice)"
+        code: "const { suggestions, search } = commentsRepository.views.useSuggestMentions(invoice)"
       },
       {
         name: "Show the inbox",
@@ -166,13 +166,13 @@ const createThread = useCreateThread()`
         name: "Show the counts",
         detail: "One hook gives you counts and a toggle.",
         file: "reactions.tsx",
-        code: "const { reactions, toggle } = useSubjectReactions(announcement)"
+        code: "const { reactions, toggle } = reactionsRepository.views.useSubjectReactions(announcement)"
       },
       {
         name: "Show the names",
         detail: "Loads a page at a time.",
         file: "reactors.tsx",
-        code: `const { users } = useReactors(announcement, "🎉")`
+        code: `const { users } = reactionsRepository.views.useReactors(announcement, "🎉")`
       }
     ],
     pairs: [
@@ -219,7 +219,7 @@ const createThread = useCreateThread()`
         name: "List what’s there",
         detail: "With previews and download addresses.",
         file: "files.tsx",
-        code: "const { files, detach, reorder } = useAttachments(invoice)"
+        code: "const { files, detach, reorder } = attachmentsRepository.views.useAttachments(invoice)"
       }
     ],
     pairs: [
@@ -512,7 +512,7 @@ if (doc.status().canEdit) {
         name: "Build your share dialog",
         detail: "List, make and turn off links.",
         file: "share.tsx",
-        code: "const { links } = useLinks(invoice)"
+        code: "const { links } = shortLinksRepository.views.useLinks(invoice)"
       }
     ],
     pairs: [
@@ -560,7 +560,7 @@ if (doc.status().canEdit) {
         name: "Show how it’s going",
         detail: "The list updates as checks pass.",
         file: "settings.tsx",
-        code: "const { domains, add, check, remove } = useDomains()"
+        code: "const { domains, calls } = domainsRepository.views.useDomains()\nconst { mutateAsync: check } = domainsRepository.useCheckDomain()"
       }
     ],
     pairs: [

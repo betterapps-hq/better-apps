@@ -1,0 +1,7 @@
+{
+  "type": "patch",
+  "comment": "Uses the generated settings query and single-object attachment writes for upload completion, cleanup and cancellation.",
+  "packageName": "@better-apps/uploadcn",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}

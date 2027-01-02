@@ -1,7 +1,6 @@
-import { useReactors } from "@better-apps/reactions/react"
 import { FieldError, Tooltip, TooltipContent, TooltipTrigger } from "@buildkitgg/shadcn"
-import type { ReactionTypes } from "../appTypes"
 import { listNames } from "../people/listNames"
+import { reactionsRepository } from "../repositories"
 import { commentSubject, reactionEmojis, type CommentReactionsState, type Emoji } from "./reactionEmojis"
 
 interface CommentReactionsProps {
@@ -71,7 +70,7 @@ interface ReactorsProps {
 
 /** Who a reaction is from, loaded when its tooltip opens. */
 function Reactors({ commentId, emoji }: ReactorsProps) {
-  const { userIds, users, state } = useReactors<ReactionTypes>(commentSubject(commentId), emoji)
+  const { userIds, users, state } = reactionsRepository.views.useReactors(commentSubject(commentId), emoji)
   if (state === "error") {
     return "Couldn’t load who it’s from"
   }
