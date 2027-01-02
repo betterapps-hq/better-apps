@@ -258,6 +258,14 @@ foreach ($Stage in $Steps.Split(',')) {
       $params.external = $external
       $params.stage = $Stage
       $params.collaboration = $reviewed.features -contains 'collaboration'
+      if ($params.collaboration -and $Stage -eq 'serve' -and $metadata.tags['better-apps-app']) {
+        $existing = Invoke-AzureStep @('containerapp','show','--resource-group',$group,'--name',$names.app)
+        $scale = $existing.properties.template.scale
+        # Lift only the original single-owner limit when enabling distributed releases.
+        $distributed = $existing.properties.template.containers[0].env.name -contains 'BETTER_APPS_ROOM_RELEASE'
+        if (!$distributed -and $scale.maxReplicas -eq 1) { $scale.maxReplicas = 10 }
+        $params.roomScale = $scale
+      }
       Invoke-GroupTemplate 'release' $params $allowed
     }
   } else { Invoke-GroupTemplate $Stage $params $allowed }

@@ -141,6 +141,8 @@ impl Metrics {
         let edits = self.edits.sample();
         Sample {
             address: None,
+            release: None,
+            promoted: false,
             connections: self.sockets.0.load(Relaxed),
             rooms: self.rooms.load(Relaxed),
             edits_per_second: rate(edits.total),
@@ -165,6 +167,10 @@ impl Window {
 pub(crate) struct Sample {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub address: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub release: Option<String>,
+    #[serde(default)]
+    pub promoted: bool,
     connections: u64,
     rooms: u64,
     edits_per_second: u64,

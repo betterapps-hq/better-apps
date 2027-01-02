@@ -19,6 +19,9 @@ export function taskSpec(plan: DeploymentPlan, stack: Stack, image: string, migr
     }
   }
   if (!migrate) {
+    if (plan.features.includes("collaboration")) {
+      env.BETTER_APPS_ROOM_RELEASE = image
+    }
     if (n.webhookKey) {
       secrets.BETTER_APPS_WEBHOOK_KEY = output(stack, "WebhookKey")
     }
@@ -104,7 +107,8 @@ export function release(plan: DeploymentPlan, stack: Stack, image: string) {
     Cluster: cluster,
     TaskDefinition: task,
     LaunchType: "FARGATE",
-    DesiredCount: 1,
+    // Omitting DesiredCount preserves the current count on update and starts one task on create.
+    ...(plan.features.includes("collaboration") ? {} : { DesiredCount: 1 }),
     DeploymentConfiguration: {
       DeploymentCircuitBreaker: { Enable: true, Rollback: true },
       MinimumHealthyPercent: 100,

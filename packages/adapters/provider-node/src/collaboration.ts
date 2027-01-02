@@ -3,6 +3,7 @@ import { createHmac } from "node:crypto"
 import type { Server } from "node:http"
 import { connect } from "node:net"
 import { connection, required } from "./environment.js"
+import { peerNetwork, privateAddress } from "./peers.js"
 
 /** The application port serves upgrades only. Room administration stays on loopback. */
 export function forwardRooms(http: Server, origin: string, port = 8091) {
@@ -53,8 +54,18 @@ export function forwardRooms(http: Server, origin: string, port = 8091) {
   })
 }
 
-/** One owner per PostgreSQL database. A replacement waits for the old revision's advisory lock. */
-export function runRooms(http: Server, origin: string) {
+/** The peer listener, PostgreSQL lease and initial route table must all be ready. */
+export async function roomsReady() {
+  try {
+    const response = await fetch("http://127.0.0.1:8091/health", { signal: AbortSignal.timeout(1500) })
+    return response.ok && (await response.text()) === "ok"
+  } catch {
+    return false
+  }
+}
+
+/** Managed revisions join the same fenced fleet over authenticated private links. */
+export async function runRooms(http: Server, origin: string) {
   const db = connection()
   const url = new URL("postgresql://" + db.host + ":" + db.port + "/" + db.database)
   url.username = db.user
@@ -63,12 +74,16 @@ export function runRooms(http: Server, origin: string) {
   if (process.env.BETTER_APPS_PG_CA) {
     url.searchParams.set("sslrootcert", process.env.BETTER_APPS_PG_CA)
   }
+  const release = process.env.BETTER_APPS_ROOM_RELEASE
+  const key = required("BETTER_AUTH_SECRET")
+  const peers = release
+    ? await peerNetwork(privateAddress(), createHmac("sha256", key).update("better-apps/peer-tls").digest())
+    : undefined
   const env = {
+    ...(release ? { ...peers?.env, COLLAB_RELEASE: createHmac("sha256", key).update(release).digest("hex") } : {}),
     DATABASE_URL: url.href,
     COLLAB_ORIGIN: origin,
-    COLLAB_SECRET: createHmac("sha256", required("BETTER_AUTH_SECRET"))
-      .update("better-apps/collaboration")
-      .digest("hex")
+    COLLAB_SECRET: createHmac("sha256", key).update("better-apps/collaboration").digest("hex")
   }
   forwardRooms(http, origin)
   let stopping = false
@@ -89,6 +104,7 @@ export function runRooms(http: Server, origin: string) {
   return () => {
     stopping = true
     clearTimeout(retry)
+    peers?.close()
     active.kill("SIGTERM")
   }
 }

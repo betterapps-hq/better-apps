@@ -87,6 +87,15 @@ export function foundation(plan: DeploymentPlan, originPrefix: string, backupRet
   }
   const ingress = security("LoadBalancerGroup", 80)
   out("TaskGroup", security("TaskGroup", 8080, "LoadBalancerGroup"))
+  if (plan.features.includes("collaboration")) {
+    add("CollaborationPeers", "EC2::SecurityGroupIngress", {
+      GroupId: ref("TaskGroup"),
+      SourceSecurityGroupId: ref("TaskGroup"),
+      IpProtocol: "tcp",
+      FromPort: 8092,
+      ToPort: 8092
+    })
+  }
   const alb = add("LoadBalancer", "ElasticLoadBalancingV2::LoadBalancer", {
     Name: n.origin,
     Scheme: "internal",

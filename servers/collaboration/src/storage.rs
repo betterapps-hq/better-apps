@@ -137,7 +137,11 @@ impl Store {
                 .max_lifetime(None)
                 .idle_timeout(None)
         } else {
-            AnyPoolOptions::new().max_connections(12)
+            // Return burst capacity promptly during a rolling release. Each overlapping
+            // task also holds a dedicated PostgreSQL session for the ownership lock.
+            AnyPoolOptions::new()
+                .max_connections(12)
+                .idle_timeout(std::time::Duration::from_secs(10))
         };
         let pool = options
             // A failed query has the same recovery path as a failed connection probe.

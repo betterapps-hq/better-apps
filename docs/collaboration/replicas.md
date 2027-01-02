@@ -30,6 +30,35 @@ throughput and spare capacity the deployment needs. The server samples demand an
 self-hosted deployment controller decides when to start or stop processes. Starting and stopping replicas changes
 ownership automatically. No cloud credentials or Redis service are required.
 
+## Managed releases
+
+The AWS and Azure providers give each Collaboration image a release identity. The
+[Node runtime](../../packages/adapters/provider-node/src/collaboration.ts) starts the room server and relays private
+traffic over mutually authenticated TLS on TCP port 8092. The Rust listener and outbound dialer stay on loopback. Keep
+port 8092 private. The app's `/healthz` checks the room listener, which starts serving after the server has checked live
+peers and loaded its PostgreSQL ownership table. A standalone process with an exclusive lock cannot participate. Stop it
+before converting a standalone installation.
+
+[Placement](../../servers/collaboration/src/room/rollout.rs) distinguishes a release from a change in capacity. Starting
+extra copies of the same release can redistribute rooms. A partial wave of replacements can forward connections to the
+existing owners. When an owner leaves, a spare takes its partitions together. Once a whole replacement fleet is present,
+a gateway receiving an authorized WebSocket can take one predecessor's share before shutdown. A transaction changes the
+owner and increments the term. Stale writes fail the same checks as during ordinary scaling. If the replacement
+disappears, a surviving gateway can take over on lease release or expiry. Clients reconnect automatically and retry
+pending edits. Moving a gateway and an owner at different times can cause two reconnects.
+
+With four active replicas, two replacements can warm up while all four keep serving. Removing two old replicas leaves
+four owners. Repeat for the other two. The platform determines the batch size. AWS allows up to twice the desired count
+and keeps the minimum healthy count at 100%. Updating the service leaves its desired count under operator or autoscaler
+control. The provider does not install an ECS autoscaling policy. Azure uses single-revision traffic switching and
+retains the app's scale settings. Without a custom rule, the template targets 100 concurrent HTTP requests per replica.
+Neither platform reads the private `/scaling` report automatically.
+
+Allow for both revisions in the PostgreSQL connection budget. Each replica holds a session for the ownership lock, uses
+a pool for documents, and can open separate pools for application data. Include scheduled jobs and leave room for
+database administration. Check connection failures, CPU and memory during overlap before increasing replica limits. A
+healthy HTTP response alone cannot establish capacity under load.
+
 ## Set the targets
 
 Set `COLLAB_SCALING` to a JSON object in every server process. Omit fields to use these defaults. A partial override can

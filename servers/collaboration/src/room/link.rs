@@ -340,7 +340,14 @@ async fn dial(hub: &Hub, owner: &str, address: SocketAddr, kind: u8) -> Result<T
         let proof = token();
         query("INSERT INTO ba_ticket(digest,payload,expires) VALUES($1,$2,floor(extract(epoch from clock_timestamp())*1000)::bigint+5000)")
             .bind(credential(hub,owner,&nonce,kind)).bind(proof.as_bytes()).execute(&hub.store.pool).await.ok()?;
-        let mut socket = TcpStream::connect(address).await.ok()?;
+        let dialer = hub.fleet.as_ref()?.dialer;
+        let mut socket = TcpStream::connect(dialer.unwrap_or(address)).await.ok()?;
+        if dialer.is_some() {
+            let SocketAddr::V4(remote) = address else {
+                return None;
+            };
+            socket.write_all(&remote.ip().octets()).await.ok()?;
+        }
         socket.set_nodelay(true).ok()?;
         socket.write_u8(kind).await.ok()?;
         socket.write_all(nonce.as_bytes()).await.ok()?;
@@ -354,6 +361,21 @@ async fn dial(hub: &Hub, owner: &str, address: SocketAddr, kind: u8) -> Result<T
         .flatten()
         .ok_or(Fail::Unavailable)
 }
+// Before joining a managed fleet, prove that encrypted forwarding actually works.
+// A task with a broken private network must never receive a share of the rooms.
+pub(super) async fn check_peers(hub: &Hub) -> Result<()> {
+    let hosts = query("SELECT id,address FROM ba_host WHERE expires>floor(extract(epoch from clock_timestamp())*1000)::bigint")
+        .fetch_all(&hub.store.pool).await?;
+    for host in hosts {
+        let address = host
+            .get::<String, _>(1)
+            .parse()
+            .map_err(|_| Fail::Invalid)?;
+        dial(hub, &host.get::<String, _>(0), address, PING).await?;
+    }
+    Ok(())
+}
+
 pub(super) async fn invalidate(hub: &Hub, g: &Guard) -> Result<()> {
     // Fence all live owners, including a predecessor that has not refreshed its routes yet.
     let hosts=query("SELECT id,address FROM ba_host WHERE expires>floor(extract(epoch from clock_timestamp())*1000)::bigint")

@@ -309,3 +309,23 @@ it("reports the failed resource without echoing raw service errors or cancellati
     )
   ).rejects.toThrow("did not confirm")
 })
+
+it("keeps the running ECS count and limits encrypted room traffic to app tasks", () => {
+  const rooms = planAws({ region, web: "tanstack-start" }, { ...target, features: ["collaboration"] })
+  const infra = foundation(rooms, "pl-abc123").Resources
+  expect(infra.CollaborationPeers.Properties).toEqual({
+    GroupId: { Ref: "TaskGroup" },
+    SourceSecurityGroupId: { Ref: "TaskGroup" },
+    IpProtocol: "tcp",
+    FromPort: 8092,
+    ToPort: 8092
+  })
+  expect(foundation(plan, "pl-abc123").Resources.CollaborationPeers).toBeUndefined()
+  const service = release(rooms, stack(rooms), "next-image").Resources.App.Properties
+  expect(service).not.toHaveProperty("DesiredCount")
+  expect(service.DeploymentConfiguration).toMatchObject({ MinimumHealthyPercent: 100, MaximumPercent: 200 })
+  expect(taskSpec(rooms, stack(rooms), "next-image").containerDefinitions[0]!.environment).toContainEqual({
+    name: "BETTER_APPS_ROOM_RELEASE",
+    value: "next-image"
+  })
+})

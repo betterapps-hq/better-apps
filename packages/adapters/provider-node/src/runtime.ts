@@ -2,12 +2,12 @@ import { createServer } from "node:http"
 import { Readable } from "node:stream"
 import { pipeline } from "node:stream/promises"
 import { getFeatureTables, type BetterApp, type Deployment, type PlannedDatabase } from "better-apps"
-import { runRooms } from "./collaboration.js"
+import { roomsReady, runRooms } from "./collaboration.js"
 import { postgres } from "./databases.js"
 import { required } from "./environment.js"
 
 /** Expose only the Fetch handler. Scheduled operations are separate container commands. */
-export function server(app: Pick<BetterApp, "handler">, origin: string) {
+export function server(app: Pick<BetterApp, "handler">, origin: string, ready?: () => Promise<boolean>) {
   const site = new URL(origin).origin
   let draining = false
   const work = new Set<Promise<unknown>>()
@@ -19,9 +19,10 @@ export function server(app: Pick<BetterApp, "handler">, origin: string) {
   const http = createServer(async (incoming, outgoing) => {
     try {
       if (incoming.url === "/healthz") {
+        const healthy = !draining && (!ready || (await ready()))
         outgoing
-          .writeHead(draining ? 503 : 200, { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" })
-          .end(draining ? "Stopping\n" : "OK\n")
+          .writeHead(healthy ? 200 : 503, { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" })
+          .end(healthy ? "OK\n" : "Unavailable\n")
         return
       }
       if (!incoming.url?.startsWith("/")) {
@@ -138,8 +139,9 @@ export async function runNode(app: Workload, command = process.argv[2] ?? "serve
   if (!db.verifySchema || (await db.verifySchema()).length) {
     throw new Error("Verify the deployed database schema before starting the app.")
   }
-  const { http, drain } = server(app, origin)
-  const stop = "collaboration" in app.api ? runRooms(http, origin) : undefined
+  const collaboration = "collaboration" in app.api
+  const { http, drain } = server(app, origin, collaboration ? roomsReady : undefined)
+  const stop = collaboration ? await runRooms(http, origin) : undefined
   process.once("SIGTERM", () => {
     stop?.()
     void drain()

@@ -4,13 +4,17 @@ use super::{
     scaling::{Rules, Sample},
 };
 use crate::{
-    storage::{Lease, Store, room_id},
+    storage::{Guard, Lease, Store, room_id},
     wire::*,
 };
 use sqlx::{Row, query};
 use std::{
+    collections::BTreeMap,
     net::SocketAddr,
-    sync::{Arc, RwLock},
+    sync::{
+        Arc, RwLock,
+        atomic::{AtomicBool, Ordering},
+    },
     time::{Duration, Instant},
 };
 use tokio::{net::TcpListener, time::timeout};
@@ -23,17 +27,35 @@ pub(super) struct Route {
 pub(super) struct Fleet {
     pub id: String,
     address: SocketAddr,
+    listener: SocketAddr,
+    pub dialer: Option<SocketAddr>,
+    release: Option<String>,
+    state: tokio::sync::Mutex<State>,
     routes: RwLock<Vec<Route>>,
-    members: RwLock<Vec<String>>,
+    standby: AtomicBool,
     pub links: link::Links,
 }
+#[derive(Default)]
+struct State {
+    members: Vec<(String, bool)>,
+    promoted: bool,
+}
 impl Fleet {
-    pub fn new(address: SocketAddr) -> Self {
+    pub fn new(
+        address: SocketAddr,
+        listener: SocketAddr,
+        dialer: Option<SocketAddr>,
+        release: Option<String>,
+    ) -> Self {
         Self {
             id: token(),
             address,
+            listener,
+            dialer,
+            release,
+            state: Default::default(),
             routes: RwLock::new(vec![]),
-            members: RwLock::new(vec![]),
+            standby: AtomicBool::new(false),
             links: link::Links::default(),
         }
     }
@@ -52,7 +74,32 @@ impl Fleet {
         }
         Ok(route.lease)
     }
-    async fn renew(&self, hub: &Hub, mut sample: Sample, first: bool) -> Result<Vec<Sample>> {
+    pub async fn activate(&self, hub: &Hub, guard: &Guard) -> Result<()> {
+        if !self.standby.load(Ordering::Acquire) {
+            return Ok(());
+        }
+        hub.store.active(guard).await?;
+        timeout(
+            Duration::from_secs(3),
+            self.renew(hub, Sample::default(), false, true),
+        )
+        .await
+        .map_err(|_| Fail::Unavailable)??;
+        Ok(())
+    }
+    async fn renew(
+        &self,
+        hub: &Hub,
+        mut sample: Sample,
+        first: bool,
+        activate: bool,
+    ) -> Result<Vec<Sample>> {
+        let mut state = self.state.lock().await;
+        if activate && !self.standby.load(Ordering::Acquire) {
+            return Ok(vec![]);
+        }
+        sample.release = self.release.clone();
+        sample.promoted = state.promoted || activate;
         let rules = &hub.metrics.rules;
         let mut tx = hub.store.pool.begin().await?;
         query("SELECT 1 FROM pg_advisory_xact_lock(hashtext('better-apps/collaboration/routes'))")
@@ -61,7 +108,16 @@ impl Fleet {
         let removed=query(
             "DELETE FROM ba_host WHERE expires<=floor(extract(epoch from clock_timestamp())*1000)::bigint"
         ).execute(&mut *tx).await?.rows_affected();
-        let policy = room_id(&serde_json::to_string(&(rules, &hub.origin, &hub.secret)).unwrap());
+        let policy = room_id(
+            &serde_json::to_string(&(
+                rules,
+                &hub.origin,
+                &hub.secret,
+                self.release.is_some(),
+                "peer-1",
+            ))
+            .unwrap(),
+        );
         sample.address = Some(self.address.to_string());
         let data = serde_json::to_string(&sample).unwrap();
         if first {
@@ -89,19 +145,25 @@ impl Fleet {
             .await?;
         let mut samples = Vec::with_capacity(hosts.len());
         let mut ids = Vec::with_capacity(hosts.len());
+        let mut releases = BTreeMap::new();
         for row in hosts {
-            ids.push(row.get::<String, _>(2));
             if row.get::<String, _>(0) != policy {
                 return Err(Fail::Conflict);
             }
-            samples
-                .push(serde_json::from_str(&row.get::<String, _>(1)).map_err(|_| Fail::Invalid)?);
+            let id: String = row.get(2);
+            let sample: Sample =
+                serde_json::from_str(&row.get::<String, _>(1)).map_err(|_| Fail::Invalid)?;
+            ids.push((id.clone(), sample.promoted));
+            if let Some(release) = &sample.release {
+                releases.insert(id, release.clone());
+            }
+            samples.push(sample);
         }
-        if !first && removed == 0 && ids == *self.members.read().unwrap() {
+        if !first && removed == 0 && ids == state.members {
             tx.commit().await?;
             return Ok(samples);
         }
-        if first || removed > 0 {
+        if first || removed > 0 || activate {
             let size: i64 = query("SELECT count(*) FROM ba_slot")
                 .fetch_one(&mut *tx)
                 .await?
@@ -109,17 +171,26 @@ impl Fleet {
             if size != 0 && size != rules.partitions as i64 {
                 return Err(Fail::Conflict);
             }
-            // Rendezvous hashing changes only the winners of a join or departure.
-            query(
-                "INSERT INTO ba_slot(slot,owner,term)
+            let transferred = self.release.is_some()
+                && super::rollout::transfer(
+                    &mut tx,
+                    &releases,
+                    activate.then_some(self.id.as_str()),
+                )
+                .await?;
+            if !transferred {
+                // Rendezvous hashing changes only the winners of a join or departure.
+                query(
+                    "INSERT INTO ba_slot(slot,owner,term)
                 SELECT i, (SELECT id FROM ba_host ORDER BY md5(i::text||':'||id) DESC,id LIMIT 1),1
                 FROM generate_series(0::bigint,$1::bigint-1) AS i
                 ON CONFLICT(slot) DO UPDATE SET owner=excluded.owner,term=ba_slot.term+1
                 WHERE ba_slot.owner<>excluded.owner",
-            )
-            .bind(rules.partitions as i64)
-            .execute(&mut *tx)
-            .await?;
+                )
+                .bind(rules.partitions as i64)
+                .execute(&mut *tx)
+                .await?;
+            }
         }
         let rows = query(
             "SELECT slot,owner,term,address FROM ba_slot JOIN ba_host ON owner=id ORDER BY slot",
@@ -159,8 +230,15 @@ impl Fleet {
                 }
             }
         }
+        let owns = routes.iter().any(|route| route.lease.owner == self.id);
+        state.promoted |= activate;
+        state.members = ids;
         *cached = routes;
-        *self.members.write().unwrap() = ids;
+        // An old owner losing its last partition must never claim it back on reconnect.
+        if first || owns || activate {
+            self.standby
+                .store(first && self.release.is_some() && !owns, Ordering::Release);
+        }
         Ok(samples)
     }
 }
@@ -190,7 +268,7 @@ pub(super) async fn sweep(store: &Store) -> Result<()> {
 }
 async fn tick(hub: &Hub, sample: Sample, first: bool) -> Result<()> {
     let samples = if let Some(f) = &hub.fleet {
-        timeout(Duration::from_secs(4), f.renew(hub, sample, first))
+        timeout(Duration::from_secs(4), f.renew(hub, sample, first, false))
             .await
             .map_err(|_| Fail::Unavailable)??
     } else {
@@ -204,8 +282,13 @@ async fn tick(hub: &Hub, sample: Sample, first: bool) -> Result<()> {
 }
 pub(super) async fn start(hub: &Arc<Hub>) -> std::result::Result<(), Box<dyn std::error::Error>> {
     if let Some(f) = &hub.fleet {
-        let listener = TcpListener::bind(f.address).await?;
+        let listener = TcpListener::bind(f.listener).await?;
         tokio::spawn(link::accept(hub.clone(), listener));
+        if f.release.is_some() {
+            link::check_peers(hub)
+                .await
+                .map_err(|_| "Cannot reach a live Collaboration peer")?;
+        }
     }
     tick(hub,Sample::default(),true).await.map_err(|e|match e{
         Fail::Conflict=>"Match COLLAB_SCALING, COLLAB_ORIGIN, COLLAB_SECRET and the store's partition count across replicas",

@@ -21,7 +21,7 @@ export const pool = new Pool({
           rejectUnauthorized: true,
           ca: process.env.BETTER_APPS_PG_CA ? readFileSync(process.env.BETTER_APPS_PG_CA) : undefined
         },
-  max: 6,
+  max: 3,
   connectionTimeoutMillis: 10000,
   allowExitOnIdle: true
 })

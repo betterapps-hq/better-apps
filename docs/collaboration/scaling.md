@@ -160,22 +160,10 @@ resource use before throttling. Apps can impose separate attendance policies.
 
 ## Cloud deployments
 
-The initial deployment uses one portable server. The scaling mechanisms below apply only when distributed ownership and
-recovery pass the release checks. No provider creates a cloud resource per stored document.
-
-| Environment    | Initial route                                              | When scaling out                                                                                                                                                                       |
-| -------------- | ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Self-hosted    | One process and persistent SQLite or PostgreSQL            | Use a shared store with transactional fencing and route whole partitions to replicas.                                                                                                  |
-| AWS            | Same server image behind the load balancer with PostgreSQL | [ECS Service Auto Scaling](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/service-auto-scaling.html) adds Fargate tasks. Rebalance partitions after readiness.            |
-| Azure          | Same image on Container Apps with PostgreSQL               | [Container Apps scaling rules](https://learn.microsoft.com/en-us/azure/container-apps/scale-app) add replicas. Give each live revision a unique instance ID and drain before scale-in. |
-| Cloudflare app | Browser connects to the external room endpoint             | Scale the endpoint as above. A native Durable Objects implementation is deferred.                                                                                                      |
-
-For AWS verify WebSocket upgrades, uncached routing and drain through CloudFront and the ALB. For Azure verify ingress
-idle handling and revision overlap. AppSync Events and Web PubSub are unnecessary for this WebSocket path. Valkey or
-Redis can relay transient notifications in a distributed installation. They are optional and never hold the only copy of
-an acknowledged edit. The [provider templates](../../packages/adapters/provider-aws/src/release.ts) and
-[Azure release definition](../../packages/adapters/provider-azure/infra/release.bicep) describe the deployed apps.
-Collaboration autoscaling needs separate testing.
+[Managed releases](replicas.md#managed-releases) describes the ownership handoff and database budget for AWS and Azure.
+Both run the portable room server in the application container. AWS uses Fargate with CloudFront and a load balancer.
+Azure uses Container Apps. Both use PostgreSQL to fence room ownership and share admission tickets. Cloudflare routes
+each room to its named SQLite Durable Object. The container handoff applies only to AWS and Azure.
 
 ## Capacity and release checks
 

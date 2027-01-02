@@ -45,9 +45,13 @@ cargo run --locked --release --manifest-path servers/collaboration/Cargo.toml
 
 Route WebSocket upgrades and trusted HTTP requests to any healthy replica. When validation is enabled, attach a
 supervised `roomHost(...).validate(...)` stream directly to **each** replica. The owner rejects work requiring a
-validator if its stream is unavailable. Keep all processes in one deployment on the same binary and settings. Remove a
-terminating replica from the load balancer before sending SIGTERM. Expect affected clients to reconnect. After a crash,
-wait for the ten-second lease to expire before reusing the same peer address.
+validator if its stream is unavailable. Use compatible peer protocols and matching ownership settings across overlapping
+releases. Remove a terminating replica from the load balancer before sending SIGTERM. Expect affected clients to
+reconnect. After a crash, wait for the ten-second lease to expire before reusing the same peer address.
+
+The [managed runtime](../../docs/collaboration/replicas.md#managed-releases) sets `COLLAB_RELEASE` for each image and
+supplies `COLLAB_PEER_LISTEN` and `COLLAB_PEER_DIALER` to route private connections through its TLS transport. A
+self-hosted server with only `COLLAB_PEER` uses direct TCP and requires an isolated encrypted network.
 
 ## Resources
 

@@ -1,6 +1,7 @@
 mod fleet;
 pub(crate) mod link;
 mod resources;
+mod rollout;
 pub(crate) mod scaling;
 use crate::storage::Lease;
 use crate::{
@@ -373,6 +374,9 @@ async fn connect(
     if t.expires <= now() {
         return Err(Fail::Expired);
     }
+    if let Some(fleet) = &hub.fleet {
+        fleet.activate(&hub, &t.grant.guard).await?;
+    }
     let route = hub
         .fleet
         .as_ref()
@@ -394,6 +398,7 @@ async fn connect(
     } else {
         None
     };
+    // Register the room before the final access check so a concurrent fence sees it.
     hub.store.active(&t.grant.guard).await?;
     if let (Some(fleet), Some(lease)) = (&hub.fleet, room.as_ref().and_then(|r| r.lease.as_ref())) {
         fleet.local(&t.grant, lease.term)?;
@@ -585,7 +590,17 @@ pub async fn serve(
             if database.starts_with("sqlite:") {
                 return Err("Set DATABASE_URL to PostgreSQL for distributed rooms".into());
             }
-            Some(fleet::Fleet::new(addr))
+            let listener = env::var("COLLAB_PEER_LISTEN").map_or(Ok(addr), |v| v.parse())?;
+            let dialer = env::var("COLLAB_PEER_DIALER")
+                .ok()
+                .map(|v| v.parse())
+                .transpose()?;
+            Some(fleet::Fleet::new(
+                addr,
+                listener,
+                dialer,
+                env::var("COLLAB_RELEASE").ok(),
+            ))
         }
         Err(env::VarError::NotPresent) => None,
         _ => return Err("COLLAB_PEER must contain a private IP address and port".into()),
@@ -610,6 +625,10 @@ pub async fn serve(
         rooms: Mutex::new(HashMap::new()),
         sequence: AtomicU32::new(1),
     });
+    let listener = tokio::net::TcpListener::bind(
+        env::var("COLLAB_LISTEN").unwrap_or_else(|_| "127.0.0.1:8091".into()),
+    )
+    .await?;
     fleet::start(&hub).await?;
     let gc = hub.clone();
     tokio::spawn(async move {
@@ -632,10 +651,6 @@ pub async fn serve(
         .route("/validation-streams", get(policy))
         .layer(DefaultBodyLimit::max(36 * 1024 * 1024))
         .with_state(hub.clone());
-    let listener = tokio::net::TcpListener::bind(
-        env::var("COLLAB_LISTEN").unwrap_or_else(|_| "127.0.0.1:8091".into()),
-    )
-    .await?;
     use axum::serve::ListenerExt;
     let service = axum::serve(
         listener.tap_io(|socket| {

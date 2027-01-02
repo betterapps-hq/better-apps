@@ -61,7 +61,7 @@ it("forwards only room upgrades from the application origin and strips credentia
     room.close()
   }
 })
-it("restarts a stopped owner only while the application is running", () => {
+it("restarts a stopped owner only while the application is running", async () => {
   vi.useFakeTimers()
   const child = Object.assign(new EventEmitter(), { kill: vi.fn<(signal: string) => void>() })
   vi.mocked(spawn).mockReturnValue(child as unknown as ReturnType<typeof spawn>)
@@ -69,7 +69,7 @@ it("restarts a stopped owner only while the application is running", () => {
   vi.stubEnv("BETTER_APPS_PG_USER", "writer")
   vi.stubEnv("BETTER_APPS_PG_PASSWORD", "pass@word")
   vi.stubEnv("BETTER_AUTH_SECRET", "s".repeat(32))
-  const stop = runRooms(createServer(), origin)
+  const stop = await runRooms(createServer(), origin)
   expect(spawn).toHaveBeenCalledWith(
     "./rooms",
     [],

@@ -78,3 +78,24 @@ it("reports failed deliveries and bounds each attachment cleanup run", async () 
   expect(sweep).toHaveBeenCalledTimes(4)
   await expect(runJob({ deliverEvents, api: {} }, "sweep")).rejects.toThrow("requires attachments")
 })
+
+it("keeps the replacement out of rotation until rooms are ready", async () => {
+  let available = false
+  const { http, drain } = server(
+    { handler: async () => new Response("site") },
+    "https://app.test",
+    async () => available
+  )
+  http.listen(0, "127.0.0.1")
+  await once(http, "listening")
+  const url = "http://127.0.0.1:" + (http.address() as AddressInfo).port + "/healthz"
+  try {
+    expect((await fetch(url)).status).toBe(503)
+    available = true
+    expect((await fetch(url)).status).toBe(200)
+    available = false
+    expect((await fetch(url)).status).toBe(503)
+  } finally {
+    await drain()
+  }
+})

@@ -18,8 +18,10 @@ These deployments use paid services and provider hostnames. No DNS changes are r
 
 The app image includes the [room server](../../servers/collaboration/README.md). The app forwards same-origin WebSocket
 upgrades to it on loopback. Page edits and presence share the same connection. A separate space room tracks activity
-across pages. The demo uses one active server with a PostgreSQL lock. During a release the replacement may wait for the
-previous revision to stop. The client retries admission. HTTP health alone does not verify room access.
+across pages. The managed images join a PostgreSQL fleet even when the service runs one replica. The platform can start
+replacements while the previous revision still serves edits. Check the
+[rollout requirements](../../docs/collaboration/replicas.md#managed-releases) before changing replica counts, especially
+the database connection budget during overlap.
 
 ### Plan a deployment
 

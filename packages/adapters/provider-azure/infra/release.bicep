@@ -1,5 +1,6 @@
 param names object
 param collaboration bool = false
+param roomScale object = { minReplicas: 1, maxReplicas: 10 }
 param external object = {}
 param owner string
 param environment string
@@ -33,12 +34,19 @@ var workloadIdentity = { type: 'UserAssigned', userAssignedIdentities: { '${iden
 var image = '${registry.properties.loginServer}/better-apps@sha256:${digest}'
 var registries = [{ server: registry.properties.loginServer, identity: identity.id }]
 var origin = 'https://${names.app}.${pool.properties.defaultDomain}'
+// A single page load can exceed the platform's default HTTP threshold.
+var collaborationScale = union(roomScale, {
+  rules: roomScale.?rules ?? [
+    { name: 'requests', http: { metadata: { concurrentRequests: '100' } } }
+  ]
+})
 var env = concat(
   [
     { name: 'BETTER_APPS_ENV', value: environment }
     { name: 'BETTER_APPS_ORIGIN', value: origin }
     { name: 'AZURE_CLIENT_ID', value: identity.properties.clientId }
   ],
+  collaboration ? [{ name: 'BETTER_APPS_ROOM_RELEASE', value: digest }] : [],
   hasDb
     ? [
         { name: 'BETTER_APPS_PG_HOST', value: pg!.properties.fullyQualifiedDomainName }
@@ -121,7 +129,7 @@ var secrets = concat(
     : []
 )
 var resources = { cpu: json('0.5'), memory: '1Gi' }
-resource app 'Microsoft.App/containerApps@2024-03-01' = if (stage == 'serve') {
+resource app 'Microsoft.App/containerApps@2025-07-01' = if (stage == 'serve') {
   name: names.app
   tags: tags
   location: location
@@ -135,7 +143,7 @@ resource app 'Microsoft.App/containerApps@2024-03-01' = if (stage == 'serve') {
       secrets: secrets
     }
     template: {
-      scale: { minReplicas: 1, maxReplicas: collaboration ? 1 : 3 }
+      scale: collaboration ? collaborationScale : { minReplicas: 1, maxReplicas: 3 }
       containers: [
         {
           name: 'app'
