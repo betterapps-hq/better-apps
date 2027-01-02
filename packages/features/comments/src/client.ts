@@ -70,6 +70,17 @@ export interface Subject<SubjectType extends string = string> {
 /** How a list of threads is filtered and ordered. */
 export type ListOptions = Pick<ListThreadsInput, "status" | "sort">
 
+// The workflow only updates lists whose cache key it can reconstruct from subject, status and normalized sort.
+function isIndependentList(input: ListThreadsInput) {
+  return (
+    input.hasAnchor !== undefined ||
+    input.anchorKind !== undefined ||
+    input.additionalFields !== undefined ||
+    input.limit !== undefined ||
+    input.sort === "lastActivityAt"
+  )
+}
+
 /** Where a load stands. `error` holds the client error when it failed. */
 export type LoadState = "idle" | "loading" | "ready" | "error"
 
@@ -255,7 +266,7 @@ function createCommentsClientFor<Types extends CommentsTypes>(
       if (action === "getThread") {
         threadComments[(input as ThreadTarget).threadId] = waiting
       }
-      if (action === "listThreads") {
+      if (action === "listThreads" && !isIndependentList(input as ListThreadsInput)) {
         const target = input as Subject & ListOptions
         lists[listKey(target, target)] = {
           ...target,
@@ -288,7 +299,7 @@ function createCommentsClientFor<Types extends CommentsTypes>(
       const stale = state.isInvalidated && state.fetchStatus === "idle"
       const progress = state.fetchStatus === "fetching" ? "loading" : "ready"
       const status: LoadState = state.error ? "error" : progress
-      if (action === "listThreads") {
+      if (action === "listThreads" && !isIndependentList(input as ListThreadsInput)) {
         const { subjectType, subjectId, sort = "lastActivityAt", status: filter } = input as Subject & ListOptions
         const pages = (state.data as InfiniteData<ThreadPage<Thread>> | undefined)?.pages ?? []
         const ids = new Set<string>()
@@ -741,9 +752,14 @@ function createCommentsClientFor<Types extends CommentsTypes>(
     previews.delete(preview)
     apply((state) => (refused() ? state : confirm(change(state), output)))
     if (!signal.aborted) {
+      const filtered = cache.getQueryCache().findAll({
+        queryKey: ["comments", "listThreads"],
+        predicate: ({ queryKey }) => isIndependentList(queryKey[2] as ListThreadsInput)
+      })
       await refreshQueries(client, [
         ["comments", "listComments"],
-        ["comments", "getComment"]
+        ["comments", "getComment"],
+        ...filtered.map(({ queryKey }) => queryKey)
       ])
     }
     return output

@@ -1,12 +1,39 @@
-import { createRepository } from "@better-apps/query"
+import { createRepository, featureSignal } from "@better-apps/query"
 import type { BetterApp } from "better-apps"
+import type { BetterAppsClient } from "better-apps/client"
 import { createCommentsClient } from "./client"
+import type { ThreadTarget } from "./options"
 import { commentReads } from "./queries"
+
+function commentWrites<App>(client: BetterAppsClient<App>) {
+  const comments = createCommentsClient(client)
+  // A headless caller can start with just an id. The optimistic workflow needs the thread and its viewer.
+  function withThread<Input extends ThreadTarget, Output>(write: (input: Input) => Promise<Output>) {
+    return async (input: Input) => {
+      if (!comments.store.getSnapshot().threads[input.threadId]) {
+        const signal = featureSignal(client, "comments")
+        await comments.loadThread(input.threadId)
+        // Loading can discover a new viewer. Never submit the previous viewer's draft as that person.
+        signal.throwIfAborted()
+      }
+      return write(input)
+    }
+  }
+  return {
+    ...comments,
+    updateThread: withThread(comments.updateThread),
+    resolveThread: withThread(comments.resolveThread),
+    reopenThread: withThread(comments.reopenThread),
+    updateAnchor: withThread(comments.updateAnchor),
+    removeAnchor: withThread(comments.removeAnchor),
+    reply: withThread(comments.reply)
+  }
+}
 
 export function createCommentsRepository<App = BetterApp>() {
   return createRepository({
     reads: commentReads<App>(),
-    workflow: createCommentsClient<App>
+    workflow: commentWrites<App>
   }).endpoints((build) => ({
     createThread: build.mutation("createThread"),
     updateThread: build.mutation("updateThread"),

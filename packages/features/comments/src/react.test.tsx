@@ -20,6 +20,27 @@ configure({ asyncUtilTimeout: 20_000 })
 
 const onInvoice = { subjectType: "invoice", subjectId: "inv-1" } as const
 
+it("keeps filtered thread lists separate from the full list when a pin is removed", async () => {
+  const { api, as, wrapper } = rendered()
+  await api.createThread({ ...onInvoice, comment: { text: "Plain" } }, as("bob"))
+  const { thread } = await api.createThread(
+    { ...onInvoice, comment: { text: "Pinned" }, anchor: { kind: "element", value: { selector: "#total" } } },
+    as("bob")
+  )
+  const { result } = renderHook(
+    () => ({
+      all: commentsRepository.useListThreads(onInvoice).data?.pages[0]?.threads.length,
+      pinned: commentsRepository.useListThreads({ ...onInvoice, hasAnchor: true }).data?.pages[0]?.threads.length,
+      plain: commentsRepository.useListThreads({ ...onInvoice, hasAnchor: false }).data?.pages[0]?.threads.length,
+      unpin: useRemoveAnchor().mutateAsync
+    }),
+    { wrapper }
+  )
+  await waitFor(() => expect(result.current).toMatchObject({ all: 2, pinned: 1, plain: 1 }))
+  await act(() => result.current.unpin({ threadId: thread.id }))
+  await waitFor(() => expect(result.current).toMatchObject({ all: 2, pinned: 0, plain: 2 }))
+})
+
 function rendered(userId: "ada" | "bob" | "gus" = "bob", extra: Partial<CommentsOptions> = {}) {
   const view = browser(userId, extra)
   const wrapper = ({ children }: { children: ReactNode }) => (
