@@ -1,5 +1,6 @@
 import { workflows, WorkflowsError, type WorkflowsFeature } from "@better-apps/approval-workflows"
 import { attachments, AttachmentsError, type AttachmentsFeature, type StorageAdapter } from "@better-apps/attachments"
+import { collaboration, type Host } from "@better-apps/collaboration"
 import { comments, CommentsError, type CommentsFeature } from "@better-apps/comments"
 import { domains, DomainsError, type DomainsFeature } from "@better-apps/domains"
 import { mentions, type MentionsFeature } from "@better-apps/mentions"
@@ -34,6 +35,10 @@ export const features = {
   "@better-apps/attachments": {
     feature: attachments({ storage: {} as StorageAdapter, subjects: { record: {} } }) as AttachmentsFeature,
     error: AttachmentsError
+  },
+  "@better-apps/collaboration": {
+    feature: collaboration({ host: {} as Host, subjects: { record: { presence: true } } }),
+    error: BetterAppsError
   },
   "@better-apps/comments": {
     feature: comments({ subjects: { record: { canComment: () => false } } }) as CommentsFeature,

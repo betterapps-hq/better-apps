@@ -5,7 +5,7 @@ import { anonymous, organization } from "better-auth/plugins"
 import { asc, db, eq } from "void/db"
 import { sendEmail } from "void/email"
 import { env } from "void/env"
-import { hosted } from "../hosting"
+import { hosted, usesPostgres } from "../hosting"
 import { moveMemberships } from "../spaces/members.server"
 import { appUrl } from "./url"
 const month = 30 * 24 * 60 * 60
@@ -14,7 +14,7 @@ const month = 30 * 24 * 60 * 60
 export const auth = betterAuth({
   baseURL: appUrl.origin,
   secret: env.BETTER_AUTH_SECRET ?? localSecret("better-auth"),
-  database: drizzleAdapter(db, { provider: hosted ? "pg" : "sqlite", schema }),
+  database: drizzleAdapter(db, { provider: usesPostgres ? "pg" : "sqlite", schema }),
   emailAndPassword: {
     enabled: true,
     disableSignUp: hosted,

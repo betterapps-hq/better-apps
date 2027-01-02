@@ -19,6 +19,17 @@
     "packages/features/attachments": {
       "entry": ["src/index.ts", "src/client.ts", "src/react.tsx"]
     },
+    "packages/features/collaboration": {
+      "entry": [
+        "src/index.ts",
+        "src/http.ts",
+        "src/client.ts",
+        "src/react.ts",
+        "src/server.ts",
+        "src/yjs.ts",
+        "test/live.mjs"
+      ]
+    },
     "packages/features/comments": {
       "entry": ["src/index.ts", "src/client.ts", "src/react.tsx"]
     },

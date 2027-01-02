@@ -25,6 +25,7 @@ export type Caret = z.infer<typeof caret>
 
 export const roomRules = {
   page: {
+    directCursors: { stunUrls: ["stun:stun.cloudflare.com:3478"] },
     metadata: z.object({
       caret: caret.nullable(),
       /** Whether they're using their mouse, not writing or selecting, so only one mark has their name. */

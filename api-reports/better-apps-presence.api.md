@@ -283,6 +283,9 @@ export interface RoomRules {
         idle?: number | false | undefined;
         hidden?: number | false | undefined;
     } | undefined;
+    directCursors?: {
+        stunUrls?: readonly string[] | undefined;
+    } | undefined;
     maxConnections?: number | undefined;
     maxRate?: {
         page?: number | undefined;
@@ -348,7 +351,7 @@ export type TypesOf<Options extends PresenceOptions> = {
 
 // Warnings were encountered during analysis:
 //
-// dist/options.d.ts:144:5 - (ae-forgotten-export) The symbol "Shared" needs to be exported by the entry point index.d.ts
+// dist/options.d.ts:151:5 - (ae-forgotten-export) The symbol "Shared" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
 

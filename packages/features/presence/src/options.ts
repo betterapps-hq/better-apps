@@ -39,6 +39,11 @@ export interface RoomFacts {
 /** The settings a record type's rooms use themselves. */
 export interface RoomRules {
   /**
+   * Let two signed-in users exchange cursors directly while both have one active tab in this room.
+   * Off by default. Peers can learn each other's network addresses. Only list trusted STUN servers.
+   */
+  directCursors?: { stunUrls?: readonly string[] | undefined } | undefined
+  /**
    * What the room sends, or a function of facts about the room that returns it. The function runs in the room, so it
    * can't be async or use the app's database. It's asked again when the number of connections changes, at most once
    * every five seconds.

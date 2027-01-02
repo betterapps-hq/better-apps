@@ -28,6 +28,8 @@ export interface PresenceState<Types extends RecordTypes = RecordTypes> {
   /** What the room sends now, or `null` until it answers. */
   sends: Sends | null
   connection: ConnectionState
+  /** How this tab currently exchanges cursors. Other updates always go through the room. */
+  cursorTransport: "managed" | "webrtc"
   /** Why the room refused, or `INVALID_INPUT` for values it didn't take, until something works again. */
   error: BetterAppsClientError | null
 }
@@ -52,7 +54,14 @@ export interface SharedTyping {
 /** Reads the place to share when it's sent, so a place that changes often costs no more than it's sent. */
 export type ReadPlace = () => Place | null
 
-const nobody: PresenceState = { me: null, others: [], sends: null, connection: "connecting", error: null }
+const nobody: PresenceState = {
+  me: null,
+  others: [],
+  sends: null,
+  connection: "connecting",
+  cursorTransport: "managed",
+  error: null
+}
 const noPlaces: readonly never[] = []
 const noTyping: readonly SharedTyping[] = []
 /** Milliseconds after someone's last key before they count as done typing. */
@@ -85,6 +94,7 @@ export function createView(ownValues: () => JsonObject | null) {
   const typing = createStore(noTyping)
   const people = new Map<string, PersonState>()
   const typists = new Map<string, { where: string; timer: ReturnType<typeof setTimeout> }>()
+  let direct: { id: string; place: CursorPlace | null } | null = null
   let me: Profile | null = null
   let sends: Sends | null = null
   let linger: ReturnType<typeof setTimeout> | undefined
@@ -117,7 +127,7 @@ export function createView(ownValues: () => JsonObject | null) {
     cursors.setState((before) =>
       keepList(
         before,
-        placesOf(({ cursor }) => cursor)
+        placesOf(({ id, cursor }) => (direct?.id === id ? direct.place : cursor))
       )
     )
     selections.setState((before) =>
@@ -171,6 +181,20 @@ export function createView(ownValues: () => JsonObject | null) {
     selections,
     typing,
     publish,
+    transport(isDirect: boolean) {
+      if (!isDirect) {
+        direct = null
+      }
+      store.setState((before) => ({ ...before, cursorTransport: isDirect ? "webrtc" : "managed" }))
+      publish()
+    },
+    receiveCursor(id: string, place: CursorPlace | null) {
+      if (!sends?.cursors || !people.has(id) || !isOther(id)) {
+        return
+      }
+      direct = { id, place }
+      cursors.setState(place ? [{ personId: id, place }] : [])
+    },
     sends: () => sends,
     error: () => store.getSnapshot().error,
     /** Takes in what the room said about people. `publish` shows it. */

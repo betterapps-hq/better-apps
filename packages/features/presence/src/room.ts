@@ -6,6 +6,7 @@ import { createAdmission, randomHex, type RoomStore } from "./admission.js"
 import { batchMs, limits, pageShare } from "./limits.js"
 import { checkMetadata, readPageMessage } from "./messages.js"
 import type { Person } from "./options.js"
+import { createPairing } from "./pairing.js"
 import { byPerson, changesTo, decodeTab, encodeTab, sentMetadata, showPerson, type Tab } from "./people.js"
 import {
   closeCodes,
@@ -129,6 +130,8 @@ export function createRoom<Socket extends object>(
       // It's closing. The host says so with `closed`, or the next check drops it.
     }
   }
+
+  const pairing = createPairing(host.store, send, stored.get("pair"))
 
   /** How many messages a second each page may send when this many are connected. */
   const shareOf = (count: number) =>
@@ -292,6 +295,9 @@ export function createRoom<Socket extends object>(
         host.save(connection.socket, encodeTab(connection))
       }
     }
+    if (rules.directCursors || stored.has("pair")) {
+      pairing.sync(live(now), on.cursors ? rules.directCursors : null)
+    }
     changed.clear()
     typed.clear()
   }
@@ -317,6 +323,7 @@ export function createRoom<Socket extends object>(
   }
 
   const forget = (connection: Connection<Socket>) => {
+    pairing.left(connection.id)
     connections.delete(connection.socket)
     changed.add(connection.id)
     flushIn(limits.batchMs)
@@ -611,6 +618,9 @@ export function createRoom<Socket extends object>(
       }
       if (message.cursor !== undefined && sends?.cursors) {
         connection.cursor = message.cursor
+      }
+      if (message.signal && sends?.cursors && rulesOf(ref).directCursors) {
+        pairing.relay(live(now), connection, message.signal)
       }
       if (message.selection !== undefined && sends?.textSelections) {
         connection.selection = message.selection

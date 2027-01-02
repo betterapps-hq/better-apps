@@ -73,6 +73,23 @@ function moving(until: number, every: number, delay: (at: number) => number) {
 }
 
 describe("a cursor that glides", () => {
+  it("draws steady samples immediately, buffers jitter, then removes the extra delay", () => {
+    const { glide, x, play } = cursor()
+    glide.to({ x: 0, y: 0, at: 0, since: 0 })
+    now = 60
+    glide.to({ x: 60, y: 0, at: 60, since: 0 })
+    expect(x()).toBe(60)
+    now = 164
+    glide.to({ x: 120, y: 0, at: 120, since: 0 })
+    expect(x()).toBeLessThan(120)
+    play(
+      3000,
+      moving(2700, 60, () => 44).map(({ x, at, arrives }) => ({ x: x + 180, at: at + 180, arrives: arrives + 180 }))
+    )
+    expect(x()).toBe(2880)
+    expect(frames.size).toBe(0)
+  })
+
   it("keeps a steady pointer within two frames of its owner and settles promptly", () => {
     const { play, x } = cursor()
     play(
@@ -102,12 +119,14 @@ describe("a cursor that glides", () => {
   })
 
   it("keeps moving through a stall as long as one before it", () => {
-    const { play, steps } = cursor()
+    const { play, steps, x } = cursor()
     // Every second, nothing arrives for a fifth of it, and then only the last position from that time.
     const stalled = moving(4000, 20, () => 10).filter(({ at }) => at % 1000 < 800)
-    play(4000, stalled)
-    const [first, later] = [steps(800).slice(0, 15), steps(1900).slice(0, 100)]
-    expect(Math.min(...first)).toBeLessThan(frameMs * 0.3)
+    play(950, stalled)
+    // The steady path holds the last sample without scheduling any more frames.
+    expect(x()).toBe(780)
+    play(4000)
+    const later = steps(1900).slice(0, 100)
     expect(Math.min(...later)).toBeGreaterThan(frameMs * 0.6)
     expect(Math.max(...later)).toBeLessThan(frameMs * 1.4)
   })

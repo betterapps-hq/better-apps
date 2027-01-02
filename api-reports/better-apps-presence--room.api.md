@@ -90,6 +90,8 @@ export interface ResolvedRules {
     awayAfter: AwayAfter;
     defaults: Sends;
     // (undocumented)
+    directCursors: readonly string[] | null;
+    // (undocumented)
     maxConnections: number;
     // (undocumented)
     maxRate: Rate;
@@ -167,6 +169,9 @@ export interface RoomRules {
     awayAfter?: {
         idle?: number | false | undefined;
         hidden?: number | false | undefined;
+    } | undefined;
+    directCursors?: {
+        stunUrls?: readonly string[] | undefined;
     } | undefined;
     maxConnections?: number | undefined;
     maxRate?: {

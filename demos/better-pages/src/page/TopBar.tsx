@@ -45,6 +45,12 @@ export function TopBar({ pageId, text, here, typing, comments }: TopBarProps) {
       </span>
       {/* Only trouble is worth interrupting someone for. */}
       <output className="visually-hidden">{text === "reconnecting" && "Connection lost. Reconnecting…"}</output>
+      {here.connection === "open" && here.sends?.cursors && here.others.some((person) => person.userId) && (
+        <span className="cursor-route" data-route={here.cursorTransport}>
+          <span className="visually-hidden">Cursor connection, </span>
+          {here.cursorTransport === "webrtc" ? "WebRTC" : "Managed"}
+        </span>
+      )}
       <span className="people-status">{statusOf(here, typing)}</span>
       <Faces people={people} viewerId={viewer.id} label="Who’s here" />
       <Button

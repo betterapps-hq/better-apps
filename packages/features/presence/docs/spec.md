@@ -273,6 +273,23 @@ There are no before hooks and no events, since presence saves nothing.
   accepted.
 - On the server, and until the room answers, `others` is empty.
 
+### Direct cursor delivery
+
+`directCursors` is off by default. Enable it on a subject with `sends.cursors` to allow two signed-in, non-anonymous
+users with one present tab each to exchange cursor positions directly. The room checks both connections and sends each
+one a new pairing key. It relays one data-only WebRTC offer and one answer, only to the paired tab. It stores the
+pairing across sleeps and discards the descriptions. New sockets require a new pairing.
+
+Direct connections can disclose network addresses to the other participant. The optional `stunUrls` list takes up to
+four STUN addresses. Those services see the browser's network address during setup. An empty list uses local candidates.
+Networks that require a relay continue using managed delivery.
+
+The room stays connected for access checks, membership, typing, selections and metadata. While the data channel is open,
+`cursorTransport` is `"webrtc"`. The receiver binds every position to the paired person and ignores older sequence
+numbers. During setup and when the channel fails or either person leaves, `cursorTransport` is `"managed"`. The latest
+position goes back through the room if cursors are still enabled. A third tab ends the pairing. Losing room access ends
+the direct connection too.
+
 ### `useCursors`
 
 It needs `cursors` turned on.

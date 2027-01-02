@@ -2,28 +2,24 @@
 // of the message still counts.
 import { BetterAppsError, type InputIssue, type StandardSchemaV1 } from "better-apps"
 import { fits, limits, sizeProblem, typingPlace } from "./limits.js"
-import type { CursorPlace, JsonObject, PageMessage, Place } from "./protocol.js"
+import { isCursor, isPlace, isObject } from "./places.js"
+import type { CursorSignal, JsonObject, PageMessage } from "./protocol.js"
 
-const isObject = (value: unknown): value is JsonObject =>
-  typeof value === "object" && value !== null && !Array.isArray(value)
-
-function isPlace(value: unknown): value is Place {
-  return (
-    isObject(value) &&
-    typeof value.kind === "string" &&
-    value.kind.length <= 64 &&
-    isObject(value.value) &&
-    Object.keys(value).length === 2 &&
-    fits(JSON.stringify(value), limits.placeBytes)
-  )
-}
-
-function isCursor(value: unknown): value is CursorPlace {
-  if (!isObject(value)) {
+/** Only a data channel offer or answer, with its gathered ICE candidates. No media or extra fields. */
+function isSignal(value: unknown): value is CursorSignal {
+  if (!isObject(value) || Object.keys(value).length !== 3) {
     return false
   }
-  const { at, since, ...place } = value
-  return Number.isFinite(at) && Number.isFinite(since) && isPlace(place)
+  const { key, type, sdp } = value
+  return (
+    typeof key === "string" &&
+    /^[0-9a-f]{32}$/.test(key) &&
+    (type === "offer" || type === "answer") &&
+    typeof sdp === "string" &&
+    fits(sdp, 8192) &&
+    /^m=application /m.test(sdp) &&
+    sdp.match(/^m=/gm)?.length === 1
+  )
 }
 
 /** A page's message, or `null` when it isn't one. */
@@ -40,8 +36,11 @@ export function readPageMessage(data: string): PageMessage | null {
   if (!isObject(sent)) {
     return null
   }
-  const { status, used, metadata, cursor, selection, typing } = sent
+  const { status, used, metadata, cursor, selection, typing, signal } = sent
   const message: PageMessage = {}
+  if (isSignal(signal)) {
+    message.signal = signal
+  }
   if (status === "present" || status === "away") {
     message.status = status
   }

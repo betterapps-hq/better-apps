@@ -3,10 +3,11 @@ import { BetterAppsClientError } from "better-apps/client"
 import type { Activity } from "./activity.js"
 import type { PresenceRecord, Subject } from "./client.js"
 import { createConnection } from "./connection.js"
+import { openDirect } from "./direct.js"
 import type { ConnectResult } from "./feature.js"
 import { limits, sizeProblem, typingPlace } from "./limits.js"
 import type { PageSocketConstructor } from "./local.js"
-import type { AwayAfter, JsonObject, PageMessage, RoomMessage, Sends, Status } from "./protocol.js"
+import type { AwayAfter, CursorSignal, JsonObject, PageMessage, RoomMessage, Sends, Status } from "./protocol.js"
 import { createValues } from "./values.js"
 import { createView, type ReadPlace } from "./view.js"
 
@@ -19,7 +20,7 @@ export interface RecordContext {
   tab: string
 }
 
-type Part = "status" | "used" | "metadata" | "cursor" | "selection" | "typing"
+type Part = "signal" | "status" | "used" | "metadata" | "cursor" | "selection" | "typing"
 
 /** Milliseconds between a page's messages while someone keeps typing. */
 const typingEveryMs = 1500
@@ -31,6 +32,11 @@ const longestTimeout = 2 ** 31 - 1
 export function createRecord(subject: Subject, { join, WebSocket, activity, tab }: RecordContext) {
   const values = createValues()
   const view = createView(values.current)
+  let peer: ReturnType<typeof openDirect> = null
+  let signal: CursorSignal | undefined
+  let expires: ReturnType<typeof setTimeout> | undefined
+  let isDirect = false
+  let queued = false
   let starting: object | null = null
   let holders = 0
   let unwatch: (() => void) | null = null
@@ -93,7 +99,8 @@ export function createRecord(subject: Subject, { join, WebSocket, activity, tab 
     if (outbox.has("metadata") && sends.metadata !== false && values.current() && values.hasUnsent()) {
       message.metadata = values.send()
     }
-    const cursor = newPlace("cursor", readCursor, sends.cursors)
+    // Remove any last managed position while this tab sends directly.
+    const cursor = newPlace("cursor", isDirect ? null : readCursor, sends.cursors)
     const selection = newPlace("selection", readSelection, sends.textSelections)
     return {
       ...message,
@@ -108,6 +115,17 @@ export function createRecord(subject: Subject, { join, WebSocket, activity, tab 
     const sends = view.sends()
     // Everything goes again once the room welcomes this tab.
     if (!isWelcome || !sends || !connection.writable()) {
+      return
+    }
+    if (signal) {
+      const pending = signal
+      signal = undefined
+      outbox.delete("signal")
+      sentAt = Date.now()
+      connection.send({ signal: pending })
+      if (outbox.size) {
+        share()
+      }
       return
     }
     const message = compose(sends)
@@ -138,6 +156,80 @@ export function createRecord(subject: Subject, { join, WebSocket, activity, tab 
           flush()
         }
       })
+    }
+  }
+
+  const sendCursor = () => {
+    if (!isDirect) {
+      share("cursor")
+      return
+    }
+    if (queued) {
+      return
+    }
+    queued = true
+    queueMicrotask(() => {
+      queued = false
+      if (!isDirect || !isWelcome || !isCurrent || !view.sends()?.cursors || statusNow().status !== "present") {
+        return
+      }
+      const place = readCursor?.() ?? null
+      peer?.send(place && { ...place, at: movedAt, since: movingSince })
+    })
+  }
+
+  const stopPeer = () => {
+    signal = undefined
+    outbox.delete("signal")
+    peer?.close()
+    peer = null
+  }
+  const readPeer = (message: RoomMessage) => {
+    const { others, sends, me } = view.store.getSnapshot()
+    const other = others[0]
+    if (
+      message.peer !== undefined ||
+      !isCurrent ||
+      !sends?.cursors ||
+      others.length !== 1 ||
+      other?.status === "away" ||
+      me?.status === "away" ||
+      (peer && peer.id !== other?.id)
+    ) {
+      stopPeer()
+    }
+    if (
+      message.peer &&
+      isCurrent &&
+      sends?.cursors &&
+      others.length === 1 &&
+      other?.id === message.peer.id &&
+      me?.type === "user" &&
+      other.type === "user" &&
+      other.status !== "away" &&
+      me.status !== "away"
+    ) {
+      peer = openDirect(message.peer, {
+        signal(next) {
+          signal = next
+          share("signal")
+        },
+        cursor: view.receiveCursor,
+        changed(direct) {
+          isDirect = direct
+          view.transport(direct)
+          delete told.cursor
+          if (isWelcome) {
+            share("cursor")
+            if (direct) {
+              sendCursor()
+            }
+          }
+        }
+      })
+    }
+    if (message.signal) {
+      peer?.signal(message.signal)
     }
   }
 
@@ -197,6 +289,11 @@ export function createRecord(subject: Subject, { join, WebSocket, activity, tab 
   }
 
   const read = (message: RoomMessage) => {
+    if (message.welcome) {
+      stopPeer()
+      clearTimeout(expires)
+      expires = setTimeout(stopPeer, message.welcome.expiresIn)
+    }
     const before = view.sends()
     isCurrent = message.current ?? isCurrent
     rate = message.rate ?? rate
@@ -220,6 +317,7 @@ export function createRecord(subject: Subject, { join, WebSocket, activity, tab 
       share("used")
     }
     view.publish({ connection: "open", error })
+    readPeer(message)
   }
 
   const connection = createConnection({
@@ -244,10 +342,14 @@ export function createRecord(subject: Subject, { join, WebSocket, activity, tab 
       },
       dropped() {
         isWelcome = false
+        stopPeer()
+        clearTimeout(expires)
         view.dropped()
       },
       refused(error) {
         isWelcome = false
+        stopPeer()
+        clearTimeout(expires)
         view.refused(error)
       }
     }
@@ -271,6 +373,9 @@ export function createRecord(subject: Subject, { join, WebSocket, activity, tab 
   const leave = () => {
     unwatch?.()
     unwatch = null
+    isWelcome = false
+    stopPeer()
+    clearTimeout(expires)
     connection.stop()
     clearTimeout(awayTimer)
     if (sending !== "soon" && sending !== null) {
@@ -278,7 +383,6 @@ export function createRecord(subject: Subject, { join, WebSocket, activity, tab 
     }
     sending = null
     outbox.clear()
-    isWelcome = false
     typingIn = null
     values.clear()
     view.clear()
@@ -323,7 +427,7 @@ export function createRecord(subject: Subject, { join, WebSocket, activity, tab 
       movingSince = at - movedAt > restMs ? at : movingSince
       movedAt = at
       readCursor = read
-      share("cursor")
+      sendCursor()
     },
     shareSelection(read) {
       readSelection = read

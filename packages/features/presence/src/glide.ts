@@ -100,8 +100,8 @@ function speedAt(before: Step | undefined, step: Step, after: Step | undefined):
 
 /**
  * Draws a cursor that moves smoothly between the positions `useCursors` returns. `draw` is called for each frame, so set
- * the element's `transform` there. It plays a moment behind, longer when positions arrive unevenly, and jumps straight to
- * each one for someone who asked for reduced motion.
+ * the element's `transform` there. Steady updates draw immediately. Uneven updates use a short playback buffer unless
+ * the viewer asked for reduced motion.
  */
 export function createGlide(draw: (point: GlidePoint) => void): Glide {
   let path: Step[] = []
@@ -109,6 +109,7 @@ export function createGlide(draw: (point: GlidePoint) => void): Glide {
   let ahead = 0
   let arrivedAt = 0
   let behindMs = 0
+  let smoothUntil = 0
   let settlesAt = 0
   /** Where it is on the other page's clock, and how fast that passes: 1 is as fast as it happened. */
   let playhead = 0
@@ -179,6 +180,8 @@ export function createGlide(draw: (point: GlidePoint) => void): Glide {
       // A hidden page draws nothing, so there's no movement to keep for it.
       if (!last || document.hidden || matchMedia("(prefers-reduced-motion: reduce)").matches) {
         ahead = now - at
+        arrivedAt = now
+        smoothUntil = 0
         place(stop)
         return
       }
@@ -189,6 +192,19 @@ export function createGlide(draw: (point: GlidePoint) => void): Glide {
           step.y += down
         }
         drawNow()
+        return
+      }
+      // Compare intervals rather than clocks. A steady stream needs no playback delay.
+      // Keep the buffer through a burst of jitter, then return to the newest position.
+      const interval = at - last.at
+      if (interval < 0 || Math.abs(now - arrivedAt - interval) > 12 || (interval > 85 && since <= last.at)) {
+        smoothUntil = now + holdMs
+      }
+      if (now >= smoothUntil) {
+        ahead = now - at
+        arrivedAt = now
+        behindMs = 0
+        place(stop)
         return
       }
       if (at < last.at || now - at - ahead > otherClockMs) {

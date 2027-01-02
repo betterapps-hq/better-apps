@@ -86,7 +86,9 @@ in the app.
 
 ## How it works
 
-A tab with a page open has two connections to it, and each has one job.
+Page edits and Presence use separate connections. On a page with two signed-in people and one active tab each, Presence
+can send mouse positions directly over WebRTC. The top bar shows **Managed** while the room carries them.
+[Try it on two devices](hosted.md#test-cursors-on-two-devices).
 
 **Presence** says who's there: names, away, typing, mouse cursors, carets and selections. Yjs has a way to share these
 too, called awareness, and it stays empty here. Presence already knows who may join, who left and who's away, and a
@@ -96,7 +98,8 @@ Carets and selections travel as the app's own values in presence. Each end is a 
 letter it's beside and not a number of letters from the start, so it stays there while others write above it. The app
 places it in its own copy of the text, and `createGlide` moves it like a mouse cursor.
 
-**The text** goes through a room of its own, a Durable Object that keeps it in its SQLite database:
+**The text** goes through a [PostgreSQL-backed service on AWS and Azure](hosted.md). On Cloudflare it goes through a
+room of its own, a Durable Object that keeps it in its SQLite database.
 
 - The app's `texts` feature lets a tab in by the same rules as presence, and says whether it may write. It returns a
   ticket that works once, within a minute. The room closes each connection after 15 minutes, and the tab asks again.

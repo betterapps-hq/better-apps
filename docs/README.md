@@ -45,7 +45,19 @@
   [what a customer's receiver does](../packages/features/webhooks/docs/receivers.md) and
   [the features' events](../packages/features/webhooks/docs/events.md)
 - [Domains spec, with the one-time Cloudflare for SaaS setup](../packages/features/domains/docs/spec.md)
-- [Presence spec: who's on a record, cursors, selected text, typing and custom values](../packages/features/presence/docs/spec.md)
+- [Collaboration package](../packages/features/collaboration/README.md),
+  [running the room server](../servers/collaboration/README.md),
+  [replica settings and room handoff measurements](collaboration/replicas.md) and
+  [single-server measurements](collaboration/single-server.md)
+- [Collaboration proposal](collaboration/spec.md), [Collaborative Documents](collaboration/documents.md),
+  [document protocol](collaboration/document-protocol.md) and [durable commits](collaboration/document-storage.md),
+  [Collaboration implementation and demos](collaboration/implementation.md),
+  [editor integration design](collaboration/editor-bindings.md),
+  [scalability and capacity testing](collaboration/scaling.md),
+  [Velt and Liveblocks comparison](collaboration/coverage.md), [WebSocket benchmarks](collaboration/benchmark.md),
+  [room capacity and self-hosting](collaboration/self-hosting.md) and
+  [reducing network traffic](collaboration/bandwidth.md)
+- [Presence spec: who's on a record, direct and managed cursors, selected text, typing and custom values](../packages/features/presence/docs/spec.md)
 - [Components spec: ready-made screens for every feature, a design that isn't built](components/spec.md), with
   [how they're built](components/building.md), [comments, files, reactions and presence](components/collaboration.md),
   [approvals](components/approvals.md), [scheduling](components/scheduling.md) and

@@ -62,6 +62,7 @@ describe("joining", () => {
       others: [],
       sends: null,
       connection: "connecting",
+      cursorTransport: "managed",
       error: null
     })
     record.open()

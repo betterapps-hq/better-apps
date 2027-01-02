@@ -91,8 +91,13 @@ export const closeCodes: Readonly<Record<ClosingReason, number>> = {
   RATE_LIMITED: 4004
 }
 
+/** The room assigns a new key when either socket changes. Only the room chooses the other person. */
+export type CursorPeer = { id: string; key: string; offer: boolean; stunUrls: readonly string[] }
+export type CursorSignal = { key: string; type: "offer" | "answer"; sdp: string }
+
 /** What a page sends. Anything left out hasn't changed. */
 export interface PageMessage {
+  signal?: CursorSignal
   status?: Status
   /** Someone used this tab after another of theirs, so what it shares is what others see. */
   used?: true
@@ -106,6 +111,8 @@ export interface PageMessage {
 
 /** What a room sends one page, or everyone. */
 export interface RoomMessage {
+  peer?: CursorPeer | null
+  signal?: CursorSignal
   /** The first message a page gets. */
   welcome?: { me: Profile; expiresIn: number; awayAfter: AwayAfter }
   sends?: Sends

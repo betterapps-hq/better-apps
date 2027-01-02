@@ -7,7 +7,7 @@ import { samplePages } from "./src/demo/samplePages.ts"
 import { firstDoc } from "./src/text/firstText.ts"
 import { outlineOf } from "./src/text/outline.ts"
 
-const [, , migration, passwordFile] = process.argv
+const [, , migration, passwordFile, target] = process.argv
 if (!migration?.endsWith(".sql") || !passwordFile?.endsWith(".txt")) {
   throw new Error("Choose a sample migration and a new private password file.")
 }
@@ -25,12 +25,13 @@ function insert(table: string, values: Record<string, string>) {
       ");"
   )
 }
-const now = new Date().toISOString()
+const sqlite = target === "cloudflare"
+const now = sqlite ? String(Date.now()) : new Date().toISOString()
 const space = "open-day"
 insert("organization", { id: space, name: "Open day", slug: space, created_at: now })
 for (const [i, { email, name }] of demoPeople.entries()) {
   const id = "demo-" + email.split("@")[0]
-  insert("user", { id, email, name, email_verified: "true", created_at: now, updated_at: now })
+  insert("user", { id, email, name, email_verified: sqlite ? "1" : "true", created_at: now, updated_at: now })
   insert("account", {
     id,
     account_id: id,

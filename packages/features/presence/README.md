@@ -109,6 +109,22 @@ which opens with the first hook on the page and closes with the last. `record` i
 - **`useTyping`** takes the name of a place, such as a thread's id, so typing in one doesn't show in another. Put
   `onInput` on the field, and call `stop` when it's sent. What people type is never sent.
 
+### Direct cursors
+
+Set `directCursors` on a subject to let two people send cursor positions over WebRTC. Enable `sends.cursors` too.
+
+```ts
+const page = {
+  sends: { cursors: true },
+  directCursors: { stunUrls: ["stun:stun.cloudflare.com:3478"] }
+}
+```
+
+This is opt-in. The two browsers can learn each other's network addresses. Only enable it for trusted collaborators. Use
+`directCursors: {}` for local candidates only. The room checks membership and carries the offer and answer.
+`usePresence(record).cursorTransport` reports `"managed"` during negotiation and fallback, or `"webrtc"` while
+connected. See [direct cursor delivery](docs/spec.md#direct-cursor-delivery) for eligibility and fallback.
+
 ### Smooth cursors
 
 Positions come a few at a time, and networks deliver them unevenly. `createGlide(draw)` plays them back as the mouse

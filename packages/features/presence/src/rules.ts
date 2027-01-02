@@ -6,6 +6,7 @@ import type { AwayAfter, Sends } from "./protocol.js"
 
 /** A record type's room settings, checked and filled in. */
 export interface ResolvedRules {
+  directCursors: readonly string[] | null
   /** What the room sends. It throws when the app's function does, or returns something that isn't a setting. */
   sends(facts: RoomFacts): Sends
   /** What the room sends before it's asked. */
@@ -75,10 +76,22 @@ export function resolveRules(subjectType: string, rules: RoomRules): ResolvedRul
   const defaults: Sends = { ...sendsNothing, names: true, images: true, status: true, metadata: metadata !== null }
   const read = (settings: unknown) => readSends(where, settings, defaults, metadata !== null)
   const setting = rules.sends ?? {}
+  const stunUrls = rules.directCursors ? (rules.directCursors.stunUrls ?? []) : null
+  if (
+    stunUrls &&
+    (!Array.isArray(stunUrls) ||
+      stunUrls.length > 4 ||
+      stunUrls.some(
+        (url: unknown) => typeof url !== "string" || url.length > 255 || !/^stuns?:[a-z0-9.-]+(?::\d{1,5})?$/i.test(url)
+      ))
+  ) {
+    throw new Error(`${where} \`directCursors.stunUrls\` must list up to four STUN addresses.`)
+  }
   const fixed = typeof setting === "function" ? null : read(setting)
   return {
     sends: (facts) => fixed ?? read((setting as (facts: RoomFacts) => unknown)(facts)),
     defaults: fixed ?? defaults,
+    directCursors: stunUrls,
     metadata,
     awayAfter: {
       idle: readAway(`${where} \`awayAfter.idle\``, rules.awayAfter?.idle, 300, 30),

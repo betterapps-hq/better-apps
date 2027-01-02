@@ -152,6 +152,7 @@ export interface PresenceResult<Types extends RecordTypes = RecordTypes> extends
 export interface PresenceState<Types extends RecordTypes = RecordTypes> {
     // (undocumented)
     connection: ConnectionState;
+    cursorTransport: "managed" | "webrtc";
     error: BetterAppsClientError | null;
     me: Person<Types["metadata"]> | null;
     others: readonly Person<Types["sharedMetadata"]>[];
